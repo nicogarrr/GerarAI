@@ -138,35 +138,90 @@ def queue_library_document(db: Session, document_id: int) -> str:
         return "failed"
 
 
-def drain_library_index(db: Session, *, limit: int = 25) -> dict[str, Any]:
+# Resultados de ``queue_library_document`` que sacan al documento de la
+# lista de accionables (queda encolado, indexado o no-indexable). El
+# resto (``failed``, ``skipped``, ``already_queued``) lo deja accionable:
+# sin apartarlo, encabezaría el siguiente lote y taparía a los de detrás.
+_DRAIN_PROGRESSED = frozenset({"queued", "non_indexable", "already_indexed"})
+# Tope del estado que el llamador arrastra entre lotes de una pasada.
+_MAX_DRAIN_EXCLUDE = 500
+
+
+def _sanitize_exclude(exclude_document_ids) -> list[int]:
+    seen: list[int] = []
+    for value in exclude_document_ids or ():
+        if type(value) is int and value > 0 and value not in seen:
+            seen.append(value)
+        if len(seen) >= _MAX_DRAIN_EXCLUDE:
+            break
+    return seen
+
+
+def drain_library_index(
+    db: Session, *, limit: int = 25, exclude_document_ids=()
+) -> dict[str, Any]:
     """Reencola un lote acotado de documentos accionables del tenant.
 
-    Reanudable e idempotente: cada llamada toma los primeros ``limit``
-    documentos sin fuente, fallidos reintentables o pendientes
-    abandonados (``completeness.actionable_document_ids``) y los pasa por
-    ``queue_library_document``, que no duplica trabajo vivo. Repetir la
-    llamada avanza el drenaje; cuando ``actionable_before`` llega a 0 y
-    no queda pendiente fresco, la completitud puede dar ``complete``.
-    El progreso se observa comparando la completitud antes/después, no
-    fiándose de que el lote «se lanzó».
+    Reanudable e idempotente, y sin bloqueo de cabecera por dos vías:
+    la completitud ordena los accionables por último intento (un fallo
+    rota al final de la cola) y ``exclude_document_ids`` aparta los que
+    ya se intentaron en esta pasada sin progresar (p. ej. ``skipped``,
+    cuyo intento no toca ninguna fuente y no rotaría solo). La
+    respuesta devuelve ``unprogressed_document_ids`` y
+    ``next_exclude_document_ids`` para que el llamador repita la llamada
+    hasta ``has_more`` falso, igual que el bucle de backfill legacy de
+    la UI; ``actionable_after``/``complete_after`` se miden tras el
+    lote, no se deducen de que el lote «se lanzó».
     """
+    exclude = _sanitize_exclude(exclude_document_ids)
+    empty = {
+        "attempted": 0,
+        "attempted_document_ids": [],
+        "actionable_before": 0,
+        "excluded_document_ids": exclude,
+        "outcomes": {},
+        "progressed_document_ids": [],
+        "unprogressed_document_ids": [],
+        "next_exclude_document_ids": exclude,
+        "actionable_after": 0,
+        "complete_after": False,
+        "has_more": False,
+    }
     tenant_id = session_tenant_id(db)
     if tenant_id is None:
-        return {"attempted": 0, "actionable_before": 0, "outcomes": {}, "error": "no_tenant"}
+        return {**empty, "error": "no_tenant"}
     if not runtime.get_settings().knowledge_rag_enabled:
-        return {"attempted": 0, "actionable_before": 0, "outcomes": {}, "error": "disabled"}
+        return {**empty, "error": "disabled"}
     before = library_completeness(db, tenant_id)
     actionable = before["actionable_document_ids"]
+    excluded = set(exclude)
+    candidates = [doc_id for doc_id in actionable if doc_id not in excluded]
     outcomes: dict[str, int] = {}
-    attempted_ids = actionable[: max(int(limit), 0)]
+    progressed: list[int] = []
+    unprogressed: list[int] = []
+    attempted_ids = candidates[: max(int(limit), 0)]
     for document_id in attempted_ids:
         outcome = queue_library_document(db, document_id)
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
+        (progressed if outcome in _DRAIN_PROGRESSED else unprogressed).append(document_id)
+    after = library_completeness(db, tenant_id)
+    next_exclude = _sanitize_exclude([*exclude, *unprogressed])
     return {
         "attempted": len(attempted_ids),
         "attempted_document_ids": attempted_ids,
         "actionable_before": len(actionable),
+        "excluded_document_ids": [doc_id for doc_id in exclude if doc_id in set(actionable)],
         "outcomes": outcomes,
+        "progressed_document_ids": progressed,
+        "unprogressed_document_ids": unprogressed,
+        "next_exclude_document_ids": next_exclude,
+        "actionable_after": len(after["actionable_document_ids"]),
+        "complete_after": bool(after["complete"]),
+        # Queda trabajo que esta pasada aún puede intentar: accionables
+        # posteriores que no están apartados en next_exclude.
+        "has_more": any(
+            doc_id not in set(next_exclude) for doc_id in after["actionable_document_ids"]
+        ),
     }
 
 

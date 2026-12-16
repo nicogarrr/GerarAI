@@ -100,7 +100,7 @@ def test_accionables_sin_fuente_fallido_y_abandonado():
     assert result["failed_document_ids"] == [2]
     assert result["abandoned_document_ids"] == [3]
     assert result["pending_document_ids"] == [3, 4]
-    assert result["actionable_document_ids"] == [1, 2, 3]
+    assert result["actionable_document_ids"] == [1, 3, 2]  # sin fuente, abandonado (3 h), fallido reciente
     # Compatibilidad #9952: missing = con fragmentos y sin indexar.
     assert result["missing_document_ids"] == [1, 2, 3, 4]
 
@@ -201,3 +201,80 @@ def test_drenaje_reencola_queued_abandonado(db, sent):
     assert result["outcomes"] == {"queued": 1}
     assert len(sent) == 2
     assert library_completeness(db, 1)["pending_document_ids"] == [doc.id]
+
+
+def test_accionables_ordenados_por_ultimo_intento_no_por_id():
+    # Bloqueo de cabecera: con orden por id, el documento 1 (recién
+    # fallado) encabezaba cada lote y el resto no se intentaba nunca.
+    # Sin fuente primero; después, el intento más antiguo primero.
+    result = _classify(
+        [1, 2, 3, 4], [1, 2, 3, 4],
+        [
+            _source(1, "failed", error="ConnectionError: qdrant", updated_at=FRESH),
+            _source(2, "failed", error="ConnectionError: qdrant", updated_at=NOW - timedelta(hours=5)),
+            _source(4, "processing", updated_at=STALE),
+        ],
+    )
+    assert result["actionable_document_ids"] == [3, 2, 4, 1]
+    assert result["missing_source_document_ids"] == [3]
+    assert result["failed_document_ids"] == [1, 2]
+    assert result["abandoned_document_ids"] == [4]
+
+
+def test_drenaje_aparta_excluidos_y_mide_accionables_despues(db, sent):
+    first = _doc(db, "Apartado uno")
+    second = _doc(db, "Apartado dos")
+    third = _doc(db, "Intentado")
+    result = drain_library_index(db, limit=25, exclude_document_ids=[first.id, second.id, 999_999])
+    assert result["actionable_before"] == 3
+    assert result["excluded_document_ids"] == [first.id, second.id]
+    assert result["attempted_document_ids"] == [third.id]
+    assert result["progressed_document_ids"] == [third.id]
+    assert result["unprogressed_document_ids"] == []
+    assert result["actionable_after"] == 2
+    assert result["complete_after"] is False
+    # Los dos que quedan están apartados en esta pasada: nada más que
+    # intentar hasta la siguiente, aunque sigan accionables.
+    assert result["has_more"] is False
+    assert len(sent) == 1
+
+
+def test_drenaje_rota_al_que_acaba_de_fallar(db, sent):
+    recent = _doc(db, "Falló hace nada")
+    old = _doc(db, "Falló hace horas")
+    for doc, when in ((recent, datetime.now(UTC)), (old, datetime.now(UTC) - timedelta(hours=5))):
+        assert queue_library_document(db, doc.id) == "queued"
+        source = db.scalars(select(KnowledgeRagSource)).all()[-1]
+        source.status = "failed"
+        source.error = "ConnectionError: qdrant"
+        source.updated_at = when
+        db.commit()
+    sent.clear()
+    # Lote de uno: toca el intento más antiguo, no el id menor.
+    result = drain_library_index(db, limit=1)
+    assert result["attempted_document_ids"] == [old.id]
+    assert result["outcomes"] == {"queued": 1}
+    assert result["has_more"] is True
+
+
+def test_pasada_de_drenaje_avanza_tras_un_sin_progreso(db, sent, monkeypatch):
+    import app.services.knowledge_rag.library_index as library_index
+
+    blocked = _doc(db, "Siempre falla al despachar")
+    behind = _doc(db, "Detrás del bloqueado")
+    monkeypatch.setattr(
+        library_index, "queue_library_document",
+        lambda _db, doc_id: "failed" if doc_id == blocked.id else "queued",
+    )
+    first = drain_library_index(db, limit=1)
+    assert first["attempted_document_ids"] == [blocked.id]
+    assert first["unprogressed_document_ids"] == [blocked.id]
+    assert first["next_exclude_document_ids"] == [blocked.id]
+    assert first["has_more"] is True
+    # La siguiente llamada de la pasada aparta el bloqueado y llega al
+    # documento de detrás en vez de reintentar la cabecera.
+    second = drain_library_index(
+        db, limit=1, exclude_document_ids=first["next_exclude_document_ids"]
+    )
+    assert second["attempted_document_ids"] == [behind.id]
+    assert second["progressed_document_ids"] == [behind.id]
