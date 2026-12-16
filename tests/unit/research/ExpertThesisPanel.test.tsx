@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/actions/expert-thesis.actions', () => ({
@@ -205,6 +205,9 @@ describe('tesis guardada del equipo de expertos', () => {
         expect(screen.getByTestId('expert-thesis-fundamental-meta')).toHaveTextContent(
             'a favor · confianza media · 2 de 3 afirmaciones con fuente',
         );
+        // El aviso va tras la (i) del título, no en letra pequeña al pie.
+        expect(screen.queryByTestId('expert-thesis-disclaimer')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Tesis del equipo de expertos' }));
         expect(screen.getByTestId('expert-thesis-disclaimer')).toHaveTextContent('Not financial advice');
         expect(screen.getByRole('button', { name: 'Regenerar con expertos' })).toBeInTheDocument();
     });
