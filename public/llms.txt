@@ -52,7 +52,7 @@ prices are never presented as real-time without a licence for it.
 - [agent-tools.json](https://gerarai.es/agent-tools.json): the same
   description as structured data.
 - [Developers](https://gerarai.es/developers): read-only public API v1
-  (your own key, per-block scopes), MCP server with 37 read-only tools
+  (your own key, per-block scopes), MCP server with 39 read-only tools
   announced per your permissions, and a terminal CLI installed from the
   repository. Importable contract:
   [OpenAPI 3.1](https://gerarai.es/api/v1/openapi.json?format=raw).
