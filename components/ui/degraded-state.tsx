@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, RefreshCcw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { useT } from '@/lib/i18n/client';
+import { useT, useFormat } from '@/lib/i18n/client';
 // El plazo vive en un módulo compartido sin 'use client': las páginas
 // servidor interpolan los segundos en el aviso y desde aquí llegarían como
 // referencia cliente, no como número (ver lib/ui/degraded-timeout.ts).
@@ -123,12 +123,15 @@ export function TimedFallback({
   action,
 }: TimedFallbackProps) {
   const t = useT();
+  const fmt = useFormat();
   const [timedOut, setTimedOut] = useState(false);
   const [failedAt, setFailedAt] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setFailedAt(new Date().toLocaleTimeString());
+      // Hora con el locale de la APP, no el del navegador: un usuario con
+      // la app en español y el navegador en-US veía «2:05:30 PM» (UI-01).
+      setFailedAt(fmt.formatUserDateTime(new Date(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
       setTimedOut(true);
     }, timeoutMs);
     return () => clearTimeout(timer);
