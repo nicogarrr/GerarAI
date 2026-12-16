@@ -13056,6 +13056,12 @@ export interface components {
             author: string;
             /** Items */
             items: components["schemas"]["PortfolioItem"][];
+            /** Items Total */
+            items_total?: number;
+            /** Truncated */
+            truncated?: boolean;
+            /** Omitted */
+            omitted?: number;
             /** Orders Placed */
             orders_placed: boolean;
         };
@@ -19457,6 +19463,10 @@ export interface components {
         PublicPortfolio: {
             /** Items */
             items: components["schemas"]["PortfolioItem"][];
+            /** Items Total */
+            items_total?: number;
+            /** Truncated */
+            truncated?: boolean;
             /** Note */
             note: string;
             /** Weights Unavailable Reason */
