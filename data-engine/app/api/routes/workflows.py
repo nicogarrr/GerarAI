@@ -1,3 +1,4 @@
+import json
 import logging
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -5,6 +6,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import safe_detail
 from app.core.local_date import local_today
@@ -140,6 +142,42 @@ def _store_expert_team_verdict(db: Session, ticker: str, result: dict, run_id: i
     except Exception:  # noqa: BLE001 - el borrador no puede romper el workflow
         logger.warning("expert team verdict not stored as thesis draft", exc_info=True)
         return None
+
+
+def _completed_thesis_replay(
+    db: Session, key: str | None, inputs: dict,
+) -> WorkflowEnvelope | None:
+    """Solo leer una tesis ya terminada; nunca abrir ni reintentar un run."""
+    if not isinstance(key, str) or not key.strip() or not get_settings().new_account_quota_enabled:
+        return None
+    tenant_id = db.info.get("tenant_id")
+    if type(tenant_id) is not int or tenant_id <= 0:
+        return None
+    prior = db.scalar(
+        select(WorkflowRun).where(
+            WorkflowRun.tenant_id == tenant_id,
+            WorkflowRun.workflow_name == "GenerateThesisWorkflow",
+            WorkflowRun.idempotency_key == key,
+            WorkflowRun.status == "succeeded",
+            WorkflowRun.finished_at.is_not(None),
+        )
+    )
+    if prior is None or not isinstance(prior.result_payload, dict):
+        return None
+    result = prior.result_payload.get("result")
+    thesis_id = result.get("thesis_id") if isinstance(result, dict) else None
+    if prior.result_payload.get("status") != "completed" or type(thesis_id) is not int or thesis_id <= 0:
+        return None
+    # El orden de claves no importa. La igualdad de diccionarios de Python
+    # confunde true con 1; conservar los tipos JSON y el orden de las listas.
+    try:
+        if json.dumps(prior.input_payload, sort_keys=True, allow_nan=False) != json.dumps(
+            inputs, sort_keys=True, allow_nan=False
+        ):
+            return None
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return WorkflowEnvelope(db, prior, replayed=True)
 
 
 def _replay_response(envelope: WorkflowEnvelope, workflow: dict, ticker: str | None) -> dict:
@@ -290,10 +328,14 @@ def run_workflow(
         company = db.scalar(select(Company).where(Company.ticker == ticker))
         if not company:
             raise HTTPException(status_code=404, detail=f"Company {ticker} not found")
-        # Mismo cupo diario de cuentas nuevas que POST /api/thesis/generate:
-        # esta ruta genera tesis con LLM y no puede saltarselo.
+        inputs = {"ticker": ticker, "params": payload.params}
+        replay = _completed_thesis_replay(db, key, inputs)
+        if replay is not None:
+            return _replay_response(replay, workflow, ticker)
+        # Todo intento nuevo, incompleto o fallido conserva la reserva
+        # antes de abrir un run. Un 429 no deja una ejecución pendiente.
         reserve_new_account_thesis(db)
-        envelope = open_envelope({"ticker": ticker, "params": payload.params})
+        envelope = open_envelope(inputs)
         if envelope.replayed:
             return _replay_response(envelope, workflow, ticker)
         try:
