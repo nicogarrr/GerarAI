@@ -48,14 +48,14 @@ export default function PortfolioDailyDecision({ summary }: { summary: Portfolio
                 action: ti('portfolio.decision.positions'),
             });
         }
-        const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold && (holding.quantity === undefined || holding.quantity > 0));
+        const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold && holding.quantity !== 0);
         const top = buildAllocationSlices(known)[0] ?? null;
-        if (top && top.percentage >= 50) {
+        if (top && Math.abs(top.percentage) >= 50) {
             items.push({
                 id: 'concentration',
                 text: ti('portfolio.decision.concentration', {
                     symbol: top.symbol,
-                    pct: f.formatPercent(top.percentage, { fromRatio: false, digits: 1 }),
+                    pct: f.formatPercent(Math.abs(top.percentage), { fromRatio: false, digits: 1 }),
                 }),
                 href: `/research/${encodeURIComponent(top.symbol)}`,
                 action: ti('portfolio.decision.review'),
