@@ -1,3 +1,5 @@
+import { createTranslator } from '@/lib/i18n/translate';
+
 /**
  * Contenido de `/.well-known/mcp.json`: discovery público del servidor
  * MCP de solo lectura, para que un cliente (o un agente) encuentre el
@@ -16,31 +18,31 @@ export const MCP_ENDPOINT = 'https://gerarai.es/api/mcp';
 export const MCP_PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'] as const;
 
 export function buildMcpDiscovery(): Record<string, unknown> {
+    // El JSON de discovery es una representación pública cacheada; el
+    // idioma no depende de las cabeceras ni de las cookies de la petición.
+    const t = createTranslator('es');
     return {
         name: 'gerarai-solo-lectura',
-        title: 'GerarAI (solo lectura)',
-        description:
-            'Servidor MCP de solo lectura de GerarAI: empresas, valoración, '
-            + 'tesis, watchlist, screener, comunidad y cartera de la cuenta '
-            + 'dueña de la clave. Investigación, no asesoramiento financiero.',
+        title: t('security.mcpDiscovery.title'),
+        description: t('security.mcpDiscovery.description'),
         version: '2',
         endpoint: MCP_ENDPOINT,
         transport: {
             type: 'streamable-http',
             method: 'POST',
-            note: 'JSON-RPC 2.0 sin lote ni SSE: initialize, ping, tools/list y tools/call. Cuerpo máximo 64 KB.',
+            note: t('security.mcpDiscovery.transportNote'),
             protocolVersions: [...MCP_PROTOCOL_VERSIONS],
         },
         authentication: {
             type: 'api-key',
             headers: ['Authorization: Bearer <clave>', 'X-API-Key: <clave>'],
             createKeyAt: 'https://gerarai.es/settings/conexiones',
-            note: 'La misma clave de la API pública v1; sus scopes deciden qué herramientas se anuncian. Sin clave válida: 401 JSON-RPC (-32001).',
+            note: t('security.mcpDiscovery.authenticationNote'),
         },
         readOnly: true,
         cors: {
             enabled: false,
-            note: 'Sin CORS: conecta desde tu cliente MCP o tu servidor, nunca con la clave en código de navegador.',
+            note: t('security.mcpDiscovery.corsNote'),
         },
         sandbox: null,
         links: {
