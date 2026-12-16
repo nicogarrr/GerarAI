@@ -4433,18 +4433,45 @@ export interface paths {
          * @description CBR-03: completitud del índice v2 del tenant, verificable con sesión.
          *
          *     /status es público y solo dice flag/gates/puntos: con eso no se puede
-         *     saber si el drenaje de Biblioteca terminó (documentos ready sin fuente
-         *     v2 indexada, o fuentes queued/processing/failed). Aquí, solo para el
-         *     tenant de la sesión: documentos vigentes ready, cuántos tienen
-         *     fragmentos, cuántos tienen fuente v2 indexada (source_uri legacy del
-         *     documento, el mismo que escriben la migración y queue_library_document)
-         *     y el reparto de fuentes por estado. ``complete`` exige que todo
-         *     documento ready con fragmentos esté indexado y que no quede ninguna
-         *     fuente de Biblioteca en cola, en proceso o fallida.
+         *     saber si el drenaje de Biblioteca terminó. Aquí, solo para el tenant
+         *     de la sesión, cada documento vigente ``ready`` se clasifica en
+         *     indexado, pendiente, fallido reintentable, sin fuente o no-indexable
+         *     con motivo (sin texto extraíble); ver
+         *     ``services.knowledge_rag.completeness``. ``complete`` depende solo de
+         *     esos documentos: una fuente fallida o abandonada de una versión
+         *     anterior, o de un documento ya retirado, se cuenta aparte y no
+         *     bloquea el apagado del aviso de búsqueda parcial.
          */
         get: operations["completeness_api_knowledge_rag_completeness_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-rag/completeness/drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Completeness Drain
+         * @description Reencola un lote acotado del drenaje de Biblioteca del tenant.
+         *
+         *     Idempotente y reanudable: toma documentos sin fuente, fallidos
+         *     reintentables y pendientes abandonados, sin duplicar trabajo vivo.
+         *     Devuelve el resultado del lote y la completitud posterior para que
+         *     el progreso sea observable; repetir la llamada sigue drenando hasta
+         *     que ``actionable_before`` sea 0. Solo actúa sobre el tenant de la
+         *     sesión y solo encola: la indexación sigue en la cola ``knowledge``.
+         */
+        post: operations["completeness_drain_api_knowledge_rag_completeness_drain_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9118,7 +9145,9 @@ export interface paths {
          *     imposible de cachear y capaz de devolver 500 en un camino de lectura. El
          *     calculo forzado vive en POST /report/{fiscal_year}/regenerate, que ya
          *     existe; este handler usa `get_report`, que devuelve el informe persistido
-         *     o lo calcula EN MEMORIA sin escribir (`persisted=False`).
+         *     (con su capa de declaración ya guardada) o el estado `not_generated`
+         *     sin cifras. Un GET nunca recalcula el ejercicio ni los anteriores
+         *     para la compensación de pérdidas (BCF-10).
          */
         get: operations["tax_report_api_taxes_report__fiscal_year__get"];
         put?: never;
@@ -12973,6 +13002,14 @@ export interface components {
             previous: string;
             /** Rule */
             rule: string;
+        };
+        /** CompletenessDrainRequest */
+        CompletenessDrainRequest: {
+            /**
+             * Limit
+             * @default 25
+             */
+            limit: number;
         };
         /** ConfirmInput */
         ConfirmInput: {
@@ -34171,6 +34208,54 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    completeness_drain_api_knowledge_rag_completeness_drain_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompletenessDrainRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
