@@ -2848,13 +2848,27 @@ def generate_thesis_v2(db: Session, company: Company, *, reasoner: Reasoner | No
         tenant_id = tid if type(tid) is int else None
     ctx = build_context(db, company, today=today, tenant_id=tenant_id)
     if reasoner is None:
+        from app.core.config import get_settings
         from app.llm.factory import create_llm_provider
         from app.services.expert_team.service import provider_reasoner
 
         # Cada parte pide hasta 24.000 tokens: con el plazo general (120 s por petición) el proveedor la corta
         # a mitad y la tesis sale en error (POOL: 120,1 s y fuera). Plazo propio de esta llamada larga, y gasto
         # anotado con commit: sin él la sesión queda «idle in transaction» durante la llamada y Postgres la corta.
-        llm = create_llm_provider(timeout_seconds=CALL_TIMEOUT_SECONDS, total_timeout_seconds=CALL_TOTAL_TIMEOUT_SECONDS)
+        # El tope de salida también es propio: el general (16.000) recortaba en
+        # el adaptador los 24.000 pedidos por parte, así que la parte larga
+        # llegaba truncada aunque el plazo diera de sobra. Sin cadena de
+        # respaldo a propósito (ver STOP_HTTP): ante 402/429 la tesis para y
+        # lo dice, no la escribe otro modelo sin dejar constancia de quién fue.
+        base_settings = get_settings()
+        settings = base_settings.model_copy(
+            update={"llm_max_output_tokens": max(base_settings.llm_max_output_tokens, 24000)}
+        )
+        llm = create_llm_provider(
+            settings,
+            timeout_seconds=CALL_TIMEOUT_SECONDS,
+            total_timeout_seconds=CALL_TOTAL_TIMEOUT_SECONDS,
+        )
         with contextlib.suppress(AttributeError):
             llm.retry_rate_limited = False  # un 429 para la tesis en el primer intento (ver STOP_HTTP)
         reasoner = provider_reasoner(llm, db=db, commit_usage=True, temperature=0.0)
