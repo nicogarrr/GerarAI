@@ -3366,15 +3366,97 @@ class PlanContribution(TenantOwnedMixin, Base, TimestampMixin):
         UniqueConstraint(
             "tenant_id", "plan_id", "external_id", name="uq_plan_contribution_tenant_external"
         ),
+        CheckConstraint(
+            "kind IN ('contribution', 'withdrawal')",
+            name="ck_plan_contribution_kind",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     plan_id: Mapped[int] = mapped_column(ForeignKey("investment_plans.id", ondelete="CASCADE"), index=True)
+    # Aportación al bróker o retirada de él (0196). Las filas anteriores a la
+    # columna son aportaciones: el server default las deja como tal. El
+    # importe es siempre positivo; el signo lo pone kind y el neto del plan
+    # es aportaciones menos retiradas.
+    kind: Mapped[str] = mapped_column(
+        String(20), default="contribution", server_default="contribution"
+    )
     date: Mapped[_DateT] = mapped_column(Date, index=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     currency: Mapped[str] = mapped_column(String(10), default="EUR")
     external_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
     note: Mapped[str] = mapped_column(String(500), default="")
+
+
+class PersonalFinanceSettings(TenantOwnedMixin, Base, TimestampMixin):
+    """Saldo fuera del bróker y colchón objetivo, una fila por tenant.
+
+    ``outside_broker_balance`` es el dinero declarado fuera del bróker a
+    ``balance_date``: no es la caja del bróker (``cash_balances``) ni
+    patrimonio manual (``manual_net_worth_items``) y no se suma a ninguno.
+    El colchón objetivo es ``essential_monthly * cushion_months``; lo
+    disponible para invertir es el saldo por encima de ese colchón.
+    """
+
+    __tablename__ = "personal_finance_settings"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", name="uq_personal_finance_settings_tenant"),
+        CheckConstraint(
+            "outside_broker_balance >= 0",
+            name="ck_personal_finance_balance_non_negative",
+        ),
+        CheckConstraint(
+            "essential_monthly >= 0",
+            name="ck_personal_finance_essential_non_negative",
+        ),
+        CheckConstraint(
+            "cushion_months >= 0 AND cushion_months <= 24",
+            name="ck_personal_finance_cushion_months",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    outside_broker_balance: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    currency: Mapped[str] = mapped_column(String(10))
+    balance_date: Mapped[_DateT] = mapped_column(Date)
+    essential_monthly: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    cushion_months: Mapped[int] = mapped_column(Integer)
+
+
+class PersonalFinanceEntry(TenantOwnedMixin, Base, TimestampMixin):
+    """Ingreso o gasto declarado por el usuario (importe siempre positivo).
+
+    ``essential`` solo tiene sentido en gastos: un ingreso nunca es
+    esencial. No es una transacción del bróker ni entra en la cartera;
+    alimenta el resumen, la serie mensual y el Sankey de finanzas
+    personales.
+    """
+
+    __tablename__ = "personal_finance_entries"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('income', 'expense')", name="ck_personal_finance_entry_kind"
+        ),
+        CheckConstraint(
+            "amount > 0", name="ck_personal_finance_entry_amount_positive"
+        ),
+        CheckConstraint(
+            "kind = 'expense' OR essential = false",
+            name="ck_personal_finance_income_not_essential",
+        ),
+        Index("ix_personal_finance_entries_tenant_date", "tenant_id", "date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)
+    category: Mapped[str] = mapped_column(String(80))
+    essential: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(20, 2))
+    currency: Mapped[str] = mapped_column(String(10))
+    date: Mapped[_DateT] = mapped_column(Date, index=True)
+    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
 
 
 class CorporateAction(TenantOwnedMixin, Base, TimestampMixin):
