@@ -89,7 +89,17 @@ def test_watchlist_monitor_returns_own_data():
     assert row["next_earnings_source"] == "Calendario público de NASDAQ + Yahoo Finance (calendarEvents)"
     assert row["next_earnings_confirmed"] is True
     assert body["earnings_status"] == "stored"
-    assert "NOEXISTE" not in body["items"]
+    # Sin fila Company el ticker NO se omite: omitirlo era un «sin
+    # respuesta del monitor» permanente en el front (9 de 55 en prod)
+    # aunque el monitor respondiera entero. Sale sin valoración y con
+    # su motivo, para contar como sin valorar, no como fallo de lectura.
+    missing = body["items"]["NOEXISTE"]
+    assert missing["fair_value"] is None
+    assert missing["fair_value_reason"] == "no_company_record"
+    assert missing["fair_value_publishable"] is False
+    assert missing["low_52w"] is None
+    assert missing["last_close"] is None
+    assert missing["valuation_side"] is None
 
 
 def test_watchlist_monitor_stale_stored_date_is_hidden():
