@@ -32,7 +32,7 @@ describe('BottomNav: cinco destinos, etiqueta legible y Cerebro fuera de la reji
         // Ahora la barra pinta la etiqueta corta («Investigar», shortLabelKey)
         // entera a 12 px y el nombre completo va en el aria-label.
         const s = src('components/layout/BottomNav.tsx');
-        expect(s).toContain('whitespace-nowrap text-xs');
+        expect(s).toContain('whitespace-nowrap text-[0.8125rem]');
         expect(s).toContain('shortLabelKey');
         expect(s).not.toContain('truncate');
         expect(s).not.toContain('text-[11px]');
