@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { GET, POST } from '@/app/api/v1/[...path]/route';
+import { GET as ROOT_GET } from '@/app/api/v1/route';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -121,4 +122,15 @@ it.each([
     const headers = new Headers(fetcher.mock.calls[0][1].headers);
     expect(headers.has('cookie')).toBe(false);
     expect(headers.has('accept-language')).toBe(false);
+});
+
+it('la raíz /api/v1 responde el error estándar, no el genérico de /api', async () => {
+    const response = ROOT_GET();
+    expect(response.status).toBe(404);
+    const { error } = await response.json();
+    expect(error.code).toBe('not_found');
+    expect(error.message).toContain('/developers');
+    expect(error.request_id).toMatch(/^[a-f0-9]{16}$/);
+    expect(response.headers.get('x-request-id')).toBe(error.request_id);
+    expect(response.headers.get('allow')).toBe('GET, HEAD');
 });
