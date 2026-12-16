@@ -207,13 +207,13 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                         {experienceMode === 'intermedio' ? (
                             <AdvancedDetail title={t('research.chart.fibTitle', { range: t(RANGE_KEYS[range]) })} className="rounded-lg border border-gray-800 px-3 py-1">
                                 {fib.length ? <dl className="space-y-3">{fib.map((level) => <div key={level.ratio} className="flex justify-between border-b border-gray-800 pb-2"><dt>{t('research.chart.fibRatio', { value: formatNumber(level.ratio * 100) })}</dt><dd className="tabular-nums text-gray-200">{price(level.price, visibleCurrency, fmt)}</dd></div>)}</dl> : <p>{t('research.chart.fibNoData')}</p>}
-                                <p className="mt-3 text-xs text-gray-500">{t('research.chart.fibNote')}</p>
+                                <p className="mt-3 text-sm text-gray-500">{t('research.chart.fibNote')}</p>
                             </AdvancedDetail>
                         ) : (
                         <div>
                             <h3 className="mb-2 font-medium text-gray-200">{t('research.chart.fibTitle', { range: t(RANGE_KEYS[range]) })}</h3>
                             {fib.length ? <dl className="space-y-3">{fib.map((level) => <div key={level.ratio} className="flex justify-between border-b border-gray-800 pb-2"><dt>{t('research.chart.fibRatio', { value: formatNumber(level.ratio * 100) })}</dt><dd className="tabular-nums text-gray-200">{price(level.price, visibleCurrency, fmt)}</dd></div>)}</dl> : <p>{t('research.chart.fibNoData')}</p>}
-                            <p className="mt-3 text-xs text-gray-500">{t('research.chart.fibNote')}</p>
+                            <p className="mt-3 text-sm text-gray-500">{t('research.chart.fibNote')}</p>
                         </div>
                         )}
         </>
@@ -234,7 +234,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                     </ul> : null}
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                         <div className="inline-flex rounded-lg border border-gray-800 p-1" role="group" aria-label={t('research.chart.chartType')}>
-                            {(['line', 'candles'] as const).map((mode) => <button key={mode} type="button" aria-pressed={(chartType === 'candles' && candlesAvailable ? 'candles' : 'line') === mode} disabled={mode === 'candles' && !candlesAvailable} onClick={() => setChartType(mode)} className={`min-h-11 min-w-20 rounded-md px-3 text-xs transition disabled:cursor-not-allowed disabled:opacity-40 ${(chartType === 'candles' && candlesAvailable ? 'candles' : 'line') === mode ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}>{t(mode === 'line' ? 'research.chart.lineMode' : 'research.chart.candlesMode')}</button>)}
+                            {(['line', 'candles'] as const).map((mode) => <button key={mode} type="button" aria-pressed={(chartType === 'candles' && candlesAvailable ? 'candles' : 'line') === mode} disabled={mode === 'candles' && !candlesAvailable} onClick={() => setChartType(mode)} className={`min-h-11 min-w-20 rounded-md px-3 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${(chartType === 'candles' && candlesAvailable ? 'candles' : 'line') === mode ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}>{t(mode === 'line' ? 'research.chart.lineMode' : 'research.chart.candlesMode')}</button>)}
                         </div>
                         {!candlesAvailable ? <span className="text-xs text-gray-500">{t('research.chart.candlesUnavailable')}</span> : null}
                     </div>
@@ -247,14 +247,14 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                     {eventsNotice ? <p className="mb-3 text-xs text-gray-400" role="status" data-testid="chart-events-notice">{eventsNotice}</p> : null}
                     {holdingNotice ? <p className="mb-3 text-xs text-gray-400/90" role="status" data-testid="chart-holding-notice">{holdingNotice}</p> : null}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex w-full flex-wrap gap-1 sm:w-auto" aria-label={t('research.chart.rangeAria')}>
+                        <div className="flex w-full flex-wrap gap-1 sm:w-auto" role="group" aria-label={t('research.chart.rangeAria')}>
                             {/* basis-[21%] + flex-1 en móvil: 8 rangos x min-w-11 no caben a 390 px
                                 (380 > 358) y «Máx» quedaba huérfano en su línea; con base ~21% salen
                                 4 por fila en dos filas parejas. Desde sm vuelven a su tamaño natural. */}
-                            {CHART_RANGES.map((value) => <button type="button" key={value}  aria-pressed={range === value} className={`min-h-11 min-w-11 flex-1 basis-[21%] rounded-md px-1 text-xs transition sm:basis-auto sm:flex-initial sm:px-3 ${range === value ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setRetry((count) => count + 1); setSinceBuy(false); setSelectedDay(null); setFocusDate(null); setRange(value); }}>{t(RANGE_KEYS[value])}</button>)}
-                            {eventData?.firstBuyDate ? <button type="button" aria-pressed={sinceBuy} className={`min-h-11 rounded-md px-2 text-xs transition sm:px-3 ${sinceBuy ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setSinceBuy((current) => !current); setSelectedDay(null); if (range !== MAX_CHART_RANGE) { setRetry((count) => count + 1); setRange(MAX_CHART_RANGE); } }}>{t('research.chart.sinceBuy')}</button> : null}
+                            {CHART_RANGES.map((value) => <button type="button" key={value}  aria-pressed={range === value} className={`min-h-11 min-w-11 flex-1 basis-[21%] rounded-md px-1 text-sm transition sm:basis-auto sm:flex-initial sm:px-3 ${range === value ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setRetry((count) => count + 1); setSinceBuy(false); setSelectedDay(null); setFocusDate(null); setRange(value); }}>{t(RANGE_KEYS[value])}</button>)}
+                            {eventData?.firstBuyDate ? <button type="button" aria-pressed={sinceBuy} className={`min-h-11 rounded-md px-2 text-sm transition sm:px-3 ${sinceBuy ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setSinceBuy((current) => !current); setSelectedDay(null); if (range !== MAX_CHART_RANGE) { setRetry((count) => count + 1); setRange(MAX_CHART_RANGE); } }}>{t('research.chart.sinceBuy')}</button> : null}
                         </div>
-                        <a href={TRADINGVIEW_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 underline">TradingView</a>
+                        <a href={TRADINGVIEW_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-sm text-gray-500 underline">TradingView</a>
                     </div>
                     {visible.length > 0 && visibleCurrency && (!needsRemote || requestState === 'ready') ? (
                         <PriceDataTable key={`${snapshot.ticker}|${range}|${firstDay}|${visible.length}`} bars={visible} currency={visibleCurrency} hourly={hourly}>
@@ -278,9 +278,8 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                 </div>
                 <MobileCollapse inset title={t('research.chart.reading')}><aside className="min-w-0 border-t border-gray-800 p-4 2xl:border-l 2xl:border-t-0" data-testid="technical-reading">
                     <h2 className="hidden text-base font-semibold text-gray-100 md:block">{t('research.chart.reading')}</h2>
-                    <div id={`technical-panel-${snapshot.ticker}`} className="mt-3 space-y-4 text-xs text-gray-400">
-                        {last ? <p className="text-xs text-gray-500">{t('research.chart.observedUntil', { date: formatMarketDate(last.date) })}</p> : null}
-                        {last ? <p className="text-xs text-gray-500">{t('research.chart.unconfirmedClose')}</p> : null}
+                    <div id={`technical-panel-${snapshot.ticker}`} className="mt-3 space-y-4 text-sm text-gray-400">
+                        {last ? <p className="text-sm text-gray-500">{t('research.chart.observedUntil', { date: formatMarketDate(last.date) })} · {t('research.chart.unconfirmedClose')}</p> : null}
                         {isSimple ? (
                             <>
                                 <p className="text-sm leading-6 text-gray-200">{trend !== 'Sin datos' ? readingLines(t, trend) : t('research.chart.structureNoData')}</p>
@@ -304,7 +303,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
 }
 
 function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
-    return <div className="min-w-0 rounded-lg bg-gray-900/60 p-2"><dt className="text-xs text-gray-500">{label}</dt><dd className="mt-1 break-words text-xs font-semibold text-gray-200">{value}</dd><dd className="mt-1 text-xs leading-4 text-gray-500">{detail}</dd></div>;
+    return <div className="min-w-0 rounded-lg bg-gray-900/60 p-2"><dt className="text-sm text-gray-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold text-gray-200">{value}</dd><dd className="mt-1 text-sm leading-5 text-gray-500">{detail}</dd></div>;
 }
 
 type CanvasMarker = { date: string; text: string; colorKey: ChartColorKey; count: number };
@@ -694,7 +693,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     return <div className="relative">
         {/* min-h, no h fija con overflow-hidden: al envolver a dos líneas
             (panel estrecho, OHLC/volumen) la segunda quedaba recortada. */}
-        <p className="mb-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-gray-400" data-testid="chart-readout">
+        <p className="mb-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm tabular-nums text-gray-400" data-testid="chart-readout">
             {readout ? <><span className="font-medium text-gray-200">{fmt.formatMarketDate(readout.date)}</span><span className="font-semibold text-gray-50">{price(readout.close, currency, fmt)}</span>{readoutChange != null ? <span className={readoutChange >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{fmt.formatPercent(readoutChange, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}{candleMode && readout.open != null ? <span className="hidden sm:inline">O {price(readout.open, currency, fmt)} · H {price(readout.high ?? readout.close, currency, fmt)} · L {price(readout.low ?? readout.close, currency, fmt)}</span> : null}{!simple && typeof readout.volume === 'number' ? <span className="hidden md:inline">Vol {fmt.formatNumber(readout.volume, { notation: 'compact', maximumFractionDigits: 1 })}</span> : null}</> : null}
         </p>
         <div ref={container} className="h-[340px] w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 sm:h-[440px] xl:h-[520px]" role="figure" tabIndex={keyboardDay ? 0 : undefined} onKeyDown={onCanvasKeyDown} aria-label={keyboardDay ? `${canvasLabel}. ${t('research.chart.canvasKeyboardHint')}` : canvasLabel} data-testid="technical-price-canvas" />
