@@ -107,7 +107,7 @@
     },
     "item9": {
       "question": "How much does it cost? What plans are there?",
-      "answer": "GerarAI is currently in a free beta with manually approved access: we will not charge during the beta and we do not ask for a card. When the final app launches, it will not be open source either."
+      "answer": "GerarAI is free: it is currently in beta with manually approved access and no card required. We will not charge during the beta or when the final app launches, and the final app will be open source. There are no paid plans."
     }
   },
   "login": {
