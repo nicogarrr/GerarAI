@@ -16,21 +16,25 @@ function FirmList({ firms, title, testId }: { firms: AnalystFirmScore[]; title: 
         <div className="min-w-0" data-testid={testId}>
             <h3 className="text-xs font-medium uppercase tracking-wide text-gray-500">{title}</h3>
             <ol className="mt-1 divide-y divide-gray-800">
-                {firms.map((firm) => (
-                    <li className="min-w-0 py-1.5" key={firm.firm}>
-                        <div className="flex items-baseline justify-between gap-3">
+                {firms.map((firm) => {
+                    const error = firm.relative_error;
+                    const magnitude = typeof error === 'number' && Number.isFinite(error) ? Math.abs(error) : null;
+                    return (
+                        <li className="min-w-0 py-1.5" key={firm.firm}>
                             <span className="min-w-0 break-words text-sm font-medium text-gray-100">{firm.firm}</span>
-                            {firm.relative_error !== null && firm.relative_error !== undefined ? (
-                                <span className="shrink-0 text-xs tabular-nums text-gray-400" title={t('research.analystHistory.relativeTitle')}>
-                                    {t('research.analystHistory.relative', { value: fmt.formatNumber(firm.relative_error, { maximumFractionDigits: 1, signDisplay: 'always' }) })}
-                                </span>
+                            <p className="mt-0.5 text-xs tabular-nums text-gray-400">
+                                {t('research.analystHistory.firmLine', { count: firm.samples, error: pct(firm.median_abs_error_pct), hit: pct(firm.direction_hit_rate * 100) })}
+                            </p>
+                            {magnitude !== null && typeof error === 'number' ? (
+                                <p className="mt-0.5 text-xs tabular-nums text-gray-400" title={t('research.analystHistory.relativeTitle')}>
+                                    {magnitude < 0.05 ? t('research.analystHistory.relativeEqual') : t(
+                                        error < 0 ? 'research.analystHistory.relativeLess' : 'research.analystHistory.relativeMore',
+                                        { value: fmt.formatNumber(magnitude, { maximumFractionDigits: 1 }) },
+                                    )}
+                                </p>
                             ) : null}
-                        </div>
-                        <p className="mt-0.5 text-xs tabular-nums text-gray-400">
-                            {t('research.analystHistory.firmLine', { count: firm.samples, error: pct(firm.median_abs_error_pct), hit: pct(firm.direction_hit_rate * 100) })}
-                        </p>
-                    </li>
-                ))}
+                        </li>);
+                })}
             </ol>
         </div>
     );

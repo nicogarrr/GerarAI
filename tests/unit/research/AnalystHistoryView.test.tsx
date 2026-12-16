@@ -37,6 +37,8 @@ describe('AnalystHistoryView', () => {
     expect(screen.getByRole('button', { name: /6 meses/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('analyst-history-top')).toHaveTextContent('Wedbush');
     expect(screen.getByTestId('analyst-history-bottom')).toHaveTextContent('RBC Capital');
+    expect(screen.getByText('9,2 pts menos de error que sus pares')).toBeInTheDocument();
+    expect(screen.getByText('45,2 pts más de error que sus pares')).toBeInTheDocument();
     expect(screen.getByTestId('analyst-history-small-sample')).toHaveTextContent('13 firmas');
     expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('Media del historial (240 objetivos acumulados, no es el consenso vigente)');
     expect(screen.queryByText(/inteligente|ponderado/i)).not.toBeInTheDocument();
@@ -51,6 +53,8 @@ describe('AnalystHistoryView', () => {
     expect(screen.getByText('Analyst track record')).toBeInTheDocument();
     expect(screen.getByTestId('analyst-history-best')).toHaveTextContent('Best horizon for this stock: 6 months');
     expect(screen.getByText('Most accurate')).toBeInTheDocument();
+    expect(screen.getByText('9.2 pts less error than peers')).toBeInTheDocument();
+    expect(screen.getByText('45.2 pts more error than peers')).toBeInTheDocument();
     expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('History mean (240 accumulated targets, not the current consensus)');
     expect(screen.queryByText(/Historial|Consenso|meses|firmas|Mejor/)).not.toBeInTheDocument();
   });
