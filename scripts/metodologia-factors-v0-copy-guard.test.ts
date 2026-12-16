@@ -25,9 +25,10 @@ test('ES: los tres factores se definen con sus métricas reales', () => {
     assert.match(esFactors, /earnings yield \/ FCF yield/);
     assert.match(esFactors, /P\/B/);
     assert.match(esFactors, /ROE/);
-    // Declarados observacionales: sin efecto en score/pesos/ranking y sin validar.
+    // Declarados observacionales: sin efecto en score/pesos/ranking y sin validar
+    // (en llano, sin la jerga PIT/OOS en la página pública).
     assert.match(esFactors, /no entran en el score/i);
-    assert.match(esFactors, /pendientes de validación PIT\/OOS/);
+    assert.match(esFactors, /todavía no están validados para ordenar/);
 });
 
 test('ES: el factor de valor NO se describe como spread CFROI-WACC', () => {
@@ -43,7 +44,7 @@ test('EN: paridad del párrafo de factores', () => {
     assert.match(enFactors, /quality moat score, version 2/);
     assert.match(enFactors, /earnings yield \/ FCF yield/);
     assert.match(enFactors, /do not enter the score/i);
-    assert.match(enFactors, /pending PIT\/OOS validation/);
+    assert.match(enFactors, /not yet validated for ranking/);
 });
 
 test('sin snake_case crudo en el embudo de /metodologia (ES y EN)', () => {
