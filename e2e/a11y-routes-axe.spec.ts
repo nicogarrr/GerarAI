@@ -10,8 +10,11 @@ import { E2E_UI_BACKEND_URL } from "./fixtures/e2e-env";
 // Presupuesto: 0 violaciones serias o criticas por pantalla. Ademas falla si
 // la consola avisa de un error de hidratacion de React.
 //
-// No va en el CI bloqueante: corre en .github/workflows/a11y-perf.yml (manual y
-// nocturno) con E2E_UI_RUN=1 E2E_A11Y_RUN=1. Cubre lo que a11y-app-axe (sin
+// Gate obligatorio (orden de Nicolas, 2026-12-16): corre con E2E_UI_RUN=1,
+// sin flag extra, asi que entra en el job browser-e2e de ci.yml (en el needs
+// del gate «CI gate (single required check)») en cada PR, y tambien en
+// .github/workflows/a11y-perf.yml (manual y nocturno). Una violacion seria o
+// critica tumba el job y, con el, el gate. Cubre lo que a11y-app-axe (sin
 // datos, 3 rutas, axe transitivo 4.11) no ve: watchlist con fichas moviles,
 // ficha, cartera, impuestos, Cerebro, alertas, ajustes, plan, temas, screener.
 //
@@ -25,7 +28,7 @@ import { E2E_UI_BACKEND_URL } from "./fixtures/e2e-env";
 //   Lighthouse). En esas dos pantallas el presupuesto incluye esa regla.
 // - /plan, /knowledge, /propicks, /risk y /corporate-actions: mismo salto
 //   h1 -> h3 (CardTitle es h3 por defecto); ahora h2 y presupuesto 0.
-test.skip(!process.env.E2E_UI_RUN || !process.env.E2E_A11Y_RUN, "Set E2E_UI_RUN=1 E2E_A11Y_RUN=1 to run the a11y sweep.");
+test.skip(!process.env.E2E_UI_RUN, "Set E2E_UI_RUN=1 to run browser tests (incluye este barrido axe, gate obligatorio).");
 test.describe.configure({ mode: "serial" });
 
 const apiSecret = process.env.RESEARCH_AUTH_SECRET ?? "cavaai-e2e-research-secret-at-least-32-characters";

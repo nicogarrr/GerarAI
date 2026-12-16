@@ -255,7 +255,37 @@ momento en que se mide, para que «preparado» no se confunda con «verde».
 | Cerebro bench (80 preguntas es) | cifras inventadas = 0 en el grader determinista; juez LLM ciego solo comparativo | `data-engine/scripts/eval_cerebro_bench.py` (manual, consume cuota, para en 429) | **Preparada**: no corre en CI ni debe (cuota); corrida real pendiente de cuota |
 | Tesis (dataset congelado) | todo gate declarado pasa; un gate que nunca se ejecuta = fallo | `run_offline_evals.py` vía pytest en job `backend` de `ci.yml` | Gateando |
 | RAG/LLM/ingest/valuation/evidence | umbrales de las tablas de arriba | job `evals` de `ci.yml`, fail-closed | Gateando |
-| Accesibilidad AA | axe: 0 violaciones serias/críticas en 14 pantallas × escritorio/375 px; contraste texto ≥ 4,5:1 (token `gray-500` = `#a1a1aa`, 7,4:1) | `a11y-perf.yml` nocturno + manual, **no bloquea** el gate | Medida, no bloqueante: subirla a bloqueante exige PAT con scope `workflow`; recorrido teclado/lector/zoom 200 % sigue manual |
+| Accesibilidad AA | axe: 0 violaciones serias/críticas en pantallas firmadas × escritorio/375 px y públicas/app; contraste texto ≥ 4,5:1 (token `gray-500` = `#a1a1aa`, 7,4:1); Lighthouse nota de accesibilidad ≥ 0,95 (`error`, no aviso) | barrido axe en job `browser-e2e` de `ci.yml` (en el `needs` del gate) en cada PR + `a11y-perf.yml` nocturno/manual con Lighthouse | **Bloqueante desde 2026-12-16** (orden de Nicolás): el barrido dejó de exigir el flag `E2E_A11Y_RUN` que lo confinaba al nocturno; guard `scripts/a11y-visual-gates-guard.test.mjs`. Recorrido teclado/lector/zoom 200 % sigue manual |
+| Visual (páginas públicas) | 0 capturas con diff/nuevas/borradas contra la baseline de main sin aprobar en `scripts/visual-regression-allowlist.json` (allowlist caducada = fallo, trinquete decreciente) | decisión en `scripts/visual-regression-gate.mjs` (fail-closed, probada por el mismo guard); comparación en `visual-regression.yml` | **Preparada, pendiente un paso de workflow**: ese workflow aún termina la comparación en `|| true` y sale 0 sin baseline; cambiarlo exige PAT con scope `workflow` o el clic de Nicolás (parche exacto abajo). Hasta entonces avisa, no bloquea |
 | i18n es/en | paridad exacta de claves (`check:i18n`), 0 literales sin traducir; sin jerga interna nueva en textos | `npm run check:i18n` + guard `scripts/i18n-internal-noise-guard.test.mjs` en `test:guards` | Gateando (baseline exacto: solo landing legal) |
 | Guards frontend | bundle completo verde, descubrimiento por glob fail-closed | `npm run test:guards -- --coverage` en el job `frontend` | Las PR #8430–#8437 están integradas. Para considerar verde una revisión hace falta comprobar la ejecución de ese SHA; una fusión no acredita el resultado. |
 | PWA | manifest instalable, iconos/splash reales con tamaño exacto, SW sin caché autenticada, offline honesto es/en | `tests/unit/pwa/*` en la suite unitaria | Gateando en código; instalación/push reales por verificar en dispositivo |
+
+### Pendiente de workflow para cerrar los gates a11y/visual (2026-12-16)
+
+El token de trabajo no tiene scope `workflow`, así que estos dos pasos no se
+pueden subir desde aquí; necesitan un PAT con ese scope o el clic de Nicolás
+en la web de GitHub. Todo lo demás (decisión fail-closed, guard, barrido axe
+en el gate de `ci.yml`, Lighthouse en `error`) ya está en el repo.
+
+1. **Visual bloqueante** — en `.github/workflows/visual-regression.yml`, paso
+   «Compara con la baseline de main (solo PR)»: quitar el `|| true` de la
+   línea de `reg-cli`, sustituir el `exit 0` sin baseline por `exit 1`, y
+   cerrar el paso con la decisión del repo:
+
+   ```bash
+   npx --yes reg-cli test-results/visual baseline reg-out --matchingThreshold 0.02 --thresholdRate 0.001 --json reg-out/report.json || true
+   node scripts/visual-regression-gate.mjs reg-out/report.json
+   ```
+
+   (El `|| true` queda solo en reg-cli porque reg-cli sale != 0 cuando hay
+   diff y aun así escribe el informe; quien decide es el script, que también
+   falla si el informe no existe.) Después, exigir el check de ese workflow
+   en la protección de `main`, o mover la comparación a un job de `ci.yml`
+   dentro del `needs` del gate.
+2. **Protección de rama** — comprobar en Settings → Branches que `main` exige
+   el check «CI gate (single required check)». Sin eso, un gate en rojo
+   avisa pero no impide fusionar; con eso, axe (ya dentro de `browser-e2e`)
+   bloquea de verdad. Lighthouse seguirá en el nocturno/manual salvo que se
+   añada `pull_request` a `a11y-perf.yml` y se exija su check: es un job de
+   build de producción de ~40 min, decisión de coste, no de código.
