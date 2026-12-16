@@ -486,7 +486,6 @@
   },
   "noReportNext": "Siguiente paso: comprueba que tus operaciones estén importadas en Cartera y pulsa «Regenerar». Sin operaciones completas, el informe no puede cuadrar.",
   "noReportAction": "Revisar operaciones en Cartera",
-  "helpJourney": "Recorrido: fiscalidad española",
   "pdf": {
     "title": "Informe orientativo de la renta {year}",
     "disclaimer": "Ayuda de cálculo orientativa a partir de tus datos importados: no es asesoramiento fiscal personalizado ni una declaración presentada. Contrasta cada cifra con los extractos de tu bróker y con el borrador de la AEAT; si dudas, acude a un asesor fiscal colegiado. GerarAI no presenta nada ante la AEAT.",

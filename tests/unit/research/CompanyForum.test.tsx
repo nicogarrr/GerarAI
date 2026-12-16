@@ -55,6 +55,17 @@ describe('Foro por empresa', () => {
     expect(article.getByRole('link', { name: evidence })).toHaveAttribute('href', url);
   });
 
+  it.each([
+    ['es', 'Aún no tienes nombre de usuario. Elígelo aquí para participar.'],
+    ['en', 'You don’t have a username yet. Choose one here to join the discussion.'],
+  ] as const)('sin username, el aviso indica el mismo formulario visible (%s)', (locale, prompt) => {
+    renderForum(feed, null, locale);
+    const inline = within(screen.getByTestId('forum-username-inline'));
+    expect(inline.getByText(prompt)).toBeVisible();
+    expect(inline.getByRole('textbox')).toBeVisible();
+    expect(inline.getByTestId('username-save')).toBeVisible();
+  });
+
   it('sin username deja leer, lo elige en el foro y publica sin perder el borrador', async () => {
     other.updateUsername.mockResolvedValue({ ok: true, username: 'recien_llegado' });
     forum.publishCompanyPost.mockResolvedValue(ok({ ...reply, author: 'recien_llegado', reply_to: null, is_reply: false }));

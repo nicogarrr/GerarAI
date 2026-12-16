@@ -1443,7 +1443,6 @@
       "sinDatos": "Sin datos para este escenario (no es cero).",
       "reconciliation": "Cuadre: las contribuciones suman {sum} y el impacto total es {total}."
     },
-    "helpJourney": "Cómo leer un escenario What-If",
     "youHold": "Tienes {quantity} acciones de {name} ({ticker}). Escribe cuántas quieres probar: no se vende nada de verdad.",
     "youHoldContribute": "Tienes {quantity} acciones de {name} ({ticker}). Escribe cuántas quieres añadir en la prueba.",
     "quickSell": "Atajos de venta",

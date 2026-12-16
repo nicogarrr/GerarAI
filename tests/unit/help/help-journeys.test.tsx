@@ -88,9 +88,17 @@ describe('recorridos de ayuda', () => {
     const input = screen.getByRole('searchbox');
     const contact = es ? 'Contacto' : 'Contact';
     const docs = es ? 'Documentación' : 'Documentation';
+    const shortcut = () => screen.getByRole('link', { name: contact });
+    expect(shortcut()).toHaveAttribute('href', '#contacto');
+    expect(shortcut().closest('li')).toBeNull();
+    input.focus();
     fireEvent.change(input, { target: { value: contact } });
-    expect(screen.getByRole('link', { name: contact })).toHaveAttribute('href', '#contacto');
+    expect(shortcut()).toHaveAttribute('href', '#contacto');
+    expect(shortcut().closest('li')).not.toBeNull();
+    expect(input).toHaveFocus();
     fireEvent.change(input, { target: { value: docs } });
+    expect(shortcut().closest('li')).toBeNull();
+    expect(input).toHaveFocus();
     expect(screen.getByRole('link', { name: docs })).toHaveAttribute('href', '#docs-inicio');
   });
 
