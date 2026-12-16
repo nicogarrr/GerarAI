@@ -721,6 +721,15 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           {t('research.forum.hubRulesTitle')}
         </summary>
         <p className="mt-2 text-sm leading-6 text-gray-300">{t('research.forum.hubRules')}</p>
+        {/* Las normas completas viven en la página pública: un solo texto
+            para miembros y para quien aún no tiene cuenta. */}
+        <Link
+          className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+          href="/comunidad-de-tesis"
+          prefetch={false}
+        >
+          {t('research.forum.hubRulesPublicLink')}
+        </Link>
       </details>
     </main>
   );
