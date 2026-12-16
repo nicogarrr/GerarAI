@@ -20,12 +20,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('settings.pages.ai.title') };
 }
 
-export default async function SettingsAiPage() {
+export default async function SettingsAiPage({ searchParams }: { searchParams: Promise<{ openrouter?: string | string[] }> }) {
   try {
     await requireAuthenticatedUser();
   } catch {
     return redirectToSignIn();
   }
+  const openrouter = (await searchParams).openrouter;
   const t = await getT();
   const fmt = await getFormat();
   // Techo de 10 s por lectura (lib/settings/with-timeout): sin él cada
@@ -64,6 +65,15 @@ export default async function SettingsAiPage() {
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.ai.title')}</h1>
       <SettingsNav />
+      {openrouter === 'ok' ? (
+        <p role="status" className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-4 text-sm text-gray-200">
+          {t('settings.llm.openrouterConnected')}
+        </p>
+      ) : openrouter === 'error' ? (
+        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
+          {t('settings.llm.openrouterConnectFailed')}
+        </p>
+      ) : null}
       {alert?.kind === 'exhausted' ? (
         <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
           {alert.until
@@ -87,7 +97,7 @@ export default async function SettingsAiPage() {
             parecía la página. Ahora es una sección avanzada colapsada; la
             cuota sigue arriba en una sola línea (llmQuotaAlert). */}
         {llm && canManage ? (
-          <details className="rounded-lg border border-gray-800 p-4">
+          <details className="rounded-lg border border-gray-800 p-4" open={openrouter === 'ok'}>
             <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-gray-200">
               {t('settings.pages.ai.advancedTitle')}
             </summary>
