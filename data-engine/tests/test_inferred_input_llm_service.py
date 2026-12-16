@@ -143,7 +143,7 @@ def test_endpoint_statuses(db, monkeypatch):
     app = FastAPI()
     app.include_router(router, prefix="/companies")
     app.dependency_overrides[get_db] = lambda: db
-    monkeypatch.setattr(svc, "create_llm_provider", lambda: Provider(good()))
+    monkeypatch.setattr(svc, "create_background_llm_provider", lambda: Provider(good()))
     client = TestClient(app)
     assert client.post("/companies/ZZZZ/inferred-inputs/llm", json={}).status_code == 404
     assert client.post("/companies/ASTS/inferred-inputs/llm", json={"input_key": "unsupported"}).status_code == 422
@@ -267,7 +267,7 @@ def test_rate_endpoint_201_and_422_nd_without_sources(db, monkeypatch, key):
     app.include_router(router, prefix="/companies")
     app.dependency_overrides[get_db] = lambda: db
     p = Provider(rate_good(key))
-    monkeypatch.setattr(svc, "create_llm_provider", lambda: p)
+    monkeypatch.setattr(svc, "create_background_llm_provider", lambda: p)
     client = TestClient(app)
     nd = client.post("/companies/ASTS/inferred-inputs/llm", json={"input_key": key})
     assert nd.status_code == 422 and "N/D" in nd.json()["detail"] and p.calls == 0
@@ -353,7 +353,7 @@ def test_rate_endpoint_failure_statuses(db, monkeypatch, key, failure, status):
         db.commit()
     else:
         ticker = "ZZZZ"
-    monkeypatch.setattr(svc, "create_llm_provider", lambda: p)
+    monkeypatch.setattr(svc, "create_background_llm_provider", lambda: p)
     app = FastAPI()
     app.include_router(router, prefix="/companies")
     app.dependency_overrides[get_db] = lambda: db
