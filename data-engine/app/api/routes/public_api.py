@@ -150,6 +150,23 @@ async def screener_matches(
                         service.screener_matches_payload(db, key.tenant_id, screen_id, limit, offset=offset))
 
 
+@public_router.get("/api/v1/community/theses")
+async def community_theses(
+    request: Request,
+    query: str = Query(default="", max_length=120),
+    limit: int = Query(default=50, ge=1, le=100),
+):
+    return await _serve(request, "community:read", lambda db, key:
+                        service.community_feed_payload(db, limit=limit, query=query))
+
+
+@public_router.get("/api/v1/community/theses/{publication_id}")
+async def community_thesis(request: Request, publication_id: int, include_content: bool = False):
+    return await _serve(request, "community:read", lambda db, key:
+                        service.community_detail_payload(
+                            db, publication_id, include_content=include_content))
+
+
 # --- Gestión (sesión firmada; tenant y usuario salen de get_db) -----------
 
 

@@ -7,13 +7,14 @@ export const API_KEY_SCOPES = [
     'portfolio:read',
     'watchlist:read',
     'screener:read',
+    'community:read',
 ] as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
 /** Por defecto todo menos cartera: lo sensible se marca a propósito. */
 export const DEFAULT_API_KEY_SCOPES: ApiKeyScope[] = API_KEY_SCOPES.filter(
-    (scope) => scope !== 'portfolio:read',
+    (scope) => scope !== 'portfolio:read' && scope !== 'community:read',
 );
 
 export type ApiKeyInfo = {

@@ -893,3 +893,26 @@ def test_correccion_nueva_avisa_al_adoptante_hasta_sincronizar(db):
     service.sync_adoption(db, pub_id)
     assert not any(i["kind"] == "correction"
                    for i in service.notifications(db)["items"])
+
+
+def test_api_publica_comunidad_respeta_visibilidad_y_acota_texto(db):
+    """Paridad API/MCP/CLI: el payload público no filtra privadas ajenas
+    ni texto de pago sin derecho, y el texto viaja acotado/declarado."""
+    from app.services import public_api
+    from app.services.public_api import PublicApiError
+
+    as_user(db, 2, "reader", "marco")
+    feed = public_api.community_feed_payload(db, limit=50)
+    titles = {item["title"] for item in feed["items"]}
+    assert titles == {"Tesis SAN", "De pago"}  # nunca la privada ajena
+    paid = public_api.community_detail_payload(
+        db, db.info["paid_id"], include_content=True)
+    assert paid["can_read_full"] is False
+    assert paid["content"] is None and "chunks" not in paid
+    public = public_api.community_detail_payload(
+        db, db.info["public_id"], include_content=True)
+    assert "Banco sólido" in public["content"]
+    assert public["content_truncated"] is False
+    with pytest.raises(PublicApiError) as exc:
+        public_api.community_detail_payload(db, db.info["private_id"])
+    assert exc.value.status == 404

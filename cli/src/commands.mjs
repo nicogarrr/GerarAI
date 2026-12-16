@@ -331,6 +331,39 @@ export const COMMANDS = {
         }
     },
 
+    async community(ctx, args, flags) {
+        needKey(ctx, 'community', 'community:read');
+        const limit = intFlag(flags, 'limit', 20, { max: 100 });
+        const query = args.join(' ').trim();
+        const data = await ctx.client.getJson(
+            `/api/v1/community/theses?limit=${limit}${query ? `&query=${enc(query)}` : ''}`,
+        );
+        if (ctx.json) return printData(data, ctx);
+        const rows = (data?.items ?? []).map((item) => ({
+            id: item.id, ticker: item.ticker ?? '—', titulo: item.title,
+            autor: item.author ?? '—', visibilidad: item.visibility,
+            me_gusta: item.like_count, comentarios: item.comment_count,
+        }));
+        ctx.out(renderTable(rows));
+        ctx.out('Detalle: «gerarai community-thesis <id> [--content]».');
+    },
+
+    async 'community-thesis'(ctx, args, flags) {
+        needKey(ctx, 'community-thesis <id>', 'community:read');
+        const id = Number(args[0]);
+        if (!Number.isInteger(id) || id < 1) {
+            throw new CliError('Uso: gerarai community-thesis <id> [--content]  (ids en «gerarai community»)');
+        }
+        const data = await ctx.client.getJson(
+            `/api/v1/community/theses/${id}?include_content=${flags.content ? 'true' : 'false'}`,
+        );
+        if (ctx.json) return printData(data, ctx);
+        ctx.out(`${data.title} (#${data.id})${data.ticker ? ` · ${data.ticker}` : ''} · @${data.author ?? '—'} · ${data.visibility}`);
+        if (data.summary) ctx.out(data.summary);
+        if (data.content) ctx.out(`\n${data.content}${data.content_truncated ? '\n… (texto acotado; la tesis completa está en la web)' : ''}`);
+        else if (!data.can_read_full) ctx.out('Sin acceso al texto completo de esta tesis.');
+    },
+
     async propicks(ctx, _args, flags) {
         needKey(ctx, 'propicks', 'research:read');
         const limit = intFlag(flags, 'limit', 20, { max: 100 });

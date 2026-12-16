@@ -15,8 +15,9 @@ payload propio, acotado al dueño de la clave.
 - Formato `gerar_live_<prefijo>.<secreto>`. El secreto se enseña **una sola
   vez**; en base de datos solo vive su SHA-256 y el prefijo público.
 - **Scopes** por bloque: `research:read`, `valuation:read`, `thesis:read`,
-  `portfolio:read`, `watchlist:read`, `screener:read`. Por defecto se
-  conceden todos menos `portfolio:read` (la cartera se pide a propósito).
+  `portfolio:read`, `watchlist:read`, `screener:read`, `community:read`.
+  Por defecto se conceden todos menos `portfolio:read` y `community:read`
+  (cartera y comunidad se piden a propósito).
 - Caducidad opcional (1–3650 días) y revocación inmediata desde Ajustes.
   Una clave revocada o caducada responde `401 unauthorized`, igual que una
   clave inventada.
@@ -70,6 +71,8 @@ indicados antes de reintentar.
 | `GET /api/v1/watchlist?limit=500&offset=0` | `watchlist:read` | Tu watchlist ordenada por símbolo |
 | `GET /api/v1/screener/screens` | `screener:read` | Tus screeners guardados y sus criterios |
 | `GET /api/v1/screener/screens/{id}/matches?limit=100&offset=0` | `screener:read` | Coincidencias activas por ticker; `total` cuenta todas, `returned` solo esta página. Si `has_more`, continúa con `next_offset` mientras no cambien las coincidencias. |
+| `GET /api/v1/community/theses?query=&limit=50` | `community:read` | Feed de tesis de la comunidad visible para tu cuenta: públicas/de pago y las tuyas, nunca privadas ajenas |
+| `GET /api/v1/community/theses/{id}?include_content=false` | `community:read` | Detalle y correcciones; con `include_content=true`, texto acotado a 20.000 caracteres solo si puedes leerla entera (`content_truncated` declara el corte) |
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
 
