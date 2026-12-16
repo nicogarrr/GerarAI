@@ -6281,6 +6281,84 @@
         "title": "CreatePortfolioInput",
         "type": "object"
       },
+      "CreatedSharedListOut": {
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SharedListItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "items_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Total"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "revoked": {
+            "title": "Revoked",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "visibility": {
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "description",
+          "visibility",
+          "author",
+          "items",
+          "created_at",
+          "revoked",
+          "mine",
+          "token"
+        ],
+        "title": "CreatedSharedListOut",
+        "type": "object"
+      },
       "Criterion": {
         "properties": {
           "left": {
@@ -29471,17 +29549,6 @@
           "title": {
             "title": "Title",
             "type": "string"
-          },
-          "token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Token"
           },
           "visibility": {
             "title": "Visibility",
@@ -57067,7 +57134,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SharedListOut"
+                  "$ref": "#/components/schemas/CreatedSharedListOut"
                 }
               }
             },

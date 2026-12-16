@@ -49,8 +49,13 @@ class SharedListOut(BaseModel):
     created_at: datetime
     revoked: bool
     mine: bool
-    token: str | None = None
     items_total: int | None = None
+
+
+class CreatedSharedListOut(SharedListOut):
+    # El token en claro solo viaja en la respuesta de creación, una vez;
+    # ninguna lectura (propias, biblioteca, público por token) lo expone.
+    token: str
 
 
 class SharedListsOut(BaseModel):
@@ -106,7 +111,7 @@ def _run(fn, db: Session, *args) -> dict:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
-@router.post("/lists", status_code=201, response_model=SharedListOut)
+@router.post("/lists", status_code=201, response_model=CreatedSharedListOut)
 def create_list(payload: SharedListIn, db: Session = Depends(get_db)) -> dict:
     return _run(service.create, db, payload.kind, payload.title,
                 payload.description, payload.visibility)

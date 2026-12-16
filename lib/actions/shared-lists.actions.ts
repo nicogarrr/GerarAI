@@ -7,6 +7,8 @@ import { AppError } from '@/lib/types/errors';
 import type { components } from '@/lib/research/openapi.generated';
 
 export type SharedList = components['schemas']['SharedListOut'];
+// Solo la creación devuelve el token en claro (una vez); las lecturas no.
+export type CreatedSharedList = components['schemas']['CreatedSharedListOut'];
 export type FinancialGoal = components['schemas']['GoalOut'];
 
 type Result<T> = { ok: true; data: T } | { ok: false; message?: string; status?: number };
@@ -36,7 +38,7 @@ export async function createSharedList(input: {
   if (!input.title.trim()) {
     return { ok: false as const, message: 'Escribe un título para la lista que vas a compartir.' };
   }
-  return run(() => researchRequest<SharedList>('/api/community/lists', {
+  return run(() => researchRequest<CreatedSharedList>('/api/community/lists', {
     // El título viaja recortado: «  Mi lista  » no se guarda con huecos.
     method: 'POST',
     body: jsonBody({ ...input, title: input.title.trim(), description: input.description.trim() }),
