@@ -13,6 +13,8 @@ import { getLocale, getT } from "@/lib/i18n/server";
 import { metadataBaseUrl } from "@/lib/config/site";
 import { publicSans } from "@/lib/public-fonts";
 import { resolveTextSize, TEXT_SIZE_COOKIE } from "@/lib/ui/text-size";
+import { ExperienceModeProvider } from "@/components/ui/experience-mode";
+import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode } from "@/lib/ui/experience-mode";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -106,7 +108,16 @@ export default async function RootLayout({
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   // Tamaño de letra de este navegador (cookie); al entrar, la cuenta
   // manda y TextSizeSync lo refleja aquí y en la cookie.
-  const textSize = resolveTextSize(null, (await cookies()).get(TEXT_SIZE_COOKIE)?.value);
+  const jar = await cookies();
+  const textSize = resolveTextSize(null, jar.get(TEXT_SIZE_COOKIE)?.value);
+  // Nivel de detalle de este navegador (cookie), tambien en publicas y
+  // auth: sin provider, el contexto caia a Experto y /metodologia
+  // pintaba los terminos del glosario sin el trato Simple (objetivo de
+  // 48 px, definicion en el nombre accesible) aunque el usuario hubiera
+  // elegido Simple o no hubiera elegido nada (el defecto es Simple).
+  // Dentro de la app, el layout autenticado anida su provider con el
+  // nivel de la cuenta, que manda sobre esta cookie.
+  const experienceMode = resolveExperienceMode(null, jar.get(EXPERIENCE_MODE_COOKIE)?.value);
   return (
     <html lang={locale} data-text-size={textSize} className={`dark ${publicSans.variable}`} suppressHydrationWarning>
       <body className="font-sans antialiased" suppressHydrationWarning>
@@ -114,7 +125,7 @@ export default async function RootLayout({
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_OPEN_CAPTURE_JS }} />
         {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- script estatico de preferencias de lectura/tacto antes de pintar: constante controlada de lib/ui/accessibility-preferences.ts, sin datos de usuario ni de terceros (solo lee la clave propia de localStorage y valida cada valor contra la lista cerrada); el nonce CSP lo autoriza en cada peticion. Sin esto la pagina naceria con la letra normal y saltaria al hidratar. Va en el layout RAIZ por el mismo motivo que el script anterior. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ACCESSIBILITY_EARLY_SCRIPT }} />
-        <LocaleProvider locale={locale}>{children}</LocaleProvider>
+        <LocaleProvider locale={locale}><ExperienceModeProvider mode={experienceMode}>{children}</ExperienceModeProvider></LocaleProvider>
         <LazyToaster />
         {/* Service worker (app shell + fallback offline). Solo en build de
             producción: en dev las cachés del SW estorban al hot-reload. */}

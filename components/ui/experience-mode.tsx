@@ -8,12 +8,13 @@ import type { ExperienceMode } from '@/lib/ui/experience-mode';
 
 /**
  * Nivel de detalle en cliente (Simple/Intermedio/Experto). Lo monta el
- * layout autenticado con el valor resuelto en el servidor (cuenta, o
- * cookie de este navegador), así el primer render ya es el del nivel
- * elegido (sin parpadeo ni salto de contenido). Fuera del layout
- * (páginas públicas, tests) el defecto es «avanzado» (Experto), el
- * comportamiento histórico de la app; dentro, el layout resuelve
- * cuenta > cookie > Simple y ese es el nivel que se ve y se marca.
+ * layout raíz con el valor resuelto en el servidor desde la cookie de
+ * este navegador (sin elección, Simple), así también las páginas
+ * públicas y de auth pintan el nivel elegido desde el primer render
+ * (sin parpadeo ni salto de contenido). Dentro de la app, el layout
+ * autenticado anida otro provider con cuenta > cookie > Simple y ese
+ * es el nivel que se ve y se marca. Sin ningún provider (tests que no
+ * lo montan) el defecto del contexto sigue siendo «avanzado».
  */
 const ExperienceModeContext = createContext<ExperienceMode>('avanzado');
 const SetExperienceModeContext = createContext<(mode: ExperienceMode) => void>(() => {});
