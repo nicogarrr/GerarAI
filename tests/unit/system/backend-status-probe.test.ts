@@ -44,6 +44,7 @@ function readiness(overrides: Record<string, string> = {}) {
             embeddings: 'ok',
             scheduler: 'ok',
             llm: 'ok',
+            schema: 'ok',
             ...overrides,
         },
     };
