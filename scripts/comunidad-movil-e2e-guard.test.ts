@@ -64,9 +64,12 @@ test('sin texto pequeno ni enlaces de titulo bajo 44 px en Comunidad', () => {
   const inbox = source('components/research/ThesisSocialInbox.tsx');
   assert.match(inbox, /inline-flex min-h-11 items-center hover:text-teal-200/);
   const page = source('app/(root)/comunidad/page.tsx');
-  // Titulo de tesis de Biblioteca tactil y vacio colapsado a una fila.
+  // Titulo de tesis de Biblioteca tactil y, tras el rediseño de Comunidad
+  // vacía (#9869): lista vacía = sección OCULTA (el alta ya va arriba, en
+  // Tesis de la comunidad); error = fila colapsada que declara el fallo.
   assert.match(page, /inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100/);
-  assert.match(page, /library-community-theses-empty-collapsed/);
+  assert.match(page, /communityTheses\?\.length === 0 \? null/);
+  assert.match(page, /communityTheses === null \? t\('ui\.sectionError\.generic'\)/);
 });
 
 test('nombres largos parten palabra a 360-390 px con letra grande', () => {
