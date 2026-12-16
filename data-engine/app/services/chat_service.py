@@ -5470,6 +5470,11 @@ class ChatService:
                     "citations": [
                         *(f"financial_fact:{fact.id}" for fact in facts[:5]),
                         *([f"financial_fact:{market_cap_fact.id}"] if market_cap_fact is not None else []),
+                        # Las líneas de noticias van en el cuerpo con su
+                        # [news_event:id]: sin la cita aquí, la síntesis
+                        # rechazaba citarlas («outside baseline citations»)
+                        # y la respuesta degradaba a la determinista.
+                        *(f"news_event:{event.id}" for event in news[:3]),
                         *holding_citations,
                     ],
                 },
@@ -5506,6 +5511,10 @@ class ChatService:
                     else thesis_text,
                     "citations": [
                         *([f"thesis_version:{thesis.id}"] if thesis else []),
+                        # Igual que noticias en facts: los pasajes de BD van
+                        # en el cuerpo con [document_chunk:id] y su cita
+                        # debe estar declarada para que la síntesis la acepte.
+                        *[f"document_chunk:{chunk.id}" for chunk, _document, _passage in db_chunks[:3]],
                         *[f"knowledge_chunk:{item['id']}" for item in library_context],
                         *[f"knowledge_chunk:{item['id']}" for item in own_documents],
                         *[
