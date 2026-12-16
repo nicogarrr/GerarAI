@@ -128,7 +128,7 @@
     "chooseFile": "Choose your thesis file.",
     "chooseVersion": "Choose the file for the new version.",
     "unsupportedFile": "Unsupported thesis format. Choose PDF, DOCX, EPUB, TXT, Markdown, HTML, XLSX, CSV or an image (PNG, JPG or WebP).",
-    "fileSize": "The file is {size} MB. The maximum is 4 MB. Compress the PDF or upload a smaller file.",
+    "fileSize": "The file is {size} MB. The maximum is 15 MB. Compress the PDF or upload a smaller file.",
     "thesisId": "The thesis identifier is invalid.",
     "commentId": "The comment identifier is invalid.",
     "maxText": "Maximum {max} characters.",
