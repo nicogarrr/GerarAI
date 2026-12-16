@@ -28,6 +28,7 @@ import {
 } from '@/lib/market/live-quotes';
 import { liveRowDelayState, publishedDelayMinutes } from '@/lib/market/live-quote-delay';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { Button } from '@/components/ui/button';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
@@ -136,9 +137,10 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
     // sin hora ni antigüedad intradía y sin cambio (no hay cierre
     // previo en esta lectura). No depende del timestamp de Yahoo.
     const ecbReference = quote.source === 'ecb-reference' && quote.referenceDate ? quote.referenceDate : null;
-    const showChange = !ecbReference && timed && quote.change !== null && quote.changePercent !== null;
+    const { change, changePercent } = quote;
+    const showChange = !ecbReference && timed && change !== null && changePercent !== null;
     // VIX: subir es más volatilidad (riesgo), no positivo: tono invertido.
-    const changeClass = changeToneClass(showChange ? quote.changePercent : null, quote.symbol === '^VIX');
+    const changeClass = changeToneClass(showChange ? changePercent : null, quote.symbol === '^VIX');
     const age = timed ? quoteAgeSeconds(reference, quote.timestamp) : null;
     const day = timed ? dayFormatter.format(ms) : null;
     // Frescura por plaza: la clase PUBLICADA por el proveedor (acciones) se
@@ -210,13 +212,13 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     na
                 ) : (
                     <>
-                        <div>{formatQuoteChange(quote.change, quote.decimals, locale)}</div>
-                        <div className="text-xs">({formatQuoteChangePercent(quote.changePercent, locale)}{locale === 'en' ? '%' : ' %'})</div>
+                        <div>{formatQuoteChange(change, quote.decimals, locale)}</div>
+                        <div className="text-xs">({formatQuoteChangePercent(changePercent, locale)}{locale === 'en' ? '%' : ' %'})</div>
                         {/* Base del cambio con su fecha de sesión: el % de
                             premercado se lee contra ESTE cierre, no contra
                             el precio regular de otra sesión. */}
                         {quote.changeReferenceDate ? (
-                            <div className="text-xs font-normal text-gray-500">{t('markets.live.changeBase', { date: dayFormatter.format(new Date(`${quote.changeReferenceDate}T12:00:00Z`)) })}</div>
+                            <div className="whitespace-normal text-xs font-normal text-gray-500">{t('markets.live.changeBase', { date: dayFormatter.format(new Date(`${quote.changeReferenceDate}T12:00:00Z`)) })}</div>
                         ) : null}
                     </>
                 )}
@@ -382,6 +384,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                             return haystack.includes(needle);
                         })
                         : allRows;
+                    const tableLabel = t('markets.live.tableCaption', { group: t(tab.label) });
                     const groupFetchedAt = entry && validTime(entry.fetchedAt) ? entry.fetchedAt : 0;
                     return (
                         <TabsContent key={tab.key} value={tab.key}>
@@ -413,26 +416,28 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                             ) : showRows && !rows.some(({ quote }) => quote !== null) ? (
                                 <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.groupEmpty')}</p>
                             ) : null}
-                            {showRows ? (
-                                <table className="w-full text-sm">
-                                    {/* Caption y cabeceras solo para lectores de pantalla: la tabla
-                                        no tenía nombre ni cabeceras de columna, y un lector leía
-                                        números sueltos sin saber qué eran. sr-only: el diseño visual
-                                        no cambia. */}
-                                    <caption className="sr-only">{t('markets.live.tableCaption', { group: t(tab.label) })}</caption>
-                                    <thead className="sr-only">
-                                        <tr>
-                                            <th scope="col">{t('markets.live.columns.instrument')}</th>
-                                            <th scope="col">{t('markets.live.columns.price')}</th>
-                                            <th scope="col">{t('markets.live.columns.change')}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {rows.map(({ spec, quote }) => (
-                                            <QuoteRow key={spec.symbol} spec={spec} quote={quote} fetchedAt={groupFetchedAt} nowMs={nowMs} />
-                                        ))}
-                                    </tbody>
-                                </table>
+                            {rows.length > 0 ? (
+                                <OverflowScrollRegion label={tableLabel}>
+                                    <table className="w-full text-sm">
+                                        {/* Caption y cabeceras solo para lectores de pantalla: la tabla
+                                            no tenía nombre ni cabeceras de columna, y un lector leía
+                                            números sueltos sin saber qué eran. sr-only: el diseño visual
+                                            no cambia. */}
+                                        <caption className="sr-only">{tableLabel}</caption>
+                                        <thead className="sr-only">
+                                            <tr>
+                                                <th scope="col">{t('markets.live.columns.instrument')}</th>
+                                                <th scope="col">{t('markets.live.columns.price')}</th>
+                                                <th scope="col">{t('markets.live.columns.change')}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {rows.map(({ spec, quote }) => (
+                                                <QuoteRow key={spec.symbol} spec={spec} quote={quote} fetchedAt={groupFetchedAt} nowMs={nowMs} />
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </OverflowScrollRegion>
                             ) : null}
                         </TabsContent>
                     );
