@@ -79,25 +79,28 @@ GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_stdio.py --check
 
 ## Estado por defecto y permisos (fail-closed)
 
-Encendido por defecto (2026-12-16): se anuncia en la landing, en
-/developers y en el discovery, así que nacer apagado dejaba con un 404 a
-quien acababa de crear su clave. Sin clave válida responde 401: nunca
-queda abierto por una configuración a medias. El operador puede apagarlo
-con `MCP_SOLO_LECTURA_ENABLED=false` (404). El token de operador
-(`MCP_SOLO_LECTURA_TOKEN`, >=32) es opcional y solo da el maestro.
+Apagado. Sin configuración, el endpoint responde 404 como si no existiera.
+Activarlo es decisión del operador y exige clave propia:
 
-Tres niveles de herramientas, cada uno con su scope en la clave:
+```bash
+MCP_SOLO_LECTURA_ENABLED=true
+MCP_SOLO_LECTURA_TOKEN=<clave de al menos 32 caracteres>
+```
 
-| Nivel | Herramientas | Scope |
+Con el flag encendido y sin clave válida, el endpoint responde 401: nunca
+queda abierto por una configuración a medias.
+
+Tres niveles de herramientas, cada uno con su permiso:
+
+| Nivel | Herramientas | Permiso extra |
 | --- | --- | --- |
-| Maestro | 11 | `research:read` y afines |
-| Cuenta | 26 | scopes de cuenta de la clave (tesis, watchlist…) |
-| Cartera | 2 | `portfolio:read` |
+| Maestro | 11 | ninguno |
+| Cuenta | 26 | `MCP_SOLO_LECTURA_CUENTA_ENABLED=true` + `MCP_SOLO_LECTURA_CUENTA_TENANT_ID=<id>` |
+| Cartera | 2 | `MCP_SOLO_LECTURA_CARTERA_ENABLED=true` + `MCP_SOLO_LECTURA_CARTERA_TENANT_ID=<id>` |
 
-Sin el scope de un nivel, sus herramientas ni se anuncian en `tools/list`
+Sin el permiso de un nivel, sus herramientas ni se anuncian en `tools/list`
 ni responden. El cliente nunca elige cuenta: el tenant no es un argumento
-de ninguna herramienta y sale de la fila de la clave. Las variables
-`MCP_SOLO_LECTURA_CUENTA_*`/`CARTERA_*` ya no se usan en esta ruta.
+de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 
 ## Discovery
 
@@ -118,7 +121,10 @@ sandbox anónimo ni clave de demostración compartida.
 - Máximo de 300 peticiones por minuto por IP. Además, por IP y credencial
   se aplica el límite de la clave API o, para el token de operador,
   `MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE` (por defecto 60, rango 1–600).
-  Al agotar un límite, la respuesta es 429 con `Retry-After`.
+  Al agotar un límite, la respuesta es 429 con `Retry-After`. Cada
+  respuesta (éxito, error o 202 de notificación) lleva `X-RateLimit-Limit`,
+  `X-RateLimit-Remaining` y `X-RateLimit-Reset` del último cubo medido
+  (IP antes de autenticar; clave después), como la API pública v1.
 - En producción los procesos comparten las ventanas de 60 segundos en
   Redis. Si el contador no está disponible, se devuelve 503 con
   `Retry-After`. En desarrollo y pruebas se usa un contador local acotado.
@@ -127,7 +133,8 @@ sandbox anónimo ni clave de demostración compartida.
   y no se sirve `Access-Control-Allow-Origin`; conecta desde tu cliente
   MCP o tu servidor, nunca con la clave en código de navegador.
 - Todos los errores salen en JSON-RPC (`{jsonrpc, id, error:{code,
-  message}}`), también los del transporte: 401 `-32001`, 403 `-32003`,
+  message}}`), también los del transporte, con el `id` de la petición
+  cuando el cuerpo se pudo parsear (`null` solo si no): 401 `-32001`, 403 `-32003`,
   404 con el flag apagado `-32004`, 413 `-32600`, 429 `-32029` (con
   `Retry-After`) y 503 `-32603`. El status HTTP no cambia; lo que ya no
   alterna es el cuerpo entre `{detail}` y `{error}`.
