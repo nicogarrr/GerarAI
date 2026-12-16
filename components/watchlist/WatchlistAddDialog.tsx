@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import { addToWatchlistCanonical } from '@/lib/actions/watchlist.actions';
 import { showErrorToast } from '@/lib/toast';
+import { watchlistAddTarget } from '@/lib/watchlist/add-target';
 import { SYMBOL_VALIDATION } from '@/lib/constants';
 
 /**
@@ -21,10 +22,17 @@ import { SYMBOL_VALIDATION } from '@/lib/constants';
  * símbolo). Carga diferido al abrir el diálogo (ver WatchlistAddButton), así
  * el buscador no viaja en el JS inicial de /watchlist.
  */
-export default function WatchlistAddDialog({ followedSymbols, open }: { followedSymbols: string[]; open: boolean }) {
+export default function WatchlistAddDialog({ followedSymbols, open, requestedSymbol = null }: {
+    followedSymbols: string[];
+    open: boolean;
+    requestedSymbol?: string | null;
+}) {
     const router = useRouter();
     const t = useT();
-    const [term, setTerm] = useState('');
+    // Una propuesta válida se puede editar o confirmar por símbolo. No
+    // buscar automáticamente ni sustituirla por la primera coincidencia.
+    const suggested = watchlistAddTarget(requestedSymbol)?.symbol;
+    const [term, setTerm] = useState(suggested ?? '');
     const [adding, setAdding] = useState<string | null>(null);
     const [added, setAdded] = useState<Set<string>>(new Set());
     // Lo seguido AL ABRIR el diálogo: la prop followedSymbols cambia cuando
@@ -97,6 +105,7 @@ export default function WatchlistAddDialog({ followedSymbols, open }: { followed
             </DialogHeader>
             <TickerSearchInput
                 value={term}
+                initialSelectedValue={suggested}
                 onValueChange={setTerm}
                 onSelect={(stock) => void handleAdd(stock)}
                 onEnterWithoutResults={() => {
@@ -112,7 +121,7 @@ export default function WatchlistAddDialog({ followedSymbols, open }: { followed
             />
             {canAddManual && !adding ? (
                 <div className="flex flex-wrap items-center gap-2 text-sm text-gray-400">
-                    <span>{t('watchlist.add.notListed')}</span>
+                    {manualSymbol !== suggested && <span>{t('watchlist.add.notListed')}</span>}
                     <Button
                         type="button"
                         variant="ghost"
