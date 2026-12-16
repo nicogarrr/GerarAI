@@ -152,6 +152,18 @@ export function publicPageMetadata({
 }
 
 /**
+ * Demo pública en el idioma de quien lee: `/ejemplo` es la ficha de
+ * ejemplo en español y `/demo` su versión inglesa de idioma fijo.
+ * La portada y /precios en español enlazaban a `/demo`: el visitante
+ * pulsaba «Ver la demo pública» y aterrizaba en inglés (auditoría
+ * 2026-12-16). Un solo sitio decide la ruta, como el resto de listas
+ * públicas de este módulo.
+ */
+export function publicDemoPath(locale: string): '/ejemplo' | '/demo' {
+    return locale === 'en' ? '/demo' : '/ejemplo';
+}
+
+/**
  * CTA principal de una página pública según sesión y alta abierta.
  *
  * Con sesión nunca se invita a crear la cuenta que ya existe: el destino es
