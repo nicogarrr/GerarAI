@@ -749,6 +749,24 @@ def _split_factor_since_thesis(
     return cumulative_split_factor_after([e for e in events if e[0] <= close_day], thesis_day)
 
 
+def _flow_period_filters(model: type[FinancialFact] | type[CalculatedMetric], metric: str):
+    """Filtrar flujos trimestrales antes del LIMIT en ambas fuentes.
+
+    El balance sí se puede observar al cierre de un trimestre. Para flujos,
+    una etiqueta Q1-Q4 en cualquiera de las dos columnas supone un trimestre,
+    no los ingresos o beneficios de todo un año.
+    """
+    if metric not in FLOW_METRICS:
+        return ()
+    quarter = func.upper(func.trim(model.fiscal_quarter))
+    period = func.upper(func.trim(model.period))
+    return (
+        or_(quarter.is_(None), quarter.not_in(QUARTER_LABELS)),
+        period.not_in(QUARTER_LABELS),
+        ~or_(*(period.like(f"%:{q}") for q in QUARTER_LABELS)),
+    )
+
+
 def observe(db: Session, rule: AlertRule) -> tuple[Decimal | None, dict[str, Any]]:
     """Valor actual de la metrica de un criterio de tesis, con su procedencia."""
     target = rule.target or {}
@@ -813,6 +831,7 @@ def observe(db: Session, rule: AlertRule) -> tuple[Decimal | None, dict[str, Any
                 CalculatedMetric.company_id == rule.company_id,
                 CalculatedMetric.metric == name,
                 CalculatedMetric.value.is_not(None),
+                *_flow_period_filters(CalculatedMetric, name),
             )
             .order_by(
                 desc(CalculatedMetric.fiscal_year), desc(CalculatedMetric.created_at)
@@ -851,20 +870,13 @@ def observe(db: Session, rule: AlertRule) -> tuple[Decimal | None, dict[str, Any
                 "source_fact_ids": list(calculated.source_fact_ids or []),
             }
         query = select(FinancialFact).where(
-            FinancialFact.company_id == rule.company_id, FinancialFact.metric == name
+            FinancialFact.company_id == rule.company_id,
+            FinancialFact.metric == name,
+            # Conservar filas antiguas sin fecha, pero jamás adelantar
+            # la publicación de un filing con fecha conocida.
+            or_(FinancialFact.filed.is_(None), FinancialFact.filed <= date.today()),
+            *_flow_period_filters(FinancialFact, name),
         )
-        if name in FLOW_METRICS:
-            # Un flujo (ingresos, beneficio...) de un trimestre no es el del año:
-            # el 10-Q del Q1 tiene fiscal_year mas reciente que el ultimo 10-K y
-            # ganaba el orden, asi que «ingresos < X» comparaba un trimestre con
-            # un umbral anual. Solo cuentan los datos anuales.
-            query = query.where(
-                or_(
-                    FinancialFact.fiscal_quarter.is_(None),
-                    FinancialFact.fiscal_quarter.not_in(QUARTER_LABELS),
-                ),
-                ~or_(*(FinancialFact.period.like(f"%:{q}") for q in QUARTER_LABELS)),
-            )
         fact = db.scalar(
             query.order_by(desc(FinancialFact.fiscal_year), desc(FinancialFact.created_at)).limit(1)
         )
