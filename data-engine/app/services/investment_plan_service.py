@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.local_date import local_today
+from app.core.tenancy import tenant_filters
 from app.models import (
     CashBalance,
     Company,
@@ -127,6 +128,7 @@ class InvestmentPlanService:
     def get_plan(self, db: Session) -> InvestmentPlan | None:
         return db.scalar(
             select(InvestmentPlan)
+            .where(*tenant_filters(db, InvestmentPlan))
             .order_by(InvestmentPlan.created_at.asc())
             .limit(1)
         )
@@ -185,7 +187,12 @@ class InvestmentPlanService:
         currency: str = "EUR",
         external_id: str | None = None,
         note: str = "",
+        kind: str = "contribution",
     ) -> PlanContribution:
+        # Aportación o retirada: el importe es siempre positivo y el signo
+        # lo pone kind (las filas anteriores a 0196 son aportaciones).
+        if kind not in ("contribution", "withdrawal"):
+            raise ValueError("El tipo de movimiento del plan debe ser aportación o retirada.")
         # Normalize before BOTH persistence and retry comparison. Letting the
         # DB/driver round a float first differs at half cents across backends.
         amount = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -193,12 +200,12 @@ class InvestmentPlanService:
         # para que el reintento con la misma referencia no sea un «conflicto».
         currency = (currency or "").strip().upper()
         if amount <= 0:
-            raise ValueError("El importe de la aportación debe ser positivo con precisión de céntimos.")
-        # Una aportación futura contaría hoy como dinero ya aportado («En camino»
+            raise ValueError("El importe del movimiento debe ser positivo con precisión de céntimos.")
+        # Un movimiento futuro contaría hoy como dinero ya movido («En camino»
         # adelantado) y leería una tasa de cambio que aún no existe. Un día de
         # margen: el usuario en Madrid puede ir por delante del reloj del servidor.
         if date_ > date.today() + timedelta(days=1):
-            raise ValueError("La fecha de la aportación no puede ser futura.")
+            raise ValueError("La fecha del movimiento no puede ser futura.")
         plan = self.get_plan(db)
         if plan is None:
             raise ValueError("Investment plan does not exist yet; create it first")
@@ -211,22 +218,27 @@ class InvestmentPlanService:
                 select(PlanContribution).where(
                     PlanContribution.external_id == external_id,
                     PlanContribution.plan_id == plan.id,
+                    *tenant_filters(db, PlanContribution),
                 )
             )
             if existing is not None:
                 # Compare at the stored monetary precision, but do not rewrite
-                # historical rows or reinterpret currency units/case.
+                # historical rows or reinterpret currency units/case. Una
+                # retirada con la misma referencia que una aportación es otro
+                # movimiento, no un reintento.
                 if (
                     existing.date != date_
                     or existing.amount != amount
                     or existing.currency != currency
+                    or (existing.kind or "contribution") != kind
                 ):
                     raise ContributionConflict(
-                        "La referencia ya identifica otra aportación con fecha, importe o divisa distintos."
+                        "La referencia ya identifica otro movimiento con tipo, fecha, importe o divisa distintos."
                     )
                 return existing
         contribution = PlanContribution(
             plan_id=plan.id,
+            kind=kind,
             date=date_,
             amount=amount,
             currency=currency,
@@ -245,14 +257,25 @@ class InvestmentPlanService:
         return list(
             db.scalars(
                 select(PlanContribution)
-                .where(PlanContribution.plan_id == plan.id)
-                .order_by(PlanContribution.date)
+                .where(
+                    PlanContribution.plan_id == plan.id,
+                    *tenant_filters(db, PlanContribution),
+                )
+                .order_by(PlanContribution.date, PlanContribution.id)
                 .limit(limit)
             )
         )
 
     def delete_contribution(self, db: Session, contribution_id: int) -> bool:
-        contribution = db.get(PlanContribution, contribution_id)
+        # Select con filtro de tenant, no db.get: el criteria de tenant no
+        # acota una carga por clave primaria y borrar por id ajeno sería
+        # cruzar de tenant conociendo el id.
+        contribution = db.scalar(
+            select(PlanContribution).where(
+                PlanContribution.id == contribution_id,
+                *tenant_filters(db, PlanContribution),
+            )
+        )
         if contribution is None:
             return False
         db.delete(contribution)
@@ -264,13 +287,18 @@ class InvestmentPlanService:
         plan = self.get_plan(db)
         if plan is None:
             return {"plan_exists": False}
-        # F369: sin tope silencioso de filas y con cada aportacion convertida a la
-        # divisa base con el FX de su fecha; sin FX no se suma a la par.
+        # F369: sin tope silencioso de filas y con cada movimiento convertido a la
+        # divisa base con el FX de su fecha; sin FX no se suma a la par. El
+        # total real es NETO: las retiradas restan (0196), así que gap y
+        # on_track miden lo que queda dentro del bróker frente a lo previsto.
         contributions = list(
             db.scalars(
                 select(PlanContribution)
-                .where(PlanContribution.plan_id == plan.id)
-                .order_by(PlanContribution.date)
+                .where(
+                    PlanContribution.plan_id == plan.id,
+                    *tenant_filters(db, PlanContribution),
+                )
+                .order_by(PlanContribution.date, PlanContribution.id)
             )
         )
         portfolio = self.fx.portfolio(db)
@@ -278,9 +306,10 @@ class InvestmentPlanService:
         total_actual = Decimal("0")
         missing_fx: list[dict] = []
         for contribution in contributions:
+            sign = Decimal("-1") if contribution.kind == "withdrawal" else Decimal("1")
             currency = (contribution.currency or "").upper()
             if base_currency is not None and currency == base_currency:
-                total_actual += contribution.amount
+                total_actual += sign * contribution.amount
                 continue
             rate = (
                 self.fx.rate(
@@ -303,7 +332,7 @@ class InvestmentPlanService:
                     }
                 )
                 continue
-            total_actual += contribution.amount * rate
+            total_actual += sign * contribution.amount * rate
         complete = not missing_fx
         # «Este mes» es el del usuario (Europe/Madrid), no el día UTC del servidor:
         # entre las 00:00 y las 02:00 del día 1 en Madrid la cuota nueva ya cuenta.
@@ -372,6 +401,95 @@ class InvestmentPlanService:
             ),
             "target_allocations": plan.target_allocations,
         }
+
+    def current_period_pending(
+        self,
+        db: Session,
+        *,
+        target_currency: str,
+        today: date | None = None,
+    ) -> Decimal | None:
+        """Cuota del periodo en curso aún sin cubrir, en ``target_currency``.
+
+        Periodo explícito, no el gap acumulado: el periodo es
+        [aniversario mensual de start_date, siguiente aniversario) que
+        contiene hoy, y solo cuentan los movimientos netos (aportaciones
+        menos retiradas) fechados dentro de él y no futuros. Lo aportado
+        de más en periodos anteriores no tapa la cuota de este, y un
+        atraso acumulado tampoco se arrastra aquí (eso es gap_base).
+        Sin plan o con el plan aún sin empezar: 0. Sin tipo de cambio para
+        la cuota o para algún movimiento del periodo: None, nunca paridad
+        inventada.
+        """
+        plan = self.get_plan(db)
+        if plan is None:
+            return Decimal("0")
+        today = today or local_today()
+        if today < plan.start_date:
+            return Decimal("0")
+        months = self._months_between(plan.start_date, today)
+        if self._add_months_clamped(plan.start_date, months) > today:
+            months -= 1
+        period_start = self._add_months_clamped(plan.start_date, months)
+        period_end = self._add_months_clamped(plan.start_date, months + 1)
+        # Cuota legacy sin divisa registrada: el contrato anterior la lee
+        # como divisa base (mismo criterio que plan_metrics).
+        quota_currency = (
+            (plan.monthly_contribution_currency or "").upper()
+            or self.fx.base_currency(db)
+        )
+        quota = self._convert(
+            db,
+            amount=plan.monthly_contribution,
+            from_currency=quota_currency,
+            to_currency=target_currency,
+            as_of=today,
+        )
+        if quota is None:
+            return None
+        net = Decimal("0")
+        rows = db.scalars(
+            select(PlanContribution).where(
+                PlanContribution.plan_id == plan.id,
+                PlanContribution.date >= period_start,
+                PlanContribution.date < period_end,
+                PlanContribution.date <= today,
+                *tenant_filters(db, PlanContribution),
+            )
+        )
+        for row in rows:
+            converted = self._convert(
+                db,
+                amount=row.amount,
+                from_currency=(row.currency or "").upper(),
+                to_currency=target_currency,
+                as_of=row.date,
+            )
+            if converted is None:
+                return None
+            net += -converted if row.kind == "withdrawal" else converted
+        return max(Decimal("0"), quota - net)
+
+    def _convert(
+        self,
+        db: Session,
+        *,
+        amount: Decimal,
+        from_currency: str,
+        to_currency: str,
+        as_of: date,
+    ) -> Decimal | None:
+        """Importe en otra divisa con FX fechado y fresco; None sin tipo."""
+        if from_currency == to_currency:
+            return amount
+        rate = self.fx.rate(
+            db,
+            quote_currency=from_currency,
+            base_currency=to_currency,
+            as_of=as_of,
+            max_age_days=MAX_FX_AGE_DAYS,
+        )
+        return amount * rate if rate is not None else None
 
     def _expected_base(
         self,
