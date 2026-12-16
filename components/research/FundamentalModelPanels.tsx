@@ -442,7 +442,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
             <p className="mt-2 text-xs leading-5 text-gray-500">
               {ti('research.model.reverseHelp')}
             </p>
-            <ImpliedGrowthDetail reverse={model.reverse_dcf} t={ti} />
+            <ImpliedGrowthDetail reverse={model.reverse_dcf} t={ti} locale={locale} />
           </div>
         </div>
       </div>
@@ -791,8 +791,8 @@ function isSuggested(metadata: Record<string, unknown> | undefined): boolean {
   return (metadata?.auto_link as { status?: unknown } | undefined)?.status === 'suggested';
 }
 
-function ImpliedGrowthDetail({ reverse, t: ti }: { reverse: Parameters<typeof impliedGrowthView>[0]; t: TranslateFn }) {
-  const view = impliedGrowthView(reverse);
+function ImpliedGrowthDetail({ reverse, t: ti, locale = 'es' }: { reverse: Parameters<typeof impliedGrowthView>[0]; t: TranslateFn; locale?: Locale }) {
+  const view = impliedGrowthView(reverse, locale);
   if (!view.perpetual && !view.split.length && !view.grid) return null;
   return (
     <div className="mt-3 space-y-3 border-t border-gray-800 pt-3" data-testid="implied-growth">
