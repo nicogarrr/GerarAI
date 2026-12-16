@@ -1,5 +1,7 @@
 // Compartida por layout servidor y Sidebar cliente.
-export const SIDEBAR_COLLAPSED_COOKIE = 'cavaai-sidebar-collapsed';
+// Renombrada de `cavaai-sidebar-collapsed` en el rebrand (QA 2026-12-16):
+// quien tuviera la vieja pierde una vez el pliegue guardado, nada más.
+export const SIDEBAR_COLLAPSED_COOKIE = 'gerarai-sidebar-collapsed';
 
 /**
  * Atajo de pliegue del lateral: Ctrl+B / Cmd+B, el patrón de

@@ -14,7 +14,7 @@ import Sidebar from '@/components/layout/Sidebar';
 describe('Sidebar (navegación de escritorio)', () => {
     beforeEach(() => {
         currentPathname = '/inicio';
-        document.cookie = 'cavaai-sidebar-collapsed=;path=/;max-age=0';
+        document.cookie = 'gerarai-sidebar-collapsed=;path=/;max-age=0';
     });
 
     it('acordeón: siete hubs a la vista y cada hub despliega sus hijos', () => {
@@ -119,9 +119,9 @@ describe('Sidebar (navegación de escritorio)', () => {
     it('plegar y desplegar persiste la preferencia en la cookie', () => {
         render(<Sidebar collapsed={false} />);
         fireEvent.click(screen.getByRole('button', { name: 'Plegar menú' }));
-        expect(document.cookie).toContain('cavaai-sidebar-collapsed=1');
+        expect(document.cookie).toContain('gerarai-sidebar-collapsed=1');
         fireEvent.click(screen.getByRole('button', { name: 'Expandir menú' }));
-        expect(document.cookie).toContain('cavaai-sidebar-collapsed=0');
+        expect(document.cookie).toContain('gerarai-sidebar-collapsed=0');
     });
 
     it('plegado: el aside lleva data-collapsed y los enlaces conservan nombre accesible vía title', () => {
@@ -144,10 +144,10 @@ describe('Sidebar (navegación de escritorio)', () => {
         render(<Sidebar collapsed={false} />);
         fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
         expect(screen.getByRole('complementary')).toHaveAttribute('data-collapsed', 'true');
-        expect(document.cookie).toContain('cavaai-sidebar-collapsed=1');
+        expect(document.cookie).toContain('gerarai-sidebar-collapsed=1');
         fireEvent.keyDown(window, { key: 'b', metaKey: true });
         expect(screen.getByRole('complementary')).not.toHaveAttribute('data-collapsed');
-        expect(document.cookie).toContain('cavaai-sidebar-collapsed=0');
+        expect(document.cookie).toContain('gerarai-sidebar-collapsed=0');
     });
 
     it('la tecla b sin modificador (o con Shift/Alt) no pliega el lateral', () => {

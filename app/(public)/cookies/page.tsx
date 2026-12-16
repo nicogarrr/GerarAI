@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import { getLocale, getT } from '@/lib/i18n/server';
 import { publicPageMetadata } from '@/lib/public/public-pages';
+import { SIDEBAR_COLLAPSED_COOKIE } from '@/lib/ui/sidebar-preference';
 import { TEXT_SIZE_COOKIE } from '@/lib/ui/text-size';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export default async function CookiesPage() {
         { name: 'gerarai_locale', purpose: t('landing.cookies.table.localePurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: 'gerarai_experience_mode', purpose: t('landing.cookies.table.experiencePurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: TEXT_SIZE_COOKIE, purpose: t('landing.cookies.table.textSizePurpose'), duration: t('landing.cookies.table.yearDuration') },
-        { name: 'cavaai-sidebar-collapsed', purpose: t('landing.cookies.table.sidebarPurpose'), duration: t('landing.cookies.table.yearDuration') },
+        { name: SIDEBAR_COLLAPSED_COOKIE, purpose: t('landing.cookies.table.sidebarPurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: 'gerarai-watchlist-cols', purpose: t('landing.cookies.table.watchlistColsPurpose'), duration: t('landing.cookies.table.yearDuration') },
     ];
     return (
