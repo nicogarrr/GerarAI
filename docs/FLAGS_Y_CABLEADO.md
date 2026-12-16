@@ -89,14 +89,14 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 
 | Flag | Motivo exacto para no encenderla |
 |---|---|
-| `MCP_SOLO_LECTURA_ENABLED` | Desactivado responde 404. Activado exige una clave API de Ajustes (401 sin credencial); la cuenta y los permisos salen de la clave, incluida `portfolio:read` para cartera. El token opcional de operador de al menos 32 caracteres solo da acceso al maestro. Ver [MCP de solo lectura](./MCP_SOLO_LECTURA.md). |
+| `MCP_SOLO_LECTURA_ENABLED` | **Encendida por defecto (2026-12-16)** en código y compose: se anuncia en landing/developers/discovery y exige clave API de Ajustes (401 sin credencial); la cuenta y los permisos salen de los scopes de la clave, incluida `portfolio:read` para cartera. Token de operador opcional, solo maestro. Apagar con `=false` (404). Ver [MCP de solo lectura](./MCP_SOLO_LECTURA.md). |
 | `ASISTENTA_LECTURA_ENABLED` | Exige secretos espejo en Asistenta y chat vinculado confirmado. |
 | `NEWS_RAG_ENABLED` | Sin corpus ingerido: la colección `news_rag_v1` no existe; encender sin ingesta no responde. |
 | `RAG_HYBRID_ENABLED` | Sparse BM25 exige reindexar la colección antes; sin reindex, ingesta/búsqueda quedan a medias. |
-| `KNOWLEDGE_RAG_ENABLED` | El piloto no pasó precisión de citas ni abstención (ver `config.py`); además exige margen de memoria que el backend no tiene. |
+| `KNOWLEDGE_RAG_ENABLED` | Encendida en la VM de producción (`=1`, índice parcial declarado); en el repo sigue apagada por defecto para no encender un despliegue sin índice ni margen de memoria. No quitar la variable de la VM. |
 | `RESEARCH_PRECOMPUTE_ENABLED`, `SECOND_ORDER_LLM_ENABLED`, `THESIS_NARRATIVE_LLM_ENABLED`, `CAVA_THESIS_DEBATE_ENABLED` | Trabajos adicionales con coste de cuota. El cambio de proveedor no los activa. Comprobar cuota y presupuesto antes de habilitarlos. |
 | `THESIS_LEAN_GATE_ENABLED` | La puerta bloquea publicar si no compila; el sello opcional (`THESIS_LEAN_SEAL_ENABLED`) va encendido con Lean 4.36 en la imagen y no bloquea. |
-| `PUBLIC_DEALS_ENABLED` | API+UI+tool existen, pero no hay job de ingesta ni entrada en navegación: encender sirve una sección vacía. Falta ingesta+nav. |
+| `PUBLIC_DEALS_ENABLED` | API+UI (`/deals`)+tool Cerebro existen, pero no hay job de ingesta programado ni entrada en navegación: encender hoy sirve una sección vacía. Falta cablear ingesta+nav antes de encender. |
 | `PUBLIC_MARKET_DATA_ENABLED` | Repositorio sin consumidor: falta el resolver que lo lea. |
 | `GERARAI_ESMA_FIRDS_ENABLED` | Falta job y superficie (testigo ISIN/MIC); no debe ir al RAG. |
 | `GERARAI_FR_INPI_ENABLED` | Solo CLI por SIREN; falta mapa emisor-SIREN revisado y superficie. |
@@ -109,13 +109,13 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 | `ANALYST_CONSENSUS_OPEN_TO_ALL` | Licencia Finnhub gratuita de uso personal: solo con licencia comercial. |
 | `CRIPTO_MARKET_OPEN_TO_ALL` | Términos Kraken/Coinbase limitan la visualización a uso personal; el escáner corre solo para el tenant personal. |
 | `IBKR_DEDICATED_SYNC_ENABLED` | Exige consumidor dedicado y presupuesto de memoria medido; el token Flex es de una cuenta. |
-| `PRICING_PAGE_ENABLED` | Página de precios: exige parte comercial (pago, términos, SLA) aprobada. |
+| `PRICING_PAGE_ENABLED` | Apagada: `/precios` es la página de beta gratuita sin planes ni cifras. Encenderla publica planes previstos; exige decisión comercial del dueño. |
 | `NEXT_PUBLIC_ANALYTICS_AGGREGATE_ENABLED` + `ANALYTICS_AGGREGATE_ENABLED` | Analítica agregada sin IP/usuario y con opt-out, pero es decisión de privacidad. Cableada en build y servidor. |
 | `FREE_SOURCES_DBNOMICS_IMF_ENABLED` | Reuso comercial del FMI WEO pide permiso previo. BCE/Eurostat/BIS/Treasury/Frankfurter ya se activaron en la VM (P4). |
 | `OPTIONS_CHAIN_RICH_ENABLED` | Sin consumidor y dato OPRA sin licencia de redistribución. |
 | `PLAN_CURRENCY_ENFORCED` | Reinterpreta despliegues existentes del plan; exige migración/decisión. |
 | `TELEGRAM_*`, `WEB_PUSH_ENABLED`, `INSIDER_ALERTS_ENABLED`, `LANGFUSE_ENABLED`, `THESIS_GO_ENABLED` | Exigen token/claves VAPID/claves propias del dueño; ya cableadas en compose. |
-| `BILLING_ENABLED` + `PRICING_PAGE_ENABLED` | Cobro y página de precios: exigen cuenta Stripe y parte legal/comercial aprobada. |
+| `BILLING_ENABLED` | Cobro dormido y doble llave (flag + Stripe completo): checkout/portal/webhook no cobran en beta y `/api/billing/status` ya no devuelve precios ni límites con el cobro apagado (2026-12-16). Encender exige cuenta Stripe del titular y parte legal/comercial aprobada; no purgar la infraestructura preparada sin decisión del dueño. |
 | `ACCESS_REQUEST_TTL_ENABLED` | Borrado por TTL de solicitudes de acceso en Mongo: retención/borrado es decisión del dueño. |
 | `PASSKEYS_ENABLED` | Solo existe en el plan de seguridad; no hay código que encender (exige dominio). |
 | `SEC_DOCUMENT_JOBS_ENABLED` | Apagada a propósito: la SEC bloquea la IP de producción (403) y esos jobs envenenaban la cola; la metadata entra por el espejo HF. |
@@ -137,3 +137,32 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 - Productores `parcial`/`sin_consumidor` del registro de cableado
   (`data-engine/app/providers/wiring_registry.py`, `KNOWN_GAPS`): la
   lista viva y decreciente está ahí, con motivo por productor.
+
+## Revisión 2026-12-16 (flags apagadas y huérfanos)
+
+Encendida en esta revisión: `MCP_SOLO_LECTURA_ENABLED` (arriba).
+Corregido sin encender nada: `/api/billing/status` deja de anunciar
+precios/límites en beta gratuita.
+
+Siguen apagadas con motivo verificado en código/compose, agrupadas:
+credenciales/canales del dueño (`TELEGRAM_*`, `WEB_PUSH_ENABLED`+VAPID,
+SMTP, `LANGFUSE_ENABLED`, `THESIS_GO_ENABLED`, OAuth Google/GitHub/Apple
+sin secretos en la VM, `ASISTENTA_LECTURA_ENABLED`), licencias/derechos
+(`ANALYST_CONSENSUS_OPEN_TO_ALL`, `CRIPTO_MARKET_OPEN_TO_ALL`,
+`PUBLIC_MARKET_DATA_ENABLED`, `OPTIONS_CHAIN_RICH_ENABLED`,
+`CAVAAI_ENABLE_DEEP_PRICE_BACKFILL`, `FREE_SOURCES_DBNOMICS_IMF_ENABLED`),
+cuota LLM (`RESEARCH_PRECOMPUTE_ENABLED`, `SECOND_ORDER_LLM_ENABLED`,
+`THESIS_NARRATIVE_LLM_ENABLED`, `CAVA_THESIS_DEBATE_ENABLED`,
+`EXPERT_TEAM_ENABLED` —este último encendido en la VM—), RAG sin
+ingesta/reindex (`NEWS_RAG_ENABLED`, `RAG_HYBRID_ENABLED`), decisiones de
+seguridad/privacidad/comercial (`NEW_ACCOUNT_QUOTA_ENABLED`+`ALLOW_AUTO_APPROVE`,
+analítica agregada, `ACCESS_REQUEST_TTL_ENABLED`, `PRICING_PAGE_ENABLED`,
+`BILLING_ENABLED`, `PLAN_CURRENCY_ENFORCED`, `GERARAI_PAID_THESES_ENABLED`),
+operación (`ERROR_WATCHER_*`, retenciones fuera de dry-run,
+`SEC_DOCUMENT_JOBS_ENABLED` por bloqueo SEC de la IP, `IBKR_DEDICATED_SYNC_ENABLED`,
+`CAVAAI_ENABLE_STRATEGY_LAB` lote semanal, `GERARAI_SOURCE_CONTRAST_ALERTS`)
+y sin superficie completa (`PUBLIC_DEALS_ENABLED`, `GERARAI_ESMA_FIRDS_ENABLED`,
+`GERARAI_FR_INPI_ENABLED`, `PUBLIC_CONTRACTS_TED_ENABLED`, `PASSKEYS_ENABLED` sin código).
+`SESSION_BRIEFINGS_ENABLED` ya va forzado en el swap de la VM y con
+opt-in por usuario; no tocar. CLI `@gerarai/cli` existe en `cli/` sin
+publicar en npm (falta cuenta/scope del dueño).

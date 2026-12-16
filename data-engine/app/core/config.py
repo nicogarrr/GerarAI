@@ -657,14 +657,19 @@ class Settings(BaseSettings):
     asistenta_lectura_enabled: bool = False
     asistenta_lectura_secret: str | None = Field(default=None, repr=False)
     asistenta_resumen_secret: str | None = Field(default=None, repr=False)
-    # Servidor MCP de solo lectura (POST /api/mcp): APAGADO por defecto.
-    # Encenderlo exige token propio >=32; sin token responde 503 y con el
-    # flag apagado 404. La cartera exige un segundo permiso explicito
-    # (flag + tenant declarado en servidor): el cliente nunca elige cuenta.
+    # Servidor MCP de solo lectura (POST /api/mcp): ENCENDIDO por defecto
+    # (2026-12-16). Se anuncia en landing, /developers y
+    # /.well-known/mcp.json, asi que nacer apagado dejaba al usuario que
+    # crea su clave en Ajustes con un 404. No abre nada anonimo: sin clave
+    # API valida responde 401, los scopes de la clave deciden las
+    # herramientas y el tenant sale de la clave, nunca del cliente. El
+    # token de operador es opcional (solo maestro). Apagar con
+    # MCP_SOLO_LECTURA_ENABLED=false (responde 404).
     # Env: MCP_SOLO_LECTURA_ENABLED / MCP_SOLO_LECTURA_TOKEN /
-    # MCP_SOLO_LECTURA_CARTERA_ENABLED / MCP_SOLO_LECTURA_CARTERA_TENANT_ID /
     # MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE / MCP_SOLO_LECTURA_ALLOWED_ORIGIN.
-    mcp_solo_lectura_enabled: bool = False
+    # MCP_SOLO_LECTURA_CARTERA_*/CUENTA_* quedan como compatibilidad: la
+    # ruta ya no los usa, mandan los scopes de la clave.
+    mcp_solo_lectura_enabled: bool = True
     mcp_solo_lectura_token: str | None = Field(default=None, repr=False)
     mcp_solo_lectura_cartera_enabled: bool = False
     mcp_solo_lectura_cartera_tenant_id: int | None = None

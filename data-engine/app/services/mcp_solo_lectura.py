@@ -5,8 +5,10 @@ ninguna vía de escritura: el registro rechaza herramientas cuyo nombre
 contenga verbos de escritura y las marcadas como no-lectura, y el despacho
 solo conoce ``initialize``, ``ping``, ``tools/list`` y ``tools/call``.
 
-Tras flag apagado: ``MCP_SOLO_LECTURA_ENABLED`` (solo ``1``/``true``). Con
-el flag apagado todo método salvo ``ping`` responde error de desactivado.
+Encendido por defecto (2026-12-16), igual que en config.py: la
+autenticación por clave API + scopes vive en la ruta. Apagar con
+``MCP_SOLO_LECTURA_ENABLED=0``/``false``/``off``; con el flag apagado todo
+método salvo ``ping`` responde error de desactivado.
 El transporte HTTP y la autenticación viven en
 app/api/routes/mcp_readonly.py (flag, token Bearer, limite de ritmo); este
 módulo no abre sockets ni toca la base de datos.
@@ -43,7 +45,7 @@ _VERBOS_ESCRITURA = frozenset(
 
 
 def enabled() -> bool:
-    return os.environ.get(FLAG, "").strip().lower() in ("1", "true")
+    return os.environ.get(FLAG, "").strip().lower() not in ("0", "false", "off")
 
 
 @dataclass(frozen=True)

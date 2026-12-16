@@ -79,28 +79,25 @@ GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_stdio.py --check
 
 ## Estado por defecto y permisos (fail-closed)
 
-Apagado. Sin configuración, el endpoint responde 404 como si no existiera.
-Activarlo es decisión del operador y exige clave propia:
+Encendido por defecto (2026-12-16): se anuncia en la landing, en
+/developers y en el discovery, así que nacer apagado dejaba con un 404 a
+quien acababa de crear su clave. Sin clave válida responde 401: nunca
+queda abierto por una configuración a medias. El operador puede apagarlo
+con `MCP_SOLO_LECTURA_ENABLED=false` (404). El token de operador
+(`MCP_SOLO_LECTURA_TOKEN`, >=32) es opcional y solo da el maestro.
 
-```bash
-MCP_SOLO_LECTURA_ENABLED=true
-MCP_SOLO_LECTURA_TOKEN=<clave de al menos 32 caracteres>
-```
+Tres niveles de herramientas, cada uno con su scope en la clave:
 
-Con el flag encendido y sin clave válida, el endpoint responde 401: nunca
-queda abierto por una configuración a medias.
-
-Tres niveles de herramientas, cada uno con su permiso:
-
-| Nivel | Herramientas | Permiso extra |
+| Nivel | Herramientas | Scope |
 | --- | --- | --- |
-| Maestro | 11 | ninguno |
-| Cuenta | 26 | `MCP_SOLO_LECTURA_CUENTA_ENABLED=true` + `MCP_SOLO_LECTURA_CUENTA_TENANT_ID=<id>` |
-| Cartera | 2 | `MCP_SOLO_LECTURA_CARTERA_ENABLED=true` + `MCP_SOLO_LECTURA_CARTERA_TENANT_ID=<id>` |
+| Maestro | 11 | `research:read` y afines |
+| Cuenta | 26 | scopes de cuenta de la clave (tesis, watchlist…) |
+| Cartera | 2 | `portfolio:read` |
 
-Sin el permiso de un nivel, sus herramientas ni se anuncian en `tools/list`
+Sin el scope de un nivel, sus herramientas ni se anuncian en `tools/list`
 ni responden. El cliente nunca elige cuenta: el tenant no es un argumento
-de ninguna herramienta y cada consulta filtra por el declarado en servidor.
+de ninguna herramienta y sale de la fila de la clave. Las variables
+`MCP_SOLO_LECTURA_CUENTA_*`/`CARTERA_*` ya no se usan en esta ruta.
 
 ## Discovery
 

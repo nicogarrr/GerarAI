@@ -429,6 +429,8 @@ def test_feature_flags_reach_every_app_process_with_safe_defaults():
         "CRIPTO_ESCANER_ACTIVO",
         # Sello Lean opcional encendido; la puerta sigue apagada.
         "THESIS_LEAN_SEAL_ENABLED",
+        # MCP solo lectura encendido: clave API + scopes, sin anonimo.
+        "MCP_SOLO_LECTURA_ENABLED",
     )
     apagadas = (
         "NEWS_RAG_ENABLED",
@@ -443,7 +445,6 @@ def test_feature_flags_reach_every_app_process_with_safe_defaults():
         "ANALYST_CONSENSUS_OPEN_TO_ALL",
         "CRIPTO_MARKET_OPEN_TO_ALL",
         "IBKR_DEDICATED_SYNC_ENABLED",
-        "MCP_SOLO_LECTURA_ENABLED",
         "MCP_SOLO_LECTURA_CARTERA_ENABLED",
         "ASISTENTA_LECTURA_ENABLED",
     )

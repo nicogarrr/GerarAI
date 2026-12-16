@@ -6,10 +6,12 @@ import { PLAN_LIMITS, PLAN_PRICES_EUR } from '@/lib/billing/plans';
 import { getSubscription } from '@/lib/billing/store';
 
 /**
- * Estado de plan para la app: misma fuente que la landing (precios y
- * límites de lib/billing/plans). Sin secretos ni ids de Stripe.
- * Con el cobro apagado dice enabled:false y plan free, sin tocar BD:
- * la beta no debe depender de una colección que aún no existe.
+ * Estado de plan para la app. Sin secretos ni ids de Stripe.
+ * Con el cobro apagado (beta gratuita) dice solo enabled:false y plan
+ * free, sin tocar BD y SIN precios ni límites de planes previstos:
+ * anunciar cifras de un cobro que no existe contradice la beta sin
+ * cobro, igual que en /precios y en el JSON-LD. Precios y límites
+ * (lib/billing/plans) solo salen con el cobro encendido de verdad.
  */
 async function getHandler() {
     const user = await requireAuthenticatedUser();
@@ -22,8 +24,8 @@ async function getHandler() {
                 status: null,
                 cancelAtPeriodEnd: false,
                 currentPeriodEnd: null,
-                limits: PLAN_LIMITS.free,
-                pricesEur: PLAN_PRICES_EUR,
+                limits: null,
+                pricesEur: null,
                 vatIncluded: false,
             },
             { headers: { 'Cache-Control': 'no-store' } },

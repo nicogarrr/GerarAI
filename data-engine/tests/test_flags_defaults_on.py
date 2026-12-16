@@ -32,6 +32,12 @@ ON_BY_DEFAULT = (
     "cripto_escaner_activo",
     "retention_job_enabled",
     "error_events_retention_enabled",
+    # MCP solo lectura: anunciado en landing/developers/discovery y
+    # cerrado por clave API + scopes; nacer apagado daba 404 al usuario
+    # que acababa de crear su clave (2026-12-16).
+    "mcp_solo_lectura_enabled",
+    # Sello Lean opcional encendido el 2026-12-16; la puerta sigue off.
+    "thesis_lean_seal_enabled",
 )
 
 STILL_OFF_BY_DEFAULT = (
@@ -43,11 +49,9 @@ STILL_OFF_BY_DEFAULT = (
     "telegram_enabled",
     "web_push_enabled",
     "insider_alerts_enabled",
-    "mcp_solo_lectura_enabled",
     "asistenta_lectura_enabled",
     # Cuota LLM / RAG / Lean / SEC / analítica
     "research_precompute_enabled",
-    "thesis_lean_seal_enabled",
     "thesis_lean_gate_enabled",
     "error_watcher_enabled",
     "error_watcher_autofix_enabled",
