@@ -161,7 +161,7 @@ export default function ExperienceModeForm({
       {variant === 'onboarding' ? (
         <>
           <p className="text-base font-semibold leading-7 text-gray-100">{t('settings.experience.onboardingTitle')}</p>
-          <p className="mt-1 text-base leading-7 text-gray-300">{t('settings.experience.onboardingBody')}</p>
+          <p className="mt-1 text-base leading-6 text-gray-300">{t('settings.experience.onboardingBody')}</p>
         </>
       ) : null}
       <div
@@ -181,13 +181,15 @@ export default function ExperienceModeForm({
               : 'min-h-12 w-full min-w-0 break-words rounded-lg border border-gray-700 px-4 py-3 text-left text-base text-gray-200 hover:border-gray-500 sm:w-auto sm:flex-1'}
           >
             <span className="block font-medium">{t(`settings.experience.options.${mode}`)}</span>
-            <span className="mt-0.5 block text-base font-normal leading-6 text-gray-400">
+            <span className="mt-0.5 block text-base font-normal leading-6 text-gray-300">
               {t(`settings.experience.hints.${mode}`)}
             </span>
           </button>
         ))}
       </div>
-      <p className="mt-3 text-base leading-7 text-gray-400">{t('settings.experience.note')}</p>
+      {variant === 'settings' ? (
+        <p className="mt-3 text-base leading-7 text-gray-400">{t('settings.experience.note')}</p>
+      ) : null}
       {saveState === 'failed' ? (
         <p role="alert" className="mt-2 text-base leading-7 text-gray-300">{t('settings.experience.failed')}</p>
       ) : null}
