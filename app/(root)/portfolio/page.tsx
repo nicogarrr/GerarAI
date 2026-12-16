@@ -7,8 +7,9 @@ import { headers } from 'next/headers';
 import { createSsrTimer, MW_START_HEADER, type SsrTimer } from '@/lib/home/ssr-timing';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { parseTransactionFilters } from '@/lib/portfolio/transaction-filters';
-import { getPortfolioSummary, getPortfolioTransactionPage, getPortfolioScores, getPortfolioForecast, getPortfolioTearsheetStrict, getPortfolioDividendProjection, getPortfolioMoves, getPortfolioWealth, getPortfolioXray } from '@/lib/actions/portfolio.actions';
+import { parseHistoryKind, HISTORY_PAGE_SIZE } from '@/components/portfolio/portfolio-history';
+import { getPortfolioHistory } from '@/lib/actions/portfolio-history.actions';
+import { getPortfolioSummary, getPortfolioScores, getPortfolioForecast, getPortfolioTearsheetStrict, getPortfolioDividendProjection, getPortfolioMoves, getPortfolioWealth, getPortfolioXray } from '@/lib/actions/portfolio.actions';
 import PortfolioTabs from '@/components/portfolio/PortfolioTabs';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -32,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-type PortfolioPageProps = { searchParams: Promise<{ transactionOffset?: string; ticker?: string; type?: string }> };
+type PortfolioPageProps = { searchParams: Promise<{ historyOffset?: string; transactionOffset?: string; kind?: string; type?: string }> };
 
 export default async function PortfolioPage(props: PortfolioPageProps) {
   // Solo observabilidad (lib/home/ssr-timing.ts): tiempo de la pagina hasta que
@@ -55,8 +56,12 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
   const ti = await getT();
   const locale = await getLocale();
   const query = await searchParams;
-  const transactionFilters = parseTransactionFilters(query);
-  const offset = Number.isSafeInteger(Number(query.transactionOffset)) && Number(query.transactionOffset) >= 0 ? Number(query.transactionOffset) : 0;
+  // Historial único: el filtro y la página viven en la URL y los aplica el
+  // servidor. `type`/`transactionOffset` son los parámetros viejos de
+  // Movimientos; se aceptan para que un enlace guardado no se rompa.
+  const historyKind = parseHistoryKind(query);
+  const rawOffset = query.historyOffset ?? query.transactionOffset;
+  const offset = Number.isSafeInteger(Number(rawOffset)) && Number(rawOffset) >= 0 ? Number(rawOffset) : 0;
   let userId: string;
 
   try {
@@ -67,7 +72,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
 
   let summary: Awaited<ReturnType<typeof getPortfolioSummary>> | null = null;
   let tolerant: {
-    transactions: Promise<{ value: Awaited<ReturnType<typeof getPortfolioTransactionPage>>; error: string | null }>;
+    history: Promise<{ value: Awaited<ReturnType<typeof getPortfolioHistory>>; error: string | null }>;
     scores: Promise<{ value: Awaited<ReturnType<typeof getPortfolioScores>>; error: string | null }>;
     tearsheet: Promise<{ value: Awaited<ReturnType<typeof getPortfolioTearsheetStrict>>; error: string | null }>;
     forecast: Promise<{ value: Awaited<ReturnType<typeof getPortfolioForecast>> | null; error: string | null }>;
@@ -86,7 +91,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     // 17-nov-2026: TTFB 0,3 s pero primer contenido a los 9,6 s cuando la
     // página esperaba a todas a la vez).
     const summaryPromise = getPortfolioSummary(userId).then((value) => ({ value, error: null as string | null, cause: null as unknown })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadSummaryFailed'), cause: error as unknown }));
-    const transactionsPromise = getPortfolioTransactionPage(userId, offset, transactionFilters).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: { items: [], total: 0, offset, filters: transactionFilters } as Awaited<ReturnType<typeof getPortfolioTransactionPage>>, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadTransactionsFailed') }));
+    const historyPromise = getPortfolioHistory(userId, historyKind, offset, HISTORY_PAGE_SIZE).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: { items: [], total: 0, hasMore: false, nextOffset: null, kind: historyKind, offset, limit: HISTORY_PAGE_SIZE } as Awaited<ReturnType<typeof getPortfolioHistory>>, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadTransactionsFailed') }));
     // Un fallo al pedir los factores no son cinco ceros: son cinco fatores
     // desconocidos, y la UI los pinta como "no disponible" en vez de
     // "0,00", que es lo que se veia cuando el backend no respondia.
@@ -100,14 +105,14 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     // deja la pestaña con aviso, nunca rompe la página.
     const dividendsPromise = getPortfolioDividendProjection().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadDividendsFailed') }));
     // El digest de movimientos es lectura tolerante: un fallo deja su bloque
-    // con aviso, nunca rompe la página ni la lista de transacciones.
+    // con aviso, nunca rompe la página ni el historial.
     const movesPromise = getPortfolioMoves().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: ti('portfolio.page.loadMovesFailed') }));
     const xrayPromise = getPortfolioXray().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: null as string | null }));
     const wealthPromise = getPortfolioWealth().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.wealth.loadError') }));
     // El aviso de lectura parcial también se calcula sin bloquear: aparece
     // solo cuando alguna lectura tolerante ha fallado.
-    const partialMessagePromise = Promise.all([transactionsPromise, scoresPromise, tearsheetPromise]).then(([transactionsResult, scoresResult, tearsheetResult]) => {
-      const secondaryErrors = [transactionsResult.error, scoresResult.error, tearsheetResult.error]
+    const partialMessagePromise = Promise.all([historyPromise, scoresPromise, tearsheetPromise]).then(([historyResult, scoresResult, tearsheetResult]) => {
+      const secondaryErrors = [historyResult.error, scoresResult.error, tearsheetResult.error]
         .filter((error): error is string => Boolean(error));
       return secondaryErrors.length ? ti('portfolio.page.partialPrefix', { errors: [...new Set(secondaryErrors.map((error) => ti(sectionErrorKey(new Error(error)))))].join(' · ') }) : null;
     });
@@ -123,7 +128,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     } else {
       summary = summaryResult.value;
       tolerant = {
-        transactions: transactionsPromise,
+        history: historyPromise,
         scores: scoresPromise,
         tearsheet: tearsheetPromise,
         forecast: forecastPromise,
@@ -148,7 +153,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     <>
     <PortfolioTabs
       summary={summary}
-      transactions={tolerant.transactions}
+      history={tolerant.history}
       scores={tolerant.scores}
       tearsheet={tolerant.tearsheet}
       forecast={tolerant.forecast}
