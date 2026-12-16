@@ -279,7 +279,7 @@ async def enforce_limits(
     clave mala también consumen presupuesto y el 401 lleva cabeceras).
     """
     from app.core.config import get_settings
-    from app.core.rate_limit import public_client_ip, record_public_api_hit
+    from app.core.rate_limit import _local_worker_divisor, public_client_ip, record_public_api_hit
 
     settings = get_settings()
     ip = public_client_ip(request, settings)
@@ -292,22 +292,23 @@ async def enforce_limits(
     headers: dict[str, str] = {}
     for bucket, limit in buckets:
         try:
-            count, retry_after = await record_public_api_hit(bucket)
+            count, retry_after, degraded = await record_public_api_hit(bucket)
         except Exception as exc:  # Redis caído en producción: fail-closed
             raise PublicApiError(
                 503, "rate_limit_unavailable",
                 "El límite de ritmo no está disponible. Reinténtalo en unos segundos.",
             ) from exc
+        effective = max(1, limit // _local_worker_divisor()) if degraded else limit
         if bucket.startswith("key:") or key is None:
             headers = {
-                "X-RateLimit-Limit": str(limit),
-                "X-RateLimit-Remaining": str(max(0, limit - count)),
+                "X-RateLimit-Limit": str(effective),
+                "X-RateLimit-Remaining": str(max(0, effective - count)),
                 "X-RateLimit-Reset": str(int(datetime.now(UTC).timestamp()) + retry_after),
             }
-        if count > limit:
+        if count > effective:
             raise PublicApiError(
                 429, "rate_limited",
-                f"Límite de {limit} peticiones por minuto superado.",
+                f"Límite de {effective} peticiones por minuto superado.",
                 headers={**headers, "Retry-After": str(retry_after)},
             )
     # Los manejadores globales de FastAPI también responden en nombre de v1.

@@ -72,4 +72,5 @@ esac
 # configurable con FORWARDED_ALLOW_IPS.
 # `exec` para que el supervisor de uvicorn sea PID 1 y reciba el SIGTERM
 # de docker stop (con sh quedandose de PID 1 la senal no se reenvia).
-python -m alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --workers "${UVICORN_WORKERS:-2}" --timeout-keep-alive 75 --timeout-graceful-shutdown 8 --proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-172.16.0.0/12}"
+export UVICORN_WORKERS="${UVICORN_WORKERS:-2}"
+python -m alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --workers "${UVICORN_WORKERS}" --timeout-keep-alive 75 --timeout-graceful-shutdown 8 --proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-172.16.0.0/12}"

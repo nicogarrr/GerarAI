@@ -208,3 +208,53 @@ def test_public_api_uses_own_auth_budget_not_the_signed_session_budget(monkeypat
     client = TestClient(app)
     assert client.get("/api/v1/me").json() == {"handler_reached": True}
     assert client.get("/api/v10/me").status_code == 429
+
+
+def _prod_settings(**overrides):
+    base = dict(
+        app_env="production",
+        research_auth_required=True,
+        research_auth_secret=SECRET,
+        minio_secret_key="production-minio-secret-not-a-default",
+        minio_access_key="production-minio-access-not-a-default",
+        database_url=PROD_TEST_DATABASE_URL,
+    )
+    base.update(overrides)
+    return _settings(**base)
+
+
+def test_degrade_local_divide_el_limite_entre_workers(monkeypatch):
+    """Prod + Redis caido + UVICORN_WORKERS=2: cada proceso aplica la mitad
+    del limite para que el agregado no se multiplique por los workers."""
+    monkeypatch.setenv("UVICORN_WORKERS", "2")
+    monkeypatch.setattr(rate_limit_module, "get_settings", lambda: _prod_settings())
+    client = TestClient(_app(_principal("user-1")))
+    assert [client.get("/api/vendors").status_code for _ in range(6)] == [200] * 5 + [429]
+
+
+def test_degrade_local_sin_variable_no_cambia_el_limite(monkeypatch):
+    """Sin UVICORN_WORKERS en el entorno el divisor es 1: 10 permitidas."""
+    monkeypatch.delenv("UVICORN_WORKERS", raising=False)
+    monkeypatch.setattr(rate_limit_module, "get_settings", lambda: _prod_settings())
+    client = TestClient(_app(_principal("user-1")))
+    assert [client.get("/api/vendors").status_code for _ in range(11)] == [200] * 10 + [429]
+
+
+def test_escritura_sin_redis_sigue_fallando_cerrado_con_workers(monkeypatch):
+    """El degrade local no aplica a escrituras/caras: 503 honesto."""
+    monkeypatch.setenv("UVICORN_WORKERS", "2")
+    monkeypatch.setattr(rate_limit_module, "get_settings", lambda: _prod_settings())
+    client = TestClient(_app(_principal("user-1")))
+    assert client.post("/api/chat").status_code == 503
+
+def test_record_public_api_hit_devuelve_flag_degraded(monkeypatch):
+    """El llamante decide el límite; el flag degraded dice cuándo dividir
+    entre workers (rama que era NameError latente en record_public_api_hit)."""
+    import asyncio
+
+    from app.core.rate_limit import record_public_api_hit
+
+    monkeypatch.setattr(rate_limit_module, "get_settings", lambda: _settings())
+    count, retry, degraded = asyncio.run(record_public_api_hit("bucket-test"))
+    assert count == 1
+    assert degraded is True

@@ -152,7 +152,7 @@ def test_record_hit_redis_devuelve_count_y_retry_exactos(monkeypatch):
     monkeypatch.setattr(rl, "_now", lambda: 1000.0)
     pipe = _Pipe([None, None, 3, None, [("m", 950.0)]])
     monkeypatch.setattr("app.core.redis_client.short_async_redis", lambda url: _RedisCM(_Client(pipe)))
-    count, retry = asyncio.run(
+    count, retry, degraded = asyncio.run(
         _record_hit(
             "k",
             window_seconds=60,
@@ -161,7 +161,7 @@ def test_record_hit_redis_devuelve_count_y_retry_exactos(monkeypatch):
             degrade_to_local=False,
         )
     )
-    assert (count, retry) == (3, 10)  # max(1, ceil(950 + 60 - 1000))
+    assert (count, retry, degraded) == (3, 10, False)  # max(1, ceil(950 + 60 - 1000))
     assert pipe.calls[0] == ("zremrangebyscore", ("k", "-inf", 940.0))
     assert pipe.calls[2] == ("zcard", ("k",))
     assert pipe.calls[3] == ("expire", ("k", 65))
@@ -190,7 +190,7 @@ def test_record_hit_redis_caido_degrada_a_local(monkeypatch):
     restore = _preserve_key(key)
     _local_hits.pop(key, None)
     try:
-        count, retry = asyncio.run(
+        count, retry, degraded = asyncio.run(
             _record_hit(
                 key,
                 window_seconds=60,
@@ -199,7 +199,7 @@ def test_record_hit_redis_caido_degrada_a_local(monkeypatch):
                 degrade_to_local=True,
             )
         )
-        assert (count, retry) == (1, 60)
+        assert (count, retry, degraded) == (1, 60, True)
     finally:
         restore()
 
@@ -212,7 +212,7 @@ def test_record_hit_local_purga_caducados(monkeypatch):
 
     _local_hits[key] = deque([900.0, 999.0])  # 900 caducado (corte 940)
     try:
-        count, retry = asyncio.run(
+        count, retry, degraded = asyncio.run(
             _record_hit(
                 key,
                 window_seconds=60,
@@ -223,6 +223,7 @@ def test_record_hit_local_purga_caducados(monkeypatch):
         )
         assert count == 2  # 999 y el nuevo 1000; el 900 se purga
         assert retry == 59  # max(1, ceil(999 + 60 - 1000))
+        assert degraded is True
     finally:
         restore()
 
@@ -262,7 +263,7 @@ def test_llm_test_sobre_limite_429(monkeypatch):
     monkeypatch.setattr(rl, "get_settings", lambda: _settings(is_local_environment=False))
 
     async def fake_record(*a, **kw):
-        return 11, 30
+        return 11, 30, False
 
     monkeypatch.setattr(rl, "_record_hit", fake_record)
     with pytest.raises(HTTPException) as exc:
@@ -297,7 +298,7 @@ def test_public_ip_bajo_limite_pasa(monkeypatch):
     monkeypatch.setattr(rl, "get_settings", lambda: _settings())
 
     async def fake_record(*a, **kw):
-        return 1, 5
+        return 1, 5, False
 
     monkeypatch.setattr(rl, "_record_hit", fake_record)
     assert asyncio.run(enforce_public_ip_rate_limit(_request())) is None
@@ -307,7 +308,7 @@ def test_public_ip_sobre_limite_429(monkeypatch):
     monkeypatch.setattr(rl, "get_settings", lambda: _settings())
 
     async def fake_record(*a, **kw):
-        return 61, 5
+        return 61, 5, False
 
     monkeypatch.setattr(rl, "_record_hit", fake_record)
     with pytest.raises(HTTPException) as exc:

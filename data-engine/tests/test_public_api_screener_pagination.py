@@ -38,7 +38,7 @@ def test_saved_screen_matches_continue_without_changing_total_or_scope(monkeypat
             yield session
 
     async def record(_bucket):
-        return 1, 10
+        return 1, 10, False
 
     monkeypatch.setattr(routes, "SessionLocal", session_local)
     monkeypatch.setattr(rate_limit, "record_public_api_hit", record)

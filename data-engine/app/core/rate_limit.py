@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import logging
 import math
+import os
 import re
 import threading
 import time
@@ -118,6 +119,21 @@ class RateLimitBackendUnavailable(RuntimeError):
     """Redis is down and production must not degrade to a local counter."""
 
 
+def _local_worker_divisor() -> int:
+    """Procesos uvicorn que cuentan por separado en el degrade local.
+
+    Sin Redis, cada worker lleva su propio contador y el limite efectivo se
+    multiplica por los procesos (con UVICORN_WORKERS=2, el doble de lo
+    configurado). docker-entrypoint.sh exporta UVICORN_WORKERS con el mismo
+    valor que pasa a --workers; sin la variable (desarrollo) el divisor es 1
+    y el comportamiento no cambia.
+    """
+    try:
+        return max(1, int(os.environ.get("UVICORN_WORKERS", "1") or "1"))
+    except ValueError:
+        return 1
+
+
 def _now() -> float:
     return time.time()
 
@@ -188,11 +204,15 @@ async def _record_hit(
     degrade_to_local: bool,
     log_label: str | None = None,
     retain_first: int | None = None,
-) -> tuple[int, int]:
-    """Record one hit and return ``(hits_in_window, retry_after_seconds)``.
+) -> tuple[int, int, bool]:
+    """Record one hit and return ``(hits_in_window, retry_after_seconds, degraded)``.
 
-    Redis-only ``retain_first`` reports the attempted count but retains only
-    the accepted hits, so a denied retry cannot extend an MCP window.
+    ``degraded`` es True cuando el store global no respondio y el hit se
+    conto en el deque local del proceso: ahi el limite efectivo se divide
+    entre los workers (_local_worker_divisor) para que el agregado no se
+    multiplique. Redis-only ``retain_first`` reports the attempted count but
+    retains only the accepted hits, so a denied retry cannot extend an MCP
+    window.
     """
     now = _now()
     if use_redis:
@@ -212,7 +232,7 @@ async def _record_hit(
             retry_after = _retry_after(
                 oldest[0][1] if oldest else now, now, window_seconds
             )
-            return int(count), retry_after
+            return int(count), retry_after, False
         except Exception as exc:  # noqa: BLE001
             if not degrade_to_local:
                 # Production keeps counting or it is not a limit at all.
@@ -237,7 +257,7 @@ async def _record_hit(
         while hits and hits[0] <= cutoff:
             hits.popleft()
         hits.append(now)
-        return len(hits), _retry_after(hits[0], now, window_seconds)
+        return len(hits), _retry_after(hits[0], now, window_seconds), True
 
 
 def _retry_after(oldest: float, now: float, window_seconds: int) -> int:
@@ -274,7 +294,7 @@ async def enforce_rate_limit(
         request.method in {"GET", "HEAD"} and tier not in {"expensive", "community_processing"}
     )
     try:
-        count, retry_after = await _record_hit(
+        count, retry_after, degraded = await _record_hit(
             key,
             window_seconds=WINDOW_SECONDS,
             use_redis=use_redis,
@@ -300,14 +320,15 @@ async def enforce_rate_limit(
             status_code=503, detail="Rate limit backend unavailable"
         ) from exc
 
-    if count > limit:
+    effective_limit = max(1, limit // _local_worker_divisor()) if degraded else limit
+    if count > effective_limit:
         raise HTTPException(
             status_code=429,
             detail="Rate limit exceeded",
             headers={"Retry-After": str(retry_after)},
         )
-    response.headers["X-RateLimit-Limit"] = str(limit)
-    response.headers["X-RateLimit-Remaining"] = str(max(0, limit - count))
+    response.headers["X-RateLimit-Limit"] = str(effective_limit)
+    response.headers["X-RateLimit-Remaining"] = str(max(0, effective_limit - count))
     if (
         tier == "expensive"
         and settings.new_account_quota_enabled
@@ -348,7 +369,7 @@ async def enforce_llm_test_rate_limit(
     identity = _rate_limit_identity(principal, request)
     digest = hashlib.sha256(f"{identity}:llm-test".encode()).hexdigest()
     try:
-        count, retry_after = await _record_hit(
+        count, retry_after, degraded = await _record_hit(
             f"cavaai:rate:{digest}",
             window_seconds=WINDOW_SECONDS,
             use_redis=not settings.is_local_environment,
@@ -365,6 +386,8 @@ async def enforce_llm_test_rate_limit(
         raise HTTPException(
             status_code=503, detail="Rate limit backend unavailable"
         ) from exc
+    if degraded:
+        limit = max(1, limit // _local_worker_divisor())
     if count > limit:
         raise HTTPException(
             status_code=429,
@@ -405,7 +428,7 @@ def public_client_ip(request: Request, settings) -> str:
 async def record_mcp_hit(bucket: str, *, redis_url: str, limit: int) -> tuple[int, int]:
     """Presupuesto MCP compartido en producción, separado de la API v1."""
     digest = hashlib.sha256(f"mcp:{bucket}".encode()).hexdigest()
-    return await _record_hit(
+    count, retry_after, _degraded = await _record_hit(
         f"cavaai:rate:{digest}",
         window_seconds=WINDOW_SECONDS,
         use_redis=True,
@@ -413,18 +436,21 @@ async def record_mcp_hit(bucket: str, *, redis_url: str, limit: int) -> tuple[in
         degrade_to_local=False,
         retain_first=limit,
     )
+    return count, retry_after
 
 
-async def record_public_api_hit(bucket: str) -> tuple[int, int]:
-    """Un hit de la API publica v1 en su cubo (clave o IP) y (cuenta, retry).
+async def record_public_api_hit(bucket: str) -> tuple[int, int, bool]:
+    """Un hit de la API publica v1 en su cubo (clave o IP): (cuenta, retry, degraded).
 
     Misma ventana deslizante Redis/local y mismo fail-closed en produccion
     que el limite principal; el llamante decide el limite y el 429 con el
-    envoltorio de error publico. Sin limite activado no cuenta.
+    envoltorio de error publico, y aplica el divisor por workers cuando
+    ``degraded`` es True (contador local por proceso). Sin limite activado no
+    cuenta y degraded es False.
     """
     settings = get_settings()
     if not settings.rate_limit_enabled:
-        return 0, WINDOW_SECONDS
+        return 0, WINDOW_SECONDS, False
     digest = hashlib.sha256(f"public-api:{bucket}".encode()).hexdigest()
     return await _record_hit(
         f"cavaai:rate:{digest}",
@@ -485,7 +511,7 @@ async def _enforce_ip_bucket(request: Request, bucket: str, limit: int) -> None:
     client_ip = public_client_ip(request, settings)
     digest = hashlib.sha256(f"{bucket}:{client_ip}".encode()).hexdigest()
     try:
-        count, retry_after = await _record_hit(
+        count, retry_after, degraded = await _record_hit(
             f"cavaai:rate:{digest}",
             window_seconds=WINDOW_SECONDS,
             use_redis=not settings.is_local_environment,
@@ -501,6 +527,8 @@ async def _enforce_ip_bucket(request: Request, bucket: str, limit: int) -> None:
             exc_summary(exc),
         )
         raise HTTPException(status_code=503, detail="Rate limit backend unavailable") from exc
+    if degraded:
+        limit = max(1, limit // _local_worker_divisor())
     if count > limit:
         raise HTTPException(
             status_code=429,
