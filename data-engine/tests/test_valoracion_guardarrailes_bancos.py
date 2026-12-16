@@ -49,7 +49,10 @@ def _nvda_result(**trace_overrides):
         "current_price": 125.0,
         "bear_value": 165.0,  # +32 %: el «bajista» no cae
         "base_value": 332.0,
-        "bull_value": 470.0,
+        # Alcista que cuadra con el esperado: 0,125·165 + 0,635·332 +
+        # 0,24·560,65 = 366,00. Con 470 el ponderado era 344,25 y la
+        # tabla no cuadraba consigo misma (guardarraíl de cuadre).
+        "bull_value": 560.65,
         "expected_value": 366.0,  # +193 %
         "margin_of_safety": (366.0 - 125.0) / 366.0,
         "publication_blockers": [],
@@ -111,11 +114,13 @@ def test_upside_extremo_con_evidencia_fuerte_solo_avisa():
 
 def test_valoracion_normal_sin_guardarrailes_disparados():
     result = _nvda_result(evidence_confidence=0.9, wacc_source="calculated_metric")
+    # Esperado = ponderado de la tabla: 0,125·90 + 0,635·140 + 0,24·180.
     result.update(
-        bear_value=90.0, base_value=140.0, bull_value=180.0, expected_value=140.0
+        bear_value=90.0, base_value=140.0, bull_value=180.0, expected_value=143.35
     )
     out = apply_publication_blockers(result)
     assert out["publishable"] is True
+    assert "scenario_integrity_issue" not in out["guardrails"]
     assert out["guardrails"]["bear_above_price"] is False
     assert out["guardrails"]["extreme_upside"] is False
 
@@ -408,8 +413,18 @@ def test_evidencia_fuerte_con_ancla_legitima_por_motor():
 
 def _normal_result(probabilities):
     result = _nvda_result(evidence_confidence=0.9, wacc_source="calculated_metric")
+    values = {"bear": 90.0, "base": 140.0, "bull": 180.0}
+    total = sum(probabilities.values())
+    # Esperado coherente con el reparto cuando este es utilizable: el
+    # ponderado normalizado. Con un reparto inválido el cuadre no se
+    # juzga (bloquea scenario_probabilities_invalid) y vale el base.
+    expected = (
+        sum(probabilities[key] * values[key] for key in values) / total
+        if total > 0 and all(0.0 <= p <= 1.0 for p in probabilities.values())
+        else 140.0
+    )
     result.update(
-        bear_value=90.0, base_value=140.0, bull_value=180.0, expected_value=140.0
+        bear_value=90.0, base_value=140.0, bull_value=180.0, expected_value=expected
     )
     result["trace"]["scenarios"] = {
         key: {"definition": {"probability": value}}
@@ -486,13 +501,110 @@ def test_reconciliacion_declara_probabilidades_invalidas():
 
 
 def test_base_extremo_diluido_por_probabilidades_avisa():
-    result = _normal_result({"bear": 0.3, "base": 0.4, "bull": 0.3})
-    # Base +132 % pero ponderado +12 %: el guardarraíl extremo no
-    # dispara; el base extremo queda declarado como aviso.
+    result = _normal_result({"bear": 0.6, "base": 0.2, "bull": 0.2})
+    # Base +132 % pero ponderado 0,6·90 + 0,2·290 + 0,2·320 = 176
+    # (+41 %): el guardarraíl extremo no dispara; el base extremo queda
+    # declarado como aviso. La tabla cuadra cifra a cifra.
     result.update(bear_value=90.0, base_value=290.0, bull_value=320.0,
-                  expected_value=140.0)
+                  expected_value=176.0)
     out = apply_publication_blockers(result)
     assert out["publishable"] is True
     assert out["guardrails"]["base_extreme_upside_diluted"] is True
     assert "base_scenario_extreme_upside" in [w["code"] for w in out["warnings"]]
 
+
+
+# --- Cuadre y orden de escenarios (auditoría 2026-12-16) ---
+
+
+def test_probabilidades_de_otro_modelo_no_publican_como_firme():
+    # Caso UBER: valores 40,08/132,25/330,73 con probabilidades
+    # 28/53/19 % ponderan 144,16, pero el esperado publicado es
+    # 160,54. La tesis ya omitía esas probabilidades al pintar; el
+    # motor no puede seguir publicando la tabla como firme.
+    result = _normal_result({"bear": 0.28, "base": 0.53, "bull": 0.19})
+    result.update(
+        bear_value=40.08, base_value=132.25, bull_value=330.73,
+        expected_value=160.54, current_price=100.0,
+    )
+    result["trace"]["comparable_price"] = 100.0
+    out = apply_publication_blockers(result)
+    assert out["publishable"] is False
+    assert "scenario_probabilities_do_not_foot" in out["publication_blockers"]
+    assert "scenario_probabilities_do_not_foot" in [w["code"] for w in out["warnings"]]
+    issue = out["guardrails"]["scenario_integrity_issue"]
+    assert issue["code"] == "scenario_probabilities_do_not_foot"
+    assert issue["weighted"] == pytest.approx(144.16, abs=0.01)
+    assert issue["expected"] == 160.54
+    # Idempotente: segunda pasada no duplica aviso ni bloqueo.
+    again = apply_publication_blockers(out)
+    assert again["publication_blockers"].count(
+        "scenario_probabilities_do_not_foot"
+    ) == 1
+    assert [w["code"] for w in again["warnings"]].count(
+        "scenario_probabilities_do_not_foot"
+    ) == 1
+
+
+def test_tabla_que_cuadra_no_dispara_el_guardarrail():
+    # Mismos valores, probabilidades del motor que sí ponderan 160,54
+    # (0,23·40,08 + 0,52·132,25 + 0,25·330,73 = 160,67, dentro del 1 %).
+    result = _normal_result({"bear": 0.23, "base": 0.52, "bull": 0.25})
+    result.update(
+        bear_value=40.08, base_value=132.25, bull_value=330.73,
+        expected_value=160.54, current_price=100.0,
+    )
+    result["trace"]["comparable_price"] = 100.0
+    out = apply_publication_blockers(result)
+    assert out["publishable"] is True
+    assert "scenario_integrity_issue" not in out["guardrails"]
+
+
+def test_bajista_por_encima_del_base_bloquea_aunque_cuadre():
+    # El ponderado cuadra (0,25·150 + 0,5·140 + 0,25·180 = 152,5),
+    # pero un «bajista» de 150 sobre un base de 140 es una etiqueta
+    # falsa: bloquea igual.
+    result = _normal_result({"bear": 0.25, "base": 0.5, "bull": 0.25})
+    result.update(
+        bear_value=150.0, base_value=140.0, bull_value=180.0,
+        expected_value=152.5,
+    )
+    out = apply_publication_blockers(result)
+    assert out["publishable"] is False
+    assert "scenario_order_inverted" in out["publication_blockers"]
+    assert out["guardrails"]["scenario_integrity_issue"]["code"] == (
+        "scenario_order_inverted"
+    )
+
+
+def test_base_cotizada_adr_que_no_cuadra_bloquea():
+    # La ordinaria cuadra; la cotizada (ADR x8) trae un esperado de
+    # otra corrida. La ficha pinta la cotizada: también bloquea.
+    result = _normal_result({"bear": 0.25, "base": 0.5, "bull": 0.25})
+    result.update(
+        bear_value=10.0, base_value=20.0, bull_value=30.0,
+        expected_value=20.0,
+    )
+    result["listed_share_values"] = {
+        "bear": 80.0, "base": 160.0, "bull": 240.0, "expected": 200.0,
+    }
+    out = apply_publication_blockers(result)
+    assert out["publishable"] is False
+    issue = out["guardrails"]["scenario_integrity_issue"]
+    assert issue["code"] == "scenario_probabilities_do_not_foot"
+    assert issue["basis"] == "cotizada"
+
+
+def test_escenario_nd_no_se_juzga_como_tabla():
+    # Bajista retenido como N/D: sin las tres cifras no hay tabla que
+    # cuadrar y el N/D declarado no se convierte en bloqueo nuevo.
+    result = _normal_result({"bear": 0.25, "base": 0.5, "bull": 0.25})
+    result.update(
+        bear_value=None, base_value=140.0, bull_value=180.0,
+        expected_value=140.0,
+    )
+    out = apply_publication_blockers(result)
+    assert "scenario_integrity_issue" not in out["guardrails"]
+    assert "scenario_probabilities_do_not_foot" not in (
+        out.get("publication_blockers") or []
+    )
