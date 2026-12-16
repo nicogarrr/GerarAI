@@ -437,6 +437,11 @@ def completeness(db: Session = Depends(get_db)) -> dict:
 
 class CompletenessDrainRequest(BaseModel):
     limit: int = Field(default=25, ge=1, le=100)
+    # Documentos ya intentados en esta pasada sin progresar: se apartan
+    # para que no encabecen cada lote (mismo contrato que el ``exclude``
+    # del backfill legacy). Solo apartan documentos del propio tenant;
+    # un id ajeno o inexistente no hace nada.
+    exclude_document_ids: list[int] = Field(default_factory=list, max_length=500)
 
 
 @router.post("/completeness/drain")
@@ -446,18 +451,26 @@ def completeness_drain(
     """Reencola un lote acotado del drenaje de Biblioteca del tenant.
 
     Idempotente y reanudable: toma documentos sin fuente, fallidos
-    reintentables y pendientes abandonados, sin duplicar trabajo vivo.
-    Devuelve el resultado del lote y la completitud posterior para que
-    el progreso sea observable; repetir la llamada sigue drenando hasta
-    que ``actionable_before`` sea 0. Solo actúa sobre el tenant de la
-    sesión y solo encola: la indexación sigue en la cola ``knowledge``.
+    reintentables y pendientes abandonados, sin duplicar trabajo vivo,
+    ordenados por último intento para que un documento que siempre
+    falla no tape a los de detrás. Devuelve el resultado del lote
+    (``progressed``/``unprogressed_document_ids``,
+    ``next_exclude_document_ids``, ``actionable_after``,
+    ``complete_after``, ``has_more``) y la completitud posterior para
+    que el progreso sea observable; repetir la llamada pasando
+    ``next_exclude_document_ids`` como ``exclude_document_ids`` recorre
+    toda la cola hasta ``has_more`` falso. Solo actúa sobre el tenant
+    de la sesión y solo encola: la indexación sigue en la cola
+    ``knowledge``.
     """
     _enabled()
     tenant_id = _require_tenant_id(db)
     from app.services.knowledge_rag.completeness import library_completeness, public_completeness
     from app.services.knowledge_rag.library_index import drain_library_index
 
-    drain = drain_library_index(db, limit=payload.limit)
+    drain = drain_library_index(
+        db, limit=payload.limit, exclude_document_ids=payload.exclude_document_ids
+    )
     return {
         "drain": drain,
         "completeness": public_completeness(library_completeness(db, tenant_id)),
