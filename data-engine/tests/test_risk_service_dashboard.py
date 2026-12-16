@@ -84,7 +84,9 @@ def test_position_without_base_value_excluded_and_reported(db):
     assert result["total_value"] == 0.0  # excluded, never guessed
     assert result["provenance"]["coverage"] == "partial"
     assert result["trace"]["excluded_for_missing_fx"] == 1
-    assert result["trace"]["fx_policy"].startswith("quote amount multiplied by latest rate on or before")
+    assert result["trace"]["method"] == "portfolio_risk_snapshot_fx_v2"
+    assert "on or before as_of" in result["trace"]["fx_policy"]
+    assert "MAX_FX_AGE_DAYS" in result["trace"]["fx_policy"]
 
 
 def test_cash_without_fx_rate_excluded_and_reported(db):
@@ -159,12 +161,35 @@ def test_dashboard_reports_fx_rate_and_date_used_per_scope(db):
                   rate_date=date(2026, 9, 25), source="test"))
     db.commit()
 
+    # El tipo del saldo sí está acreditado. El valor adjunto a la posición
+    # no es una cotización verificable y la del saldo ya caducó para el 16/10.
+    cash_fx = {"scope": "cash", "currency": "USD", "rate": 0.8769, "as_of": "2026-09-25", "source": "test"}
+    partial = RiskService().dashboard(db)
+    assert partial["fx_rates"] == [cash_fx]
+    assert partial["status"] == "incomplete_fx"
+    assert partial["provenance"]["coverage"] == "partial"
+    assert partial["missing_fx"] == [{
+        "kind": "position_fx_stale", "ticker": "AAPL", "quote_currency": "USD",
+        "base_currency": "EUR", "as_of": "2026-10-16",
+    }]
+
+    # Una fuente verificable del día anterior debe conservar SU fecha, no
+    # la del saldo ni la de la posición. La tasa futura no es elegible.
+    db.add(FXRate(base_currency="EUR", quote_currency="USD", rate=Decimal("0.8887"),
+                  rate_date=date(2026, 10, 15), source="fixture-position"))
+    db.add(FXRate(base_currency="EUR", quote_currency="USD", rate=Decimal("0.95"),
+                  rate_date=date(2026, 10, 17), source="future"))
+    db.commit()
     result = RiskService().dashboard(db)
+    assert result["status"] == "ok"
+    assert result["missing_fx"] == []
     assert result["fx_rates"] == [
-        {"scope": "cash", "currency": "USD", "rate": 0.8769, "as_of": "2026-09-25"},
-        {"scope": "positions", "currency": "USD", "rate": 0.8887, "as_of": "2026-10-16"},
+        cash_fx,
+        {"scope": "positions", "currency": "USD", "rate": 0.8887, "as_of": "2026-10-15",
+         "source": "fixture-position"},
     ]
     assert result["cash_as_of"] == "2026-09-25"
+    assert result["data_as_of"] == "2026-10-16"
     assert result["valuation_dates_differ"] is True
 
 
