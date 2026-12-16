@@ -84,6 +84,23 @@ def _identity_of(core: Any, inp: Any) -> str:
     return ""
 
 
+def _matches_verified_source(core: Any, thesis: ThesisVersion, ticker: str, identity: str, source: str) -> bool:
+    """Reproducir la fuente es local; no volver a invocar al compilador bajo el bloqueo."""
+    if not identity or (thesis.valuation_basis is not None and not isinstance(thesis.valuation_basis, dict)):
+        return False
+    try:
+        fresh = core.from_thesis_version(thesis, ticker)
+        if fresh is None:
+            return False
+        fresh_identity = getattr(fresh, "evidence_identity", "") or _identity_of(core, fresh)
+        # La identidad no incluye la descripción de una regla, pero el fichero
+        # y su SHA sí. Comparar con el texto que ya validó seal_payload.
+        return fresh_identity == identity and core.generate_lean_source(fresh) == source
+    except (ArithmeticError, AttributeError, TypeError, ValueError):
+        # Una edición incompatible durante Lean no debe abortar la tanda.
+        return False
+
+
 def _known_deterministic_failures(db: Session, thesis_ids: list[int]) -> set[tuple[str, str]]:
     """(thesis_id, evidence_identity) ya registrados como no compilables."""
     if not thesis_ids:
@@ -279,6 +296,7 @@ def backfill_published_lean_seals(
         # UPDATE permite pisar ediciones o sellos concurrentes incluso aunque
         # la identidad fuese correcta al releer. Refrescar también el identity map.
         stale = _result(thesis, ticker, "stale_skipped", "tesis ocupada o modificada durante el sellado")
+        company_id = thesis.company_id
         raw_basis = cast(ThesisVersion.valuation_basis, Text)
         raw_date = cast(ThesisVersion.updated_at, Text)
         snapshot = db.execute(
@@ -287,11 +305,12 @@ def backfill_published_lean_seals(
             .where(
                 ThesisVersion.id == thesis.id,
                 ThesisVersion.status == "published",
-                ThesisVersion.company_id == thesis.company_id,
+                ThesisVersion.company_id == company_id,
                 ThesisVersion.tenant_id == thesis.tenant_id,
                 Company.ticker == ticker,
             )
-            .with_for_update(of=ThesisVersion, skip_locked=True)
+            # El ticker también está en el fichero y reside en la empresa.
+            .with_for_update(of=[ThesisVersion, Company], skip_locked=True)
             .execution_options(populate_existing=True)
         ).one_or_none()
         if snapshot is None:
@@ -301,25 +320,18 @@ def backfill_published_lean_seals(
             last_completed_id = stale["thesis_id"]
             continue
         thesis, basis_snapshot, date_snapshot = snapshot
-        fresh_inp = core.from_thesis_version(thesis, ticker)
-        fresh_identity = (
-            (getattr(fresh_inp, "evidence_identity", "") or _identity_of(core, fresh_inp))
-            if fresh_inp is not None
-            else ""
-        )
-        if not identity or fresh_identity != identity or (
-            thesis.valuation_basis is not None and not isinstance(thesis.valuation_basis, dict)
-        ):
+        if lean_seal_of(thesis) is not None:
+            already_sealed = _result(thesis, ticker, "already_sealed")
+            db.rollback()
+            report["already_sealed"] += 1
+            report["results"].append(already_sealed)
+            last_completed_id = already_sealed["thesis_id"]
+            continue
+        if not _matches_verified_source(core, thesis, ticker, identity, source):
             db.rollback()
             report["stale_skipped"] += 1
             report["results"].append(stale)
             last_completed_id = stale["thesis_id"]
-            continue
-        if lean_seal_of(thesis) is not None:
-            db.rollback()
-            report["already_sealed"] += 1
-            report["results"].append(_result(thesis, ticker, "already_sealed"))
-            last_completed_id = thesis.id
             continue
 
         # SQLite ignora FOR UPDATE: comparar también los valores en disco
@@ -331,6 +343,9 @@ def backfill_published_lean_seals(
             .where(
                 ThesisVersion.id == thesis.id,
                 ThesisVersion.status == "published",
+                ThesisVersion.company_id == company_id,
+                ThesisVersion.tenant_id == thesis.tenant_id,
+                select(Company.id).where(Company.id == company_id, Company.ticker == ticker).exists(),
                 raw_basis.is_not_distinct_from(basis_snapshot),
                 raw_date == date_snapshot,
             )

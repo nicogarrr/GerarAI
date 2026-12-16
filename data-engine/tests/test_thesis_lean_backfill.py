@@ -303,7 +303,8 @@ def test_cambio_no_financiero_durante_lean_conserva_fecha_y_metadatos(db):
     assert lean_seal_of(thesis)["sha256"] == SHA
 
 
-def test_otro_sello_en_la_ventana_de_escritura_no_se_pisa(db):
+@pytest.mark.parametrize("target", ["seal", "ticker"])
+def test_cambio_sin_actualizar_fecha_en_la_ventana_de_escritura_no_se_pisa(db, target):
     thesis = _thesis(db, valuation_basis={"currency": "EUR"})
     core, calls = _core()
     original = core.from_thesis_version
@@ -312,16 +313,19 @@ def test_otro_sello_en_la_ventana_de_escritura_no_se_pisa(db):
     def race(row, ticker):
         result = original(row, ticker)
         if calls["verify"]:
-            # SQLite ignora FOR UPDATE; el otro sello tampoco altera updated_at.
+            # SQLite ignora FOR UPDATE; ninguno de estos cambios altera updated_at.
             with Session(db.get_bind()) as writer:
-                writer.execute(
-                    update(ThesisVersion)
-                    .where(ThesisVersion.id == row.id)
-                    .values(
-                        valuation_basis={"currency": "EUR", "lean_seal": other},
-                        updated_at=ThesisVersion.updated_at,
+                if target == "ticker":
+                    writer.get(Company, row.company_id).ticker = "RENAMED"
+                else:
+                    writer.execute(
+                        update(ThesisVersion)
+                        .where(ThesisVersion.id == row.id)
+                        .values(
+                            valuation_basis={"currency": "EUR", "lean_seal": other},
+                            updated_at=ThesisVersion.updated_at,
+                        )
                     )
-                )
                 writer.commit()
         return result
 
@@ -329,7 +333,11 @@ def test_otro_sello_en_la_ventana_de_escritura_no_se_pisa(db):
     report = _run(db, core)
     db.refresh(thesis)
     assert report["stale_skipped"] == calls["verify"] == 1
-    assert report["sealed"] == 0 and lean_seal_of(thesis) == other
+    assert report["sealed"] == 0
+    if target == "ticker":
+        assert thesis.company.ticker == "RENAMED" and lean_seal_of(thesis) is None
+    else:
+        assert lean_seal_of(thesis) == other
     assert _audit(db, AUDIT_SEALED) == []
 
 
@@ -385,7 +393,8 @@ def test_postgres_no_bloquea_al_compilar_y_omite_fila_ocupada(postgres_engine):
         assert _run(db, core=_core()[0])["sealed"] == 1
 
 
-def test_postgres_relectura_protegida_hasta_confirmar_sello(postgres_engine):
+@pytest.mark.parametrize("target", ["thesis", "ticker"])
+def test_postgres_relectura_protegida_hasta_confirmar_sello(postgres_engine, target):
     from sqlalchemy.exc import OperationalError
 
     with Session(postgres_engine) as db, Session(postgres_engine) as writer:
@@ -393,30 +402,37 @@ def test_postgres_relectura_protegida_hasta_confirmar_sello(postgres_engine):
         core, calls = _core()
         original = core.from_thesis_version
         blocked = []
+        ticker_before = thesis.company.ticker
 
         def race(row, ticker):
             result = original(row, ticker)
             if calls["verify"]:
-                # El otro escritor intenta cambiar las cifras tras la relectura.
+                # Tanto la moneda de la tesis como el ticker pertenecen a la prueba.
+                query = (
+                    select(Company).where(Company.id == row.company_id)
+                    if target == "ticker"
+                    else select(ThesisVersion).where(ThesisVersion.id == row.id)
+                )
                 try:
-                    other = writer.scalar(
-                        select(ThesisVersion).where(ThesisVersion.id == row.id).with_for_update(nowait=True)
-                    )
+                    other = writer.scalar(query.with_for_update(nowait=True))
                 except OperationalError as exc:
                     assert exc.orig.sqlstate == "55P03"  # lock_not_available
                     writer.rollback()
                     blocked.append(row.id)
                 else:
-                    other.valuation_basis = {"currency": "USD"}
+                    if target == "ticker":
+                        other.ticker = "RENAMED"
+                    else:
+                        other.valuation_basis = {"currency": "USD"}
                     writer.commit()
             return result
 
         core.from_thesis_version = race
         report = _run(db, core)
-        assert blocked == [thesis.id], "el segundo escritor pudo cambiar la moneda tras la relectura"
+        assert blocked == [thesis.id], "el segundo escritor pudo cambiar la prueba tras la relectura"
         assert report["sealed"] == calls["verify"] == 1
         db.refresh(thesis)
-        assert thesis.valuation_basis["currency"] == "EUR"
+        assert thesis.valuation_basis["currency"] == "EUR" and thesis.company.ticker == ticker_before
         assert lean_seal_of(thesis)["sha256"] == SHA
         assert len(_audit(db, AUDIT_SEALED)) == 1
 
@@ -452,3 +468,59 @@ def test_cambio_incompatible_durante_lean_no_modifica_la_fila(db, change):
         assert row is None
     else:
         assert row.valuation_basis == (["legacy"] if change == "malformed" else {"currency": "EUR"})
+
+
+@pytest.mark.parametrize("change", ["description", "malformed", "same", "other_seal"])
+def test_revalida_los_bytes_de_la_prueba_sin_recompilar(db, monkeypatch, change):
+    """Generador, identidad, sello y lectura reales; solo se simula el binario."""
+    from app.services import thesis_lean as lean
+
+    thesis = _thesis(db, valuation_basis={"currency": "EUR"})
+    thesis.bear_value, thesis.base_value, thesis.bull_value = 10, 20, 30
+    thesis.expected_value = 20
+    thesis.scenario_probabilities = {"bear": 0.25, "base": 0.5, "bull": 0.25}
+    rule = {"metric": "sales", "operator": "<", "threshold": 15, "description": "Ventas previstas"}
+    thesis.invalidation_rules = [rule]
+    db.commit()
+    ticker = thesis.company.ticker
+    before = lean.from_thesis_version(thesis, ticker)
+    calls = []
+
+    def verify(source, timeout):
+        calls.append(source)
+        verified = lean.LeanVerification(compiled=True, sha256=hashlib.sha256(source.encode()).hexdigest())
+        with Session(db.get_bind()) as writer:
+            row = writer.get(ThesisVersion, thesis.id)
+            if change == "malformed":
+                row.invalidation_rules = 42
+            elif change == "other_seal":
+                other = lean.seal_payload(before, verified)
+                row.valuation_basis = {"currency": "EUR", "lean_seal": {**other, "via": "other"}}
+            else:
+                description = "Ventas revisadas" if change == "description" else rule["description"]
+                row.invalidation_rules = [{**rule, "description": description}]
+                row.executive_summary = "Narrativa revisada"
+            writer.commit()
+        return verified
+
+    monkeypatch.setattr(lean, "verify_lean_source", verify)
+    report = _run(db, lean)
+    db.refresh(thesis)
+    assert calls == [lean.generate_lean_source(before)]
+    if change == "description":
+        after = lean.from_thesis_version(thesis, ticker)
+        assert before.evidence_identity == after.evidence_identity
+        assert calls[0] != lean.generate_lean_source(after)
+    if change == "same":
+        assert report["sealed"] == 1 and len(_audit(db, AUDIT_SEALED)) == 1
+        assert thesis.executive_summary == "Narrativa revisada"
+        assert lean_seal_of(thesis)["sha256"] == hashlib.sha256(calls[0].encode()).hexdigest()
+    else:
+        assert report["sealed"] == 0 and not _audit(db, AUDIT_SEALED)
+        if change == "other_seal":
+            assert report["already_sealed"] == 1 and lean_seal_of(thesis)["via"] == "other"
+        else:
+            assert report["stale_skipped"] == 1 and "lean_seal" not in thesis.valuation_basis
+    if change in ("same", "other_seal"):
+        assert _run(db, lean)["already_sealed"] == 1
+        assert len(calls) == 1
