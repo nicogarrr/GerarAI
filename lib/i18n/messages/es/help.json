@@ -216,7 +216,7 @@
     },
     "propicks": {
       "title": "ProPicks: puntuaciones y resultados",
-      "goal": "Scores con motivos auditables y rendimiento rendido a cuentas, sin titulares no comparables.",
+      "goal": "Scores con motivos auditables y rendimiento que rinde cuentas, sin titulares no comparables.",
       "step1": "Abre ProPicks y lee los motivos de cada score: cada motivo muestra su métrica y su valor.",
       "step2": "Revisa reglas, costes y periodo antes de mirar el resultado; si una comparación no es comparable (p. ej. divisa), la app no la presenta como victoria.",
       "step3": "Úsalo como lista de candidatos para tu propia tesis, no como recomendación de compra.",
