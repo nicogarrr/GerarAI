@@ -61,3 +61,29 @@ def position_base_value(
     if native is None:
         return None
     return Decimal(native) * base_divisor / pos_divisor
+
+
+def gross_weight_pct(
+    own_value: Decimal | float | None,
+    all_values: Any,
+) -> float | None:
+    """Peso (%) de una posicion en el reparto de Cartera: base bruta.
+
+    Misma cifra que el donut de Cartera, la ficha y la watchlist
+    (``buildAllocationSlices`` en el frontend): denominador
+    ``sum(abs(posicion))``, signo conservado —un corto pesa en
+    negativo— y magnitudes que suman 100 %. Dividir por el total
+    firmado daba una cifra rival (largo 150 + corto -50: 150 %/-50 %
+    frente a 75 %/-25 % en Cartera) y con neto <= 0 ni siquiera
+    habia peso. Denominador incompleto (algun valor desconocido) o
+    bruto cero: ``None``, nunca un peso sobre una suma parcial.
+    """
+    if own_value is None:
+        return None
+    values = list(all_values)
+    if not values or any(value is None for value in values):
+        return None
+    gross = sum((abs(Decimal(str(value))) for value in values), Decimal(0))
+    if gross <= 0:
+        return None
+    return round(float(Decimal(str(own_value)) / gross * 100), 2)

@@ -232,3 +232,37 @@ def test_publication_audit_silent_without_thesis(db):
     db.commit()
     assert run_publication_thesis_audit(db, company, doc) is None
     assert db.scalars(select(ResearchAlert)).all() == []
+
+
+def test_peso_cerebro_base_bruta_como_cartera_con_corto(db):
+    """Largo 150 + corto -50: Cartera/ficha pintan 75 %/-25 % (base
+    bruta); el Cerebro dividia por el neto firmado y decia 150 %/-50 %,
+    y con neto cero no daba peso. Misma metrica, misma cifra."""
+    from app.services.position_value import gross_weight_pct
+
+    assert gross_weight_pct(150, [150, -50]) == 75.0
+    assert gross_weight_pct(-50, [150, -50]) == -25.0
+    assert gross_weight_pct(50, [50, -50]) == 50.0  # neto cero: hay peso
+    assert gross_weight_pct(150, [150, None]) is None  # denominador parcial
+    assert gross_weight_pct(0, [0, 0]) is None
+
+    company = _company(db)
+    other = _company(db, "BETA")
+    db.add_all([
+        Position(
+            tenant_id=1, company_id=company.id, quantity=Decimal("10"),
+            currency="USD", base_currency="EUR",
+            market_value_base=Decimal("150"), market_value=Decimal("150"),
+        ),
+        Position(
+            tenant_id=1, company_id=other.id, quantity=Decimal("-5"),
+            currency="USD", base_currency="EUR",
+            market_value_base=Decimal("-50"), market_value=Decimal("-50"),
+        ),
+    ])
+    db.commit()
+    ctx = build_permanent_context(db, company=company)
+    assert ctx["cartera"]["weight_pct"] == 75.0
+    assert any("75,0 % de la cartera" in line for line in ctx["lines"])
+    ctx_short = build_permanent_context(db, company=other)
+    assert ctx_short["cartera"]["weight_pct"] == -25.0

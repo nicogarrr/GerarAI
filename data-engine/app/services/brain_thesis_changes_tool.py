@@ -45,7 +45,7 @@ from app.models.entities import (
     ThesisVersion,
 )
 from app.schemas import ChatResponse
-from app.services.position_value import position_base_value
+from app.services.position_value import gross_weight_pct, position_base_value
 
 _ASKS_CHANGES_RE = re.compile(
     r"(?i)(?:qu[eé]\s+(?:ha\s+)?cambi\w*|cambios?\s+de\s+(?:mi\s+|la\s+)?tesis"
@@ -230,7 +230,7 @@ def _published_version(
 def _holding(db: Session, tenant: int, company: Company) -> dict[str, Any]:
     book = list(
         db.scalars(
-            select(Position).where(Position.tenant_id == tenant, Position.quantity > 0)
+            select(Position).where(Position.tenant_id == tenant, Position.quantity != 0)
         ).all()
     )
     own = [p for p in book if p.company_id == company.id]
@@ -247,10 +247,11 @@ def _holding(db: Session, tenant: int, company: Company) -> dict[str, Any]:
     # Peso solo con todo el denominador valorado y una sola divisa base:
     # una suma parcial no es el peso en cartera (misma regla que Cartera).
     complete = all(v is not None for v in book_values) and len(bases) == 1
-    total = (
-        float(sum((v for v in book_values if v is not None), Decimal(0))) if complete else 0.0
-    )
-    weight = round(value / total * 100, 2) if value is not None and total > 0 else None
+    # Base bruta canonica de Cartera, cortos incluidos en numerador y
+    # denominador: antes el libro era solo largos y un largo de 150 con
+    # un corto de -50 en otra empresa pesaba 100 % aqui y 75 % en
+    # Cartera; la propia posicion corta ni constaba como tenida.
+    weight = gross_weight_pct(value, book_values) if complete else None
     as_of = max((p.as_of for p in own if p.as_of), default=None)
     return {
         "held": True,

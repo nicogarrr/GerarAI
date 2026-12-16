@@ -146,3 +146,21 @@ def test_sin_empresa_o_otra_pregunta_no_roba(db) -> None:
     session, msft = db
     assert answer_thesis_changes_question(session, "¿Qué cambió en mi tesis?", 1, None) is None
     assert answer_thesis_changes_question(session, "precio de MSFT", 1, msft) is None
+
+
+def test_peso_incluye_cortos_en_base_bruta_como_cartera(db) -> None:
+    """El libro era solo largos: un corto propio no constaba y el peso
+    rivalia con Cartera. Con corto -1000 en MSFT: valor 3000 sobre
+    bruto 11000 = 27,27 % (antes: 4000/10000 = 40 %)."""
+    session, msft = db
+    session.add(
+        Position(
+            tenant_id=1, company_id=msft.id, quantity=-2, currency="EUR",
+            base_currency="EUR", market_value_base=-1000, as_of=date(2026, 12, 9),
+        )
+    )
+    session.commit()
+    ctx = thesis_changes_context(session, 1, msft)
+    assert ctx["holding"]["held"] is True
+    assert ctx["holding"]["value"] == 3000
+    assert ctx["holding"]["weight_pct"] == 27.27

@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from app.core.tenancy import session_tenant_id
 from app.models import Company, DecisionJournalEntry, Position
 from app.services.decision_memory import decision_memory
-from app.services.position_value import position_base_value
+from app.services.position_value import gross_weight_pct, position_base_value
 
 _MAX_LINE = 240
 
@@ -82,10 +82,11 @@ def _portfolio(db: Session, tenant: int | None, company: Company | None) -> dict
         values = [position_base_value(pos, base_currency) for pos, _ in rows]
         mine_values = [position_base_value(pos, base_currency) for pos in mine]
         if all(v is not None for v in values) and all(v is not None for v in mine_values):
-            total = sum(values)  # type: ignore[arg-type]
             value_base = float(sum(mine_values))  # type: ignore[arg-type]
-            if total > 0:
-                weight_pct = round(value_base / float(total) * 100, 2)
+            # Base bruta canonica de Cartera (suma de magnitudes), no el
+            # total firmado: con un corto el Cerebro decia 150 % donde
+            # Cartera/ficha pintan 75 % (largo 150 + corto -50).
+            weight_pct = gross_weight_pct(value_base, values)
     return {
         "status": "con_posicion",
         "ticker": company.ticker,
