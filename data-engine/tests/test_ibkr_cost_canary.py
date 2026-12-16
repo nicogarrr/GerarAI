@@ -534,3 +534,69 @@ def test_unpriced_newer_position_takes_the_statement_price(db):
     assert p.market_price == Decimal("130")
     assert p.market_value_native == Decimal("787.436")
     assert (p.as_of, p.statement_as_of) == (date(2026, 10, 28), date(2026, 10, 28))
+
+
+@pytest.mark.parametrize("change", [
+    {"tradeID": "another"}, {"quantity": ""}, {"tradePrice": "NaN"},
+    {"tradeDate": "invalid"}, {"buySell": "SELL"}, {"currency": "GBp"},
+    {"ibCommission": "broken"}, {"ibCommission": "-0.0481"},
+])
+def test_one_flex_id_is_not_proof_of_the_economics(db, change):
+    from app.services.ibkr_cost_reconciliation import reconcile_ibkr_costs
+
+    IBKRImportService().import_flex_xml(db, xml(cost="125.57"))
+    trade = db.query(Transaction).one()
+    p = db.query(Position).one()
+    assert reconcile_ibkr_costs(db, [p])[p.id]["status"] == "ok"
+    original = trade.raw_payload
+    trade.raw_payload = {**original, **change}
+    db.flush()
+    review = reconcile_ibkr_costs(db, [p])[p.id]
+    assert (review["status"], review["reason"]) == ("not_comparable", "trade_evidence_mismatch")
+    assert "trade_cost_native" not in review
+    trade.raw_payload = original
+    db.flush()
+    assert reconcile_ibkr_costs(db, [p])[p.id]["status"] == "ok"
+
+
+def test_reconciliation_checks_each_execution_even_when_edits_cancel_out(db):
+    from app.services.ibkr_cost_reconciliation import reconcile_ibkr_costs
+
+    source = xml(cost="100", quantity="2").replace(
+        'quantity="6.0572" tradePrice="125.56" ibCommission="0.047968"',
+        'quantity="1" tradePrice="100" ibCommission="0"',
+    ).replace(
+        "</FlexStatement>",
+        '<Trade accountId="U1" symbol="BABA" transactionID="B2" buySell="BOT" shares="1" '
+        'price="100" currency="USD" dateTime="20261002;143000"/></FlexStatement>',
+    )
+    IBKRImportService().import_flex_xml(db, source)
+    p = db.query(Position).one()
+    first, second = db.query(Transaction).order_by(Transaction.id).all()
+    assert reconcile_ibkr_costs(db, [p])[p.id]["status"] == "ok"
+    first.price, second.price = Decimal("99"), Decimal("101")
+    db.flush()
+    review = reconcile_ibkr_costs(db, [p])[p.id]
+    assert review["reason"] == "trade_evidence_mismatch"
+    assert p.cost_basis_native == Decimal("200") and p.average_cost == Decimal("100")
+
+
+@pytest.mark.parametrize("orientation", ["15/03/2026", "03/15/2026"])
+def test_slash_date_order_survives_reload_but_does_not_certify_the_swapped_day(db, orientation):
+    from datetime import date
+
+    from app.services.ibkr_cost_reconciliation import reconcile_ibkr_costs
+
+    source = xml(cost="125.57").replace('tradeDate="2026-10-01"', 'tradeDate="05/03/2026"')
+    source = source.replace("<FlexStatement>", f'<FlexStatement fromDate="{orientation}">')
+    IBKRImportService().import_flex_xml(db, source)
+    p = db.query(Position).one()
+    tx = db.query(Transaction).one()
+    assert reconcile_ibkr_costs(db, [p])[p.id]["status"] == "ok"
+    tx.trade_date = date(2026, tx.trade_date.day, tx.trade_date.month)
+    db.flush()
+    assert reconcile_ibkr_costs(db, [p])[p.id]["reason"] == "trade_evidence_mismatch"
+    # Las compras antiguas sin el orden del fichero no pueden validar ambas fechas.
+    tx.raw_payload = {k: v for k, v in tx.raw_payload.items() if k != "_flex_day_first"}
+    db.flush()
+    assert reconcile_ibkr_costs(db, [p])[p.id]["status"] == "not_comparable"

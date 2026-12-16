@@ -180,6 +180,8 @@ def derived_cost_from_trades(
 
 
 def reconcile_ibkr_costs(db: Session, positions: list[Position]) -> dict[int, dict]:
+    from app.services.ibkr_import_service import matches_flex_buy
+
     candidates = [p for p in positions if p.source == "ibkr_flex" and p.quantity > 0]
     if not candidates:
         return {}
@@ -232,6 +234,18 @@ def reconcile_ibkr_costs(db: Session, positions: list[Position]) -> dict[int, di
             result[p.id] = {"status": "not_comparable", "reason": reason, "message": UNKNOWN_MESSAGE}
             continue
         assert raw is not None
+        # Editar una operación conserva el ID de origen para que el siguiente
+        # Flex no la duplique. Eso no certifica que aún sea la compra del bróker.
+        if not all(matches_flex_buy(t, p.company.ticker) for t in trades):
+            result[p.id] = {
+                "status": "not_comparable",
+                "reason": "trade_evidence_mismatch",
+                "message": (
+                    "No se ha podido validar cada compra con el extracto de IBKR. "
+                    "Revisa las operaciones editadas antes de usar el coste o la rentabilidad."
+                ),
+            }
+            continue
         currencies = {currency_key(raw[key]) for key in ("costBasisCurrency", "costBasisMoneyCurrency")
                       if raw.get(key)}
         if len(currencies) > 1:
