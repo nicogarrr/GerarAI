@@ -42,6 +42,8 @@ export type PortfolioInsight =
           readonly kind: 'movement';
           readonly direction: 'up' | 'down';
           readonly totalPercent: number;
+          /** Ganancia canónica de las filas con coste (misma base que totalPercent). */
+          readonly totalGain: number;
           readonly topSymbol: string;
           readonly topGainPercent: number;
           /** true si alguna posicion quedo fuera del calculo (sin base de
@@ -75,6 +77,7 @@ export function buildPortfolioInsight(summary: PortfolioInsightSummary | null | 
         kind: 'movement',
         direction: totalPercent >= 0 ? 'up' : 'down',
         totalPercent,
+        totalGain: gananciaTotal,
         topSymbol: topMover.symbol,
         topGainPercent: topMover.gainPercent,
         partial: conCoste.length < abiertas.length,
