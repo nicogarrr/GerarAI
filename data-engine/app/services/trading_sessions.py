@@ -34,6 +34,52 @@ _US_EXCHANGES = frozenset({
 })
 US_EXCHANGES = _US_EXCHANGES
 
+# Etiquetas largas/codigos de plazas de EE. UU. tal como llegan a
+# companies.exchange (Finnhub, Yahoo, IBKR). Lista CERRADA a proposito:
+# buscar subcadenas («NASDAQ» in etiqueta) clasificaba como EE. UU. plazas
+# que no lo son (NASDAQ STOCKHOLM/HELSINKI/DUBAI, NYSE EURONEXT - ...,
+# BATS EUROPE, CBOE EUROPE EQUITIES) y el ticker pelado se pedia a
+# FMP/Finnhub/Yahoo, que resuelven el gemelo o el ADR americano: un precio
+# de otro instrumento guardado como cierre vigente de este listado.
+_US_EXCHANGE_LABELS = _US_EXCHANGES | frozenset({
+    "NASDAQGS", "NASDAQGM", "NASDAQCM", "NASDAQ BX", "NASDAQ PSX",
+    "NASDAQ PHLX", "NYSE AMERICAN", "NYSE MKT", "NYSE ARCA",
+    "NYSE CHICAGO", "NYSE NATIONAL", "AMERICAN STOCK EXCHANGE",
+    "NEW YORK STOCK EXCHANGE", "BATS BZX", "BATS BYX", "BATS EDGA",
+    "BATS EDGX", "CBOE", "CBOE BZX", "CBOE BYX", "CBOE EDGA", "CBOE EDGX",
+    "BZX", "BYX", "EDGA", "EDGX", "IEX", "INVESTORS EXCHANGE", "MEMX",
+    "MEMBERS EXCHANGE", "LTSE", "LONG-TERM STOCK EXCHANGE", "CHX", "NSX",
+    "PHLX", "BX", "PSX", "OTC", "OTC PINK", "OTC MARKETS", "OTCQB", "OTCQX",
+    "MIAX PEARL", "BATS EXCHANGE", "NASDAQ NMS", "NASDAQ GLOBAL",
+    "NASDAQ CAPITAL",
+})
+# Prefijos largos con frontera: «NASDAQ NMS - GLOBAL MARKET»,
+# «NYSE MKT LLC», «NEW YORK STOCK EXCHANGE, INC.». Sin frontera,
+# «NASDAQ GLOBAL...» tambien casaria un hipotetico «NASDAQ GLOBALX».
+_US_EXCHANGE_PREFIXES = (
+    "NASDAQ NMS", "NASDAQ GLOBAL", "NASDAQ CAPITAL",
+    "NEW YORK STOCK EXCHANGE", "NYSE MKT", "NYSE ARCA", "NYSE AMERICAN",
+    "AMERICAN STOCK EXCHANGE", "BATS EXCHANGE", "BATS BZX", "CBOE BZX",
+    "OTC MARKETS", "OTC PINK",
+)
+
+
+def is_us_exchange_label(exchange: str | None) -> bool:
+    """True solo si la etiqueta nombra una plaza de EE. UU. conocida.
+
+    UNKNOWN/vacia no es EE. UU. aqui: quien la acepte como evidencia
+    (bulk import en USD) lo decide el llamador, no esta clasificacion.
+    """
+    label = " ".join((exchange or "").strip().upper().split())
+    if label in _US_EXCHANGE_LABELS:
+        return True
+    return any(
+        label.startswith(prefix)
+        and len(label) > len(prefix)
+        and label[len(prefix)] in " -.,("
+        for prefix in _US_EXCHANGE_PREFIXES
+    )
+
 
 def _exchange_group(exchange: str | None) -> frozenset[str]:
     key = (exchange or "").strip().upper()

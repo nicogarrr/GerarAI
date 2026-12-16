@@ -34,10 +34,21 @@ from app.services.propicks_price_service import yahoo_symbol
 from app.services.risk_service import RiskService
 from app.services.screener_alerts import notify_new_matches
 from app.services.screener_service import ScreenerService
+from app.services.trading_sessions import is_us_exchange_label
 from app.services.us_market_session import regular_session_date
 from app.valuation.currency import normalize_currency, reporting_currencies
 
-_US_EXCHANGE_TOKENS = ("NYSE", "NEW YORK", "NASDAQ", "AMEX", "OTC", "BATS", "ARCA")
+# Sufijos Yahoo de plaza no-US: un ticker ya calificado (SAN.MC, BHP.AX)
+# declara su listado aunque exchange sea UNKNOWN y la divisa USD; pedirlo
+# pelado a FMP/Finnhub gastaria cuota en un simbolo que no es el suyo.
+# La clase US con punto (BRK.B, BF.A) no esta aqui: su sufijo es una letra
+# de clase, no una plaza (salvo .L/.T, que si son Londres/Tokio).
+_NON_US_TICKER_SUFFIXES = frozenset({
+    "MC", "L", "IL", "DE", "F", "PA", "AS", "BR", "LS", "MI", "SW", "VX",
+    "TO", "V", "NE", "HK", "T", "AX", "NZ", "CO", "ST", "HE", "OL", "WA",
+    "VI", "PR", "KS", "KQ", "TW", "TWO", "SI", "SA", "MX", "BA", "SN",
+    "JO", "TA", "IS", "AT", "DU", "AD", "QA", "KW", "SR",
+})
 
 # Circuit breaker por proveedor de mercado (FMP/Finnhub), mismo patron que el
 # sec_breaker de F359: una racha de 429s dentro de la ventana abre el breaker
@@ -105,13 +116,19 @@ def _us_listed(company: Company) -> bool:
     no-US devuelven el gemelo equivocado - otro emisor (ALM->Almonty) o el
     ADR en USD del mismo emisor (ASML) - y el precio se guarda bajo la
     identidad y divisa del master. Divisa no-USD => fuera. Bolsa US conocida
-    => dentro. UNKNOWN con USD (o sin datos) => dentro, el caso mayoritario
-    del universo US importado en bulk."""
-    exchange = str(getattr(company, "exchange", "") or "").upper()
-    currency = str(getattr(company, "currency", "") or "").upper()
+    (lista cerrada, nunca subcadenas: NASDAQ STOCKHOLM y NYSE EURONEXT no
+    son EE. UU. aunque coticen en USD) => dentro. UNKNOWN con USD (o sin
+    datos) => dentro, el caso mayoritario del universo US importado en
+    bulk, salvo que el propio ticker lleve sufijo de plaza no-US."""
+    exchange = str(getattr(company, "exchange", "") or "").strip().upper()
+    currency = str(getattr(company, "currency", "") or "").strip().upper()
     if currency and currency != "USD":
         return False
-    if any(token in exchange for token in _US_EXCHANGE_TOKENS):
+    ticker = str(getattr(company, "ticker", "") or "").strip().upper()
+    head, dot, suffix = ticker.rpartition(".")
+    if dot and head and suffix in _NON_US_TICKER_SUFFIXES:
+        return False
+    if is_us_exchange_label(exchange):
         return True
     return exchange in ("", "UNKNOWN")
 
