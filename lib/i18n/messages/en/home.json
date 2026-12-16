@@ -235,7 +235,7 @@
     "refresh": "Refresh portfolio",
     "refreshing": "Refreshing portfolio…",
     "shownScope": "Showing {n} of {total} positions.",
-    "weightScope": "Each position % is over the value of positions, excluding cash.",
+    "weightExcludingCash": "Weight excluding cash: {weight}",
     "gainExcludedEstimate": "Portfolio P/L only includes positions with a verified quote; the last-sale estimate is only shown per row."
   },
   "alerts": {
