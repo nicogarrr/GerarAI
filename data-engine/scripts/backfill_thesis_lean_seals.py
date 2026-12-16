@@ -18,8 +18,9 @@ donde vive Lean 4.36.0):
 
 Repetir hasta que ``scanned`` sea 0. Re-ejecutar una tanda ya hecha es
 inocuo: lo sellado se salta sin compilar y lo que no compila con esas
-cifras no se recompila. Respeta ``THESIS_LEAN_SEAL_ENABLED``: con el
-sello apagado, ``--apply`` no escribe.
+cifras no se recompila (los fallos registrados antes de la recuperación
+de pesos de la traza del motor sí se reintentan una vez). Respeta
+``THESIS_LEAN_SEAL_ENABLED``: con el sello apagado, ``--apply`` no escribe.
 """
 from __future__ import annotations
 
@@ -61,7 +62,9 @@ def main() -> int:
         mode = "APLICADO" if args.apply else "INVENTARIO (sin compilar ni escribir)"
         print(f"Backfill sello Lean [{mode}] after_id={report['after_id']} limit={report['limit']}")
         print(
-            "  escaneadas={scanned} selladas={sealed} por_intentar={would_seal_attempt} "
+            "  escaneadas={scanned} selladas={sealed} "
+            "(con pesos recuperados de la traza: {sealed_with_recovered_probabilities}) "
+            "por_intentar={would_seal_attempt} "
             "ya_selladas={already_sealed} no_formalizables={not_formalizable} "
             "no_compilan={not_sealed_deterministic} transitorios={not_sealed_transient} "
             "fallos_conocidos={skipped_known_failure} obsoletas={stale_skipped}".format(**report)
