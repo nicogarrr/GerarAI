@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getKnowledgeDocument, getKnowledgeDocumentChunkPage, getKnowledgeLetters } from '@/lib/actions/research-tools.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
-import { getT } from '@/lib/i18n/server';
+import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
 import { LibraryChat } from '../../_components/LibraryChat';
@@ -40,6 +40,10 @@ export default async function LetterReaderPage({ params, searchParams }: PagePro
     const { id } = await params;
     const { pagina, inversor } = await searchParams;
     const t = await getT();
+    // RM-22: la fecha de publicación sigue el idioma elegido; si no es una
+    // fecha completa YYYY-MM-DD (p. ej. «2024») se muestra tal cual.
+    const { formatMarketDate } = await getFormat();
+    const dateOf = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? formatMarketDate(value, undefined, value) : value);
     const letterId = /^\d+$/.test(id) ? Number(id) : null;
     if (!letterId) notFound();
 
@@ -95,7 +99,7 @@ export default async function LetterReaderPage({ params, searchParams }: PagePro
                     {author ?? t('investors.reader.noAuthor')}
                     {' · '}
                     {letter.publication_date
-                        ? t('investors.letters.publishedOn', { date: letter.publication_date })
+                        ? t('investors.letters.publishedOn', { date: dateOf(letter.publication_date) })
                         : `${t('investors.letters.noPublicationDate')}${year ? ` · ${t('investors.letters.titleSays', { year })}` : ''}`}
                 </p>
                 {sourceHref ? (

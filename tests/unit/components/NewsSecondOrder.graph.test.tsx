@@ -52,14 +52,14 @@ describe('NewsSecondOrder: sección de grafo (observado vs descubrimiento)', () 
     expect(screen.getByText(/Candidatos por relación de grafo \(descubrimiento, no evidencia\) \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/Descubrimiento por grafo: posibilidades, no beneficiarios confirmados/)).toBeInTheDocument();
     expect(screen.getByText('CANADA PENSION PLAN INVESTMENT BOARD')).toBeInTheDocument();
-    expect(screen.getByText(/2\.9% · Class A Common Stock · filing 2026-11-16/)).toBeInTheDocument();
+    expect(screen.getByText(/2,90 % · Class A Common Stock · filing 16 nov 2026/)).toBeInTheDocument();
     expect(screen.getByText(/no acredita titularidad actual/)).toBeInTheDocument();
     const source = screen.getByRole('link', { name: '0001193125-26-463404' });
     expect(source).toHaveAttribute('href', 'https://sec.gov/Archives/edgar/data/1766502/000119312526463404/xslSCHEDULE_13G_X02/primary_doc.xml');
     expect(source).toHaveAttribute('target', '_blank');
     expect(screen.getByText('PEER CO')).toBeInTheDocument();
     // Fecha por salto, nunca la del primer salto aplicada a todo el camino.
-    expect(screen.getByText(/Comparable seleccionado manualmente · 2024-01-05 → Relación inferida automáticamente/)).toBeInTheDocument();
+    expect(screen.getByText(/Comparable seleccionado manualmente · 5 ene 2024 → Relación inferida automáticamente/)).toBeInTheDocument();
   });
 
   it('con ticker el nombre enlaza a la ficha; sin ticker queda como texto (nunca se inventa)', async () => {
