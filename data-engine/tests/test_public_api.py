@@ -85,6 +85,7 @@ def test_clave_invalida_revocada_o_caducada_es_401(db):
 def test_scopes_por_defecto_sin_cartera_y_validacion(db):
     key, _ = _key(db)
     assert "portfolio:read" not in key.scopes
+    assert "community:read" not in key.scopes
     assert "research:read" in key.scopes
     with pytest.raises(PublicApiError) as exc:
         service.require_scope(key, "portfolio:read")
