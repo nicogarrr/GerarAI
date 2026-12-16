@@ -18,7 +18,7 @@ const initial = {
     openFacts: 0,
     bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
     actionRequired: 0,
-    requiresAction: false, groupedCopies: 0, archiveCandidates: 1, archiveMinAgeDays: 30,
+    requiresAction: false, groupedCopies: 0, acknowledgedFacts: 2, archiveCandidates: 1, archiveMinAgeDays: 30,
     oldestOpenDays: 45,
     rules: { total: 3, mine: 0, automatic: 3, unknown: 0, automaticBulkSnoozed: 3 },
 };
@@ -26,11 +26,16 @@ const initial = {
 beforeEach(() => vi.resetAllMocks());
 
 describe('recuperación de la lectura del backlog de Alertas', () => {
-    it('no cambia el panel opcional cuando nunca se pudo cargar', async () => {
-        api.getAlertBacklogSummary.mockRejectedValueOnce(new Error('consulta temporal'));
-        const { container } = render(<AlertBacklogPanel />);
-        await waitFor(() => expect(api.getAlertBacklogSummary).toHaveBeenCalledOnce());
-        expect(container).toBeEmptyDOMElement();
+    it('IAW-08: el error inicial se ve con reintento, no desaparece en silencio', async () => {
+        api.getAlertBacklogSummary
+            .mockRejectedValueOnce(new Error('consulta temporal'))
+            .mockResolvedValueOnce(initial);
+        render(<AlertBacklogPanel />);
+        expect(await screen.findByRole('alert')).toHaveTextContent('ui.system.failedDetail');
+        fireEvent.click(screen.getByRole('button', { name: 'common.actions.retry' }));
+        // Al cargar, las reconocidas viajan fuera del conteo abierto.
+        expect(await screen.findByText(/alerts\.backlog\.acknowledged/)).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('si se guardó pero falló la lectura, reintenta solo la lectura y no ofrece acciones con cifras antiguas', async () => {
