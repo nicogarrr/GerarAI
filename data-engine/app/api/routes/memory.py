@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -252,6 +253,21 @@ def _claims_out(db: Session, claims: list[Claim]) -> list[ClaimOut]:
     return [_claim_out(claim, documents, chunks) for claim in claims]
 
 
+# Palabras, cifras y símbolos por separado: «5 €» y «5€» son la misma
+# afirmación, pero «5 $» no. No inferimos el idioma de separadores decimales.
+_CLAIM_TOKEN = re.compile(r"[^\W\d_]+|\d+|[.,](?=\d)|[^\w\s.,:;!?¿¡«»\"'“”‘’]")
+_CLAIM_SIGNS = str.maketrans({"−": "-", "﹣": "-", "－": "-", "＋": "+", "﹢": "+"})
+
+
+def _claim_statement_key(statement: str) -> str:
+    text = unicodedata.normalize("NFC", statement).translate(_CLAIM_SIGNS)
+    # GBp son peniques; bajar a minúsculas sin distinguirlos los haría libras.
+    return " ".join(
+        "gbx" if token == "GBp" else token.casefold()
+        for token in _CLAIM_TOKEN.findall(text)
+    )
+
+
 @router.get("/claims", response_model=list[ClaimOut])
 def list_claims(
     ticker: str | None = None,
@@ -288,7 +304,7 @@ def list_claims(
         best: dict[str, Claim] = {}
         order: list[str] = []
         for claim in claims:
-            key = re.sub(r"[^a-z0-9]+", " ", claim.statement.lower()).strip()
+            key = _claim_statement_key(claim.statement)
             current = best.get(key)
             if current is None:
                 best[key] = claim
