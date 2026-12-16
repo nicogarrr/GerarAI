@@ -129,7 +129,7 @@ it('la raíz /api/v1 responde el error estándar, no el genérico de /api', asyn
     expect(response.status).toBe(404);
     const { error } = await response.json();
     expect(error.code).toBe('not_found');
-    expect(error.message).toContain('/developers');
+    expect(error.message).toBe('Ruta de API no encontrada. La documentación está en /developers.');
     expect(error.request_id).toMatch(/^[a-f0-9]{16}$/);
     expect(response.headers.get('x-request-id')).toBe(error.request_id);
     expect(response.headers.get('allow')).toBe('GET, HEAD');

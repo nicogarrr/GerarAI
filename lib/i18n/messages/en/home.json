@@ -94,7 +94,6 @@
         "cta": "Create alert"
       }
     },
-    "skipBody": "Already know GerarAI and prefer to go straight in?",
     "skipCta": "See the full dashboard",
     "panelBody": "Whenever you are ready, go to the full dashboard. With your level already chosen, this guide will not appear on its own when you sign in."
   },

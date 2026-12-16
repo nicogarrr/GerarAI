@@ -47,14 +47,12 @@
   "colDocument": "Documento",
   "colCollection": "Colección",
   "colType": "Tipo",
-  "colParser": "Extractor",
   "colStatus": "Estado",
   "colActions": "Acciones",
   "unknownAuthor": "Autor desconocido",
   "noCollection": "Sin colección",
   "extract": "Extraer",
   "extractQueued": "Extracción encolada",
-  "parserLine": "Extractor: {parser}",
   "fragments": "Fragmentos",
   "emptyDocuments": "No hay documentos en esta página.",
   "uploadFirst": "Sube tu primer libro, carta o caso de estudio",
@@ -62,7 +60,6 @@
     "one": "{count} documento",
     "other": "{count} documentos"
   },
-  "noCollectionsWithDocs": "Ninguna colección tiene documentos todavía.",
   "emptyCollections": {
     "one": "{count} colección vacía",
     "other": "{count} colecciones vacías"
@@ -165,14 +162,6 @@
     "partiallySearchable": "buscable en parte",
     "indexUnknown": "buscabilidad sin datos"
   },
-  "parsers": {
-    "nativeText": "Texto",
-    "nativeHtml": "HTML",
-    "pypdf": "PDF",
-    "pythonDocx": "Word",
-    "openpyxl": "Excel"
-  },
-  "parserUnknown": "desconocido",
   "pagesPrinciples": "Páginas de principios",
   "pagesDocuments": "Páginas de documentos",
   "pagerRange": "{start}-{end} de {total}",

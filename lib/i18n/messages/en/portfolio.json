@@ -198,9 +198,7 @@
     "chartRange": "Chart data: {start} – {end} (last verified snapshot).",
     "chartCutoffMismatch": "The valuation above is as of {valuedAt}: later sessions without a verified return are not drawn or extended.",
     "chartRangeValuation": "Chart data: {start} – {end} (last point: current valuation, the same figure as the summary).",
-    "chartGap": "{days}-day gap with no verified snapshots between {from} and {to} (shaded area): the line breaks there; it is not interpolated and the last value is not carried forward.",
-    "plainSummary": "In plain terms: above is what your portfolio is worth and how much it has gained or lost since you bought; below, how it splits between companies and cash. Each figure carries the date of its snapshot: if cash and positions are from different days, the total mixes both.",
-    "plainNext": "Next step: open “Positions” to see, company by company, how much you hold, its weight and its gain or loss."
+    "chartGap": "{days}-day gap with no verified snapshots between {from} and {to} (shaded area): the line breaks there; it is not interpolated and the last value is not carried forward."
   },
   "glance": {
     "title": "At a glance",
@@ -1674,7 +1672,6 @@
     "title": "Today",
     "noActions": "No actions today",
     "changedDaily": "Latest snapshot ({date}): {pct} ({amount})",
-    "concentration": "{symbol} is {pct} of the portfolio: check that weight is still your decision",
     "costReview": "Cost to verify",
     "valuationHold": "Valuation suspended: {tickers}",
     "duplicate": "Duplicated rows: {tickers}",

@@ -198,9 +198,7 @@
     "chartRange": "Datos del gráfico: {start} – {end} (última foto verificada).",
     "chartCutoffMismatch": "La valoración de arriba es del {valuedAt}: las sesiones posteriores sin retorno verificado no se dibujan ni se prolongan.",
     "chartRangeValuation": "Datos del gráfico: {start} – {end} (último punto: valoración actual, la misma cifra que el resumen).",
-    "chartGap": "Hueco de {days} días sin fotos verificadas entre el {from} y el {to} (zona sombreada): la línea se corta ahí, no se interpola ni se prolonga el último valor.",
-    "plainSummary": "En llano: arriba está cuánto vale tu cartera y cuánto ha ganado o perdido desde que compraste; debajo, cómo se reparte entre empresas y caja. Las fechas de cada foto van junto a cada cifra: si la caja y las posiciones son de días distintos, el total mezcla ambas.",
-    "plainNext": "Siguiente paso: abre «Posiciones» para ver empresa a empresa cuánto tienes, cuánto pesa y su ganancia o pérdida."
+    "chartGap": "Hueco de {days} días sin fotos verificadas entre el {from} y el {to} (zona sombreada): la línea se corta ahí, no se interpola ni se prolonga el último valor."
   },
   "glance": {
     "title": "De un vistazo",
@@ -1674,7 +1672,6 @@
     "title": "Hoy",
     "noActions": "Sin acciones hoy",
     "changedDaily": "Última foto ({date}): {pct} ({amount})",
-    "concentration": "{symbol} concentra el {pct}: revisa si ese peso sigue siendo tu decisión",
     "costReview": "Coste por verificar",
     "valuationHold": "Valoración en suspensión: {tickers}",
     "duplicate": "Filas duplicadas: {tickers}",
