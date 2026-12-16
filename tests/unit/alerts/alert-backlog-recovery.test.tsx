@@ -12,9 +12,15 @@ vi.mock('@/lib/lazy-toast', () => ({ lazyToast: toast }));
 
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 
+// Forma completa de AlertBacklogSummary: sin bySeverity/openFacts el panel
+// rompía al pintar y el test moría antes de probar la recuperación.
 const initial = {
+    openFacts: 0,
+    bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+    actionRequired: 0,
     requiresAction: false, groupedCopies: 0, archiveCandidates: 1, archiveMinAgeDays: 30,
-    rules: { total: 3, mine: 0, automatic: 3, automaticBulkSnoozed: 3 },
+    oldestOpenDays: 45,
+    rules: { total: 3, mine: 0, automatic: 3, unknown: 0, automaticBulkSnoozed: 3 },
 };
 
 beforeEach(() => vi.resetAllMocks());
