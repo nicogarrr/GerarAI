@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { InfoTip } from '@/components/ui/info-tip';
 import { X, Send, User, Bot, Loader2, Maximize2, Minimize2, Eye, BookOpen } from 'lucide-react';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
@@ -743,6 +744,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         <span aria-hidden="true" className="sm:hidden">{t('brain.panel.titleShort')}</span>
                         <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{t('brain.panel.title')}</span>
                     </CardTitle>
+                    <InfoTip label={t('brain.panel.title')}><p>{t('brain.panel.disclaimer')}</p></InfoTip>
                     {!readingSources && <>
                     {showGuideInput || guideTicker ? (
                         <div ref={tickerWrapRef} className="w-[4.5rem] shrink-0 sm:w-20">
@@ -1014,10 +1016,6 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         <Send aria-hidden="true" className="h-4 w-4" />
                     </Button>
                 </form>
-                {/* Descargo siempre visible sin ensuciar cada respuesta: una
-                    línea discreta en el pie del panel (antes no salía en el
-                    chat general; solo en biblioteca/expertos). */}
-                <p className="w-full text-center text-xs leading-4 text-slate-400">{t('brain.panel.disclaimer')}</p>
             </CardFooter>
             </>}
             </DialogPortalContainerProvider>

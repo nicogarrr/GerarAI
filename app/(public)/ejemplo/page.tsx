@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowRight, ExternalLink, FileText } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { InfoTip } from '@/components/ui/info-tip';
 import { buttonVariants } from '@/components/ui/button';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
@@ -37,7 +38,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const OFFICIAL_CHIP = 'border-teal-800/70 bg-teal-950/40 text-teal-300';
-const NO_DATA_CHIP = 'border-gray-700 bg-surface-2/80 text-gray-400';
 const CALCULATED_CHIP = 'border-sky-800/70 bg-sky-950/40 text-sky-300';
 
 /** Clave del dato -> clave i18n completa (tipada: una etiqueta sin traducción falla en typecheck). */
@@ -377,35 +377,30 @@ export default async function PublicExamplePage() {
                     </p>
                 </section>
 
+                {/* Lo que el ejemplo no incluye, tras la (i): tres tarjetas
+                    «Sin datos» ocupaban una sección entera sin aportar cifra. */}
                 <section aria-label={t('landing.demoExample.unavailableTitle')} className="mt-10">
-                    <h2 className="text-xl font-semibold text-gray-100">
+                    <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">
                         {t('landing.demoExample.unavailableTitle')}
+                        <InfoTip label={t('landing.demoExample.unavailableTitle')}>
+                            {unavailable.map((item) => (
+                                <div data-demo-unavailable={item.key} key={item.key}>
+                                    <p className="font-semibold text-gray-100">
+                                        {item.title} · {t('landing.demoExample.noDataTag')}
+                                    </p>
+                                    <p>{item.body}</p>
+                                </div>
+                            ))}
+                        </InfoTip>
                     </h2>
-                    <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {unavailable.map((item) => (
-                            <li
-                                className="rounded-xl border border-dashed border-gray-700 bg-surface-2/40 p-4"
-                                data-demo-unavailable={item.key}
-                                key={item.key}
-                            >
-                                <span
-                                    className={cn(
-                                        'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
-                                        NO_DATA_CHIP,
-                                    )}
-                                >
-                                    {t('landing.demoExample.noDataTag')}
-                                </span>
-                                <h3 className="mt-2 text-base font-semibold text-gray-200">{item.title}</h3>
-                                <p className="mt-1 text-sm leading-6 text-gray-400">{item.body}</p>
-                            </li>
-                        ))}
-                    </ul>
                 </section>
 
                 <section aria-label={t('landing.demoExample.sourcesTitle')} className="mt-10">
-                    <h2 className="text-xl font-semibold text-gray-100">
+                    <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">
                         {t('landing.demoExample.sourcesTitle')}
+                        <InfoTip label={t('landing.demoExample.sourcesTitle')}>
+                            <p>{t('landing.demoExample.disclaimer')}</p>
+                        </InfoTip>
                     </h2>
                     <ul className="mt-4 space-y-3">
                         <li className="flex items-start gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
@@ -462,9 +457,6 @@ export default async function PublicExamplePage() {
                     </ul>
                 </section>
 
-                <p className="mt-10 rounded-xl border border-gray-700/60 bg-surface-1 px-5 py-4 text-sm leading-6 text-gray-400">
-                    {t('landing.demoExample.disclaimer')}
-                </p>
 
                 <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
                     <Link

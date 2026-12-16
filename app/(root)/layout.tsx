@@ -1,6 +1,7 @@
 import { ScrollPreserver } from "@/components/layout/ScrollPreserver";
 import { InAppHistoryTracker } from "@/components/common/HistoryBackLink";
 import Breadcrumbs from "@/components/layout/Breadcrumbs";
+import { InfoTip } from "@/components/ui/info-tip";
 import Header from "@/components/Header";
 import BottomNav from "@/components/layout/BottomNav";
 import { GlobalBrain } from "@/components/brain/GlobalBrain";
@@ -139,8 +140,10 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                             <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/privacidad">{t('landing.nav.privacy')}</a>
                             <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/terminos">{t('landing.nav.terms')}</a>
                             <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/cookies">{t('landing.privacidad.footer.cookies')}</a>
+                            {/* Descargo tras la (i), como en el pie público: visible
+                                en cada página duplicaba los avisos de cada sección. */}
+                            <InfoTip label="GerarAI"><p>{t('landing.footer.disclaimer')}</p></InfoTip>
                         </nav>
-                        <p className="mt-2 text-sm leading-6 text-gray-500">{t('landing.footer.disclaimer')}</p>
                     </footer>
                 </div>
             </div>
