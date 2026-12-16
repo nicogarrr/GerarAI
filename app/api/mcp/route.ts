@@ -9,7 +9,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 /**
  * Relay del servidor MCP de solo lectura (POST /api/mcp): reenvía la clave
  * (Bearer o X-API-Key) y el cuerpo JSON-RPC al backend, que decide fail-closed
- * (404 sin flag, 503 sin token >=32, 401 clave inválida, 403 origen no
+ * (404 con el flag apagado a mano, 401 clave inválida, 403 origen no
  * declarado, 429 límite). Sin sesión: la autenticación ES la clave.
  * Se reenvían Origin (la comprobación anti-rebinding es del backend) y solo
  * la última entrada de X-Forwarded-For (la añade Caddy), mismo patrón que
