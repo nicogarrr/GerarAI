@@ -111,17 +111,21 @@ def test_run_job_completes_where_the_view_reads(flag_on, monkeypatch):
         assert "fundamental" in result["plan"]
         fundamental = next(r for r in result["reports"] if r["expert"] == "fundamental")
         assert any(not c["reason"] for c in fundamental["claims"])
-        draft_id = (run.result_payload or {}).get("thesis_version_id")
-        assert draft_id is not None
-        draft = db.get(ThesisVersion, draft_id)
-        assert draft is not None and draft.status == "draft"
-        assert "dato leído [" in draft.thesis_markdown
+        report = (run.result_payload or {})["expert_report"]
+        assert report["status"] == "draft"
+        assert report["trace"]["workflow_run_id"] == run_id
+        assert "dato leído [" in report["markdown"]
+        company = db.scalar(select(Company).where(Company.ticker == TICKER))
+        assert company is not None
+        assert db.scalars(select(ThesisVersion).where(ThesisVersion.company_id == company.id)).all() == []
     finally:
         db.close()
     # Y la vista del panel ya lo sirve con confianza derivada.
     body = client.get(f"/api/thesis/{TICKER}/experts").json()
     section = next(s for s in body["sections"] if s["expert"] == "fundamental")
     assert section["cited"] >= 1
+    assert client.get(f"/api/thesis/{TICKER}/latest").status_code == 404
+    assert client.get(f"/api/thesis/{TICKER}/experts?run={run_id}").json()["run_id"] == run_id
     assert section["confidence"] in {"high", "medium", "low"}
 
 
