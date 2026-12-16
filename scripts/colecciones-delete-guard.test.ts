@@ -32,7 +32,11 @@ test('biblioteca: las colecciones vacías también se borran con confirmación, 
 
   const page = readFileSync('app/(root)/knowledge/page.tsx', 'utf8');
   assert.ok(page.includes('DeleteCollectionButton'), 'la página expone el borrado de colecciones');
-  assert.ok(page.includes('count === 0'), 'solo las colecciones vacías ofrecen el botón');
+  // El criterio de vacía vive en el helper compartido (Biblioteca viva y copia
+  // de solo lectura); la página solo ofrece el botón en la lista `empty`.
+  const counts = readFileSync('lib/knowledge/collection-counts.ts', 'utf8');
+  assert.ok(counts.includes('empty: entries.filter((entry) => entry.count === 0)'), 'vacía = count 0 en el helper');
+  assert.ok(page.includes('collectionsWithCount.empty.map'), 'el botón solo se pinta en colecciones vacías');
 
   const action = readFileSync('lib/actions/research-tools.actions.ts', 'utf8');
   assert.ok(action.includes('deleteKnowledgeCollection'), 'existe la server action');
