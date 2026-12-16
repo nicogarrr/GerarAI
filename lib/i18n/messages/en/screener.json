@@ -363,6 +363,7 @@
     "summary": "From {from} to {to}: annual excess vs SPY {excess}; won {wins} of {periods} periods.",
     "caption": "Backtest results: net of costs, gross and benchmark",
     "net": "Net",
+    "chartAria": "Net strategy curve against {benchmark}; stretches without data are left blank.",
     "gross": "Gross",
     "cagr": "Annual return",
     "totalReturn": "Total return",

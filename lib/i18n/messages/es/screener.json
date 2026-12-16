@@ -363,6 +363,7 @@
     "summary": "Del {from} al {to}: exceso anual frente a SPY {excess}; ganó en {wins} de {periods} periodos.",
     "caption": "Resultados del backtest: neto de costes, bruto y benchmark",
     "net": "Neto",
+    "chartAria": "Curva neta de la estrategia frente a {benchmark}; los tramos sin dato quedan en blanco.",
     "gross": "Bruto",
     "cagr": "Rentabilidad anual",
     "totalReturn": "Rentabilidad total",
