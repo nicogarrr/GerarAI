@@ -79,21 +79,17 @@ describe('QA ficha: cabecera de panel sin solape en movil (6)', () => {
 });
 
 describe('QA ficha: navegación sin scrollbar ni niveles extra (10, revisado 29-oct-2026)', () => {
-    it('una sola fila de seis pestañas; sin barra de módulos', () => {
+    it('una sola barra de tres pestañas; sin barra de módulos', () => {
         const nav = readFileSync('components/research/CompanyNavigation.tsx', 'utf8')
             + readFileSync('components/research/CompanyNavigationTabs.tsx', 'utf8');
-        // Seis pestañas a un toque alimentadas por TABS; desde #8346 una sola
-        // fila deslizable en móvil con pista de fade (mask) y sin scrollbar
-        // visible: envolver partía la cabecera en dos filas.
+        // Las tres pestañas comparten una fila; el ticker fijo ocupa su
+        // propia fila en móvil para dejarles ancho. Las etiquetas envuelven.
         assert.ok(nav.includes('tabs.map'), 'la fila sale del mapa de pestañas');
-        // Contrato vigente (rediseño documentado en CompanyNavigationTabs):
-        // barra sticky con pestañas flex-1 de 48px que SÍ envuelven, sin
-        // scroll horizontal ni etiquetas recortadas.
         assert.ok(nav.includes('sticky top-[var(--shell-top)]'), 'índice fijo también en móvil');
-        assert.ok(nav.includes('flex flex-wrap'), 'las pestañas envuelven, sin scroll');
+        assert.ok(nav.includes('flex flex-wrap'), 'el ticker puede ocupar su propia fila');
         assert.ok(!nav.includes('overflow-x-auto'), 'sin scroll horizontal');
-        assert.ok(nav.includes('flex-1') && nav.includes('min-h-12'), 'objetivo de 48px repartiendo el ancho');
-        assert.ok(nav.includes('whitespace-nowrap'), 'ninguna pestaña se corta a media palabra');
+        assert.match(nav, /min-h-12 flex-1 min-w-0[^`]*whitespace-normal[^`]*sm:whitespace-nowrap/);
+        assert.match(nav, /basis-full[^`]*sm:basis-auto/, 'el ticker no estrecha las pestañas en móvil');
         assert.ok(!nav.includes('Módulos de'), 'sin barra de módulos: son secciones ancladas');
     });
 });

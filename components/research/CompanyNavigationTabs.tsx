@@ -25,8 +25,9 @@ const STALLED_NAVIGATION_MS = 10_000;
  * Fila de pestañas de la ficha: índice fijo (sticky) también en móvil, no
  * solo en escritorio, para no perder de qué empresa se lee ni tener que
  * subir a cambiar de pestaña en fichas largas. Las tres pestañas reparten
- * el ancho (flex-1) con objetivo de 48 px y separación, sin scroll
- * horizontal ni etiquetas recortadas. `scroll={false}`
+ * el ancho con objetivo de 48 px, sin scroll horizontal. En móvil las
+ * etiquetas pueden ocupar dos líneas, y el ticker fijo va arriba para
+ * no quitarles ancho. `scroll={false}`
  * porque todas las pestañas son la MISMA ruta con otro `?view=`: sin el
  * atributo Next devolvía al usuario al inicio de la página (bug del
  * 19-oct-2026). La marca teal fina dice «estás aquí», como la barra del
@@ -78,14 +79,14 @@ export function CompanyNavigationTabs({ tabs, activeTab, ariaLabel, ticker }: { 
       <span ref={sentinelRef} aria-hidden="true" className="block h-px" />
       <nav
         aria-label={ariaLabel}
-        className="sticky top-[var(--shell-top)] z-30 -mx-1 flex flex-wrap items-center gap-2 border-b border-gray-700/50 bg-surface-0/95 px-1 pb-1 backdrop-blur"
+        className="sticky top-[var(--shell-top)] z-30 -mx-1 flex flex-wrap items-stretch gap-x-1 sm:items-center sm:gap-2 border-b border-gray-700/50 bg-surface-0/95 px-1 pb-1 backdrop-blur"
         data-testid="company-navigation"
       >
         {ticker ? (
           <span
             aria-hidden="true"
             data-testid="company-navigation-ticker"
-            className={`${stuck ? 'inline-flex' : ''} hidden min-h-12 items-center pr-2 text-base font-bold tracking-tight text-gray-100`}
+            className={`${stuck ? 'inline-flex' : ''} hidden min-w-0 basis-full items-center py-0.5 text-sm font-bold tracking-tight text-gray-100 sm:min-h-12 sm:shrink-0 sm:basis-auto sm:py-0 sm:pr-2 sm:text-base`}
           >
             {ticker}
           </span>
@@ -93,7 +94,7 @@ export function CompanyNavigationTabs({ tabs, activeTab, ariaLabel, ticker }: { 
         {tabs.map((tab) => (
           <Link
             aria-current={tab.active ? 'page' : undefined}
-            className={`inline-flex min-h-12 flex-1 items-center justify-center whitespace-nowrap rounded-t-lg border-b-2 px-3 py-2.5 text-sm font-medium transition-colors sm:flex-none sm:px-3.5 ${tab.active ? 'border-teal-400 bg-surface-2/40 text-gray-50' : 'border-transparent text-gray-400 hover:bg-surface-2/30 hover:text-gray-200'}`}
+            className={`inline-flex min-h-12 flex-1 min-w-0 items-center justify-center whitespace-normal rounded-t-lg border-b-2 px-1 py-2 text-center text-sm font-medium transition-colors sm:flex-none sm:whitespace-nowrap sm:px-3.5 sm:py-2.5 ${tab.active ? 'border-teal-400 bg-surface-2/40 text-gray-50' : 'border-transparent text-gray-400 hover:bg-surface-2/30 hover:text-gray-200'}`}
             href={tab.href}
             key={tab.key}
             onNavigate={() => {
@@ -111,7 +112,7 @@ export function CompanyNavigationTabs({ tabs, activeTab, ariaLabel, ticker }: { 
             prefetch={false}
             scroll={false}
           >
-            {tab.label}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{tab.label}</span>
             <LinkPendingIndicator />
           </Link>
         ))}
