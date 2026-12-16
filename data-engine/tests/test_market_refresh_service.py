@@ -6,10 +6,12 @@ batched), and every stage reports its honest status instead of hiding gaps.
 """
 
 import asyncio
+import sys
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -20,6 +22,7 @@ from app.services.market_refresh_service import (
     MarketRefreshService,
     PriceObservation,
     PublicPriceProvider,
+    YahooIntradayPriceProvider,
 )
 
 
@@ -97,7 +100,7 @@ def _seed(db: Session, n: int) -> None:
     db.commit()
 
 
-def _refresh_and_count(db: Session) -> tuple[dict, int]:
+def _refresh_and_count(db: Session) -> tuple[dict, dict[str, int]]:
     statements = []
 
     def listener(conn, cursor, statement, parameters, context, executemany):
@@ -113,6 +116,105 @@ def _refresh_and_count(db: Session) -> tuple[dict, int]:
     for table in ("market_prices", "positions", "fx_rates"):
         counts[table] = len([s for s in statements if s.lstrip().upper().startswith("SELECT") and table in s])
     return result, counts
+
+
+def test_refresh_does_not_revalue_from_a_later_stored_close(db):
+    _seed(db, 1)
+    company = db.scalars(select(Company)).one()
+    future = MarketPrice(
+        company_id=company.id, date=date(2026, 9, 23), close=Decimal("900"), quote_currency="USD",
+    )
+    db.add(future)
+    db.commit()
+
+    result, _ = _refresh_and_count(db)  # 22 Sep: fake provider returns 100 USD
+    position = db.scalars(select(Position)).one()
+    assert result["stages"][2]["updated"] == 1
+    assert (position.as_of, position.market_price) == (date(2026, 9, 22), Decimal("100"))
+    assert position.market_value == Decimal("1000")
+    assert future.close == Decimal("900")  # retained, not available at the cutoff
+
+
+def test_future_refresh_date_is_rejected_before_fetching(db, monkeypatch):
+    _seed(db, 1)
+    monkeypatch.setattr("app.services.market_refresh_service.local_today", lambda: date(2026, 9, 21))
+    monkeypatch.setattr(_FakePriceProvider, "fetch", lambda *_a, **_kw: pytest.fail("unexpected fetch"))
+    with pytest.raises(ValueError, match="future"):
+        _refresh_and_count(db)
+    assert db.scalar(select(MarketPrice).where(MarketPrice.date == date(2026, 9, 22))) is None
+
+
+def test_backdated_refresh_does_not_rewind_a_newer_valuation(db, monkeypatch):
+    _seed(db, 1)
+    monkeypatch.setattr("app.services.market_refresh_service.local_today", lambda: date(2026, 9, 24))
+    position = db.scalars(select(Position)).one()
+    position.as_of = date(2026, 9, 23)
+    position.market_value_native = position.market_value
+    db.commit()
+
+    monkeypatch.setattr(_FakePriceProvider, "fetch", lambda *_a, **_kw: pytest.fail("unexpected fetch"))
+    with pytest.raises(ValueError, match="valuation"):
+        _refresh_and_count(db)
+    db.refresh(position)
+    assert (position.as_of, position.market_price) == (date(2026, 9, 23), Decimal("90"))
+    assert db.scalar(select(MarketPrice).where(MarketPrice.date == date(2026, 9, 22))) is None
+
+
+def test_refresh_rejects_later_input_before_upsert_and_counts_only_accepted_rows(db):
+    _seed(db, 2)
+
+    class Mixed:
+        async def fetch(self, companies, *, as_of):
+            return {
+                "T00": PriceObservation("T00", Decimal("900"), date(2026, 9, 23), "test"),
+                "T01": PriceObservation("T01", Decimal("110"), as_of, "test"),
+            }, []
+
+    cutoff = date(2026, 9, 22)
+    result = asyncio.run(MarketRefreshService(Mixed(), _FakeFXProvider()).refresh(db, as_of=cutoff))
+    assert db.scalar(select(MarketPrice).where(MarketPrice.date > cutoff)) is None
+    stage = result["stages"][0]
+    assert stage["status"] == "partial" and stage["updated"] == 1
+    assert stage["errors"] == [{"ticker": "T00", "reason": "quote_date_in_future"}]
+    assert db.scalar(select(MarketPrice.close).where(MarketPrice.date == cutoff)) == Decimal("110")
+
+
+def test_finnhub_rejects_quote_from_regular_session_after_cutoff(db, monkeypatch):
+    _seed(db, 1)
+    company = db.scalars(select(Company)).one()
+    provider = PublicPriceProvider(breaker_client=_FakeRedis())
+    monkeypatch.setattr(provider.fmp, "configured", lambda: False)
+
+    async def quote(_ticker, **_kwargs):
+        return {"c": 210.5, "t": int(datetime(2026, 9, 28, 20, 0, tzinfo=UTC).timestamp())}
+
+    monkeypatch.setattr(provider.finnhub, "configured", lambda: True)
+    monkeypatch.setattr(provider.finnhub, "quote", quote)
+    _, observation, error = asyncio.run(provider._one(company, date(2026, 9, 26)))
+    assert observation is None
+    assert error == {"ticker": company.ticker, "reason": "Finnhub:quote_date_in_future"}
+
+
+def test_yahoo_rejects_intraday_price_after_cutoff(db):
+    _seed(db, 1)
+    company = db.scalars(select(Company)).one()
+    provider = YahooIntradayPriceProvider(
+        fetcher=lambda symbols: {symbols[0]: (Decimal("900"), date(2026, 9, 23), "USD")}
+    )
+    observations, errors = asyncio.run(provider.fetch([company], as_of=date(2026, 9, 22)))
+    assert observations == {}
+    assert errors == [{"ticker": company.ticker, "reason": "yahoo_quote_date_in_future"}]
+
+
+def test_yahoo_skips_a_close_without_a_session_date(db, monkeypatch):
+    _seed(db, 1)
+    company = db.scalars(select(Company)).one()
+    frame = pd.DataFrame({(company.ticker, "Close"): [100.]}, index=pd.DatetimeIndex([pd.NaT]))
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(download=lambda *_a, **_kw: frame))
+    provider = YahooIntradayPriceProvider()
+    observations, errors = asyncio.run(provider.fetch([company], as_of=date(2026, 9, 22)))
+    assert observations == {}
+    assert errors == [{"ticker": company.ticker, "reason": "yahoo_sin_precio_intradia"}]
 
 
 def test_refresh_query_count_is_constant_in_company_count(db):
@@ -410,6 +512,7 @@ def test_first_finnhub_429_marks_provider_down_for_the_run():
     _, obs1, err1 = asyncio.run(provider._one(SimpleNamespace(ticker="AAPL"), date(2026, 9, 26)))
     _, obs2, err2 = asyncio.run(provider._one(SimpleNamespace(ticker="MSFT"), date(2026, 9, 26)))
 
+    assert err1 is not None and err2 is not None
     assert obs1 is None and "Finnhub:provider_unavailable" in err1["reason"]
     assert obs2 is None and "Finnhub:provider_unavailable" in err2["reason"]
     assert calls["finnhub"] == 1  # el segundo ticker ni siquiera intenta
@@ -542,7 +645,8 @@ def test_late_spot_does_not_overwrite_closed_official_bar(db):
                        adj_close=Decimal("100.40"), source="yfinance"))
     db.commit()
     service = MarketRefreshService(price_provider=_LateSpotProvider(), fx_provider=_FakeFXProvider())
-    asyncio.run(service.refresh(db, as_of=date(2026, 9, 22)))
+    result = asyncio.run(service.refresh(db, as_of=date(2026, 9, 22)))
+    assert result["stages"][0]["updated"] == 0
     bar = db.scalars(select(MarketPrice).where(MarketPrice.date == date(2026, 9, 21))).one()
     assert bar.close == Decimal("100.40")
     assert bar.source == "yfinance"
