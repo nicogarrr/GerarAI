@@ -217,7 +217,6 @@
   "portfolio": {
     "title": "Tu cartera hoy",
     "details": "Ver detalles",
-    "gainLoss": "Ganancia/Pérdida desde la compra",
     "empty": "Todavía no tienes posiciones. Añade tu primera inversión para ver aquí qué ha cambiado desde la compra.",
     "noCostBasis": "Todavía no tenemos la base de coste de tus posiciones. Cuando esté cargada, aquí verás cómo va tu cartera desde la compra.",
     "noCostBasisAction": "Registrar el coste en tu cartera",
