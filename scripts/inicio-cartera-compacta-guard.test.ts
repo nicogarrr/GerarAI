@@ -12,7 +12,8 @@ const home = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
 
 describe('Tu cartera hoy compacta', () => {
     it('la explicación sin base de coste vive tras la (i), no en un párrafo', () => {
-        assert.match(home, /<InfoTip label=\{t\('home\.portfolio\.gainLoss'\)\}>/);
+        assert.match(home, /<InfoTip label=\{t\('portfolio\.summary\.headlineReturnTitle'\)\}>/);
+        assert.match(home, /home-headline-return/);
         assert.doesNotMatch(home, /<p className="text-sm text-gray-400">\s*\{portfolioSummary\.holdings\.every/);
         assert.doesNotMatch(home, /insight\.kind === 'movement' && insight\.partial && \(\s*<p/);
     });
