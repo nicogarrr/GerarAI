@@ -200,6 +200,47 @@ def test_user_action_reflected_in_dated_copy_without_retriage(db, monkeypatch):
     assert len(calls) == 1
 
 
+@pytest.mark.parametrize("action", ["acknowledge", "resolve", "snooze"])
+def test_action_on_another_copy_removes_cached_representative(db, monkeypatch, action):
+    from datetime import timedelta
+
+    from app.schemas import ResearchAlertAction
+
+    _alert(db, "otro", severity="high")
+    _alert(db, "hecho", severity="high")
+    db.commit()
+    calls = _counting(monkeypatch)
+    spawned = _expensive(monkeypatch)
+    monkeypatch.setattr(routes, "_projection_session", lambda: Session(db.get_bind()))
+
+    first = alert_inbox(db=db)
+    assert first.open_count.high == 2
+
+    # Inicio (muestra fresca) ya enseña una copia más reciente del hecho,
+    # mientras la bandeja cara aún tiene el representante anterior.
+    _alert(db, "hecho", severity="high")
+    db.commit()
+    latest = routes.list_alerts(status="open", limit=2, db=db)
+    target = latest[0].id
+    assert target not in {item.id for item in first.items}
+    assert latest[0].metadata["grouped_count"] == 1
+    until = datetime.now(UTC) + timedelta(days=1) if action == "snooze" else None
+    routes.action_alert(
+        target, ResearchAlertAction(action=action, snoozed_until=until), db=db,
+    )
+
+    page = alert_inbox(db=db)
+    assert page.stale and page.as_of == first.as_of
+    assert [item.id for item in page.items] == [latest[1].id]
+    assert page.open_count.high == page.total == 1
+    assert routes.open_alerts_count(db=db) == page.open_count
+    assert len(calls) == len(spawned) == 1
+    spawned[0]()
+    fresh = alert_inbox(db=db)
+    assert not fresh.stale
+    assert fresh.open_count == page.open_count
+
+
 def test_failed_projection_refresh_keeps_dated_copy_and_backs_off(db, monkeypatch):
     _alert(db, "fallo", severity="high")
     db.commit()
