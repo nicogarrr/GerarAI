@@ -712,3 +712,43 @@ def test_scheduler_readiness_keeps_the_five_minute_future_boundary():
     assert main_module._scheduler_heartbeat_status(beats, now=now) == "ok"
     beats["news_refresh"] += timedelta(microseconds=1)
     assert main_module._scheduler_heartbeat_status(beats, now=now) == "error:heartbeat_stale_news_refresh"
+
+
+def test_probe_schema_exige_alembic_en_head(monkeypatch):
+    """Readiness no verificaba la revision: BD restaurada vieja = verde falso."""
+    from app.core import database as database_module
+
+    class _Conn:
+        dialect = SimpleNamespace(name="sqlite")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, _statement):
+            return SimpleNamespace(fetchall=lambda: [("0197_finance_horizons",)])
+
+    class _Engine:
+        def connect(self):
+            return _Conn()
+
+    monkeypatch.setattr(database_module, "health_engine", lambda: _Engine())
+    monkeypatch.setattr(database_module, "schema_migration_issues", lambda: [])
+    monkeypatch.setattr(
+        main_module, "_alembic_heads", lambda: frozenset({"0197_finance_horizons"})
+    )
+    assert main_module._probe_schema(None) == "ok"
+
+    monkeypatch.setattr(
+        main_module, "_alembic_heads", lambda: frozenset({"0198_siguiente"})
+    )
+    assert main_module._probe_schema(None) == "error:alembic_not_head"
+
+    monkeypatch.setattr(
+        database_module,
+        "schema_migration_issues",
+        lambda: [{"error": "OperationalError"}],
+    )
+    assert main_module._probe_schema(None) == "error:migration_issues"
