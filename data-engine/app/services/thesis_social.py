@@ -136,23 +136,42 @@ def _clean_text(value: object, *, max_len: int, label: str, required: bool = Tru
 
 # ---------------------------------------------------------------- colecciones
 
-def _collection_item(db: Session, row: ThesisCollectionItem) -> dict:
-    return {
-        "company_id": row.company_id,
-        "ticker": _ticker_of(db, row.company_id),
-        "saved_version": row.saved_version,
-        "thesis_version_id": row.thesis_version_id,
-        "created_at": row.created_at,
-    }
-
-
-def _collection_out(db: Session, row: ThesisCollection, *, mine: bool) -> dict:
-    items = db.scalars(
-        select(ThesisCollectionItem)
-        .where(ThesisCollectionItem.collection_id == row.id)
-        .order_by(ThesisCollectionItem.created_at, ThesisCollectionItem.id)
+def _collection_items(db: Session, ids: list[int]) -> dict[int, list[dict]]:
+    """Carga los elementos y sus símbolos de una sola vez, sin exponer autores."""
+    if not ids:
+        return {}
+    tenant_id, user_id = _identity(db)
+    group, item = ThesisCollection, ThesisCollectionItem
+    rows = db.execute(
+        select(item.collection_id, item.company_id, Company.ticker, item.saved_version,
+               item.thesis_version_id, item.created_at)
+        .select_from(item)
+        .join(group, group.id == item.collection_id)
+        .outerjoin(Company, Company.id == item.company_id)
+        .where(
+            item.collection_id.in_(ids),
+            item.tenant_id == group.tenant_id, item.user_id == group.user_id,
+            ((group.tenant_id == tenant_id) & (group.user_id == user_id))
+            | ((group.tenant_id != tenant_id) & (group.visibility == "public")),
+        )
+        .order_by(item.collection_id, item.created_at, item.id)
         .execution_options(include_all_tenants=True)
-    ).all()
+    )
+    by_collection: dict[int, list[dict]] = {}
+    for row in rows:
+        by_collection.setdefault(row.collection_id, []).append({
+            "company_id": row.company_id, "ticker": row.ticker or "",
+            "saved_version": row.saved_version, "thesis_version_id": row.thesis_version_id,
+            "created_at": row.created_at,
+        })
+    return by_collection
+
+
+def _collection_out(
+    db: Session, row: ThesisCollection, *, mine: bool, items: dict[int, list[dict]] | None = None,
+) -> dict:
+    if items is None:  # Respuesta de alta o edición de una sola colección.
+        items = _collection_items(db, [row.id])
     return {
         "id": row.id,
         "name": row.name,
@@ -160,7 +179,7 @@ def _collection_out(db: Session, row: ThesisCollection, *, mine: bool) -> dict:
         "visibility": row.visibility,
         "author": row.author_username,
         "mine": mine,
-        "items": [_collection_item(db, item) for item in items],
+        "items": items.get(row.id, []),
         "created_at": row.created_at,
     }
 
@@ -176,7 +195,7 @@ def _own_collections(db: Session, tenant_id: int, user_id: str) -> list[ThesisCo
 
 def list_collections(db: Session) -> dict:
     tenant_id, user_id = _identity(db)
-    mine = [_collection_out(db, row, mine=True) for row in _own_collections(db, tenant_id, user_id)]
+    mine = _own_collections(db, tenant_id, user_id)
     public_rows = db.scalars(
         select(ThesisCollection)
         .where(ThesisCollection.visibility == "public",
@@ -185,9 +204,10 @@ def list_collections(db: Session) -> dict:
         .limit(20)
         .execution_options(include_all_tenants=True)
     ).all()
+    items = _collection_items(db, [row.id for row in (*mine, *public_rows)])
     return {
-        "collections": mine,
-        "public_collections": [_collection_out(db, row, mine=False) for row in public_rows],
+        "collections": [_collection_out(db, row, mine=True, items=items) for row in mine],
+        "public_collections": [_collection_out(db, row, mine=False, items=items) for row in public_rows],
     }
 
 
@@ -1084,18 +1104,22 @@ def social_overview(db: Session) -> dict:
     """Bandeja de Comunidad: avisos, colecciones y tesis seguidas."""
     tenant_id, user_id = _identity(db)
     collections = list_collections(db)
-    subs = db.scalars(
-        select(ThesisSubscription).where(
-            ThesisSubscription.tenant_id == tenant_id,
-            ThesisSubscription.user_id == user_id,
-        ).order_by(ThesisSubscription.created_at.desc())
+    # list_notifications puede hacer commit. Proyectar los datos evita que
+    # SQLAlchemy refresque después una suscripción y una empresa por fila.
+    subs = db.execute(
+        select(ThesisSubscription.company_id, Company.ticker,
+               ThesisSubscription.baseline_version, ThesisSubscription.created_at)
+        .outerjoin(Company, Company.id == ThesisSubscription.company_id)
+        .where(ThesisSubscription.tenant_id == tenant_id,
+               ThesisSubscription.user_id == user_id)
+        .order_by(ThesisSubscription.created_at.desc())
         .execution_options(include_all_tenants=True)
     ).all()
     return {
         **collections,
         **list_notifications(db),
         "subscriptions": [
-            {"ticker": _ticker_of(db, sub.company_id), "company_id": sub.company_id,
+            {"ticker": sub.ticker or "", "company_id": sub.company_id,
              "baseline_version": sub.baseline_version, "created_at": sub.created_at}
             for sub in subs
         ],
