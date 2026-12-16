@@ -25,7 +25,7 @@ function walk(dir: string, out: string[] = []): string[] {
 
 const consumers = ROOTS.flatMap((root) => walk(root)).filter((file) => {
   const text = readFileSync(file, 'utf8');
-  return /import\s*\{[^}]*\bmarkdownComponents\b[^}]*\}\s*from\s*['"]@\/components\/research\/ThesisMarkdown['"]/.test(text);
+  return /import\s*\{[^}]*\bmarkdownComponents\b[^}]*\}\s*from\s*['"]@\/components\/research\/(MarkdownComponents|ThesisMarkdown)['"]/.test(text);
 });
 
 test('hay consumidores de markdownComponents (si no, revisa esta guarda)', () => {

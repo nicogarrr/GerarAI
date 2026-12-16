@@ -56,8 +56,10 @@ describe('precios previstos (Free / Núcleo / Pro)', () => {
         // IVA y «hoy no se cobra» junto a cada precio, no solo en la nota final.
         expect(es.precios.priceNote).toBe('+ IVA · hoy no se cobra');
         expect(en.precios.priceNote).toBe('+ VAT · nothing is charged today');
-        expect(es.precios.priceNoteFree).toMatch(/hoy no se cobra/);
-        expect(en.precios.priceNoteFree).toMatch(/nothing is charged today/);
+        // #9887: la nota del plan gratis dice «Sin coste · sin planes de
+        // pago»; el «hoy no se cobra» vive solo en priceNote (línea de arriba).
+        expect(es.precios.priceNoteFree).toBe('Sin coste · sin planes de pago');
+        expect(en.precios.priceNoteFree).toBe('No cost · no paid plans');
         // El cobro sigue sin estar activo y la página lo dice.
         expect(es.precios.billingNote).toMatch(/El cobro no está activo/);
         expect(es.precios.lead).toMatch(/hoy no se cobra nada/);

@@ -80,7 +80,8 @@ test('la recuperación de contraseña no promete correo si falta SMTP', () => {
     assert.ok(page.includes('emailConfigured ?'));
     const esCopy = read('lib/i18n/messages/es/landing.json') + read('lib/i18n/messages/es/auth.json');
     assert.ok(esCopy.includes('no podemos'));
-    assert.match(esCopy, /no se enviará ningún\s+enlace/);
+    // Copy deliberada de #9703: mismo aviso (sin SMTP no prometemos correo), otra redacción.
+    assert.match(esCopy, /no podemos enviar enlaces de restablecimiento/);
     assert.ok(form.includes('href="/help"'));
     assert.ok(signInForm.includes('passwordResetAvailable ?'));
     assert.ok(signInPage.includes('isPasswordResetEmailConfigured()'));

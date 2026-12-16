@@ -15,6 +15,13 @@ const SNAKE_ALLOW = new Set([
     // Los códigos de error son contrato público de la API en /developers
     // (unauthorized, forbidden_scope, ...): se documentan literales.
     'settings.developers.endpointsText',
+    // La política de cookies nombra las cookies reales (#9813): transparencia
+    // deliberada, no fuga interna.
+    'landing.cookies.table.twoFactorPurpose',
+    // Mensaje de validación para el autor del pick (#9835): nombra la clave
+    // exacta de facts que debe declarar, como un código de error accionable;
+    // lo consume la tooling de validación (validatePicks), no una vista pública.
+    'propicks.validation.coverageBelowMin',
 ]);
 
 function leaves(node: unknown, prefix = '', out: [string, string][] = []): [string, string][] {

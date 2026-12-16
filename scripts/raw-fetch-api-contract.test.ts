@@ -254,6 +254,10 @@ function matchesDelegatedContract(call: Call, back: ReturnType<typeof backendRou
  *    `.../analyst-history`), que casan con app/api/companies/[ticker]/{analyst-targets,analyst-history}/route.ts.
  */
 const DYNAMIC_KNOWN: Record<string, number> = {
+    // #9711: lectura server-only de recursos públicos por token; los callers
+    // (public-shared-list, public-thesis) construyen 2 URLs FastAPI bajo
+    // BACKEND_URL con el token validado por TOKEN_PATTERN antes de llamar.
+    'lib/research/public-share-fetch.ts': 1,
     'lib/research/zip-proxy.ts': 1,
     'components/export/ObsidianVaultCard.tsx': 1,
     'lib/actions/export.actions.ts': 1,

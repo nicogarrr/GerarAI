@@ -89,6 +89,10 @@ const PUBLIC_ROUTES = new Set([
     // quien tiene un problema de acceso; sesion opcional + correo de
     // respuesta, tras flag y SMTP, con honeypot y limite diario.
     'app/api/support/feedback/route.ts',
+    // internal/community-alias-sync (BCT-05, #9881+#9884): canal interno
+    // scheduler->Next, no sesion de usuario; la autenticacion ES la firma
+    // HMAC con clave dedicada y nonce de un solo uso (ver describe abajo).
+    'app/api/internal/community-alias-sync/route.ts',
 ]);
 
 function routes(dir: string): string[] {
@@ -414,7 +418,40 @@ describe('contrato API key app/api/mcp y app/api/v1: sin sesion, la clave manda'
         assert.match(mcp, /export const GET = methodNotAllowed/);
         assert.match(mcp, /export const DELETE = methodNotAllowed/);
         assert.match(v1, /method: 'GET'/);
-        assert.match(v1, /status: 405/);
+        assert.match(v1, /localError\(405, 'method_not_allowed'/);
+    });
+});
+
+describe('excepcion interna app/api/internal/community-alias-sync: contrato del canal HMAC', () => {
+    const source = files.find((f) => f.rel === 'app/api/internal/community-alias-sync/route.ts')?.source ?? '';
+    const auth = readFileSync(join(root, 'lib/auth/community-alias-sync-auth.ts'), 'utf8');
+    it('fail-closed sin clave dedicada (503), nunca RESEARCH_AUTH_SECRET', () => {
+        assert.ok(source);
+        assert.match(source, /process\.env\.COMMUNITY_ALIAS_SYNC_SECRET/);
+        assert.match(source, /!secret \|\| secret\.length < 32/);
+        assert.match(source, /sync_unavailable.*, 503/);
+        assert.doesNotMatch(source, /RESEARCH_AUTH_SECRET/);
+    });
+    it('firma verificada ANTES de interpretar el cuerpo; solo POST, tope 64 KB', () => {
+        assert.match(source, /export async function POST/);
+        assert.doesNotMatch(source, /export (async function|const) (GET|PUT|PATCH|DELETE)/);
+        assert.match(source, /body\.length > 64_000/);
+        const verifyAt = source.indexOf('verifyCommunityAliasSyncRequest(db, secret');
+        assert.ok(verifyAt > -1, 'la ruta verifica la firma');
+        assert.ok(verifyAt < source.indexOf('JSON.parse'), 'la firma se verifica antes de interpretar el cuerpo');
+        assert.match(source, /verdict === 'bad_request' \? 400 : 401/);
+    });
+    it('firma: ambito dedicado + timestamp + nonce + hash del cuerpo, en tiempo constante', () => {
+        assert.match(auth, /COMMUNITY_ALIAS_SYNC_SCOPE = 'community-alias-sync'/);
+        assert.match(auth, /timingSafeEqual/);
+        assert.match(auth, /MAX_SKEW_MS = 300_000/);
+        assert.match(auth, /createHash\('sha256'\)\.update\(body/);
+    });
+    it('nonce de un solo uso consumido en Mongo (unico + TTL); replay rechazado', () => {
+        assert.match(auth, /expireAfterSeconds: NONCE_TTL_SECONDS/);
+        assert.match(auth, /consumeSyncNonce/);
+        assert.match(auth, /code === 11000\) return false/);
+        assert.match(auth, /\? 'ok' : 'replay'/);
     });
 });
 
