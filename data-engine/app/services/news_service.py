@@ -627,10 +627,12 @@ class NewsService:
             ):
                 requires_update = False
                 materiality_reasons.append("relevancia: la empresa solo se menciona de pasada")
-        if connector not in ("sec", "ir"):
+        if connector not in ("sec", "ir", "cnmv"):
             from app.services.news_relevance import (
                 PROMOTIONAL_NOISE_MAX_MATERIALITY,
+                RUMOR_MAX_MATERIALITY,
                 is_promotional_noise,
+                opinion_list_rumor_reason,
             )
 
             promo_reason = is_promotional_noise(
@@ -642,6 +644,26 @@ class NewsService:
                 requires_update = False
                 materiality_reasons.append(
                     f"ruido promocional ({promo_reason}) => max {PROMOTIONAL_NOISE_MAX_MATERIALITY}, sin revisión"
+                )
+            # Género editorial (auditoría 2026-12-16): opinión/lista no es
+            # un hecho aunque el texto sume keywords materiales
+            # (earnings+dividend+contract llegaba a 9 y, con término
+            # negativo, a revisión «crítica»). Rumor sin confirmar no
+            # abre revisión hasta que una fuente primaria lo corrobore.
+            # Sin titular de fuente (análisis manual) manda el arranque
+            # del texto, que es donde el género se declara.
+            genre = opinion_list_rumor_reason(source_headline or text[:300])
+            if genre is not None:
+                genre_kind, genre_pattern = genre
+                genre_cap = (
+                    RUMOR_MAX_MATERIALITY if genre_kind == "rumor"
+                    else PROMOTIONAL_NOISE_MAX_MATERIALITY
+                )
+                if materiality_score > genre_cap:
+                    materiality_score = genre_cap
+                requires_update = False
+                materiality_reasons.append(
+                    f"género {genre_kind} ({genre_pattern}) => max {genre_cap}, sin revisión"
                 )
 
         summary = clip_words(normalize_scraped_text(text), 320)
