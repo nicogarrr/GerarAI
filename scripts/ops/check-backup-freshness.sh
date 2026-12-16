@@ -13,6 +13,12 @@
 #   - postgres: cuentan dumps con marca .verified (restauracion estricta) o
 #     .verified-light (verificacion ligera diaria) de
 #     scripts/ops/pg-daily-backup.sh; un dump sin marca no es un backup.
+#     Una marca cuyo dump ya no existe o esta vacio (marcador huerfano:
+#     borrado manual, limpieza de disco, rotacion a medias) tampoco cuenta:
+#     sin esta regla la frescura daba verde sobre un backup inexistente.
+#     Igual para el resto de pilares: un artefacto de 0 bytes no es backup.
+#     Se elige el candidato VALIDO mas reciente; los invalidos se saltan y,
+#     si no queda ninguno valido, se alerta nombrando el motivo.
 #     Ademas se vigila aparte la edad de la ultima restauracion ESTRICTA
 #     (postgres-full, PG_FULL_MAX_AGE_H defecto 192 = semanal + 1 dia): la
 #     verificacion ligera diaria no debe tapar que la estricta dejo de correr.
@@ -36,7 +42,9 @@
 # pueda restaurar. Postgres ya tiene restauracion estricta semanal
 # (postgres-full); mongo/garage/qdrant necesitan un drill trimestral en
 # entorno efimero/aislado que deje su marca '<pilar>-restore-<ts>.verified'
-# en RESTORE_DRILL_DIR solo tras verificar el contenido restaurado. Sin
+# en RESTORE_DRILL_DIR solo tras verificar el contenido restaurado, con
+# la evidencia dentro (conteos/documento de muestra): una marca vacia
+# no cuenta, igual que un artefacto de 0 bytes. Sin
 # RESTORE_DRILL_DIR el chequeo ALERTA: un drill sin vigilar no se hace.
 #
 # Uso: ./scripts/ops/check-backup-freshness.sh
@@ -71,17 +79,38 @@ done
 fail=0
 
 check_pillar() {
-  local nombre="$1" dir="$2" patron="$3" max_h="$4"
-  local ahora corte linea ts edad_h reciente
+  # $5 opcional: 'pg-marker' exige ademas que el dump de la marca exista y
+  # no este vacio; sin $5 basta artefacto no vacio.
+  local nombre="$1" dir="$2" patron="$3" max_h="$4" tipo="${5:-artefacto}"
+  local ahora corte linea candidata ts edad_h reciente dump invalidos=0
   ahora=$(date +%s)
   corte=$(( ahora - max_h * 3600 ))
   if [ ! -d "${dir}" ]; then
     echo "[backup-freshness] ALERTA ${nombre}: no existe el directorio ${dir}"
     return 1
   fi
-  linea=$(find "${dir}" -maxdepth 1 -type f -name "${patron}" -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 || true)
+  linea=""
+  while IFS= read -r candidata; do
+    [ -n "${candidata}" ] || continue
+    reciente="${candidata#* }"
+    if [ ! -s "${reciente}" ]; then
+      invalidos=$((invalidos + 1)); continue
+    fi
+    if [ "${tipo}" = "pg-marker" ]; then
+      dump="${reciente%.verified-light}"; dump="${dump%.verified}"
+      if [ ! -s "${dump}" ]; then
+        invalidos=$((invalidos + 1)); continue
+      fi
+    fi
+    linea="${candidata}"
+    break
+  done < <(find "${dir}" -maxdepth 1 -type f -name "${patron}" -printf '%T@ %p\n' 2>/dev/null | sort -rn)
   if [ -z "${linea}" ]; then
-    echo "[backup-freshness] ALERTA ${nombre}: ningun artefacto '${patron}' en ${dir}"
+    if [ "${invalidos}" -gt 0 ]; then
+      echo "[backup-freshness] ALERTA ${nombre}: ${invalidos} candidato(s) '${patron}' en ${dir} pero ninguno valido (artefacto vacio o marcador huerfano sin dump)"
+    else
+      echo "[backup-freshness] ALERTA ${nombre}: ningun artefacto '${patron}' en ${dir}"
+    fi
     return 1
   fi
   ts="${linea%% *}"; ts="${ts%.*}"
@@ -95,17 +124,18 @@ check_pillar() {
   return 0
 }
 
-check_pillar postgres "${PG_DIR}" 'pg-daily-*.sql.gz.verified*' "${PG_MAX_AGE_H}" || fail=1
+check_pillar postgres "${PG_DIR}" 'pg-daily-*.sql.gz.verified*' "${PG_MAX_AGE_H}" pg-marker || fail=1
 # Ultima restauracion estricta: marca .verified (no -light) con strict_restore=ok.
 check_postgres_full() {
   local ahora corte linea ts edad_h reciente
   ahora=$(date +%s)
   corte=$(( ahora - PG_FULL_MAX_AGE_H * 3600 ))
   linea=$(find "${PG_DIR}" -maxdepth 1 -type f -name 'pg-daily-*.sql.gz.verified' -printf '%T@ %p\n' 2>/dev/null | sort -rn | while read -r t p; do
-    if grep -q '^strict_restore=ok' "$p" 2>/dev/null; then echo "$t $p"; break; fi
+    # Marcador huerfano (dump borrado o vacio) no prueba restauracion alguna.
+    if [ -s "${p%.verified}" ] && grep -q '^strict_restore=ok' "$p" 2>/dev/null; then echo "$t $p"; break; fi
   done)
   if [ -z "${linea}" ]; then
-    echo "[backup-freshness] ALERTA postgres-full: ninguna restauracion estricta verificada en ${PG_DIR}"
+    echo "[backup-freshness] ALERTA postgres-full: ninguna restauracion estricta verificada con dump presente en ${PG_DIR}"
     return 1
   fi
   ts="${linea%% *}"; ts="${ts%.*}"
