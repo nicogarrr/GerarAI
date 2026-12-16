@@ -126,7 +126,7 @@ def cartera_payload(db: Session, tenant: int) -> dict:
     # Canonico en EUR (la etiqueta es valor_eur): el ledger en otra divisa
     # no se rotula euros, la suspendida es desconocida y la derivable
     # eur/EUR sin ledger entra con su valor.
-    from app.services.position_value import position_base_value
+    from app.services.position_value import gross_weight_pct, position_base_value
 
     valores = [
         float(v) if (v := position_base_value(pos, "EUR")) is not None else None
@@ -145,8 +145,11 @@ def cartera_payload(db: Session, tenant: int) -> dict:
         }
         if valor is not None:
             item["valor_eur"] = round(valor, 2)
-            if total:
-                item["peso_pct"] = round(valor / total * 100, 2)
+            # Peso en base bruta canonica de Cartera; valor_total_eur
+            # sigue siendo el neto firmado, que es otra cifra.
+            peso = gross_weight_pct(valor, valores) if completo else None
+            if peso is not None:
+                item["peso_pct"] = peso
         if company.id in thesis_id:
             item["tesis_id"] = thesis_id[company.id]
         posiciones.append(item)
