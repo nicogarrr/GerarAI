@@ -215,26 +215,39 @@ export default async function InvestorProfilePage({
         ) : (
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
             {profile.theses.map((thesis) => (
-              <li key={thesis.ticker} className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-gray-800 px-4 py-2">
-                {/* El perfil expone metadatos de la edición, no una URL para leerla. */}
+              <li key={thesis.publication_id ?? thesis.ticker} className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-gray-800 px-4 py-2">
+                {/* Subida a Comunidad: título y lectura en el feed.
+                    Generada: metadatos de la edición y ficha. */}
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-gray-100 [overflow-wrap:anywhere]">
-                    {t('research.investorProfile.thesisVersion', {
+                    {thesis.title ?? (thesis.ticker ? t('research.investorProfile.thesisVersion', {
                       ticker: thesis.ticker, version: thesis.version,
-                    })}
+                    }) : '')}
+                    {thesis.title && thesis.ticker ? ` · ${thesis.ticker}` : ''}
                     {thesis.company ? ` · ${thesis.company}` : ''}
                   </p>
                   <time className="text-sm text-gray-400" dateTime={thesis.updated_at}>
                     {fmt.formatUserDateTime(thesis.updated_at)}
                   </time>
                 </div>
-                <Link
-                  href={`/research/${encodeURIComponent(thesis.ticker)}`}
-                  prefetch={false}
-                  className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
-                >
-                  {t('research.forum.hubOpenCompany')}<span className="sr-only"> {thesis.ticker}</span>
-                </Link>
+                {thesis.publication_id ? (
+                  <Link
+                    href={`/comunidad?leer=${thesis.publication_id}#community-thesis-${thesis.publication_id}`}
+                    prefetch={false}
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                  >
+                    {t('research.fichaReadFullThesis')}
+                    <span className="sr-only"> {thesis.title}</span>
+                  </Link>
+                ) : thesis.ticker ? (
+                  <Link
+                    href={`/research/${encodeURIComponent(thesis.ticker)}`}
+                    prefetch={false}
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                  >
+                    {t('research.forum.hubOpenCompany')}<span className="sr-only"> {thesis.ticker}</span>
+                  </Link>
+                ) : null}
               </li>
             ))}
           </ul>
