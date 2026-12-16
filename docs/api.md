@@ -220,7 +220,7 @@ Genera un informe institucional completo de la cartera en PDF.
 ### 3.5 Fiscalidad Española (IRPF)
 
 #### `GET /api/taxes/report/{fiscal_year}`
-Informe fiscal de un ejercicio (Modelo 100). Solo lectura y sin efectos: si ya hay informe persistido lo devuelve (`persisted: true`); si no, lo calcula en memoria sin escribir (`persisted: false`, `generated_at: null`). El recálculo con persistencia es `POST /api/taxes/report/{fiscal_year}/regenerate`. IRPF y Modelo 720 se declaran siempre en EUR al tipo del BCE de cada operación, sea cual sea la divisa base de la cartera. Los totales quedan en `null` cuando algún componente no se pudo convertir: un total parcial parecería exacto y sería incorrecto.
+Informe fiscal de un ejercicio (Modelo 100). Solo lectura y sin efectos: si ya hay informe persistido lo devuelve tal cual se guardó, incluida su capa de declaración (`persisted: true`, `state: "generated"`, `generated_at` con la fecha del cálculo); si nunca se generó devuelve solo el estado (`persisted: false`, `state: "not_generated"`, `generated_at: null`, `summary: null`), sin recalcular el ejercicio ni los anteriores. El cálculo con persistencia es la acción explícita `POST /api/taxes/report/{fiscal_year}/regenerate` (idempotente: actualiza la misma fila). IRPF y Modelo 720 se declaran siempre en EUR al tipo del BCE de cada operación, sea cual sea la divisa base de la cartera. Los totales quedan en `null` cuando algún componente no se pudo convertir: un total parcial parecería exacto y sería incorrecto.
 
 **Respuesta (`200 OK`):**
 ```json
