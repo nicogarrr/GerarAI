@@ -20,6 +20,10 @@ export const INDEXABLE_PUBLIC_ROUTES = [
     { path: '/precios', changeFrequency: 'monthly', priority: 0.8 },
     { path: '/developers', changeFrequency: 'monthly', priority: 0.6 },
     { path: '/metodologia', changeFrequency: 'monthly', priority: 0.7 },
+    // Puerta pública de la comunidad: normas, moderación y conteos
+    // agregados. El hub con sesión (/comunidad) sigue bloqueado abajo;
+    // esta ruta más larga gana en robots por regla más específica.
+    { path: '/comunidad-de-tesis', changeFrequency: 'weekly', priority: 0.7 },
     { path: '/help', changeFrequency: 'monthly', priority: 0.5 },
     { path: '/estado', changeFrequency: 'daily', priority: 0.4 },
 ] as const;
@@ -40,6 +44,7 @@ export const ROBOTS_ALLOWED_PUBLIC_ROUTES = [
     '/agent-tools.json',
     '/developers',
     '/metodologia',
+    '/comunidad-de-tesis',
     '/help',
     '/estado',
     '/precios',
