@@ -27,6 +27,10 @@ and prices are never presented as real-time without a licence for it.
 - Portfolio tracking, watchlist and alerts
 - Investment thesis tracking (versioned, checked against outcomes)
 - AI research copilot with citations (bring your own key)
+- Read-only public API v1, MCP server (37 read-only tools, announced per
+  your key's scopes) and terminal CLI over your own account data:
+  https://gerarai.es/developers — importable contract at
+  https://gerarai.es/api/v1/openapi.json?format=raw
 - Spanish personal tax (IRPF) draft preparation
 
 ## Try it without an account
