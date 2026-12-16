@@ -194,15 +194,16 @@ export async function CommunityTheses(
         resetOnSuccess
         successMessage={t('research.communityTheses.uploaded')}
       >
-        <label className="grid gap-1 text-sm text-gray-300 sm:col-span-2">
-          {t('research.communityTheses.fileLabel')}
+        <div className="grid min-w-0 gap-1 text-sm text-gray-300 sm:col-span-2">
+          <label htmlFor="community-thesis-create-file">{t('research.communityTheses.fileLabel')}</label>
           <FileUploadInputLazy
+            id="community-thesis-create-file"
             accept=".pdf,.docx,.epub,.txt,.md,.markdown,.html,.htm,.xlsx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
             className="w-full"
             name="file"
             required
           />
-        </label>
+        </div>
         <label className="grid gap-1 text-sm text-gray-300">
           {t('research.communityTheses.titleLabel')}
           <input autoComplete="off" className={INPUT} maxLength={400} minLength={2} name="title" required />
@@ -476,14 +477,17 @@ export async function CommunityTheses(
                   resetOnSuccess
                   successMessage={t('research.communityTheses.uploaded')}
                 >
-                  <label className="grid min-w-0 flex-1 basis-40 gap-1 text-sm text-gray-300">
-                    {t('knowledge.newVersion')}
+                  <div className="grid min-w-0 flex-1 basis-40 gap-1 text-sm text-gray-300">
+                    <label htmlFor={`community-thesis-version-file-${thesis.id}`}>
+                      {t('knowledge.newVersion')}<span className="sr-only">: {thesis.title}</span>
+                    </label>
                     <FileUploadInputLazy
+                      id={`community-thesis-version-file-${thesis.id}`}
                       accept=".pdf,.docx,.epub,.txt,.md,.markdown,.html,.htm,.xlsx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
                       name="file"
                       required
                     />
-                  </label>
+                  </div>
                   <button className={QUIET} type="submit">{t('research.communityTheses.upload')}</button>
                 </MutationForm>
                 </details>
