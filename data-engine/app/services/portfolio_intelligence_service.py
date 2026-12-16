@@ -493,6 +493,28 @@ def _weights_by_ticker(
     return by_ticker
 
 
+def _gross_long_concentration(values_by_ticker: dict[str, float]) -> dict[str, Any]:
+    """Concentración sobre el bruto de las posiciones largas (base canónica
+    de Patrimonio y Riesgo): los cortos quedan fuera y top_1/top_5/HHI
+    viven en [0, 1]. Sobre el total firmado, un largo 150 con un corto
+    -50 daba top_1 150 % y HHI 2,5, y con total firmado ≈ 0 explotaba.
+    Solo es la base de este bloque: los pesos firmados de retorno,
+    volatilidad, exposiciones, X-ray y look-through no se tocan."""
+    gross_long = sum(value for value in values_by_ticker.values() if value > 0)
+    weights = (
+        {ticker: value / gross_long for ticker, value in values_by_ticker.items() if value > 0}
+        if gross_long > 0
+        else {}
+    )
+    ranked = sorted(weights.values(), reverse=True)
+    return {
+        "top_1": ranked[0] if ranked else 0.0,
+        "top_5": sum(ranked[:5]),
+        "herfindahl": sum(weight**2 for weight in ranked),
+        "weights": weights,
+    }
+
+
 def _complete_total(values: Iterable[Decimal | None]) -> float | None:
     total = Decimal(0)
     for value in values:
@@ -744,6 +766,15 @@ class PortfolioIntelligenceService:
             round(100 * fmean(share for share, _ in horizon_coverages), 1) if rows else 100.0
         )
         weights_by_ticker = _weights_by_ticker(rows, weights)
+        # Concentración en la base canónica Patrimonio/Riesgo (bruto de
+        # largas por empresa, cortos fuera); weights/weights_by_ticker
+        # firmados siguen alimentando retorno, X-ray y look-through.
+        concentration = _gross_long_concentration(
+            _weights_by_ticker(
+                rows,
+                {company_id: value for company_id, value in company_values.items() if value > 0},
+            )
+        )
         # Look-through ETF/fondos: solo fondos con fuente oficial de holdings
         # (EtfHolding del emisor). Sin holdings frescos no se inventa
         # exposición: el fondo queda declarado caducado/sin_datos.
@@ -821,12 +852,7 @@ class PortfolioIntelligenceService:
                 "correlation_observations": correlation_observations,
                 "correlation_min_observations": PortfolioIntelligenceService.MIN_CORRELATION_OBSERVATIONS,
             },
-            "concentration": {
-                "top_1": max(weights.values(), default=0),
-                "top_5": sum(sorted(weights.values(), reverse=True)[:5]),
-                "herfindahl": sum(weight**2 for weight in weights.values()),
-                "weights": weights_by_ticker,
-            },
+            "concentration": concentration,
             "exposures": exposures,
             "xray": portfolio_xray(
                 {"weights": weights_by_ticker},
