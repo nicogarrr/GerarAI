@@ -441,6 +441,7 @@
     "requiresAction": "{count} to review today (Critical ×{critical} · High ×{high}): action required.",
     "noAction": "Nothing urgent: no critical or high alerts to review today.",
     "grouped": "{count} copies of the same event are already grouped into a single alert.",
+    "acknowledged": "There are also {count} already-acknowledged events, outside the open count.",
     "severityBreakdown": "{total} open events remain: Critical ×{critical} · High ×{high} · Medium ×{medium} · Low ×{low} · Info ×{info}.",
     "archiveButton": "Archive old alerts",
     "archiveHint": "Only alerts older than {days} days already at low or info. They stay in history; no critical or high alert is archived.",
