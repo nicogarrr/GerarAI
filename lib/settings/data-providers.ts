@@ -1,0 +1,170 @@
+/**
+ * Catálogo de presentación de las fuentes personales (BYOK de datos).
+ *
+ * El catálogo cerrado y la verdad de uso viven en el backend
+ * (`data-engine/app/services/provider_catalog.py` + consumidores con
+ * `resolve_provider_key`); aquí solo va lo que la UI necesita y el backend
+ * no expone: enlace oficial de alta/clave, nombres de variable aceptados
+ * al importar pegando líneas, y la clasificación honesta de consumo:
+ *
+ * - `active`: hay un consumidor con contexto de espacio que usa la clave
+ *   guardada (con fallback a la clave global de la plataforma).
+ * - `manual`: el consumidor existe pero solo corre si alguien lo encola o
+ *   lo lanza a mano; guardar la clave no programa ninguna tarea.
+ * - `stored-only`: hoy ningún consumidor usa la clave del espacio; se
+ *   guarda cifrada y nada más. No se vende como activa.
+ *
+ * Clasificación verificada contra el código (2026-12-16):
+ * - eia: `energy_flows` resuelve la clave del espacio.
+ * - companies_house: evidencia + conector `client_for_tenant`.
+ * - fmp: `POST /companies/{ticker}/refresh/fmp` con `client_for_tenant`.
+ * - finnhub: backfill de perfiles del espacio (`backfill_finnhub_profiles`).
+ * - openfigi: solo el script manual `sync_instruments --enrich-openfigi`;
+ *   sin clave funciona anónimo con límite menor.
+ * - tiingo / twelvedata: actores de ingesta sin cron; solo si se encolan.
+ * - fred: el conector usa la clave global o el CSV público
+ *   `fredgraph.csv`; la clave del espacio aún no se consume.
+ * - alpha_vantage: `client_for_tenant` existe sin consumidor (solo cuota
+ *   en la ruta de salud); la clave del espacio aún no se consume.
+ */
+
+export type DataProviderUsage = 'active' | 'manual' | 'stored-only';
+
+export type DataProviderMeta = {
+    id: string;
+    /** Alta oficial / página de la clave en la web del proveedor. */
+    signupUrl: string;
+    usage: DataProviderUsage;
+    /** Nombres de variable aceptados al importar líneas `NOMBRE=clave`. */
+    envNames: readonly string[];
+};
+
+export const DATA_PROVIDER_META: readonly DataProviderMeta[] = [
+    {
+        id: 'fred',
+        signupUrl: 'https://fred.stlouisfed.org/docs/api/api_key.html',
+        usage: 'stored-only',
+        envNames: ['FRED_API_KEY', 'FRED_KEY'],
+    },
+    {
+        id: 'eia',
+        signupUrl: 'https://www.eia.gov/opendata/register.php',
+        usage: 'active',
+        envNames: ['EIA_API_KEY', 'EIA_KEY'],
+    },
+    {
+        id: 'companies_house',
+        signupUrl: 'https://developer.company-information.service.gov.uk/get-started',
+        usage: 'active',
+        envNames: ['COMPANIES_HOUSE_API_KEY', 'COMPANIESHOUSE_API_KEY'],
+    },
+    {
+        id: 'openfigi',
+        signupUrl: 'https://www.openfigi.com/user/signup',
+        usage: 'manual',
+        envNames: ['OPENFIGI_API_KEY'],
+    },
+    {
+        id: 'fmp',
+        signupUrl: 'https://site.financialmodelingprep.com/register',
+        usage: 'active',
+        envNames: ['FMP_API_KEY'],
+    },
+    {
+        id: 'finnhub',
+        signupUrl: 'https://finnhub.io/register',
+        usage: 'active',
+        envNames: ['FINNHUB_API_KEY', 'FINNHUB_TOKEN'],
+    },
+    {
+        id: 'tiingo',
+        signupUrl: 'https://www.tiingo.com/account/api/token',
+        usage: 'manual',
+        envNames: ['TIINGO_API_KEY', 'TIINGO_API_TOKEN', 'TIINGO_TOKEN'],
+    },
+    {
+        id: 'twelvedata',
+        signupUrl: 'https://twelvedata.com/register',
+        usage: 'manual',
+        envNames: ['TWELVEDATA_API_KEY', 'TWELVE_DATA_API_KEY', 'TWELVEDATA_TOKEN'],
+    },
+    {
+        id: 'alpha_vantage',
+        signupUrl: 'https://www.alphavantage.co/support/#api-key',
+        usage: 'stored-only',
+        envNames: ['ALPHA_VANTAGE_API_KEY', 'ALPHAVANTAGE_API_KEY', 'ALPHA_VANTAGE_KEY'],
+    },
+];
+
+export function dataProviderMeta(id: string): DataProviderMeta | undefined {
+    return DATA_PROVIDER_META.find((meta) => meta.id === id);
+}
+
+const ENV_NAME_TO_PROVIDER = new Map<string, string>(
+    DATA_PROVIDER_META.flatMap((meta) => meta.envNames.map((name) => [name, meta.id] as const)),
+);
+
+export type ProviderKeyImport = {
+    /** provider_id -> clave pegada (solo líneas del catálogo). */
+    accepted: Record<string, string>;
+    /** Nombres de variable rechazados (nunca sus valores). */
+    rejectedNames: string[];
+    /** Líneas rechazadas sin nombre de variable reconocible. */
+    rejectedLines: number;
+};
+
+/**
+ * Importa varias claves pegadas como líneas `NOMBRE=clave`.
+ *
+ * Solo se aceptan las variables de las fuentes del catálogo: cualquier
+ * otra línea (un `.env` completo, secretos ajenos, texto suelto) se
+ * rechaza y se cuenta sin conservar su valor. Nada de esto sale del
+ * navegador: el resultado rellena campos que el usuario revisa antes
+ * de guardar.
+ */
+export function parseProviderKeyImport(text: string): ProviderKeyImport {
+    const accepted: Record<string, string> = {};
+    const rejectedNames: string[] = [];
+    let rejectedLines = 0;
+    for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+        if (!match) {
+            rejectedLines += 1;
+            continue;
+        }
+        const name = match[1].toUpperCase();
+        const providerId = ENV_NAME_TO_PROVIDER.get(name);
+        let value = match[2].trim();
+        if (
+            (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+            (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+        ) {
+            value = value.slice(1, -1).trim();
+        }
+        if (!providerId || !value || /\s/.test(value)) {
+            if (!rejectedNames.includes(name)) rejectedNames.push(name);
+            continue;
+        }
+        accepted[providerId] = value;
+    }
+    return { accepted, rejectedNames, rejectedLines };
+}
+
+/** ¿El texto pegado parece una importación de varias líneas `NOMBRE=clave`? */
+export function looksLikeProviderKeyImport(text: string): boolean {
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (lines.length < 2) return false;
+    return lines.some((line) => /^(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=/.test(line));
+}
+
+/**
+ * ¿La clave pegada "encaja" como clave de una fuente? Formato genérico
+ * conservador (sin espacios, longitud plausible): sirve para avanzar al
+ * siguiente campo tras pegar, nunca para validar la clave de verdad.
+ */
+export function keyFitsProvider(value: string): boolean {
+    const key = value.trim();
+    return key.length >= 12 && key.length <= 200 && /^[A-Za-z0-9._-]+$/.test(key);
+}
