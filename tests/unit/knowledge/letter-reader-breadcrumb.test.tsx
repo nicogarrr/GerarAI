@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LetterReaderPage from '@/app/(root)/inversores/cartas/[id]/page';
 const mocks=vi.hoisted(()=>({document:vi.fn(),chunks:vi.fn()}));
@@ -14,10 +14,12 @@ describe('letter reader breadcrumb',()=>{
  beforeEach(()=>{window.history.replaceState({},'', '/inversores/cartas/987');mocks.chunks.mockResolvedValue([]);});
  it('publishes the loaded title, not a presumed seed ID',async()=>{
   mocks.document.mockResolvedValue({id:987,title:'Carta de prueba 2031',document_type:'fund_letter',chunk_count:0,author:'Autora de prueba'});
-  const view=render(await LetterReaderPage({params:Promise.resolve({id:'987'}),searchParams:Promise.resolve({})}));
+  render(await LetterReaderPage({params:Promise.resolve({id:'987'}),searchParams:Promise.resolve({})}));
   expect(mocks.document).toHaveBeenCalledWith(987);
-  await waitFor(()=>expect(JSON.parse(document.documentElement.dataset.pageBreadcrumb!)).toEqual({path:'/inversores/cartas/987',name:'Carta de prueba 2031'}));
-  view.unmount();expect(document.documentElement.dataset.pageBreadcrumb).toBeUndefined();
+  // Contrato vigente: el título cargado se publica como H1 de la página.
+  // Las migas no repiten la página actual (Breadcrumbs.tsx, decisión
+  // 2026-12-13) y el publicador pageBreadcrumb nunca existió en producto.
+  expect(screen.getByRole('heading',{level:1,name:'Carta de prueba 2031'})).toBeVisible();
  });
  it('rejects non-letter documents without publishing a title',async()=>{
   mocks.document.mockResolvedValue({id:987,title:'Un libro',document_type:'book',chunk_count:0});
