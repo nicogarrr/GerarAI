@@ -132,6 +132,18 @@ function isRoutineNews(headlineText: string): boolean {
   return ROUTINE_NEWS.test(headlineText) && !ROUTINE_OVERRIDE.test(headlineText);
 }
 
+// Género editorial (espejo de alert_triage._genre_cap, que la vista no
+// tenía: la copia guardada/muestra pintaba «Crítica/Alta» una opinión o
+// lista que la campana ya contaba baja, auditoría 2026-12-16 12:08).
+// Opinión/lista como mucho baja; rumor como mucho alta; un filing
+// enlazado corrobora el hecho y exime.
+const OPINION_LIST = /^\s*(?:opinion|commentary|opinión|comentario)\s*[:|–-]|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b|\bpor\s+qué\s+(?:vendería|compraría|evitaría)\b|\ben\s+mi\s+opinión\b|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b|\b(?:overvalued|undervalued)\s+stock\b|\b(?:está|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b|\btime\s+to\s+(?:sell|buy|trim|exit)\b|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b|\bes\s+momento\s+de\s+vender\b|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b|\bqué\s+deben\s+saber\s+los\s+inversores\b|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b|\bprediction\s*[:-]|\bpredicción\s*[:-]|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b|\bforget\s+[^.?!]{0,40},\s*buy\b|\bif\s+you(?:'d| had)\s+invested\b|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b|\bqué\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b/i;
+const RUMOR_HEADLINE = /\breportedly\b|\brumou?red\b|\brumou?rs?\b|\bspeculat(?:ion|ive)\b|\bse\s+rumorea\b|\brumores\s+de\b|\bespeculación\b|\baccording\s+to\s+(?:sources|people\s+familiar)\b|\bsources\s+(?:say|said|tell)\b|\bpeople\s+familiar\s+with\b|\bsegún\s+fuentes\b|\bis\s+said\s+to\s+be\b|\b(?:may|might|could)\s+(?:be\s+)?(?:considering|explore|weigh)\b|\bpodría\s+estar\s+considerando\b/i;
+
+function capLow(severity: string): string {
+  return severity === 'critical' || severity === 'high' || severity === 'medium' ? 'low' : severity;
+}
+
 function capMedium(severity: string): string {
   return severity === 'critical' || severity === 'high' ? 'medium' : severity;
 }
@@ -244,8 +256,12 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   }
   const headlineText = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? item.title ?? '';
   const cap = directionCap(item, headlineText);
-  const capped = cap === 'medium' ? capMedium(item.severity)
+  let capped = cap === 'medium' ? capMedium(item.severity)
     : cap === 'high' ? capHigh(item.severity) : item.severity;
+  if (triggeredFamily(item.alert_type) === 'news' && !alertSourceForm(item)) {
+    if (OPINION_LIST.test(headlineText)) capped = capLow(capped);
+    else if (RUMOR_HEADLINE.test(headlineText)) capped = capHigh(capped);
+  }
   // thesis_invalidation es familia noticia para agrupar y plegar (nace de
   // la misma noticia), pero la regla disparada es su propia evidencia,
   // como las de precio: conserva su severidad y no degrada como noticia.
