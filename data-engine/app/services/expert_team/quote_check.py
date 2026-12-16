@@ -5,6 +5,11 @@ Medido el 8-nov-2026 sobre 22 tesis v2: 15 de 37 citas atribuidas no aparecían 
 tal cual, y la traducción al lado marcada como traducción: «original» (traducción: …). Una cita que no está en
 la evidencia se rechaza; si tras los reintentos sigue sin estar, deja de presentarse como cita (se quitan las
 comillas) y queda registrada.
+
+La elipsis tampoco puede cambiar el sentido: lo omitido entre trozos (o justo antes/después si la cita empieza
+o acaba en «…») no puede contener una negación o una condición («we do … expect» omitiendo «not» pasaba como
+literal), ni saltar a una frase lejana del pasaje cosiendo dos ideas distintas. Y una cita larga no escapa a la
+comprobación por pasar de 800 caracteres: antes ni se detectaba.
 """
 from __future__ import annotations
 
@@ -14,8 +19,23 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-#: Entre comillas angulares, inglesas o rectas; las de menos de 25 caracteres son énfasis, no citas.
-QUOTE = re.compile(r"[«“\"]([^«»“”\"]{25,800})[»”\"]")
+#: Entre comillas angulares, inglesas o rectas; las de menos de 25 caracteres son énfasis, no citas. El techo
+#: es alto a propósito: con 800, una cita fabricada de 801 caracteres ni se detectaba. El contenido no puede
+#: llevar comillas, así que el emparejamiento sigue cerrando en la primera comilla de cierre.
+QUOTE = re.compile(r"[«“\"]([^«»“”\"]{25,6000})[»”\"]")
+#: Lo máximo que una elipsis puede omitir entre dos trozos de la misma cita (caracteres ``fold``): cabe una
+#: cláusula o una frase entera, no coser el principio del pasaje con el final.
+MAX_ELLIPSIS_GAP = 280
+#: Negaciones y condiciones que una elipsis no puede omitir sin cambiar el sentido (sobre texto ``fold``, sin
+#: acentos): inglés, español, francés y alemán, los idiomas de los documentos citados.
+_OMISSION_FLIPS_MEANING = re.compile(
+    r"\b(?:not|no|never|none|neither|nor|without|cannot|if|unless|except|excluding|assuming|"
+    r"nunca|jamas|sin|ni|tampoco|si|salvo|excepto|"
+    r"pas|non|sans|sauf|"
+    r"nicht|kein\w*|ohne|wenn|falls)\b"
+    r"|\b\w+n't\b"
+    r"|\b(?:subject to|provided that|other than|a menos que|siempre que|sujeto a|en caso de)\b"
+)
 #: La traducción va marcada justo antes: «(traducción: «…»)», «trad.:», «en español:».
 _TRANSLATION = re.compile(r"(?:traducci[oó]n|trad\.|en espa[nñ]ol)\s*:?\s*$", re.I)
 
@@ -147,9 +167,16 @@ def attributed_kinds(context: str) -> frozenset[str]:
     return frozenset(kinds)
 
 
+def _split_quote(quote: str) -> tuple[list[str], bool, bool]:
+    """(trozos, empieza en elipsis, acaba en elipsis). La elipsis editorial «[...]» cuenta como elipsis."""
+    q = fold(quote).replace("[...]", "…").replace("[…]", "…").replace("(...)", "…").replace("...", "…")
+    q = q.strip(" .")
+    pieces = [p.strip(" .,;") for p in q.split("…") if p.strip(" .,;")]
+    return pieces, q.startswith("…"), q.endswith("…")
+
+
 def _pieces(quote: str) -> list[str]:
-    q = fold(quote).replace("...", "…").strip(" .…")
-    return [p.strip(" .,;") for p in q.split("…") if p.strip(" .,;")]
+    return _split_quote(quote)[0]
 
 
 def _in_order(pieces: Sequence[str], text: str) -> bool:
@@ -161,6 +188,51 @@ def _in_order(pieces: Sequence[str], text: str) -> bool:
             return False
         pos = at + len(piece)
     return True
+
+
+def _occurrences(piece: str, text: str, start: int = 0) -> list[int]:
+    out, at = [], text.find(piece, start)
+    while at >= 0 and len(out) < 64:  # techo: un trozo común en un pasaje largo no dispara la búsqueda
+        out.append(at)
+        at = text.find(piece, at + 1)
+    return out
+
+
+def _edge_omission_flips(text: str, at: int, end: int, leading: bool, trailing: bool) -> bool:
+    """La elipsis inicial/final omite una negación o condición de la misma frase que el trozo citado."""
+    if leading:
+        before = text[max(0, at - 80):at]
+        before = before[max(before.rfind(". "), before.rfind("; "), before.rfind("\n")) + 1:]
+        if _OMISSION_FLIPS_MEANING.search(before):
+            return True
+    if trailing:
+        after = text[end:end + 80]
+        stops = [i for i in (after.find(". "), after.find("; "), after.find("\n")) if i >= 0]
+        if _OMISSION_FLIPS_MEANING.search(after[:min(stops)] if stops else after):
+            return True
+    return False
+
+
+def _clean_alignment(pieces: Sequence[str], text: str, leading: bool, trailing: bool) -> bool:
+    """Hay un encaje de los trozos en ``text`` que no omite negación/condición ni salta lejos.
+
+    No basta el encaje voraz más a la izquierda: el primer trozo puede aparecer antes en otra frase y el
+    encaje bueno ser una aparición posterior. Se prueban las apariciones en orden hasta dar con uno limpio.
+    """
+    def walk(i: int, pos: int, prev_end: int | None, first_at: int) -> bool:
+        if i == len(pieces):
+            return prev_end is not None and not _edge_omission_flips(
+                text, first_at, prev_end, leading, trailing)
+        for at in _occurrences(pieces[i], text, pos):
+            if prev_end is not None:
+                gap = text[prev_end:at]
+                if len(gap) > MAX_ELLIPSIS_GAP or _OMISSION_FLIPS_MEANING.search(gap):
+                    continue
+            if walk(i + 1, at + len(pieces[i]), at + len(pieces[i]), at if prev_end is None else first_at):
+                return True
+        return False
+
+    return walk(0, 0, None, 0)
 
 
 def _in_source(pieces: Sequence[str], source: Source) -> bool:
@@ -178,10 +250,12 @@ def literal_problem(quote: str, evidence: Iterable[Source | str], context: str =
 
     - Cada trozo (una elipsis «…» o «...» la parte) tiene que estar en UN solo documento, en el orden de la cita
       y sin solaparse: no se aceptan trozos de documentos distintos ni en orden invertido.
+    - Lo que la elipsis omite no puede llevarse una negación o una condición ni saltar a una frase lejana:
+      «we do … expect» sobre «we do not expect» invierte el sentido aunque cada trozo sea literal.
     - Si la prosa de alrededor (``context``) nombra el documento («según el 10-K»), se busca solo en ese; si
       el documento nombrado no está en la evidencia, la cita se rechaza.
     """
-    pieces = _pieces(quote)
+    pieces, leading, trailing = _split_quote(quote)
     if not pieces:
         return None
     sources = _as_sources(evidence)
@@ -190,8 +264,12 @@ def literal_problem(quote: str, evidence: Iterable[Source | str], context: str =
     if kinds and not named:
         return "el documento al que se atribuye no está en la evidencia"
     cited = named or sources
-    if any(_in_source(pieces, s) for s in cited):
+    if any(_clean_alignment(pieces, t, leading, trailing) for s in cited for t in s.texts):
         return None
+    if any(_in_source(pieces, s) for s in cited):
+        # Los trozos están y en orden, pero solo encajan omitiendo lo que cambia el sentido o saltando lejos.
+        return ("la elipsis omite una negación o condición del documento, o salta a una frase lejana; "
+                "copia la frase entera o escríbela sin comillas")
     if len(pieces) > 1:
         if all(any(any(p in t for t in s.texts) for s in cited) for p in pieces):
             if not any(all(any(p in t for t in s.texts) for p in pieces) for s in cited):
@@ -257,5 +335,6 @@ def unquote_non_literal(text: str, evidence: Iterable[Source | str],
     return "".join(pieces), touched
 
 
-__all__ = ["QUOTE", "Source", "attributed_kinds", "evidence_sources", "evidence_texts", "fold", "is_literal",
+__all__ = ["MAX_ELLIPSIS_GAP", "QUOTE", "Source", "attributed_kinds", "evidence_sources", "evidence_texts",
+           "fold", "is_literal",
            "literal_problem", "literal_problems", "non_literal", "quotes", "unquote_non_literal"]
