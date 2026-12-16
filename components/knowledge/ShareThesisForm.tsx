@@ -5,7 +5,7 @@ import { useId, useState } from 'react';
 import { MutationForm } from '@/components/forms/MutationForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useT } from '@/lib/i18n/client';
+import { useT, useLocale } from '@/lib/i18n/client';
 import { setKnowledgeDocumentVisibilityResult } from '@/lib/actions/research-tools.actions';
 
 const SELECT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm';
@@ -29,6 +29,14 @@ export function ShareThesisForm({
   className?: string;
 }) {
   const t = useT();
+  const locale = useLocale();
+  // Precio preparado en el formato del locale (CT-02: el parser del servidor
+  // valida según el locale de la petición): la precarga debe re-parsear al
+  // mismo céntimo sin editar, y el placeholder enseña ese mismo formato.
+  const pricePlaceholder = locale === 'en' ? '9.00' : '9,00';
+  const priceDefault = priceCents
+    ? (priceCents / 100).toLocaleString(locale === 'en' ? 'en-US' : 'es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : '';
   const id = useId();
   const shared = visibility === 'community';
   const [choice, setChoice] = useState(shared ? 'community' : 'tenant_private');
@@ -61,11 +69,11 @@ export function ShareThesisForm({
               {t('knowledge.pricePreparedLabel')}
               <Input
                 className="h-11"
-                defaultValue={priceCents ? (priceCents / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
+                defaultValue={priceDefault}
                 id={`${id}-price`}
                 inputMode="decimal"
                 name="price_eur"
-                placeholder="9,00"
+                placeholder={pricePlaceholder}
               />
             </label>
             <label className="flex items-start gap-2 text-sm leading-5 text-gray-300">
@@ -88,6 +96,8 @@ export function ShareThesisForm({
  */
 export function UploadVisibilityFields() {
   const t = useT();
+  const locale = useLocale();
+  const pricePlaceholder = locale === 'en' ? '9.00' : '9,00';
   const [choice, setChoice] = useState('tenant_private');
   return (
     <>
@@ -108,7 +118,7 @@ export function UploadVisibilityFields() {
         <>
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-price">{t('knowledge.pricePreparedLabel')}</label>
-            <Input className="h-11 w-full" id="kw-price" inputMode="decimal" name="price_eur" placeholder="9,00" />
+            <Input className="h-11 w-full" id="kw-price" inputMode="decimal" name="price_eur" placeholder={pricePlaceholder} />
           </div>
           <label className="flex items-start gap-2 text-sm leading-5 text-gray-300 sm:col-span-2">
             <input className="mt-1 size-4 shrink-0" name="share_confirm" required type="checkbox" value="1" />
