@@ -56,7 +56,10 @@ def plan(data):
         blocked.append("baseline_" + data["readiness"])
     if (live["name"] != f"live-main-{current[:8]}-frontend-oracle-1"
             or live["network"] != "cavaai_default"
-            or live["binding"] != "127.0.0.1:3300:3000"
+            # Blue-green pool (blue-green-frontend.sh): the live container
+            # keeps whichever loopback port it was candidate on.
+            or live["binding"] not in {f"127.0.0.1:{port}:3000"
+                                       for port in (3300, 3301, 3302)}
             or live["cpu_nanos"] != 1_000_000_000 or live["memory_bytes"] != 1024**3):
         blocked.append("unexpected_live_topology")
 
