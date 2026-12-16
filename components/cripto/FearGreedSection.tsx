@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { CriptoSentimentIndicator, CriptoSentimentResult } from '@/lib/actions/cripto.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+import { InfoTip } from '@/components/ui/info-tip';
 
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
@@ -62,8 +63,10 @@ export function FearGreedSection({ data, ti = esT, formatDate }: {
 }) {
     return (
         <section aria-labelledby="fng-title">
-            <h2 id="fng-title" className="text-xl font-semibold text-gray-100">{ti('markets.cripto.fngTitle')}</h2>
-            <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.fngNote')}</p>
+            <div className="flex items-center gap-1">
+                <h2 id="fng-title" className="text-xl font-semibold text-gray-100">{ti('markets.cripto.fngTitle')}</h2>
+                <InfoTip label={ti('markets.cripto.fngTitle')}><p>{ti('markets.cripto.fngNote')}</p></InfoTip>
+            </div>
             {data === null || data.indicators.length === 0 ? (
                 <div role="status" className="mt-4 text-sm text-gray-400">
                     <p>{ti('markets.cripto.fngUnavailable')}</p>
