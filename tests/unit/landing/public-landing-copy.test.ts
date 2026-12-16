@@ -123,16 +123,21 @@ describe('copy de acceso de la landing', () => {
         expect(es.whatsNew.features.brain.title).toMatch(/Cerebro con fuentes/);
         expect(esNew).toMatch(/gerarai\.es/);
         expect(en.whatsNew.features.brain.title).toMatch(/Brain with sources/);
+        // Claves propias opcionales: OpenRouter 1 clic + fuentes personales.
+        expect(es.whatsNew.features.brain.body).toMatch(/conecta OpenRouter con un clic/);
+        expect(es.whatsNew.features.brain.body).toMatch(/claves de fuentes de datos/);
+        expect(en.whatsNew.features.brain.body).toMatch(/connect OpenRouter in one click/);
+        expect(en.whatsNew.features.brain.body).toMatch(/data-source keys/);
         for (const copy of [esNew, JSON.stringify(es.product.features)]) {
             expect(copy).not.toMatch(/Gemini|todavía|aún no/);
         }
         for (const copy of [enNew, JSON.stringify(en.product.features)]) {
             expect(copy).not.toMatch(/Gemini|\byet\b/);
         }
-        // API/MCP/CLI: 37 herramientas y CLI desde el repositorio.
-        expect(es.whatsNew.features.developers.body).toMatch(/37 herramientas/);
+        // API/MCP/CLI: 39 herramientas (registro MCP) y CLI desde el repositorio.
+        expect(es.whatsNew.features.developers.body).toMatch(/39 herramientas/);
         expect(es.whatsNew.features.developers.body).toMatch(/se instala desde el repositorio/);
-        expect(en.whatsNew.features.developers.body).toMatch(/37 tools/);
+        expect(en.whatsNew.features.developers.body).toMatch(/39 tools/);
         expect(en.whatsNew.features.developers.body).toMatch(/installs from the repository/);
         // Demo pública enlazada desde el hero y desde novedades.
         expect(es.hero.ctaDemo).toBe('Ver la demo pública');
@@ -152,7 +157,7 @@ describe('copy de acceso de la landing', () => {
         expect(en.product.features.alerts.body).toMatch(/inside the app/);
         // La página /en dice lo mismo.
         const enPage = readFileSync('app/(public)/en/page.tsx', 'utf8');
-        expect(enPage).toContain('37 tools');
+        expect(enPage).toContain('39 tools');
         expect(enPage).toContain('installs from the repository');
         expect(enPage).not.toContain('Gemini');
         expect(enPage).not.toContain('yet');

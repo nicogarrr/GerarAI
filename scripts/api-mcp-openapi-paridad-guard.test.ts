@@ -226,6 +226,9 @@ describe('paridad MCP', () => {
             ['lib/i18n/messages/es/settings.json', /\((\d+) con todos los bloques/],
             ['lib/i18n/messages/en/settings.json', /\((\d+) with every block/],
             ['public/agent-tools.md', /MCP server \((\d+) read-only tools/],
+            // La portada inglesa hardcodea la cifra fuera del i18n: sin
+            // esta superficie se quedó en 37 con el registro ya en 39.
+            ['app/(public)/en/page.tsx', /MCP server with (\d+) tools/],
         ];
         for (const [surface, pattern] of surfaces) {
             assert.equal(
@@ -390,5 +393,43 @@ describe('contrato desarrollador verificable', () => {
         assert.ok(mcpRoute.includes('class McpTransportError'));
         assert.ok(!mcpRoute.includes('HTTPException'),
             'el transporte MCP volvió a responder {detail}');
+    });
+});
+
+// --- 7. Funcionalidades actuales anunciadas (Fuentes / OpenRouter) ----------
+
+describe('paridad de funcionalidades anunciadas', () => {
+    it('README y landing cuentan Fuentes personales y OpenRouter 1 clic', () => {
+        // Fuentes personales (Ajustes -> Conexiones, nueve fuentes) y
+        // «Conectar OpenRouter» entraron en main sin que README ni
+        // landing los contaran: la superficie pública se quedó atrás
+        // respecto al producto (auditoría 2026-12-16).
+        const readmeEs = read('README.md');
+        const readmeEn = read('README.en.md');
+        for (const marker of ['Fuentes personales', 'docs/fuentes-personales.md', 'OpenRouter']) {
+            assert.ok(readmeEs.includes(marker), `README.md no cuenta ${marker}`);
+        }
+        for (const marker of ['Personal data sources', 'docs/fuentes-personales.md', 'OpenRouter']) {
+            assert.ok(readmeEn.includes(marker), `README.en.md no cuenta ${marker}`);
+        }
+        // Honestidad del anuncio: no vender como activas las fuentes que
+        // hoy solo se guardan (docs/fuentes-personales.md).
+        assert.ok(readmeEs.includes('solo se guardan'),
+            'README.md debe declarar las fuentes que solo se guardan');
+        assert.ok(readmeEn.includes('store-only'),
+            'README.en.md debe declarar las fuentes store-only');
+        const landingEs = read('lib/i18n/messages/es/landing.json');
+        const landingEn = read('lib/i18n/messages/en/landing.json');
+        assert.ok(landingEs.includes('conecta OpenRouter con un clic'),
+            'landing es no cuenta OpenRouter 1 clic');
+        assert.ok(landingEn.includes('connect OpenRouter in one click'),
+            'landing en no cuenta OpenRouter 1 clic');
+        // La doc enlazada existe y nombra las nueve fuentes.
+        const doc = read('docs/fuentes-personales.md');
+        for (const source of ['FRED', 'EIA', 'Companies House', 'OpenFIGI', 'FMP',
+            'Finnhub', 'Tiingo', 'Twelve Data', 'Alpha Vantage']) {
+            assert.ok(doc.includes(source), `docs/fuentes-personales.md sin ${source}`);
+            assert.ok(readmeEs.includes(source), `README.md sin la fuente ${source}`);
+        }
     });
 });
