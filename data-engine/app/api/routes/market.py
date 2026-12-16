@@ -85,6 +85,24 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
             except (KeyError, ValueError, OverflowError, OSError):
                 return None
 
+        def _missing_session_between(first_day: str | None, last_day: str | None) -> bool:
+            # Sesión intermedia SIN cierre disponible (barra con close null):
+            # comparar contra el cierre anterior la abarcaría y la pintaría
+            # como «cambio de sesión» (medido 16-dic-2026 en ^IBEX y los
+            # índices europeos: Yahoo servía la barra del 15-dic con close
+            # null y el cambio salía contra el cierre del 14-dic). Festivos
+            # y fines de semana no generan barra, así que un hueco limpio
+            # sigue siendo comparable. Sin zona/timestamps no se puede
+            # demostrar el hueco: se conserva el comportamiento anterior.
+            if first_day is None or last_day is None or first_day >= last_day:
+                return False
+            days = set()
+            for stamp in timestamps:
+                day = _market_day(stamp)
+                if day is not None:
+                    days.add(day)
+            return any(first_day < day < last_day for day in days)
+
         # MISMA foto que /mercados (lib/market/live-quotes.ts
         # parseYahooQuote + referenceCloseFromBars): precio en vivo
         # regularMarketPrice contra el cierre de referencia de las velas
@@ -110,10 +128,12 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
                 if len(bars) < 2:
                     return None
                 previous = bars[-2][1]
+                previous_day = _market_day(bars[-2][0])
             else:
                 # Cotización de un día sin vela (premercado/finde): la última.
                 previous = bars[-1][1]
-            if previous is None:
+                previous_day = last_bar_day
+            if previous is None or _missing_session_between(previous_day, quote_day):
                 return None
             change = live_price - previous
             change_percent = (change / previous) * 100
@@ -143,11 +163,17 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
         if any(isinstance(value, bool) or not isinstance(value, (int, float))
                or not math.isfinite(value) or value <= 0 for value in (last, previous)):
             return None
+        last_idx = valid[-1][0]
+        prev_idx = valid[-2][0]
+        if _missing_session_between(
+            _market_day(timestamps[prev_idx]) if prev_idx < len(timestamps) else None,
+            _market_day(timestamps[last_idx]) if last_idx < len(timestamps) else None,
+        ):
+            return None
         change = last - previous
         change_percent = (change / previous) * 100
         if not math.isfinite(change) or not math.isfinite(change_percent):
             return None
-        last_idx = valid[-1][0]
         candle_at = timestamps[last_idx] if last_idx < len(timestamps) else None
         # El timestamp de la vela diaria es el INICIO de la sesión (09:30 NY
         # en índices, 00:00 en futuros, 19:00 NY = 00:00 UTC en BTC), no la
@@ -327,6 +353,38 @@ def _fetch_yahoo_quote(client: httpx.Client, symbol: str) -> dict | None:
             previous = number(cpc, positive=True)
         if previous is not None and previous <= 0:
             previous = None
+        # Sesión intermedia SIN cierre (barra con close null) entre el cierre
+        # previo y el último: la variación abarcaría una sesión que no consta
+        # presentándose como cambio de sesión (medido 16-dic-2026: Yahoo
+        # servía índices europeos con el 15-dic en close null). pc también
+        # queda None: sin fecha propia, un «cierre previo» de hace dos
+        # sesiones induce el mismo error. Festivos/fines de semana no generan
+        # barra y siguen siendo comparables.
+        if previous is not None and len(closes) >= 2 and len(stamps_raw) >= len(closes_raw):
+            valid_idx = [i for i, value in enumerate(closes_raw) if value is not None]
+            tz_name_gap = meta.get("exchangeTimezoneName")
+            tz_gap = None
+            if len(valid_idx) >= 2 and isinstance(tz_name_gap, str) and tz_name_gap:
+                try:
+                    from zoneinfo import ZoneInfo
+
+                    tz_gap = ZoneInfo(tz_name_gap)
+                except (KeyError, ValueError):
+                    tz_gap = None
+            if tz_gap is not None:
+                from datetime import datetime as _dt_gap
+
+                def _gap_day(i):
+                    try:
+                        return _dt_gap.fromtimestamp(stamps_raw[i], tz_gap).date()
+                    except (TypeError, ValueError, OverflowError, OSError):
+                        return None
+
+                days = [_gap_day(i) for i in range(len(closes_raw))]
+                if all(day is not None for day in days):
+                    last_day, prev_day = days[valid_idx[-1]], days[valid_idx[-2]]
+                    if any(prev_day < day < last_day for day in days):
+                        previous = None
         # Todas las magnitudes deben pertenecer a la misma vela seleccionada;
         # no tomar el último OHLC provisional tras descartar su cierre.
         def selected_value(key):
