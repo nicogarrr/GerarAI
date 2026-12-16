@@ -456,6 +456,7 @@
         "sesion": "Session of {date} (Madrid time): only indices from that session are included",
         "otraSesion": "{count} indices from another session are left out of the median",
         "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
+        "errorCarga": "Index quotes could not be loaded. Try again: the reading will appear as soon as the provider responds.",
         "verMercados": "See all markets",
         "planosDetalle": "Up {suben} · down {bajan} · unchanged {planos} · measured {medidos}",
         "fuente": "Source: Yahoo Finance quotes, the same as in Markets."
