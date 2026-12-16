@@ -11,8 +11,9 @@ from app.services.expert_team import thesis_v2 as T
 def test_reasoner_por_defecto_usa_plazo_largo(monkeypatch):
     seen: dict = {}
 
-    def fake_provider(*args, **kwargs):
+    def fake_provider(settings=None, **kwargs):
         seen.update(kwargs)
+        seen["settings"] = settings
         return object()
 
     monkeypatch.setattr("app.llm.factory.create_llm_provider", fake_provider)
@@ -23,6 +24,11 @@ def test_reasoner_por_defecto_usa_plazo_largo(monkeypatch):
     assert out["status"] == "sin_datos"
     assert seen.get("timeout_seconds", 0) >= 600 > get_settings().llm_timeout_seconds
     assert seen.get("total_timeout_seconds", 0) >= seen["timeout_seconds"]
+    # Los 24.000 tokens pedidos por parte llegan al adaptador: con el tope
+    # general de 16.000 la parte larga llegaba truncada aunque el plazo
+    # diera de sobra.
+    assert seen["settings"] is not None
+    assert seen["settings"].llm_max_output_tokens >= 24000
 
 
 def test_reasoner_de_la_tesis_anota_el_gasto_con_commit(monkeypatch):
