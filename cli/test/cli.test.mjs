@@ -393,7 +393,10 @@ test('run: watchlist/screen/search paginan con --offset y avisan has_more', asyn
                 },
                 meta: {},
             },
-            '/api/v1/companies': { data: { companies: [{ ticker: 'NVDA' }] }, meta: {} },
+            '/api/v1/companies': {
+                data: { companies: [{ ticker: 'NVDA' }], total: 9, returned: 1, has_more: true, next_offset: 6 },
+                meta: {},
+            },
         };
         return Response.json(payloads[parsed.pathname] ?? { data: {}, meta: {} });
     };
@@ -404,7 +407,9 @@ test('run: watchlist/screen/search paginan con --offset y avisan has_more', asyn
     lines.length = 0;
     assert.equal(await run(['screen', '7', '--limit', '100', '--offset', '10'], { env, out, fetchImpl }), 0);
     assert.match(lines.join('\n'), /--offset 110/);
+    lines.length = 0;
     assert.equal(await run(['search', 'nvidia', '--limit', '5', '--offset', '5'], { env, out, fetchImpl }), 0);
+    assert.match(lines.join('\n'), /gerarai search nvidia --limit 5 --offset 6/);
     assert.deepEqual(seen, [
         '/api/v1/watchlist?limit=25&offset=1',
         '/api/v1/screener/screens/7/matches?limit=100&offset=10',
