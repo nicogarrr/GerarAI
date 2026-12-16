@@ -92,6 +92,57 @@ def test_aena_case_shares_derived_from_net_income_over_eps(db):
         25.70 * (1_934_000_000 / 12.89), rel=1e-6)
 
 
+@pytest.mark.parametrize("eps_end,eps_label,eps_quarter,income_unit,eps_unit", [
+    ("03-31", "Q1", "Q1", "EUR", "EUR/share"),
+    ("12-31", "Q4", None, "EUR", "EUR/share"),
+    ("12-31", "FY", "Q4", "EUR", "EUR/share"),
+    ("06-30", "FY", "FY", "EUR", "EUR/share"),
+    ("12-31", "FY", "FY", "EUR", "USD/share"),
+    ("12-31", "FY", "FY", "EUR", "EUR/bond"),
+    ("12-31", "FY", "FY", "EUR", ""),
+    ("12-31", "FY", "FY", "pure", "EUR/share"),
+])
+def test_incompatible_income_and_eps_never_invent_shares(db, eps_end, eps_label, eps_quarter, income_unit, eps_unit):
+    company = _company(db)
+    year = TODAY.year - 1
+    _price(db, company, Decimal("10"), TODAY)
+    db.add(FinancialFact(
+        company_id=company.id, metric="net_income", value=Decimal("500"), unit=income_unit,
+        period=f"{year}-12-31:FY", fiscal_year=year, fiscal_quarter="FY", source_type="ESEF", is_reported=True,
+    ))
+    db.add(FinancialFact(
+        company_id=company.id, metric="eps_diluted", value=Decimal("1"), unit=eps_unit,
+        period=f"{year}-{eps_end}:{eps_label}", fiscal_year=year, fiscal_quarter=eps_quarter,
+        source_type="ESEF", is_reported=True,
+    ))
+    db.commit()
+
+    assert refresh_derived_market_cap(db, company, today=TODAY) == {"status": "unavailable", "reason": "no_shares"}
+    assert db.scalar(select(FinancialFact).where(FinancialFact.metric == "market_cap")) is None
+
+
+@pytest.mark.parametrize("income_unit,amount,eps_unit,eps", [
+    ("GBP", "500", "GBp/share", "500"),
+    ("GBX", "50000", "GBP/shares", "5"),
+    ("GBP", "500", "GBP", "5"),
+    ("GBP", "500", "gbp/share", "5"),
+])
+def test_equivalent_income_and_eps_units_keep_the_exact_share_count(db, income_unit, amount, eps_unit, eps):
+    company = _company(db, currency="GBP")
+    year = TODAY.year - 1
+    _price(db, company, Decimal("10"), TODAY)
+    for name, value, unit in [("net_income", amount, income_unit), ("eps_diluted", eps, eps_unit)]:
+        db.add(FinancialFact(
+            company_id=company.id, metric=name, value=Decimal(value), unit=unit,
+            period=f"{year}-12-31:FY", fiscal_year=year, fiscal_quarter="FY", source_type="ESEF", is_reported=True,
+        ))
+    db.commit()
+
+    result = refresh_derived_market_cap(db, company, today=TODAY)
+    assert result["status"] == "ok" and result["market_cap"] == 1000
+    assert result["currency"] == "GBP"
+
+
 def test_vendor_market_cap_never_overwritten(db):
     company = _company(db)
     day = TODAY - timedelta(days=1)
