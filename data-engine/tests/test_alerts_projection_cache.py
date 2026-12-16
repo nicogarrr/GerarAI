@@ -177,6 +177,42 @@ def test_expensive_projection_serves_dated_copy_under_churn(db, monkeypatch):
     assert len(calls) == 2
 
 
+def test_expensive_backlog_projection_refreshes_in_background(db, monkeypatch):
+    """El alcance "backlog" también se refresca: no queda congelado.
+
+    Regresión: el refresco en fondo solo conocía "open" y volvía sin
+    recalcular, pero la rama SWR servía la copia cara de "backlog" en
+    cada lectura. Con >5.000 representantes (o >1,5 s de triaje) el
+    resumen de backlog quedaba fijado en la primera proyección hasta
+    reiniciar el proceso, aunque la huella cambiara.
+    """
+    from app.api.routes.alerts import alert_backlog_summary
+
+    for i in range(3):
+        _alert(db, f"backlog-{i}", severity="high")
+    db.commit()
+    calls = _counting(monkeypatch)
+    spawned = _expensive(monkeypatch)
+    monkeypatch.setattr(routes, "_projection_session", lambda: Session(db.get_bind()))
+
+    first = alert_backlog_summary(db=db)
+    assert first["open_facts"] == 3
+
+    _alert(db, "backlog-nueva", severity="high")
+    db.commit()
+    second = alert_backlog_summary(db=db)
+    # Copia fechada inmediata, sin re-triar en la request...
+    assert second["open_facts"] == 3
+    assert len(calls) == 1
+    assert len(spawned) == 1
+
+    # ...y el refresco en fondo sí recalcula el alcance backlog.
+    spawned[0]()
+    third = alert_backlog_summary(db=db)
+    assert third["open_facts"] == 4
+    assert len(calls) == 2
+
+
 def test_user_action_reflected_in_dated_copy_without_retriage(db, monkeypatch):
     from app.api.routes.alerts import action_alert
     from app.schemas import ResearchAlertAction

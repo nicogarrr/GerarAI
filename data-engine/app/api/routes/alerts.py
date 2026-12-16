@@ -1018,15 +1018,45 @@ def _projection_spawn(target) -> None:
     ).start()
 
 
+def _backlog_statement(db, now):
+    """Statement canónico del resumen de backlog (ruta y refresco SWR).
+
+    Abierto + reconocido (y aplazado ya vencido, que cuenta como abierto):
+    la poda archiva open/acknowledged, así que con solo status="open" la
+    rama acknowledged y las candidatas reconocidas no llegarían nunca al
+    resumen.
+    """
+    expired = (ResearchAlert.status == "snoozed") & (ResearchAlert.snoozed_until <= now)
+    return _visible_alerts(db, now, include_snoozed=True).where(
+        or_(ResearchAlert.status.in_(("open", "acknowledged")), expired)
+    )
+
+
+# Alcances cuya copia cara puede refrescarse en fondo reconstruyendo su
+# statement. Un alcance fuera de esta lista NUNCA entra en SWR: serviría su
+# copia fechada para siempre, porque el refresco no sabría recalcularla
+# (era el caso de "backlog": el refresco solo conocía "open" y el resumen
+# quedaba congelado en la primera proyección cara hasta reiniciar).
+_PROJECTION_REFRESHABLE_SCOPES = frozenset({"open", "backlog"})
+
+
+def _projection_statement(db, now, cache_scope):
+    if cache_scope == "open":
+        return _visible_alerts(db, now, status="open")
+    if cache_scope == "backlog":
+        return _backlog_statement(db, now)
+    return None
+
+
 def _refresh_projection_background(key, tenant_id, cache_scope, generation) -> None:
     started = time.monotonic()
     try:
-        if cache_scope != "open":
+        if cache_scope not in _PROJECTION_REFRESHABLE_SCOPES:
             return
         now = datetime.now(UTC)
         with _projection_session() as session:
             session.info["tenant_id"] = tenant_id
-            statement = _visible_alerts(session, now, status="open")
+            statement = _projection_statement(session, now, cache_scope)
             fingerprint = _projection_fingerprint(session, statement)
             compute_started = time.monotonic()
             representatives, _, _ = _compute_alert_projection(session, statement, now)
@@ -1124,7 +1154,8 @@ def _alert_projection_meta(db, statement, now, *, cache_scope=None):
     if entry is not None and entry[0] == fingerprint \
             and entry[1] + _PROJECTION_TTL_S > now.timestamp():
         return list(entry[2]), {}, {}, _projection_meta(entry, stale=False)
-    if entry is not None and _projection_expensive(entry):
+    if entry is not None and _projection_expensive(entry) \
+            and cache_scope in _PROJECTION_REFRESHABLE_SCOPES:
         _maybe_spawn_projection_refresh(key, tenant_id, cache_scope)
         return list(entry[2]), {}, {}, _projection_meta(entry, stale=True)
     if not lock.acquire(blocking=False):
@@ -1711,15 +1742,12 @@ def alert_backlog_summary(db: Session = Depends(get_db)) -> dict:
     Sin canal externo: el resumen es en la app; ningún canal se inventa.
     """
     now = datetime.now(UTC)
-    # Abierto + reconocido (y aplazado ya vencido, que cuenta como abierto).
-    # La poda archiva open/acknowledged: con solo status="open" la rama
-    # acknowledged y las candidatas reconocidas no llegaban nunca al
-    # resumen. Caché con alcance propio: la huella es por filas, no por
-    # SQL, y compartir "open" con la campana invalidaría ambas copias.
-    expired = (ResearchAlert.status == "snoozed") & (ResearchAlert.snoozed_until <= now)
-    statement = _visible_alerts(db, now, include_snoozed=True).where(
-        or_(ResearchAlert.status.in_(("open", "acknowledged")), expired)
-    )
+    # Caché con alcance propio: la huella es por filas, no por SQL, y
+    # compartir "open" con la campana invalidaría ambas copias. El
+    # statement sale de _backlog_statement para que el refresco SWR en
+    # fondo recalcule exactamente el mismo conjunto (ver
+    # _PROJECTION_REFRESHABLE_SCOPES).
+    statement = _backlog_statement(db, now)
     representatives, _, _ = _alert_projection(
         db, statement, now, cache_scope="backlog",
     )
