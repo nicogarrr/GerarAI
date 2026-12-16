@@ -443,7 +443,8 @@
       "thesis": "Theses",
       "portfolio": "Portfolio (your money)",
       "watchlist": "Watchlist",
-      "screener": "Saved screeners"
+      "screener": "Saved screeners",
+      "community": "Thesis community"
     },
     "expiry": "Expiry",
     "rateLimitLabel": "Request limit per minute",
@@ -490,7 +491,7 @@
     "blocksText": "The valuation cards in portfolio, watchlist and screener have API, Sheets, CSV, Copy for LLM and JSON buttons: the same data you see, with its source and date, ready to paste wherever you need it.",
     "note": "Research, not financial advice. Data may be delayed depending on the source.",
     "mcpTitle": "MCP for your LLM",
-    "mcpText": "The same server, for MCP clients: POST https://gerarai.es/api/mcp with your same API key as Bearer. Only the tools your permissions allow are announced (37 with every block; without portfolio:read there is no portfolio), and only over your own account's data. Read-only.",
+    "mcpText": "The same server, for MCP clients: POST https://gerarai.es/api/mcp with your same API key as Bearer. Only the tools your permissions allow are announced (39 with every block; without portfolio:read there is no portfolio), and only over your own account's data. Read-only.",
     "mcpCodeTitle": "List tools"
   }
 }
