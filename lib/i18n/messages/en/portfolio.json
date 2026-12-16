@@ -1443,7 +1443,6 @@
       "sinDatos": "No data for this scenario (not zero).",
       "reconciliation": "Reconciliation: contributions add up to {sum} and the total impact is {total}."
     },
-    "helpJourney": "How to read a What-If scenario",
     "youHold": "You hold {quantity} shares of {name} ({ticker}). Type how many you want to try: nothing is really sold.",
     "youHoldContribute": "You hold {quantity} shares of {name} ({ticker}). Type how many you want to add in the test.",
     "quickSell": "Sell shortcuts",
