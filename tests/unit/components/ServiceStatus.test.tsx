@@ -102,6 +102,11 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                     checkedAt: '2026-12-14T16:31:39.000Z',
                     checks: 1,
                     okChecks: 1,
+                    windowDays: 30,
+                    windowChecks: 1,
+                    windowOkChecks: 1,
+                    windowDegradedChecks: 0,
+                    windowDownChecks: 0,
                     persistent,
                     transitions: [{ status: 'ok', at: '2026-12-14T16:31:39.000Z' }],
                 }}
@@ -110,6 +115,8 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         expect(screen.getByText(/Última comprobación:.*17:31 CET \(hora de Madrid\)/)).toBeInTheDocument();
         const memory = /Registro desde el último despliegue/;
         const saved = /Registro guardado entre despliegues/;
+        // Con 1 comprobación en la ventana no hay porcentaje que valga.
+        expect(screen.getByText(/Aún no hay porcentaje de los últimos 30 días: 1 de 20 comprobaciones mínimas\./)).toBeInTheDocument();
         expect(screen.getByText(persistent ? saved : memory)).toBeInTheDocument();
         expect(screen.queryByText(persistent ? memory : saved)).not.toBeInTheDocument();
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -159,10 +166,11 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                     checkedAt: '2026-12-15T08:19:00.000Z',
                     checks: 250,
                     okChecks: 40,
-                    degradedChecks: 98,
-                    downChecks: 2,
-                    splitChecks: 100,
-                    splitSince: '2026-12-15T07:00:00.000Z',
+                    windowDays: 30,
+                    windowChecks: 100,
+                    windowOkChecks: 0,
+                    windowDegradedChecks: 98,
+                    windowDownChecks: 2,
                     persistent: true,
                     transitions: [
                         { status: 'degraded', at: '2026-12-15T07:30:00.000Z' },
@@ -172,10 +180,11 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                 }}
             />,
         );
-        // Cuotas excluyentes sobre la ventana del desglose (100 desde las
-        // 08:00 CET), no sobre las 250 desde las 07:00: antes salía el
-        // «98 % sin caída y 98 % con limitaciones» que parecía un error.
-        expect(screen.getByText(/En las 100 comprobaciones con desglose desde el .*08:00 CET \(hora de Madrid\): 0\s% operativas \(0\), 98\s% con limitaciones \(98\) y 2\s% caídas \(2\)\./)).toBeInTheDocument();
+        // Cuotas excluyentes sobre la ventana móvil de 30 días (100
+        // comprobaciones), no sobre las 250 acumuladas: la ventana y el
+        // denominador se dicen en la misma frase.
+        expect(screen.getByText(/Últimos 30 días: 0\s% operativas \(0 de 100 comprobaciones\), 98\s% con limitaciones \(98\) y 2\s% caídas \(2\)\./)).toBeInTheDocument();
+        expect(screen.getByText(/cada comprobación cuenta igual, no es un porcentaje del tiempo/)).toBeInTheDocument();
         expect(screen.getByText(/Degradado desde el .*08:30 CET \(hora de Madrid\)/)).toBeInTheDocument();
         expect(screen.queryByText(/Caído desde/)).not.toBeInTheDocument();
         // Solo la fila del componente afectado, ninguna del historial.
@@ -196,6 +205,11 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                     checkedAt: null,
                     checks: 0,
                     okChecks: 0,
+                    windowDays: 30,
+                    windowChecks: 0,
+                    windowOkChecks: 0,
+                    windowDegradedChecks: 0,
+                    windowDownChecks: 0,
                     persistent: false,
                     transitions: [],
                 }}
