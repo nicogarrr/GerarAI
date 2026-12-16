@@ -160,10 +160,13 @@ def test_anonimo_degrada_con_freno_429_abierto(signed_client, monkeypatch):
     el agregado sin revelar proveedor ni TTL."""
     import app.api.routes.health as health_module
 
+    # ``sec`` es el freno de fundamentales que si degrada; el de
+    # ``yahoo`` es el RSS de noticias por ticker y no debe degradar el
+    # agregado de precios/fundamentales (ver health.py).
     monkeypatch.setattr(
         health_module,
         "_open_provider_brakes",
-        lambda: [{"provider": "yahoo", "key": "k", "ttl_seconds": 42}],
+        lambda: [{"provider": "sec", "key": "k", "ttl_seconds": 42}],
     )
     res = signed_client.get("/api/health/data-sources")
     assert res.status_code == 200
