@@ -371,6 +371,21 @@ def _register(scheduler: BlockingScheduler, func, trigger: str, *, job_id: str, 
     )
 
 
+def community_alias_sync_job() -> dict:
+    """Tick BCT-05: proyeccion de alias por el canal firmado scheduler -> Next.
+
+    El job solo existe cuando el canal esta habilitado (ver build_scheduler);
+    el registro durable en Mongo es la fuente de reintentos si el scheduler
+    reinicia a mitad de un lote.
+    """
+    from app.core.config import get_settings
+    from app.core.database import SessionLocal
+    from app.services.community_alias_sync import run_community_alias_sync
+
+    with SessionLocal() as db:
+        return run_community_alias_sync(db, get_settings())
+
+
 def cripto_escaner_job() -> dict:
     """Tick horario del escaner cripto: el scheduler SOLO encola en worker-alerts.
 
@@ -540,6 +555,12 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # Direct, short outbox check: must not wait behind ingestion on default.
     _register(scheduler, reconcile_thesis_dispatches, "interval",
               job_id="thesis_dispatch_recovery", minutes=1)
+
+    # BCT-05: solo cuando el canal firmado esta habilitado (config); apagado
+    # por defecto, sin job no hay llamadas salientes.
+    if get_settings().community_alias_sync_enabled:
+        _register(scheduler, community_alias_sync_job, "interval",
+                  job_id="community_alias_sync", minutes=2)
 
     # Ciclo del escaner cripto (PR 11): cada hora (velas de 1 h), SOLO si el
     # flag cripto_escaner_activo esta encendido; el propio job ademas lo
