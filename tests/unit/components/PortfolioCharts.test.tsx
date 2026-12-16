@@ -29,14 +29,16 @@ import PortfolioNavChart from '@/components/portfolio/PortfolioNavChart';
 describe('PortfolioNavChart', () => {
     const data = [{ date: '2026-01-01', value: 100 }, { date: '2026-01-02', value: 110 }];
 
+    // Los colores salen del token resuelto (lib/charts/chart-colors): jsdom
+    // serializa el computado como rgb(), equivalencias de los hex anteriores.
     it.each([
-        { values: [100, 80, 110], color: '#14b8a6' },
-        { values: [100, 120, 90], color: '#ef4444' },
-        { values: [0, 5], color: '#14b8a6' },
-        { values: [5, 0], color: '#ef4444' },
-        { values: [100, 120, 100], color: '#a1a1aa' },
-        { values: [100], color: '#a1a1aa' },
-        { values: [], color: '#a1a1aa' },
+        { values: [100, 80, 110], color: 'rgb(20, 184, 166)' },
+        { values: [100, 120, 90], color: 'rgb(239, 68, 68)' },
+        { values: [0, 5], color: 'rgb(20, 184, 166)' },
+        { values: [5, 0], color: 'rgb(239, 68, 68)' },
+        { values: [100, 120, 100], color: 'rgb(161, 161, 170)' },
+        { values: [100], color: 'rgb(161, 161, 170)' },
+        { values: [], color: 'rgb(161, 161, 170)' },
     ])('usa solo los extremos visibles: $values → $color', ({ values, color }) => {
         const series = values.map((value, i) => ({ date: '2026-01-0' + (i + 1), value }));
         const { queryByText } = render(<PortfolioNavChart data={series} />);

@@ -86,16 +86,16 @@ describe('PortfolioNavChart', () => {
     it('el texto y el trazo siguen el primer y último valor del periodo, no los extremos interiores', async () => {
         const { container, rerender } = render(<PortfolioNavChart data={data} />);
         const stop = () => container.querySelector('linearGradient stop');
-        await waitFor(() => expect(stop()).toHaveAttribute('stop-color', '#ef4444'));
+        await waitFor(() => expect(stop()).toHaveAttribute('stop-color', 'rgb(239, 68, 68)'));
         expect(screen.getByText('Baja')).toBeVisible();
 
         rerender(<PortfolioNavChart data={data.slice(0, 2)} />);
-        expect(stop()).toHaveAttribute('stop-color', '#14b8a6');
+        expect(stop()).toHaveAttribute('stop-color', 'rgb(20, 184, 166)');
         expect(screen.getByText('Sube')).toBeVisible();
 
         const flat = [...data.slice(0, 2), { ...data[2], value: data[0].value }];
         rerender(<PortfolioNavChart data={flat} />);
-        expect(stop()).toHaveAttribute('stop-color', '#a1a1aa');
+        expect(stop()).toHaveAttribute('stop-color', 'rgb(161, 161, 170)');
         expect(screen.getByText('Sin cambio')).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: 'Ver tabla' }));
         expect(screen.getByText('Sin cambio')).toBeVisible();

@@ -161,6 +161,24 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --chart-3: oklch(0.769 0.188 70.08);
     --chart-4: oklch(0.627 0.265 303.9);
     --chart-5: oklch(0.645 0.246 16.439);
+
+    /* Roles de graficos (UI-14): nombres semanticos, nunca hex suelto en los
+     * componentes. Bloque plano (no @theme): los lee JS via getComputedStyle
+     * y Tailwind purgaria variables de @theme sin utilidad que las cite.
+     * axis/flat arrancan en gray-500 (#a1a1aa, 7,4:1 sobre #111111) y los
+     * bloques prefers-contrast / data-contrast los levantan a #d4d4d8.
+     * En forced-colors se reasignan a colores del sistema (ver ese bloque):
+     * la direccion del saldo se distingue por flecha y etiqueta, no por hue. */
+    --color-chart-balance-up: #14b8a6;
+    --color-chart-balance-down: #ef4444;
+    --color-chart-balance-flat: #a1a1aa;
+    --color-chart-axis: #a1a1aa;
+    --color-chart-grid: #374151;
+    --color-chart-tooltip-bg: #111827;
+    --color-chart-tooltip-ink: #f3f4f6;
+    --color-chart-gap: #9ca3af;
+    --color-chart-point-outline: #111111;
+    --color-chart-series-1: #2dd4bf;
 }
 
 /* === CUSTOM COLOR THEME === */
@@ -231,6 +249,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-amber-950: #18181b;
     --color-bad: #fca5a5; /* red-300 */
     --color-info: #93c5fd; /* blue-300 */
+
 
     /* Acento de marca */
     --color-blue-600: #6366f1;
@@ -970,6 +989,21 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
  * repone con colores del sistema, que es lo que el modo espera.
  */
 @media (forced-colors: active) {
+    /* Graficos: colores del sistema resueltos, sin fijar fondo. La serie y
+     * ejes usan CanvasText; tooltip Canvas/CanvasText; rejilla y huecos
+     * GrayText; el punto aislado conserva contraste por el borde Canvas. */
+    :root {
+        --color-chart-balance-up: CanvasText;
+        --color-chart-balance-down: CanvasText;
+        --color-chart-balance-flat: CanvasText;
+        --color-chart-axis: CanvasText;
+        --color-chart-grid: GrayText;
+        --color-chart-tooltip-bg: Canvas;
+        --color-chart-tooltip-ink: CanvasText;
+        --color-chart-gap: GrayText;
+        --color-chart-point-outline: Canvas;
+        --color-chart-series-1: CanvasText;
+    }
     :focus-visible {
         outline: 2px solid Highlight !important;
         outline-offset: 2px;
@@ -1008,6 +1042,8 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
 @media (prefers-contrast: more) {
     :root {
         --color-gray-500: #d4d4d8;
+        --color-chart-axis: #d4d4d8;
+        --color-chart-balance-flat: #d4d4d8;
         --color-warn: #d4d4d8;
         --muted-foreground: #d4d4d8;
         --border: rgb(255 255 255 / 0.35);
@@ -1028,6 +1064,8 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
  */
 html[data-contrast="more"] {
     --color-gray-500: #d4d4d8;
+    --color-chart-axis: #d4d4d8;
+    --color-chart-balance-flat: #d4d4d8;
     --color-warn: #d4d4d8;
     --muted-foreground: #d4d4d8;
     --border: rgb(255 255 255 / 0.35);
