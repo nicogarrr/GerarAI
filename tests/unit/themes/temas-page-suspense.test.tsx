@@ -156,7 +156,7 @@ describe('/temas: render real con Suspense', () => {
     const html = await renderTemasPageHtml();
 
     expect(html).toContain('<h2 class="text-sm font-semibold text-gray-100">Semiconductores</h2>');
-    expect(html).toContain('Flujo de dinero N/D');
+    expect(html).toContain('Flujo de dinero: N/D');
     expect(html).not.toContain('Quién gasta · reportado');
     expect(html).not.toContain('En cartera');
     expect(html).not.toContain('Cuello de botella');

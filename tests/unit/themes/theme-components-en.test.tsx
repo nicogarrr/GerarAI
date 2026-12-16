@@ -56,13 +56,13 @@ describe('Temas: flujo de dinero, fundamentales y botones en inglés', () => {
         expect(screen.getAllByText('Quién gasta · reportado').length).toBeGreaterThan(0);
         expect(screen.getAllByText(/35,7 mil M/).length).toBeGreaterThan(0);
         render(await ThemeFlowUnavailable());
-        expect(screen.getByText(/Flujo de dinero N\/D/)).toBeTruthy();
+        expect(screen.getByText(/Flujo de dinero: N\/D/)).toBeTruthy();
     });
 
     it('flujo no entregado y fundamentales en inglés', async () => {
         mocks.locale = 'en';
         render(await ThemeFlowUnavailable());
-        expect(screen.getByText(/Money flow N\/A/)).toBeTruthy();
+        expect(screen.getByText(/Money flow: N\/A/)).toBeTruthy();
         const fundamentals = await ThemeFundamentals({ themeId: 'nuclear' });
         expect(fundamentals).not.toBeNull();
         render(fundamentals!);
