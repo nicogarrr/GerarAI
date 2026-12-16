@@ -37,10 +37,11 @@ Sin historia suficiente el ticker se omite con motivo: nunca se inventa.
 from __future__ import annotations
 
 import logging
+import math
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from time import monotonic as _monotonic
 from typing import Any
@@ -116,8 +117,6 @@ def fetch_yahoo_history(symbol: str, *, period: str = "max") -> FetchedHistory:
     La divisa sale de ``history_metadata`` de la misma descarga (sin peticion
     extra): Yahoo da "GBp" para las lineas de Londres en peniques.
     """
-    import math
-
     import yfinance as yf
 
     ticker = yf.Ticker(symbol)
@@ -307,7 +306,7 @@ def _yahoo_symbol_for(item: TrackedSymbol) -> str | None:
     return item.symbol
 
 
-def _db_history(db: Session, company: Company | None) -> FetchedHistory:
+def _db_history(db: Session, company: Company | None, *, through: date = date.max) -> FetchedHistory:
     """Cierres guardados en UNA sola unidad, sin FX.
 
     ``market_prices`` puede mezclar unidades de un mismo listado (TSCO.L en
@@ -330,6 +329,9 @@ def _db_history(db: Session, company: Company | None) -> FetchedHistory:
     # redondeo correcto que float(Decimal), sin un Decimal por fila) y por Core
     # (sin la capa de resultados ORM; al no ser de tenant no hay criteria que
     # perder). Fijado por tests/test_dca_db_history_float.py.
+    # Cortar ANTES de elegir la unidad: una fila futura en otra moneda
+    # descartaría todos los cierres válidos. Como en relative_multiples,
+    # una instantánea nunca es el cierre aunque ya haya acabado la sesión.
     prices = [
         (day, close, adj_close, quote_currency)
         for day, close, adj_close, quote_currency in db.connection().execute(
@@ -339,10 +341,14 @@ def _db_history(db: Session, company: Company | None) -> FetchedHistory:
                 cast(MarketPrice.adj_close, Float),
                 MarketPrice.quote_currency,
             )
-            .where(MarketPrice.company_id == company.id)
+            .where(
+                MarketPrice.company_id == company.id,
+                MarketPrice.date <= through,
+                *(MarketPrice.source.not_ilike(f"%{token}%") for token in ("intraday", "spot", "quote")),
+            )
             .order_by(MarketPrice.date)
         )
-        if close and close > 0
+        if close and close > 0 and math.isfinite(close)
     ]
     declared = [quote for _day, _close, _adj, quote in prices if quote]
     unit = declared[-1] if declared else company.currency
@@ -364,7 +370,7 @@ def _db_history(db: Session, company: Company | None) -> FetchedHistory:
             PriceRow(
                 day=day,
                 close=close * scale,
-                adj_close=float(adj_close) * scale if adj_close else None,
+                adj_close=float(adj_close) * scale if adj_close and adj_close > 0 and math.isfinite(adj_close) else None,
             )
         )
     return FetchedHistory(rows=rows, currency=unit)
@@ -401,12 +407,16 @@ def fetch_live_quotes(symbols: Sequence[str]) -> dict[str, Any]:
     return {symbol: quote for symbol, quote in zip(symbols, quotes, strict=True)}
 
 
+def settled_through(now: datetime) -> date:
+    """Última fecha admisible, con la misma frontera para Yahoo y la BD."""
+    local = now.astimezone(_NY)
+    return local.date() if local.time() >= _SESSION_CLOSED_AFTER else local.date() - timedelta(days=1)
+
+
 def settled_rows(rows: Sequence[PriceRow], now: datetime) -> list[PriceRow]:
     """Descarta barras futuras y la del dia en curso con la sesion US abierta."""
-    local = now.astimezone(_NY)
-    today = local.date()
-    closed = local.time() >= _SESSION_CLOSED_AFTER
-    return [row for row in rows if row.day < today or (row.day == today and closed)]
+    cutoff = settled_through(now)
+    return [row for row in rows if row.day <= cutoff]
 
 
 def _fresh_rows(rows: Sequence[PriceRow], today: date, max_age_days: int) -> list[PriceRow]:
@@ -589,6 +599,7 @@ def evaluate_watchlist(
     settings = get_settings()
     now = now or datetime.now(UTC)
     today = today or now.astimezone(_NY).date()
+    cutoff = min(today, settled_through(now))
     fetch = fetcher or fetch_yahoo_history
     tracked = tracked_symbols(db)
     per_ticker = overrides(db)
@@ -631,11 +642,12 @@ def evaluate_watchlist(
                 summary["errors"].append({"symbol": symbol, "error": type(exc).__name__})
                 history = FetchedHistory(rows=[])
         max_age = int(settings.dca_max_data_age_days)
-        seen_days = [r.day for r in history.rows]
-        rows = _fresh_rows(settled_rows(history.rows, now), today, max_age)
+        settled = [r for r in history.rows if r.day <= cutoff]
+        seen_days = [r.day for r in settled]
+        rows = _fresh_rows(settled, today, max_age)
         if not rows and use_db_fallback:
-            fallback = _db_history(db, item.company)
-            rows = _fresh_rows(settled_rows(fallback.rows, now), today, max_age)
+            fallback = _db_history(db, item.company, through=cutoff)
+            rows = _fresh_rows(fallback.rows, today, max_age)
             history = fallback
             seen_days += [r.day for r in fallback.rows]
             source = "market_prices" if rows else source

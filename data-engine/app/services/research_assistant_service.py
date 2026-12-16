@@ -514,9 +514,10 @@ def _dca_response(db: Session, company: Company, tenant_id: int, mode: str, revi
     from app.services.brain_context_tools import _dca_stale_age, dca_answer
     from app.services.dca_level_reader import read_dca_levels
     from app.services.dca_signal_engine import current_verdict
-    from app.services.dca_signal_service import _db_history, build_bars, settled_rows
+    from app.services.dca_signal_service import _db_history, build_bars, settled_through
 
-    today = datetime.now(ZoneInfo("America/New_York")).date()
+    now = datetime.now(ZoneInfo("America/New_York"))
+    today = now.date()
     readings = read_dca_levels(db, tenant_id, [company.ticker])
     reading = (readings or {}).get(company.ticker.upper())
     missing = []
@@ -526,8 +527,8 @@ def _dca_response(db: Session, company: Company, tenant_id: int, mode: str, revi
         if _dca_stale_age(stamp, today) is not None:
             missing.append("El último nivel guardado está desactualizado; no confirma el nivel de hoy.")
     else:
-        history = _db_history(db, company)
-        rows = settled_rows(history.rows, datetime.now(ZoneInfo("America/New_York")))
+        history = _db_history(db, company, through=settled_through(now))
+        rows = history.rows
         if rows and not any(row.adj_close for row in rows):
             response = _empty(mode, f"{company.ticker}: sin nivel DCA guardado; la serie local no tiene cierres ajustados y no permite descartar splits. No doy un nivel sin verificarlo.")
             response["review_id"] = review.id if review else None
