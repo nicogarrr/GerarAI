@@ -79,6 +79,6 @@ test('los snapshots van en lotes acotados y un lote fallido se aísla', () => {
     // (mergeSnapshotBatches, extraido a lib/research/load-snapshots.ts).
     const loadSnapshots = readFileSync('lib/research/load-snapshots.ts', 'utf8');
     assert.match(loadSnapshots, /part === null/);
-    assert.match(loadSnapshots, /mergeSnapshotBatches\(tickers, batchSize, batches, normalize\)/);
+    assert.match(loadSnapshots, /mergeSnapshotParts\(parts, normalize\)/);
     assert.match(loadSnapshots, /unreadable\.add\(ticker\)/);
 });
