@@ -128,7 +128,7 @@
     "chooseFile": "Elige el archivo de tu tesis.",
     "chooseVersion": "Elige el archivo de la nueva versión.",
     "unsupportedFile": "Ese formato no se puede leer como tesis. Sube un PDF, DOCX, EPUB, TXT, Markdown, HTML, XLSX, CSV o una imagen (PNG, JPG o WebP).",
-    "fileSize": "El archivo pesa {size} MB y el máximo es 4 MB. Comprime el PDF o sube una versión más ligera.",
+    "fileSize": "El archivo pesa {size} MB y el máximo es 15 MB. Comprime el PDF o sube una versión más ligera.",
     "thesisId": "El identificador de la tesis no es válido.",
     "commentId": "El identificador de comentario no es válido.",
     "maxText": "Máximo {max} caracteres.",
