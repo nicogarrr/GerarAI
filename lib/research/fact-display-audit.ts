@@ -31,7 +31,7 @@ export type FactLike = {
 };
 
 function num(fact: FactLike | undefined): number | null {
-  if (!fact) return null;
+  if (!fact || fact.value == null || String(fact.value).trim() === '') return null;
   const value = Number(fact.value);
   return Number.isFinite(value) ? value : null;
 }
@@ -55,20 +55,26 @@ export function factCrossAudit(
   const latestPeriod = epsFacts.reduce((acc, f) => (f.period > acc ? f.period : acc), '');
   if (fact.period !== latestPeriod) return null;
   const eps = num(fact);
-  const incomeFact = facts.find((f) => f.metric === 'net_income' && f.period === fact.period);
-  const income = num(incomeFact);
-  if (!eps || !income || !incomeFact) return null;
-  const currency = fact.unit.split('/')[0];
-  if (!/^[A-Z]{3}$/.test(currency) || incomeFact.unit !== currency) return null;
+  const currency = /^([A-Z]{3})\/(?:share|shares)$/.exec(fact.unit)?.[1];
+  if (!eps || !currency) return null;
+  const income = num(facts.find((f) =>
+    f.metric === 'net_income' && f.period === fact.period && f.unit === currency));
+  if (!income) return null;
   const impliedShares = Math.abs(income / eps);
   const shareFacts = facts.filter(
-    (f) => (f.metric === 'shares_diluted' || f.metric === 'shares_outstanding') && num(f),
+    (f) => f.metric === 'shares_diluted' || f.metric === 'shares_outstanding',
   );
   if (!shareFacts.length || !impliedShares) return null;
   const latestSharesFact = shareFacts.reduce((acc, f) =>
     (f.fiscal_year ?? 0) > (acc.fiscal_year ?? 0) ||
     ((f.fiscal_year ?? 0) === (acc.fiscal_year ?? 0) && f.period > acc.period) ? f : acc);
-  const latestShares = Math.abs(num(latestSharesFact) ?? 0);
+  // No deducir una discrepancia usando dinero, miles o millones de acciones
+  // como si fueran unidades, ni recurrir en silencio a un periodo anterior.
+  const comparable = shareFacts.filter((f) =>
+    f.period === latestSharesFact.period && f.fiscal_year === latestSharesFact.fiscal_year
+    && /^shares?$/i.test(f.unit) && (num(f) ?? 0) > 0);
+  const preferred = fact.metric === 'eps_diluted' ? 'shares_diluted' : 'shares_outstanding';
+  const latestShares = num(comparable.find((f) => f.metric === preferred) ?? comparable[0]);
   if (!latestShares) return null;
   const ratio = impliedShares / latestShares;
   if (ratio >= 0.25 && ratio <= 4) return null;

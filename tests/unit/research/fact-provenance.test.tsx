@@ -83,3 +83,16 @@ it('links the actual mobile and desktop numbers through the validated document U
  expect(rowHeader).toHaveTextContent('Ingresos');
  expect(within(rowHeader).getByRole('link',{name:'Annual report 2025'})).toHaveAttribute('href',base.source_url);
 });
+
+it('does not hide EPS in either the card or the table on the strength of a monetary share count', () => {
+ const inputs = [
+    { ...base, id: 1, metric: 'eps_diluted', unit: 'USD/share', value: '-1' },
+    { ...base, id: 2, metric: 'net_income', value: '-13270000' },
+    { ...base, id: 3, metric: 'shares_outstanding', value: '300000000' },
+ ];
+ const { rerender } = render(<FactTable facts={inputs} ticker="TEST" locale="en" />);
+ expect(screen.queryByText(/EPS pending audit/)).toBeNull();
+ const verified = inputs.map(f => f.id === 3 ? { ...f, unit: 'shares' } : f);
+ rerender(<FactTable facts={verified} ticker="TEST" locale="en" />);
+ expect(screen.getAllByText(/EPS pending audit/)).toHaveLength(2);
+});

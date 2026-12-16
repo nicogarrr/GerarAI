@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { periodoEs, provenanceBasisEs, provenanceGroup } from '@/lib/research/provenance-groups';
+import { periodEn, periodoEs, provenanceBasis, provenanceBasisEs, provenanceGroup } from '@/lib/research/provenance-groups';
 
 describe('provenanceGroup', () => {
     it('dato verificado = reportado; sin verificar se separa; derivado = calculado; resto = supuesto', () => {
@@ -49,4 +49,25 @@ describe('provenanceBasisEs', () => {
     it('texto libre: primera letra en mayúscula', () => {
         expect(provenanceBasisEs('supuesto del analista')).toBe('Supuesto del analista');
     });
+});
+
+it.each(['2025-02-29:FY', '2024-04-31:Q1', '2023-13-01:TTM', '2025-00-31:H2'])(
+    'does not invent a different fiscal period for %s', (period) => {
+        expect(periodoEs(period)).toBe(period);
+        expect(periodEn(period)).toBe(period);
+        const source = `ingresos reportado (periodo ${period})`;
+        expect(provenanceBasis(source, 'es')).toBe('Reportado, ' + period);
+        expect(provenanceBasis(source, 'en')).toBe('Reported, ' + period);
+    },
+);
+
+it('accepts a real leap day in both languages', () => {
+    expect(periodoEs('2024-02-29:FY')).toContain('29 feb 2024');
+    expect(periodEn('2024-02-29:FY')).toContain('Feb 29, 2024');
+});
+
+it('shows unfamiliar metric names as text instead of resolving inherited properties', () => {
+    const source = 'sin observaciones anuales de constructor';
+    expect(provenanceBasis(source, 'es')).toBe('Sin observaciones anuales de constructor');
+    expect(provenanceBasis(source, 'en')).toBe('No annual observations of constructor');
 });
