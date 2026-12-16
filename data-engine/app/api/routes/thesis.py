@@ -721,9 +721,13 @@ def latest_expert_thesis(
 
     if not get_settings().expert_team_enabled:
         raise HTTPException(status_code=404, detail="Expert team is off")
-    found = expert_view.expert_thesis_runs(db, ticker, expert_view.HISTORY_LIMIT + 1)
+    # /run y /job ya usan el símbolo del catálogo. Conservar el símbolo
+    # literal para informes históricos si la empresa dejó de estar en él.
+    company = resolve_company(db, ticker)
+    symbol = company.ticker if company is not None else ticker
+    found = expert_view.expert_thesis_runs(db, symbol, expert_view.HISTORY_LIMIT + 1)
     if run is not None:
-        chosen = expert_view.expert_thesis_run(db, ticker, run)
+        chosen = expert_view.expert_thesis_run(db, symbol, run)
         if chosen is None:
             raise HTTPException(status_code=404, detail="Expert thesis run not found")
         others = [item for item in found if item[0].id != run][: expert_view.HISTORY_LIMIT]

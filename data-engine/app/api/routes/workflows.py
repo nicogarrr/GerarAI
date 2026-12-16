@@ -15,6 +15,7 @@ from app.core.tenancy import tenant_filters
 from app.models import Company
 from app.models.entities import WorkflowRun
 from app.services.async_bridge import run_from_any_context
+from app.services.company_resolver import resolve_company
 from app.services.workflow_run_service import WorkflowEnvelope, begin_run
 from app.workflows.catalog import (
     RETIRED_WORKFLOWS,
@@ -569,8 +570,10 @@ def run_workflow(
 
     if name == "ExpertTeamThesisWorkflow":
         ticker = _require_ticker(payload, name)
-        if db.scalar(select(Company).where(Company.ticker == ticker)) is None:
+        company = resolve_company(db, ticker)
+        if company is None:
             raise HTTPException(status_code=404, detail=f"Company {ticker} not found")
+        ticker = company.ticker
         envelope = open_envelope({"ticker": ticker, "params": payload.params})
         if envelope.replayed:
             return _replay_response(envelope, workflow, ticker)

@@ -21,7 +21,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import and_, case, desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
@@ -39,11 +39,25 @@ def job_payload(run: WorkflowRun | None) -> dict[str, Any] | None:
     if run is None:
         return None
     result = dict(run.result_payload or {})
-    team = result.get("result") if isinstance(result.get("result"), dict) else {}
+    raw = result.get("result")
+    team = raw if isinstance(raw, dict) else {}
     reports = [r for r in team.get("reports") or [] if isinstance(r, dict)]
+    # El workflow síncrono puede completar sus pasos sin producir un informe.
+    # El botón solo entiende completed/failed y no debe anunciar un éxito vacío.
+    status, error_class = run.status, run.error_class
+    if status == "succeeded":
+        report = result.get("expert_report")
+        if isinstance(report, dict) and report.get("status") == "draft":
+            status = "completed"
+        else:
+            status = "failed"
+            error_class = "NoExpertAnswered" if "expert_report" in result else "ExpertReportUnavailable"
+    elif status in ACTIVE_STATUSES and _stale(run, datetime.now(UTC)):
+        # Permite reintentar sin escribir en GET. enqueue cierra la corrida vieja.
+        status, error_class = "failed", "StaleRun"
     return {
         "id": run.id,
-        "status": run.status,
+        "status": status,
         "ticker": (run.input_payload or {}).get("ticker"),
         "plan": list(team.get("plan") or []),
         "answered": [
@@ -52,7 +66,7 @@ def job_payload(run: WorkflowRun | None) -> dict[str, Any] | None:
             if any(isinstance(c, dict) and not c.get("reason") for c in r.get("claims") or [])
         ],
         "thesis_version_id": result.get("thesis_version_id"),
-        "error_class": run.error_class,
+        "error_class": error_class,
         "created_at": run.created_at.isoformat() if getattr(run, "created_at", None) else None,
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
@@ -61,13 +75,19 @@ def job_payload(run: WorkflowRun | None) -> dict[str, Any] | None:
 
 def latest_run(db: Session, ticker: str) -> WorkflowRun | None:
     # El ámbito ORM por tenant filtra la consulta como en GET /thesis/{ticker}/experts.
+    # Una corrida síncrona más reciente no debe ocultar un job aún en curso:
+    # /job dejaría de seguirlo y /run volvería a encolarlo gastando cuota.
+    active = and_(
+        WorkflowRun.status.in_(ACTIVE_STATUSES),
+        func.coalesce(WorkflowRun.started_at, WorkflowRun.created_at) > datetime.now(UTC) - STALE_AFTER,
+    )
     return db.scalar(
         select(WorkflowRun)
         .where(
             WorkflowRun.workflow_name == WORKFLOW_NAME,
             WorkflowRun.input_payload["ticker"].as_string() == ticker.upper(),
         )
-        .order_by(desc(WorkflowRun.id))
+        .order_by(case((active, 0), else_=1), desc(WorkflowRun.id))
         .limit(1)
     )
 
@@ -76,6 +96,11 @@ def _utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
     return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _stale(run: WorkflowRun, now: datetime) -> bool:
+    stamp = _utc(run.started_at) or _utc(run.created_at)
+    return stamp is not None and now - stamp >= STALE_AFTER
 
 
 def _dispatch(run: WorkflowRun) -> None:
@@ -92,8 +117,7 @@ def enqueue(db: Session, ticker: str, *, dispatch=None) -> tuple[WorkflowRun, bo
     active = latest_run(db, ticker)
     now = datetime.now(UTC)
     if active is not None and active.status in ACTIVE_STATUSES:
-        stamp = _utc(active.started_at) or _utc(getattr(active, "created_at", None))
-        if stamp is None or now - stamp < STALE_AFTER:
+        if not _stale(active, now):
             return active, False
         active.status = "failed"
         active.error_class = "StaleRun"
