@@ -18,14 +18,19 @@ describe('Biblioteca: flujo de lectura', () => {
     });
 
     it('abrir un documento salta a #fragmentos y conserva la página de la lista', () => {
-        expect(source).toContain("return `/knowledge?document=${id}${offset > 0 ? `&documentOffset=${offset}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}#fragmentos`;");
+        // El href se construye con URLSearchParams (document, documentOffset
+        // si hay página, q si hay búsqueda, filtros) y salta a #fragmentos.
+        expect(source).toContain("return `/knowledge?${params}#fragmentos`;");
+        expect(source).toContain("document: String(id),");
+        expect(source).toContain("...(offset > 0 ? { documentOffset: String(offset) } : {}),");
+        expect(source).toContain("...(q ? { q } : {}),");
         expect(source).not.toContain('href={`/knowledge?document=${document.id}`}');
         // El título también abre el documento (tabla y tarjeta).
-        expect(bibliotecaTab.match(/href=\{documentReaderHref\(document\.id, documentOffset, searchQuery\)\}>\{document\.title\}<\/Link>/g)).toHaveLength(2);
+        expect(bibliotecaTab.match(/href=\{documentReaderHref\(document\.id, documentOffset, searchQuery, libraryFilters\)\}>\{document\.title\}<\/Link>/g)).toHaveLength(2);
     });
 
     it('volver a la lista regresa a la misma página y al listado', () => {
-        expect(source).toContain("<Link href={libraryListHref(documentOffset, searchQuery)}>{t('knowledge.backToList')}</Link>");
+        expect(source).toContain("<Link href={libraryListHref(documentOffset, searchQuery, libraryFilters)}>{t('knowledge.backToList')}</Link>");
         expect(source).toContain("return `/knowledge${params.size ? `?${params}` : ''}#documentos`;");
     });
 
