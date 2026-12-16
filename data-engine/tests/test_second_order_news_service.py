@@ -148,7 +148,7 @@ def test_llm_request_pins_free_model_even_with_paid_override(monkeypatch):
             captured.append(request)
             return SimpleNamespace(text='{"themes": []}')
 
-    monkeypatch.setattr(service, "create_llm_provider", lambda: Provider())
+    monkeypatch.setattr(service, "create_background_llm_provider", lambda: Provider())
     result, _ = asyncio.run(service._extract_with_llm("Una noticia general"))
     assert result.themes == []
     assert captured[0].model == "deepseek-v4.1-flash"
@@ -259,7 +259,7 @@ def _scripted_provider(monkeypatch, *texts):
             calls.append(request)
             return SimpleNamespace(text=texts[len(calls) - 1])
 
-    monkeypatch.setattr(service, "create_llm_provider", lambda: Provider())
+    monkeypatch.setattr(service, "create_background_llm_provider", lambda: Provider())
     return calls
 
 
@@ -333,7 +333,7 @@ def test_no_transaction_is_held_during_either_llm_call(monkeypatch):
                 seen.append(db.in_transaction())
                 return NS(text=texts[len(seen) - 1])
 
-        monkeypatch.setattr(service, "create_llm_provider", lambda: Provider())
+        monkeypatch.setattr(service, "create_background_llm_provider", lambda: Provider())
         result = service.analyze_second_order(db, event, use_llm=True)
     assert seen == [False, False]
     assert result["mode"] == "llm" and result["source"]["name"] == "manual"
@@ -577,7 +577,7 @@ def test_extraction_request_uses_registered_prompt_and_traces_it(monkeypatch):
         name = "test"
         model_router = Router()
 
-    monkeypatch.setattr(service, "create_llm_provider", lambda: Provider())
+    monkeypatch.setattr(service, "create_background_llm_provider", lambda: Provider())
     with pytest.raises(RuntimeError, match="owner-approved"):
         asyncio.run(service._extract_with_llm("noticia"))
     resolved = prompt_registry.get_prompt("second_order_news_service", allow_remote=False)
