@@ -150,22 +150,6 @@ function documentTypeLabel(value: string | null | undefined, t: TranslateFn): st
   return Object.hasOwn(DOCUMENT_TYPE_LABELS, value) ? t(DOCUMENT_TYPE_LABELS[value]) : value.replaceAll('_', ' ');
 }
 
-/** Nombres internos del parser de ingesta (document_ingestion_service.py) en
- *  español: lo que importa es el formato del archivo, no la librería. */
-const PARSER_LABELS: Record<string, TranslationKey> = {
-  native_text: 'knowledge.parsers.nativeText',
-  native_html: 'knowledge.parsers.nativeHtml',
-  pypdf: 'knowledge.parsers.pypdf',
-  python_docx: 'knowledge.parsers.pythonDocx',
-  openpyxl: 'knowledge.parsers.openpyxl',
-};
-
-function parserLabel(value: unknown, t: TranslateFn): string {
-  if (value === null || value === undefined || value === '') return t('knowledge.parserUnknown');
-  const key = String(value);
-  return Object.hasOwn(PARSER_LABELS, key) ? t(PARSER_LABELS[key]) : key.replaceAll('_', ' ');
-}
-
 /** Abre el explorador de un documento sin perder la página de la lista y
  *  saltando directamente a él (#fragmentos). */
 type LibraryFilters = { docType: KnowledgeTypeFilter; docLang: KnowledgeLangFilter };
@@ -441,7 +425,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           <ArchivedThesisNotice documentType={selectedDocument.document_type} t={t} />
           {/* Conexión 10a: asociar el documento a una empresa lo muestra en su ficha. Vacío = quitar. */}
           {selectedDocument.shared ? (
-            <p className="mb-4 text-xs text-teal-200/80">
+            <p className="mb-4 text-sm text-teal-200/80">
               {t('knowledge.sharedReadOnlyHint')}
               {selectedDocument.ticker ? (
                 <>
@@ -476,14 +460,12 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           {
             label: t('knowledge.stats.collections'),
             // Solo cuentan las que tienen documentos; las vacías (9 de 14
-            // en la auditoría) van como nota y plegadas abajo, no como
-            // cifra principal que compite con lo útil.
+            // en la auditoría) van plegadas abajo, no como cifra principal
+            // que compite con lo útil.
             value: collectionsWithCount.nonEmpty.length,
-            caption: collectionsWithCount.empty.length
-              ? (collectionsWithCount.empty.length === 1
-                ? t('knowledge.emptyCollections.one', { count: collectionsWithCount.empty.length })
-                : t('knowledge.emptyCollections.other', { count: collectionsWithCount.empty.length }))
-              : (library.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null),
+            // Sin pie con las vacías: ese conteo ya titula el desplegable
+            // de colecciones de abajo; repetirlo en la cifra era ruido.
+            caption: library.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null,
             href: '#colecciones',
           },
           {
@@ -565,7 +547,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           <div className="font-semibold">{t('knowledge.jobsTitle')}</div><Link className="inline-flex min-h-11 items-center text-teal-300" href="/knowledge">{t('knowledge.jobsCheckStatus')}</Link>
           <div className="mt-2 grid gap-1 text-gray-300/80">
             {activeJobs.map((job) => (
-              <div key={job.id}>{t('knowledge.jobTask', { id: formatNumber(job.id, { maximumFractionDigits: 0 }, undefined, locale) })} · {documentNames.get(job.entity_id ?? -1) ?? t('knowledge.jobDocument', { id: String(job.entity_id) })} · {label(job.status, t)}{job.progress_total ? ` · ${t('knowledge.jobBatch', { current: formatNumber(job.progress_current, { maximumFractionDigits: 0 }, undefined, locale), total: formatNumber(job.progress_total, { maximumFractionDigits: 0 }, undefined, locale) })}` : ''}</div>
+              <div key={job.id}>{documentNames.get(job.entity_id ?? -1) ?? t('knowledge.jobDocument', { id: String(job.entity_id) })} · {label(job.status, t)}{job.progress_total ? ` · ${t('knowledge.jobBatch', { current: formatNumber(job.progress_current, { maximumFractionDigits: 0 }, undefined, locale), total: formatNumber(job.progress_total, { maximumFractionDigits: 0 }, undefined, locale) })}` : ''}</div>
             ))}
           </div>
         </section>
@@ -584,7 +566,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           ) : null}
         </div>
         {library.scope === 'shared' ? (
-          <p className="mb-4 text-xs text-teal-200/80">{t('knowledge.sharedLibraryHint')}</p>
+          <p className="mb-4 text-sm text-teal-200/80">{t('knowledge.sharedLibraryHint')}</p>
         ) : (
           <div className="mb-2" />
         )}
@@ -604,7 +586,6 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                 <th className="border-b border-gray-700/60 py-2 pr-4" scope="col">{t('knowledge.colDocument')}</th>
                 <th className="border-b border-gray-700/60 py-2 pr-4" scope="col">{t('knowledge.colCollection')}</th>
                 <th className="border-b border-gray-700/60 py-2 pr-4" scope="col">{t('knowledge.colType')}</th>
-                <th className="border-b border-gray-700/60 py-2 pr-4" scope="col">{t('knowledge.colParser')}</th>
                 <th className="border-b border-gray-700/60 py-2 pr-4" scope="col">{t('knowledge.colStatus')}</th>
                 <th className="border-b border-gray-700/60 py-2 text-right" scope="col">{t('knowledge.colActions')}</th>
               </tr>
@@ -646,7 +627,6 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   <th className="py-3 pr-4 text-left text-sm font-normal" scope="row"><div className="flex flex-wrap items-center gap-2"><Link className="font-medium text-gray-200 hover:text-teal-200 hover:underline" href={documentReaderHref(document.id, documentOffset, searchQuery, libraryFilters)}>{document.title}</Link>{document.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}{document.version ? <Badge variant="outline">{t('knowledge.versionBadge', { version: document.version })}</Badge> : null}{document.is_latest === false ? <Badge variant="outline">{t('knowledge.previousVersion')}</Badge> : null}{document.visibility === 'community' ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.communityBadge')}</Badge> : null}{document.adopted_from ? <Badge variant="outline">{t('knowledge.adoptedBadge', { version: document.adopted_from.version })}</Badge> : null}{document.forked_from ? <Badge variant="outline">{t('knowledge.forkedBadge', { version: document.forked_from.version })}</Badge> : null}{document.subscription?.update_available ? <Badge className="border-gray-600 text-gray-200" variant="outline">{t('knowledge.updateAvailable', { version: document.subscription.update_available.version })}</Badge> : null}</div><div className="text-sm text-gray-400">{document.author ?? t('knowledge.unknownAuthor')}{document.publication_date && formatDate(document.publication_date, undefined, '', locale) ? ` · ${formatDate(document.publication_date, undefined, undefined, locale)}` : ''}</div><DocumentFreshness chunkCount={document.chunk_count} ingestedAt={document.ingested_at} locale={locale} ragIndexedChunks={document.rag_indexed_chunks} stale={document.stale} staleReferenceDate={document.stale_reference_date} t={t} />{document.ticker ? <Link className="mt-1 inline-block text-xs font-medium text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(document.ticker)}?view=fuentes`}>{document.ticker}</Link> : null}</th>
                   <td className="py-3 pr-4 text-gray-400">{desktopCollection}</td>
                   <td className="py-3 pr-4 text-gray-400">{documentTypeLabel(document.document_type, t)}</td>
-                  <td className="py-3 pr-4 text-gray-500">{parserLabel(document.metadata.parser, t)}</td>
                   <td className="py-3 pr-4"><Badge className={statusTone(document.display_status ?? document.status)} variant="outline">{label(document.display_status ?? document.status, t)}</Badge></td>
                   <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery, libraryFilters)}>{t('knowledge.fragments')}</Link></Button>{!document.shared ? <><MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><details className="relative"><summary aria-label={t('knowledge.moreActions')} className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-gray-700 px-3 text-sm text-gray-300 hover:text-gray-100 [&::-webkit-details-marker]:hidden">{t('knowledge.moreActions')}</summary><div className="absolute right-0 z-10 mt-1 grid gap-1 rounded-lg border border-gray-700 bg-surface-1 p-2 shadow-lg"><a className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-gray-200 hover:bg-surface-2" download href={`/api/knowledge/documents/${document.id}/download`}>{t('knowledge.downloadOriginal')}</a><Link className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-gray-200 hover:bg-surface-2" href={`/knowledge?tab=subir&versionOf=${document.id}&type=${document.document_type}${document.ticker ? `&ticker=${encodeURIComponent(document.ticker)}` : ''}&title=${encodeURIComponent(document.title)}`}>{t('knowledge.newVersion')}</Link>{document.document_type === 'own_thesis' ? <ShareThesisForm documentId={document.id} priceCents={document.monetization?.price_cents} visibility={document.visibility} /> : null}<MutationForm action={reviewUploadedThesis.bind(null, document.id)} successMessage={t('knowledge.uploadSuccess')}><Button className="h-11 w-full justify-start" size="sm" type="submit" variant="ghost">{t('knowledge.reviewThesis')}</Button></MutationForm>{document.subscription?.update_available ? <MutationForm action={syncAdoptedThesis.bind(null, document.id)} successMessage={t('knowledge.uploadSuccess')}><Button className="h-11 w-full justify-start" size="sm" type="submit" variant="ghost">{t('knowledge.syncUpdate')}</Button></MutationForm> : null}<DeleteDocumentButton documentId={document.id} title={document.title} /></div></details></> : null}</div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}{document.review?.findings?.length ? <details className="mt-1 max-w-xs text-right text-xs text-gray-200"><summary className="cursor-pointer">{t('knowledge.reviewFindings', { count: document.review.findings.length })}</summary><ul className="mt-1 grid gap-1 text-left text-gray-300">{document.review.findings.map((finding, index) => <li key={index}>{finding.message}{finding.source?.url ? <> <a className="text-teal-300 underline" href={finding.source.url} rel="noreferrer" target="_blank">{finding.source.label ?? finding.source.title ?? 'Fuente'}</a></> : null}</li>)}</ul></details> : null}</td>
                 </tr>
@@ -666,7 +646,6 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                     <Badge variant="outline">{documentTypeLabel(document.document_type, t)}</Badge>
                     <Badge className={statusTone(document.display_status ?? document.status)} variant="outline">{label(document.display_status ?? document.status, t)}</Badge>
                   </div>
-                  <div className="mt-2 text-sm text-gray-400">{t('knowledge.parserLine', { parser: parserLabel(document.metadata.parser, t) })}</div>
                   {extractionResultText(job, t) ? <p className="mt-2 text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}
                   <div className="mt-4 grid grid-cols-1 gap-2">
                     <Button asChild className="h-11 w-full" size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery, libraryFilters)}>{t('knowledge.fragments')}</Link></Button>
@@ -711,7 +690,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-gray-500">{t('knowledge.noCollectionsWithDocs')}</p>}
+            ) : collectionsWithCount.empty.length ? null : <p className="text-sm text-gray-500">{t('knowledge.noCollections')}</p>}
             {collectionsWithCount.empty.length ? (
               <details className="mt-3">
                 <summary className="inline-flex min-h-12 cursor-pointer items-center break-words py-2 text-base text-gray-400">
