@@ -642,6 +642,8 @@
       "technical": "Strictly necessary",
       "sessionPurpose": "Keep you signed in securely",
       "sessionDuration": "Until the session expires or you sign out",
+      "twoFactorPurpose": "Temporary two-factor (TOTP) challenge when signing in; on HTTPS it is named __Secure-better-auth.two_factor and there is no active session_token during the challenge",
+      "twoFactorDuration": "10 minutes (600 s)",
       "localePurpose": "Remember your chosen language",
       "experiencePurpose": "Remember your chosen experience mode",
       "textSizePurpose": "Remember the selected text size",
