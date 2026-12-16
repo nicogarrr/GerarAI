@@ -3,6 +3,7 @@ import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { InfoTip } from '@/components/ui/info-tip';
 import { buttonVariants } from '@/components/ui/button';
 import {
     MSFT_DEMO_COMPANY,
@@ -44,7 +45,6 @@ const FIGURE_LABELS: Record<string, string> = {
 
 const OFFICIAL_CHIP = 'border-teal-800/70 bg-teal-950/40 text-teal-300';
 const CALCULATED_CHIP = 'border-sky-800/70 bg-sky-950/40 text-sky-300';
-const NO_DATA_CHIP = 'border-gray-700 bg-surface-2/80 text-gray-400';
 
 const usd = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -101,6 +101,26 @@ export default function PublicDemoPage() {
         },
     ];
 
+    // Simple reading first, from the same SEC figures: readable billions,
+    // bars against revenue and free-cash sensitivity. Nothing invented.
+    const figureValue = (key: string) =>
+        MSFT_DEMO_FIGURES.find((figure) => figure.labelKey === key)?.value ?? 0;
+    const revenueValue = figureValue('revenue');
+    const billions = (value: number) =>
+        `USD ${(value / 1_000_000_000).toLocaleString('en-US', { maximumFractionDigits: 1 })}bn`;
+    const chartBars = [
+        { key: 'revenue', label: 'Revenue', value: revenueValue },
+        { key: 'grossProfit', label: 'Gross profit', value: figureValue('grossProfit') },
+        { key: 'operatingIncome', label: 'Operating income', value: figureValue('operatingIncome') },
+        { key: 'netIncome', label: 'Net income', value: figureValue('netIncome') },
+        { key: 'freeCashFlow', label: 'Free cash flow (FCF)', value: derived.freeCashFlow },
+    ];
+    const scenarios = [
+        { key: 'down', label: '20% less free cash', factor: 0.8 },
+        { key: 'base', label: "The fiscal year's", factor: 1 },
+        { key: 'up', label: '20% more free cash', factor: 1.2 },
+    ];
+
     return (
         <main id="content" tabIndex={-1} className="w-full">
             <article className="container mx-auto py-8 sm:py-12">
@@ -132,6 +152,100 @@ export default function PublicDemoPage() {
                         figure links to its original document.
                     </p>
                 </header>
+
+                <section aria-label="Microsoft in plain words" className="mt-8">
+                    <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">
+                        Microsoft in plain words
+                        <InfoTip label="Microsoft in plain words">
+                            <p>
+                                Price and fair value are not shown here: without a quote licensed
+                                for redistribution and without growth and cost-of-capital
+                                assumptions in plain sight, any figure would be invented. In the
+                                signed-in page, scenario valuation shows those assumptions next
+                                to the price and its time.
+                            </p>
+                        </InfoTip>
+                    </h2>
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <h3 className="font-semibold text-gray-100">What it sells</h3>
+                            <p className="mt-2 text-base leading-7 text-gray-300">
+                                Azure cloud for companies, Microsoft 365 subscriptions (Word, Excel,
+                                Teams), Windows and security, LinkedIn, Xbox gaming and Bing
+                                advertising.
+                            </p>
+                        </div>
+                        <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <h3 className="font-semibold text-gray-100">How it makes money</h3>
+                            <p className="mt-2 text-base leading-7 text-gray-300">
+                                Mostly by charging every month or year: software subscriptions and
+                                cloud usage. That makes revenue more repeatable than selling a
+                                product once, although the cloud requires heavy investment in data
+                                centres.
+                            </p>
+                        </div>
+                    </div>
+                    <p className="mt-4 max-w-2xl text-base leading-7 text-gray-300">
+                        <span className="font-semibold text-gray-100">How to read these figures. </span>
+                        Of every 100 USD it sold, {Math.round(derived.margins.net * 100)} USD
+                        remained as net income and {Math.round(derived.margins.freeCashFlow * 100)}{' '}
+                        USD as free cash after investing{' '}
+                        {Math.round((figureValue('capex') / revenueValue) * 100)} USD in
+                        infrastructure. It earns a lot on each sale, but it is also spending
+                        heavily to grow in cloud and AI.
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-gray-400">
+                        A fixed snapshot, not today&apos;s quote: fiscal year ended {fyEnd}, filed
+                        with the SEC on {filed}. It teaches you to read the page; today&apos;s
+                        price is not on this page.
+                    </p>
+                    <h3 className="mt-8 text-base font-semibold text-gray-100">
+                        From what it sells to what it keeps
+                    </h3>
+                    <ul className="mt-3 space-y-3">
+                        {chartBars.map((bar) => (
+                            <li data-demo-bar={bar.key} key={bar.key}>
+                                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span className="text-sm font-medium text-gray-300">{bar.label}</span>
+                                    <span className="text-sm font-semibold tabular-nums text-gray-100">
+                                        {billions(bar.value)} ·{' '}
+                                        {percent.format(revenueValue ? bar.value / revenueValue : 0)}
+                                    </span>
+                                </div>
+                                <div aria-hidden="true" className="mt-1 h-3 overflow-hidden rounded-full bg-gray-800">
+                                    <div
+                                        className="h-full rounded-full bg-teal-500"
+                                        style={{ width: `${revenueValue ? Math.min(100, (bar.value / revenueValue) * 100) : 0}%` }}
+                                    />
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-2 text-sm leading-6 text-gray-400">
+                        Each bar compares the fiscal-year figure with revenue (100%).
+                    </p>
+                    <h3 className="mt-8 text-base font-semibold text-gray-100">Free-cash scenarios</h3>
+                    <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
+                        What free cash per share would have been if fiscal-year free cash had been
+                        20% lower or higher, with the same share count. Sensitivity arithmetic, not
+                        a forecast and not an estimate of what the share is worth.
+                    </p>
+                    <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        {scenarios.map((scenario) => (
+                            <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-demo-scenario={scenario.key} key={scenario.key}>
+                                <p className="text-sm font-medium text-gray-400">{scenario.label}</p>
+                                <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100">
+                                    {(derived.freeCashFlowPerDilutedShare * scenario.factor).toLocaleString('en-US', {
+                                        style: 'currency',
+                                        currency: 'USD',
+                                        minimumFractionDigits: 2,
+                                        maximumFractionDigits: 2,
+                                    })}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
 
                 <section aria-label={`Published figures, fiscal year ended ${fyEnd}`} className="mt-8">
                     <h2 className="text-xl font-semibold text-gray-100">
@@ -215,25 +329,19 @@ export default function PublicDemoPage() {
                 </section>
 
                 <section aria-label="What this demo does not show" className="mt-10">
-                    <h2 className="text-xl font-semibold text-gray-100">
+                    <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">
                         What this demo does not show, and why
-                    </h2>
-                    <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {notIncluded.map((item) => (
-                            <li
-                                className="rounded-xl border border-gray-800 bg-surface-1 p-4"
-                                key={item.title}
-                            >
-                                <div className="flex items-start justify-between gap-3">
-                                    <h3 className="text-base font-semibold text-gray-100">
-                                        {item.title}
-                                    </h3>
-                                    {chip(NO_DATA_CHIP, 'Not included')}
+                        <InfoTip label="What this demo does not show, and why">
+                            {notIncluded.map((item) => (
+                                <div key={item.title}>
+                                    <p className="font-semibold text-gray-100">
+                                        {item.title} · Not included
+                                    </p>
+                                    <p>{item.body}</p>
                                 </div>
-                                <p className="mt-1 text-sm leading-6 text-gray-400">{item.body}</p>
-                            </li>
-                        ))}
-                    </ul>
+                            ))}
+                        </InfoTip>
+                    </h2>
                 </section>
 
                 <section aria-label="Next steps" className="mt-12 border-t border-gray-800 pt-8">
