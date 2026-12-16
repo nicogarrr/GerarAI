@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 import app.services.market_refresh_service as mrs
-from app.models.entities import Base, Company, Position
+from app.models.entities import Base, Company, Position, WatchItem
 from app.workers import dramatiq_app as worker
 
 
@@ -62,21 +62,23 @@ def _company(db, ticker):
 
 def test_sin_posiciones_skips(env):
     out = worker.refresh_portfolio_prices_intraday.fn(tenant_id=1, user_id="u")
-    assert out["status"] == "skipped" and out["reason"] == "no_positions"
+    assert out["status"] == "skipped" and out["reason"] == "no_tracked_companies"
     assert env.refreshed is None and env.released  # lease liberado en skip
 
 
 def test_refresca_las_empresas_en_cartera_ordenadas(env):
     a = _company(env.db, "ACME")
     b = _company(env.db, "BETA")
-    _company(env.db, "FUERA")  # sin posicion: no se refresca
+    _company(env.db, "FUERA")  # sin posicion ni watchlist: no se refresca
+    w = _company(env.db, "WATCH")
+    env.db.add(WatchItem(tenant_id=1, symbol="WATCH"))
     env.db.add(Position(tenant_id=1, company_id=b.id, quantity=1))
     env.db.add(Position(tenant_id=1, company_id=a.id, quantity=1))
     env.db.add(Position(tenant_id=1, company_id=a.id, quantity=2))  # duplicada: dedup
     env.db.commit()
     out = worker.refresh_portfolio_prices_intraday.fn(tenant_id=1, user_id="u")
     assert out["status"] == "ok" and out["updated"] == 2
-    assert env.refreshed == ["ACME", "BETA"]
+    assert env.refreshed == ["ACME", "BETA", "WATCH"]
 
 
 def test_lease_en_curso_skips(env, monkeypatch):
