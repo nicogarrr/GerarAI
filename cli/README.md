@@ -53,8 +53,8 @@ si alguna consulta falla.
 Crea una clave en la web, en **Ajustes → Conexiones → API pública** (se
 enseña una sola vez; en el servidor solo vive su hash). Elige los scopes que
 necesites: `research:read`, `valuation:read`, `thesis:read`,
-`watchlist:read`, `screener:read` y, solo si quieres la cartera,
-`portfolio:read`. Guárdala con `gerarai key set <clave>` (o la variable
+`watchlist:read`, `screener:read` y, solo si los quieres, `community:read`
+(comunidad) y `portfolio:read` (cartera). Guárdala con `gerarai key set <clave>` (o la variable
 `GERARAI_API_KEY`): los comandos compatibles usan la API pública v1
 (`/api/v1/*`, solo lectura, límite por clave). `gerarai whoami` comprueba
 la clave y muestra sus permisos, no el secreto. Revocarla en Ajustes la apaga
@@ -114,6 +114,7 @@ contra servicios de desarrollo.
 | `screens` / `screen <id>` | `GET /api/v1/screener/screens` y `GET /api/v1/screener/screens/<id>/matches?limit=…&offset=…` (clave con `screener:read`) |
 | `watchlist` | Con clave `GET /api/v1/watchlist?limit=…&offset=…` (avisa si `has_more`); sin clave, vista previa `GET /api/home/watchlist?limit=…` (máx. 24) |
 | `propicks` | `GET /api/v1/propicks?limit=…` (clave con `research:read`) |
+| `community [texto]` / `community-thesis <id> [--content]` | `GET /api/v1/community/theses` y `…/theses/<id>` (clave con `community:read`) |
 | `portfolio` | Con clave `GET /api/v1/portfolio` (scope `portfolio:read`); sin clave, `GET /api/home/portfolio` |
 | `alerts` | `GET /api/alerts/overview` |
 
