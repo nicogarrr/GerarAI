@@ -355,6 +355,13 @@ def fetch_intraday_yahoo(symbols: list[str]) -> dict[str, tuple[Decimal, date] |
 
     if not symbols:
         return {}
+    if len(symbols) > 100:
+        # Universo/tracked completo: una descarga gigante falla o tarda;
+        # lotes de 100 como el sync de cierres oficiales.
+        merged: dict[str, tuple[Decimal, date] | tuple[Decimal, date, str | None]] = {}
+        for start in range(0, len(symbols), 100):
+            merged.update(fetch_intraday_yahoo(symbols[start : start + 100]))
+        return merged
     frame = yf.download(
         " ".join(symbols),
         period="1d",
