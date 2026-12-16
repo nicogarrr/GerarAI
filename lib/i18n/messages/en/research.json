@@ -54,6 +54,7 @@
     "hubForumUnavailable": "This forum is unavailable right now.",
     "hubRulesTitle": "How to take part",
     "hubRules": "You post under your username, for members only. Name your source in plain text; no links, personal details or promises of returns. Report anything that breaks the rules and moderation will review it.",
+    "hubRulesPublicLink": "Rules and moderation, on the public page",
     "hubPosts30d": "Comments in 30 days: {count}",
     "hubHasAlert": "Active alert set",
     "hubNoAlert": "No alert: create one",
