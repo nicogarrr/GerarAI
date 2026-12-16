@@ -14,6 +14,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import DataError as SQLAlchemyDataError
 from sqlalchemy.exc import TimeoutError as SQLAlchemyPoolTimeoutError
 from starlette.datastructures import MutableHeaders
@@ -691,13 +692,33 @@ if getattr(get_settings(), "app_env", "local").lower() in {"production", "prod"}
     app.include_router(honeypot_router)
 
 
-@app.get("/")
+class RootOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    status: str
+    service: str
+
+
+class HealthLiveOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    status: str
+
+
+class HealthReadyOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    status: str
+    checks: dict[str, str]
+
+
+@app.get("/", response_model=RootOut)
 async def root():
     return {"status": "ok", "service": "GerarAI Research Engine"}
 
 
-@app.get("/health")
-@app.get("/health/live")
+@app.get("/health", response_model=HealthLiveOut)
+@app.get("/health/live", response_model=HealthLiveOut)
 async def health_live():
     """Liveness — process is up. Does not check dependencies."""
     return {"status": "ok"}
@@ -1223,7 +1244,7 @@ def _reset_ready_cache_for_tests() -> None:
     _READY_CACHE = None
 
 
-@app.get("/health/ready")
+@app.get("/health/ready", response_model=HealthReadyOut, responses={503: {"model": HealthReadyOut}})
 async def health_ready():
     """Readiness concurrente: la BD es la única dependencia hard-required local.
 

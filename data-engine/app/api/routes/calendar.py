@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.api.download_responses import download_responses
 from app.core.database import get_db
 from app.core.ui_errors import ui_error
 from app.services import catalyst_calendar_service as catalyst_service
@@ -414,7 +415,7 @@ def calendar_feed_revoke(db: Session = Depends(get_db)) -> dict:
     return {"revoked": revoke_tokens(db)}
 
 
-@public_router.get("/feed/{filename}")
+@public_router.get("/feed/{filename}", response_class=Response, responses=download_responses("text/calendar"))
 def calendar_feed_public(filename: str) -> Response:
     """Feed ICS publico: el unico secreto es el token del nombre de fichero.
 

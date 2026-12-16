@@ -4,81 +4,6 @@
  */
 
 export interface paths {
-    "/api/plan/personal-finance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Personal Finance
-         * @description Resumen, serie mensual, Sankey y movimientos del periodo.
-         *
-         *     Sin rango: últimos 12 meses hasta hoy. El pendiente del plan es solo
-         *     el del periodo en curso, no el atraso acumulado.
-         */
-        get: operations["personal_finance_api_plan_personal_finance_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/plan/personal-finance/entries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Personal Finance Entry */
-        post: operations["create_personal_finance_entry_api_plan_personal_finance_entries_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/plan/personal-finance/entries/{entry_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Personal Finance Entry */
-        delete: operations["delete_personal_finance_entry_api_plan_personal_finance_entries__entry_id__delete"];
-        options?: never;
-        head?: never;
-        /** Update Personal Finance Entry */
-        patch: operations["update_personal_finance_entry_api_plan_personal_finance_entries__entry_id__patch"];
-        trace?: never;
-    };
-    "/api/plan/personal-finance/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Upsert Personal Finance Settings */
-        put: operations["upsert_personal_finance_settings_api_plan_personal_finance_settings_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/": {
         parameters: {
             query?: never;
@@ -1391,7 +1316,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Public Summary */
+        /**
+         * Public Summary
+         * @description Conteos de la comunidad para quien aún no tiene cuenta.
+         *
+         *     Sin identidad firmada y con límite por IP (main.py). Abre su propia
+         *     sesión porque no hay tenant que firmar; el servicio solo devuelve
+         *     cifras agregadas, nunca títulos, autores ni texto.
+         */
         get: operations["public_summary_api_community_theses_public_summary_get"];
         put?: never;
         post?: never;
@@ -4557,11 +4489,17 @@ export interface paths {
          * @description Reencola un lote acotado del drenaje de Biblioteca del tenant.
          *
          *     Idempotente y reanudable: toma documentos sin fuente, fallidos
-         *     reintentables y pendientes abandonados, sin duplicar trabajo vivo.
-         *     Devuelve el resultado del lote y la completitud posterior para que
-         *     el progreso sea observable; repetir la llamada sigue drenando hasta
-         *     que ``actionable_before`` sea 0. Solo actúa sobre el tenant de la
-         *     sesión y solo encola: la indexación sigue en la cola ``knowledge``.
+         *     reintentables y pendientes abandonados, sin duplicar trabajo vivo,
+         *     ordenados por último intento para que un documento que siempre
+         *     falla no tape a los de detrás. Devuelve el resultado del lote
+         *     (``progressed``/``unprogressed_document_ids``,
+         *     ``next_exclude_document_ids``, ``actionable_after``,
+         *     ``complete_after``, ``has_more``) y la completitud posterior para
+         *     que el progreso sea observable; repetir la llamada pasando
+         *     ``next_exclude_document_ids`` como ``exclude_document_ids`` recorre
+         *     toda la cola hasta ``has_more`` falso. Solo actúa sobre el tenant
+         *     de la sesión y solo encola: la indexación sigue en la cola
+         *     ``knowledge``.
          */
         post: operations["completeness_drain_api_knowledge_rag_completeness_drain_post"];
         delete?: never;
@@ -6518,6 +6456,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plan/personal-finance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Personal Finance
+         * @description Resumen, serie mensual, Sankey y movimientos del periodo.
+         *
+         *     Sin rango: últimos 12 meses hasta hoy. El pendiente del plan es solo
+         *     el del periodo en curso, no el atraso acumulado.
+         */
+        get: operations["personal_finance_api_plan_personal_finance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/personal-finance/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Personal Finance Entry */
+        post: operations["create_personal_finance_entry_api_plan_personal_finance_entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/personal-finance/entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Personal Finance Entry */
+        delete: operations["delete_personal_finance_entry_api_plan_personal_finance_entries__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Personal Finance Entry */
+        patch: operations["update_personal_finance_entry_api_plan_personal_finance_entries__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/plan/personal-finance/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Upsert Personal Finance Settings */
+        put: operations["upsert_personal_finance_settings_api_plan_personal_finance_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plan/savings-projection": {
         parameters: {
             query?: never;
@@ -6879,6 +6892,27 @@ export interface paths {
         put?: never;
         /** Upsert Fx Rate */
         post: operations["upsert_fx_rate_api_portfolio_fx_rates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Portfolio History
+         * @description Historial único: compras, ventas, aportaciones y retiradas mezclados
+         *     en servidor con orden estable y paginación limit/offset.
+         */
+        get: operations["portfolio_history_api_portfolio_history_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11089,225 +11123,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** FinanceCapacityOut */
-        FinanceCapacityOut: {
-            month: components["schemas"]["FinanceHorizonOut"];
-            /** Reviewed */
-            reviewed: boolean;
-            /** Today */
-            today: string;
-            week: components["schemas"]["FinanceHorizonOut"];
-        };
-        /** FinanceHorizonOut */
-        FinanceHorizonOut: {
-            /** Available */
-            available: number | null;
-            /** End */
-            end: string;
-            /** Pending Expenses */
-            pending_expenses: number | null;
-        };
-        /** PersonalFinanceEntryInput */
-        PersonalFinanceEntryInput: {
-            /** Amount */
-            amount: number;
-            /** Category */
-            category: string;
-            /** Currency */
-            currency?: string | null;
-            /**
-             * Date
-             * Format: date
-             */
-            date: string;
-            /**
-             * Essential
-             * @default false
-             */
-            essential: boolean;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "income" | "expense";
-            /**
-             * Note
-             * @default
-             */
-            note: string;
-            /**
-             * Pending
-             * @default false
-             */
-            pending: boolean;
-        };
-        /** PersonalFinanceEntryOut */
-        PersonalFinanceEntryOut: {
-            /** Amount */
-            amount: number;
-            /** Category */
-            category: string;
-            /** Currency */
-            currency: string;
-            /** Date */
-            date: string;
-            /** Essential */
-            essential: boolean;
-            /** Id */
-            id: number;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "income" | "expense";
-            /** Note */
-            note: string;
-            /** Pending */
-            pending: boolean;
-        };
-        /** PersonalFinanceEntryPatchInput */
-        PersonalFinanceEntryPatchInput: {
-            /** Amount */
-            amount?: number | null;
-            /** Category */
-            category?: string | null;
-            /** Currency */
-            currency?: string | null;
-            /** Date */
-            date?: string | null;
-            /** Essential */
-            essential?: boolean | null;
-            /** Kind */
-            kind?: ("income" | "expense") | null;
-            /** Note */
-            note?: string | null;
-            /** Pending */
-            pending?: boolean | null;
-        };
-        /** PersonalFinanceMonthlyOut */
-        PersonalFinanceMonthlyOut: {
-            /** Contributions */
-            contributions: number | null;
-            /** Essential Expenses */
-            essential_expenses: number | null;
-            /** Expenses */
-            expenses: number | null;
-            /** Income */
-            income: number | null;
-            /** Month */
-            month: string;
-            /** Net */
-            net: number | null;
-            /** Nonessential Expenses */
-            nonessential_expenses: number | null;
-            /** Savings */
-            savings: number | null;
-            /** Withdrawals */
-            withdrawals: number | null;
-        };
-        /** PersonalFinanceOut */
-        PersonalFinanceOut: {
-            /** Entries */
-            entries: components["schemas"]["PersonalFinanceEntryOut"][];
-            /** Monthly */
-            monthly: components["schemas"]["PersonalFinanceMonthlyOut"][];
-            sankey: components["schemas"]["PersonalFinanceSankeyOut"];
-            settings: components["schemas"]["PersonalFinanceSettingsOut"] | null;
-            summary: components["schemas"]["PersonalFinanceSummaryOut"];
-        };
-        /** PersonalFinanceSankeyLinkOut */
-        PersonalFinanceSankeyLinkOut: {
-            /** Source */
-            source: string;
-            /** Target */
-            target: string;
-            /** Value */
-            value: number;
-        };
-        /** PersonalFinanceSankeyNodeOut */
-        PersonalFinanceSankeyNodeOut: {
-            /** Id */
-            id: string;
-            /** Kind */
-            kind: string;
-            /** Label */
-            label: string;
-        };
-        /** PersonalFinanceSankeyOut */
-        PersonalFinanceSankeyOut: {
-            /** Links */
-            links: components["schemas"]["PersonalFinanceSankeyLinkOut"][];
-            /** Nodes */
-            nodes: components["schemas"]["PersonalFinanceSankeyNodeOut"][];
-        };
-        /** PersonalFinanceSettingsInput */
-        PersonalFinanceSettingsInput: {
-            /**
-             * Balance Date
-             * Format: date
-             */
-            balance_date: string;
-            /** Currency */
-            currency: string;
-            /** Cushion Months */
-            cushion_months: number;
-            /** Essential Monthly */
-            essential_monthly: number;
-            /** Outside Broker Balance */
-            outside_broker_balance: number;
-            /**
-             * Pending Reviewed
-             * @default false
-             */
-            pending_reviewed: boolean;
-        };
-        /** PersonalFinanceSettingsOut */
-        PersonalFinanceSettingsOut: {
-            /** Balance Date */
-            balance_date: string;
-            /** Currency */
-            currency: string;
-            /** Cushion Months */
-            cushion_months: number;
-            /** Essential Monthly */
-            essential_monthly: number;
-            /** Outside Broker Balance */
-            outside_broker_balance: number;
-            /** Pending Reviewed */
-            pending_reviewed: boolean;
-        };
-        /** PersonalFinanceSummaryOut */
-        PersonalFinanceSummaryOut: {
-            /** Available To Invest */
-            available_to_invest: number | null;
-            capacity: components["schemas"]["FinanceCapacityOut"];
-            /** Contributions */
-            contributions: number | null;
-            /** Currency */
-            currency: string;
-            /** Cushion Target */
-            cushion_target: number | null;
-            /** Essential Expenses */
-            essential_expenses: number | null;
-            /** Expenses */
-            expenses: number | null;
-            /** Income */
-            income: number | null;
-            /** Net Contributions */
-            net_contributions: number | null;
-            /** Nonessential Expenses */
-            nonessential_expenses: number | null;
-            /** Plan Pending Current Period */
-            plan_pending_current_period: number | null;
-            /** Remainder */
-            remainder: number | null;
-            /** Savings */
-            savings: number | null;
-            /** Shortfall */
-            shortfall: number | null;
-            /** Withdrawals */
-            withdrawals: number | null;
-        };
         /** AdHocScreen */
         AdHocScreen: {
             /** Criteria */
@@ -11815,6 +11630,108 @@ export interface components {
             /** What To Watch */
             what_to_watch?: string | null;
         };
+        /** AsistentaAlertaItemOut */
+        AsistentaAlertaItemOut: {
+            /** Fecha */
+            fecha?: string | null;
+            /** Id */
+            id: string;
+            /** Severidad */
+            severidad: string;
+            /** Texto */
+            texto?: string | null;
+            /** Titulo */
+            titulo: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AsistentaAlertasOut */
+        AsistentaAlertasOut: {
+            /** Alertas */
+            alertas: components["schemas"]["AsistentaAlertaItemOut"][];
+            /** Version */
+            version: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AsistentaCarteraOut */
+        AsistentaCarteraOut: {
+            /** Actualizado En */
+            actualizado_en?: string | null;
+            /** Posiciones */
+            posiciones: components["schemas"]["AsistentaPosicionOut"][];
+            /** Valor Total Eur */
+            valor_total_eur?: number | null;
+            /** Version */
+            version: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AsistentaPosicionOut */
+        AsistentaPosicionOut: {
+            /** Cantidad */
+            cantidad: number;
+            /** Nombre */
+            nombre?: string | null;
+            /** Peso Pct */
+            peso_pct?: number | null;
+            /** Tesis Id */
+            tesis_id?: string | null;
+            /** Ticker */
+            ticker: string;
+            /** Valor Eur */
+            valor_eur?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AsistentaResumenItemOut */
+        AsistentaResumenItemOut: {
+            /** Kind */
+            kind: string;
+            /** Note */
+            note: string;
+            /** Ticker */
+            ticker?: string | null;
+            /** Title */
+            title: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AsistentaResumenOut */
+        AsistentaResumenOut: {
+            /** Items */
+            items: components["schemas"]["AsistentaResumenItemOut"][];
+            /** Version */
+            version: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AsistentaTesisItemOut */
+        AsistentaTesisItemOut: {
+            /** Actualizada En */
+            actualizada_en?: string | null;
+            /** Estado */
+            estado?: string | null;
+            /** Id */
+            id: string;
+            /** Resumen */
+            resumen?: string | null;
+            /** Ticker */
+            ticker: string;
+            /** Titulo */
+            titulo: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AsistentaTesisOut */
+        AsistentaTesisOut: {
+            /** Tesis */
+            tesis: components["schemas"]["AsistentaTesisItemOut"][];
+            /** Version */
+            version: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** AssistantCitation */
         AssistantCitation: {
             /** As Of */
@@ -11911,6 +11828,31 @@ export interface components {
             max_quote_age_seconds: number;
             /** Slippage Bps */
             slippage_bps: number | string;
+        };
+        /** AuditLogOut */
+        AuditLogOut: {
+            /** Action */
+            action: string;
+            /** After State */
+            after_state?: unknown;
+            /** Before State */
+            before_state?: unknown;
+            /** Created At */
+            created_at?: string | null;
+            /** Id */
+            id: number;
+            /** Ip Address */
+            ip_address?: string | null;
+            /** Resource Id */
+            resource_id?: string | null;
+            /** Resource Type */
+            resource_type?: string | null;
+            /** Tenant Id */
+            tenant_id?: number | null;
+            /** User Id */
+            user_id?: string | null;
+        } & {
+            [key: string]: unknown;
         };
         /** BacktestCriterion */
         BacktestCriterion: {
@@ -12648,10 +12590,16 @@ export interface components {
         CommunityThesisCommentOut: {
             /** Author */
             author: string | null;
-            /** Author Following */
-            author_following?: boolean;
-            /** Author Profile Public */
-            author_profile_public?: boolean;
+            /**
+             * Author Following
+             * @default false
+             */
+            author_following: boolean;
+            /**
+             * Author Profile Public
+             * @default false
+             */
+            author_profile_public: boolean;
             /** Body */
             body: string;
             /** Can Delete */
@@ -12695,10 +12643,16 @@ export interface components {
             adopted_version: number | null;
             /** Author */
             author: string | null;
-            /** Author Following */
-            author_following?: boolean;
-            /** Author Profile Public */
-            author_profile_public?: boolean;
+            /**
+             * Author Following
+             * @default false
+             */
+            author_following: boolean;
+            /**
+             * Author Profile Public
+             * @default false
+             */
+            author_profile_public: boolean;
             /** Can Read Full */
             can_read_full: boolean;
             /** Chunks */
@@ -12763,10 +12717,16 @@ export interface components {
             adopted_version: number | null;
             /** Author */
             author: string | null;
-            /** Author Following */
-            author_following?: boolean;
-            /** Author Profile Public */
-            author_profile_public?: boolean;
+            /**
+             * Author Following
+             * @default false
+             */
+            author_following: boolean;
+            /**
+             * Author Profile Public
+             * @default false
+             */
+            author_profile_public: boolean;
             /** Can Read Full */
             can_read_full: boolean;
             /** Chunks */
@@ -12834,10 +12794,16 @@ export interface components {
             adopted_version: number | null;
             /** Author */
             author: string | null;
-            /** Author Following */
-            author_following?: boolean;
-            /** Author Profile Public */
-            author_profile_public?: boolean;
+            /**
+             * Author Following
+             * @default false
+             */
+            author_following: boolean;
+            /**
+             * Author Profile Public
+             * @default false
+             */
+            author_profile_public: boolean;
             /** Can Read Full */
             can_read_full: boolean;
             /** Comment Count */
@@ -13343,6 +13309,8 @@ export interface components {
         };
         /** CompletenessDrainRequest */
         CompletenessDrainRequest: {
+            /** Exclude Document Ids */
+            exclude_document_ids?: number[];
             /**
              * Limit
              * @default 25
@@ -13445,6 +13413,12 @@ export interface components {
             date: string;
             /** External Id */
             external_id?: string | null;
+            /**
+             * Kind
+             * @default contribution
+             * @enum {string}
+             */
+            kind: "contribution" | "withdrawal";
             /**
              * Note
              * @default
@@ -15272,6 +15246,24 @@ export interface components {
             /** Tme Percent */
             tme_percent: number | string;
         };
+        /** FinanceCapacityOut */
+        FinanceCapacityOut: {
+            month: components["schemas"]["FinanceHorizonOut"];
+            /** Reviewed */
+            reviewed: boolean;
+            /** Today */
+            today: string;
+            week: components["schemas"]["FinanceHorizonOut"];
+        };
+        /** FinanceHorizonOut */
+        FinanceHorizonOut: {
+            /** Available */
+            available: number | null;
+            /** End */
+            end: string;
+            /** Pending Expenses */
+            pending_expenses: number | null;
+        };
         /** FinancialFactOut */
         FinancialFactOut: {
             /** Company Id */
@@ -15968,6 +15960,24 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HealthLiveOut */
+        HealthLiveOut: {
+            /** Status */
+            status: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** HealthReadyOut */
+        HealthReadyOut: {
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
+            /** Status */
+            status: string;
+        } & {
+            [key: string]: unknown;
         };
         /** HorizonCountsOut */
         HorizonCountsOut: {
@@ -17887,6 +17897,207 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** PersonalFinanceEntryInput */
+        PersonalFinanceEntryInput: {
+            /** Amount */
+            amount: number;
+            /** Category */
+            category: string;
+            /** Currency */
+            currency?: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Essential
+             * @default false
+             */
+            essential: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "income" | "expense";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Pending
+             * @default false
+             */
+            pending: boolean;
+        };
+        /** PersonalFinanceEntryOut */
+        PersonalFinanceEntryOut: {
+            /** Amount */
+            amount: number;
+            /** Category */
+            category: string;
+            /** Currency */
+            currency: string;
+            /** Date */
+            date: string;
+            /** Essential */
+            essential: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "income" | "expense";
+            /** Note */
+            note: string;
+            /** Pending */
+            pending: boolean;
+        };
+        /** PersonalFinanceEntryPatchInput */
+        PersonalFinanceEntryPatchInput: {
+            /** Amount */
+            amount?: number | null;
+            /** Category */
+            category?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Essential */
+            essential?: boolean | null;
+            /** Kind */
+            kind?: ("income" | "expense") | null;
+            /** Note */
+            note?: string | null;
+            /** Pending */
+            pending?: boolean | null;
+        };
+        /** PersonalFinanceMonthlyOut */
+        PersonalFinanceMonthlyOut: {
+            /** Contributions */
+            contributions: number | null;
+            /** Essential Expenses */
+            essential_expenses: number | null;
+            /** Expenses */
+            expenses: number | null;
+            /** Income */
+            income: number | null;
+            /** Month */
+            month: string;
+            /** Net */
+            net: number | null;
+            /** Nonessential Expenses */
+            nonessential_expenses: number | null;
+            /** Savings */
+            savings: number | null;
+            /** Withdrawals */
+            withdrawals: number | null;
+        };
+        /** PersonalFinanceOut */
+        PersonalFinanceOut: {
+            /** Entries */
+            entries: components["schemas"]["PersonalFinanceEntryOut"][];
+            /** Monthly */
+            monthly: components["schemas"]["PersonalFinanceMonthlyOut"][];
+            sankey: components["schemas"]["PersonalFinanceSankeyOut"];
+            settings: components["schemas"]["PersonalFinanceSettingsOut"] | null;
+            summary: components["schemas"]["PersonalFinanceSummaryOut"];
+        };
+        /** PersonalFinanceSankeyLinkOut */
+        PersonalFinanceSankeyLinkOut: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            /** Value */
+            value: number;
+        };
+        /** PersonalFinanceSankeyNodeOut */
+        PersonalFinanceSankeyNodeOut: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+        };
+        /** PersonalFinanceSankeyOut */
+        PersonalFinanceSankeyOut: {
+            /** Links */
+            links: components["schemas"]["PersonalFinanceSankeyLinkOut"][];
+            /** Nodes */
+            nodes: components["schemas"]["PersonalFinanceSankeyNodeOut"][];
+        };
+        /** PersonalFinanceSettingsInput */
+        PersonalFinanceSettingsInput: {
+            /**
+             * Balance Date
+             * Format: date
+             */
+            balance_date: string;
+            /** Currency */
+            currency: string;
+            /** Cushion Months */
+            cushion_months: number;
+            /** Essential Monthly */
+            essential_monthly: number;
+            /** Outside Broker Balance */
+            outside_broker_balance: number;
+            /**
+             * Pending Reviewed
+             * @default false
+             */
+            pending_reviewed: boolean;
+        };
+        /** PersonalFinanceSettingsOut */
+        PersonalFinanceSettingsOut: {
+            /** Balance Date */
+            balance_date: string;
+            /** Currency */
+            currency: string;
+            /** Cushion Months */
+            cushion_months: number;
+            /** Essential Monthly */
+            essential_monthly: number;
+            /** Outside Broker Balance */
+            outside_broker_balance: number;
+            /** Pending Reviewed */
+            pending_reviewed: boolean;
+        };
+        /** PersonalFinanceSummaryOut */
+        PersonalFinanceSummaryOut: {
+            /** Available To Invest */
+            available_to_invest: number | null;
+            capacity: components["schemas"]["FinanceCapacityOut"];
+            /** Contributions */
+            contributions: number | null;
+            /** Currency */
+            currency: string;
+            /** Cushion Target */
+            cushion_target: number | null;
+            /** Essential Expenses */
+            essential_expenses: number | null;
+            /** Expenses */
+            expenses: number | null;
+            /** Income */
+            income: number | null;
+            /** Net Contributions */
+            net_contributions: number | null;
+            /** Nonessential Expenses */
+            nonessential_expenses: number | null;
+            /** Plan Pending Current Period */
+            plan_pending_current_period: number | null;
+            /** Remainder */
+            remainder: number | null;
+            /** Savings */
+            savings: number | null;
+            /** Shortfall */
+            shortfall: number | null;
+            /** Withdrawals */
+            withdrawals: number | null;
+        };
         /** PlanTarget */
         PlanTarget: {
             /**
@@ -18450,6 +18661,53 @@ export interface components {
             /** Source */
             source: string | null;
         };
+        /** PortfolioHistoryItemOut */
+        PortfolioHistoryItemOut: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+            /** Date */
+            date: string;
+            /** Fees */
+            fees: number;
+            /** Fx Rate */
+            fx_rate: number | null;
+            /** Gross */
+            gross: number;
+            /** Id */
+            id: number;
+            /** Isin */
+            isin: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "buy" | "sell" | "contribution" | "withdrawal";
+            /** Name */
+            name: string | null;
+            /** Net */
+            net: number;
+            /** Notes */
+            notes: string;
+            /** Price */
+            price: number | null;
+            /** Quantity */
+            quantity: number | null;
+            /** Symbol */
+            symbol: string | null;
+        };
+        /** PortfolioHistoryOut */
+        PortfolioHistoryOut: {
+            /** Has More */
+            has_more: boolean;
+            /** Items */
+            items: components["schemas"]["PortfolioHistoryItemOut"][];
+            /** Next Offset */
+            next_offset: number | null;
+            /** Total */
+            total: number;
+        };
         /** PortfolioIbkrCsvImportOut */
         PortfolioIbkrCsvImportOut: {
             /** Duplicate Trades */
@@ -18776,6 +19034,24 @@ export interface components {
             ticker?: string | null;
             /** Transaction Code */
             transaction_code?: string | null;
+        };
+        /**
+         * PortfolioOut
+         * @description Cartera tal como la devuelven GET/POST /api/portfolio.
+         */
+        PortfolioOut: {
+            /** Base Currency */
+            base_currency: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Id */
+            id: number;
+            /** Is Default */
+            is_default: boolean;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
         };
         /** PortfolioOverlapOut */
         PortfolioOverlapOut: {
@@ -19434,6 +19710,51 @@ export interface components {
             reason: string;
             /** Ticker */
             ticker: string;
+        };
+        /**
+         * PortfolioWealthOut
+         * @description Patrimonio consolidado: claves de primer nivel de PortfolioWealthService.build.
+         *
+         *     Los bloques anidados (wealth, rebalance, income_forecast, decisions)
+         *     viajan como objetos libres y extra="allow" + exclude_unset impiden
+         *     que declarar el contrato filtre o invente campos al servir: Inicio y
+         *     Cartera leen esta misma cifra y no puede cambiar por tiparla.
+         */
+        PortfolioWealthOut: {
+            /** As Of */
+            as_of: string;
+            /** Base Currency */
+            base_currency: string;
+            /** Consolidated Positions */
+            consolidated_positions: {
+                [key: string]: unknown;
+            }[];
+            /** Decisions */
+            decisions: {
+                [key: string]: unknown;
+            };
+            /** Disclaimer */
+            disclaimer: string;
+            /** Excluded Positions */
+            excluded_positions: {
+                [key: string]: unknown;
+            }[];
+            /** Income Forecast */
+            income_forecast: {
+                [key: string]: unknown;
+            };
+            /** Label */
+            label: string;
+            /** Rebalance */
+            rebalance: {
+                [key: string]: unknown;
+            };
+            /** Wealth */
+            wealth: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
         };
         /** PortfolioWhatIfOut */
         PortfolioWhatIfOut: {
@@ -20241,6 +20562,13 @@ export interface components {
             /** Updated */
             updated?: number | null;
         };
+        /** RelayStatusOut */
+        RelayStatusOut: {
+            /** Status */
+            status: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** ReportIn */
         ReportIn: {
             /** Reason */
@@ -20693,6 +21021,15 @@ export interface components {
             sessions_common: number;
             /** Start */
             start: string | null;
+        };
+        /** RootOut */
+        RootOut: {
+            /** Service */
+            service: string;
+            /** Status */
+            status: string;
+        } & {
+            [key: string]: unknown;
         };
         /** RowValidationError */
         RowValidationError: {
@@ -23474,233 +23811,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    personal_finance_api_plan_personal_finance_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: {
-                "x-cavaai-user"?: string | null;
-                "x-cavaai-tenant"?: string | null;
-                "x-cavaai-timestamp"?: string | null;
-                "x-cavaai-signature"?: string | null;
-                "x-cavaai-nonce"?: string | null;
-                "x-cavaai-method"?: string | null;
-                "x-cavaai-path"?: string | null;
-                "x-cavaai-body-hash"?: string | null;
-                "x-cavaai-email"?: string | null;
-                "x-cavaai-email-signature"?: string | null;
-                "x-cavaai-username"?: string | null;
-                "x-cavaai-username-signature"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonalFinanceOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_personal_finance_entry_api_plan_personal_finance_entries_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-cavaai-user"?: string | null;
-                "x-cavaai-tenant"?: string | null;
-                "x-cavaai-timestamp"?: string | null;
-                "x-cavaai-signature"?: string | null;
-                "x-cavaai-nonce"?: string | null;
-                "x-cavaai-method"?: string | null;
-                "x-cavaai-path"?: string | null;
-                "x-cavaai-body-hash"?: string | null;
-                "x-cavaai-email"?: string | null;
-                "x-cavaai-email-signature"?: string | null;
-                "x-cavaai-username"?: string | null;
-                "x-cavaai-username-signature"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PersonalFinanceEntryInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonalFinanceEntryOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_personal_finance_entry_api_plan_personal_finance_entries__entry_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-cavaai-user"?: string | null;
-                "x-cavaai-tenant"?: string | null;
-                "x-cavaai-timestamp"?: string | null;
-                "x-cavaai-signature"?: string | null;
-                "x-cavaai-nonce"?: string | null;
-                "x-cavaai-method"?: string | null;
-                "x-cavaai-path"?: string | null;
-                "x-cavaai-body-hash"?: string | null;
-                "x-cavaai-email"?: string | null;
-                "x-cavaai-email-signature"?: string | null;
-                "x-cavaai-username"?: string | null;
-                "x-cavaai-username-signature"?: string | null;
-            };
-            path: {
-                entry_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_personal_finance_entry_api_plan_personal_finance_entries__entry_id__patch: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-cavaai-user"?: string | null;
-                "x-cavaai-tenant"?: string | null;
-                "x-cavaai-timestamp"?: string | null;
-                "x-cavaai-signature"?: string | null;
-                "x-cavaai-nonce"?: string | null;
-                "x-cavaai-method"?: string | null;
-                "x-cavaai-path"?: string | null;
-                "x-cavaai-body-hash"?: string | null;
-                "x-cavaai-email"?: string | null;
-                "x-cavaai-email-signature"?: string | null;
-                "x-cavaai-username"?: string | null;
-                "x-cavaai-username-signature"?: string | null;
-            };
-            path: {
-                entry_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PersonalFinanceEntryPatchInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonalFinanceEntryOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    upsert_personal_finance_settings_api_plan_personal_finance_settings_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-cavaai-user"?: string | null;
-                "x-cavaai-tenant"?: string | null;
-                "x-cavaai-timestamp"?: string | null;
-                "x-cavaai-signature"?: string | null;
-                "x-cavaai-nonce"?: string | null;
-                "x-cavaai-method"?: string | null;
-                "x-cavaai-path"?: string | null;
-                "x-cavaai-body-hash"?: string | null;
-                "x-cavaai-email"?: string | null;
-                "x-cavaai-email-signature"?: string | null;
-                "x-cavaai-username"?: string | null;
-                "x-cavaai-username-signature"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PersonalFinanceSettingsInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PersonalFinanceSettingsOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     root__get: {
         parameters: {
             query?: never;
@@ -23716,7 +23826,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RootOut"];
                 };
             };
         };
@@ -25387,7 +25497,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AsistentaAlertasOut"];
                 };
             };
             /** @description Validation Error */
@@ -25419,7 +25529,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AsistentaCarteraOut"];
                 };
             };
             /** @description Validation Error */
@@ -25451,7 +25561,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AsistentaResumenOut"];
                 };
             };
             /** @description Validation Error */
@@ -25483,7 +25593,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AsistentaTesisOut"];
                 };
             };
             /** @description Validation Error */
@@ -25530,7 +25640,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AuditLogOut"][];
                 };
             };
             /** @description Validation Error */
@@ -26325,7 +26435,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "text/calendar": string;
                 };
             };
             /** @description Validation Error */
@@ -34054,7 +34164,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "application/zip": string;
+                    "text/csv": string;
                 };
             };
             /** @description Validation Error */
@@ -35901,7 +36016,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/octet-stream": string;
                 };
             };
             /** @description Validation Error */
@@ -38844,7 +38959,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/zip": string;
                 };
             };
             /** @description Validation Error */
@@ -39997,6 +40112,233 @@ export interface operations {
             };
         };
     };
+    personal_finance_api_plan_personal_finance_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalFinanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_personal_finance_entry_api_plan_personal_finance_entries_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalFinanceEntryInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalFinanceEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_personal_finance_entry_api_plan_personal_finance_entries__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_personal_finance_entry_api_plan_personal_finance_entries__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalFinanceEntryPatchInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalFinanceEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_personal_finance_settings_api_plan_personal_finance_settings_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalFinanceSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalFinanceSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     savings_projection_api_plan_savings_projection_get: {
         parameters: {
             query?: {
@@ -40219,7 +40561,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PortfolioOut"][];
                 };
             };
             /** @description Validation Error */
@@ -40265,7 +40607,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PortfolioOut"];
                 };
             };
             /** @description Validation Error */
@@ -40307,7 +40649,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PortfolioOut"][];
                 };
             };
             /** @description Validation Error */
@@ -40353,7 +40695,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PortfolioOut"];
                 };
             };
             /** @description Validation Error */
@@ -40975,6 +41317,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FXRateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portfolio_history_api_portfolio_history_get: {
+        parameters: {
+            query?: {
+                kind?: "all" | "buy" | "sell" | "contribution" | "withdrawal";
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioHistoryOut"];
                 };
             };
             /** @description Validation Error */
@@ -42608,7 +42996,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PortfolioWealthOut"];
                 };
             };
             /** @description Validation Error */
@@ -42786,7 +43174,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/pdf": string;
                 };
             };
             /** @description Validation Error */
@@ -47350,7 +47738,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RelayStatusOut"];
                 };
             };
             /** @description Validation Error */
@@ -47381,7 +47769,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RelayStatusOut"];
                 };
             };
             /** @description Validation Error */
@@ -48382,7 +48770,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "audio/mpeg": string;
                 };
             };
             /** @description Validation Error */
@@ -48804,7 +49192,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/epub+zip": string;
                 };
             };
             /** @description Validation Error */
@@ -49310,7 +49698,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "text/plain": string;
                 };
             };
             /** @description Validation Error */
@@ -49403,7 +49791,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/zip": string;
                 };
             };
             /** @description Validation Error */
@@ -49447,7 +49835,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/pdf": string;
                 };
             };
             /** @description Validation Error */
@@ -50008,7 +50396,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/zip": string;
                 };
             };
             /** @description Validation Error */
@@ -51635,7 +52023,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HealthLiveOut"];
                 };
             };
         };
@@ -51655,7 +52043,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HealthLiveOut"];
                 };
             };
         };
@@ -51675,7 +52063,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HealthReadyOut"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthReadyOut"];
                 };
             };
         };

@@ -1505,6 +1505,317 @@
         "title": "ArgumentIn",
         "type": "object"
       },
+      "AsistentaAlertaItemOut": {
+        "additionalProperties": true,
+        "properties": {
+          "fecha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "severidad": {
+            "title": "Severidad",
+            "type": "string"
+          },
+          "texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "titulo",
+          "severidad"
+        ],
+        "title": "AsistentaAlertaItemOut",
+        "type": "object"
+      },
+      "AsistentaAlertasOut": {
+        "additionalProperties": true,
+        "properties": {
+          "alertas": {
+            "items": {
+              "$ref": "#/components/schemas/AsistentaAlertaItemOut"
+            },
+            "title": "Alertas",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "alertas"
+        ],
+        "title": "AsistentaAlertasOut",
+        "type": "object"
+      },
+      "AsistentaCarteraOut": {
+        "additionalProperties": true,
+        "properties": {
+          "actualizado_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actualizado En"
+          },
+          "posiciones": {
+            "items": {
+              "$ref": "#/components/schemas/AsistentaPosicionOut"
+            },
+            "title": "Posiciones",
+            "type": "array"
+          },
+          "valor_total_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Eur"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "posiciones"
+        ],
+        "title": "AsistentaCarteraOut",
+        "type": "object"
+      },
+      "AsistentaPosicionOut": {
+        "additionalProperties": true,
+        "properties": {
+          "cantidad": {
+            "title": "Cantidad",
+            "type": "number"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre"
+          },
+          "peso_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peso Pct"
+          },
+          "tesis_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tesis Id"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "valor_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Eur"
+          }
+        },
+        "required": [
+          "ticker",
+          "cantidad"
+        ],
+        "title": "AsistentaPosicionOut",
+        "type": "object"
+      },
+      "AsistentaResumenItemOut": {
+        "additionalProperties": true,
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "kind",
+          "note"
+        ],
+        "title": "AsistentaResumenItemOut",
+        "type": "object"
+      },
+      "AsistentaResumenOut": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AsistentaResumenItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "items"
+        ],
+        "title": "AsistentaResumenOut",
+        "type": "object"
+      },
+      "AsistentaTesisItemOut": {
+        "additionalProperties": true,
+        "properties": {
+          "actualizada_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actualizada En"
+          },
+          "estado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estado"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "resumen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resumen"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "titulo",
+          "ticker"
+        ],
+        "title": "AsistentaTesisItemOut",
+        "type": "object"
+      },
+      "AsistentaTesisOut": {
+        "additionalProperties": true,
+        "properties": {
+          "tesis": {
+            "items": {
+              "$ref": "#/components/schemas/AsistentaTesisItemOut"
+            },
+            "title": "Tesis",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "tesis"
+        ],
+        "title": "AsistentaTesisOut",
+        "type": "object"
+      },
       "AssistantCitation": {
         "properties": {
           "as_of": {
@@ -1844,6 +2155,97 @@
           "max_quote_age_seconds"
         ],
         "title": "AssumptionsIn",
+        "type": "object"
+      },
+      "AuditLogOut": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "after_state": {
+            "title": "After State"
+          },
+          "before_state": {
+            "title": "Before State"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "resource_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Type"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "title": "AuditLogOut",
         "type": "object"
       },
       "BacktestCriterion": {
@@ -13852,6 +14254,42 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HealthLiveOut": {
+        "additionalProperties": true,
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthLiveOut",
+        "type": "object"
+      },
+      "HealthReadyOut": {
+        "additionalProperties": true,
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "HealthReadyOut",
+        "type": "object"
+      },
       "HorizonCountsOut": {
         "properties": {
           "pending": {
@@ -23255,6 +23693,47 @@
         "title": "PortfolioMovementOut",
         "type": "object"
       },
+      "PortfolioOut": {
+        "additionalProperties": true,
+        "description": "Cartera tal como la devuelven GET/POST /api/portfolio.",
+        "properties": {
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "base_currency",
+          "is_default"
+        ],
+        "title": "PortfolioOut",
+        "type": "object"
+      },
       "PortfolioOverlapOut": {
         "properties": {
           "comparison_complete": {
@@ -25455,6 +25934,78 @@
           "effective_date"
         ],
         "title": "PortfolioValuationHoldOut",
+        "type": "object"
+      },
+      "PortfolioWealthOut": {
+        "additionalProperties": true,
+        "description": "Patrimonio consolidado: claves de primer nivel de PortfolioWealthService.build.\n\nLos bloques anidados (wealth, rebalance, income_forecast, decisions)\nviajan como objetos libres y extra=\"allow\" + exclude_unset impiden\nque declarar el contrato filtre o invente campos al servir: Inicio y\nCartera leen esta misma cifra y no puede cambiar por tiparla.",
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "consolidated_positions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Consolidated Positions",
+            "type": "array"
+          },
+          "decisions": {
+            "additionalProperties": true,
+            "title": "Decisions",
+            "type": "object"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "excluded_positions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Excluded Positions",
+            "type": "array"
+          },
+          "income_forecast": {
+            "additionalProperties": true,
+            "title": "Income Forecast",
+            "type": "object"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "rebalance": {
+            "additionalProperties": true,
+            "title": "Rebalance",
+            "type": "object"
+          },
+          "wealth": {
+            "additionalProperties": true,
+            "title": "Wealth",
+            "type": "object"
+          }
+        },
+        "required": [
+          "as_of",
+          "base_currency",
+          "label",
+          "disclaimer",
+          "wealth",
+          "consolidated_positions",
+          "excluded_positions",
+          "rebalance",
+          "income_forecast",
+          "decisions"
+        ],
+        "title": "PortfolioWealthOut",
         "type": "object"
       },
       "PortfolioWhatIfOut": {
@@ -27824,6 +28375,20 @@
         "title": "RefreshMarketStageOut",
         "type": "object"
       },
+      "RelayStatusOut": {
+        "additionalProperties": true,
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "RelayStatusOut",
+        "type": "object"
+      },
       "ReportIn": {
         "properties": {
           "reason": {
@@ -29320,6 +29885,25 @@
           "end"
         ],
         "title": "RiskMatrixWindowOut",
+        "type": "object"
+      },
+      "RootOut": {
+        "additionalProperties": true,
+        "properties": {
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service"
+        ],
+        "title": "RootOut",
         "type": "object"
       },
       "RowValidationError": {
@@ -38129,7 +38713,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RootOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -46757,7 +47343,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AsistentaAlertasOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -46805,7 +47393,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AsistentaCarteraOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -46853,7 +47443,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AsistentaResumenOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -46901,7 +47493,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AsistentaTesisOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -47177,7 +47771,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogOut"
+                  },
+                  "title": "Response Get Audit Logs Api Audit Logs Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -51238,8 +51838,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -91290,7 +91892,27 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -100873,8 +101495,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -116414,8 +117039,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -124897,7 +125525,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PortfolioOut"
+                  },
+                  "title": "Response List Portfolios Api Portfolio Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -125128,7 +125762,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -125351,7 +125987,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PortfolioOut"
+                  },
+                  "title": "Response List Portfolios Api Portfolio  Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -125582,7 +126224,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -137886,7 +138530,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioWealthOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -138816,8 +139462,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -162477,7 +163126,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RelayStatusOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -162516,7 +163167,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/RelayStatusOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -167510,8 +168163,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "audio/mpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -169697,8 +170353,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/epub+zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -172348,8 +173007,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -172863,8 +173524,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -173096,8 +173760,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -175985,8 +176652,11 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -184368,7 +185038,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/HealthLiveOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -184385,7 +185057,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/HealthLiveOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -184402,10 +185076,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReadyOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "summary": "Health Ready"

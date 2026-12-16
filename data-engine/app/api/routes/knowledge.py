@@ -9,6 +9,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.api.download_responses import download_responses
 from app.core.database import get_db
 from app.core.errors import safe_detail
 from app.core.tenancy import session_tenant_id, tenant_filters
@@ -554,7 +555,7 @@ async def upload_document(
         raise HTTPException(status_code=502, detail="Knowledge ingestion failed") from exc
 
 
-@router.get("/documents/{document_id}/download")
+@router.get("/documents/{document_id}/download", response_class=Response, responses=download_responses("application/octet-stream"))
 def download_document(document_id: int, db: Session = Depends(get_db)) -> Response:
     """Original privado: solo el tenant dueno, nunca documentos compartidos."""
     from app.services.document_store import DocumentStore

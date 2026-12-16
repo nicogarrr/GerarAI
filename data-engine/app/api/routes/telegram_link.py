@@ -1,6 +1,6 @@
 """Private owner linking routes and separately HMAC-authenticated Asistenta relay."""
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
@@ -56,7 +56,13 @@ def confirm(challenge_id: int, payload: LinkConfirmIn, db=Depends(get_db)):
     return service.confirm_link(db, challenge_id, payload.chat_id)
 
 
-@relay_router.post("/api/telegram/link-proof")
+class RelayStatusOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    status: str
+
+
+@relay_router.post("/api/telegram/link-proof", response_model=RelayStatusOut)
 async def relay(
     request: Request,
     payload: BotLinkIn,
@@ -120,7 +126,7 @@ def put_preferences(payload: TelegramPreferenceIn, db=Depends(get_db)):
     return telegram_preferences.as_dict(row)
 
 
-@relay_router.post("/api/telegram/webhook")
+@relay_router.post("/api/telegram/webhook", response_model=RelayStatusOut)
 async def webhook(
     request: Request,
     x_telegram_bot_api_secret_token: str = Header(default=""),

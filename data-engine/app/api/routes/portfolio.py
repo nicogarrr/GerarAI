@@ -9,12 +9,13 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import desc, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
+from app.api.download_responses import download_responses
 from app.core.cache import invalidate_market_data_cache, invalidate_portfolio_cache
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -526,8 +527,20 @@ def _transaction_payload(transaction: Transaction, company: Company) -> dict:
     }
 
 
-@router.get("", response_model=None)
-@router.get("/", response_model=None)
+class PortfolioOut(BaseModel):
+    """Cartera tal como la devuelven GET/POST /api/portfolio."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    name: str
+    base_currency: str
+    is_default: bool
+    created_at: str | None = None
+
+
+@router.get("", response_model=list[PortfolioOut], response_model_exclude_unset=True)
+@router.get("/", response_model=list[PortfolioOut], response_model_exclude_unset=True)
 def list_portfolios(db: Session = Depends(get_db)) -> list[dict]:
     tenant_id = db.info.get("tenant_id")
     query = select(Portfolio)
@@ -546,8 +559,8 @@ def list_portfolios(db: Session = Depends(get_db)) -> list[dict]:
     ]
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=None)
-@router.post("/", status_code=status.HTTP_201_CREATED, response_model=None)
+@router.post("", status_code=status.HTTP_201_CREATED, response_model=PortfolioOut, response_model_exclude_unset=True)
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=PortfolioOut, response_model_exclude_unset=True)
 def create_portfolio(
     body: CreatePortfolioInput,
     db: Session = Depends(get_db),
@@ -603,7 +616,7 @@ def create_portfolio(
     }
 
 
-@router.get("/{portfolio_id}/pdf")
+@router.get("/{portfolio_id}/pdf", response_class=Response, responses=download_responses("application/pdf"))
 def portfolio_pdf_export(portfolio_id: int, db: Session = Depends(get_db)) -> Response:
     """Exporta el informe consolidado de la cartera y sus posiciones a formato PDF."""
     try:
@@ -1140,7 +1153,30 @@ def portfolio_dividend_projection(
     return DividendProjectionService().project(db, months=months)
 
 
-@router.get("/wealth", response_model=None)
+class PortfolioWealthOut(BaseModel):
+    """Patrimonio consolidado: claves de primer nivel de PortfolioWealthService.build.
+
+    Los bloques anidados (wealth, rebalance, income_forecast, decisions)
+    viajan como objetos libres y extra="allow" + exclude_unset impiden
+    que declarar el contrato filtre o invente campos al servir: Inicio y
+    Cartera leen esta misma cifra y no puede cambiar por tiparla.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    as_of: str
+    base_currency: str
+    label: str
+    disclaimer: str
+    wealth: dict[str, Any]
+    consolidated_positions: list[dict[str, Any]]
+    excluded_positions: list[dict[str, Any]]
+    rebalance: dict[str, Any]
+    income_forecast: dict[str, Any]
+    decisions: dict[str, Any]
+
+
+@router.get("/wealth", response_model=PortfolioWealthOut, response_model_exclude_unset=True)
 def portfolio_wealth(
     fee_fixed_base: Annotated[Decimal, Query(ge=0, le=10000)] = Decimal("0"),
     fee_bps: Annotated[Decimal, Query(ge=0, le=1000)] = Decimal("0"),

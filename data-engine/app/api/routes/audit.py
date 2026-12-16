@@ -5,7 +5,10 @@ Fulfills: VAL-DB-008
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,7 +17,22 @@ from app.services.audit_service import list_audit_logs
 router = APIRouter(prefix="/audit", tags=["audit"])
 
 
-@router.get("/logs", response_model=None)
+class AuditLogOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    tenant_id: int | None = None
+    user_id: str | None = None
+    action: str
+    resource_type: str | None = None
+    resource_id: str | None = None
+    before_state: Any = None
+    after_state: Any = None
+    ip_address: str | None = None
+    created_at: str | None = None
+
+
+@router.get("/logs", response_model=list[AuditLogOut], response_model_exclude_unset=True)
 def get_audit_logs(
     action: str | None = Query(default=None),
     resource_type: str | None = Query(default=None),
