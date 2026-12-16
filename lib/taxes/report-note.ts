@@ -1,13 +1,13 @@
 /**
- * F183: nota honesta para un informe fiscal calculado AL VUELO. El GET es
- * de solo lectura: un ejercicio sin informe persistido se calcula en
- * memoria y llega con `persisted=false` y `generated_at=null`, así que la
+ * F183/BCF-10: nota honesta para un ejercicio sin informe generado. El
+ * GET es de solo lectura y nunca recalcula: un ejercicio sin informe
+ * persistido llega con `persisted=false` y `generated_at=null`, así que la
  * fila «Generado» simplemente no existía y el usuario no podía saber si el
  * informe estaba guardado. Regla: sin `generated_at` y con
  * `persisted === false` -> nota junto a esa fila; cualquier otra
  * combinación (persistido, o dato ausente sin declarar) -> sin nota.
  */
-export const ON_THE_FLY_REPORT_NOTE = 'Informe calculado al vuelo, aún no guardado';
+export const ON_THE_FLY_REPORT_NOTE = 'Informe aún no generado';
 
 export function onTheFlyReportNote(
     report: { generated_at?: unknown; persisted?: unknown } | null,
