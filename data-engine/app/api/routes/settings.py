@@ -27,6 +27,7 @@ from app.llm.chat_provider import (
     OPENCODE_FREE_PROVIDER,
 )
 from app.llm.factory import create_llm_provider
+from app.llm.free_only import restricted
 from app.llm.opencode_usage import fetch_cached_go_weekly_resets_at, fetch_go_usage, remember_go_quota
 from app.llm.tenant_config import current_tenant_llm_config
 from app.models.entities import BudgetUsage, Tenant
@@ -331,20 +332,31 @@ def get_llm_availability(feature: Literal["chat", "thesis", "analysis", "debate"
     ya hay pausa: los breakers viven en memoria y un reinicio del
     backend los borra, dejando la disponibilidad en «unverified» con la
     cuota agotada hasta el domingo. Si /usage dice agotada, se siembran
-    los breakers de Go hasta ``resetsAt`` y se recalcula: chat/debate
-    quedan degradados si hay respaldo, tesis/análisis en pausa con la
-    fecha real. Con clave propia (BYOK) la cuota de Go no aplica.
+    los breakers de Go hasta ``resetsAt`` y se recalcula la cadena: si
+    queda respaldo, se degrada; si no, se pausa. La cuota de plataforma
+    no aplica a BYOK, al modo solo gratuito ni a otra clave de tesis.
     """
     _require_tenant(db)
     from app.services.llm_availability import availability
     result = availability(feature)
     app_settings = get_settings()
     go_key = (app_settings.opencode_go_api_key or "").strip()
+    # La fecha de /usage pertenece a una cuenta, no a cualquier ruta
+    # llamada «opencode-go». Una tesis con clave separada conserva su
+    # estado local, sin consultar ni atribuirse el saldo de la plataforma.
+    independent_thesis = (
+        feature == "thesis"
+        and app_settings.thesis_go_enabled
+        and (app_settings.thesis_go_api_key or "").strip() != go_key
+    )
     if (
         not app_settings.gemini_only
         and app_settings.chat_go_subscription_enabled
         and go_key
         and current_tenant_llm_config() is None
+        and result.get("state") != "off"
+        and not independent_thesis
+        and not restricted(app_settings)
     ):
         resets_at = fetch_cached_go_weekly_resets_at(
             app_settings.chat_go_subscription_base_url,

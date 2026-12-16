@@ -272,6 +272,7 @@ def _go_settings_namespace():
     from types import SimpleNamespace
 
     return SimpleNamespace(gemini_only=False, chat_go_subscription_enabled=True,
+                           llm_free_only=False, thesis_go_enabled=False,
                            opencode_go_api_key='go-key',
                            opencode_go_model='deepseek-v4.1-flash',
                            opencode_go_fallback_model='',
@@ -351,12 +352,14 @@ def test_seed_quota_breakers_extends_never_shortens():
     from app.llm import base
 
     base.seed_quota_breakers([('opencode-go', 'm')], 'go-key', time.time() + 90000)
-    seeded = base._interactive_quota_breaker[('opencode-go', 'm')]
+    key = ('opencode-go', 'm', base.bearer_fingerprint('go-key'))
+    seeded = base._free_quota_breaker[key]
     assert seeded > time.monotonic() + 80000
     # Una fecha más cercana (o pasada) nunca acorta el breaker sembrado.
     base.seed_quota_breakers([('opencode-go', 'm')], 'go-key', time.time() + 60)
     base.seed_quota_breakers([('opencode-go', 'm')], 'go-key', time.time() - 60)
-    assert base._interactive_quota_breaker[('opencode-go', 'm')] == seeded
+    assert base._free_quota_breaker[key] == seeded
+    assert ('opencode-go', 'm') not in base._interactive_quota_breaker
 
 
 def test_fetch_cached_go_quota_failure_is_cached_briefly(monkeypatch):

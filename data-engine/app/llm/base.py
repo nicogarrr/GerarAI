@@ -156,12 +156,9 @@ def seed_quota_breakers(
             continue
         deadline = time.monotonic() + seconds
         key = credential_breaker_key(provider, model, fingerprint)
-        # Go ya se comprueba por credencial en todas las rutas. No sembrar
-        # además una pausa global que afecte a otro tenant con clave propia.
-        if not _subscription_key(key) and _interactive_quota_breaker.get((provider, model), 0.0) < deadline:
-            _set_breaker(
-                _interactive_quota_breaker, _interactive_quota_breaker_until, (provider, model), seconds
-            )
+        # La consulta /usage conoce la clave. Incluso un modelo alternativo
+        # del adaptador Go debe pausarse solo para ella, nunca globalmente.
+        # _post_json consulta este almacén también para llamadas interactivas.
         if _free_quota_breaker.get(key, 0.0) < deadline:
             _set_breaker(_free_quota_breaker, _free_quota_breaker_until, key, seconds)
 
