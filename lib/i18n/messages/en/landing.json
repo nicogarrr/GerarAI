@@ -415,7 +415,7 @@
       },
       "llm": {
         "title": "LLM models: OpenCode Go (DeepSeek V4.1 Flash)",
-        "text": "The main language model is DeepSeek V4.1 Flash via OpenCode Go, covered by the owner's subscription with no per-token cost. If OpenCode Go fails or runs out of quota, OpenCode free and Gemini (gemini-3.5-flash-lite and gemini-3.8-flash) answer as free-tier backups for chat, background work, experts and narratives; the main thesis write-up stops and says so, rather than switching models without a record. Usage is recorded per model on your account, and the Settings counter marks figures without a public quota API as estimated."
+        "text": "The main language model is DeepSeek V4.1 Flash via OpenCode Go, covered by the owner's subscription with no per-token cost. If OpenCode Go fails or runs out of quota, OpenCode free and Gemini (gemini-3.5-flash-lite and gemini-3.8-flash) answer as free-tier backups for chat, background work, experts and narratives; if the whole chain fails the narrative is omitted and the deterministic summary remains, never a model switch without a record. Usage is recorded per model on your account, and the Settings counter marks figures without a public quota API as estimated."
       },
       "infra": {
         "title": "Infrastructure: self-hosted",
