@@ -107,7 +107,7 @@
     },
     "item9": {
       "question": "¿Cuánto cuesta? ¿Qué planes hay?",
-      "answer": "Hoy GerarAI está en beta gratuita, con acceso aprobado manualmente: no cobraremos durante la beta ni pedimos tarjeta. Cuando salga la app final tampoco será open source."
+      "answer": "GerarAI es gratis: hoy está en beta con acceso aprobado manualmente y sin tarjeta. No cobraremos durante la beta ni cuando salga la app final, que será open source. No hay planes de pago."
     }
   },
   "login": {

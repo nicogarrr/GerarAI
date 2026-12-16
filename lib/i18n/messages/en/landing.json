@@ -183,7 +183,7 @@
     "popular": "Recommended for a real portfolio",
     "perMonth": "/month",
     "priceNote": "+ VAT · nothing is charged today",
-    "priceNoteFree": "No cost · nothing is charged today",
+    "priceNoteFree": "No cost · no paid plans",
     "disclaimer": "GerarAI is a research tool, not financial advice: it does not promise returns and investment decisions are yours.",
     "free": {
       "name": "Free",
@@ -237,13 +237,13 @@
     "requestTitle": "Join the beta list",
     "requestBody": "Leave your email and the plan you are interested in. We will write when there is room.",
     "beta": {
-      "metaTitle": "Pricing: free beta",
-      "metaDescription": "GerarAI is in a free beta with manually approved access. We will not charge during the beta, and the final app will not be open source.",
+      "metaTitle": "Pricing: free and open source",
+      "metaDescription": "GerarAI is in a free beta with manually approved access. We will not charge during the beta or when the final app launches, and the final app will be open source.",
       "eyebrow": "Free beta",
-      "h1": "Free today: we are in beta",
-      "lead": "We are in beta: GerarAI is free to use and we will not charge during this stage. Access is approved manually, in batches, and we do not ask for a card.",
-      "noChargeTitle": "We will not charge during the beta",
-      "noChargeBody": "There are no active paid plans, we do not ask for a card, and we will not charge for using the beta. When the final app launches it will not be open source either: a free beta does not mean the final product will be published as open-source code.",
+      "h1": "Free in beta and when the final app launches",
+      "lead": "We are in beta: GerarAI is free to use. We will not charge during the beta or when the final app launches, and the final app will be open source. Access is approved manually, in batches, and we do not ask for a card.",
+      "noChargeTitle": "We will not charge: not in beta, not in the final app",
+      "noChargeBody": "There are no paid plans, we do not ask for a card, and we will not charge for using the beta. When the final app launches we will not charge either, and it will be open source.",
       "accessTitle": "How to get in",
       "accessBody": "Request access with your email: we approve accounts manually, in batches and with no guaranteed timeframe, and we email you when yours is ready. In the meantime you can open the public demo without an account."
     }
