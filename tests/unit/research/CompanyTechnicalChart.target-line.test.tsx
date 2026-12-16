@@ -144,8 +144,8 @@ describe('CompanyTechnicalChart: línea del objetivo con su % y sin panel del in
         await waitFor(() => expect(targetLine()).toBeDefined());
         const line = targetLine()!;
         expect(nb(line.title)).toBe('Objetivo analistas · +50,0 %');
-        expect(line.color).toBe('#a78bfa');
-        expect(line.axisLabelColor).toBe('#22c55e');
+        expect(line.color).toBe('rgb(167, 139, 250)'); // token target resuelto en el borde canvas
+        expect(line.axisLabelColor).toBe('rgb(34, 197, 94)');
         expect(line.axisLabelVisible).toBe(true);
     });
 
@@ -155,7 +155,7 @@ describe('CompanyTechnicalChart: línea del objetivo con su % y sin panel del in
         await waitFor(() => expect(targetLine()).toBeDefined());
         const line = targetLine()!;
         expect(nb(line.title)).toBe('Objetivo analistas · -25,0 %');
-        expect(line.axisLabelColor).toBe('#ef4444');
+        expect(line.axisLabelColor).toBe('rgb(239, 68, 68)');
     });
 
     it('en inglés: «Analyst target · +50.0%»', async () => {
@@ -163,7 +163,7 @@ describe('CompanyTechnicalChart: línea del objetivo con su % y sin panel del in
         render(<LocaleProvider locale="en"><CompanyTechnicalChart snapshot={snapshot} /></LocaleProvider>);
         await waitFor(() => expect(targetLine()).toBeDefined());
         expect(nb(targetLine()!.title)).toBe('Analyst target · +50.0%');
-        expect(targetLine()!.axisLabelColor).toBe('#22c55e');
+        expect(targetLine()!.axisLabelColor).toBe('rgb(34, 197, 94)');
     });
 });
 

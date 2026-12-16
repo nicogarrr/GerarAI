@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Formatters } from '@/lib/format';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { sourceDisplay } from '@/lib/research/source-display';
-import { EVENT_KIND_KEYS, EVENT_KIND_ORDER, EVENT_KINDS, summarizeDay, type PriceEvent, type PriceEventKind } from '@/lib/market/price-events';
+import { useChartColors } from '@/lib/charts/chart-colors';
+import { EVENT_KIND_COLOR, EVENT_KIND_KEYS, EVENT_KIND_ORDER, summarizeDay, type PriceEvent, type PriceEventKind } from '@/lib/market/price-events';
 import { safeHttpUrl } from '@/lib/safe-http-url';
 
 /** Eventos por página (auditoría 8, hallazgo 4): 498 filas con su botón
@@ -31,6 +32,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
     /** «Cierre X · ±Y % en el día» ya formateado por el gráfico; null si no hay vela. */
     dayPriceText?: string | null;
 }) {
+    const chartColors = useChartColors();
     const visibleDetail = (event: PriceEvent) => event.kind === 'results' || (event.kind === 'ex_dividend' && event.detail === t('research.chart.storedEvent.exDividendUncertain'));
     const [open, setOpen] = useState<string | null>(null);
     const [limit, setLimit] = useState(PRICE_EVENTS_PAGE);
@@ -53,7 +55,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
             {hourly ? null : <p className="text-xs text-gray-500">{t('research.chart.volumeNote')}</p>}
             <div className="flex flex-wrap gap-1" role="group" aria-label={t('research.chart.kindsAria')}>
                 {EVENT_KIND_ORDER.filter((kind) => present.has(kind)).map((kind) => <button key={kind} type="button" aria-pressed={!hiddenKinds.has(kind)} onClick={() => onToggleKind(kind)} className={`inline-flex min-h-11 items-center gap-1 rounded-full border px-2 text-xs sm:min-h-9 ${hiddenKinds.has(kind) ? 'border-gray-800 text-gray-500 line-through' : 'border-gray-700 text-gray-300'}`}>
-                    <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: EVENT_KINDS[kind].color }} />{t(EVENT_KIND_KEYS[kind])}
+                    <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: chartColors[EVENT_KIND_COLOR[kind]] }} />{t(EVENT_KIND_KEYS[kind])}
                 </button>)}
                 {/* Burbujas numeradas en el gráfico: se ocultan desde aquí (antes
                     tapaban la línea y no había forma de quitarlas). */}
@@ -82,7 +84,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
                         <ol className="mt-2 space-y-1.5">
                             {daySummary.shown.map((event) => (
                                 <li key={event.id} className="text-xs leading-5">
-                                    <span className="mr-1 rounded px-1 font-semibold" style={{ color: EVENT_KINDS[event.kind].color }}>{t(EVENT_KIND_KEYS[event.kind])}</span>
+                                    <span className="mr-1 rounded px-1 font-semibold" style={{ color: chartColors[EVENT_KIND_COLOR[event.kind]] }}>{t(EVENT_KIND_KEYS[event.kind])}</span>
                                     <span className="text-gray-200">{event.title}</span>{' '}
                                     {event.source_url ? <a href={safeHttpUrl(event.source_url) ?? undefined} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-gray-500 underline sm:min-h-0 sm:min-w-0">{sourceDisplay(event.source, t)}</a> : <span className="text-gray-500">{sourceDisplay(event.source, t)}</span>}
                                     {event.detail ? <span className="block whitespace-pre-line text-gray-400">{event.detail}</span> : null}
@@ -108,7 +110,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
                                     Medido en prod 18-nov-2026 a 320px: botón de fecha de 16px de alto.
                                     sm:min-h-0 devuelve el ritmo denso de escritorio. */}
                                 <button type="button" onClick={() => { onFocus(event.date); onSelectDay?.(event.date); }} className="inline-flex min-h-11 min-w-11 items-center tabular-nums text-gray-400 underline-offset-2 hover:underline sm:min-h-0 sm:min-w-0" title={t('research.chart.showOnChart')}>{formatMarketDate(event.date)}</button>
-                                <span className="rounded px-1 text-xs font-semibold" style={{ color: EVENT_KINDS[event.kind].color }}>{t(EVENT_KIND_KEYS[event.kind])}</span>
+                                <span className="rounded px-1 text-xs font-semibold" style={{ color: chartColors[EVENT_KIND_COLOR[event.kind]] }}>{t(EVENT_KIND_KEYS[event.kind])}</span>
                                 {/* basis-full en móvil: el titular baja a su propia línea a todo lo
                                     ancho. Con flex-1 a secas se quedaba con el hueco que dejaban
                                     fecha + tipo + fuente (~60 px a 390 px) y salía una palabra por

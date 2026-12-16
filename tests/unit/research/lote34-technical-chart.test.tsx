@@ -64,15 +64,15 @@ beforeEach(() => {
 describe('targetPriceLine: la etiqueta declara la distancia y su color el sentido', () => {
     it('sin distancia -> etiqueta plana sin narrowLabel ni color de eje', () => {
         expect(targetPriceLine(150, null, t, fmt2)).toEqual({
-            label: 'research.chart.lineTarget', narrowLabel: '', price: 150, color: '#a78bfa' });
+            label: 'research.chart.lineTarget', narrowLabel: '', price: 150, color: 'target' });
     });
     it('potencial positivo -> signo + y eje verde; precio sobre el objetivo -> rojo; cero -> sin color', () => {
         const up = targetPriceLine(150, 52.18, t, fmt2);
         expect(up.label).toBe('research.chart.lineTargetDistance {"distance":"research.chart.fibRatio {\\"value\\":\\"+52.18\\"}"}'
             .replace('\\', '\\'));
         expect(up.narrowLabel).toBe('research.chart.fibRatio {"value":"+52.18"}');
-        expect(up.axisLabelColor).toBe('#22c55e');
-        expect(targetPriceLine(150, -5, t, fmt2).axisLabelColor).toBe('#ef4444');
+        expect(up.axisLabelColor).toBe('upside');
+        expect(targetPriceLine(150, -5, t, fmt2).axisLabelColor).toBe('downside');
         expect(targetPriceLine(150, 0, t, fmt2).axisLabelColor).toBeUndefined();
         // Distancia negativa: sin signo + inventado.
         expect(targetPriceLine(150, -5, t, fmt2).narrowLabel).toContain('-5.00');
@@ -85,8 +85,8 @@ describe('fairValuePriceLine: valor justo canónico con procedencia y distancia'
         expect(up.price).toBe(180);
         expect(up.label).toContain('research.chart.lineFairValueDistance');
         expect(up.label).toContain('Tesis publicada v3');
-        expect(up.axisLabelColor).toBe('#22c55e');
-        expect(fairValuePriceLine(90, 'Motor de valoración (orientativo) · valor esperado', -10, t, fmt2).axisLabelColor).toBe('#ef4444');
+        expect(up.axisLabelColor).toBe('upside');
+        expect(fairValuePriceLine(90, 'Motor de valoración (orientativo) · valor esperado', -10, t, fmt2).axisLabelColor).toBe('downside');
         const flat = fairValuePriceLine(100, 'Tesis publicada v3', null, t, fmt2);
         expect(flat.label).toContain('research.chart.lineFairValue');
         expect(flat.narrowLabel).toBe('');

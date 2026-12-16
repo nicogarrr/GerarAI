@@ -1,6 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PortfolioNavChart from '@/components/portfolio/PortfolioNavChart';
+import { formatMarketDate } from '@/lib/format';
+
+// El contrato accesible anuncia las fechas LOCALIZADAS (mismo formateador que
+// la app), no el literal ISO del dato (rojos heredados asignados a UI-14).
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const marketDay = (iso: string) => formatMarketDate(iso);
 
 beforeEach(() => {
     // jsdom no mide layout. Recharts lee los tamaños del DOM directamente.
@@ -45,8 +51,8 @@ describe('PortfolioNavChart', () => {
         render(<PortfolioNavChart data={data} currency="EUR" />);
         const chart = screen.getByRole('img');
         expect(chart.getAttribute('aria-label')).toContain('Gráfico del valor de la cartera');
-        expect(chart.getAttribute('aria-label')).toContain('2026-10-01');
-        expect(chart.getAttribute('aria-label')).toContain('2026-10-03');
+        expect(chart.getAttribute('aria-label')).toContain(marketDay('2026-10-01'));
+        expect(chart.getAttribute('aria-label')).toContain(marketDay('2026-10-03'));
     });
     it('a11y: la serie completa va en tabla sr-only (el tooltip es solo hover)', () => {
         render(<PortfolioNavChart data={data} currency="EUR" />);
@@ -54,7 +60,7 @@ describe('PortfolioNavChart', () => {
         expect(table.className).toContain('sr-only');
         expect(screen.getByRole('columnheader', { name: 'Fecha' })).toBeTruthy();
         expect(screen.getByRole('columnheader', { name: 'Valor' })).toBeTruthy();
-        expect(screen.getByRole('rowheader', { name: '2026-10-02' })).toBeTruthy();
+        expect(screen.getByRole('rowheader', { name: marketDay('2026-10-02') })).toBeTruthy();
         expect(table.querySelectorAll('tbody tr')).toHaveLength(3);
     });
     it('la misma tabla se puede consultar sin hover y volver al gráfico sin cambiar la serie', () => {
@@ -75,7 +81,7 @@ describe('PortfolioNavChart', () => {
         fireEvent.click(button);
         expect(button).toHaveFocus();
         expect(table).toHaveClass('sr-only');
-        expect(screen.getByRole('img')).toHaveAccessibleName(/2026-10-01/);
+        expect(screen.getByRole('img')).toHaveAccessibleName(new RegExp(escapeRe(marketDay('2026-10-01'))));
     });
     it('a11y: el SVG de Recharts no es un stop de Tab sin nombre', async () => {
         const { container } = render(<PortfolioNavChart data={data} currency="EUR" />);

@@ -12,7 +12,15 @@ import { LIVE_QUOTE_GROUPS, type LiveMarketsResult, type LiveQuote } from '@/lib
 import { contrastRatio } from './contrast-helpers';
 import { checkLegible, explicitBaseColor, explicitSizePx, themeTokens } from './legible-text-guard';
 
-vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: vi.fn() }));
+// Determinista: el grupo inicial queda en vuelo (sin banner de error; la
+// tabla pinta desde initial) y la pestaña bajo demanda rechaza (estado
+// vacío). Un vi.fn() pelado rechazaba AMBAS y el banner tapaba la tabla
+// segun la carrera (rojo intermitente, sobre todo en la variante en).
+vi.mock('@/lib/actions/live-quotes.actions', () => ({
+    getLiveMarketGroup: vi.fn((kind: string) => kind === 'indice'
+        ? new Promise(() => {})
+        : Promise.reject(new Error('live_quotes_unavailable'))),
+}));
 
 // Texto de lectura en temas, cuellos, macro-calendar, LiveMarketsPanel,
 // SignInForm y ManualDemoPanel, y ticks de ShareCapitalChart. Auditoría de
@@ -85,6 +93,9 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
     // La hora hereda el estilo de su línea y la ayuda se abre en un portal.
     // Comprobar el texto que se lee, no la posición del ternario en el JSX.
     it.each(['es', 'en'] as const)('LiveMarketsPanel: cotizaciones, ayuda, vacío y pie son legibles (%s)', async (locale) => {
+        // El caso anterior deja location.hash en otra pestaña y el panel la
+        // reabre por deep-link: cada variante empieza sin hash (rojo en cadena).
+        window.history.replaceState(null, '', window.location.pathname);
         const ti = createTranslator(locale);
         const { specs } = LIVE_QUOTE_GROUPS[0];
         const fetchedAt = Date.UTC(2026, 10, 13, 15);
@@ -92,8 +103,11 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
             ...specs[0], price: 16000, change: 10, changePercent: 0.17, timestamp: fetchedAt / 1000,
             currency: 'USD', session: 'regular', exchangeName: 'TEST-MIC', instrumentType: 'INDEX',
         };
+        // fetchedAt FRESCO (ahora): el panel no refetcha el grupo al montar y
+        // el mock sin implementacion (rechaza) solo ejercita el vacio de la
+        // pestaña bajo demanda. La fila conserva su timestamp fijo de las 16:00.
         const initial: LiveMarketsResult = {
-            fetchedAt,
+            fetchedAt: Date.now(),
             groups: [{ key: 'indice', quotes: [quote, { ...quote, ...specs[1], timestamp: null, exchangeName: null }, null] }],
         };
         render(createElement(LiveMarketsPanel, { initial }), {
@@ -106,9 +120,14 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
             expectLegible([[...ink!.classList]], bg, what);
         }
 
-        readable(screen.getByText(specs[2].symbol), 'el símbolo sin cotización');
+        // El primer render puede estar en «Loading...» (diccionario/en suspenso):
+        // esperar a que pinte el contenido, no asumir render síncrono.
+        readable(await screen.findByText(specs[2].symbol), 'el símbolo sin cotización');
         readable(screen.getByText(/TEST-MIC/), 'la línea de identidad');
-        const time = screen.getByText('16:00:00');
+        // El <time> rotula el dia junto a la hora (contrato accesible vigente);
+        // la cabecera repite la hora, asi que se elige el elemento <time>.
+        const time = screen.getAllByText(/16:00:00/).find((el) => el.tagName === 'TIME')!;
+        expect(time).not.toBeUndefined();
         expect(time).toHaveAttribute('datetime', new Date(fetchedAt).toISOString());
         readable(time, 'la hora de la cotización');
         readable(screen.getByText(ti('markets.live.noTime')), 'la hora desconocida');

@@ -179,6 +179,35 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-chart-gap: #9ca3af;
     --color-chart-point-outline: #111111;
     --color-chart-series-1: #2dd4bf;
+
+    /* Fase 2 (canvas/markers): roles del grafico tecnico y de las fechas
+     * marcadas. El canvas los recibe como sRGB concreto via chart-colors;
+     * el alfa de rejilla/cursor/gradiente/volumen se aplica en el adaptador,
+     * nunca duplicando el hex. */
+    --color-chart-price: #60a5fa;
+    --color-chart-candle-up: #2dd4bf;
+    --color-chart-candle-down: #f87171;
+    --color-chart-volume-spike: #fb7185;
+    --color-chart-average-cost: #93c5fd;
+    --color-chart-target: #a78bfa;
+    --color-chart-fair-value: #2dd4bf;
+    --color-chart-support: #94a3b8;
+    --color-chart-resistance: #fda4af;
+    --color-chart-level: #c4b5fd;
+    --color-chart-axis-label-ink: #101010;
+    --color-chart-crosshair-label: #3f3f46;
+    --color-chart-pane-separator: #27272a;
+    --color-chart-upside: #22c55e;
+    --color-chart-downside: #ef4444;
+    --color-chart-event-thesis: #2dd4bf;
+    --color-chart-event-decision: #e879f9;
+    --color-chart-event-results: #60a5fa;
+    --color-chart-event-ex-dividend: #34d399;
+    --color-chart-event-filing: #a78bfa;
+    --color-chart-event-insider: #fb923c;
+    --color-chart-event-news: #f472b6;
+    --color-chart-event-movement: #f87171;
+    --color-chart-event-mixed: #e5e7eb;
 }
 
 /* === CUSTOM COLOR THEME === */
@@ -1003,6 +1032,30 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
         --color-chart-gap: GrayText;
         --color-chart-point-outline: Canvas;
         --color-chart-series-1: CanvasText;
+        --color-chart-price: CanvasText;
+        --color-chart-candle-up: CanvasText;
+        --color-chart-candle-down: CanvasText;
+        --color-chart-volume-spike: CanvasText;
+        --color-chart-average-cost: CanvasText;
+        --color-chart-target: CanvasText;
+        --color-chart-fair-value: CanvasText;
+        --color-chart-support: GrayText;
+        --color-chart-resistance: GrayText;
+        --color-chart-level: CanvasText;
+        --color-chart-axis-label-ink: Canvas;
+        --color-chart-crosshair-label: Highlight;
+        --color-chart-pane-separator: GrayText;
+        --color-chart-upside: CanvasText;
+        --color-chart-downside: CanvasText;
+        --color-chart-event-thesis: CanvasText;
+        --color-chart-event-decision: CanvasText;
+        --color-chart-event-results: CanvasText;
+        --color-chart-event-ex-dividend: CanvasText;
+        --color-chart-event-filing: CanvasText;
+        --color-chart-event-insider: CanvasText;
+        --color-chart-event-news: CanvasText;
+        --color-chart-event-movement: CanvasText;
+        --color-chart-event-mixed: CanvasText;
     }
     :focus-visible {
         outline: 2px solid Highlight !important;

@@ -16,6 +16,10 @@ import ts from 'typescript';
 const MIGRATED = [
   'components/portfolio/PortfolioNavChart.tsx',
   'components/research/ShareCapitalChart.tsx',
+  // Fase 2 (canvas/markers):
+  'components/research/CompanyTechnicalChart.tsx',
+  'components/research/PriceEventsPanel.tsx',
+  'lib/market/price-events.ts',
 ];
 
 const INLINE_COLOR = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})(?![\w-])|rgba?\([^)]+\)/i;

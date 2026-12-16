@@ -79,9 +79,19 @@ const pivots = { R2: 164.33333333333334, R1: 162.66666666666666, S1: 158.6666666
 const lineFor = (price: number) => captured.priceLines.filter((line) => Math.abs(line.price - price) < 1e-9).at(-1);
 
 function contrast(a: string, b: string) {
-    const luminance = (hex: string) => {
-        const [r, g, b] = [1, 3, 5].map(i => {
-            const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    // Acepta tanto '#rrggbb' como 'rgb(...)' / 'rgba(...)': el adaptador de
+    // colores (chart-colors) entrega cadenas sRGB enteras y la guarda debe
+    // medir el color RESUELTO, no dar NaN y dejar de verificar el umbral.
+    const channels = (color: string): [number, number, number] => {
+        const rgbMatch = /^rgba?\(\s*(\d{1,3})[,\s]+(\d{1,3})[,\s]+(\d{1,3})/.exec(color.trim());
+        if (rgbMatch) return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+        const hex = color.trim().replace(/^#/, '');
+        if (!/^[0-9a-fA-F]{6}$/.test(hex)) throw new Error(`formato de color no soportado: ${color}`);
+        return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+    };
+    const luminance = (color: string) => {
+        const [r, g, b] = channels(color).map((v) => {
+            const c = v / 255;
             return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
         });
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -112,6 +122,13 @@ describe('CompanyTechnicalChart: gráfico de la ficha en escritorio (auditoría 
     it('mantiene los extremos legibles y suficiente contraste sobre el fondo y los niveles', async () => {
         render(<CompanyTechnicalChart snapshot={snapshot} />);
         await waitFor(() => expect(lineFor(241.5)).toBeDefined());
+        // Calibracion del parser: pares conocidos en HEX y en RGB deben dar
+        // el mismo veredicto (negro/blanco = 21:1) y un formato invalido
+        // rompe la prueba en vez de medir NaN.
+        expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
+        expect(contrast('rgb(0, 0, 0)', 'rgb(255, 255, 255)')).toBeCloseTo(21, 5);
+        expect(contrast('rgb(16, 16, 16)', '#101010')).toBeCloseTo(1, 5);
+        expect(() => contrast('red', '#101010')).toThrow();
         const opts = captured.chartOpts!;
         const layout = opts.layout as { textColor: string; fontSize: number };
         expect(contrast(layout.textColor, '#101010')).toBeGreaterThanOrEqual(4.5);
