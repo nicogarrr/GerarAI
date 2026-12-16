@@ -10,24 +10,12 @@ import { normalizedClaimText } from '@/lib/research/claim-groups';
 
 const MAX_ITEMS = 5;
 
-/**
- * F249: source_url se persiste tal cual en varios caminos de ingesta, así que
- * no basta con que sea truthy: solo se enlaza una URL absoluta http(s) con
- * hostname. Cualquier otra cosa (javascript:, data:, relativa, malformada) se
- * queda como texto plano.
- */
-export function safeHttpUrl(value: string | null | undefined): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if ((url.protocol === 'https:' || url.protocol === 'http:') && url.hostname) {
-      return url.toString();
-    }
-  } catch {
-    // malformada: texto plano
-  }
-  return null;
-}
+// FICHA-09/RM-04: la validación de protocolo vive en lib/safe-http-url
+// (módulo puro, sin arrastrar este componente a bundles cliente);
+// se reexporta para los importadores existentes.
+import { safeHttpUrl } from '@/lib/safe-http-url';
+
+export { safeHttpUrl };
 
 // The relation is persisted, not inferred from a claim's aggregate status or from sentiment.
 const RELATIONS = {
