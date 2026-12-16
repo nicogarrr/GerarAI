@@ -42,7 +42,7 @@ describe('HomeMarketStrip', () => {
 
         expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
         expect(mocks.getLiveMarketGroup).toHaveBeenCalledWith('indice');
-        expect(screen.getByText('Fuente: Yahoo Finance · corte 13:15 (Madrid)')).toBeVisible();
+        expect(screen.getByText('Fuente: Yahoo Finance · corte 14/12/2026 13:15 (Madrid)')).toBeVisible();
         expect(screen.getByRole('link', { name: 'Abrir mercado' })).toHaveAttribute('href', '/mercados');
         expect(screen.getByText('S&P 500')).toBeVisible();
         expect(screen.getByText('5.500,12 ptos.')).toBeVisible();
@@ -72,7 +72,7 @@ describe('HomeMarketStrip', () => {
         render(await HomeMarketStrip());
 
         expect(screen.getByText('Market')).toBeVisible();
-        expect(screen.getByText('Source: Yahoo Finance · as of 13:15 (Madrid)')).toBeVisible();
+        expect(screen.getByText('Source: Yahoo Finance · as of 14/12/2026 13:15 (Madrid)')).toBeVisible();
         expect(screen.getByTestId('market-row-freshness')).toHaveTextContent(/^13:14$/);
         expect(screen.getByText('5,500.12 pts.')).toBeVisible();
         expect(screen.getByRole('link', { name: 'Open screener' })).toHaveAttribute('href', '/screener');
@@ -84,7 +84,10 @@ describe('HomeMarketStrip', () => {
             mocks.getLiveMarketGroup.mockResolvedValue(snapshot([{ ...index, timestamp }]));
             render(await HomeMarketStrip());
             expect(screen.queryByTestId('market-row-freshness')).toBeNull();
-            expect(screen.getByText('+1,25 %')).toBeVisible();
+            expect(screen.queryByText('+1,25 %')).toBeNull();
+            expect(screen.queryByText('5.500,12 ptos.')).toBeNull();
+            expect(screen.getByText(/No se pudieron cargar los índices/)).toBeVisible();
+            expect(screen.queryByRole('list')).toBeNull();
         },
     );
 
@@ -93,7 +96,21 @@ describe('HomeMarketStrip', () => {
         render(await HomeMarketStrip());
         expect(screen.getByText('Fuente: Yahoo Finance')).toBeVisible();
         expect(screen.queryByTestId('market-row-freshness')).toBeNull();
-        expect(screen.getByText('5.500,12 ptos.')).toBeVisible();
+        expect(screen.queryByText('5.500,12 ptos.')).toBeNull();
+        expect(screen.getByText(/No se pudieron cargar los índices/)).toBeVisible();
+    });
+
+    it('una fila sin fecha no oculta ni contamina las que sí tienen una sesión', async () => {
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([index, { ...nasdaq, timestamp: null }]));
+        render(await HomeMarketStrip());
+
+        const sp = within(screen.getByText('S&P 500').closest('li')!);
+        const ndq = within(screen.getByText('Nasdaq Composite').closest('li')!);
+        expect(sp.getByText('5.500,12 ptos.')).toBeVisible();
+        expect(sp.getByText('+1,25 %')).toBeVisible();
+        expect(ndq.queryByText(/%|ptos\./)).toBeNull();
+        expect(ndq.getByText('N/D')).toBeInTheDocument();
+        expect(screen.queryByText(/No se pudieron cargar los índices/)).toBeNull();
     });
 
     it('distingue un fallo del proveedor de una respuesta sin índices', async () => {

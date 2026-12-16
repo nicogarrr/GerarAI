@@ -59,15 +59,14 @@ function Indices({ t, fmt, reading }: MarketLabels & { reading: Promise<Awaited<
     // Mercados en la misma visita.
     const snapshot = use(reading);
     return (
-        <>
-            <MarketSnapshotGrid
-                fmt={fmt}
-                snapshot={snapshot}
-                t={t}
-                unavailableLabel={t('discover.market.indicesUnavailable')}
-            />
-            {snapshot === null ? <MarketRetry t={t} /> : null}
-        </>
+        <MarketSnapshotGrid
+            fmt={fmt}
+            snapshot={snapshot}
+            t={t}
+            showMarketLink={false}
+            unavailableLabel={t('discover.market.indicesUnavailable')}
+            unavailableAction={<MarketRetry t={t} />}
+        />
     );
 }
 

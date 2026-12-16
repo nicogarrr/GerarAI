@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { ABSENCE_TOKEN } from '@/lib/absence';
 import { changeToneClass } from '@/lib/format';
@@ -30,12 +31,17 @@ export function MarketSnapshotGrid({
     t,
     fmt,
     unavailableLabel,
+    unavailableAction,
+    showMarketLink = true,
 }: {
     snapshot: LiveMarketsResult | null;
     t: TranslateFn;
     fmt: Formatters;
     /** Copy de la pantalla que la usa; por defecto, el de Inicio. */
     unavailableLabel?: string;
+    unavailableAction?: ReactNode;
+    /** Explorar ya tiene el destino visible en su cabecera durante la carga. */
+    showMarketLink?: boolean;
 }) {
     const quotes = snapshot?.groups.find((group) => group.key === 'indice')?.quotes ?? [];
     const bySymbol = new Map<string, LiveQuote>();
@@ -46,21 +52,31 @@ export function MarketSnapshotGrid({
             bySymbol.set(quote.symbol, quote);
         }
     }
-    const rows = SNAPSHOT_SYMBOLS.map((symbol) => ({
-        spec: LIVE_INDICES.find((item) => item.symbol === symbol),
-        quote: bySymbol.get(symbol) ?? null,
-    })).filter((row) => row.spec);
+    const fetchedAt = snapshot?.fetchedAt ?? 0;
+    const validCut = Number.isFinite(fetchedAt) && fetchedAt > 0 && Number.isFinite(new Date(fetchedAt).getTime());
+    const rows = SNAPSHOT_SYMBOLS.map((symbol) => {
+        const quote = bySymbol.get(symbol) ?? null;
+        const ms = quote?.timestamp ? quote.timestamp * 1000 : 0;
+        return {
+            spec: LIVE_INDICES.find((item) => item.symbol === symbol),
+            quote,
+            quoteMs: validCut && ms > 0 && ms <= fetchedAt ? ms : null,
+        };
+    }).filter((row) => row.spec);
 
-    if (!snapshot || rows.every((row) => row.quote === null)) {
-        return (
+    const unavailable = (
+        <>
             <p className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-4 text-sm text-gray-400">
                 {unavailableLabel ?? (snapshot && quotes.length === 0 ? t('home.market.empty') : t('home.market.unavailable'))}
             </p>
-        );
-    }
+            {unavailableAction}
+        </>
+    );
+    if (!snapshot || rows.every((row) => row.quote === null)) return unavailable;
 
-    const fetchedAt = snapshot.fetchedAt;
-    const validCut = Number.isFinite(fetchedAt) && fetchedAt > 0 && Number.isFinite(new Date(fetchedAt).getTime());
+    // Un grupo puede tener otros índices válidos, pero ninguna referencia
+    // visible con fecha verificable. No disfrazarlo de cinco datos vacíos.
+    const hasDatedRows = rows.some(row => row.quoteMs !== null);
     const source = validCut
         ? t('home.market.sourceCut', { date: dayFormatter.format(fetchedAt), time: timeFormatter.format(fetchedAt) })
         : t('home.market.source');
@@ -68,19 +84,20 @@ export function MarketSnapshotGrid({
         <div className="min-w-0">
             <p className="mb-1.5 flex flex-wrap items-baseline gap-x-2 text-sm text-gray-400">
                 <span>{source}</span>
-                <Link
-                    href="/mercados"
-                    className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200"
-                >
-                    {t('discover.market.open')}
-                </Link>
+                {showMarketLink && (
+                    <Link
+                        href="/mercados"
+                        className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                    >
+                        {t('discover.market.open')}
+                    </Link>
+                )}
             </p>
-            <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-gray-700/60 bg-gray-700/40 sm:grid-cols-3 xl:grid-cols-5">
-                {rows.map(({ spec, quote }) => {
+            {!hasDatedRows ? unavailable : <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-gray-700/60 bg-gray-700/40 sm:grid-cols-3 xl:grid-cols-5">
+                {rows.map(({ spec, quote, quoteMs }) => {
                     const name = t(LIVE_QUOTE_INSTRUMENT_KEYS[spec!.nameKey]);
-                    const quoteMs = quote?.timestamp ? quote.timestamp * 1000 : null;
                     const changePercent = quote && Number.isFinite(quote.changePercent) ? quote.changePercent : null;
-                    const quoteTime = validCut && quoteMs !== null && quoteMs > 0 && quoteMs <= fetchedAt
+                    const quoteTime = quoteMs !== null
                         ? `${dayFormatter.format(quoteMs) !== dayFormatter.format(fetchedAt) ? `${dayFormatter.format(quoteMs)} ` : ''}${timeFormatter.format(quoteMs)}`
                         : null;
                     const dated = quoteTime !== null;
@@ -118,7 +135,7 @@ export function MarketSnapshotGrid({
                         </li>
                     );
                 })}
-            </ul>
+            </ul>}
         </div>
     );
 }
