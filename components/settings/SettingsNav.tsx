@@ -19,6 +19,8 @@ export default function SettingsNav() {
     { href: '/settings/dca-alertas', label: t('settings.pages.dcaAlerts.title') },
     { href: '/settings/ia', label: t('settings.pages.ai.title') },
     { href: '/settings/fiscalidad', label: t('settings.pages.tax.title') },
+    { href: '/security', label: t('settings.pages.security.title') },
+    { href: '/help', label: t('settings.pages.help.title') },
   ];
 
   return (
@@ -38,7 +40,7 @@ export default function SettingsNav() {
         aria-controls={listId}
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-gray-700 bg-surface-1 px-3 text-sm font-medium text-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 @2xl:hidden [@media(scripting:none)]:hidden"
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-gray-700 bg-surface-1 px-3 text-base font-medium text-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 @2xl:hidden [@media(scripting:none)]:hidden"
       >
         <List aria-hidden="true" className="size-4 shrink-0 text-teal-300" />
         {t('settings.navAria')}
@@ -55,7 +57,7 @@ export default function SettingsNav() {
               key={href}
               href={href}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-11 min-w-11 items-center rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 @2xl:grow @2xl:justify-center @2xl:px-2 ${
+              className={`flex min-h-11 min-w-11 items-center rounded-lg px-3 text-base font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 @2xl:grow @2xl:justify-center @2xl:px-2 ${
                 active
                   ? 'bg-teal-400/10 font-semibold text-teal-300 underline decoration-2 underline-offset-4'
                   : 'text-gray-300 hover:bg-surface-2 hover:text-teal-300'
