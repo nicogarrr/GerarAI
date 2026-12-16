@@ -424,6 +424,7 @@ def degraded_analysis(result: dict) -> dict:
 
 def _verified_library_sources(
     db: Session, question: str, *, scope: str, author: str | None, ticker: str | None,
+    diagnostics: dict | None = None,
 ) -> dict[int, dict]:
     from app.services.knowledge_rag.domain import DocType
     from app.services.knowledge_rag.store import SearchFilters
@@ -444,6 +445,15 @@ def _verified_library_sources(
         include_lexical=False, legacy_search=lambda *_: [],
         query_variants=[expanded] if expanded else [],
     )
+    if diagnostics is not None:
+        # CBR-04 (resto): una pata caída (denso/sparse/rerank/traducción) o
+        # pasajes descartados por no verificar no pueden desaparecer porque
+        # otra pata sí aportó fuentes: la búsqueda fue parcial y se declara.
+        # La abstención no es una caída: sin fuentes ya se declara abajo.
+        codes = [c for c in result.degraded if not c.endswith("_abstained")]
+        if result.dropped_unverified:
+            codes.append("knowledge_rag_v2_unverified_dropped")
+        diagnostics["degraded"] = list(dict.fromkeys(codes))
     sources = {}
     for passage in result.passages:
         if not (
@@ -475,15 +485,20 @@ async def ask_library(db: Session, question: str, *, scope: str = "letters",
     # Never broaden a pinned document or private collection to the full index.
     # Migrated v2 sources do not all carry a trustworthy legacy document ID.
     if document_id is None and collection_id is None and getattr(get_settings(), "knowledge_rag_enabled", False):
+        diagnostics: dict = {}
         try:
-            sources = _verified_library_sources(db, question, scope=scope, author=author, ticker=ticker)
+            sources = _verified_library_sources(
+                db, question, scope=scope, author=author, ticker=ticker, diagnostics=diagnostics,
+            )
         except Exception as exc:  # noqa: BLE001 - keep the SQL/legacy fallback
             logger.warning("Verified Library retrieval unavailable: %s", type(exc).__name__)
+        degraded.extend(diagnostics.get("degraded", []))
         if not sources:
             # CBR-04: v2 encendido sin fuentes verificadas (caído, vacío o
             # abstención) y respaldo legacy: búsqueda parcial declarada,
             # nunca presentada como completa.
-            degraded.append("knowledge_rag_v2")
+            if "knowledge_rag_v2" not in degraded:
+                degraded.append("knowledge_rag_v2")
     retrieval = "knowledge_rag_v2"
     if not sources:
         rows, retrieval = retrieve(db, question, scope=scope, author=author,

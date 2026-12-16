@@ -17,12 +17,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
 from app.core.database import SessionLocal, get_db
+from app.models import KnowledgeChunk, KnowledgeDocument
 from app.models.knowledge_rag import KnowledgeRagSource
 from app.services.knowledge_rag import query_translation, runtime
 from app.services.knowledge_rag.domain import DocType, SourceMetadata, SourceMetadataError
@@ -411,4 +412,66 @@ def status() -> dict:
         # Capacidad real en este proceso (A20): enabled+gate no basta si la
         # guarda de memoria omite la busqueda aqui.
         **runtime.search_capacity_status(s),
+    }
+
+
+@router.get("/completeness")
+def completeness(db: Session = Depends(get_db)) -> dict:
+    """CBR-03: completitud del índice v2 del tenant, verificable con sesión.
+
+    /status es público y solo dice flag/gates/puntos: con eso no se puede
+    saber si el drenaje de Biblioteca terminó (documentos ready sin fuente
+    v2 indexada, o fuentes queued/processing/failed). Aquí, solo para el
+    tenant de la sesión: documentos vigentes ready, cuántos tienen
+    fragmentos, cuántos tienen fuente v2 indexada (source_uri legacy del
+    documento, el mismo que escriben la migración y queue_library_document)
+    y el reparto de fuentes por estado. ``complete`` exige que todo
+    documento ready con fragmentos esté indexado y que no quede ninguna
+    fuente de Biblioteca en cola, en proceso o fallida.
+    """
+    _enabled()
+    tenant_id = _require_tenant_id(db)
+    ready_ids = set(db.scalars(select(KnowledgeDocument.id).where(
+        KnowledgeDocument.tenant_id == tenant_id,
+        KnowledgeDocument.status == "ready",
+        KnowledgeDocument.metadata_["upload"]["is_latest"].as_boolean().is_not(False),
+    )).all())
+    with_chunks = ready_ids & set(db.scalars(
+        select(KnowledgeChunk.knowledge_document_id).where(
+            KnowledgeChunk.tenant_id == tenant_id,
+        ).distinct()
+    ).all())
+    library_sources = db.execute(
+        select(KnowledgeRagSource.source_uri, KnowledgeRagSource.status).where(
+            KnowledgeRagSource.tenant_id == tenant_id,
+            KnowledgeRagSource.source_uri.like("legacy://knowledge/%"),
+        )
+    ).all()
+    indexed_ids = {
+        int(uri.rsplit("/", 1)[-1])
+        for uri, status_ in library_sources
+        if status_ == "indexed" and uri.rsplit("/", 1)[-1].isdigit()
+    }
+    pending = sum(1 for _, status_ in library_sources if status_ in {"queued", "processing"})
+    failed = sum(1 for _, status_ in library_sources if status_ == "failed")
+    by_status = {
+        status_: int(count)
+        for status_, count in db.execute(
+            select(KnowledgeRagSource.status, func.count())
+            .where(KnowledgeRagSource.tenant_id == tenant_id)
+            .group_by(KnowledgeRagSource.status)
+        ).all()
+    }
+    missing = sorted(with_chunks - indexed_ids)
+    return {
+        "ready_documents": len(ready_ids),
+        "ready_documents_with_chunks": len(with_chunks),
+        "ready_documents_without_chunks": len(ready_ids - with_chunks),
+        "indexed_library_documents": len(with_chunks & indexed_ids),
+        "missing_library_documents": len(missing),
+        "missing_document_ids": missing[:50],
+        "library_sources_pending": pending,
+        "library_sources_failed": failed,
+        "sources_by_status": by_status,
+        "complete": not missing and pending == 0 and failed == 0,
     }

@@ -45,6 +45,11 @@ describe('BrainLibraryAnswer: estado vacío', () => {
         expect(screen.getAllByText('Punto del análisis.').length).toBeGreaterThan(0);
     });
 
+    it('con índice parcial declara que puede faltar un fragmento', () => {
+        render(<BrainLibraryAnswer result={{ ...withQuote, degraded: ['knowledge_rag_v2_sparse_unavailable'] } as LibraryAnswer} />);
+        expect(screen.getByRole('status')).toHaveTextContent('parte del índice verificado no respondió');
+    });
+
     it('con mensaje de la acción no pinta el aviso de vacío', () => {
         render(<BrainLibraryAnswer result={{ ...emptyResult, message: 'demo_limit' } as LibraryAnswer} />);
         expect(screen.queryByRole('status')).toBeNull();

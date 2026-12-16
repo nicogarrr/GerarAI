@@ -78,6 +78,7 @@ export function BrainLibraryAnswer({ result }: { result: LibraryAnswer }) {
     {notice && <p className="text-sm text-gray-400">{notice}</p>}
     {result.retrieval === 'solo_texto' && <p className="text-xs text-gray-500">{t('brain.library.textOnlyNote')}</p>}
     {result.degraded?.includes('knowledge_rag_v2') && <p role="status" className="text-xs text-gray-500">{t('brain.library.partialSearchNote')}</p>}
+    {!result.degraded?.includes('knowledge_rag_v2') && result.degraded?.some((code) => code.startsWith('knowledge_rag_v2_')) && <p role="status" className="text-xs text-gray-500">{t('brain.library.partialIndexNote')}</p>}
     <Analysis result={result} />
     {result.answers.map((answer, index) => <article key={`${answer.citation.chunk_id}-${index}`} className="min-w-0 border-t border-gray-800 pt-3">
       {answer.text && <div className="mb-2 min-w-0 break-words text-sm leading-6"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{answer.text}</ReactMarkdown></div>}
