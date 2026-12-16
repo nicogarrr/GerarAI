@@ -524,3 +524,29 @@ def test_revalida_los_bytes_de_la_prueba_sin_recompilar(db, monkeypatch, change)
     if change in ("same", "other_seal"):
         assert _run(db, lean)["already_sealed"] == 1
         assert len(calls) == 1
+
+
+def test_postgres_retirada_y_borrado_contiguos_no_abortan_la_tanda(postgres_engine):
+    with (
+        Session(postgres_engine, autoflush=False, expire_on_commit=False) as db,
+        Session(postgres_engine) as writer,
+    ):
+        rows = [_thesis(db) for _ in range(3)]
+        ids = [row.id for row in rows]
+        core, calls = _core()
+        verify = core.verify_lean_source
+
+        def during(source, timeout):
+            if not calls["verify"]:
+                # El rollback de la primera fila expira también la segunda.
+                writer.get(ThesisVersion, ids[0]).status = "draft"
+                writer.delete(writer.get(ThesisVersion, ids[1]))
+                writer.commit()
+            return verify(source, timeout)
+
+        core.verify_lean_source = during
+        report = _run(db, core)
+        assert [row["thesis_id"] for row in report["results"]] == ids
+        assert report["stale_skipped"] == calls["verify"] == 2  # solo se compilan primera y tercera
+        assert report["sealed"] == 1 and report["next_after_id"] == ids[-1]
+        assert [event.resource_id for event in _audit(db, AUDIT_SEALED)] == [str(ids[-1])]

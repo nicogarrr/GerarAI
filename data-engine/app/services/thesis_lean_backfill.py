@@ -187,8 +187,12 @@ def backfill_published_lean_seals(
     else:
         timeout = max(0.1, min(float(timeout), 30.0))
 
-    candidates = db.scalars(
-        select(ThesisVersion)
+    # Una omisión hace rollback y expira todas las entidades de la sesión.
+    # Conservar claves escalares: si también borran la siguiente tesis, se
+    # puede informar y avanzar sin acceder a una instancia ORM eliminada.
+    candidates = db.execute(
+        select(ThesisVersion.id, ThesisVersion.company_id, ThesisVersion.tenant_id, ThesisVersion.version, Company.ticker)
+        .outerjoin(Company, Company.id == ThesisVersion.company_id)
         .where(ThesisVersion.status == "published", ThesisVersion.id > after_id)
         .order_by(ThesisVersion.id.asc())
         .limit(limit)
@@ -196,10 +200,25 @@ def backfill_published_lean_seals(
     known_failures = _known_deterministic_failures(db, [t.id for t in candidates])
 
     last_completed_id = after_id
-    for thesis in candidates:
-        company = db.get(Company, thesis.company_id)
-        ticker = company.ticker if company is not None else ""
+    for thesis_id, company_id, tenant_id, version, company_ticker in candidates:
+        ticker = company_ticker or ""
         report["scanned"] += 1
+        stale = {
+            "thesis_id": thesis_id,
+            "ticker": ticker,
+            "version": version,
+            "status": "stale_skipped",
+            "reason": "tesis ocupada o modificada durante el sellado",
+        }
+        thesis = db.get(ThesisVersion, thesis_id, populate_existing=True)
+        if (
+            thesis is None or thesis.status != "published" or thesis.company_id != company_id
+            or thesis.tenant_id != tenant_id or thesis.version != version or not ticker
+        ):
+            report["stale_skipped"] += 1
+            report["results"].append(stale)
+            last_completed_id = thesis_id
+            continue
 
         if lean_seal_of(thesis) is not None:
             report["already_sealed"] += 1
@@ -286,17 +305,16 @@ def backfill_published_lean_seals(
                     "via": "lean_backfill",
                 },
             )
+            failure = _result(thesis, ticker, "not_sealed_deterministic", str(reason))
             db.commit()
             report["not_sealed_deterministic"] += 1
-            report["results"].append(_result(thesis, ticker, "not_sealed_deterministic", str(reason)))
-            last_completed_id = thesis.id
+            report["results"].append(failure)
+            last_completed_id = thesis_id
             continue
 
         # No mantener un bloqueo durante Lean. Una lectura normal seguida de
         # UPDATE permite pisar ediciones o sellos concurrentes incluso aunque
         # la identidad fuese correcta al releer. Refrescar también el identity map.
-        stale = _result(thesis, ticker, "stale_skipped", "tesis ocupada o modificada durante el sellado")
-        company_id = thesis.company_id
         raw_basis = cast(ThesisVersion.valuation_basis, Text)
         raw_date = cast(ThesisVersion.updated_at, Text)
         snapshot = db.execute(
@@ -306,7 +324,7 @@ def backfill_published_lean_seals(
                 ThesisVersion.id == thesis.id,
                 ThesisVersion.status == "published",
                 ThesisVersion.company_id == company_id,
-                ThesisVersion.tenant_id == thesis.tenant_id,
+                ThesisVersion.tenant_id == tenant_id,
                 Company.ticker == ticker,
             )
             # El ticker también está en el fichero y reside en la empresa.
@@ -317,7 +335,7 @@ def backfill_published_lean_seals(
             db.rollback()
             report["stale_skipped"] += 1
             report["results"].append(stale)
-            last_completed_id = stale["thesis_id"]
+            last_completed_id = thesis_id
             continue
         thesis, basis_snapshot, date_snapshot = snapshot
         if lean_seal_of(thesis) is not None:
@@ -331,7 +349,7 @@ def backfill_published_lean_seals(
             db.rollback()
             report["stale_skipped"] += 1
             report["results"].append(stale)
-            last_completed_id = stale["thesis_id"]
+            last_completed_id = thesis_id
             continue
 
         # SQLite ignora FOR UPDATE: comparar también los valores en disco
@@ -344,7 +362,7 @@ def backfill_published_lean_seals(
                 ThesisVersion.id == thesis.id,
                 ThesisVersion.status == "published",
                 ThesisVersion.company_id == company_id,
-                ThesisVersion.tenant_id == thesis.tenant_id,
+                ThesisVersion.tenant_id == tenant_id,
                 select(Company.id).where(Company.id == company_id, Company.ticker == ticker).exists(),
                 raw_basis.is_not_distinct_from(basis_snapshot),
                 raw_date == date_snapshot,
@@ -356,7 +374,7 @@ def backfill_published_lean_seals(
             db.rollback()
             report["stale_skipped"] += 1
             report["results"].append(stale)
-            last_completed_id = stale["thesis_id"]
+            last_completed_id = thesis_id
             continue
         record_audit_event(
             db,
@@ -372,11 +390,12 @@ def backfill_published_lean_seals(
                 "via": "lean_backfill",
             },
         )
+        success = _result(thesis, ticker, "sealed")
         db.commit()
         db.expire(thesis)
         report["sealed"] += 1
-        report["results"].append(_result(thesis, ticker, "sealed"))
-        last_completed_id = thesis.id
+        report["results"].append(success)
+        last_completed_id = thesis_id
 
     report["next_after_id"] = last_completed_id
     return report
