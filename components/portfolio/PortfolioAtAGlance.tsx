@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { CASH_STALE_THRESHOLD_DAYS, cashFreshness } from './PortfolioDataNotice';
 import { netWorthBreakdown, portfolioAsOfWithQuality, portfolioSnapshotLag } from '@/lib/portfolio/cartera-canonical';
 import PortfolioBeginnerRamp from './PortfolioBeginnerRamp';
+import { InfoTip } from '@/components/ui/info-tip';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
 
 type TearsheetStream = Promise<{ value: PortfolioTearsheetType | null; error: string | null }>;
@@ -42,6 +43,65 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
             <p className="mt-1 text-sm text-gray-500">
                 {ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations })}
             </p>
+        </>
+    );
+}
+
+
+/**
+ * Rentabilidad titular única de Cartera: MWRR/XIRR con su periodo, leída del
+ * mismo tearsheet que alimenta el detalle de Historial (donde vive el TWRR).
+ * Debajo, la ganancia sobre el coste de las posiciones actuales, etiquetada
+ * como tal: no es una segunda rentabilidad ni se suma a la titular.
+ */
+function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryType; promise: TearsheetStream }) {
+    const ti = useT();
+    const f = useFormat();
+    const { value: tearsheet, error } = use(promise);
+    const performance = tearsheet?.performance ?? null;
+    const xirr = performance?.mwrr_xirr ?? null;
+    const isEmpty = summary.holdings.length === 0;
+    const gainDisplay = portfolioGainDisplay(summary);
+    const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
+    const gainLine = summary.totalGain !== null && gainDisplay.displayable
+        ? (summary.totalGainPercent !== null
+            ? ti('portfolio.summary.gainOnCostLine', {
+                amount: f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' }),
+                pct: f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
+            })
+            : ti('portfolio.summary.gainOnCostAmountLine', {
+                amount: f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' }),
+            })) + (gainDisplay.partial ? ` · ${ti('home.portfolio.partial')}` : '')
+        : null;
+    return (
+        <>
+            <p className={`text-xl font-bold sm:text-2xl ${xirr === null ? 'text-gray-500' : xirr >= 0 ? 'text-good' : 'text-bad'}`} data-testid="portfolio-headline-return">
+                {xirr === null ? '—' : f.formatPercent(xirr, { fromRatio: true, digits: 2, signDisplay: 'always' })}
+            </p>
+            {xirr !== null && performance?.start_date && performance?.end_date ? (
+                <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-headline-return-period">
+                    {ti('portfolio.summary.headlineReturnPeriod', {
+                        start: f.formatDate(performance.start_date),
+                        end: f.formatDate(performance.end_date),
+                    })}
+                </p>
+            ) : !isEmpty ? (
+                <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-headline-return-unavailable">
+                    {error ? ti('portfolio.tearsheetExtra.loadError') : ti('portfolio.summary.headlineReturnUnavailable')}
+                </p>
+            ) : null}
+            {gainLine ? (
+                <p data-private-amount className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-gain-on-cost">
+                    {gainLine}
+                </p>
+            ) : !isEmpty && !gainDisplay.displayable ? (
+                <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-return-nodata-reason">
+                    {ti(costReview ? 'portfolio.summary.costReviewShort' : 'portfolio.summary.noDataShort')}
+                    {!costReview ? (
+                        <>{' · '}<Link href="/portfolio?anadir=1" className="font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('home.portfolio.noCostBasisAction')}</Link></>
+                    ) : null}
+                </p>
+            ) : null}
         </>
     );
 }
@@ -120,22 +180,15 @@ export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }
     );
 }
 
-/** Rentabilidad, concentración y riesgo del resumen. No duplicar el patrimonio si ya está en cabecera. */
+/** Rentabilidad titular (MWRR/XIRR), concentración y riesgo del resumen. No duplicar el patrimonio si ya está en cabecera. */
 export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = false }: { summary: PortfolioSummaryType; tearsheet: TearsheetStream; hideNetWorth?: boolean }) {
     const ti = useT();
     const f = useFormat();
-    const isEmpty = summary.holdings.length === 0;
-    // Misma regla que Inicio (portfolioGainDisplay, A21): parcial declarado
-    // en cuanto hay posiciones valoradas; N/D solo sin ninguna.
-    const gainDisplay = portfolioGainDisplay(summary);
-    const noData = isEmpty || !gainDisplay.displayable || summary.totalGainPercent === null;
     const nothingYet = isBlankPortfolio(summary);
-    const isPositive = summary.totalGain !== null && summary.totalGain >= 0;
     const largest = useMemo(() => {
         const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold);
         return buildAllocationSlices(known)[0] ?? null;
     }, [summary.holdings]);
-    const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
     // Concentración sobre DOS bases: % de posiciones (donut) y % del
     // patrimonio neto. Con deuda, ASTS puede ser 61 % de las posiciones y
     // más del 100 % del neto: enseñar solo la primera base esconde el riesgo.
@@ -154,27 +207,15 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
             {!hideNetWorth ? <PortfolioNetWorth summary={summary} /> : null}
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
-                <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>
-                <p className={`text-xl font-bold sm:text-2xl ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
-                    {noData ? '—' : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                <p className="mb-1 flex items-center gap-1 text-sm font-medium text-gray-400">
+                    {ti('portfolio.summary.headlineReturnTitle')}
+                    <InfoTip label={ti('portfolio.summary.headlineReturnTitle')}>
+                        <p className="max-w-xs text-sm">{ti('portfolio.summary.headlineReturnHelp')}</p>
+                    </InfoTip>
                 </p>
-                {noData && !isEmpty && !(gainDisplay.displayable && summary.totalGain !== null) ? (
-                    <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-return-nodata-reason">
-                        {ti(costReview ? 'portfolio.summary.costReviewShort' : 'portfolio.summary.noDataShort')}
-                        {!costReview ? (
-                            <>{' · '}<Link href="/portfolio?anadir=1" className="font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('home.portfolio.noCostBasisAction')}</Link></>
-                        ) : null}
-                    </p>
-                ) : null}
-                {/* Sin % pero con ganancia calculable se enseña la ganancia:
-                    falta la base del porcentaje, no el coste, y el motivo
-                    tras la (i) no debe decir otra cosa. */}
-                {summary.totalGain !== null && gainDisplay.displayable ? (
-                    <p data-private-amount className="mt-1 text-sm text-gray-500">
-                        {f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' })}
-                        {gainDisplay.partial ? ` · ${ti('home.portfolio.partial')}` : ''}
-                    </p>
-                ) : null}
+                <Suspense fallback={<p className="text-xl font-bold text-gray-500 sm:text-2xl">—</p>}>
+                    <HeadlineReturnCell summary={summary} promise={tearsheet} />
+                </Suspense>
             </div>
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
