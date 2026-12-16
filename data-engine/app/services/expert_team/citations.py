@@ -7,6 +7,9 @@ ESTE experto y de una herramienta de su lista blanca):
   aparecer en los datos (o la fecha de la fuente) de alguna evidencia citada.
 - El periodo declarado debe coincidir con una fuente citada. Un identificador
   no acredita un importe. En tablas se comprueban las columnas por separado.
+- Para un importe reconocible de estados financieros se cotejan juntos su
+  métrica, periodo, escala, unidad y signo con una sola observación citada.
+  No se verifica prosa libre ni se calculan variaciones implícitas.
 - Tolerancia de redondeo relativa (0,5 % por defecto) y cambios de escala
   habituales al escribir (0,11 ↔ 11 %, 245 ↔ 245.000 millones…); las fechas
   de la fuente solo valen tal cual.
@@ -199,6 +202,171 @@ def _columns_supported(text: str, rows: list[tuple[set[str], list[float]]], tol:
     return True
 
 
+# Only assertions that can be read as a single known reported observation.
+# Do not infer metrics, currencies, computed growth or anonymous table headings.
+_FINANCIAL_ALIASES = {
+    "revenue": r"(?:net sales|sales|revenues?|ingresos|ventas(?: netas)?)",
+    "net_income": r"(?:net income|net profits?|net loss(?:es)?|beneficios? netos?|resultados? netos?|pérdidas? netas?)",
+    "operating_income": r"(?:operating (?:income|profit)|beneficios? operativos?|resultados? de explotación|ebit)",
+    "free_cash_flow": r"(?:free cash flow|flujo de caja libre|fcf)",
+    "gross_margin": r"(?:gross(?: profit)? margin|margen bruto)",
+    "operating_margin": r"(?:operating margin|margen operativo)",
+    "net_margin": r"(?:net(?: profit)? margin|margen neto)",
+    "net_debt": r"(?:net debt|deuda neta)",
+    "eps_diluted": r"(?:diluted (?:eps|earnings per share)|eps diluido|bpa diluido|beneficio diluido por acción)",
+    "ebitda": r"(?:ebitda)",
+}
+_FINANCIAL_METRIC = re.compile(
+    r"\b(?:" + "|".join(f"(?P<{metric}>{alias})" for metric, alias in _FINANCIAL_ALIASES.items()) + r")\b", re.I,
+)
+_LOSS = re.compile(r"(?:net loss(?:es)?|pérdidas? netas?)", re.I)
+_CLAUSE_BREAK = re.compile(r"[;!?]|\.(?!\d)(?=\s|$)|,\s+|\s+(?:and|y|e|versus|vs\.?|frente a)\s+", re.I)
+_CURRENCY = (
+    r"USD\b|EUR\b|GBP\b|CAD\b|AUD\b|CHF\b|JPY\b|HKD\b|CNY\b|MXN\b|SEK\b|NOK\b|DKK\b"
+    r"|US\$|CA\$|AU\$|HK\$|MX\$|[$€£]"
+)
+_CURRENCY_WORD = r"d[oó]lares?\b|dollars?\b|euros?\b|libra(?:s)?\b|pounds?\b|(?:shares|acciones)\b"
+_PERCENT = r"%|percent\b|por ciento\b"
+_CHANGE = re.compile(
+    r"\b(?:increased|rose|grew|climbed|improved|decreased|fell|declined|dropped|contracted"
+    r"|creció|aumentó|subió|mejoró|bajó|cayó|disminuyó|descendió|se redujo)\b", re.I,
+)
+_LEVEL = re.compile(r"\b(?:to|a|al|hasta)(?:\s+(?:el|un))?\s*$", re.I)
+_SCALES = {
+    "millardos": 1e9, "millardo": 1e9, "mil millones": 1e9, "miles de millones": 1e9,
+    "billion": 1e9, "billions": 1e9, "billón": 1e12, "billones": 1e12,
+    "millón": 1e6, "millones": 1e6, "million": 1e6, "millions": 1e6,
+    "mil": 1e3, "thousand": 1e3, "thousands": 1e3,
+}
+_SCALE = r"\b(?:" + "|".join(k.replace(" ", r"\s+") for k in _SCALES) + r")\b"
+_AMOUNT = re.compile(
+    rf"(?<![\w.,])(?P<opening>\(\s*)?(?P<sign>(?:[-−+]|minus\b|menos\b)\s*)?"
+    rf"(?:(?P<prefix>{_CURRENCY})\s*(?P<post_sign>[-−+]\s*)?)?"
+    rf"(?P<number>\d+(?:[.,]\d+)*)(?!\w|[.,]\d)"
+    rf"(?:\s*(?P<scale>{_SCALE}))?"
+    rf"(?:\s*(?:de\s+)?(?P<unit>{_PERCENT}|{_CURRENCY}|{_CURRENCY_WORD}))?"
+    r"(?:\s*(?P<per_share>/\s*(?:share|acción)\b|per share\b|por acción\b))?"
+    r"(?P<closing>\s*\))?",
+    re.I,
+)
+_UNIT_ALIASES = {
+    "US$": "USD", "CA$": "CAD", "AU$": "AUD", "HK$": "HKD", "MX$": "MXN",
+    "€": "EUR", "EURO": "EUR", "EUROS": "EUR", "£": "GBP", "LIBRA": "GBP",
+    "LIBRAS": "GBP", "POUND": "GBP", "POUNDS": "GBP",
+    "DÓLAR": "$", "DÓLARES": "$", "DOLLAR": "$", "DOLLARS": "$",
+    "PERCENT": "%", "POR CIENTO": "%", "ACCIONES": "SHARES",
+}
+_DOLLAR_UNITS = {"USD", "CAD", "AUD", "HKD", "MXN", "NZD", "SGD"}
+
+
+def _financial_readings(token: str) -> set[float]:
+    """Accept unambiguous ES/EN and both readings of one 3-digit group."""
+    if token.isdigit():
+        return {float(token)}
+    out: set[float] = set()
+    for thousands, decimal in ((",", "."), (".", ",")):
+        th, dec = re.escape(thousands), re.escape(decimal)
+        if re.fullmatch(rf"(?:\d{{1,3}}(?:{th}\d{{3}})+|\d+)(?:{dec}\d+)?", token):
+            out.add(float(token.replace(thousands, "").replace(decimal, ".")))
+    return out
+
+
+def _amount_supported(
+    amount: re.Match[str], metric_label: str, unit: str, value: float, tolerance: float,
+) -> bool:
+    symbols = [s for s in (amount["prefix"], amount["unit"]) if s]
+    units = {_UNIT_ALIASES.get(s.upper(), s.upper()) for s in symbols}
+    if "$" in units and len(units) == 2 and units & _DOLLAR_UNITS:
+        units.discard("$")
+    if len(units) > 1:
+        return False
+    written_unit = next(iter(units), "")
+    source_unit, _, basis = unit.upper().partition("/")
+    if amount["per_share"] and basis != "SHARE":
+        return False
+    scale = _SCALES.get(" ".join((amount["scale"] or "").lower().split()), 1)
+    if written_unit == "%":
+        if source_unit in {"DECIMAL", "RATIO"}:
+            scale /= 100
+        elif source_unit not in {"%", "PERCENT"}:
+            return False
+    elif written_unit == "$":
+        if source_unit not in _DOLLAR_UNITS:
+            return False
+    elif written_unit and written_unit != source_unit:
+        return False
+    sign = (amount["sign"] or amount["post_sign"] or "").strip().lower()
+    negative = sign in {"-", "−", "minus", "menos"} or bool(amount["opening"] and amount["closing"])
+    if _LOSS.fullmatch(metric_label):
+        if sign == "+":
+            return False
+        negative = True
+    multiplier = -scale if negative else scale
+    return any(math.isclose(reading * multiplier, value, rel_tol=tolerance, abs_tol=1e-9)
+               for reading in _financial_readings(amount["number"]))
+
+
+def _financial_observations_supported(
+    text: str, declared_metric: str | None, rows: list[tuple[set[str], dict[str, Any]]], tol: float,
+) -> bool:
+    """Bind recognizable reported figures to one row; no cross-row/lane substitution."""
+    if not rows:
+        return True
+    hint = (declared_metric or "").strip().lower().replace(" ", "_")
+
+    def supports(part: str, label: re.Match[str] | None = None, extra_periods: set[str] | None = None) -> bool:
+        periods, figures = _periods(part)
+        found = list(_FINANCIAL_METRIC.finditer(figures))
+        if len(found) > 1:
+            return True  # ambiguous prose, still checked by the existing numeric rule
+        label = (found[0] if found else None) or label
+        metric = label.lastgroup if label else hint
+        amounts = list(_AMOUNT.finditer(figures))
+        if not metric or metric not in _FINANCIAL_ALIASES or len(amounts) != 1:
+            return True
+        amount = amounts[0]
+        if found and amount["unit"] and re.fullmatch(_PERCENT, amount["unit"], re.I):
+            between = figures[found[0].end():amount.start()]
+            if _CHANGE.search(between) and not _LEVEL.search(between):
+                # "fell by 25%" is a variation, not evidence that the level was 25%.
+                return False
+        periods |= extra_periods or set()
+        annual = bool(periods) and all(re.fullmatch(r"(?:19|20)\d{2}", p) for p in periods)
+        for row_periods, row in rows:
+            if not periods <= row_periods or (annual and any(re.match(r"Q[1-4]|\d{4}-", p) for p in row_periods)):
+                continue
+            value = row["values"].get(metric)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and _amount_supported(
+                amount, label[0] if label else "", str(row["units"].get(metric) or ""), value, tol,
+            ):
+                return True
+        return False
+
+    columns: dict[int, set[str]] = {}
+    for line in text.splitlines():
+        if "|" in line:
+            cells = line.strip().strip("|").split("|")
+            if not columns:
+                columns = {index: periods for index, cell in enumerate(cells)
+                           if index and (periods := _periods(cell)[0])}
+            elif label := _FINANCIAL_METRIC.search(cells[0]):
+                for index, periods in columns.items():
+                    if index < len(cells) and not supports(cells[index], label, periods):
+                        return False
+            continue
+        columns.clear()
+        label = None
+        for part in _CLAUSE_BREAK.split(line):
+            found = list(_FINANCIAL_METRIC.finditer(part))
+            # «Ingresos de 100 en FY2024 y 130 en FY2025»: the period-only
+            # second clause still refers to the same metric. Don't carry it
+            # into another unrelated clause.
+            if not supports(part, label if _periods(part)[0] else None):
+                return False
+            label = found[0] if len(found) == 1 else label if not found else None
+    return True
+
+
 def figures_supported(text: str, source: Any, rel_tol: float = 0.005) -> bool:
     """Cada cifra escrita en ``text`` (salvo enteros 0–10 e ids ev-N) aparece en
     ``source`` (texto o datos), con la misma tolerancia y escalas que una afirmación."""
@@ -222,11 +390,16 @@ def citation_validator(*, mode: Literal["drop", "mark"] = "drop", rel_tol: float
         if not reason:
             keys, figures = _periods(_EVIDENCE_ID.sub(" ", claim.text))
             rows: list[tuple[set[str], list[float]]] = []
+            financial: list[tuple[set[str], dict[str, Any]]] = []
             for cid in claim.citations:
                 evidence = ledger.get(cid)
                 if evidence is not None:
                     periods = _source_periods(dict(evidence.source))
                     rows.append((periods, list(_numbers_in(evidence.data))))
+                    if (evidence.source.get("table") == "financial_facts" and isinstance(evidence.data, dict)
+                            and isinstance(evidence.data.get("values"), dict)
+                            and isinstance(evidence.data.get("units"), dict)):
+                        financial.append((periods, evidence.data))
             if not keys <= set().union(*(periods for periods, _ in rows)) or (
                 "|" in claim.text and keys and not _columns_supported(claim.text, rows, rel_tol)
             ):
@@ -242,6 +415,10 @@ def citation_validator(*, mode: Literal["drop", "mark"] = "drop", rel_tol: float
                 if not any(_close(r, k, rel_tol) for r in readings for k in data_numbers):
                     reason = "number_not_in_evidence"
                     break
+            if not reason and not _financial_observations_supported(
+                _EVIDENCE_ID.sub(" ", claim.text), claim.metric, financial, rel_tol,
+            ):
+                reason = "financial_observation_mismatch"
         if reason and mode == "mark":
             return MARK_PREFIX + reason
         return reason
