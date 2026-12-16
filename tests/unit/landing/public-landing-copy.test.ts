@@ -188,7 +188,7 @@ describe('copy de acceso de la landing', () => {
         const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
         expect(landing).toContain('<PublicReadingPrefs');
         expect(landing.indexOf('<PublicReadingPrefs')).toBeLessThan(landing.indexOf('<LandingMockup />'));
-        expect(landing).toContain('href="/ejemplo"');
+        expect(landing).not.toContain('href="/ejemplo"');
         expect(landing).toContain("t('landing.hero.paths.beginner.title')");
         const ejemplo = readFileSync('app/(public)/ejemplo/page.tsx', 'utf8');
         expect(ejemplo).toContain('<PublicReadingPrefs');
