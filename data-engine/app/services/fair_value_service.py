@@ -96,6 +96,12 @@ class Candidate:
     # la ficha, el PDF y el resto de consumidores canonicos mostraban la
     # cifra fuera de banda sin el aviso (A22). Se sirve con la lectura.
     plausibility_warning: dict | None = None
+    # Precio comparable DE LA MISMA corrida (misma divisa/base que value),
+    # para que choose() calcule la banda 0,2x-5x aunque el motor no emita
+    # plausibility_warning (BRM-04: relative_multiples/ddm/sotp/sector/
+    # pre_revenue/commodity no lo emitían y un 100x orientativo se servía
+    # como normal). None = sin precio comparable: no se inventa la banda.
+    comparable_price: float | None = None
     # Vigencia de la tesis frente a sus insumos y al motor (solo candidatos
     # tesis). None = sin evidencia en ningún sentido (no desplaza: la cifra
     # revisada no se esconde por no poder comprobar); False = desactualizada
@@ -138,16 +144,45 @@ def _positive(raw: object) -> float | None:
     return value if math.isfinite(value) and value > 0 else None
 
 
+def _computed_plausibility_warning(candidate: Candidate) -> dict | None:
+    """Banda 0,2x-5x calculada en el punto único (BRM-04).
+
+    El aviso del motor manda si existe; si el motor no lo emitió pero el
+    candidato trae el precio comparable de su corrida, la banda se calcula
+    aquí desde value/precio. Sin precio comparable no se inventa nada.
+    """
+    if candidate.plausibility_warning:
+        return candidate.plausibility_warning
+    price = candidate.comparable_price
+    if price is None or isinstance(price, bool) or not math.isfinite(price) or price <= 0:
+        return None
+    if guarded_upside(candidate.value, price)[1] != REASON_RATIO_OUT_OF_BAND:
+        return None
+    warning = {
+        "code": "fair_value_far_from_price",
+        "band": list(FAIR_VALUE_RATIO_BAND),
+        "message_es": "El valor del motor está fuera de la banda 0,2x–5x frente al precio.",
+    }
+    ratio = candidate.value / price
+    if math.isfinite(ratio):
+        warning["ratio_to_price"] = ratio
+    return warning
+
+
 def _extreme_nonpublishable(candidate: Candidate) -> bool:
-    """Orientativo fuera de la banda 0,2x-5x: el aviso del motor lo declara.
+    """Orientativo fuera de la banda 0,2x-5x, declarado o calculado.
 
     Sin ratio en el aviso, el aviso mismo es la declaración de fuera de
     banda (solo se emite fuera); con ratio dentro de banda es un aviso
-    heredado y no cuarentena nada.
+    heredado y no cuarentena nada. Sin aviso del motor, la banda se
+    calcula desde el precio comparable de la corrida (BRM-04).
     """
-    if candidate.publishable or not candidate.plausibility_warning:
+    if candidate.publishable:
         return False
-    ratio = candidate.plausibility_warning.get("ratio_to_price")
+    warning = _computed_plausibility_warning(candidate)
+    if not warning:
+        return False
+    ratio = warning.get("ratio_to_price")
     if isinstance(ratio, bool) or not isinstance(ratio, (int, float)):
         return True
     return not math.isfinite(ratio) or guarded_upside(ratio, 1)[1] == REASON_RATIO_OUT_OF_BAND
@@ -394,7 +429,8 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
             "low": round(candidate.range_low, 4),
             "high": round(candidate.range_high, 4),
         }
-    if candidate.plausibility_warning:
+    plausibility_warning = _computed_plausibility_warning(candidate)
+    if plausibility_warning:
         label += " · fuera de banda de plausibilidad"
     return {
         "value": round(candidate.value, 4),
@@ -404,7 +440,7 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         **({"estimated_inputs": list(candidate.estimated_inputs)} if candidate.estimated_inputs else {}),
         **({"method_label": candidate.method_label} if candidate.method_label else {}),
         **({"warnings": list(candidate.warnings)} if candidate.warnings and source != "tesis" else {}),
-        **({"plausibility_warning": candidate.plausibility_warning} if candidate.plausibility_warning else {}),
+        **({"plausibility_warning": plausibility_warning} if plausibility_warning else {}),
         # Una tesis publicada es una cifra final; el motor solo si es publicable.
         "publishable": source != "motor_orientativo",
         "as_of": candidate.as_of.isoformat() if candidate.as_of else None,
@@ -608,6 +644,7 @@ def thesis_candidates(
             inputs_fresh=freshness.get(int(row.company_id)),
             model_current=model_current.get(int(row.company_id)),
             plausibility_warning=_plausibility_warning(basis),
+            comparable_price=_comparable_price(basis),
             **_candidate_units(basis),
             **_scenario_range(basis, row.bear_value, row.bull_value),
         )
@@ -812,6 +849,18 @@ def _plausibility_warning(payload: object) -> dict | None:
             and all(isinstance(x, (int, float)) and math.isfinite(x) for x in band)):
         out["band"] = [float(band[0]), float(band[1])]
     return out
+
+
+def _comparable_price(payload: object) -> float | None:
+    """Precio comparable de la corrida, saneado (nunca un sustituto nuevo).
+
+    ValuationService limpia current_price cuando no puede comparar divisa/
+    base; en ese caso la banda no se calcula (BRM-04 sin inventar precio).
+    """
+    if not isinstance(payload, dict):
+        return None
+    raw = payload.get("current_price")
+    return None if isinstance(raw, bool) else _positive(raw)
 
 
 def _engine_plausibility_warning(payload: dict, listed_value: float) -> dict | None:
@@ -1119,6 +1168,7 @@ def persisted_engine_readings(
             method_label=_method_label(payload),
             warnings=_engine_warnings(payload),
             plausibility_warning=_engine_plausibility_warning(payload, value),
+            comparable_price=_comparable_price(payload),
             **_candidate_units(payload),
             **_scenario_range(payload, payload.get("bear_value"), payload.get("bull_value")),
         )
@@ -1383,6 +1433,7 @@ def resolve_fair_value(
                     publishable=bool(result.get("publishable")),
                     warnings=_engine_warnings(result),
                     plausibility_warning=_engine_plausibility_warning(result, value),
+                    comparable_price=_comparable_price(result),
                     **_candidate_units(result),
                     **_scenario_range(result, result.get("bear_value"), result.get("bull_value")),
                 )
