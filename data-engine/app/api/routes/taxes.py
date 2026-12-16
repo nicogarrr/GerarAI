@@ -52,7 +52,9 @@ def tax_report(
     imposible de cachear y capaz de devolver 500 en un camino de lectura. El
     calculo forzado vive en POST /report/{fiscal_year}/regenerate, que ya
     existe; este handler usa `get_report`, que devuelve el informe persistido
-    o lo calcula EN MEMORIA sin escribir (`persisted=False`).
+    (con su capa de declaración ya guardada) o el estado `not_generated`
+    sin cifras. Un GET nunca recalcula el ejercicio ni los anteriores
+    para la compensación de pérdidas (BCF-10).
     """
     _validate_year(fiscal_year)
     try:
