@@ -27,7 +27,7 @@ import threading
 import time
 from collections import deque
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from app.core.config import Settings, get_settings
@@ -45,6 +45,40 @@ _MIN_TOKEN_LENGTH = 32
 # comparing or reading the body.
 _MAX_TOKEN_LENGTH = 1024
 _WINDOW_SECONDS = 60.0
+
+# Códigos JSON-RPC del transporte (los de método/herramienta viven en
+# despachar): -32600 petición inválida, -32603 error interno y el rango
+# de servidor -32000..-32099 para flag/auth/origen/límite. El status
+# HTTP sigue diciendo lo mismo que antes; lo que cambia es que el
+# cuerpo ya no alterna entre {detail} de FastAPI y {error} JSON-RPC.
+_RPC_CODES = {400: -32600, 401: -32001, 403: -32003, 404: -32004,
+              413: -32600, 429: -32029, 503: -32603}
+
+
+class McpTransportError(Exception):
+    """Fallo del transporte con status HTTP y cuerpo JSON-RPC."""
+
+    def __init__(self, status: int, message: str,
+                 headers: dict | None = None):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+        self.headers = headers or {}
+
+    @property
+    def status_code(self) -> int:
+        return self.status
+
+    def response(self, request_id: object = None) -> JSONResponse:
+        headers = {"Cache-Control": "no-store", **self.headers}
+        if self.status == 401:
+            headers.setdefault("WWW-Authenticate", "Bearer")
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": request_id,
+             "error": {"code": _RPC_CODES.get(self.status, -32603),
+                       "message": self.message}},
+            status_code=self.status, headers=headers)
+
 
 _rate_lock = threading.Lock()
 _rate_hits: dict[str, deque[float]] = {}
@@ -65,14 +99,14 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
                           if not v or v[-1] <= now - _WINDOW_SECONDS]:
                 del _rate_hits[stale]
             if len(_rate_hits) >= 8192:
-                raise HTTPException(
+                raise McpTransportError(
                     429, "Limite de peticiones alcanzado; reintenta en un minuto",
                     headers={"Retry-After": "60"})
         hits = _rate_hits.setdefault(key, deque())
         while hits and hits[0] <= now - _WINDOW_SECONDS:
             hits.popleft()
         if len(hits) >= limit:
-            raise HTTPException(429, "Limite de peticiones alcanzado; reintenta en un minuto",
+            raise McpTransportError(429, "Limite de peticiones alcanzado; reintenta en un minuto",
                                 headers={"Retry-After": "60"})
         hits.append(now)
 
@@ -90,15 +124,15 @@ async def _read_body_capped(request: Request) -> bytes:
     if declared is not None:
         try:
             if int(declared) > MAX_BODY_BYTES:
-                raise HTTPException(413, "Cuerpo demasiado grande")
+                raise McpTransportError(413, "Cuerpo demasiado grande")
         except ValueError:
-            raise HTTPException(400, "Content-Length no válido") from None
+            raise McpTransportError(400, "Content-Length no válido") from None
     chunks: list[bytes] = []
     total = 0
     async for chunk in request.stream():
         total += len(chunk)
         if total > MAX_BODY_BYTES:
-            raise HTTPException(413, "Cuerpo demasiado grande")
+            raise McpTransportError(413, "Cuerpo demasiado grande")
         chunks.append(chunk)
     return b"".join(chunks)
 
@@ -110,12 +144,12 @@ async def _check_budget(settings: Settings, key: str, limit: int) -> None:
     try:
         count, retry_after = await record_mcp_hit(key, redis_url=settings.redis_url, limit=limit)
     except RateLimitBackendUnavailable:
-        raise HTTPException(
+        raise McpTransportError(
             503, "Servicio de límites temporalmente no disponible",
             headers={"Retry-After": "60"},
         ) from None
     if count > limit:
-        raise HTTPException(
+        raise McpTransportError(
             429, "Límite de peticiones alcanzado",
             headers={"Retry-After": str(retry_after)},
         )
@@ -123,13 +157,20 @@ async def _check_budget(settings: Settings, key: str, limit: int) -> None:
 
 @router.post("/api/mcp", include_in_schema=False)
 async def mcp_endpoint(request: Request) -> Response:
+    try:
+        return await _mcp_endpoint(request)
+    except McpTransportError as exc:
+        return exc.response()
+
+
+async def _mcp_endpoint(request: Request) -> Response:
     settings = get_settings()
     if not getattr(settings, "mcp_solo_lectura_enabled", False):
-        raise HTTPException(404, "No encontrado")
+        raise McpTransportError(404, "No encontrado")
     origin = request.headers.get("origin")
     allowed_origin = getattr(settings, "mcp_solo_lectura_allowed_origin", None)
     if origin and origin != allowed_origin:
-        raise HTTPException(403, "Origen no autorizado")
+        raise McpTransportError(403, "Origen no autorizado")
     # Presupuesto por IP antes de autenticar: los intentos con clave mala
     # también cuentan (antes solo contaban las claves válidas).
     client_ip = public_client_ip(request, settings)
@@ -140,11 +181,11 @@ async def mcp_endpoint(request: Request) -> Response:
     if not presented:
         presented = request.headers.get("x-api-key", "").strip()
     if not presented:
-        raise HTTPException(
+        raise McpTransportError(
             401, "Crea tu clave API en Ajustes y mándala como "
                  "Authorization: Bearer <clave> o X-API-Key: <clave>")
     if len(presented) > _MAX_TOKEN_LENGTH:
-        raise HTTPException(
+        raise McpTransportError(
             401, "Clave API no válida: crea la tuya en Ajustes y mándala "
                  "como Authorization: Bearer <clave> o X-API-Key: <clave>")
 
@@ -173,7 +214,7 @@ async def mcp_endpoint(request: Request) -> Response:
             try:
                 key = public_api.authenticate(db, presented)
             except public_api.PublicApiError:
-                raise HTTPException(
+                raise McpTransportError(
                     401, "Clave API no válida, revocada o caducada. "
                          "Crea una nueva en Ajustes.") from None
             scopes = set(key.scopes or [])
@@ -195,7 +236,7 @@ async def mcp_endpoint(request: Request) -> Response:
             registro = service.build_registry(
                 db, portfolio_tenant_id=None, account_tenant_id=None)
         else:
-            raise HTTPException(
+            raise McpTransportError(
                 401, "Clave API no válida: crea la tuya en Ajustes y mándala "
                      "como Authorization: Bearer <clave> o X-API-Key: <clave>")
         response = despachar(registro, message, activado=True)
