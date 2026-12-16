@@ -33,7 +33,7 @@ def test_security_clients_have_bounded_timeouts_and_no_hidden_retry(monkeypatch)
         monkeypatch.setattr(rate_limit, '_now', lambda: 100.0)
         monkeypatch.setattr(redis.asyncio, 'from_url', factory)
         assert await replay.consume_nonce('nonce', ttl_seconds=60, redis_url='redis://unused', allow_local_fallback=False)
-        assert await rate_limit._record_hit('rate', window_seconds=60, use_redis=True, redis_url='redis://unused', degrade_to_local=False) == (1, 60)
+        assert await rate_limit._record_hit('rate', window_seconds=60, use_redis=True, redis_url='redis://unused', degrade_to_local=False) == (1, 60, False)
         assert await rate_limit._count_hits('rate', use_redis=True, redis_url='redis://unused') == 1
         # Pooled guard client: nonce + rate-limit + count share one client
         # per (URL, loop) instead of opening a TCP connection per check.

@@ -30,6 +30,7 @@ from app.core.errors import redact_secrets
 from app.core.rate_limit import (
     WINDOW_SECONDS,
     RateLimitBackendUnavailable,
+    _local_worker_divisor,
     _record_hit,
     public_client_ip,
 )
@@ -105,7 +106,7 @@ async def _hit(bucket: str, ident: str, limit: int) -> bool:
     settings = get_settings()
     digest = hashlib.sha256(f"client-errors:{bucket}:{ident}".encode()).hexdigest()
     try:
-        count, _ = await _record_hit(
+        count, _, degraded = await _record_hit(
             f"cavaai:rate:{digest}",
             window_seconds=WINDOW_SECONDS,
             use_redis=not settings.is_local_environment,
@@ -114,7 +115,8 @@ async def _hit(bucket: str, ident: str, limit: int) -> bool:
         )
     except RateLimitBackendUnavailable:
         return False
-    return count <= limit
+    effective = max(1, limit // _local_worker_divisor()) if degraded else limit
+    return count <= effective
 
 
 def _empty(status: int, headers: dict[str, str] | None = None) -> Response:

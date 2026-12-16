@@ -257,7 +257,7 @@ def test_rate_limit_cubo_propio(monkeypatch):
 
     async def fake_hit(key, **kw):
         seen.append(key)
-        return 1, 1
+        return 1, 1, False
 
     monkeypatch.setattr(rl, "_record_hit", fake_hit)
     req = NS(headers={}, client=NS(host="1.2.3.4"), method="GET", url=NS(path="/x"))
@@ -267,7 +267,7 @@ def test_rate_limit_cubo_propio(monkeypatch):
     assert rl.DIAGNOSTICS_LIMIT_PER_MINUTE <= 10
 
     async def over(key, **kw):
-        return rl.DIAGNOSTICS_LIMIT_PER_MINUTE + 1, 7
+        return rl.DIAGNOSTICS_LIMIT_PER_MINUTE + 1, 7, False
 
     monkeypatch.setattr(rl, "_record_hit", over)
     from fastapi import HTTPException
@@ -277,7 +277,7 @@ def test_rate_limit_cubo_propio(monkeypatch):
     assert e.value.status_code == 429
     # el cubo del ICS sigue con su propio limite
     async def feed_ok(key, **kw):
-        return rl.DIAGNOSTICS_LIMIT_PER_MINUTE + 1, 7
+        return rl.DIAGNOSTICS_LIMIT_PER_MINUTE + 1, 7, False
 
     monkeypatch.setattr(rl, "_record_hit", feed_ok)
     asyncio.run(rl.enforce_public_ip_rate_limit(req))
@@ -357,7 +357,7 @@ def test_gate_abierto_cuenta_y_da_429_al_superar(monkeypatch):
 
     async def over(key, **kw):
         n.append(key)
-        return len(n), 5
+        return len(n), 5, False
 
     monkeypatch.setattr(rl, "_record_hit", over)
     c = _client(monkeypatch, limiter=False)

@@ -134,7 +134,7 @@ def _run_rate_limit(monkeypatch, path, enabled=True):
     monkeypatch.setattr(rl, "get_settings", lambda: settings)
 
     async def hit(*a, **k):
-        return 1, 0
+        return 1, 0, False
 
     monkeypatch.setattr(rl, "_record_hit", hit)
     calls = []

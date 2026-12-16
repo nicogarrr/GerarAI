@@ -37,7 +37,7 @@ def watchlist_client(monkeypatch):
             yield session
 
     async def record(_bucket):
-        return 1, 12
+        return 1, 12, False
 
     watchlist_queries = []
 

@@ -294,7 +294,7 @@ def test_openapi_http_formats_keep_compatibility_and_limits(monkeypatch, query, 
 
     async def record(bucket):
         buckets.append(bucket)
-        return 1, 12
+        return 1, 12, False
 
     monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
     response = TestClient(main.app).get(f"/api/v1/openapi.json{query}")
@@ -314,6 +314,30 @@ def test_openapi_http_formats_keep_compatibility_and_limits(monkeypatch, query, 
     assert response.headers["x-request-id"]
 
 
+def test_enforce_limits_degraded_aplica_divisor_de_workers(monkeypatch):
+    """Degrade local con 2 workers: el límite efectivo del cubo IP se divide."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.core import rate_limit
+    from app.services.public_api import PublicApiError, enforce_limits
+
+    monkeypatch.setenv("UVICORN_WORKERS", "2")
+
+    async def record(_bucket):
+        # Con Redis caído (degraded) y 2 workers, el límite efectivo es 30.
+        return 31, 12, True
+
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    monkeypatch.setattr(rate_limit, "get_settings", lambda: service.get_settings())
+    request = SimpleNamespace(client=SimpleNamespace(host="203.0.113.9"), headers=[], scope=None)
+    import pytest
+
+    with pytest.raises(PublicApiError) as exc:
+        asyncio.run(enforce_limits(request, None))
+    assert exc.value.status == 429
+
+
 def test_raw_openapi_http_is_rate_limited_with_standard_error(monkeypatch):
     from fastapi.testclient import TestClient
 
@@ -321,7 +345,7 @@ def test_raw_openapi_http_is_rate_limited_with_standard_error(monkeypatch):
     from app.core import rate_limit
 
     async def record(_bucket):
-        return service.OPENAPI_IP_RATE_LIMIT + 1, 12
+        return service.OPENAPI_IP_RATE_LIMIT + 1, 12, False
 
     monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
     response = TestClient(main.app).get("/api/v1/openapi.json?format=raw")
@@ -358,7 +382,7 @@ def test_v1_fallo_en_lectura_conserva_contrato_y_cupo(monkeypatch, fault, status
 
     async def record(bucket):
         counts.append(bucket)
-        return 2, 15
+        return 2, 15, False
 
     def fail(*_args):
         raise {
@@ -420,7 +444,7 @@ def test_v1_validation_y_404_usan_envoltorio_estandar(monkeypatch):
     from app.core import rate_limit
 
     async def record(_bucket):
-        return 1, 12
+        return 1, 12, False
 
     monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
     client = TestClient(main.app)
@@ -451,7 +475,7 @@ def test_v1_401_cuenta_ip_y_lleva_cabeceras_rate_limit(monkeypatch):
 
     async def record(bucket):
         buckets.append(bucket)
-        return 1, 12
+        return 1, 12, False
 
     monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
     response = TestClient(main.app).get("/api/v1/me")
