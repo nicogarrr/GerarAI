@@ -446,6 +446,8 @@
       "screener": "Saved screeners"
     },
     "expiry": "Expiry",
+    "rateLimitLabel": "Requests per minute limit",
+    "rateLimitHint": "Between 1 and 120 per key; 60 is the default. Every response shows what is left with X-RateLimit-Remaining.",
     "expiryNever": "Never expires",
     "expiry30": "30 days",
     "expiry90": "90 days",

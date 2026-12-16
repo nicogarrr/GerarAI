@@ -446,6 +446,8 @@
       "screener": "Screener guardado"
     },
     "expiry": "Caducidad",
+    "rateLimitLabel": "Límite de peticiones por minuto",
+    "rateLimitHint": "Entre 1 y 120 por clave; 60 es el valor por defecto. Cada respuesta indica lo que queda con X-RateLimit-Remaining.",
     "expiryNever": "Sin caducidad",
     "expiry30": "30 días",
     "expiry90": "90 días",
