@@ -31,7 +31,7 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.database import schema_migration_issues
 from app.services.connectors.alpha_vantage import get_alpha_vantage_client
-from app.services.data_source_health import SUPPLEMENTARY_SOURCES, get_data_source_registry
+from app.services.data_source_health import get_data_source_registry
 
 router = APIRouter(tags=["health"])
 
@@ -139,25 +139,29 @@ def _freshness_status(*, now: datetime | None = None) -> dict:
     }
 
 
-# GDELT es suplementario: su ficha declara fallback automatico (Yahoo/Google
-# RSS por ticker) y el componente ``news`` ya degrada si la ingesta real se
-# queda stale. Medido en prod (15-dic-2026): GDELT devuelve 429 en casi toda
-# consulta pese al pacing de 5 s, su disyuntor vive abierto y eso marcaba
-# TODO ``providers`` degradado de forma permanente con las noticias frescas.
-# El freno sigue visible en el detalle autenticado; solo no tumba el
-# agregado. SEC/Yahoo/Google si degradan: son carriles primarios.
-# La misma lista excluye la fuente del registro de salud (local y
-# compartido por Redis) en data_source_health: excluir solo el freno
-# dejaba el otro camino degradando por GDELT.
-_SUPPLEMENTARY_BRAKE_PROVIDERS = SUPPLEMENTARY_SOURCES
+# El agregado ``providers`` promete precios y fundamentales (ver
+# AGGREGATE_SOURCES en data_source_health), asi que solo degradan los
+# frenos 429 de esos carriles: yahoo (-> yahoo_finance) y sec
+# (-> sec_edgar). Los frenos de carriles de noticias (gdelt y
+# google-news, ambos con fallback RSS entre si) no lo tumban: el
+# componente ``news`` ya degrada si la ingesta real se queda stale y el
+# freno sigue visible en el detalle autenticado. Medido en prod:
+# 15-dic-2026 GDELT (429 en casi toda consulta pese al pacing de 5 s) y
+# 16-dic-2026 google-news (freno abierto desde las 06:01 CET con el
+# registro agregado healthy y noticias frescas) marcaban TODO
+# ``providers`` degradado sin que precios ni fundamentales fallaran.
+# Lista blanca, como AGGREGATE_SOURCES: un freno futuro de un carril
+# suplementario no reintroduce el falso degradado; uno primario nuevo
+# se anade aqui junto a su fuente en AGGREGATE_SOURCES.
+_DEGRADING_BRAKE_PROVIDERS = frozenset({"yahoo", "sec"})
 
 
 def _degrading_brakes() -> list:
-    """Frenos abiertos de carriles primarios (excluye suplementarios)."""
+    """Frenos abiertos de carriles de precios/fundamentales."""
     return [
         brake
         for brake in _open_provider_brakes()
-        if brake.get("provider") not in _SUPPLEMENTARY_BRAKE_PROVIDERS
+        if brake.get("provider") in _DEGRADING_BRAKE_PROVIDERS
     ]
 
 
