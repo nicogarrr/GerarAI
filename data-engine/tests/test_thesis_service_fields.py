@@ -52,7 +52,9 @@ def test_confidence_score_ladder():
 def test_hypothesis_honest_when_inputs_missing():
     service = ThesisService()
     text = service._hypothesis(_company(), {"current_price": None})
-    assert "faltan datos" in text
+    assert "esta generación" in text
+    assert "cierre comparable" in text
+    assert "faltan datos de mercado" not in text
     assert "Hipótesis en formación" in text
 
 

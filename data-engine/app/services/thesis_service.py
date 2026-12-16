@@ -2229,8 +2229,9 @@ class ThesisService:
                     "la valoración; es el contraste el que falta."
                 )
             return (
-                "Hipótesis en formación: faltan datos de mercado (precio) "
-                "para formular una hipótesis comprobable."
+                "Hipótesis en formación: esta generación no tiene un cierre comparable "
+                "para contrastar la valoración. La cotización de la ficha puede ser posterior "
+                "o pertenecer a otra sesión."
             )
         # The valuation wire carries reconciliation metadata in ``currency``;
         # it is not a display code. Values have already been converted to the
