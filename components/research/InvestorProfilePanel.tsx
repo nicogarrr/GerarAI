@@ -102,10 +102,13 @@ export function InvestorProfileSettings() {
     >
       <label className="block text-sm text-gray-300">
         {t('research.investorProfile.bioLabel')}
-        <input
-          className={input} value={bio} maxLength={280} readOnly={busy}
+        <textarea
+          className={`${input} py-2`} value={bio} maxLength={280} readOnly={busy} rows={2}
           onChange={(event) => setBio(event.target.value)}
         />
+        {bio.length >= 240 && (
+          <span className="mt-1 block text-sm tabular-nums text-gray-400">{bio.length}/280</span>
+        )}
       </label>
       <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
         <input
@@ -167,13 +170,17 @@ function ProfileRow({ profile, onToggle, busy }: {
           {t('research.investorProfile.publicPortfolioBadge')}
         </span>
       )}
-      <span className="min-w-0 flex-1 text-sm text-gray-400 [overflow-wrap:anywhere]">
-        {profile.bio}
-        {profile.bio ? ' · ' : ''}
-        {t('research.investorProfile.followers', {
-          count: f.formatNumber(profile.followers),
-        })}
-      </span>
+      {(profile.bio || profile.followers > 0) && (
+        <span className="min-w-0 flex-1 text-sm text-gray-400 [overflow-wrap:anywhere]">
+          {profile.bio}
+          {profile.bio && profile.followers > 0 ? ' · ' : ''}
+          {profile.followers > 0
+            ? t('research.investorProfile.followers', {
+              count: f.formatNumber(profile.followers),
+            })
+            : null}
+        </span>
+      )}
       {!profile.mine && (
         <button type="button" className={ghost} disabled={busy} onClick={() => onToggle(profile)}>
           {profile.following
