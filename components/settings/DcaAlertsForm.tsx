@@ -86,7 +86,7 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
         </div>
         <p className="text-xs text-gray-400">{t('settings.dca.rule')}</p>
         <p className="text-xs text-gray-400">{t('settings.dca.trims')}{saved.legacy_override_count > 0 ? ` ${legacyOverridesText(saved.legacy_override_count, t)}` : ''}</p>
-        {error ? <p id="dca-alerts-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-gray-400">{error}</p> : null}
+        {error ? <p id="dca-alerts-error" role="alert" tabIndex={-1} ref={alertRef} className="text-sm font-medium text-rose-300">{error}</p> : null}
         {/* Una sola verdad (A12 en vivo): los valores solo son efectivos al
             pulsar Guardar (saveDcaAlertSettings persiste en el servidor; el
             test de éxito lo pincha). La frase «Se aplican sin guardar»
