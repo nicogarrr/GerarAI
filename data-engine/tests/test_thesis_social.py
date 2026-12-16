@@ -371,6 +371,8 @@ def test_author_notice_requires_exact_alias_and_published_version(engine, alias,
     items = ts.list_notifications(db)["notifications"]
     assert len(items) == 1
     assert ("@ana_123" in items[0]["title"]) is visible
+    assert items[0]["ticker"] == ("PLTR" if visible else None)
+    assert items[0]["thesis_version_id"] == (version_id if visible else None)
     assert items[0]["body"] == ""
     db.expire_all()
     assert ("@ana_123" in notice.title) is visible
@@ -555,6 +557,7 @@ def test_unpublished_thesis_never_exposes_its_comments(engine, notified_comment,
     if already_sent:
         assert len(items) == 1 and items[0]["body"] == ""
         assert "autor" not in items[0]["title"]
+        assert items[0]["ticker"] is items[0]["thesis_version_id"] is None
     else:
         assert items == []
 
@@ -640,7 +643,7 @@ def test_forum_notice_uses_visible_source_not_a_persisted_copy(engine, as_reply)
         author.commit()
         current, = ts.list_notifications(reader)["notifications"]
         assert current["id"] == notice["id"]
-        assert current["forum_post_id"] is None
+        assert current["forum_post_id"] is current["ticker"] is None
         assert current["body"] == ""
         assert "marco" not in current["title"]
 
@@ -670,6 +673,7 @@ def test_proposal_notice_displays_only_the_current_title_or_decision(engine, dec
     for reader in (owner, proposer):
         current, = ts.list_notifications(reader)["notifications"]
         assert current["title"] == "Una propuesta ya no está disponible"
+        assert current["ticker"] is current["thesis_version_id"] is None
         assert current["body"] == ""
 
 
@@ -705,6 +709,7 @@ def test_legacy_proposal_notice_requires_the_original_recipient_and_version(engi
     items = ts.list_notifications(reader)["notifications"]
     old, = [item for item in items if item["id"] == stored_id]
     assert old["title"] == "Una propuesta ya no está disponible"
+    assert old["ticker"] is old["thesis_version_id"] is None
     assert old["body"] == ""
     reader.expire_all()
     assert row.body == ""
@@ -1001,3 +1006,25 @@ def test_followed_reply_outside_recent_replies_is_not_lost_or_resent(engine):
         other.commit()
     assert ts.list_notifications(reader)["unread"] == 21
     assert reader.query(ThesisSocialNotification).count() == 21
+
+
+def test_retired_update_has_no_destination_even_if_the_version_is_republished(engine):
+    from app.models.entities import ThesisSocialNotification
+
+    _publish(engine)
+    db = _s(engine, 2)
+    ts.subscribe(db, "PLTR")
+    new_version = _publish(engine, version=2)
+    visible, = ts.list_notifications(db)["notifications"]
+    assert (visible["ticker"], visible["thesis_version_id"]) == ("PLTR", new_version)
+    for status in ("draft", "published"):
+        with _s(engine, 1) as owner:
+            owner.get(ThesisVersion, new_version).status = status
+            owner.commit()
+        retired, = ts.list_notifications(db)["notifications"]
+        assert retired["id"] == visible["id"] and retired["read"] is False
+        assert retired["ticker"] is retired["thesis_version_id"] is None
+        assert retired["title"] == "Una tesis que seguías ya no está publicada"
+    # No se borra el vínculo interno ni se reactiva un duplicado al releer.
+    row = db.query(ThesisSocialNotification).one()
+    assert row.thesis_version_id == new_version
