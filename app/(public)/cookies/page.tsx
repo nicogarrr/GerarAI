@@ -36,7 +36,7 @@ export default async function CookiesPage() {
         { name: 'gerarai-watchlist-cols', purpose: t('landing.cookies.table.watchlistColsPurpose'), duration: t('landing.cookies.table.yearDuration') },
     ];
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-12">
             <h1 className="text-3xl font-bold text-gray-100">{t('landing.cookies.h1')}</h1>
             <p className="mt-2 text-sm text-gray-400">{t('landing.cookies.lastReview')}</p>
 
@@ -60,28 +60,28 @@ export default async function CookiesPage() {
                 </nav>
             </section>
 
-            <article className="mt-8 space-y-6 text-sm leading-7 text-gray-300">
+            <article className="mt-8 space-y-6 text-base leading-7 text-gray-300">
                 <section id="cookies-s1" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.cookies.s1.title')}</h2>
                     <p>{t('landing.cookies.s1.p')}</p>
                     <div tabIndex={0} className="mt-4 overflow-x-auto rounded-lg border border-gray-700/60">
-                        <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+                        <table className="w-full min-w-[340px] border-collapse text-left text-sm">
                             <caption className="sr-only">{t('landing.cookies.table.caption')}</caption>
                             <thead>
                                 <tr className="border-b border-gray-700/60 bg-gray-800/60 text-gray-100">
                                     <th scope="col" className="px-4 py-3 font-semibold">{t('landing.cookies.table.name')}</th>
                                     <th scope="col" className="px-4 py-3 font-semibold">{t('landing.cookies.table.purpose')}</th>
                                     <th scope="col" className="px-4 py-3 font-semibold">{t('landing.cookies.table.duration')}</th>
-                                    <th scope="col" className="px-4 py-3 font-semibold">{t('landing.cookies.table.type')}</th>
+                                    <th scope="col" className="hidden px-4 py-3 font-semibold sm:table-cell">{t('landing.cookies.table.type')}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {rows.map((row) => (
                                     <tr key={row.name} className="border-b border-gray-800 last:border-b-0">
-                                        <th scope="row" className="px-4 py-3 font-mono text-[13px] font-normal text-gray-200">{row.name}</th>
+                                        <th scope="row" className="px-4 py-3 font-mono text-sm font-normal text-gray-200">{row.name}</th>
                                         <td className="px-4 py-3 text-gray-300">{row.purpose}</td>
                                         <td className="px-4 py-3 text-gray-300">{row.duration}</td>
-                                        <td className="px-4 py-3 text-gray-300">{t('landing.cookies.table.technical')}</td>
+                                        <td className="hidden px-4 py-3 text-gray-300 sm:table-cell">{t('landing.cookies.table.technical')}</td>
                                     </tr>
                                 ))}
                             </tbody>
