@@ -164,10 +164,14 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // dejaba ~25% de holgura real (pin+15% sobre un pin ya inflado); bajar
     // el pin devuelve el ratchet a pin+15% sobre el conteo de hoy. El shell
     // sigue en 135, exacto.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 135 },
+    // Shell 135->134 (2026-12-16, medido con el caminante sobre main
+    // b56e51af: la sanidad del caminante contaba 134 y el pin seguia en
+    // 135). Direccion favorable; /screeners cuenta solo el shell y baja
+    // con el. El resto de pines no se toca: su conteo sigue bajo su techo.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 134 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 195 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 262 },
-    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 135 }, // redirect a /screener: cuenta solo el shell
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 134 }, // redirect a /screener: cuenta solo el shell
     { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 176 },
     { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 268 },
     { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 214 },

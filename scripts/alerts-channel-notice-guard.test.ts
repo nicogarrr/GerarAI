@@ -38,7 +38,11 @@ void test('el aviso de canales se define una vez y las tarjetas no repiten el en
     const manager = source('components/alerts/AlertsManager.tsx');
     assert.ok(!manager.includes('alerts.triggered.noChannels'),
         'cada fila sin canales repetía «sin canales» enlazando al panel');
-    assert.match(manager, /inactiveReasons\.map\(\(entry\) =>/);
+    // El map lleva indice para deduplicar el enlace de paso: si dos canales
+    // comparten el mismo paso (p. ej. vincular Telegram), el enlace se pinta
+    // una sola vez, en la primera entrada que lo trae.
+    assert.match(manager, /inactiveReasons\.map\(\(entry, index\) =>/);
+    assert.match(manager, /inactiveReasons\.findIndex\(row => row\.step\?\.labelKey === entry\.step\?\.labelKey\) === index/);
     assert.match(manager, /entry\.step\.href/);
     // Canal por tarjeta solo si la entrega falló (con motivo visible): el
     // estado general ya va una vez arriba; repetir «En la app» por fila era
