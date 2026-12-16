@@ -6,6 +6,7 @@
 
 // @ts-expect-error TS5097: node --test (--experimental-strip-types) necesita la extensión.
 import { intlLocale, type Locale } from '../i18n/locale.ts';
+import type { ChartColorKey } from '@/lib/charts/chart-colors';
 // @ts-expect-error TS5097: idem
 import { t as esT, type TranslationKey, type TranslationVars } from '../i18n/t.ts';
 
@@ -31,15 +32,31 @@ export interface EventBar {
     volume?: number | null;
 }
 
-export const EVENT_KINDS: Record<PriceEventKind, { label: string; short: string; color: string }> = {
-    thesis: { label: 'Tesis', short: 'T', color: '#2dd4bf' },
-    decision: { label: 'Decision', short: '✓', color: '#e879f9' },
-    results: { label: 'Resultados', short: 'R', color: '#60a5fa' },
-    ex_dividend: { label: 'Ex-dividendo', short: 'D', color: '#34d399' },
-    filing: { label: 'Filings', short: 'F', color: '#a78bfa' },
-    insider: { label: 'Insiders', short: 'I', color: '#fb923c' },
-    news: { label: 'Noticias', short: 'N', color: '#f472b6' },
-    movement: { label: 'Movimiento', short: 'M', color: '#f87171' },
+export const EVENT_KINDS: Record<PriceEventKind, { label: string; short: string }> = {
+    thesis: { label: 'Tesis', short: 'T' },
+    decision: { label: 'Decision', short: '✓' },
+    results: { label: 'Resultados', short: 'R' },
+    ex_dividend: { label: 'Ex-dividendo', short: 'D' },
+    filing: { label: 'Filings', short: 'F' },
+    insider: { label: 'Insiders', short: 'I' },
+    news: { label: 'Noticias', short: 'N' },
+    movement: { label: 'Movimiento', short: 'M' },
+};
+
+/**
+ * Rol de color de cada tipo (UI-14): la fuente unica es el token de
+ * globals.css; canvas lo recibe como sRGB resuelto y la leyenda HTML con el
+ * mismo valor computado. Nada de hex en este modulo.
+ */
+export const EVENT_KIND_COLOR: Record<PriceEventKind, ChartColorKey> = {
+    thesis: 'eventThesis',
+    decision: 'eventDecision',
+    results: 'eventResults',
+    ex_dividend: 'eventExDividend',
+    filing: 'eventFiling',
+    insider: 'eventInsider',
+    news: 'eventNews',
+    movement: 'eventMovement',
 };
 
 /** Clave de traducción de cada tipo de evento (la etiqueta de EVENT_KINDS es el español de referencia). */
@@ -101,7 +118,7 @@ export interface DayMarker {
     kinds: PriceEventKind[];
     count: number;
     text: string;
-    color: string;
+    colorKey: ChartColorKey;
 }
 
 /** Una marca por día: los días con varios eventos se juntan y muestran cuántos hay. */
@@ -123,7 +140,7 @@ export function markersByDay(events: PriceEvent[], hidden: ReadonlySet<PriceEven
                 kinds,
                 count: list.length,
                 text: list.length > 1 ? `${list.length}` : first.short,
-                color: kinds.length > 1 ? '#e5e7eb' : first.color,
+                colorKey: kinds.length > 1 ? 'eventMixed' : EVENT_KIND_COLOR[kinds[0]],
             };
         });
 }

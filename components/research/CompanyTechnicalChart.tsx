@@ -17,6 +17,7 @@ import { normalizeChartPriceUnits } from '@/lib/market/chart-price-units';
 import { adx, cleanBars, dailyPivots, fibonacci, preferCandlesticks, rangeBars, sma, structure } from '@/lib/market/technical';
 import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
 import type { ChartEvents } from '@/lib/actions/price-events.actions';
+import { useChartCanvasColors, useForcedColors, withAlpha, type ChartColorKey } from '@/lib/charts/chart-colors';
 import { barDayChange, chartClickDay, barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
 import { PriceDataTable } from './PriceDataTable';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
@@ -60,6 +61,8 @@ export default function CompanyTechnicalChart(props: ChartProps) {
 
 function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' }: ChartProps) {
     const t = useT();
+    // Misma fuente de color que el canvas (chips de lineas de precio en HTML).
+    const canvasColors = useChartCanvasColors();
     // Densidad real por nivel en la ficha (mismo dato, distinta
     // densidad): Simple ve el gráfico y la lectura en llano, con
     // SMA50/ADX/Fibonacci y las señales técnicas plegadas tras un toque
@@ -167,7 +170,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
         return [
             ...(fairValue ? [fairValuePriceLine(fairValue.value, valuationSummaryText(fairValueLabelText(fairValue.label, fmt.locale), fmt.locale), fairDistance, t, fmt)] : []),
             ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),
-            ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#93c5fd', narrowLabel: '' }] : []),
+            ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: 'averageCost' as const, narrowLabel: '' }] : []),
         ];
     }, [fairValue, target, lastClose, averageCost, t, fmt]);
 
@@ -227,7 +230,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                         <span className="ml-auto flex items-center gap-2 text-xs text-gray-500"><ExperienceLevelLink />{hourly ? t('research.chart.hourlyUtc') : t('research.chart.daily')}{visible.at(-1) ? ` · ${formatMarketDate(visible.at(-1)!.date)}` : ''}</span>
                     </div>
                     {priceLines.length ? <ul className="mb-2 flex flex-wrap gap-1.5" aria-label={t('research.chart.price')}>
-                        {priceLines.map((line) => <li key={`${line.label}-${line.price}`} className="inline-flex items-center gap-1.5 rounded-full border border-gray-800 px-2 py-1 text-xs text-gray-300"><span aria-hidden="true" className="w-4 border-t-2 border-dashed" style={{ borderColor: line.color }} />{line.label} <span className="font-medium tabular-nums text-gray-100">{price(line.price, visibleCurrency, fmt)}</span>{rangeHigh != null && line.price > rangeHigh ? <span aria-hidden="true">↑</span> : rangeLow != null && line.price < rangeLow ? <span aria-hidden="true">↓</span> : null}</li>)}
+                        {priceLines.map((line) => <li key={`${line.label}-${line.price}`} className="inline-flex items-center gap-1.5 rounded-full border border-gray-800 px-2 py-1 text-xs text-gray-300"><span aria-hidden="true" className="w-4 border-t-2 border-dashed" style={{ borderColor: canvasColors[line.color] }} />{line.label} <span className="font-medium tabular-nums text-gray-100">{price(line.price, visibleCurrency, fmt)}</span>{rangeHigh != null && line.price > rangeHigh ? <span aria-hidden="true">↑</span> : rangeLow != null && line.price < rangeLow ? <span aria-hidden="true">↓</span> : null}</li>)}
                     </ul> : null}
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                         <div className="inline-flex rounded-lg border border-gray-800 p-1" role="group" aria-label={t('research.chart.chartType')}>
@@ -304,15 +307,8 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
     return <div className="min-w-0 rounded-lg bg-gray-900/60 p-2"><dt className="text-xs text-gray-500">{label}</dt><dd className="mt-1 break-words text-xs font-semibold text-gray-200">{value}</dd><dd className="mt-1 text-xs leading-4 text-gray-500">{detail}</dd></div>;
 }
 
-type CanvasMarker = { date: string; text: string; color: string; count: number };
-type CanvasPriceLine = { label: string; price: number; color: string; axisLabelColor?: string; narrowLabel?: string };
-
-// El contraste automático elige blanco sobre verde para algunos objetivos.
-// Tanto las líneas de precio como los pivotes usan fondos de etiqueta claros.
-const AXIS_LABEL_INK = '#101010';
-const TARGET_LINE_COLOR = '#a78bfa';
-const UPSIDE_COLOR = '#22c55e';
-const DOWNSIDE_COLOR = '#ef4444';
+type CanvasMarker = { date: string; text: string; colorKey: ChartColorKey; count: number };
+type CanvasPriceLine = { label: string; price: number; color: ChartColorKey; axisLabelColor?: ChartColorKey; narrowLabel?: string };
 
 /**
  * Línea discontinua «Objetivo analistas» con la distancia al objetivo al lado de la etiqueta
@@ -321,19 +317,17 @@ const DOWNSIDE_COLOR = '#ef4444';
  * eje) va en verde si hay potencial y en rojo si el precio ya está por encima del objetivo.
  */
 export function targetPriceLine(target: number, distance: number | null, t: TranslateFn, fmt: Pick<Formatters, 'formatNumber'>): CanvasPriceLine {
-    if (distance == null) return { label: t('research.chart.lineTarget'), narrowLabel: '', price: target, color: TARGET_LINE_COLOR };
+    if (distance == null) return { label: t('research.chart.lineTarget'), narrowLabel: '', price: target, color: 'target' };
     const sign = distance > 0 ? '+' : '';
     const value = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}` });
     return {
         label: t('research.chart.lineTargetDistance', { distance: value }),
         narrowLabel: value,
         price: target,
-        color: TARGET_LINE_COLOR,
-        axisLabelColor: distance > 0 ? UPSIDE_COLOR : distance < 0 ? DOWNSIDE_COLOR : undefined,
+        color: 'target',
+        axisLabelColor: distance > 0 ? 'upside' : distance < 0 ? 'downside' : undefined,
     };
 }
-
-const FAIR_VALUE_LINE_COLOR = '#2dd4bf'; // teal-400: amarillo fuera (G6); distinto del objetivo violeta
 
 /**
  * Línea «Valor justo · <procedencia> · ±x %»: la cifra canónica (tesis
@@ -343,15 +337,15 @@ const FAIR_VALUE_LINE_COLOR = '#2dd4bf'; // teal-400: amarillo fuera (G6); disti
  * juntos sin confundirlos. La distancia usa la misma cuenta que el objetivo.
  */
 export function fairValuePriceLine(value: number, sourceLabel: string, distance: number | null, t: TranslateFn, fmt: Pick<Formatters, 'formatNumber'>): CanvasPriceLine {
-    if (distance == null) return { label: t('research.chart.lineFairValue', { source: sourceLabel }), narrowLabel: '', price: value, color: FAIR_VALUE_LINE_COLOR };
+    if (distance == null) return { label: t('research.chart.lineFairValue', { source: sourceLabel }), narrowLabel: '', price: value, color: 'fairValue' };
     const sign = distance > 0 ? '+' : '';
     const pct = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}` });
     return {
         label: t('research.chart.lineFairValueDistance', { source: sourceLabel, distance: pct }),
         narrowLabel: pct,
         price: value,
-        color: FAIR_VALUE_LINE_COLOR,
-        axisLabelColor: distance > 0 ? UPSIDE_COLOR : distance < 0 ? DOWNSIDE_COLOR : undefined,
+        color: 'fairValue',
+        axisLabelColor: distance > 0 ? 'upside' : distance < 0 ? 'downside' : undefined,
     };
 }
 
@@ -408,6 +402,14 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         labeledPrices: number[];
     } | null>(null);
     const latest = useRef({ bars, levels, currency, fmt });
+    // Fuente unica de color (UI-14 fase 2): tokens resueltos a sRGB con comas
+    // para el borde de canvas; el HTML (chips/leyenda) usa el mismo valor.
+    const canvasColors = useChartCanvasColors();
+    const forcedColors = useForcedColors();
+    // El efecto de creacion corre una vez ([]): arranca con la paleta inicial
+    // (fallback = valor base del token) y el efecto de paleta lo corrige en
+    // cuanto el motor esta listo, sin recrear el grafico.
+    const colorsAtMount = useRef(canvasColors);
     const selectDayRef = useRef(onSelectDay);
     useEffect(() => { selectDayRef.current = onSelectDay; });
     // Sincroniza el ref tras cada render (react-hooks/refs prohibe escribirlo
@@ -434,6 +436,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         const timer = setTimeout(() => { expired = true; setError(true); }, CHART_LOAD_LIMIT_MS);
         (async () => {
             try {
+                const initialColors = colorsAtMount.current;
                 const { createChart, createSeriesMarkers, AreaSeries, CandlestickSeries, HistogramSeries, LineStyle, ColorType } = await loadChartEngine();
                 if (disposed || expired || !container.current) return;
                 chart = createChart(container.current, {
@@ -443,10 +446,10 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // (auditoría 375px, 29-nov-2026). La atribución la da el enlace
                     // «TradingView» propio bajo el gráfico (44×44), no el logo de la
                     // librería; la opción existe en lightweight-charts para esto.
-                    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#a1a1aa', fontSize: 12, attributionLogo: false, panes: { separatorColor: '#27272a' } },
-                    grid: { vertLines: { color: 'rgba(63,63,70,0.35)' }, horzLines: { color: 'rgba(63,63,70,0.55)' } },
+                    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: initialColors.axis, fontSize: 12, attributionLogo: false, panes: { separatorColor: initialColors.paneSeparator } },
+                    grid: { vertLines: { color: withAlpha(initialColors.grid, 0.35) }, horzLines: { color: withAlpha(initialColors.grid, 0.55) } },
                     // Magnet (mode 1): se ciñe al cierre real, no interpola.
-                    crosshair: { mode: 1, vertLine: { color: 'rgba(161,161,170,0.55)', labelBackgroundColor: '#3f3f46' }, horzLine: { color: 'rgba(161,161,170,0.55)', labelBackgroundColor: '#3f3f46' } },
+                    crosshair: { mode: 1, vertLine: { color: withAlpha(initialColors.axis, 0.55), labelBackgroundColor: initialColors.crosshairLabel }, horzLine: { color: withAlpha(initialColors.axis, 0.55), labelBackgroundColor: initialColors.crosshairLabel } },
                     rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.08, bottom: 0.1 } },
                     // minBarSpacing por defecto (0,5 px) ponía techo a lo que fitContent
                     // puede encajar: ~664 barras en 332 px. En 5A/Máx (1.256-11.569
@@ -495,10 +498,10 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                         });
                     },
                 };
-                const line = chart.addSeries(AreaSeries, { lineColor: '#60a5fa', topColor: 'rgba(96,165,250,0.22)', bottomColor: 'rgba(96,165,250,0)', lineWidth: 2, priceLineVisible: true, priceLineColor: 'rgba(96,165,250,0.55)', lastValueVisible: true, priceFormat });
+                const line = chart.addSeries(AreaSeries, { lineColor: initialColors.price, topColor: withAlpha(initialColors.price, 0.22), bottomColor: withAlpha(initialColors.price, 0), lineWidth: 2, priceLineVisible: true, priceLineColor: withAlpha(initialColors.price, 0.55), lastValueVisible: true, priceFormat });
                 // Velas japonesas cuando TODAS las barras diarias traen OHLC (preferCandlesticks):
                 // la línea de cierres pasa a velas sin perder marcadores ni líneas de precio.
-                const candles = chart.addSeries(CandlestickSeries, { upColor: '#2dd4bf', downColor: '#f87171', wickUpColor: '#2dd4bf', wickDownColor: '#f87171', borderVisible: false, priceLineVisible: true, lastValueVisible: true, priceFormat });
+                const candles = chart.addSeries(CandlestickSeries, { upColor: initialColors.candleUp, downColor: initialColors.candleDown, wickUpColor: initialColors.candleUp, wickDownColor: initialColors.candleDown, borderVisible: false, priceLineVisible: true, lastValueVisible: true, priceFormat });
                 // Dos paneles con el mismo eje de tiempo: precio (con la línea del objetivo y su %) y volumen.
                 const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }, 1);
                 const panes = chart.panes();
@@ -528,6 +531,22 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     useEffect(() => {
         const current = engine.current;
         if (!ready || !current) return;
+        const c = canvasColors;
+        current.chart.applyOptions({
+            layout: { textColor: c.axis, panes: { separatorColor: c.paneSeparator } },
+            grid: { vertLines: { color: withAlpha(c.grid, 0.35) }, horzLines: { color: withAlpha(c.grid, 0.55) } },
+            crosshair: { vertLine: { color: withAlpha(c.axis, 0.55), labelBackgroundColor: c.crosshairLabel }, horzLine: { color: withAlpha(c.axis, 0.55), labelBackgroundColor: c.crosshairLabel } },
+        });
+        current.line.applyOptions({ lineColor: c.price, topColor: withAlpha(c.price, 0.22), bottomColor: withAlpha(c.price, 0), priceLineColor: withAlpha(c.price, 0.55) });
+        // Forced-colors: la direccion no puede depender del hue (ambas son
+        // CanvasText) — alcista HUECA (borde+mecha, sin relleno), bajista llena.
+        current.candles.applyOptions(forcedColors
+            ? { upColor: 'transparent', downColor: c.candleDown, borderVisible: true, borderUpColor: c.candleUp, borderDownColor: c.candleDown, wickUpColor: c.candleUp, wickDownColor: c.candleDown }
+            : { upColor: c.candleUp, downColor: c.candleDown, borderVisible: false, wickUpColor: c.candleUp, wickDownColor: c.candleDown });
+    }, [ready, canvasColors, forcedColors]);
+    useEffect(() => {
+        const current = engine.current;
+        if (!ready || !current) return;
         current.chart.timeScale().applyOptions({ timeVisible: hourly });
         const priceSeries = candleMode ? current.candles : current.line;
         const extra = [...levels.map((level) => level.price), ...priceLines.map((line) => line.price)];
@@ -550,7 +569,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         current.line.setData(candleMode ? [] : bars.map((bar) => ({ time: timeOf(bar), value: bar.close })));
         current.candles.setData(candleMode ? bars.map((bar) => ({ time: timeOf(bar), open: bar.open!, high: bar.high!, low: bar.low!, close: bar.close })) : []);
         current.volume.setData(simple ? [] : bars.flatMap((bar, index) => typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
-            ? [{ time: timeOf(bar), value: bar.volume, color: spikes[index] ? 'rgba(251,113,133,0.85)' : bar.close >= (bars[index - 1]?.close ?? bar.close) ? 'rgba(45,212,191,0.35)' : 'rgba(248,113,113,0.35)' }]
+            ? [{ time: timeOf(bar), value: bar.volume, color: spikes[index] ? withAlpha(canvasColors.volumeSpike, forcedColors ? 1 : 0.85) : bar.close >= (bars[index - 1]?.close ?? bar.close) ? withAlpha(canvasColors.candleUp, 0.35) : withAlpha(canvasColors.candleDown, 0.35) }]
             : []));
         const panesNow = current.chart.panes();
         panesNow[0]?.setStretchFactor(simple ? 1 : 4);
@@ -567,7 +586,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // barra ('aboveBar') los círculos numerados tapaban la línea de
         // precio; debajo quedan dentro del área sin cubrirla. El toggle del
         // panel las oculta del todo (markers=[]).
-        const seriesMarkers: SeriesMarker<Time>[] = hourly ? [] : markersForBars(markers, bars.length).filter((marker) => known.has(marker.date)).map((marker) => ({ time: marker.date as Time, position: 'belowBar', shape: 'circle', color: marker.color, text: marker.text, size: markerSize(marker.count, wide) }));
+        const seriesMarkers: SeriesMarker<Time>[] = hourly ? [] : markersForBars(markers, bars.length).filter((marker) => known.has(marker.date)).map((marker) => ({ time: marker.date as Time, position: 'belowBar', shape: 'circle', color: canvasColors[marker.colorKey], text: marker.text, size: markerSize(marker.count, wide) }));
         current.markers.setMarkers(candleMode ? [] : seriesMarkers);
         current.candleMarkers.setMarkers(candleMode ? seriesMarkers : []);
         // Etiquetas del eje sin solaparse (auditoría 8, hallazgo 4): la escala
@@ -587,9 +606,9 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // Las líneas viven en la serie ACTIVA (línea o velas); al alternar de
         // modo hay que retirarlas de ambas (la que no las creó no-op).
         for (const level of current.levels) { current.line.removePriceLine(level); current.candles.removePriceLine(level); }
-        current.levels = levels.map((level, index) => priceSeries.createPriceLine({ axisLabelTextColor: AXIS_LABEL_INK, price: level.price, title: level.label, color: level.kind === 'support' ? '#94a3b8' : level.kind === 'resistance' ? '#fda4af' : '#c4b5fd', lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
+        current.levels = levels.map((level, index) => priceSeries.createPriceLine({ axisLabelTextColor: canvasColors.axisLabelInk, price: level.price, title: level.label, color: level.kind === 'support' ? canvasColors.support : level.kind === 'resistance' ? canvasColors.resistance : canvasColors.level, lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
         for (const dashed of current.dashed) { current.line.removePriceLine(dashed); current.candles.removePriceLine(dashed); }
-        current.dashed = priceLines.map((line, index) => priceSeries.createPriceLine({ axisLabelTextColor: AXIS_LABEL_INK, price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: line.color, ...(line.axisLabelColor ? { axisLabelColor: line.axisLabelColor } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: narrow ? true : labelVisible[levels.length + index] }));
+        current.dashed = priceLines.map((line, index) => priceSeries.createPriceLine({ axisLabelTextColor: canvasColors.axisLabelInk, price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: canvasColors[line.color], ...(line.axisLabelColor ? { axisLabelColor: canvasColors[line.axisLabelColor] } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: narrow ? true : labelVisible[levels.length + index] }));
         const nextFitKey = `${bars[0]?.date ?? ''}|${bars.at(-1)?.date ?? ''}|${bars.length}`;
         if (fitKey.current === nextFitKey) return;
         fitKey.current = nextFitKey;
@@ -599,7 +618,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // terceras partes vacías (auditoría 8, hallazgo 4). Media barra de
         // aire a cada lado para que el primer y el último punto no toquen el borde.
         if (bars.length > 1) current.chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 });
-    }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow, simple]);
+    }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow, simple, canvasColors, forcedColors]);
     useEffect(() => {
         const current = engine.current;
         if (!ready || !current || !focusDate) return;
