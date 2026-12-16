@@ -34,7 +34,7 @@ const resultOf = (ok: boolean, message: string, status_code: number | null = nul
 
 async function runTest() {
     const { container } = render(<LlmSettingsForm initial={base} />);
-    fireEvent.change(container.querySelector('#llm-api-key')!, { target: { value: 'sk-test-123' } });
+    fireEvent.change(container.querySelector('#llm-api-key')!, { target: { value: 'fixture-test-123' } });
     const button = screen.getByRole('button', { name: 'Probar conexión' });
     await waitFor(() => expect(button).not.toBeDisabled());
     fireEvent.click(button);

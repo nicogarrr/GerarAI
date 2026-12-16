@@ -359,10 +359,11 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                     </Select>
                 </label>
 
-                <label className="space-y-1 text-sm text-gray-300 md:col-span-2" htmlFor="llm-api-key">
-                    <span>{t('settings.llm.apiKey')}</span>
+                <div className="space-y-1 text-sm text-gray-300 md:col-span-2">
+                    <label htmlFor="llm-api-key">{t('settings.llm.apiKey')}</label>
                     <Input
                         className="h-11"
+                        aria-describedby="llm-api-key-paste-help llm-api-key-help"
                         autoComplete="new-password"
                         disabled={busy || !canStoreKey}
                         id="llm-api-key"
@@ -384,10 +385,13 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                         type="password"
                         value={apiKey}
                     />
-                    <span className="block text-xs text-gray-500">
+                    <p className="text-sm text-gray-300" id="llm-api-key-paste-help">
+                        {t('settings.llm.apiKeyPasteHelp')}
+                    </p>
+                    <span className="block text-xs text-gray-400" id="llm-api-key-help">
                         {t('settings.llm.apiKeyHint')}
                     </span>
-                </label>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm md:col-span-2">
                     {detection?.kind === 'provider' && detectedSpec ? (
@@ -413,15 +417,23 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                             {t('settings.llm.createKey', { provider: providerLabel(spec, t) })}
                         </a>
                     ) : null}
-                    {canStoreKey && !storedOnly ? (
+                </div>
+                {canStoreKey && !storedOnly ? (
+                    <div className="text-sm md:col-span-2">
+                        <p className="text-gray-300" id="llm-openrouter-help">
+                            {t('settings.llm.connectOpenrouterHelp')}
+                        </p>
+                        {/* El inicio de OAuth debe ser una navegación completa y sin prefetch. */}
+                        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
                         <a
+                            aria-describedby="llm-openrouter-help"
                             className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200"
                             href="/api/settings/llm/openrouter/start"
                         >
                             {t('settings.llm.connectOpenrouter')}
                         </a>
-                    ) : null}
-                </div>
+                    </div>
+                ) : null}
             </div>
 
             {status.source === 'tenant' && status.api_key_configured ? (

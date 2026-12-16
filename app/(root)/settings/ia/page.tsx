@@ -67,7 +67,9 @@ export default async function SettingsAiPage({ searchParams }: { searchParams: P
       <SettingsNav />
       {openrouter === 'ok' ? (
         <p role="status" className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-4 text-sm text-gray-200">
-          {t('settings.llm.openrouterConnected')}
+          {tenantActive && llm?.provider === 'openrouter'
+            ? t('settings.llm.openrouterConnected')
+            : t('settings.llm.openrouterActiveUnconfirmed')}
         </p>
       ) : openrouter === 'error' ? (
         <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
