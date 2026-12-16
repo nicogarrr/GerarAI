@@ -1,0 +1,17 @@
+# Override del candidato blue-green (scripts/ops/blue-green-frontend.sh).
+#
+# Sin este override, un segundo proyecto desde docker-compose.frontend.yml
+# choca en 127.0.0.1:3300 y, peor, entra en la red backend con el alias
+# gerarai-frontend: Caddy le mandaria trafico antes de probar su health.
+# !override (Compose >= 2.24) sustituye, no fusiona: el candidato publica
+# solo su puerto loopback del pool y no lleva ningun alias. El script
+# verifica el render (`docker compose config`) antes de levantar nada y
+# aborta si el alias o un segundo puerto aparecen.
+services:
+  frontend-oracle:
+    ports: !override
+      - "127.0.0.1:${FRONTEND_CANDIDATE_PORT:-3301}:3000"
+    networks: !override
+      backend: {}
+    labels:
+      gerarai.role: "candidate"
