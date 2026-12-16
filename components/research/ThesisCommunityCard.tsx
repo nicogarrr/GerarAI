@@ -31,46 +31,55 @@ const MAX_LEN = 280;
  * Sin tesis publicada o con el backend caído no se pinta nada: la tesis no
  * cae por la comunidad.
  */
-export function ThesisCommunityCard({
-  ticker,
-  votes,
-  comments,
-}: {
+export function ThesisCommunityCard({ ticker, votes, comments }: CommunityProps) {
+  // Una respuesta sin la forma esperada no pinta nada.
+  const validVotes = votes && typeof votes.vote_count === 'number' && typeof votes.holder_vote_count === 'number' ? votes : null;
+  const validComments = comments && Array.isArray(comments.comments) ? comments : null;
+  if (!validVotes && !validComments) return null;
+
+  // Un borrador y la confirmación de borrar pertenecen a una única edición
+  // y comentario propio, no a la próxima tesis de la misma página.
+  const mine = validComments?.comments.find((item) => item?.mine);
+  const scope = [ticker, validComments?.thesis_version_id ?? validVotes?.thesis_version_id, mine?.id, mine?.created_at];
+  return <ThesisDiscussion key={scope.join(':')} ticker={ticker} votes={validVotes} comments={validComments} />;
+}
+
+type CommunityProps = {
   ticker: string;
   votes: ThesisVotesSummary | null;
   comments: ThesisCommentsOut | null;
-}) {
+};
+
+function ThesisDiscussion({ ticker, votes, comments }: CommunityProps) {
   const t = useT();
   const fmt = useFormat();
-  // Solo los dos estados con contenido; una respuesta sin la forma esperada
-  // (proxy, mock genérico) no pinta nada, igual que «Nuestro acierto».
-  const validVotes = votes && typeof votes.vote_count === 'number' && typeof votes.holder_vote_count === 'number' ? votes : null;
-  const validComments = comments && Array.isArray(comments.comments) ? comments : null;
-  const [voteState, setVoteState] = useState(validVotes);
-  const [items, setItems] = useState<ThesisCommentItem[]>(
-    (validComments?.comments ?? []).filter(
-      (item) =>
-        item &&
-        typeof item.id === 'number' &&
-        typeof item.author === 'string' &&
-        typeof item.body === 'string' &&
-        // Defensa en profundidad: lo oculto o retirado de OTRO nunca se
-        // muestra aunque el backend lo mande; lo propio oculto se avisa.
-        (item.status === 'visible' || (item.status === 'hidden' && item.mine === true)),
-    ),
+  // Una respuesta local solo puede modificar la lectura que inició la
+  // acción. En un refresco mandan los nuevos datos, incluida la moderación.
+  const [voteChange, setVoteChange] = useState<{ source: typeof votes; value: ThesisVotesSummary }>();
+  const voteState = voteChange?.source === votes ? voteChange.value : votes;
+  const [commentChange, setCommentChange] = useState<{ source: typeof comments; items: ThesisCommentItem[] }>();
+  const items = commentChange?.source === comments ? commentChange.items : (comments?.comments ?? []).filter(
+    (item) =>
+      item &&
+      typeof item.id === 'number' &&
+      typeof item.author === 'string' &&
+      typeof item.body === 'string' &&
+      // Lo oculto o retirado de otro nunca se muestra. Lo propio se avisa.
+      (item.status === 'visible' || (item.status === 'hidden' && item.mine === true)),
   );
+  const setItems = (update: (prev: ThesisCommentItem[]) => ThesisCommentItem[]) => {
+    setCommentChange({ source: comments, items: update(items) });
+  };
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [reportingId, setReportingId] = useState<number | null>(null);
   const [reportedIds, setReportedIds] = useState<number[]>([]);
-  const { pending, error, setError, run } = useThesisMutation();
+  const { pending, error, setError, run, isCurrent } = useThesisMutation();
   // Flujo guiado: la cuenta no tiene nombre público y lo elige aquí mismo
   // (fase 3). El borrador del comentario se conserva y se publica al guardar.
   const [askingUsername, setAskingUsername] = useState(false);
   const [usernameDraft, setUsernameDraft] = useState('');
-
-  if (validVotes === null && validComments === null) return null;
 
   const mine = items.find((item) => item.mine) ?? null;
 
@@ -81,7 +90,7 @@ export function ThesisCommunityCard({
   const toggleVote = () => run(async () => {
     if (!voteState) return;
     const result = voteState.my_vote ? await removeThesisVote(ticker) : await castThesisVote(ticker);
-    if (result.ok) setVoteState(result.data);
+    if (result.ok) setVoteChange({ source: votes, value: result.data });
     else fail(result);
   });
 
@@ -148,6 +157,8 @@ export function ThesisCommunityCard({
     const name = usernameDraft.trim();
     if (!name || !draft.trim()) return;
     const chosen = await updateUsername(name);
+    // Cambió la edición o se salió de la página mientras se guardaba el alias.
+    if (!isCurrent()) return;
     if (!chosen.ok) {
       // Validador compartido con el alta y ajustes: el mensaje ya viene
       // listo (en uso, no válido...).
@@ -233,7 +244,7 @@ export function ThesisCommunityCard({
         </div>
       ) : null}
 
-      {validComments ? (
+      {comments ? (
         <div className="mt-4 border-t border-gray-800 pt-3" data-testid="thesis-comments">
           <p className="text-sm text-gray-500">{t('ui.thesisCommunity.commentsLabel')}</p>
           {items.length === 0 ? (

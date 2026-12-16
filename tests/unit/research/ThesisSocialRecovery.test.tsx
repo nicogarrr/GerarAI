@@ -210,3 +210,81 @@ it('separa la versión guardada o seguida del destino actual de la ficha', () =>
   expect(screen.getByRole('link', { name: 'research.fichaCurrentThesis PLTR' })).toHaveAttribute('href', '/research/PLTR/tesis');
   expect(screen.getByRole('link', { name: 'research.forum.hubOpenCompany MSFT' })).toHaveAttribute('href', '/research/MSFT');
 });
+
+const liveState: ThesisSocialState = {
+  ...state,
+  subscribed: true,
+  collections: [{ id: 8, name: 'Favoritas', contains: true, visibility: 'private' }],
+  fork: { fork_thesis_version_id: 7, source_version: 3 },
+  proposals: [{
+    id: 5, title: 'Revisión', author: 'ana', body: 'Propuesta privada.', mine: false, section_key: null,
+    status: 'pending', can_decide: true, decision_note: '', created_at: '2026-03-01', decided_at: null,
+  }],
+};
+
+it('al refrescar desaparecen las propuestas retiradas y las colecciones antiguas sin perder el borrador', () => {
+  const { rerender } = render(<ThesisSocialPanel ticker="NVDA" state={liveState} />);
+  const input = screen.getByLabelText('ui.thesisSocial.proposalTitle');
+  fireEvent.change(input, { target: { value: 'Mi borrador' } });
+  expect(screen.getByTestId('thesis-proposal-accept-5')).toBeVisible();
+  rerender(<ThesisSocialPanel ticker="NVDA" state={state} />);
+  expect(screen.queryByText('Propuesta privada.')).toBeNull();
+  expect(screen.queryByTestId('thesis-proposal-accept-5')).toBeNull();
+  expect(screen.queryByTestId('thesis-social-collection-8')).toBeNull();
+  expect(screen.getByTestId('thesis-social-subscribe')).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByTestId('thesis-social-fork')).toBeEnabled();
+  expect(screen.getByLabelText('ui.thesisSocial.proposalTitle')).toHaveValue('Mi borrador');
+});
+
+it('la primera lectura correcta tras un error recupera también las propuestas y la suscripción', () => {
+  const { rerender } = render(<ThesisSocialPanel ticker="NVDA" state={null} />);
+  rerender(<ThesisSocialPanel ticker="NVDA" state={liveState} />);
+  expect(screen.getByTestId('thesis-proposal-accept-5')).toBeVisible();
+  expect(screen.getByTestId('thesis-social-collection-8')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByTestId('thesis-social-subscribe')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByTestId('thesis-social-fork')).toBeDisabled();
+});
+
+it.each([['MSFT', 1], ['NVDA', 2]] as const)('no arrastra contenido ni visibilidad pública a %s / %i', (ticker, id) => {
+  const { rerender } = render(<ThesisSocialPanel ticker="NVDA" state={liveState} />);
+  fireEvent.change(screen.getByLabelText('ui.thesisSocial.proposalTitle'), { target: { value: 'Privado' } });
+  fireEvent.change(screen.getByLabelText('ui.thesisSocial.collectionName'), { target: { value: 'Nueva' } });
+  fireEvent.click(screen.getByRole('checkbox'));
+  rerender(<ThesisSocialPanel ticker={ticker} state={{ ...state, ticker, thesis_version_id: id }} />);
+  expect(screen.getByLabelText('ui.thesisSocial.proposalTitle')).toHaveValue('');
+  expect(screen.getByLabelText('ui.thesisSocial.collectionName')).toHaveValue('');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.queryByText('Propuesta privada.')).toBeNull();
+});
+
+it('un resultado tardío no sustituye los datos leídos después', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  api.subscribeThesisUpdates.mockImplementationOnce(async () => {
+    await pending;
+    return { ok: true, data: { subscribed: true } };
+  });
+  const { rerender } = render(<ThesisSocialPanel ticker="NVDA" state={state} />);
+  fireEvent.click(screen.getByTestId('thesis-social-subscribe'));
+  rerender(<ThesisSocialPanel ticker="NVDA" state={{ ...state }} />);
+  await act(async () => { finish(); await pending; });
+  expect(screen.getByTestId('thesis-social-subscribe')).toHaveAttribute('aria-pressed', 'false');
+  expect(api.subscribeThesisUpdates).toHaveBeenCalledTimes(1);
+});
+
+it('no añade una tesis a una colección después de cambiar de edición durante el alta', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  api.createThesisCollection.mockImplementationOnce(async () => {
+    await pending;
+    return { ok: true, data: overview.collections[0] };
+  });
+  const { rerender } = render(<ThesisSocialPanel ticker="NVDA" state={state} />);
+  fireEvent.change(screen.getByLabelText('ui.thesisSocial.collectionName'), { target: { value: 'Nueva' } });
+  fireEvent.click(screen.getByTestId('thesis-social-create-collection'));
+  rerender(<ThesisSocialPanel ticker="NVDA" state={{ ...state, thesis_version_id: 8 }} />);
+  await act(async () => { finish(); await pending; });
+  expect(api.createThesisCollection).toHaveBeenCalledTimes(1);
+  expect(api.addThesisToCollection).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('thesis-social-collection-8')).toBeNull();
+});

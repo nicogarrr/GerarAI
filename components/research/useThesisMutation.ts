@@ -1,12 +1,20 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 
 /** Una única escritura por panel. Un corte de red no prueba que el servidor
  * no la ejecutara: liberamos los controles sin reintentar automáticamente. */
 export function useThesisMutation() {
   const t = useT();
+  // Al salir de la edición se puede completar la petición ya iniciada,
+  // pero no arrancar una segunda escritura desde un panel desmontado.
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  const isCurrent = () => active.current;
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,5 +34,5 @@ export function useThesisMutation() {
     }
   }
 
-  return { pending, error, setError, run };
+  return { pending, error, setError, run, isCurrent };
 }
