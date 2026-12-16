@@ -18,7 +18,7 @@ const actions = readFileSync('lib/actions/market-workspace.actions.ts', 'utf8');
 
 test('la cabecera compone la cotización en todas las vistas', () => {
     // El market ya no bloquea el arbol: <HeaderQuoteBlock> lo espera dentro de su Suspense y compone CompanyHeaderQuote.
-    assert.match(page, /<Suspense fallback=\{<div id="grafico"[^]*?<CompanyHeaderQuoteSkeleton[^]*?<HeaderQuoteBlock[^>]*market=\{marketPromise\}/);
+    assert.match(page, /<Suspense fallback=\{<div id="grafico" className="scroll-mt-6"><CompanyHeaderQuoteSkeleton[\s\S]*?<HeaderQuoteBlock\s+compact=\{activeView !== 'overview'\}\s+market=\{marketPromise\}/);
     assert.match(readFileSync('components/research/HeaderQuoteBlock.tsx', 'utf8'), /<CompanyHeaderQuote[^>]*snapshot=\{snapshot\}/);
     assert.doesNotMatch(page, /headerMarket|await ssr\.measure\('market'/, 'la pagina no vuelve a esperar el market antes del primer arbol');
     // market ya no se lanza solo en overview: la cabecera lo usa siempre.
