@@ -25,12 +25,24 @@ describe('sondeo de mercados en directo', () => {
 
     it('sondea cada minuto con la pestaña visible', async () => {
         render(<LocaleProvider locale="es"><LiveMarketsPanel initial={null} /></LocaleProvider>);
-        await act(async () => {
-            vi.advanceTimersByTime(120_000);
-        });
+        // Dos minutos en dos pasos con las microtareas drenadas: en una sola
+        // llamada síncrona el segundo tick llega con la primera lectura aún
+        // pendiente y loadingRef la descarta (comportamiento correcto, no
+        // sondeo perdido).
+        await act(async () => { vi.advanceTimersByTime(60_000); });
+        await act(async () => { vi.advanceTimersByTime(60_000); });
         expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(2);
         // Solo el grupo visible: las demás pestañas no se sondean.
         expect(mocks.getLiveMarketGroup.mock.calls).toEqual([['indice'], ['indice']]);
+    });
+
+    it('una petición pendiente no se duplica en el siguiente minuto', async () => {
+        mocks.getLiveMarketGroup.mockImplementationOnce(() => new Promise<null>(() => {}));
+        render(<LocaleProvider locale="es"><LiveMarketsPanel initial={null} /></LocaleProvider>);
+        await act(async () => { vi.advanceTimersByTime(60_000); });
+        await act(async () => { vi.advanceTimersByTime(60_000); });
+        // La primera sigue en vuelo: el segundo minuto no lanza otra.
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
     });
 
     it('no sondea con la pestaña oculta y refresca al volver', async () => {

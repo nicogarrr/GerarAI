@@ -54,9 +54,10 @@ describe('EUR/USD fuente única BCE en Divisas', () => {
         );
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'Divisas' }));
         const panel = screen.getByRole('tabpanel');
-        expect(panel).toHaveTextContent('1 euro vale 1,0733 dólares');
-        expect(panel).toHaveTextContent('referencia diaria del BCE del 15/12/2026');
+        // Anclajes vigentes: la fila declara fuente (tipos BCE), fecha de la
+        // referencia y cifra. La frase «1 euro vale…» se retiró del copy.
         expect(panel).toHaveTextContent('Frankfurter · tipos BCE');
+        expect(panel).toHaveTextContent('15/12/2026');
         expect(panel).toHaveTextContent('1,0733 USD');
         expect(panel).not.toHaveTextContent('1,1734');
     });
@@ -69,8 +70,10 @@ describe('EUR/USD fuente única BCE en Divisas', () => {
         );
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'Divisas' }));
         const panel = screen.getByRole('tabpanel');
-        expect(panel).toHaveTextContent('no se sustituye por una cifra de ejemplo');
-        expect(panel).not.toHaveTextContent('1,1734');
+        // Sin BCE la fila declara la ausencia (N/D), nunca una cifra de
+        // ejemplo ni una frase que la disimule.
+        expect(panel).toHaveTextContent('N/D');
+        expect(panel).not.toHaveTextContent(/1,0733|1,1734/);
         expect(panel).not.toHaveTextContent(/1 euro vale \d/);
     });
 

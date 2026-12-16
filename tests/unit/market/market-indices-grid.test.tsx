@@ -79,13 +79,15 @@ describe('MarketIndicesGrid', () => {
         });
         expect(screen.getAllByText(/ptos\./)).toHaveLength(2);
         expect(screen.getByText(/2\.500,00/)).toBeInTheDocument();
-        // Sin fecha conocida no se pinta nada (ni «Fecha N/D»).
-        expect(screen.queryByText('Fecha N/D')).not.toBeInTheDocument();
         // Cada fila con fecha lleva la suya junto al nombre
-        // (priceAsOf 1764000000 = 24 nov 2025 en zona de mercado).
+        // (priceAsOf 1764000000 = 24 nov 2025 en zona de mercado) y la fila
+        // sin fecha propia DECLARA la ausencia: nunca heredada ni en blanco.
         const fechas = screen.getAllByTestId('market-row-freshness');
-        expect(fechas).toHaveLength(2);
-        fechas.forEach((el) => expect(el).toHaveTextContent('24 nov'));
+        expect(fechas).toHaveLength(3);
+        expect(fechas[0]).toHaveTextContent('24 nov');
+        expect(fechas[1]).toHaveTextContent('24 nov');
+        expect(fechas[2]).toHaveTextContent('Fecha no disponible');
+        expect(fechas[2]).not.toHaveTextContent('24 nov');
         // Ruido fuera: ni línea de sesión/actualización ni explicaciones.
         expect(screen.queryByTestId('market-reference-session')).not.toBeInTheDocument();
         expect(screen.queryByText(/Sesión|Actualizado|vela diaria/)).not.toBeInTheDocument();
@@ -110,8 +112,11 @@ describe('MarketIndicesGrid', () => {
     it('shows each row date in English and nothing for an invalid timestamp', async () => {
         await grid({ locale: 'en', t: createTranslator('en'), indices: [index('SPX'),
             index('OLD', { priceAsOf: 1_763_913_600 }), index('UNKNOWN', { priceAsOf: Infinity })] });
-        expect(screen.getAllByTestId('market-row-freshness')).toHaveLength(2);
-        expect(screen.queryByText('Date N/A')).not.toBeInTheDocument();
+        // Same contract in English: a row without its own date declares the
+        // absence instead of inventing or inheriting one.
+        const stamps = screen.getAllByTestId('market-row-freshness');
+        expect(stamps).toHaveLength(3);
+        expect(stamps[2]).toHaveTextContent('Date not available');
         expect(screen.queryByText(/Reference session|Updated/)).not.toBeInTheDocument();
     });
 

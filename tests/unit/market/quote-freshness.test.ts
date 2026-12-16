@@ -90,7 +90,11 @@ describe('sanitizeFinnhubQuote / mapBackendYahooQuote', () => {
         // dp -150 % imposible; d que no cuadra con c-pc (split/unidad).
         expect(sanitizeFinnhubQuote({ c: 10, d: -15, dp: -150, pc: 9, t }, now)).toMatchObject({ c: 10, d: null, dp: null });
         expect(sanitizeFinnhubQuote({ c: 10, d: 1, dp: 11.11, pc: 9, t }, now)).toMatchObject({ d: 1, dp: 11.11 });
-        expect(mapBackendYahooQuote({ c: 100, d: 90, dp: 900, pc: 10, cd: '2026-10-27' }, now)).toMatchObject({ c: 100, d: null, dp: null });
+        // +900 % aritméticamente coherente (de 10 a 100): se publica con su
+        // fecha — el producto no impone techo positivo, una subida así puede
+        // ser legítima. Lo que no cuadra (d o dp distintos de c−pc) sí es N/D.
+        expect(mapBackendYahooQuote({ c: 100, d: 90, dp: 900, pc: 10, cd: '2026-10-27' }, now)).toMatchObject({ c: 100, d: 90, dp: 900, closeDate: '2026-10-27' });
+        expect(mapBackendYahooQuote({ c: 100, d: 5, dp: 50, pc: 10, cd: '2026-10-27' }, now)).toMatchObject({ c: 100, d: null, dp: null });
         // Sin precio o sin cierre previo no hay variación que pintar.
         expect(sanitizeFinnhubQuote({ pc: 9, d: 1, dp: 11, t }, now)).toMatchObject({ c: null, d: null, dp: null });
         // Máximo < mínimo: extremos N/D.

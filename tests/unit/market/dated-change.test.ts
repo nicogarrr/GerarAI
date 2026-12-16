@@ -53,16 +53,46 @@ describe('fetchDatedChanges', () => {
         expect(out.BAD).toBeUndefined();
     });
 
-    it('variación incoherente/imposible y fecha futura: cierre conservado, resto N/D', async () => {
+    it('conserva el último precio utilizable aunque la variación no cuadre', async () => {
+        // Split sin ajustar o unidad mezclada: el cierre real no se tira;
+        // solo la variación incoherente queda N/D (absoluta Y porcentual).
         researchRequest.mockResolvedValue({
             items: {
-                SPLIT: { price: 10, currency: 'USD', change: -90, change_pct: -900, previous_close: 100, date: '2999-01-01', source: null, registered_at: null },
+                SPLIT: { price: 10, currency: 'USD', change: 5, change_pct: 5, previous_close: 100, date: '2026-12-11', source: null, registered_at: null },
             },
         });
         const out = await fetchDatedChanges(['SPLIT']);
         expect(out.SPLIT?.price).toBe(10);
         expect(out.SPLIT?.change).toBeNull();
         expect(out.SPLIT?.changePercent).toBeNull();
-        expect(out.SPLIT?.date).toBeNull();
+        expect(out.SPLIT?.date).toBe('2026-12-11');
+    });
+
+    it('invalida una fecha de sesión futura y conserva el cierre sin datar', async () => {
+        researchRequest.mockResolvedValue({
+            items: {
+                FUT: { price: 10, currency: 'USD', change: 1, change_pct: 11.11, previous_close: 9, date: '2999-01-01', source: null, registered_at: null },
+            },
+        });
+        const out = await fetchDatedChanges(['FUT']);
+        expect(out.FUT?.price).toBe(10);
+        expect(out.FUT?.change).toBe(1);
+        expect(out.FUT?.changePercent).toBe(11.11);
+        expect(out.FUT?.date).toBeNull();
+    });
+
+    it('no publica un porcentaje incompatible aunque el cambio absoluto cuadre', async () => {
+        // De 100 a 10: el absoluto −90 es coherente y se conserva; el
+        // −900 % (corresponde −90 %) no se publica.
+        researchRequest.mockResolvedValue({
+            items: {
+                SPLIT: { price: 10, currency: 'USD', change: -90, change_pct: -900, previous_close: 100, date: '2026-12-11', source: null, registered_at: null },
+            },
+        });
+        const out = await fetchDatedChanges(['SPLIT']);
+        expect(out.SPLIT?.price).toBe(10);
+        expect(out.SPLIT?.change).toBe(-90);
+        expect(out.SPLIT?.changePercent).toBeNull();
+        expect(out.SPLIT?.date).toBe('2026-12-11');
     });
 });
