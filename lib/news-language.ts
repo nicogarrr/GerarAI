@@ -11,7 +11,20 @@ const WORD_L = String.raw`(?<![\p{L}\p{N}_])`;
 const WORD_R = String.raw`(?![\p{L}\p{N}_])`;
 const NON_LATIN = /[\u0370-\u03ff\u0400-\u052f\u0600-\u06ff\u0900-\u097f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 const ENGLISH_MARK = new RegExp(WORD_L + '(the|with|says|shares|stocks|earnings|reports|raises|falls|after|amid|outlook|growth|investors|market|billion|million|revenue|warns|cuts|for|and|as|to|in|unveils|launches|signs|wins|beats|misses|tops|plunges|soars|jumps|slides|drops|gains|rises|appoints|acquires|expands|agrees|deal|partnership|subsidiary|chief|executive|quarterly|forecast|guidance|dividend|buyback|stake|new)' + WORD_R, 'iu');
-const SPANISH_MARK = new RegExp(WORD_L + '(el|la|los|las|una?|de|del|que|en|para|por|con|sus|más|años?|empresa|acciones|según|tras|sobre|está|están|han|será|anuncia|sube|baja|informa)' + WORD_R + '|[áéíóúñ]|[¿¡]', 'iu');
+const SPANISH_WORD_MARK = new RegExp(WORD_L + '(el|la|los|las|una?|de|del|que|en|para|por|con|sus|más|años?|empresa|acciones|según|tras|sobre|está|están|han|será|anuncia|sube|baja|informa)' + WORD_R + '|[¿¡]', 'iu');
+// Tildes/ñ en palabra común (inicial minúscula, sin flag i): señal española siempre.
+const ACCENTED_COMMON_WORD = new RegExp(WORD_L + '[a-záéíóúñü]*[áéíóúñ][a-záéíóúñü]*' + WORD_R, 'u');
+// Tilde/ñ en cualquier palabra (incluidos nombres propios como Telefónica).
+const ACCENTED_ANY_WORD = /[áéíóúñ]/;
+const hasSpanishMarksIn = (text: string): boolean => {
+    if (SPANISH_WORD_MARK.test(text) || ACCENTED_COMMON_WORD.test(text)) return true;
+    // La tilde de un nombre propio solo cuenta como señal española si NO hay
+    // marcas inglesas claras: una frase inequívocamente inglesa con
+    // «Telefónica» dentro no es española ni gasta cuota (revisor, fixtures
+    // 16-dic-2026); sin marcas inglesas se conserva el criterio histórico.
+    ENGLISH_MARK.lastIndex = 0;
+    return ACCENTED_ANY_WORD.test(text) && !ENGLISH_MARK.test(text.replace(NEW_PLACE, ' '));
+};
 const TITLE_CASE_WORD = new RegExp(WORD_L + '[A-ZÁÉÍÓÚÑ][a-záéíóúñü]{2,}' + WORD_R, 'gu');
 
 const NEW_PLACE = /\bNew\s+(?:York|Jersey|Mexico|Hampshire|Orleans|Delhi|Zealand|England)\b/g;
@@ -19,7 +32,7 @@ const NEW_PLACE = /\bNew\s+(?:York|Jersey|Mexico|Hampshire|Orleans|Delhi|Zealand
 export function isTranslatable(text: string): boolean {
     if (NON_LATIN.test(text)) return true;
     if (ENGLISH_MARK.test(text.replace(NEW_PLACE, ' '))) return true;
-    if (SPANISH_MARK.test(text)) return false;
+    if (hasSpanishMarksIn(text)) return false;
     TITLE_CASE_WORD.lastIndex = 0;
     return (text.match(TITLE_CASE_WORD) ?? []).length >= 3;
 }
@@ -31,7 +44,7 @@ export function isTranslatable(text: string): boolean {
  * Title Case o en escritura no latina no es necesariamente inglés).
  */
 export function headlineLanguage(text: string): 'en' | null {
-    if (SPANISH_MARK.test(text)) return null;
+    if (hasSpanishMarksIn(text)) return null;
     return ENGLISH_MARK.test(text.replace(NEW_PLACE, ' ')) ? 'en' : null;
 }
 
@@ -45,4 +58,32 @@ export function hasEnglishMarks(text: string): boolean {
     // «New York» no es traducción parcial; «new» suelto sí marca
     // («presenta new AI model»). Espejo de translation_still_english.
     return ENGLISH_MARK.test(text.replace(NEW_PLACE, ' '));
+}
+
+/** Marcas españolas claras: espejo de translation_still_spanish del backend. */
+export function hasSpanishMarks(text: string): boolean {
+    return hasSpanishMarksIn(text);
+}
+
+/**
+ * Regla por dirección, espejo de needs_translation_for del backend: con UI
+ * en español se traduce lo no español (isTranslatable); con UI en inglés,
+ * lo claramente español o no latino. El botón «Traducir» aparece exactamente
+ * cuando el backend intentará traducir al idioma activo.
+ */
+export function isTranslatableFor(text: string, target: 'es' | 'en'): boolean {
+    if (target === 'en') {
+        if (NON_LATIN.test(text)) return true;
+        if (hasSpanishMarksIn(text)) return true;
+        if (ENGLISH_MARK.test(text.replace(NEW_PLACE, ' '))) return false;
+        TITLE_CASE_WORD.lastIndex = 0;
+        return (text.match(TITLE_CASE_WORD) ?? []).length >= 3;
+    }
+    return isTranslatable(text);
+}
+
+/** Puerta de salida por destino: una «traducción» que conserva marcas del
+ * idioma origen no se pinta como texto en el idioma activo. */
+export function hasWrongLanguageMarks(text: string, target: 'es' | 'en'): boolean {
+    return target === 'en' ? hasSpanishMarks(text) : hasEnglishMarks(text);
 }

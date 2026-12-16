@@ -1,8 +1,8 @@
 "use client";
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ResearchNewsEvent } from '@/lib/actions/research.actions';
 import { newsSummaryToShow } from '@/lib/news-summary';
-import { isTranslatable } from '@/lib/news-language';
+import { isTranslatableFor } from '@/lib/news-language';
 import { useLocale, useT } from '@/lib/i18n/client';
 
 
@@ -43,27 +43,53 @@ export function NewsSummary({ event }: { event: ResearchNewsEvent }) {
   const cached = event.summary_translation && event.summary_translation.target_language === locale
     ? event.summary_translation.text
     : null;
-  const [translated, setTranslated] = useState<string | null>(cached);
+  // v4: resultado, pendiente y error van ligados a {eventId, original, locale}.
+  // Un rerender con otro idioma (router.refresh no vacía el estado) o una fila
+  // reutilizada con otro evento ignoran cualquier estado que no coincida.
+  const key = `${event.id}|${original}|${locale}`;
+  type TranslationState =
+    | { key: string; phase: 'busy'; request: object }
+    | { key: string; phase: 'done'; text: string }
+    | { key: string; phase: 'error'; reason: string };
+  const [state, setState] = useState<TranslationState | null>(cached ? { key, phase: 'done', text: cached } : null);
   const [showOriginal, setShowOriginal] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  // v5: al cambiar de clave (otro evento, original o locale) se toma el caché
+  // VIGENTE y se resetea la vista de original; el useState solo inicializa.
+  useEffect(() => {
+    setState(cached ? { key, phase: 'done', text: cached } : null);
+    setShowOriginal(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
   if (!original) return null;
-  const translatable = isTranslatable(original);
+  const current = state && state.key === key ? state : null;
+  const translated = current?.phase === 'done' ? current.text : null;
+  const busy = current?.phase === 'busy';
+  const failure = current?.phase === 'error' ? current.reason : null;
+  const translatable = isTranslatableFor(original, locale);
   const onTranslate = () => {
     if (busy) return;
-    setBusy(true);
-    setFailure(null);
+    const requestKey = key;
+    const requestLocale = locale;
+    // v6: identidad de PETICIÓN, no solo de clave semántica. Dos POST del
+    // mismo resumen y locale (ES1 → EN → ES2) comparten clave; solo el POST
+    // cuyo busy sigue activo puede resolver. Un error tardío de ES1 no borra
+    // la traducción correcta de ES2 (revisor, fixture en Vitest).
+    const request = {};
+    setState({ key: requestKey, phase: 'busy', request });
+    const settle = (next: TranslationState) =>
+      setState(prev => (prev && prev.phase === 'busy' && prev.request === request ? next : prev));
     fetch(`/api/news/${event.id}/translation/summary`, { method: 'POST', signal: AbortSignal.timeout(17000) })
       .then(async res => {
         const data = res.ok ? await res.json() : null;
-        if (data?.status === 'translated' && typeof data.text === 'string') {
-          setTranslated(data.text);
+        // La autoridad es el idioma declarado por la API (target_language):
+        // una respuesta en otro idioma no se muestra en este locale (revisor, v3).
+        if (data?.status === 'translated' && typeof data.text === 'string' && data.target_language === requestLocale) {
+          settle({ key: requestKey, phase: 'done', text: data.text });
         } else {
-          setFailure(typeof data?.reason === 'string' ? data.reason : 'unknown');
+          settle({ key: requestKey, phase: 'error', reason: typeof data?.reason === 'string' ? data.reason : 'unknown' });
         }
       })
-      .catch(() => setFailure('unknown'))
-      .finally(() => setBusy(false));
+      .catch(() => settle({ key: requestKey, phase: 'error', reason: 'unknown' }));
   };
   const showingTranslation = translated !== null && !showOriginal;
   return (

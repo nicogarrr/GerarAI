@@ -103,16 +103,16 @@ def test_translate_barre_expiradas(cache_limpia, monkeypatch):
     monkeypatch.setattr(pht, "free_provider_chain", lambda: [])
     ahora = time.monotonic()
     for i in range(510):
-        pht._cache[(1000 + i, f"fp{i}")] = (ahora + 1000, {"status": "unavailable"})
-    pht._cache[(2, "expirada")] = (ahora - 1, {"status": "unavailable"})
+        pht._cache[(1000 + i, "es", f"fp{i}")] = (ahora + 1000, {"status": "unavailable"})
+    pht._cache[(2, "es", "expirada")] = (ahora - 1, {"status": "unavailable"})
     assert len(pht._cache) == 511
 
     result = asyncio.run(pht.translate_external_headline(_db(), TEXTO))
 
     assert result["status"] == "unavailable"
-    assert (2, "expirada") not in pht._cache
+    assert (2, "es", "expirada") not in pht._cache
     assert len(pht._cache) == 511
-    ttl = pht._cache[(1, fingerprint(TEXTO))][0] - time.monotonic()
+    ttl = pht._cache[(1, "es", fingerprint(TEXTO))][0] - time.monotonic()
     assert 590 < ttl <= 600
 
 
@@ -120,12 +120,12 @@ def test_translate_desaloja_la_mas_antigua_en_512(cache_limpia, monkeypatch):
     monkeypatch.setattr(pht, "free_provider_chain", lambda: [])
     ahora = time.monotonic()
     for i in range(512):
-        pht._cache[(1000 + i, f"fp{i}")] = (ahora + 1000, {"status": "unavailable"})
+        pht._cache[(1000 + i, "es", f"fp{i}")] = (ahora + 1000, {"status": "unavailable"})
     assert len(pht._cache) == 512
 
     result = asyncio.run(pht.translate_external_headline(_db(), TEXTO))
 
     assert result["status"] == "unavailable"
-    assert (1000, "fp0") not in pht._cache
+    assert (1000, "es", "fp0") not in pht._cache
     assert len(pht._cache) == 512
-    assert (1, fingerprint(TEXTO)) in pht._cache
+    assert (1, "es", fingerprint(TEXTO)) in pht._cache
