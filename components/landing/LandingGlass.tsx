@@ -19,8 +19,7 @@ import {
  * acento decorativo sobre controles que ya funcionan sin el: el propio
  * diseno base de liquid-glass sin WebGL2 es CSS plano.
  *
- * Aqui se pinta primero ese CSS plano (SSR incluido: CTA, tarjetas y
- * etiquetas visibles y clicables desde el primer byte) y el cristal se
+ * Aqui se pinta primero ese CSS plano (SSR incluido: CTA y tarjetas visibles y clicables desde el primer byte) y el cristal se
  * importa tras la hidratacion, en idle. Si la importacion falla, la
  * landing se queda en el diseno base, nunca en blanco.
  */
@@ -28,7 +27,6 @@ import {
 type GlassModule = {
     GlassButton: ComponentType<Record<string, unknown>>;
     GlassCard: ComponentType<Record<string, unknown>>;
-    GlassBadge: ComponentType<Record<string, unknown>>;
 };
 
 let glassPromise: Promise<GlassModule> | null = null;
@@ -37,11 +35,9 @@ function loadGlass(): Promise<GlassModule> {
     glassPromise ??= Promise.all([
         import('@/components/liquid-glass/glass-button'),
         import('@/components/liquid-glass/glass-card'),
-        import('@/components/liquid-glass/glass-badge'),
-    ]).then(([button, card, badge]) => ({
+    ]).then(([button, card]) => ({
         GlassButton: button.GlassButton as GlassModule['GlassButton'],
         GlassCard: card.GlassCard as GlassModule['GlassCard'],
-        GlassBadge: badge.GlassBadge as GlassModule['GlassBadge'],
     }));
     return glassPromise;
 }
@@ -137,24 +133,4 @@ export function LandingGlassCard({ children, className = '', material = 'tinted'
     // GlassCard tinted no anade fondo propio: la tarjeta ya trae el suyo
     // en className (borde, bg-black/20, padding), igual que sin WebGL2.
     return <div className={className}>{children}</div>;
-}
-
-export type LandingGlassBadgeProps = {
-    className?: string;
-    children: ReactNode;
-};
-
-export function LandingGlassBadge({ children, className = '' }: LandingGlassBadgeProps) {
-    const glass = useGlass();
-    if (glass) {
-        const GlassBadge = glass.GlassBadge;
-        return <GlassBadge className={className}>{children}</GlassBadge>;
-    }
-    return (
-        <span
-            className={`pointer-events-none inline-flex h-[22px] items-center justify-center overflow-hidden rounded-full text-xs leading-none font-semibold tracking-[-0.01em] ${className}`}
-        >
-            {children}
-        </span>
-    );
 }

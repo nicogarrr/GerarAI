@@ -30,12 +30,12 @@ describe('landing: cristal diferido', () => {
         assert.ok(!STATIC_GLASS.test(boundary), 'LandingGlass no debe importar liquid-glass en estatico');
         assert.match(boundary, /import\('@\/components\/liquid-glass\/glass-button'\)/);
         assert.match(boundary, /import\('@\/components\/liquid-glass\/glass-card'\)/);
-        assert.match(boundary, /import\('@\/components\/liquid-glass\/glass-badge'\)/);
+        assert.doesNotMatch(boundary, /import\('@\/components\/liquid-glass\/glass-badge'\)/, 'las etiquetas de procedencia son texto fijo');
     });
 
     it('el fallback plano pinta el contenido (nunca un hueco en blanco)', () => {
-        // Boton: clona el enlace hijo con las clases base; tarjeta y
-        // etiqueta renderizan sus hijos tal cual.
+        // Boton: clona el enlace hijo con las clases base; la tarjeta
+        // renderiza sus hijos tal cual.
         assert.match(boundary, /cloneElement\(/);
         assert.match(boundary, /return <div className=\{className\}>\{children\}<\/div>/);
     });

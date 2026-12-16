@@ -5,7 +5,7 @@ import { ArrowRight, BellRing, Brain, Briefcase, Compass, Eye, FileSearch, Libra
 
 import LandingMockup from '@/components/landing/LandingMockup';
 import LandingResearchPreview from '@/components/landing/LandingResearchPreview';
-import { LandingGlassBadge, LandingGlassButton, LandingGlassCard } from '@/components/landing/LandingGlass';
+import { LandingGlassButton, LandingGlassCard } from '@/components/landing/LandingGlass';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
 
@@ -45,8 +45,8 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Acentos Liquid Glass (piloto, dic-2026): el cristal vive solo en los
  * controles y las tarjetas de esta landing pública — CTAs (GlassButton),
- * tarjetas de características y de transparencia (GlassCard) y las
- * etiquetas cortas OFICIAL/INFERIDO/SIN_DATOS (GlassBadge). Los archivos de
+ * tarjetas de características y de transparencia (GlassCard). Las etiquetas
+ * de procedencia son texto fijo, no un efecto decorativo. Los archivos de
  * `components/liquid-glass/` son verbatim del registro (MIT): se tocan solo
  * props y className. Sin WebGL2 todo cae a CSS plano, que es el diseño base.
  * A18: el cristal se carga diferido (LandingGlass); la primera carga pinta
@@ -191,7 +191,7 @@ export default async function PublicLanding() {
             </section>
 
             <section id="landing-transparency" className="scroll-mt-24 py-16 sm:py-24">
-                <div className="container grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-start">
+                <div className="container grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
                     <div>
                         <p className="text-base font-semibold text-teal-300">{t('landing.product.transparency.kicker')}</p>
                         <h2 className="mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.transparency.title')}</h2>
@@ -200,10 +200,10 @@ export default async function PublicLanding() {
                             {t('landing.product.transparency.cta')} <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </Link>
                     </div>
-                    <div className="grid gap-4 pt-2">
+                    <div className="grid min-w-0 gap-4">
                         {transparency.map(({ tag, badgeClass, body }) => (
-                            <LandingGlassCard className="relative rounded-2xl border-gray-800 bg-black/20 p-6" key={tag} material="tinted">
-                                <LandingGlassBadge className={`absolute -top-2.5 right-4 w-24 bg-transparent ${badgeClass}`}>{tag}</LandingGlassBadge>
+                            <LandingGlassCard className="relative min-w-0 rounded-2xl border-gray-800 bg-black/20 p-6" key={tag} material="tinted">
+                                <span className={`inline-block max-w-full rounded-full border border-current px-2.5 py-1 text-sm font-semibold [overflow-wrap:anywhere] ${badgeClass}`}>{tag}</span>
                                 <p className="mt-2 text-base leading-7 text-gray-400">{body}</p>
                             </LandingGlassCard>
                         ))}

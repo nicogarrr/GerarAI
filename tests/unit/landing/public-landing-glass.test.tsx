@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => true }));
@@ -80,18 +80,21 @@ describe('PublicLanding: acentos Liquid Glass', () => {
         }
     });
 
-    it('ramal desktop: las tres etiquetas de transparencia son GlassBadge sobre su GlassCard', async () => {
+    it('escritorio: las tres etiquetas completas son texto fijo dentro de su tarjeta de cristal', async () => {
         stubMatchMedia(true);
         const { container } = render(await PublicLanding());
-        await waitFor(() => expect(container.querySelectorAll('span[data-glass-host]')).toHaveLength(3));
-        const badges = container.querySelectorAll('span[data-glass-host]');
-        const texts = [...badges].map((badge) => badge.textContent ?? '');
-        for (const tag of ['Oficial', 'Estimado', 'Sin datos']) {
-            expect(texts.some((text) => text.includes(tag))).toBe(true);
-        }
-        for (const badge of badges) {
+        const section = container.querySelector<HTMLElement>('#landing-transparency')!;
+        await waitFor(() => expect(section.querySelectorAll('div[data-glass-host]')).toHaveLength(3));
+        const { tagOfficial, tagEstimated, tagMissing } = es.product.transparency;
+        for (const tag of [tagOfficial, tagEstimated, tagMissing]) {
+            const badge = within(section).getByText(tag, { exact: true });
+            expect(badge).toBeVisible();
+            expect(badge).not.toHaveAttribute('aria-hidden');
             expect(badge.closest('div[data-glass-host]')).not.toBeNull();
+            expect(badge).toHaveClass('max-w-full');
+            expect(badge).not.toHaveClass('absolute');
         }
+        expect(section.querySelector('[data-glass-marquee]')).toBeNull();
     });
 
     it('ramal base (móvil o sin motor): la landing queda en su diseño CSS, nunca en blanco', async () => {
