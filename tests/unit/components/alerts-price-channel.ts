@@ -4,7 +4,7 @@ import type { DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch'
 // suscripción válida. La aplicación conserva su propia lógica de bloqueo.
 export async function fetchDeliveryChannels(): Promise<DeliveryChannelsData> {
     return {
-        telegramSubs: [{ chat_id: 'test', enabled: true, event_type: 'price_alert' }],
+        telegramSubs: [{ chat_id: '123', enabled: true, event_type: 'price_alert' }],
         emailStatus: { email: 'test@example.invalid', smtp: false, preferences: [] },
         pushStatus: { enabled: true, public_key: 'test', devices: 0, preferences: [] },
     };

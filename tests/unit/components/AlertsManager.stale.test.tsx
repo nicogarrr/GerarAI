@@ -8,7 +8,10 @@ import type { Alert, TriggeredAlertDelivery } from '@/lib/actions/alerts.actions
 
 const mocks = vi.hoisted(() => ({ overview: vi.fn(), mutate: vi.fn(), channels: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams('symbol=AAPL&type=price_below&value=120') }));
-vi.mock('@/lib/actions/alerts.actions', () => ({ createAlertResult: mocks.mutate, setAlertSnooze: mocks.mutate, updateAlert: mocks.mutate, deleteAlert: mocks.mutate, actOnTriggeredAlert: mocks.mutate }));
+vi.mock('@/lib/actions/alerts.actions', () => ({
+    createAlertResult: mocks.mutate, setAlertSnooze: mocks.mutate, updateAlert: mocks.mutate,
+    deleteAlert: mocks.mutate, actOnTriggeredAlert: mocks.mutate, getAlertBacklogSummary: vi.fn(async () => null),
+}));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({ fetchAlertsOverview: mocks.overview }));
 vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({ fetchDeliveryChannels: mocks.channels }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Símbolo" /> }));
@@ -24,7 +27,12 @@ function Seed() {
 }
 
 it('keeps cached filters and expansion, blocks every mutation and resumes only after a fresh result', async () => {
-    mocks.channels.mockResolvedValue(null);
+    // Tener un permiso no demuestra que las reglas guardadas sigan vigentes.
+    mocks.channels.mockResolvedValue({
+        telegramSubs: null,
+        emailStatus: { email: 'user@example.invalid', smtp: true, preferences: [{ event_type: 'price_alert', enabled: true }] },
+        pushStatus: null,
+    });
     mocks.overview.mockResolvedValueOnce({ result: { ok: false, cause: 'offline' }, telegramStatus: null, recent: [] });
     let finish!: (value: unknown) => void;
     mocks.overview.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
@@ -34,6 +42,7 @@ it('keeps cached filters and expansion, blocks every mutation and resumes only a
     </PrivateViewCacheScope>);
     expect(await screen.findByText(/guardadas son de solo lectura/)).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Nueva alerta' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Test delivery preferences' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Más acciones|Descartar|Reconocer/ })).not.toBeInTheDocument();
@@ -49,4 +58,5 @@ it('keeps cached filters and expansion, blocks every mutation and resumes only a
     await waitFor(() => expect(screen.getByRole('button', { name: 'Nueva alerta' })).toBeEnabled());
     expect(screen.getByRole('button', { name: 'Test delivery preferences' })).toBeVisible();
     expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
+    expect(screen.getByTestId('alerts-channels-once')).toHaveTextContent('Canales: En la app · Correo');
 });

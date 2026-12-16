@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const params = vi.hoisted(() => ({ value: '' }));
@@ -33,7 +33,7 @@ vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({
 vi.mock('@/lib/actions/research.actions', () => ({ reviewResearchExpectations: vi.fn() }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Símbolo" /> }));
 import AlertsManager from '@/components/alerts/AlertsManager';
-import { createAlertResult } from '@/lib/actions/alerts.actions';
+import { createAlertResult, getUserAlertsResult, type Alert } from '@/lib/actions/alerts.actions';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
 import { LocaleProvider } from '@/lib/i18n/client';
 
@@ -209,5 +209,115 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         expect(screen.getByText(/solo se ve en la app/)).toBeVisible();
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(screen.getByText(/una vez por cada evento nuevo/)).toBeVisible();
+    });
+});
+
+// El motor enruta las invalidaciones a thesis_broken, no a price_alert.
+describe('canales de la lista según las reglas existentes', () => {
+    const price = {
+        _id: '1', symbol: 'ABC', type: 'price_above', condition: { operator: '>', value: 10 },
+        isActive: true, createdAt: '2026-03-01', updatedAt: '2026-03-01', channels: ['in_app'], triggerCount: 0,
+    } satisfies Alert;
+    const thesis = { ...price, _id: '2', symbol: 'DEF', ruleType: 'thesis_invalidation' };
+    const news = { ...price, _id: '3', symbol: 'XYZ', type: 'news' } satisfies Alert;
+    const prices = { event_type: 'price_alert', enabled: true } as const;
+    const theses = { event_type: 'thesis_broken', enabled: true } as const;
+
+    function channels(pref: typeof prices | typeof theses): DeliveryChannelsData {
+        return {
+            telegramSubs: [{ chat_id: '123', ...pref }],
+            emailStatus: { email: 'user@example.invalid', smtp: true, preferences: [pref] },
+            pushStatus: { enabled: true, public_key: 'k', devices: 1, preferences: [pref] },
+        };
+    }
+
+    async function list(rules: Alert[], data: DeliveryChannelsData, locale: 'es' | 'en' = 'es', status: boolean | null = true) {
+        params.value = '';
+        readTelegram.mockReset().mockResolvedValue(status === null ? null : { configured: status });
+        vi.mocked(getUserAlertsResult).mockResolvedValueOnce({ ok: true, alerts: rules });
+        vi.mocked(fetchDeliveryChannels).mockReset().mockResolvedValue(data);
+        render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
+        await screen.findByTestId('alerts-summary');
+    }
+
+    it.each(['es', 'en'] as const)('suscribirse solo a tesis habilita sus tres canales (%s)', async (locale) => {
+        await list([thesis], channels(theses), locale);
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(notice).toHaveTextContent(locale === 'es'
+            ? 'Invalidación de tesis: En la app · Telegram · Correo · Notificación'
+            : 'Thesis invalidation: In the app · Telegram · Email · Notification');
+    });
+
+    it('una preferencia solo de precio no habilita ninguna entrega de tesis', async () => {
+        await list([thesis], channels(prices));
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(notice).not.toHaveTextContent('En la app · Telegram');
+        expect(notice).toHaveTextContent('Invalidación de tesis');
+        expect(notice).toHaveTextContent('Telegram conectado, pero apagado');
+        expect(within(notice).getByRole('link', { name: 'Activar en Canales de entrega' }))
+            .toHaveAttribute('href', '#canales-entrega');
+    });
+
+    it('separa en un único aviso las preferencias de una lista mixta', async () => {
+        const data = channels(theses);
+        data.emailStatus = channels(prices).emailStatus;
+        await list([thesis, price, news, { ...thesis, _id: '4', symbol: 'GHI' }], data);
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(within(notice).getByText('Precio: En la app · Correo')).toBeVisible();
+        expect(within(notice).getByText('Invalidación de tesis: En la app · Telegram · Notificación')).toBeVisible();
+        expect(within(notice).getAllByRole('link')).toHaveLength(1);
+        expect(fetchDeliveryChannels).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([true, false])('una categoría activa no promete los mismos canales para la otra (%s)', async (priceOn) => {
+        await list([price, thesis], channels(priceOn ? prices : theses));
+        const notice = screen.getByTestId('alerts-channels-once');
+        const enabled = priceOn ? 'Precio' : 'Invalidación de tesis';
+        const disabled = priceOn ? 'Invalidación de tesis' : 'Precio';
+        expect(within(notice).getByText(enabled + ': En la app · Telegram · Correo · Notificación')).toBeVisible();
+        expect(within(notice).getByText(disabled + ': En la app')).toBeVisible();
+    });
+
+    it('no deduce el estado de Telegram de un permiso si falla su estado; mantiene los canales comprobados', async () => {
+        await list([thesis], channels(theses), 'es', null);
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(notice).toHaveTextContent('Invalidación de tesis: En la app · Correo · Notificación');
+        expect(notice).toHaveTextContent('Error de carga: Telegram');
+    });
+
+    it('si fallan las preferencias, no las confunde con un canal apagado', async () => {
+        await list([thesis, price], { telegramSubs: null, emailStatus: null, pushStatus: null });
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
+    });
+
+    it('una preferencia de tesis ambigua no invalida el permiso de precio ni promete entregar ambas', async () => {
+        const data = channels(theses);
+        data.emailStatus!.preferences = [prices, theses, { ...theses, enabled: false }];
+        await list([thesis, price], data);
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(within(notice).getByText('Precio: En la app · Correo')).not.toHaveTextContent('Error de carga');
+        expect(within(notice).getByText('Invalidación de tesis: En la app · Telegram · Notificación'))
+            .toHaveTextContent('Error de carga: Correo');
+    });
+
+    it('las noticias no heredan los permisos de precios o de tesis', async () => {
+        await list([news], channels(theses));
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
+    });
+
+    it('si también hay noticias, acota los canales al precio', async () => {
+        await list([news, price], channels(prices));
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(notice).toHaveTextContent('Precio: En la app · Telegram · Correo · Notificación');
+        expect(notice).not.toHaveTextContent('Canales: En la app');
+    });
+
+    it('ni precio ni tesis anuncian salidas o acciones si el servidor tiene todos los canales apagados', async () => {
+        await list([price, thesis], {
+            telegramSubs: [],
+            emailStatus: { smtp: false, email: null, preferences: [] },
+            pushStatus: { enabled: false, public_key: null, devices: 0, preferences: [] },
+        }, 'es', false);
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
     });
 });

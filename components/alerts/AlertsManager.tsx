@@ -18,7 +18,7 @@ import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, publishInboxCount, type Alert
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { inactiveChannelReasons, rulesChannelScope, summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { inactiveChannelReasons, ruleChannelSummaries, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
@@ -140,7 +140,6 @@ function AlertFormFields({
     onChange: (next: CreateAlertInput) => void;
 }) {
     const ti = useT();
-    const locale = useLocale();
     const f = useFormat();
     const [quoteState, setQuoteState] = useState<{
         symbol: string;
@@ -833,13 +832,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         };
     };
 
-    // El aviso se calcula sobre las reglas que hay: antes siempre como
-    // precio, y con solo noticias/resultados mandaba a activar canales
-    // que por diseño nunca entregarían esas reglas.
-    const channelScope = rulesChannelScope(alerts);
-    const listChannelSummary = channelsData !== null && telegram !== null && channelScope === 'external'
-        ? summarizeAlertChannels(telegram, channelsData, 'price_above')
-        : null;
+    const channelProfiles = channelsChecked && !showingCache
+        ? ruleChannelSummaries(alerts, telegram, channelsData)
+        : [];
     const createChannelSummary = summarizeAlertChannels(telegram, channelsData, formData.type);
     const createSummary = createChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null) ? createChannelSummary : null;
     const createAllOff = !createChannelSummary.typeOnlyApp && channelsData !== null &&
@@ -1272,30 +1267,44 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         window.location.hash = 'canales-entrega';
     };
 
-    // Canales, una sola vez y sin ruido: con canal externo activo se
-    // nombran; sin él solo quedan los pasos que el usuario sí puede
-    // hacer (vincular Telegram, registrar push, encender el tipo).
-    // «Solo en la app / no activado en el servidor» no se anuncia.
-    const inactiveReasons = listChannelSummary ? inactiveChannelReasons(listChannelSummary) : [];
-    const channelsNotice = showingCache ? null
-        : listChannelSummary?.hasActiveOutbound ? (
-            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
-                <span>{ti('alerts.channels.label')}: {[
-                    etiquetaCanal('in_app', ti),
-                    ...(listChannelSummary.telegram.state === 'on' ? [etiquetaCanal('telegram', ti)] : []),
-                    ...(listChannelSummary.email.state === 'on' ? [etiquetaCanal('email', ti)] : []),
-                    ...(listChannelSummary.push.state === 'on' ? [etiquetaCanal('push', ti)] : []),
-                ].join(' · ')}</span>
-                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                    {ti('alerts.form.goToChannels')}
-                </Link>
-            </p>
-        ) : inactiveReasons.length > 0 ? (
+    // Un aviso por lista. Los permisos de precio y tesis son independientes;
+    // un fallo parcial tampoco desactiva los canales que sí se comprobaron.
+    const outbound = ['telegram', 'email', 'push'] as const;
+    const showChannels = channelProfiles.some(({ summary }) => summary.hasActiveOutbound);
+    // Sin salida confirmada y con una lectura incompleta no insinuar que
+    // el usuario debe activar nada. El panel gestiona el reintento.
+    const inactiveReasons = channelProfiles[0] && channelProfiles.every(({ summary }) => summary.allKnown)
+        ? inactiveChannelReasons(channelProfiles[0].summary) : [];
+    const channelsNotice = showChannels ? (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
+            {channelProfiles.map(({ event, scoped, summary }) => {
+                const label = event === 'thesis_broken' ? ti('alerts.view.filterThesis')
+                    : scoped ? ti('alerts.triggered.groupFamily.price') : ti('alerts.channels.label');
+                const active = outbound.filter(channel => summary[channel].state === 'on');
+                const unknown = outbound.filter(channel => summary[channel].state === 'unknown');
+                return (
+                    <span key={event}>
+                        {label}: {['in_app', ...active].map(channel => etiquetaCanal(channel, ti)).join(' · ')}
+                        {unknown.length > 0 && (
+                            <span className="text-gray-400"> ({ti('alerts.deliveryChannels.statusError')}: {unknown.map(channel => etiquetaCanal(channel, ti)).join(' · ')})</span>
+                        )}
+                    </span>
+                );
+            })}
+            <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                {ti('alerts.form.goToChannels')}
+            </Link>
+        </p>
+    ) : inactiveReasons.length > 0 ? (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
-                {inactiveReasons.map((entry) => (
+                {channelProfiles[0].scoped && (
+                    <span>{channelProfiles.map(({ event }) => event === 'thesis_broken'
+                        ? ti('alerts.view.filterThesis') : ti('alerts.triggered.groupFamily.price')).join(' · ')}:</span>
+                )}
+                {inactiveReasons.map((entry, index) => (
                     <span key={entry.channel} className="inline-flex flex-wrap items-center gap-x-2 text-gray-400">
                         <span>{ti(entry.labelKey)}</span>
-                        {entry.step ? (
+                        {entry.step && inactiveReasons.findIndex(row => row.step?.labelKey === entry.step?.labelKey) === index ? (
                             <Link href={entry.step.href} className="inline-flex min-h-[44px] items-center text-teal-400 underline underline-offset-2 hover:underline sm:min-h-0">
                                 {ti(entry.step.labelKey)}
                             </Link>

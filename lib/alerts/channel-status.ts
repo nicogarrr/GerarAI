@@ -19,7 +19,7 @@ import type { AlertType } from '@/lib/actions/alerts.actions';
  *   antes del aviso. El chat de la instancia no es un destino alternativo.
  * - Correo y push NO son canales de regla: el motor los añade al disparar
  *   solo si el usuario tiene el opt-in activo para el tipo de evento
- *   (price_alert) y el servidor puede enviar (SMTP o webhook para el correo;
+ *   (price_alert o thesis_broken) y el servidor puede enviar (SMTP o webhook para el correo;
  *   dispositivo registrado para push). Sin fila de preferencia activa no hay
  *   entrega, y una preferencia activada DESPUÉS de crear la alerta no cubre
  *   avisos anteriores (alert_after_opt_in).
@@ -119,36 +119,70 @@ export type AlertChannelSummary = {
  */
 export type RulesChannelScope = 'external' | 'app_only' | 'none';
 
-export function rulesChannelScope(
-    rules: ReadonlyArray<{ type: AlertType; ruleType?: string }>,
-): RulesChannelScope {
+type ChannelRule = { type: AlertType | 'thesis_invalidation'; ruleType?: string };
+type RuleEvent = 'price_alert' | 'thesis_broken';
+
+// Misma clasificación que outbound_alerts.event_type. En reglas de tesis
+// antiguas el tipo visible podía ser un marcador de precio.
+function ruleEvent(rule: ChannelRule): RuleEvent | null {
+    const kind = rule.ruleType ?? rule.type;
+    if (kind === 'thesis_invalidation') return 'thesis_broken';
+    if (kind === 'price_above' || kind === 'price_below' || kind === 'price_change') return 'price_alert';
+    return null;
+}
+
+export function rulesChannelScope(rules: ReadonlyArray<ChannelRule>): RulesChannelScope {
     if (rules.length === 0) return 'none';
-    const external = rules.some((rule) =>
-        rule.ruleType === 'thesis_invalidation'
-        || rule.type === 'price_above' || rule.type === 'price_below' || rule.type === 'price_change');
-    return external ? 'external' : 'app_only';
+    return rules.some(rule => ruleEvent(rule) !== null) ? 'external' : 'app_only';
+}
+
+/** Una lectura por familia, aunque la lista tenga cientos de reglas.
+ * Si hay noticias/resultados, acotar también el título de la fila de precio. */
+export function ruleChannelSummaries(
+    rules: ReadonlyArray<ChannelRule>,
+    telegramStatus: TelegramStatus | null,
+    delivery: DeliveryChannelsData | null,
+) {
+    const events = new Set(rules.map(ruleEvent));
+    return (['price_alert', 'thesis_broken'] as const)
+        .filter(event => events.has(event))
+        .map(event => ({
+            event,
+            scoped: events.size > 1 || event === 'thesis_broken',
+            summary: summarizeEventChannels(telegramStatus, delivery, event),
+        }));
 }
 
 const OFF = (reason: AlertChannelReason): AlertChannelInfo => ({ state: 'off', reason });
 const UNKNOWN = (reason: AlertChannelReason): AlertChannelInfo => ({ state: 'unknown', reason });
 
-function preferenceEnabled(
+function preferenceState(
     preferences: { event_type: string; enabled: boolean }[] | undefined,
-    eventType: string,
-): boolean {
-    // Sin fila no hay opt-in: el backend exige una preferencia activa.
-    return preferences?.some((pref) => pref.event_type === eventType && pref.enabled) ?? false;
+    event: RuleEvent,
+): AlertChannelInfo {
+    if (!Array.isArray(preferences)) return UNKNOWN('unknown');
+    const matches = preferences.filter(pref => pref?.event_type === event);
+    // Sin fila no hay opt-in. Con filas ambiguas no confirmar la entrega.
+    if (!matches.length) return OFF('disabled');
+    if (matches.length !== 1 || typeof matches[0].enabled !== 'boolean') return UNKNOWN('unknown');
+    return matches[0].enabled ? { state: 'on', reason: 'on' } : OFF('disabled');
 }
 
 export function summarizeAlertChannels(
     telegramStatus: TelegramStatus | null,
     delivery: DeliveryChannelsData | null,
-    alertType: AlertType,
+    alertType: ChannelRule['type'],
+): AlertChannelSummary {
+    return summarizeEventChannels(telegramStatus, delivery, ruleEvent({ type: alertType }));
+}
+
+function summarizeEventChannels(
+    telegramStatus: TelegramStatus | null,
+    delivery: DeliveryChannelsData | null,
+    event: RuleEvent | null,
 ): AlertChannelSummary {
     const inApp: AlertChannelInfo = { state: 'on', reason: 'on' };
-    // Solo las alertas de precio tienen tipo de evento externo (price_alert);
-    // noticias y resultados solo existen en la app.
-    const typeOnlyApp = alertType === 'news' || alertType === 'earnings';
+    const typeOnlyApp = event === null;
 
     const bot = personalTelegramBotAvailable(telegramStatus);
     // Las lecturas de overview y canales pueden solaparse con un cambio de
@@ -172,12 +206,8 @@ export function summarizeAlertChannels(
         const subs: TelegramSubscription[] = delivery.telegramSubs;
         if (!privateTelegramChatId(subs)) {
             telegram = OFF('unlinked');
-        } else if (
-            !subs.some((sub) => sub.event_type === 'price_alert' && sub.enabled === true)
-        ) {
-            telegram = OFF('disabled');
         } else {
-            telegram = { state: 'on', reason: 'on' };
+            telegram = preferenceState(subs, event);
         }
     }
 
@@ -185,32 +215,34 @@ export function summarizeAlertChannels(
     const emailStatus: EmailAlertStatus | null | undefined = delivery?.emailStatus;
     if (typeOnlyApp) {
         email = OFF('typeOnlyApp');
-    } else if (!emailStatus) {
+    } else if (typeof emailStatus?.smtp !== 'boolean') {
         email = UNKNOWN('unknown');
     } else if (!emailStatus.smtp) {
         email = OFF('server');
-    } else if (!emailStatus.email) {
+    } else if (emailStatus.email === null) {
         email = OFF('unbound');
-    } else if (!preferenceEnabled(emailStatus.preferences, 'price_alert')) {
-        email = OFF('disabled');
+    } else if (typeof emailStatus.email !== 'string' || !emailStatus.email.trim()) {
+        email = UNKNOWN('unknown');
     } else {
-        email = { state: 'on', reason: 'on', email: emailStatus.email };
+        email = preferenceState(emailStatus.preferences, event);
+        if (email.state === 'on') email.email = emailStatus.email;
     }
 
     let push: AlertChannelInfo;
     const pushStatus: PushStatus | null | undefined = delivery?.pushStatus;
     if (typeOnlyApp) {
         push = OFF('typeOnlyApp');
-    } else if (!pushStatus) {
+    } else if (typeof pushStatus?.enabled !== 'boolean') {
         push = UNKNOWN('unknown');
     } else if (!pushStatus.enabled) {
         push = OFF('server');
-    } else if (pushStatus.devices <= 0) {
+    } else if (!Number.isSafeInteger(pushStatus.devices) || pushStatus.devices < 0) {
+        push = UNKNOWN('unknown');
+    } else if (pushStatus.devices === 0) {
         push = OFF('devices');
-    } else if (!preferenceEnabled(pushStatus.preferences, 'price_alert')) {
-        push = OFF('disabled');
     } else {
-        push = { state: 'on', reason: 'on', devices: pushStatus.devices };
+        push = preferenceState(pushStatus.preferences, event);
+        if (push.state === 'on') push.devices = pushStatus.devices;
     }
 
     return {

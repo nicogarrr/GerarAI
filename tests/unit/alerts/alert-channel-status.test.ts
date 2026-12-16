@@ -4,7 +4,7 @@ import type { EmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import type { PushStatus } from '@/lib/actions/push.actions';
 import type { TelegramStatus, TelegramSubscription } from '@/lib/actions/telegram.actions';
 import type { DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { inactiveChannelReasons, rulesChannelScope, summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { inactiveChannelReasons, ruleChannelSummaries, rulesChannelScope, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 
 const telegramConfigured: TelegramStatus = {
     configured: true,
@@ -341,5 +341,40 @@ describe('rulesChannelScope (aviso según las reglas que hay, no un tipo supuest
     });
     it('sin reglas no se afirma nada', () => {
         expect(rulesChannelScope([])).toBe('none');
+    });
+});
+
+describe('permisos por familia de reglas', () => {
+    it('respeta las 64 combinaciones de permisos independientes de precio y tesis en los tres canales', () => {
+        const rules = [{ type: 'thesis_invalidation' }, { type: 'price_below' }, { type: 'price_change' }, { type: 'news' }] as const;
+        for (let mask = 0; mask < 64; mask++) {
+            const enabled = (bit: number) => Boolean(mask & (1 << bit));
+            const preferences = (channel: number) => [
+                { event_type: 'price_alert' as const, enabled: enabled(channel) },
+                { event_type: 'thesis_broken' as const, enabled: enabled(channel + 3) },
+            ];
+            const profiles = ruleChannelSummaries(rules, telegramConfigured, delivery({
+                telegramSubs: preferences(0).map(pref => ({ ...pref, chat_id: '123' })),
+                emailStatus: emailStatus({ preferences: preferences(1) }),
+                pushStatus: pushStatus({ preferences: preferences(2) }),
+            }));
+            expect(profiles.map(profile => profile.event)).toEqual(['price_alert', 'thesis_broken']);
+            profiles.forEach(({ summary }, index) => {
+                expect(summary.allKnown).toBe(true);
+                expect([summary.telegram.state, summary.email.state, summary.push.state])
+                    .toEqual([0, 1, 2].map(channel => enabled(index * 3 + channel) ? 'on' : 'off'));
+            });
+        }
+    });
+
+    it('no convierte datos malformados en permisos ni los confunde con un canal apagado', () => {
+        const summary = summarizeAlertChannels(telegramConfigured, delivery({
+            telegramSubs: [telegramSub('thesis_broken', true), telegramSub('thesis_broken', false)],
+            emailStatus: { smtp: true, email: 'user@example.invalid' } as EmailAlertStatus,
+            pushStatus: pushStatus({ devices: -1, preferences: [{ event_type: 'thesis_broken', enabled: true }] }),
+        }), 'thesis_invalidation');
+        expect([summary.telegram.state, summary.email.state, summary.push.state]).toEqual(['unknown', 'unknown', 'unknown']);
+        expect(summary.hasActiveOutbound).toBe(false);
+        expect(summary.allKnown).toBe(false);
     });
 });
