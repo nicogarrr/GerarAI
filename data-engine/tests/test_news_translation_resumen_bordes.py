@@ -125,7 +125,7 @@ async def test_resumen_evento_inexistente_es_lookup_error(db):
 async def test_resumen_busy_si_ya_en_vuelo(db, monkeypatch):
     """Linea 447: la clave (tenant, -evento) ya esta en vuelo -> busy."""
     row = event(db)
-    monkeypatch.setattr(nht, "_inflight", {(1, -row.id)})
+    monkeypatch.setattr(nht, "_inflight", {(1, -row.id, "es")})
     p = Provider()
     res = await nht.translate_summary(db, row.id, provider=p)
     assert res["status"] == "busy" and res["reason"] == "busy"

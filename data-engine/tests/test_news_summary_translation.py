@@ -299,3 +299,56 @@ async def test_repeated_chain_failure_escalates_cooldown(db):
     assert record2["chain_failures"] == 2
     delta2 = datetime.fromisoformat(record2["retry_after"]) - datetime.fromisoformat(record2["created_at"])
     assert delta2 >= timedelta(minutes=5)
+
+
+@sync_test
+async def test_summary_target_language_follows_request_scope(db):
+    """Con EN activo, el resumen se traduce al inglés y la caché es por idioma."""
+    from app.core.i18n import reset_language_scope, set_language_scope
+    row = event(db, summary=ES_SUMMARY)
+    token = set_language_scope("en")
+    try:
+        p = Provider(text=EN_SUMMARY)
+        out = await translate_summary(db, row.id, provider=p)
+        assert out["status"] == "translated" and p.calls == 1
+        assert out["target_language"] == "en" and out["machine_translation"] is True
+        assert row.metadata_["summary_translation_en"]["text"] == p.text
+        # Resumen ya inglés con destino en: no necesita traducción.
+        row2 = event(db)
+        out2 = await translate_summary(db, row2.id, provider=Provider())
+        assert out2["status"] == "not_needed" and out2["target_language"] == "en"
+        # Resumen no latino: traducible en ambas direcciones, caché por idioma.
+        row3 = event(db, summary="Η εταιρεία ανακοίνωσε αύξηση εσόδων 12% για το έτος.")
+        p3en = Provider(text="The company announced 12% revenue growth for the year.")
+        out3 = await translate_summary(db, row3.id, provider=p3en)
+        assert out3["status"] == "translated" and out3["target_language"] == "en" and p3en.calls == 1
+    finally:
+        reset_language_scope(token)
+    p3es = Provider(text="La empresa anunció un crecimiento de ingresos del 12% para el año.")
+    out4 = await translate_summary(db, row3.id, provider=p3es)
+    assert out4["status"] == "translated" and out4["target_language"] == "es" and p3es.calls == 1
+    assert row3.metadata_["summary_translation_en"]["text"] == p3en.text
+    assert row3.metadata_["summary_translation"]["text"] == p3es.text
+
+
+@sync_test
+async def test_summary_en_rejects_still_spanish_output(db):
+    """Puerta EN en el resumen: una salida aún española no se guarda con
+    etiqueta en; el camino es histórico (sin puerta) queda igual."""
+    from app.core.i18n import reset_language_scope, set_language_scope
+    row = event(db, summary=ES_SUMMARY)
+    token = set_language_scope("en")
+    try:
+        # «Traducción» que conserva el español: se rechaza, no se etiqueta en.
+        bad = Provider(text=ES_SUMMARY.replace("dijo", "dijo claramente"))
+        out = await translate_summary(db, row.id, provider=bad)
+        assert out["status"] == "unavailable" and out["target_language"] == "en"
+        assert "summary_translation_en" not in (row.metadata_ or {}) or \
+            row.metadata_["summary_translation_en"].get("status") != "translated"
+    finally:
+        reset_language_scope(token)
+    # Camino es histórico: el mismo proveedor con destino es no corta por idioma.
+    row2 = event(db, summary="Η εταιρεία ανακοίνωσε αύξηση εσόδων 12% για το έτος.")
+    p2 = Provider(text="La empresa anunció un crecimiento de ingresos del 12% para el año.")
+    out2 = await translate_summary(db, row2.id, provider=p2)
+    assert out2["status"] == "translated" and out2["target_language"] == "es"

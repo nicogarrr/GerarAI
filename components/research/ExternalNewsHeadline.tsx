@@ -1,7 +1,7 @@
 'use client';
 import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
 import { useEffect, useRef, useState } from 'react';
-import { hasEnglishMarks, headlineLanguage, isTranslatable } from '@/lib/news-language';
+import { hasWrongLanguageMarks, headlineLanguage, isTranslatableFor } from '@/lib/news-language';
 import { useLocale, useT } from '@/lib/i18n/client';
 
 // Cola con concurrencia 2, como NewsHeadline: antes era serie de 1 y una fila
@@ -9,16 +9,21 @@ import { useLocale, useT } from '@/lib/i18n/client';
 const queue: Array<() => void> = [];
 let running = 0;
 function drain() { while (running < 2 && queue.length) { running++; queue.shift()!(); } }
+// Promesas por titular Y locale: router.refresh() no vacía esta caché modular,
+// así que cambiar de idioma debe pedir de nuevo, no reutilizar la promesa vieja.
 const pending = new Map<string, Promise<string | null>>();
-function translate(headline: string): Promise<string | null> {
-  const existing = pending.get(headline);
+function translate(headline: string, locale: 'es' | 'en'): Promise<string | null> {
+  const key = `${locale} ${headline}`;
+  const existing = pending.get(key);
   if (existing) return existing;
   const job = new Promise<string | null>(resolve => {
     queue.push(() => {
       fetch('/api/news/translate-headline', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({headline}), signal:AbortSignal.timeout(12000)})
         .then(async response => {
           const data = response.ok ? await response.json() : null;
-          resolve(data?.status === 'translated' && typeof data.text === 'string' ? data.text : null);
+          // La autoridad es el idioma declarado por la API; las heurísticas
+          // del texto son complemento, no autoridad (revisor, v3).
+          resolve(data?.status === 'translated' && typeof data.text === 'string' && data.target_language === locale ? data.text : null);
         })
         .catch(() => resolve(null))
         .finally(() => { running--; drain(); });
@@ -26,7 +31,7 @@ function translate(headline: string): Promise<string | null> {
     drain();
   });
   if (pending.size >= 512) pending.delete(pending.keys().next().value!);
-  pending.set(headline, job);
+  pending.set(key, job);
   return job;
 }
 
@@ -35,19 +40,23 @@ export function ExternalNewsHeadline({headline, url, className = ''}: {headline:
   const t = useT();
   // Con Ajustes → Idioma en inglés no se traduce al español (antes un titular
   // en inglés se pasaba a español): se pinta el original sin aviso.
-  const english = useLocale() === 'en';
+  const locale = useLocale();
+  const english = locale === 'en';
   // La traducción se guarda con el titular al que pertenece: si el prop cambia,
   // no se pinta el texto de la fila anterior mientras llega la nueva.
+  // La traducción se guarda con el titular Y el locale al que pertenece: si
+  // cambia cualquiera de los dos, no se pinta ni se reutiliza el estado viejo.
   const [translation, setTranslation] = useState<{
     headline: string;
+    locale: 'es' | 'en';
     text: string | null;
     state: 'loading' | 'translated' | 'original';
   } | null>(null);
-  const current = translation?.headline === headline ? translation : null;
+  const current = translation?.headline === headline && translation?.locale === locale ? translation : null;
   const text = current?.text ?? null;
   const translationState = current?.state ?? 'idle';
   const ref = useRef<HTMLDivElement>(null);
-  const canTranslate = !english && headline.length <= 500 && headline.length >= 3 && isTranslatable(headline);
+  const canTranslate = headline.length <= 500 && headline.length >= 3 && isTranslatableFor(headline, english ? 'en' : 'es');
   useEffect(() => {
     // Regla espejo de needs_translation (lib/news-language.ts), la misma que
     // NewsHeadline: un titular ya español no dispara petición (el backend
@@ -57,22 +66,22 @@ export function ExternalNewsHeadline({headline, url, className = ''}: {headline:
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      setTranslation({ headline, text: null, state: 'loading' });
-      translate(headline).then(value => {
+      setTranslation({ headline, locale, text: null, state: 'loading' });
+      translate(headline, locale).then(value => {
         if (!active) return;
-        // Traducción parcial (conserva marcas inglesas): no se pinta como
-        // titular en español; mismo criterio que NewsHeadline. Se muestra
-        // el original etiquetado como tal.
-        const usable = value && !hasEnglishMarks(value) ? value : null;
-        setTranslation({ headline, text: usable, state: usable ? 'translated' : 'original' });
+        // Traducción parcial (conserva marcas del idioma origen): no se pinta
+        // como titular en el idioma activo; mismo criterio que NewsHeadline.
+        // Se muestra el original etiquetado como tal.
+        const usable = value && !hasWrongLanguageMarks(value, locale) ? value : null;
+        setTranslation({ headline, locale, text: usable, state: usable ? 'translated' : 'original' });
       });
     });
     observer.observe(ref.current);
     return () => {active = false;observer.disconnect();};
-  }, [headline, canTranslate]);
+  }, [headline, canTranslate, locale]);
   // Si el titular es extranjero y no hay traducción utilizable, se dice: el
   // texto visible es el original, no una versión en español.
-  const showOriginalLabel = !english && isTranslatable(headline) && (translationState === 'original' || !canTranslate);
+  const showOriginalLabel = isTranslatableFor(headline, english ? 'en' : 'es') && (translationState === 'original' || !canTranslate);
   // Zona táctil mínima en 375px: el titular era un inline
   // fragmentado (247,28x40 medido en /inicio) e inline-flex rompe el clamp.
   // Patrón: <a> exterior block min-h-11 y span interior con el line-clamp; el

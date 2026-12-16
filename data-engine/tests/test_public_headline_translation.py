@@ -339,3 +339,59 @@ def test_request_uses_registered_prompt_and_keeps_tenant_metadata():
     resolved = prompt_registry.get_prompt('public_headline_translation', allow_remote=False)
     assert seen[0].messages[0].content == resolved.text
     assert seen[0].metadata == {**resolved.trace_metadata(), 'tenant_id': '1'}
+
+
+def test_target_language_follows_request_scope():
+    """Con EN activo la traducción bajo demanda devuelve inglés, no español:
+    dirección de detección, resultado, puerta de salida y caché por idioma."""
+    from app.core.i18n import reset_language_scope, set_language_scope
+
+    greek = 'Η εταιρεία ανακοινώνει αποτελέσματα 2026'
+
+    async def run():
+        db = SimpleNamespace(info={'tenant_id': 1})
+        token = set_language_scope('en')
+        try:
+            # Titular ya inglés: no necesita traducción.
+            out = await service.translate_external_headline(db, 'Apple reports earnings 2026', provider=Provider())
+            assert out['status'] == 'not_needed' and out['target_language'] == 'en'
+            # Titular no latino: se traduce al inglés y la etiqueta se conserva.
+            p = Provider(text='The company announces 2026 results')
+            out = await service.translate_external_headline(db, greek, provider=p)
+            assert out['status'] == 'translated' and p.calls == 1
+            assert out['target_language'] == 'en' and out['machine_translation'] is True
+            assert out['text'] == 'The company announces 2026 results'
+            # Una salida aún española no se acepta como traducción inglesa.
+            bad = Provider(text='La empresa anuncia resultados 2026')
+            out = await service.translate_external_headline(db, greek + ' bis', provider=bad)
+            assert out['status'] == 'unavailable' and out['target_language'] == 'en'
+        finally:
+            reset_language_scope(token)
+        # La caché es por idioma: lo cacheado en «en» no tapa la petición «es».
+        p2 = Provider()
+        out = await service.translate_external_headline(db, greek, provider=p2)
+        assert out['status'] == 'translated' and out['target_language'] == 'es' and p2.calls == 1
+
+    asyncio.run(run())
+
+
+def test_en_direction_ignores_accented_proper_nouns():
+    """Revisor (fixtures): la tilde de un nombre propio no es señal española.
+    (a) Inglés claro con «Telefónica»: sin intento, proveedor y cuota intactos.
+    (b) Salida en legítima conserva nombres propios con tilde."""
+    from app.core.i18n import reset_language_scope, set_language_scope
+
+    async def run():
+        db = SimpleNamespace(info={'tenant_id': 1})
+        token = set_language_scope('en')
+        try:
+            p = Provider()
+            out = await service.translate_external_headline(db, 'Telefónica shares rise after earnings report', provider=p)
+            assert out['status'] == 'not_needed' and out['target_language'] == 'en' and p.calls == 0
+            p2 = Provider(text='Telefónica rises after reporting results')
+            out2 = await service.translate_external_headline(db, 'Telefónica sube tras informar resultados', provider=p2)
+            assert out2['status'] == 'translated' and out2['text'] == 'Telefónica rises after reporting results'
+        finally:
+            reset_language_scope(token)
+
+    asyncio.run(run())

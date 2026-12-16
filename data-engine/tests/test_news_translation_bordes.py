@@ -122,7 +122,7 @@ def test_cache_resumen_none_con_texto_vacio(db):
 async def test_titular_busy_si_ya_en_vuelo(db, monkeypatch):
     """Linea 275: la clave (tenant, evento) ya esta en vuelo -> busy."""
     row = event(db)
-    monkeypatch.setattr(nht, "_inflight", {(1, row.id)})
+    monkeypatch.setattr(nht, "_inflight", {(1, row.id, "es")})
     p = Provider()
     res = await nht.translate_headline(db, row.id, provider=p)
     assert res["status"] == "busy" and res["reason"] == "busy"

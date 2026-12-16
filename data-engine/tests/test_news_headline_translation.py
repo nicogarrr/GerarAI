@@ -354,3 +354,30 @@ async def test_no_sql_runs_on_the_event_loop_thread(db, monkeypatch):
 def test_traduccion_parcial_sigue_inglesa():
     assert translation_still_english("Apple sube after earnings")
     assert not translation_still_english("Las acciones de Apple suben tras los resultados")
+
+
+@sync_test
+async def test_target_language_follows_request_scope(db):
+    """Con EN activo, traducir un titular devuelve inglés: detección por
+    dirección, resultado, prompt y caché por idioma (el registro es queda intacto)."""
+    from app.core.i18n import reset_language_scope, set_language_scope
+    row = event(db, title="Η εταιρεία ανακοινώνει αποτελέσματα 2026")
+    token = set_language_scope("en")
+    try:
+        p = Provider(text="The company announces 2026 results")
+        out = await translate_headline(db, row.id, provider=p)
+        assert out["status"] == "translated" and p.calls == 1
+        assert out["target_language"] == "en" and out["machine_translation"] is True
+        assert row.metadata_["headline_translation_en"]["text"] == "The company announces 2026 results"
+        # Titular ya inglés con destino en: no necesita traducción.
+        row2 = event(db, title="Apple reports earnings 2026")
+        out2 = await translate_headline(db, row2.id, provider=Provider())
+        assert out2["status"] == "not_needed" and out2["target_language"] == "en"
+    finally:
+        reset_language_scope(token)
+    # La caché es por idioma: la petición es traduce de nuevo y escribe la clave histórica.
+    p2 = Provider()
+    out3 = await translate_headline(db, row.id, provider=p2)
+    assert out3["status"] == "translated" and out3["target_language"] == "es" and p2.calls == 1
+    assert row.metadata_["headline_translation"]["text"] == p2.text
+    assert display_translation(row)["text"] == p2.text  # es solo sirve el registro español
