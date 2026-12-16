@@ -323,7 +323,11 @@ describe('/watchlist escenarios', () => {
     const fn = rows[0].type as (p: unknown) => Promise<unknown>;
     expect(text(await fn(rows[0].props))).not.toContain('watchlist.page.closeOn');
     const gridHost = await Promise.all(find(page, 'StocksStream').map((s) => (s.type as (p: unknown) => Promise<unknown>)(s.props)));
-    const grid = find(gridHost, 'DatedValuationGrid')[0];
+    // El grid cuelga del MonitorStockStream (render prop de monitorEl):
+    // hay que resolver esa capa para que el árbol contenga DatedValuationGrid.
+    const monitorStream = find(gridHost, 'MonitorStockStream')[0];
+    const monitorTree = await (monitorStream.type as (p: unknown) => Promise<unknown>)(monitorStream.props);
+    const grid = find(monitorTree, 'DatedValuationGrid')[0];
     expect(await (grid.type as (p: unknown) => Promise<unknown>)(grid.props)).toBeTruthy();
     // live manda sobre el cierre datado
     m.dated.mockResolvedValue({ AAPL: { price: 1, currency: 'USD', change: 0, changePercent: 0, previousClose: 1, date: '2026-11-06' } });

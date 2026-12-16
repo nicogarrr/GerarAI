@@ -95,11 +95,6 @@ const STATUS_KEYS: Record<string, TranslationKey> = {
   changes_requested: 'research.memo.statusChangesRequested',
 };
 
-const PROVENANCE_GROUP_KEYS: Record<string, TranslationKey> = {
-  reportado: 'research.memo.provReported', sin_verificar: 'research.memo.provUnverified',
-  calculado: 'research.memo.provCalculated', supuesto: 'research.memo.provAssumption',
-};
-
 /** En español, los mapas de arriba tal cual; en inglés, las claves del memo. */
 function statusLabel(status: string | null | undefined, t: TranslateFn, locale: Locale): string {
   if (!status) return t('research.thesisDoc.statusUnknown');
@@ -606,7 +601,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                     if (rows.length === 0) return null;
                     return (
                       <div key={group.key}>
-                        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{Object.hasOwn(PROVENANCE_GROUP_KEYS, group.key) ? t(PROVENANCE_GROUP_KEYS[group.key]) : group.title}</h3>
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t(group.titleKey)}</h3>
                         <dl className="mt-1 divide-y divide-gray-800/70">
                           {rows.map((item) => {
                             const urls = provenanceUrls(item);

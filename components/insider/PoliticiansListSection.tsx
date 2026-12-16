@@ -38,10 +38,17 @@ const SORT_KEYS = {
   on_time: 'insider.politicians.sorts.onTime',
 } as const satisfies Record<(typeof SORTS)[number], TranslationKey>;
 
-export type PoliticiansSearchParams = { camara?: string; partido?: string; orden?: string; q?: string; n?: string; pagina?: string };
+// RM-12: una clave repetida en la URL llega como array desde Next.
+export type PoliticiansSearchParams = { camara?: string | string[]; partido?: string | string[]; orden?: string | string[]; q?: string | string[]; n?: string | string[]; pagina?: string | string[] };
 
-function pick<T extends readonly string[]>(options: T, value: string | undefined, fallback: T[number]): T[number] {
-  return (options as readonly string[]).includes(value ?? '') ? (value as T[number]) : fallback;
+function firstParam(value: string | string[] | undefined): string {
+  const first = Array.isArray(value) ? value[0] : value;
+  return typeof first === 'string' ? first : '';
+}
+
+function pick<T extends readonly string[]>(options: T, value: string | string[] | undefined, fallback: T[number]): T[number] {
+  const first = firstParam(value);
+  return (options as readonly string[]).includes(first) ? (first as T[number]) : fallback;
 }
 
 /** Enlace a la pestaña Políticos de /insider con los filtros de la lista.
@@ -50,11 +57,15 @@ export function politiciansHref(current: Required<Pick<PoliticiansSearchParams, 
   const params = new URLSearchParams();
   params.set('vista', 'politicos');
   const next = { ...current, ...patch };
-  if (next.camara && next.camara !== 'all') params.set('camara', next.camara);
-  if (next.partido && next.partido !== 'all') params.set('partido', next.partido);
-  if (next.orden && next.orden !== 'trades') params.set('orden', next.orden);
-  if (next.q) params.set('q', next.q);
-  const page = Number(patch.pagina);
+  const camara = firstParam(next.camara);
+  const partido = firstParam(next.partido);
+  const orden = firstParam(next.orden);
+  const q = firstParam(next.q);
+  if (camara && camara !== 'all') params.set('camara', camara);
+  if (partido && partido !== 'all') params.set('partido', partido);
+  if (orden && orden !== 'trades') params.set('orden', orden);
+  if (q) params.set('q', q);
+  const page = Number(firstParam(patch.pagina));
   if (Number.isFinite(page) && page > 1) params.set('pagina', String(Math.floor(page)));
   return `/insider?${params.toString()}#${POLITICIANS_ANCHOR}`;
 }
@@ -89,10 +100,10 @@ export async function loadPoliticiansSection(sp: PoliticiansSearchParams): Promi
   const camara = pick(CHAMBERS, sp.camara, 'all');
   const partido = pick(PARTIES, sp.partido, 'all');
   const orden = pick(SORTS, sp.orden, 'trades');
-  const q = (sp.q ?? '').trim().slice(0, 80);
+  const q = firstParam(sp.q).trim().slice(0, 80);
   // Paginación real; `n` (antiguo «ver más» acumulativo) se traduce a página.
-  const legacyPage = Math.ceil((Number(sp.n) || PAGE) / PAGE);
-  const page = Math.min(Math.max(Math.floor(Number(sp.pagina)) || legacyPage, 1), 100);
+  const legacyPage = Math.ceil((Number(firstParam(sp.n)) || PAGE) / PAGE);
+  const page = Math.min(Math.max(Math.floor(Number(firstParam(sp.pagina))) || legacyPage, 1), 100);
   const view: PoliticiansSectionView = { camara, partido, orden, q, shown: PAGE, page, data: null, offline: false };
   if (camara === 'senate' || camara === 'executive') return view;
   try {

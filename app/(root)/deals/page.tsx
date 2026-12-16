@@ -22,8 +22,8 @@ export default async function DealsPage() {
     const t = await getT();
     const result = await getPublicDeals();
     return (
-        <main className="mx-auto w-full max-w-3xl">
-            <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('discover.deals.title')}<InfoTip label={t('discover.deals.title')}><p>{t('discover.deals.intro')}</p></InfoTip></h1>
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
+            <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('discover.deals.title')}<InfoTip label={t('discover.deals.title')}><p>{t('discover.deals.intro')}</p><p>{t('discover.deals.disclaimer')}</p></InfoTip></h1>
             <div className="mt-6">
                 {result.status === 'disabled' ? (
                     <p role="status" className="text-sm text-gray-300">{t('discover.deals.empty')}</p>
@@ -44,9 +44,6 @@ export default async function DealsPage() {
                     <p className="mt-3 text-xs text-gray-500">{t('discover.deals.incompleteHidden')}</p>
                 ) : null}
             </div>
-            <p className="mt-8 border-t border-gray-800 pt-4 text-xs text-gray-500">
-                {t('discover.deals.disclaimer')}
-            </p>
         </main>
     );
 }

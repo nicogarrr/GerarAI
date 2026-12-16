@@ -14,7 +14,7 @@ it('renders labels, missing fields and links in English without rewriting the re
         '```text\nnot_publishable · 0.123456 · 36.2%\n```',
     ].join('\n\n');
     const { container } = render(<ThesisMarkdown content={content} locale="en" />);
-    expect(container).toHaveTextContent('Model: valuation not yet publishable · traceable WACC · Revenue · 36.2%');
+    expect(container).toHaveTextContent('Model: valuation not publishable yet · traceable WACC · Revenue · 36.2%');
     expect(container).toHaveTextContent('Value: N/A');
     expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute('href', url);
     expect(container.querySelector('pre code')).toHaveTextContent('not_publishable · 0.123456 · 36.2%');
@@ -42,7 +42,7 @@ it('does not translate executable examples, quotations, links or unknown identif
 });
 
 it('translates known inputs but never turns an unknown technical label into prose', () => {
-    expect(thesisCodeLabel('valuation_not_publishable', 'en')).toBe('valuation not yet publishable');
+    expect(thesisCodeLabel('valuation_not_publishable', 'en')).toBe('valuation not publishable yet');
     expect(thesisCodeLabel('estimated_inputs', 'en')).toBe('estimated inputs');
     expect(thesisCodeLabel('free_cash_flow_or_fcf_margin', 'en')).toBe('free cash flow or FCF margin');
     expect(thesisCodeLabel('revenue', 'en')).toBe('Revenue');

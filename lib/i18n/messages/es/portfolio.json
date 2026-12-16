@@ -1616,7 +1616,33 @@
     "biblioDuplicados": "{n} grupos de documentos duplicados exactos entre los cargados.",
     "biblioSinDuplicados": "Sin duplicados exactos entre los documentos cargados.",
     "biblioAbrir": "Abrir la Biblioteca",
-    "plainNext": "Siguiente paso: empieza por el gemelo financiero y el informe del mes; el resto es detalle para cuando quieras profundizar."
+    "plainNext": "Siguiente paso: empieza por el gemelo financiero y el informe del mes; el resto es detalle para cuando quieras profundizar.",
+    "escenarios": {
+      "shock10": "Caída general del 10 %",
+      "shock20": "Caída general del 20 %",
+      "single": "{ticker} cae un 30 % y el resto aguanta"
+    },
+    "directivos": {
+      "participacion": "{name}: participación relevante",
+      "compra": "{name}: compra acciones propias",
+      "vende": "{name}: vende acciones propias",
+      "recien": "{name}: recién llegado al cargo",
+      "retribucion": "{name}: retribución alta frente al beneficio"
+    },
+    "critica": {
+      "sinSupuestos": "La tesis no declara supuestos clave.",
+      "supuestosSinFuente": "{count} de {total} supuestos sin fuente citada.",
+      "precioSobreValor": "El precio supera el valor estimado de la propia tesis.",
+      "margenEstrecho": "Margen de seguridad inferior al 15 %.",
+      "sinValoracion": "Sin valor estimado o precio: no hay margen de seguridad calculable.",
+      "sinRiesgos": "La tesis no escribe ningún riesgo.",
+      "sinCondicion": "Sin condición que haría cambiar de opinión.",
+      "concentracion": "Peso en cartera superior al 20 %.",
+      "revisionAntigua": "Última revisión hace más de 6 meses.",
+      "sinFecha": "Sin fecha de última revisión.",
+      "faltanDatos": "Faltan valor de mercado, FCF positivo o una tasa de descuento válida.",
+      "descuenta": "El precio descuenta un crecimiento del FCF del {pct} % anual durante {years} años."
+    }
   },
   "decision": {
     "title": "Hoy",

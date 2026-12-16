@@ -5,7 +5,18 @@
  */
 
 import type { AdvancedScoreData } from './advancedStockScoring';
-import { missingScoreCategories } from './propicksValidation';
+import esProPicks from '../i18n/messages/es/propicks.json' with { type: 'json' };
+
+// @ts-expect-error TS5097: la extensión .ts explícita la exige node --experimental-strip-types.
+import { missingScoreCategories } from './propicksValidation.ts';
+
+// Uso por literal para el guard de i18n (claves consumidas por objeto).
+export const PROPICKS_STRATEGY_KEY_LITERALS = [
+    'propicks.strategies.adaptive.name',
+    'propicks.strategies.adaptive.description',
+    'propicks.strategies.momentum.description',
+    'propicks.strategies.defensiva.description',
+] as const;
 
 export interface ProPickStrategy {
     id: string;
@@ -43,8 +54,8 @@ export interface ProPickStrategy {
 export const PROPICKS_STRATEGIES: ProPickStrategy[] = [
     {
         id: 'adaptive',
-        name: 'Selección Adaptativa IA',
-        description: 'La IA analiza datos reales actuales del mercado y selecciona las mejores oportunidades en cada momento',
+        name: esProPicks.strategies.adaptive.name,
+        description: esProPicks.strategies.adaptive.description,
         categoryWeights: {
             value: 0.20,
             growth: 0.20,
@@ -77,7 +88,7 @@ export const PROPICKS_STRATEGIES: ProPickStrategy[] = [
     {
         id: 'momentum',
         name: 'Momentum',
-        description: 'Tendencia y crecimiento: prima el impulso y el crecimiento con apoyo de rentabilidad y valor',
+        description: esProPicks.strategies.momentum.description,
         categoryWeights: {
             value: 0.10,
             growth: 0.25,
@@ -93,7 +104,7 @@ export const PROPICKS_STRATEGIES: ProPickStrategy[] = [
     {
         id: 'defensiva',
         name: 'Defensiva',
-        description: 'Calidad y balance: prima la rentabilidad, la salud financiera y la caja para aguantar caídas del mercado',
+        description: esProPicks.strategies.defensiva.description,
         categoryWeights: {
             value: 0.15,
             growth: 0.05,

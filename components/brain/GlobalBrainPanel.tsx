@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { InfoTip } from '@/components/ui/info-tip';
 import { X, Send, User, Bot, Loader2, Maximize2, Minimize2, Eye, BookOpen } from 'lucide-react';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
@@ -711,7 +712,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 // dentro (incluidos popovers portados al diálogo) no.
                 if (event.target === event.currentTarget) closePanel();
             }}
-            className={`[&_[data-slot=popover-content]]:min-w-56 fixed z-50 m-0 h-auto w-auto max-h-none max-w-none open:flex flex-col rounded-lg border border-indigo-500/30 p-0 text-card-foreground shadow-2xl transition-all duration-300 motion-reduce:transition-none [&:modal]:overscroll-contain bg-surface-1 backdrop:bg-black/60 backdrop:overflow-hidden backdrop:overscroll-contain ${isMaximized
+            className={`[&_[data-slot=popover-content]]:min-w-56 fixed z-50 m-0 h-auto w-auto max-h-none max-w-none open:flex flex-col rounded-lg border border-indigo-500/30 p-0 text-card-foreground shadow-2xl transition-[width,height,transform,opacity] duration-300 motion-reduce:transition-none [&:modal]:overscroll-contain bg-surface-1 backdrop:bg-black/60 backdrop:overflow-hidden backdrop:overscroll-contain ${isMaximized
             ? // Maximizado el panel cubre casi toda la pantalla: fondo sólido,
               // sin transparencia; con /95 la barra inferior se veía detrás
               // del campo de texto (informe UX 29-oct, punto 9).
@@ -743,6 +744,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         <span aria-hidden="true" className="sm:hidden">{t('brain.panel.titleShort')}</span>
                         <span className="sr-only sm:not-sr-only sm:whitespace-nowrap">{t('brain.panel.title')}</span>
                     </CardTitle>
+                    <InfoTip label={t('brain.panel.title')}><p>{t('brain.panel.disclaimer')}</p></InfoTip>
                     {!readingSources && <>
                     {showGuideInput || guideTicker ? (
                         <div ref={tickerWrapRef} className="w-[4.5rem] shrink-0 sm:w-20">
@@ -1014,10 +1016,6 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         <Send aria-hidden="true" className="h-4 w-4" />
                     </Button>
                 </form>
-                {/* Descargo siempre visible sin ensuciar cada respuesta: una
-                    línea discreta en el pie del panel (antes no salía en el
-                    chat general; solo en biblioteca/expertos). */}
-                <p className="w-full text-center text-xs leading-4 text-slate-400">{t('brain.panel.disclaimer')}</p>
             </CardFooter>
             </>}
             </DialogPortalContainerProvider>

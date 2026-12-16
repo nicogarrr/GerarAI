@@ -56,7 +56,7 @@ export function checkedText(value: string, max: number, optional = false): strin
   const text = value.trim().replace(/\s+/gu, ' ');
   if (!optional && !text) throw new ThesisInputError('errors.thesisInput.emptyText');
   if (text.length > max * 2 || [...text].length > max) {
-    throw new ThesisInputError('errors.thesisInput.maxText', { max });
+    throw new ThesisInputError('errors.thesisInput.maxText', { max: String(max) });
   }
   return text;
 }

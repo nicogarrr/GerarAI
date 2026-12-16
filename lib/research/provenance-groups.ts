@@ -1,14 +1,15 @@
+import type { TranslationKey } from '@/lib/i18n/t';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { METRIC_LABELS } from './metric-labels.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { METRIC_LABELS_EN } from './metric-labels-en.ts';
 export type ProvenanceGroup = 'reportado' | 'sin_verificar' | 'calculado' | 'supuesto';
 
-export const PROVENANCE_GROUPS: ReadonlyArray<{ key: ProvenanceGroup; title: string }> = [
-  { key: 'reportado', title: 'Reportado' },
-  { key: 'sin_verificar', title: 'Reportado, fuente sin verificar' },
-  { key: 'calculado', title: 'Calculado de reportados' },
-  { key: 'supuesto', title: 'Supuestos del modelo' },
+export const PROVENANCE_GROUPS: ReadonlyArray<{ key: ProvenanceGroup; titleKey: TranslationKey }> = [
+  { key: 'reportado', titleKey: 'research.memo.provReported' },
+  { key: 'sin_verificar', titleKey: 'research.memo.provUnverified' },
+  { key: 'calculado', titleKey: 'research.memo.provCalculated' },
+  { key: 'supuesto', titleKey: 'research.memo.provAssumption' },
 ];
 
 /** dato = cifra reportada con cita; derivado = cálculo sobre cifras reportadas;

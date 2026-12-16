@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { InfoTip } from '@/components/ui/info-tip';
 import { notFound } from 'next/navigation';
 
 import { getPublicDeal, type DealCondition } from '@/lib/actions/public-deals.actions';
@@ -43,7 +44,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     if (result.status === 'not_found') notFound();
     if (result.status === 'unavailable') {
         return (
-            <main className="mx-auto w-full max-w-3xl">
+            <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
                 <Link href="/deals" className="inline-flex min-h-11 items-center text-sm text-gray-300 underline focus-visible:outline-2">
                     {t('discover.deals.back')}
                 </Link>
@@ -64,13 +65,14 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             ? t('discover.deals.financingNo')
             : `${t(CONDITION_KEYS[condition.kind])} (${t(CONDITION_STATUS_KEYS[condition.status])})`;
     return (
-        <main className="mx-auto w-full max-w-3xl">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <Link href="/deals" className="text-sm text-gray-300 underline focus-visible:outline-2">
                 {t('discover.deals.back')}
             </Link>
-            <h1 className="mt-3 text-2xl font-semibold text-gray-100">
+            <h1 className="mt-3 flex items-center gap-1 text-2xl font-semibold text-gray-100">
                 {deal.target_name ?? deal.target_ticker}
                 {deal.target_ticker ? ` (${deal.target_ticker})` : ''}
+                <InfoTip label={t('discover.deals.title')}><p>{t('discover.deals.disclaimer')}</p></InfoTip>
             </h1>
             <p className="mt-1 text-sm text-gray-400">
                 {t('discover.deals.buyer')}: {deal.buyer_name ?? '—'} · {t(DEAL_STATUS_KEYS[deal.status])}
@@ -198,9 +200,6 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
                     ))}
                 </ul>
             </section>
-            <p className="mt-8 border-t border-gray-800 pt-4 text-xs text-gray-500">
-                {t('discover.deals.disclaimer')}
-            </p>
         </main>
     );
 }
