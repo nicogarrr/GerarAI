@@ -102,6 +102,7 @@
       "unpublishedThesis": "la tesis no está publicada",
       "stale": "la valoración está caducada",
       "notCalculated": "no hay valor justo calculado",
+      "noCompanyRecord": "aún no hay ficha de la empresa para valorarla",
       "currencyMismatch": "la divisa del valor justo no coincide con la de la fila",
       "unavailable": "sin valoración disponible",
       "needsPrice": "Hace falta un precio comparable para verificar esta estimación."
