@@ -289,7 +289,7 @@
   "communityTheses": "Community theses",
   "communityThesesHint": "Public own theses from other investors. Adopt one into your personal Brain and subscribe to its updates, or fork it and edit it as yours.",
   "communityThesesEmpty": "No public community theses yet. Upload yours and share it from your Library.",
-  "paidPrepared": "Paid (prepared, not charged yet): €{price}",
+  "paidPrepared": "Paid: €{price}",
   "uploadOwnThesis": "Upload my thesis",
   "shareConfirm": "I confirm I want to share it: it will be visible in Community under my public name; if I set a price, only the summary and price will show (nothing is charged yet) and it cannot be read or adopted until payments exist."
 }
