@@ -386,6 +386,23 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByRole('link', { name: /Ver detalles/ })).toHaveAttribute('href', '/portfolio');
     });
 
+    it('Inicio declara la misma foto que Cartera cuando solo quality fecha caja/posiciones (IAW-04)', async () => {
+        // cash_as_of/positions_as_of nulos pero quality sí fecha: Cartera
+        // declaraba la foto con esas fechas e Inicio decía «sin fecha»
+        // para la misma cartera.
+        setup({
+            portfolio: summary([holding('ASTS')], {
+                cashAsOf: null,
+                positionsAsOf: null,
+                quality: { position_dates: ['2026-12-14'], cash_dates: ['2026-11-30'], cash_native: { EUR: 1000 } },
+            }),
+        });
+        await renderHome();
+        const portfolioCard = cardWithHeading('Tu cartera hoy');
+        expect(within(portfolioCard).getByTestId('portfolio-cash-positions-as-of'))
+            .toHaveTextContent(/caja 30 nov 2026 · posiciones 14 dic 2026/);
+    });
+
     it('todo a cero: «Primeros pasos» va antes que la tarjeta de cartera en el DOM', async () => {
         setup();
         await renderHome({ initialLayout: null });

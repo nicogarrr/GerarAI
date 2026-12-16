@@ -119,6 +119,30 @@ export function portfolioAsOf(summary: {
     return { kind: 'undated' };
 }
 
+/**
+ * La misma declaración de foto con el respaldo de calidad de datos YA
+ * integrado: si el resumen no trae cash_as_of/positions_as_of, mandan las
+ * fechas de quality (misma fuente que la línea de frescura). Inicio y
+ * Cartera la comparten: sin este punto único, una superficie declaraba
+ * «sin fecha» mientras la otra fechaba la misma cartera (IAW-04).
+ */
+export function portfolioAsOfWithQuality(
+    summary: {
+        cash: number;
+        cashAssets?: number | null;
+        marginDebt?: number | null;
+        cashAsOf?: string | null;
+        positionsAsOf?: string | null;
+    },
+    qualityDates: { cashDate?: string | null; positionsDate?: string | null } | null,
+): PortfolioAsOf {
+    return portfolioAsOf({
+        ...summary,
+        cashAsOf: summary.cashAsOf ?? qualityDates?.cashDate ?? null,
+        positionsAsOf: summary.positionsAsOf ?? qualityDates?.positionsDate ?? null,
+    });
+}
+
 export type UnverifiedCostBasis = 'trades_ledger' | 'stored_snapshot';
 
 /**

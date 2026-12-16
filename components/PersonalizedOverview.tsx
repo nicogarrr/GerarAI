@@ -15,8 +15,9 @@ import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { type FollowedEarningsCalendar } from '@/lib/actions/catalysts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-display';
-import { netWorthBreakdown, portfolioAsOf } from '@/lib/portfolio/cartera-canonical';
+import { netWorthBreakdown, portfolioAsOfWithQuality } from '@/lib/portfolio/cartera-canonical';
 import PortfolioBeginnerRamp from '@/components/portfolio/PortfolioBeginnerRamp';
+import { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
@@ -1137,9 +1138,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         : null;
     // Desglose y fecha canónicos, los mismos que Cartera (misma cifra,
     // misma explicación): bruto + caja − deuda = neto y una sola
-    // declaración de foto caja/posiciones.
+    // declaración de foto caja/posiciones, con el respaldo de quality
+    // compartido (portfolioAsOfWithQuality, IAW-04).
     const breakdown = portfolioSummary ? netWorthBreakdown(portfolioSummary) : null;
-    const asOf = portfolioSummary ? portfolioAsOf(portfolioSummary) : null;
+    const asOf = portfolioSummary
+        ? portfolioAsOfWithQuality(portfolioSummary, portfolioSummary.quality ? cashFreshness(portfolioSummary.quality) : null)
+        : null;
 
     /** Mayor variación absoluta desde la compra, no cambio de hoy ni su causa.
      *  Sin base de coste no hay dato para elegir esta posición. */
