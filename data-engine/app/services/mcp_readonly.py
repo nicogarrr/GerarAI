@@ -113,6 +113,13 @@ def _limit(arguments: dict, *, default: int, maximum: int) -> int:
     return min(value, maximum)
 
 
+def _offset(arguments: dict) -> int:
+    value = arguments.get("offset", 0)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise _invalid("Argumento 'offset' no valido: entero no negativo")
+    return value
+
+
 def _text(arguments: dict, key: str, *, maximum: int, required: bool = True) -> str | None:
     value = arguments.get(key)
     if value is None and not required:
@@ -833,11 +840,12 @@ def get_investment_plan(db: Session, tenant_id: int, arguments: dict) -> dict:
 
 def get_propicks(db: Session, tenant_id: int, arguments: dict) -> dict:
     """Selección ProPicks vigente: mismo payload que la API pública v1."""
-    if set(arguments) - {"limit"}:
-        raise _invalid("La herramienta solo admite limit")
+    if set(arguments) - {"limit", "offset"}:
+        raise _invalid("La herramienta solo admite limit y offset")
     from app.services.public_api import propicks_payload
 
-    return propicks_payload(db, tenant_id, _limit(arguments, default=20, maximum=100))
+    return propicks_payload(db, tenant_id, _limit(arguments, default=20, maximum=100),
+                            offset=_offset(arguments))
 
 
 def get_portfolio_summary(db: Session, tenant_id: int) -> dict:
@@ -876,7 +884,8 @@ def get_community_feed(db: Session, arguments: dict) -> dict:
     query = _text(arguments, "query", maximum=120, required=False) or ""
     try:
         return public_api.community_feed_payload(
-            db, limit=_limit(arguments, default=20, maximum=100), query=query)
+            db, limit=_limit(arguments, default=20, maximum=100),
+            offset=_offset(arguments), query=query)
     except public_api.PublicApiError as exc:
         raise ErrorHerramienta(-32602, exc.message) from exc
 
@@ -1067,7 +1076,8 @@ def build_registry(
             "otro workspace porque tu cuenta aun no tiene run util. Solo lectura.",
             lambda args: get_propicks(db, tenant, args),
             _schema({"limit": {"type": "integer", "minimum": 1, "maximum": 100,
-                               "default": 20}}, []))
+                               "default": 20},
+                     "offset": {"type": "integer", "minimum": 0, "default": 0}}, []))
         add("consultar_plan_inversion", "Plan de inversion activo y asignacion objetivo. Solo lectura.",
             lambda args: get_investment_plan(db, tenant, args), _NO_ARGS_SCHEMA)
         add("consultar_comunidad",
@@ -1076,7 +1086,8 @@ def build_registry(
             lambda args: get_community_feed(db, args),
             _schema({"query": {"type": "string", "maxLength": 120},
                      "limit": {"type": "integer", "minimum": 1, "maximum": 100,
-                               "default": 20}}, []))
+                               "default": 20},
+                     "offset": {"type": "integer", "minimum": 0, "default": 0}}, []))
         add("consultar_tesis_comunidad",
             "Detalle de una tesis de la comunidad por id del feed; include_content "
             "adjunta el texto acotado solo si puedes leerla entera. Solo lectura.",
