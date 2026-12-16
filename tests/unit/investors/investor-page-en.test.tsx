@@ -61,7 +61,8 @@ describe('Ficha del inversor en inglés', () => {
         expect(screen.getByRole('heading', { name: 'Annual meetings' })).toBeTruthy();
         withLocale(<InvestorViewSelector slug="buffett" view="cambios" />);
         const select = screen.getByRole('combobox', { name: 'Investor content' });
-        expect(Array.from(select.querySelectorAll('option')).map((option) => option.textContent)).toEqual(['Portfolio', 'Allocation', 'Latest changes', 'Letters', 'Videos']);
+        // «Videos» se retiró deliberadamente en #8483: cuatro vistas.
+        expect(Array.from(select.querySelectorAll('option')).map((option) => option.textContent)).toEqual(['Portfolio', 'Allocation', 'Latest changes', 'Letters']);
     });
 
     it('la nota de total incompleto sale en inglés; en español no cambia', async () => {

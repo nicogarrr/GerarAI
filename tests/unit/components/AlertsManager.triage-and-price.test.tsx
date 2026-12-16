@@ -243,7 +243,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
     });
 
-    it('sin historial no presenta un botón inútil; refrescar no inventa pendientes ni solicita el histórico', async () => {
+    it('sin historial el acceso al historial se mantiene; refrescar no inventa pendientes ni solicita el histórico', async () => {
         const empty = { ...metadata(0), total: 0, openCount: { ...metadata(0).openCount, open: 0, medium: 0 } };
         state.page = empty;
         api.getRecentTriggeredAlerts.mockResolvedValue([]);
@@ -251,7 +251,10 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
             .mockResolvedValueOnce({ recent: [], page: metadata(0) });
         render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
         expect(await screen.findByText('No hay alertas por revisar.')).toBeVisible();
-        expect(screen.queryByRole('button', { name: 'Ver historial' })).toBeNull();
+        // El acceso al historial no depende de pendiente-vs-total (auditoría
+        // 2026-12-15): con 0 hechos el botón se mantiene y abre una lista
+        // vacía segura.
+        expect(screen.getByRole('button', { name: 'Ver historial' })).toBeVisible();
         fireEvent(window, new Event(ALERT_INBOX_REFRESH));
         expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('1');
         fireEvent(window, new Event(ALERT_INBOX_REFRESH));
@@ -293,7 +296,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
 
         finish();
         expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('2');
-        expect(screen.getByRole('button', { name: '2 eventos por revisar' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: '2 por revisar' })).toBeEnabled();
         expect(screen.getAllByRole('button', { name: 'Reconocer' })).toHaveLength(2);
         expect(screen.getAllByRole('button', { name: 'Reconocer' })[0]).toBeEnabled();
         expect(screen.queryByText(/Calculando el total/)).not.toBeInTheDocument();

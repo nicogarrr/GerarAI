@@ -243,7 +243,13 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   const cap = directionCap(item, headlineText);
   const capped = cap === 'medium' ? capMedium(item.severity)
     : cap === 'high' ? capHigh(item.severity) : item.severity;
-  if (triggeredFamily(item.alert_type) === 'news'
+  // thesis_invalidation es familia noticia para agrupar y plegar (nace de
+  // la misma noticia), pero la regla disparada es su propia evidencia,
+  // como las de precio: conserva su severidad y no degrada como noticia.
+  // Espejo de alert_triage.effective_severity.
+  const family = triggeredFamily(item.alert_type);
+  const selfEvidencing = family !== 'news' || kind === 'thesis_invalidation';
+  if (!selfEvidencing
     && (isGenericNews(headlineText) || isRoutineNews(headlineText))) {
     return capMedium(capped);
   }
@@ -252,10 +258,7 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   // Crítica/alta solo con fecha válida: titular + fuente + fecha, como
   // el triaje del servidor que alimenta la campana.
   const dated = hasValidDate(item, nowMs);
-  // thesis_invalidation es familia noticia (nace de la misma noticia)
-  // aunque su tipo no contenga «news»: con titular y fuente conserva su
-  // severidad como en el servidor; sin ellos se degrada igual.
-  if (triggeredFamily(item.alert_type) !== 'news') {
+  if (selfEvidencing) {
     if ((capped === 'critical' || capped === 'high') && !dated) return 'medium';
     if ((capped === 'critical' || capped === 'high')
       && GENERIC_TITLE.test((item.title ?? '').trim())

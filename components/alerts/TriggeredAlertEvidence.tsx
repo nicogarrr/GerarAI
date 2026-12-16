@@ -5,7 +5,7 @@ import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
-import { displaySeverity } from '@/lib/alerts/triggered-groups';
+import { displaySeverity, hasVerifiableHeadline } from '@/lib/alerts/triggered-groups';
 import { alertThesisHref } from '@/lib/alerts/card-destination';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -48,6 +48,10 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
     const publicHeadline = eventSource ? item.publicSourceHeadline?.trim() : null;
     const headline = publicHeadline || copy.summary;
     const showOriginalSeverity = (declared === 'critical' || declared === 'high') && displaySeverity(item) !== declared;
+    // Veracidad: una degradación nunca se pinta sin su porqué. Si falta el
+    // titular verificable, la tarjeta lo dice junto al aviso; el grado
+    // declarado se conserva en el detalle.
+    const showHeadlineNote = showOriginalSeverity && !hasVerifiableHeadline(item);
     const technical = technicalBeyondHeadline(copy.technical, [headline, copy.summary, copy.sourceHeadline ?? '']);
     // Sin titular ni texto propio, el desplegable quedaba como caja oscura
     // vacía: solo se pinta si dentro hay algo que leer.
@@ -99,6 +103,14 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
                 </Link>
             ) : null}
         </div>
+        {showHeadlineNote ? (
+            <p className="mt-1 text-sm text-amber-300/80" data-testid="alert-headline-note">
+                {t('alerts.triggered.noVerifiableHeadline', {
+                    declared: t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh'),
+                    shown: t(displaySeverity(item) === 'high' ? 'alerts.triggered.groupSeverityHigh' : 'alerts.triggered.groupSeverityMedium'),
+                })}
+            </p>
+        ) : null}
         {showDetails ? (
         <details className="text-sm text-gray-400">
             <summary className="min-h-11 cursor-pointer py-2 text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>

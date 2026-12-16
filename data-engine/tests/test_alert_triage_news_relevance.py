@@ -35,15 +35,36 @@ def _row(id_, **over):
 
 def test_critica_solo_con_titular_fuente_y_fecha():
     rows = triage([
-        _row(1),
+        _row(1, alert_type="tracked_news"),
         _row(2, company_id=2, ticker="SAN", source_url=None, source_name=None,
-             headline=None, title="Alerta"),
-        _row(3, company_id=3, ticker="MSFT", source_url=None, source_name="Reuters"),
+             headline=None, title="Alerta", alert_type="tracked_news"),
+        _row(3, company_id=3, ticker="MSFT", source_url=None, source_name="Reuters",
+             alert_type="tracked_news"),
     ], NOW)
     by_id = {r.id: r.effective_severity for r in rows}
     assert by_id[1] == "critical"
     assert by_id[2] == "medium"  # sin titular ni fuente: no es crítica
     assert by_id[3] == "high"    # fuente declarada sin URL verificable
+
+
+def test_tesis_auto_evidenciada_conserva_su_severidad():
+    # La regla de tesis disparada es su propia evidencia (como las de
+    # precio): no degrada por faltar titular o fuente. Espejo de
+    # displaySeverity; campana y bandeja cuentan lo mismo.
+    rows = triage([
+        _row(1),
+        _row(2, company_id=2, ticker="SAN", source_url=None, source_name=None,
+             headline=None),
+        _row(3, company_id=3, ticker="MSFT", severity="high", source_url=None,
+             source_name=None, headline=None),
+        _row(4, company_id=4, ticker="BBB", source_url=None, source_name=None,
+             headline=None, title="Revisión necesaria: cambio de tesis"),
+    ], NOW)
+    by_id = {r.id: r.effective_severity for r in rows}
+    assert by_id[1] == "critical"
+    assert by_id[2] == "critical"  # sin titular: conserva, la regla acredita
+    assert by_id[3] == "high"
+    assert by_id[4] == "medium"    # título plantilla sin titular sí degrada
 
 
 def test_clickbait_con_url_no_crea_critica_ni_alta_sin_evento_enlazado():

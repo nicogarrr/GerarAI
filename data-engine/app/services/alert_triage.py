@@ -597,7 +597,11 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     direction_cap = _direction_cap(row)
     if direction_cap is not None:
         severity = _cap(severity, direction_cap)
-    if _RANK[severity] < _RANK["medium"] and (
+    # La regla de tesis se auto-evidencia (como precio/cartera): la
+    # condición disparada es la evidencia. Espejo de displaySeverity; sin
+    # el espejo la campana y la bandeja pintarían severidades distintas.
+    thesis = alert_type == "thesis_invalidation"
+    if _RANK[severity] < _RANK["medium"] and not thesis and (
         row.promotional or _generic_news(row) or _routine_news(row)
     ):
         # Clickbait, genérica de mercado, lifestyle o hecho rutinario
@@ -619,22 +623,33 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
             severity = _cap(severity, "medium")
     verifiable, declared = _evidence(row)
     headline_ok = None
-    if severity == "critical":
-        headline_ok = _headline_ok(row)
-        if not headline_ok or not verifiable:
-            # Sin titular/fuente verificable no es crítica accionable:
-            # high solo si hay fuente declarada Y titular concreto.
-            severity = "high" if (declared and headline_ok) else "medium"
-    # La regla explícita del usuario conserva su alta solo fuera de
-    # noticias (precio/cartera: la condición disparada es la evidencia).
-    # Una noticia de regla sin titular/fuente se degrada igual que la
-    # automática: la campana contaba esa alta y la bandeja la pintaba
-    # media (displaySeverity), y los contadores no cuadraban.
-    if severity == "high" and (not row.user_rule or "news" in alert_type) and (
-        not (headline_ok if headline_ok is not None else _headline_ok(row))
-        or not declared
-    ):
-        severity = "medium"
+    if thesis:
+        # Auto-evidenciada: solo degrada una crítica/alta con título
+        # plantilla y sin titular verificable (puerta de título genérico,
+        # misma regla que displaySeverity para las no-noticia).
+        if severity in ("critical", "high"):
+            headline_ok = _headline_ok(row)
+            normalized_title = normalize_headline(row.title)
+            if (normalized_title in _GENERIC_TITLES
+                    or normalized_title.startswith(_GENERIC_PREFIXES)) and not headline_ok:
+                severity = "medium"
+    else:
+        if severity == "critical":
+            headline_ok = _headline_ok(row)
+            if not headline_ok or not verifiable:
+                # Sin titular/fuente verificable no es crítica accionable:
+                # high solo si hay fuente declarada Y titular concreto.
+                severity = "high" if (declared and headline_ok) else "medium"
+        # La regla explícita del usuario conserva su alta solo fuera de
+        # noticias (precio/cartera: la condición disparada es la evidencia).
+        # Una noticia de regla sin titular/fuente se degrada igual que la
+        # automática: la campana contaba esa alta y la bandeja la pintaba
+        # media (displaySeverity), y los contadores no cuadraban.
+        if severity == "high" and (not row.user_rule or "news" in alert_type) and (
+            not (headline_ok if headline_ok is not None else _headline_ok(row))
+            or not declared
+        ):
+            severity = "medium"
     if row.status == "acknowledged":
         severity = _cap(severity, "medium")
     return severity

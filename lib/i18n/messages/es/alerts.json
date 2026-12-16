@@ -143,6 +143,7 @@
     "created": "Creada {date}",
     "reviewThesis": "Revisar tesis de {ticker}",
     "alertDetails": "Ver detalles de la alerta",
+    "noVerifiableHeadline": "Declarada {declared}, pero no trae titular verificable: se muestra como {shown}.",
     "openEventSource": "Abrir fuente del evento",
     "openDocument": "Abrir documento",
     "acknowledge": "Reconocer",

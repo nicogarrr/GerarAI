@@ -541,10 +541,12 @@ describe('canales reales con lectura parcial', () => {
     it('no promete entrega si falta el resto de canales y Telegram no está configurado', async () => {
         api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
-        const status = await screen.findByTestId('alerts-channels-once');
-        expect(status).toHaveTextContent('no se pudo comprobar este aviso');
-        expect(status).not.toHaveTextContent('Canales: En la app');
-        expect(within(status).getByRole('link')).toHaveAttribute('href', '#canales-entrega');
+        await waitFor(() => expect(vi.mocked(fetchDeliveryChannels)).toHaveBeenCalled());
+        // Contrato vigente: sin canal activo ni acción realizable el aviso
+        // no se pinta; no se afirma ni entrega ni «no se pudo comprobar».
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Canales: En la app/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/no se pudo comprobar este aviso/)).not.toBeInTheDocument();
     });
 
     it('Telegram configurado en el servidor tampoco confirma la entrega sin leer las preferencias', async () => {
@@ -552,9 +554,11 @@ describe('canales reales con lectura parcial', () => {
             enabled: true, has_bot_token: true, has_chat_id: true, configured: true,
         });
         await load();
-        const status = await screen.findByTestId('alerts-channels-once');
-        expect(status).toHaveTextContent('no se pudo comprobar este aviso');
-        expect(status).not.toHaveTextContent('Telegram');
-        expect(within(status).getByRole('link')).toHaveAttribute('href', '#canales-entrega');
+        await waitFor(() => expect(vi.mocked(fetchDeliveryChannels)).toHaveBeenCalled());
+        // Sin la lectura de suscripciones Telegram queda «sin comprobar» y
+        // un canal sin comprobar no se anuncia: el aviso no se pinta.
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Canales: En la app/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/no se pudo comprobar este aviso/)).not.toBeInTheDocument();
     });
 });

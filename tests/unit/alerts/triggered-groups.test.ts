@@ -235,7 +235,7 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
 
   it('la noticia sin titular no sustituye al disparo acreditado de las mismas 24 h', () => {
     const pending = news({ sourceUrl: 'https://example.com/noticia', triggeredAt: '2026-12-14T11:00:00Z' });
-    const verified = news({ id: 2, publicSourceHeadline: 'Resultados trimestrales', sourceUrl: 'https://example.com/resultados' });
+    const verified = news({ id: 2, publicSourceHeadline: 'Resultados trimestrales récord', sourceUrl: 'https://example.com/resultados' });
     const now = Date.parse('2026-12-14T12:00:00Z');
     expect(pickTodayTriggeredAlert([pending, verified], now)).toEqual({ item: verified, recentCount: 2 });
     expect(pickTodayTriggeredAlert([pending, { ...verified, triggeredAt: '2026-12-10T10:00:00Z' }], now))
@@ -301,10 +301,18 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(displaySeverity(news({ severity: 'low' }))).toBe('low');
   });
   it('el grupo cuenta la severidad mostrada, no la heredada', () => {
+    // Los grupos son por empresa Y familia (triggeredFamily, espejo de
+    // alert_triage._family): la noticia degradada cuenta como media en el
+    // suyo y el cruce de precio como baja en el propio; nada se pierde.
     const groups = groupTriggeredAlerts([news(), alert(3, 'low', 'NVDA', 'price')]);
-    expect(groups[0].severity).toBe('medium');
-    expect(groups[0].severityCounts).toEqual({ medium: 1, low: 1 });
-    expect(groups[0].items).toHaveLength(2);
+    expect(groups).toHaveLength(2);
+    const newsGroup = groups.find((group) => group.alertType === 'news');
+    const priceGroup = groups.find((group) => group.alertType === 'price');
+    expect(newsGroup?.severity).toBe('medium');
+    expect(newsGroup?.severityCounts).toEqual({ medium: 1 });
+    expect(newsGroup?.items).toHaveLength(1);
+    expect(priceGroup?.severity).toBe('low');
+    expect(priceGroup?.severityCounts).toEqual({ low: 1 });
   });
 });
 

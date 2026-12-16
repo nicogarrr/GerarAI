@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/inversores/cartas', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
@@ -15,8 +15,19 @@ const en = (ui: React.ReactNode) => render(<LocaleProvider locale="en">{ui}</Loc
 describe('Inversores en inglés: hub, navegación, sincronizar y paginación', () => {
     it('el menú lateral sale en inglés con Inversores, Aprender y 13F', () => {
         en(<NavItems />);
-        expect(screen.getByRole('link', { name: 'Investors' }).getAttribute('aria-current')).toBe('true');
+        // En /inversores/cartas el enlace actual es el hijo exacto
+        // («Investor letters», aria-current=page). La rama «Community» se
+        // marca como rama visual —acordeón abierto—, no como enlace actual:
+        // ni su enlace ni el de «Investors» (hermano de cartas) llevan
+        // aria-current.
+        expect(screen.getByRole('link', { name: 'Investor letters' }).getAttribute('aria-current')).toBe('page');
+        expect(screen.getByRole('link', { name: 'Community' }).getAttribute('aria-current')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Collapse Community' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('link', { name: 'Investors' }).getAttribute('aria-current')).toBeNull();
         expect(screen.getByRole('link', { name: 'Learn' })).toBeTruthy();
+        // «13F» cuelga del hub Discover: el acordeón solo abre el hub de la
+        // ruta; se despliega para comprobar la etiqueta en inglés.
+        fireEvent.click(screen.getByRole('button', { name: 'Expand Discover' }));
         expect(screen.getByRole('link', { name: '13F' })).toBeTruthy();
     });
 
