@@ -125,20 +125,20 @@ export default async function RootLayout({
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_OPEN_CAPTURE_JS }} />
         {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- script estatico de preferencias de lectura/tacto antes de pintar: constante controlada de lib/ui/accessibility-preferences.ts, sin datos de usuario ni de terceros (solo lee la clave propia de localStorage y valida cada valor contra la lista cerrada); el nonce CSP lo autoriza en cada peticion. Sin esto la pagina naceria con la letra normal y saltaria al hidratar. Va en el layout RAIZ por el mismo motivo que el script anterior. */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: ACCESSIBILITY_EARLY_SCRIPT }} />
-        <LocaleProvider locale={locale}><ExperienceModeProvider mode={experienceMode}>{children}</ExperienceModeProvider></LocaleProvider>
+        <LocaleProvider locale={locale}><ExperienceModeProvider mode={experienceMode}>{children}</ExperienceModeProvider>
+{process.env.NODE_ENV === 'production' ? (
+  /* Banner discreto de instalación: solo existe donde el SW registra
+     (producción), y solo sale si el navegador declara la app instalable.
+     DENTRO del LocaleProvider: usa useT() y montado fuera siempre salía en
+     español, también con la página en inglés (QA 2026-12-16). */
+  <InstallPromptBanner />
+) : null}</LocaleProvider>
         <LazyToaster />
         {/* Service worker (app shell + fallback offline). Solo en build de
             producción: en dev las cachés del SW estorban al hot-reload. */}
 {process.env.NEXT_PUBLIC_ANALYTICS_AGGREGATE_ENABLED === 'true' ? <AnalyticsBeacon /> : null}
 <ClientErrorListeners />
-{process.env.NODE_ENV === 'production' ? (
-  <>
-    <ServiceWorkerRegister />
-    {/* Banner discreto de instalación: solo existe donde el SW registra
-        (producción), y solo sale si el navegador declara la app instalable. */}
-    <InstallPromptBanner />
-  </>
-) : null}
+{process.env.NODE_ENV === 'production' ? <ServiceWorkerRegister /> : null}
       </body>
     </html>
   );
