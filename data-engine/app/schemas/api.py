@@ -3659,6 +3659,7 @@ class PortfolioHistoryItemOut(BaseModel):
     currency: str
     fx_rate: float | None
     amount: float
+    notes: str
 
 
 class PortfolioHistoryOut(BaseModel):
