@@ -37,7 +37,7 @@ from app.models import (
 )
 from app.services import thesis_votes as _votes
 from app.services.llm_output_guard import inspect_text
-from app.services.thesis_social_copy import message
+from app.services.thesis_social_copy import message, public_alias
 from app.services.thesis_votes import VoteError, _holds_position, votable_thesis
 
 MAX_LEN = 280
@@ -132,7 +132,7 @@ def _item(row: ThesisComment, *, mine: bool) -> dict:
         "id": row.id,
         # Nombre público congelado al crear; los comentarios antiguos (NULL)
         # siguen con el seudónimo por empresa, como acordó el diseño.
-        "author": row.author_username or pseudonym(row.tenant_id, row.user_id, row.company_id),
+        "author": public_alias(row.author_username) or pseudonym(row.tenant_id, row.user_id, row.company_id),
         "body": row.body,
         "created_at": row.created_at,
         "edited": row.edited_at is not None,
@@ -180,6 +180,7 @@ def list_comments(db: Session, ticker: str) -> dict:
             continue
         item = _item(row, mine=mine)
         item["followed"] = not mine and (row.tenant_id, row.user_id) in followed
+        item["can_follow"] = not mine and bool(public_alias(row.author_username))
         item["like_count"] = like_counts.get(row.id, 0)
         item["my_like"] = row.id in my_likes
         entries.append(item)
@@ -244,7 +245,7 @@ def follow_author_identity(db: Session, followed_tenant_id: int,
     user_id = str(user_id)
     if followed_tenant_id == tenant_id and followed_user_id == user_id:
         raise CommentError(422, message("No puedes seguirte a ti mismo.", "You cannot follow yourself."))
-    if not author_username:
+    if not public_alias(author_username):
         raise CommentError(422, message(
             "No puedes seguir a un autor sin nombre público.",
             "You cannot follow an author without a public username.",

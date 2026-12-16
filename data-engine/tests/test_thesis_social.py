@@ -573,6 +573,95 @@ def test_reposting_in_a_reused_row_does_not_rewrite_the_old_notice(notified_comm
     assert "autor" not in items[0]["title"]
 
 
+@pytest.fixture
+def parked_alias(engine, notified_comment):
+    from app.models.entities import CommunityProfile
+    from app.services import community_profiles as profiles
+    from app.services import company_forum as forum
+
+    reader, author, _, comment_id = notified_comment
+    profiles.update_my_settings(author, "", True, False)
+    ts.create_collection(author, "Estudio", visibility="public")
+    ts.create_proposal(author, "PLTR", "Costes", "Revisaría la hipótesis de costes.")
+    parent = forum.publish(reader, "PLTR", "¿Cómo ves los ingresos del próximo año?", None)
+    reply = forum.publish(author, "PLTR", "Los ingresos crecieron el año pasado.", reply_to=parent["id"])
+    post = forum.publish(author, "PLTR", "También revisaría el margen de la cotizada.", None)
+    with _s(engine, 4, user="otra", username="autor") as new_owner:
+        profiles.update_my_settings(new_owner, "", True, False)
+    reader.expire_all()
+    author.expire_all()
+    parked = author.query(CommunityProfile).one().username
+    assert parked.startswith("~")
+    return reader, comment_id, reply["id"], post["id"], parked
+
+
+@pytest.mark.parametrize("locale", ["es", "es-ES", "en-US"])
+def test_parked_alias_never_leaves_the_social_inbox(engine, parked_alias, monkeypatch, locale):
+    from app.core import i18n
+    from app.models.entities import ThesisSocialNotification
+
+    reader, _, _, _, parked = parked_alias
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    token = i18n.set_language_scope(locale)
+    try:
+        shown = ts.list_notifications(reader)
+        keyed = {item["kind"]: item for item in shown["notifications"]}
+        assert set(keyed) == {"author_comment", "author_forum_post", "forum_reply"}
+        assert parked not in str(shown) and "@autor" not in str(shown)
+        assert keyed["forum_reply"]["title"].startswith("An investor " if locale == "en-US" else "Un inversor ")
+        assert keyed["author_forum_post"]["body"] == "También revisaría el margen de la cotizada."
+        rows = reader.query(ThesisSocialNotification).all()
+        assert not any(parked in row.title for row in rows)
+        # Una fila heredada se sanea en el idioma de almacenamiento.
+        for row in rows:
+            row.title = f"@{parked} publicó una novedad"
+        reader.commit()
+        assert ts.list_notifications(reader) == shown
+        reader.expire_all()
+        assert not any(parked in row.title for row in rows)
+    finally:
+        i18n.reset_language_scope(token)
+
+
+def test_parked_alias_stays_private_in_proposals_collections_and_comments(engine, parked_alias):
+    from app.services import community_profiles as profiles
+
+    reader, _, _, _, parked = parked_alias
+    owner = _s(engine, 1)
+
+    def shown():
+        comment, = tc.list_comments(reader, "PLTR")["comments"]
+        collection, = ts.list_collections(reader)["public_collections"]
+        proposal, = ts.social_state(owner, "PLTR")["proposals"]
+        return comment, collection, proposal
+
+    comment, collection, proposal = shown()
+    assert parked not in str((comment, collection, proposal))
+    assert comment["author"] == tc.pseudonym(3, "u", 1)
+    assert comment["followed"] and not comment["can_follow"]
+    assert collection["author"] is None
+    assert proposal["author"] != "autor" and proposal["body"] == "Revisaría la hipótesis de costes."
+    with _s(engine, 3, username="autor_actual") as restored:
+        profiles.my_settings(restored)
+    reader.expire_all()
+    owner.expire_all()
+    assert [item["author"] for item in shown()] == ["autor_actual"] * 3
+    assert shown()[0]["can_follow"]
+
+
+def test_parked_author_can_be_unfollowed_but_not_followed_by_comment_or_post(parked_alias):
+    from app.services import company_forum as forum
+
+    reader, comment_id, _, post_id, _ = parked_alias
+    assert not tc.unfollow_comment_author(reader, comment_id)["followed"]
+    with pytest.raises(tc.CommentError) as first:
+        tc.follow_comment_author(reader, comment_id)
+    with pytest.raises(tc.CommentError) as second:
+        forum.follow_post_author(reader, "PLTR", post_id)
+    assert first.value.status_code == second.value.status_code == 422
+    assert tc.list_comments(reader, "PLTR")["comments"][0]["followed"] is False
+
+
 def test_notification_page_batches_comments_and_symbols(engine):
     from sqlalchemy import event
 
