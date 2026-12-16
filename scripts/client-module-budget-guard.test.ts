@@ -147,7 +147,12 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // blanco: cada pin es el conteo medido hoy y el techo sigue pin+15%;
     // adelgazar el shell (lazy/diferir islas) queda como trabajo de
     // rendimiento declarado, no escondido aqui.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 149 },
+    // Shell 149->136 (2026-12-16, medido con el caminante sobre main
+    // 0d9698f): -13 modulos cliente tras las limpiezas de fichas/duplicados
+    // de la noche del 15-16 dic (p. ej. #9614 retiro duplicados de
+    // ayuda/panel). El resto de pines no se toca: su conteo sigue bajo su
+    // techo pin+15%.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 136 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 206 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 273 },
     { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 149 }, // redirect a /screener: cuenta solo el shell
