@@ -9,6 +9,10 @@ export async function fetchAlertInbox(offset: number, priorityOnly: boolean, sig
         const response = await fetch(`/api/alerts/inbox?${query}`, { cache: 'no-store', signal: signal ?? controller.signal });
         if (!response.ok) throw new Error(`alert inbox http ${response.status}`);
         const { data, error } = await response.json() as { data?: AlertInbox; error?: string | null };
+        // El sobre de sección aplana el 429 del motor a una clave: sin
+        // traducirlo, la bandeja lo trataba como fallo genérico, borraba
+        // el badge y no programaba el reintento tras la ventana.
+        if (error === 'ui.sectionError.rateLimit') throw new Error('alert inbox http 429');
         // Solo la primera vista puede recibir el fallback explícito de un
         // motor anterior (404 ya comprobado por el servidor).
         const legacy = data?.page === null && offset === 0 && priorityOnly;
