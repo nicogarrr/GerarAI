@@ -5,6 +5,7 @@ vi.mock('next/headers', () => ({
     headers: async () => new Headers({ 'accept-language': 'es-ES' }),
 }));
 import { render, screen } from '@testing-library/react';
+import { openInfoTips } from '../calendar/info-tips';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -129,6 +130,7 @@ describe('/deals/[id]', () => {
             'https://sec.gov/doc',
         );
         expect(screen.getByText('oferta de 25 por acción')).toBeInTheDocument();
+        openInfoTips();
         expect(screen.getByText('discover.deals.disclaimer')).toBeInTheDocument();
     });
 
