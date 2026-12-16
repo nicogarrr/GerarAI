@@ -65,8 +65,6 @@ test('copy nueva en es y en con los mismos placeholders', () => {
   for (const key of [
     'starterTitle', 'starterThesisLabel', 'starterThesis', 'starterRiskLabel',
     'starterRisk', 'starterValuationLabel', 'starterValuation',
-    'hubQuietReadingTitle', 'hubQuietReadingLetters',
-    'hubQuietReadingConcepts', 'hubQuietReadingInvestors',
   ]) {
     assert.equal(typeof es.forum[key], 'string', `es forum.${key}`);
     assert.equal(typeof en.forum[key], 'string', `en forum.${key}`);
@@ -78,6 +76,16 @@ test('copy nueva en es y en con los mismos placeholders', () => {
   // Tras #9869 el vacío es una línea que manda al alta de encima.
   assert.equal(typeof es.communityTheses.empty, 'string', 'es communityTheses.empty');
   assert.equal(typeof en.communityTheses.empty, 'string', 'en communityTheses.empty');
+  // Los chips de lectura y el hint de la seccion tranquila se quitaron
+  // de la UI (navegacion duplicada / instruccion repetida): su copy no
+  // debe volver al diccionario como huerfana (check:i18n la caza).
+  for (const key of [
+    'hubQuietHint', 'hubQuietReadingTitle', 'hubQuietReadingLetters',
+    'hubQuietReadingConcepts', 'hubQuietReadingInvestors',
+  ]) {
+    assert.equal(es.forum[key], undefined, `es forum.${key} huerfana`);
+    assert.equal(en.forum[key], undefined, `en forum.${key} huerfana`);
+  }
   assert.match(es.forum.starterThesis, /\{ticker\}/);
   assert.match(en.forum.starterThesis, /\{ticker\}/);
   assert.match(es.communityTheses.empty, /Sube la primera/);
