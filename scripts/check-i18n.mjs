@@ -342,7 +342,6 @@ const KNOWN_ORPHANS = {
   'common.actions.export': 'verbo canonico de accion del diseno, sin boton que lo consuma hoy',
   'common.states.empty': 'estado canonico de lista vacia, sin componente que lo consuma hoy',
   'common.states.error': 'estado canonico de error, sin componente que lo consuma hoy',
-  'common.states.errorHint': 'estado canonico de error, sin componente que lo consuma hoy',
   'common.labels.company': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.sector': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
   'common.labels.score': 'etiqueta canonica de tabla, sin tabla que la consuma hoy',
