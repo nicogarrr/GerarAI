@@ -324,5 +324,20 @@
     "source": "Source: {source}",
     "asOf": "As of {date}",
     "apiKeyHint": "key in Settings → Connections → Public API"
+  },
+  "factAudit": {
+    "marketCapUnit": "Market cap pending audit: currency unit not verified",
+    "epsUnit": "EPS pending audit: unit not verified",
+    "epsLineage": "EPS pending audit: value without a verifiable filing lineage",
+    "epsMismatch": "EPS pending audit: implied share count is far from the latest reported count",
+    "balanceMismatch": "Balance does not balance this period: assets differ from liabilities + equity by {pct}%",
+    "stale": "Latest available figure: {year}, not refreshed since"
+  },
+  "provenanceBasis": {
+    "medianFcf": "Median of latest annual FCF margins",
+    "lastFcf": "Latest annual FCF margin (monotonic 3-year trend; median would be stale)",
+    "revenue": "Annual revenue CAGR across available history",
+    "shares": "Diluted share count CAGR across available history",
+    "sharesCagr": "Diluted share count CAGR"
   }
 }

@@ -1,28 +1,17 @@
-/** Read-time quarantine. The persisted fact is preserved for source repair. */
-const AUDIT_EN: Record<string, string> = {
-  'Capitalización pendiente de auditoría: unidad monetaria no verificada': 'Market cap pending audit: currency unit not verified',
-  'BPA pendiente de auditoría: unidad no verificada': 'EPS pending audit: unit not verified',
-  'BPA pendiente de auditoría: valor sin linaje de filing verificable': 'EPS pending audit: value without a verifiable filing lineage',
-};
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { translateMessage } from '../i18n/translate.ts';
 
 /** Motivo de cuarentena en el idioma elegido (español por defecto). */
-export function factDisplayAudit(ticker: string, fact: {
+export function factDisplayAudit(_ticker: string, fact: {
   metric: string; unit: string; period: string; value: string;
 }, locale: 'es' | 'en' = 'es'): string | null {
-  const reason = factDisplayAuditEs(ticker, fact);
-  return reason && locale === 'en' ? AUDIT_EN[reason] ?? reason : reason;
-}
-
-function factDisplayAuditEs(_ticker: string, fact: {
-  metric: string; unit: string; period: string; value: string;
-}): string | null {
   if (fact.metric === 'market_cap' && !/^[A-Z]{3}$/.test(fact.unit)) {
-    return 'Capitalización pendiente de auditoría: unidad monetaria no verificada';
+    return translateMessage(locale, 'researchShared.factAudit.marketCapUnit');
   }
   if (fact.metric !== 'eps_diluted' && fact.metric !== 'eps') return null;
   // EPS is currency per share. A currency total or a share count is not EPS.
   if (!/^[A-Z]{3}\/(?:share|shares)$/.test(fact.unit)) {
-    return 'BPA pendiente de auditoría: unidad no verificada';
+    return translateMessage(locale, 'researchShared.factAudit.epsUnit');
   }
   // Regla general (antes un caso concreto por ticker, generalizado el
   // 15-dic-2026): un BPA de más de un millón de divisa por acción no es
@@ -30,7 +19,7 @@ function factDisplayAuditEs(_ticker: string, fact: {
   // cualquier empresa. No se divide por millones ni se sustituye por
   // un BPA inferido.
   if (Math.abs(Number(fact.value)) > 1_000_000) {
-    return 'BPA pendiente de auditoría: valor sin linaje de filing verificable';
+    return translateMessage(locale, 'researchShared.factAudit.epsLineage');
   }
   return null;
 }
@@ -41,7 +30,7 @@ export type FactLike = {
 };
 
 function num(fact: FactLike | undefined): number | null {
-  if (!fact) return null;
+  if (!fact || fact.value == null || String(fact.value).trim() === '') return null;
   const value = Number(fact.value);
   return Number.isFinite(value) ? value : null;
 }
@@ -65,26 +54,30 @@ export function factCrossAudit(
   const latestPeriod = epsFacts.reduce((acc, f) => (f.period > acc ? f.period : acc), '');
   if (fact.period !== latestPeriod) return null;
   const eps = num(fact);
-  const incomeFact = facts.find((f) => f.metric === 'net_income' && f.period === fact.period);
-  const income = num(incomeFact);
-  if (!eps || !income || !incomeFact) return null;
-  const currency = fact.unit.split('/')[0];
-  if (!/^[A-Z]{3}$/.test(currency) || incomeFact.unit !== currency) return null;
+  const currency = /^([A-Z]{3})\/(?:share|shares)$/.exec(fact.unit)?.[1];
+  if (!eps || !currency) return null;
+  const income = num(facts.find((f) =>
+    f.metric === 'net_income' && f.period === fact.period && f.unit === currency));
+  if (!income) return null;
   const impliedShares = Math.abs(income / eps);
   const shareFacts = facts.filter(
-    (f) => (f.metric === 'shares_diluted' || f.metric === 'shares_outstanding') && num(f),
+    (f) => f.metric === 'shares_diluted' || f.metric === 'shares_outstanding',
   );
   if (!shareFacts.length || !impliedShares) return null;
   const latestSharesFact = shareFacts.reduce((acc, f) =>
     (f.fiscal_year ?? 0) > (acc.fiscal_year ?? 0) ||
     ((f.fiscal_year ?? 0) === (acc.fiscal_year ?? 0) && f.period > acc.period) ? f : acc);
-  const latestShares = Math.abs(num(latestSharesFact) ?? 0);
+  // No deducir una discrepancia usando dinero, miles o millones de acciones
+  // como si fueran unidades, ni recurrir en silencio a un periodo anterior.
+  const comparable = shareFacts.filter((f) =>
+    f.period === latestSharesFact.period && f.fiscal_year === latestSharesFact.fiscal_year
+    && /^shares?$/i.test(f.unit) && (num(f) ?? 0) > 0);
+  const preferred = fact.metric === 'eps_diluted' ? 'shares_diluted' : 'shares_outstanding';
+  const latestShares = num(comparable.find((f) => f.metric === preferred) ?? comparable[0]);
   if (!latestShares) return null;
   const ratio = impliedShares / latestShares;
   if (ratio >= 0.25 && ratio <= 4) return null;
-  return locale === 'en'
-    ? 'EPS pending audit: implied share count is far from the latest reported count'
-    : 'BPA pendiente de auditoría: las acciones que implica quedan muy lejos del último recuento reportado';
+  return translateMessage(locale, 'researchShared.factAudit.epsMismatch');
 }
 
 /**
@@ -110,9 +103,7 @@ export function factBalanceNotice(
   const gap = Math.abs(assets - (liabValue + equityValue));
   if (gap <= Math.abs(assets) * 0.02) return null;
   const pct = Math.round((gap / Math.abs(assets)) * 100);
-  return locale === 'en'
-    ? `Balance does not balance this period: assets differ from liabilities + equity by ${pct}%`
-    : `El balance no cuadra en este periodo: el activo difiere del pasivo + patrimonio en un ${pct} %`;
+  return translateMessage(locale, 'researchShared.factAudit.balanceMismatch', { pct });
 }
 
 /** Métricas de «foto» de balance: su último dato disponible se lee como
@@ -147,7 +138,5 @@ export function factStalenessNotice(
   const currentYear = context.currentYear ?? new Date().getFullYear();
   const sheetStale = currentYear - fact.fiscal_year > 1;
   if (!behindCompany && !sheetStale) return null;
-  return locale === 'en'
-    ? `Latest available figure: ${fact.fiscal_year}, not refreshed since`
-    : `Último dato disponible: ${fact.fiscal_year}, sin refresco posterior`;
+  return translateMessage(locale, 'researchShared.factAudit.stale', { year: fact.fiscal_year });
 }
