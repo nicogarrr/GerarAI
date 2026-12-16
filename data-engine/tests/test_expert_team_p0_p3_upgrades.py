@@ -80,7 +80,13 @@ def _add_company(db: Session, *, ticker: str = "SYNTH", currency: str = "EUR", c
 # ------------------------------------------------------------------ P0: reasoning_effort + orden post-commit + thesis_service
 
 
-def test_provider_reasoner_defaults_reasoning_effort_to_low():
+@pytest.mark.parametrize(("section_overrides", "expected"), [
+    ({}, "high"),
+    ({"tesis_profunda": "low"}, "low"),
+    ({"tesis_profunda": ""}, None),
+])
+def test_provider_reasoner_uses_thesis_effort_and_respects_explicit_override(monkeypatch, section_overrides, expected):
+    monkeypatch.setattr(get_settings(), "llm_reasoning_effort_by_section", section_overrides)
     seen: list[str | None] = []
 
     class FakeLLM:
@@ -90,13 +96,16 @@ def test_provider_reasoner_defaults_reasoning_effort_to_low():
             seen.append(request.reasoning_effort)
             return LLMResponse(Message("assistant", "Respuesta válida."), Usage(1, 1, 2), "deepseek-v4.1-flash", self.name)
 
-    reason = team_service.provider_reasoner(FakeLLM())
-    assert asyncio.run(reason("sys", "usr", 200, "expert_team.tesis_v2_a")) == "Respuesta válida."
-    assert seen == ["low"]
+    async def check_effort():
+        reason = team_service.provider_reasoner(FakeLLM())
+        assert await reason("sys", "usr", 200, "expert_team.tesis_v2_a") == "Respuesta válida."
+        assert seen == [expected]
 
-    override = team_service.provider_reasoner(FakeLLM(), reasoning_effort="high")
-    asyncio.run(override("sys", "usr", 200, "expert_team.tesis_v2_a"))
-    assert seen == ["low", "high"]
+        override = team_service.provider_reasoner(FakeLLM(), reasoning_effort="max")
+        await override("sys", "usr", 200, "expert_team.tesis_v2_a")
+        assert seen == [expected, "max"]
+
+    asyncio.run(check_effort())
 
 
 def test_post_commit_order_experts_before_sotp_before_thesis_v2():
@@ -187,6 +196,7 @@ def test_thesis_experts_pass_market_cap_and_reconciliation_and_persist_labels(db
     out = thesis.run_thesis_experts_after_commit(db, "MCAP")
     assert captured["market_cap_usd"] == 2_500_000_000.0
     assert captured["consensus_reconciliation"] == {"status": "revisar", "gap_pct": 0.4}
+    assert out is not None
     assert isinstance(out[thesis._SKEPTIC_LABELS]["revenue_growth"], StepLabel)
 
     row = db.scalars(

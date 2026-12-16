@@ -103,7 +103,7 @@ def test_flag_on_lists_and_runs_with_fake_llm(flag_on, monkeypatch):
     init_db()
     _seed("XTEAM")
     fake = _FakeProvider()
-    monkeypatch.setattr("app.llm.factory.create_llm_provider", lambda *a, **k: fake)
+    monkeypatch.setattr("app.llm.chat_provider.create_background_llm_provider", lambda *a, **k: fake)
     names = [w["name"] for w in client.get("/api/workflows").json()["workflows"]]
     assert NAME in names
     before = _runs()
@@ -115,6 +115,7 @@ def test_flag_on_lists_and_runs_with_fake_llm(flag_on, monkeypatch):
     result = body["result"]
     assert result["plan"] == ["fundamental", "valuation", "risk", "news"]
     assert {r["expert"] for r in result["reports"]} == set(result["plan"])
+    assert "expert_team.valuation" in fake.tasks
     assert _runs() == before + 1
 
 
