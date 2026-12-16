@@ -916,3 +916,57 @@ def test_api_publica_comunidad_respeta_visibilidad_y_acota_texto(db):
     with pytest.raises(PublicApiError) as exc:
         public_api.community_detail_payload(db, db.info["private_id"])
     assert exc.value.status == 404
+
+
+def test_feed_pone_primero_a_quien_sigues_y_marca_autor(db):
+    """Seguir desde la tarjeta: el feed lo refleja y el autor sin perfil
+    abierto no se anuncia como seguible (antes su @enlace caía en 404)."""
+    from app.models import CommunityProfile, ThesisInvestorFollow
+
+    # Otra autora, más reciente, sin perfil público.
+    doc = KnowledgeDocument(
+        tenant_id=3, title="Tesis nueva", author="nora",
+        document_type="own_thesis", language="es", status="ready",
+        metadata_={})
+    db.add(doc)
+    db.flush()
+    db.add(CommunityThesisPublication(
+        tenant_id=3, user_id="nora", author_username="nora",
+        document_id=doc.id, title="Tesis nueva", summary="",
+        visibility="public", version=1))
+    db.add(CommunityProfile(
+        tenant_id=1, user_id="author", username="luz", bio="",
+        profile_public=True, portfolio_public=False))
+    db.add(ThesisInvestorFollow(
+        tenant_id=2, user_id="reader", followed_tenant_id=1,
+        followed_user_id="author"))
+    db.commit()
+
+    as_user(db, 2, "reader", "marco")
+    service.create_comment(db, db.info["public_id"], "La sigo de cerca")
+    items = service.feed(db)["items"]
+    # Las de luz (seguida) van antes que la nueva de nora pese a la fecha.
+    assert [i["author"] for i in items[:2]] == ["luz", "luz"]
+    assert items[2]["author"] == "nora"
+    public = next(i for i in items if i["id"] == db.info["public_id"])
+    assert public["author_following"] is True
+    assert public["author_profile_public"] is True
+    nora = next(i for i in items if i["author"] == "nora")
+    assert nora["author_following"] is False
+    assert nora["author_profile_public"] is False
+    # Buscar por ticker exacto sigue mandando sobre el follow.
+    assert service.feed(db, query="SAN")["items"][0]["id"] == db.info["public_id"]
+    # El comentario propio no ofrece seguirse; el de la autora sí se marca.
+    as_user(db, 1, "author", "luz")
+    service.create_comment(db, db.info["public_id"], "Gracias")
+    as_user(db, 2, "reader", "marco")
+    comments = {c["author"]: c
+                for c in service.list_comments(db, db.info["public_id"])["items"]}
+    assert comments["luz"]["author_following"] is True
+    assert comments["luz"]["author_profile_public"] is True
+    assert comments["marco"]["author_following"] is False
+    # Mis propias tesis nunca se marcan como seguibles.
+    as_user(db, 1, "author", "luz")
+    mine = next(i for i in service.feed(db)["items"] if i["mine"])
+    assert mine["author_following"] is False
+    assert mine["author_profile_public"] is False
