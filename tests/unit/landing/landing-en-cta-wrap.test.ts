@@ -32,3 +32,19 @@ describe('landing /en a 320 px: el CTA de la demo envuelve y no fuerza scroll la
         expect(heroCta).toContain('<ArrowRight');
     });
 });
+
+describe('landing /en a 320 px con letra muy grande (125%): el CTA de alta también cabe', () => {
+    const page = readFileSync('app/(public)/en/page.tsx', 'utf8');
+    const signupCta = [...page.matchAll(/<LocaleBoundaryLink\b[\s\S]*?<\/LocaleBoundaryLink>/g)]
+        .map(([link]) => link)
+        .find((link) => link.includes('href="/sign-up"') && link.includes('Request free beta access')) ?? '';
+
+    it('limita el ancho, permite dos líneas y conserva el mínimo táctil', () => {
+        expect(signupCta).not.toBe('');
+        expect(signupCta).toContain('max-w-full');
+        expect(signupCta).toContain('whitespace-normal');
+        expect(signupCta).toContain('h-auto');
+        expect(signupCta).toContain('min-h-11');
+        expect(signupCta).not.toMatch(/'h-11'/);
+    });
+});
