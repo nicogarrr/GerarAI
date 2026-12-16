@@ -92,13 +92,28 @@ export async function getWatchlist(): Promise<{ symbol: string; addedAt: Date }[
 
 type ThesisCoverage = components['schemas']['ThesisCoverageOut'];
 
+function validThesisCoverage(coverage: ThesisCoverage | null): coverage is ThesisCoverage {
+    if (!coverage) return false;
+    const { followed, paused, evaluated, covered, generating, insufficient_data, pending, coverage_pct } = coverage;
+    const counts = [followed, paused, evaluated, covered, generating, insufficient_data, pending];
+    if (counts.some((n) => !Number.isSafeInteger(n) || n < 0)) return false;
+    if (paused + evaluated !== followed || covered + generating + insufficient_data + pending !== evaluated) return false;
+    if (!Number.isFinite(coverage_pct) || coverage_pct < 0 || coverage_pct > 100) return false;
+    if (!evaluated) return coverage_pct === 0;
+    // tracked_analysis.thesis_coverage redondea a una décima en Python.
+    // Se admite el empate a media décima (1 / 16 → 6,2 %), sin imponer
+    // el redondeo de Math.round ni convertir una ratio incoherente en cero.
+    const tenths = coverage_pct * 10;
+    return Number.isInteger(tenths) && Math.abs(tenths * evaluated - 1000 * covered) * 2 <= evaluated;
+}
+
 // Cobertura agregada de tesis de los valores seguidos: la métrica visible al
 // entrar («tesis de SUS valores al entrar», aprobado 1-dic-2026).
 export async function getWatchlistThesisCoverage(): Promise<{ coverage: ThesisCoverage | null; unavailable: boolean }> {
     try {
         await getUserId();
         const coverage = await researchRequest<ThesisCoverage>('/api/watchlist/thesis-coverage');
-        if (!coverage || typeof coverage.coverage_pct !== 'number') return { coverage: null, unavailable: true };
+        if (!validThesisCoverage(coverage)) return { coverage: null, unavailable: true };
         return { coverage, unavailable: false };
     } catch (error) {
         console.error('getWatchlistThesisCoverage error:', error);

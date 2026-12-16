@@ -232,6 +232,38 @@ describe('/watchlist columnas de seguimiento', () => {
     expect(target.props).toMatchObject({ symbol: 'T13', referencePrice: 100, fxRates, baseCurrency: 'EUR' });
   });
 
+  it.each([
+    { coverage: null, unavailable: true },
+    { coverage: { followed: 1, evaluated: 1, covered: 1, coverage_pct: 100 }, unavailable: true },
+  ])('expone un fallo de cobertura con reintento sin bloquear la lista: %j', async (result) => {
+    m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
+    m.coverage.mockResolvedValue(result);
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const page = await Page({ searchParams: Promise.resolve({ sort: 'symbol' }) });
+    const [stream] = find(page, 'ThesisCoverageStream');
+    const out = await (stream.type as (p: unknown) => Promise<unknown>)(stream.props);
+    expect(rawText(out)).toContain('watchlist.page.slotUnavailable');
+    expect(rawText(out)).not.toContain('watchlist.page.thesisCoverage:');
+    const [retry] = find(out, 'ResearchRetryButton');
+    expect(retry.props?.label).toBe('watchlist.page.slotRetry');
+    expect(retry.props?.className).toContain('min-h-11');
+    expect(m.coverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('si todo el análisis está pausado no deja un hueco ni publica una ratio 0/0', async () => {
+    m.state.mockResolvedValue({ items: [item('AAA')], unavailable: false });
+    m.coverage.mockResolvedValue({
+      coverage: { followed: 1, paused: 1, evaluated: 0, covered: 0, generating: 0, coverage_pct: 0 }, unavailable: false,
+    });
+    const { default: Page } = await import('@/app/(root)/watchlist/page');
+    const page = await Page({ searchParams: Promise.resolve({}) });
+    const [stream] = find(page, 'ThesisCoverageStream');
+    const out = await (stream.type as (p: unknown) => Promise<unknown>)(stream.props);
+    expect(rawText(out)).toContain('watchlist.page.thesisCoveragePaused');
+    expect(rawText(out)).not.toContain('watchlist.page.thesisCoverage:');
+    expect(find(out, 'ResearchRetryButton')).toHaveLength(0);
+  });
+
   it('keeps the active thesis coverage denominator separate from the whole watchlist', async () => {
     m.state.mockResolvedValue({ items: [item('AAA'), item('BBB'), item('CCC')], unavailable: false });
     m.coverage.mockResolvedValue({ coverage: { covered: 1, evaluated: 2, followed: 3, paused: 1, coverage_pct: 50, generating: 0 }, unavailable: false });
@@ -239,7 +271,7 @@ describe('/watchlist columnas de seguimiento', () => {
     const tree = await Page({ searchParams: Promise.resolve({}) });
     const [stream] = find(tree, 'ThesisCoverageStream');
     const text = rawText(await (stream.type as (p: unknown) => Promise<unknown>)(stream.props));
-    expect(text).toContain('watchlist.page.thesisCoverage:{"covered":1,"evaluated":2,"pct":50}');
+    expect(text).toContain('watchlist.page.thesisCoverage:{"covered":1,"evaluated":2,"pct":"50"}');
     expect(text).toContain('watchlist.page.thesisCoverageTotal:{"total":3}');
   });
 

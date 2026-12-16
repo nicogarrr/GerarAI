@@ -26,6 +26,7 @@ import { WatchlistMembership, WatchlistEntry, WatchlistCount } from '@/component
 import WatchlistRemoveButton from '@/components/watchlist/WatchlistRemoveButton';
 import WatchlistBuyAction from '@/components/watchlist/WatchlistBuyAction';
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
+import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import WatchlistRefreshButton from '@/components/watchlist/WatchlistRefreshButton';
 import WatchlistColumnsNavGuard from '@/components/watchlist/WatchlistColumnsNavGuard';
 import WatchlistColumnsPicker from '@/components/watchlist/WatchlistColumnsPicker';
@@ -201,23 +202,31 @@ async function AnalystTargetStream({ promise, stock }: {
     return <AnalystTargetLine discreetEmpty symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fx?.fxRates} baseCurrency={fx?.baseCurrency} />;
 }
 
-async function ThesisCoverageStream({ promise, retryHref, t }: {
+async function ThesisCoverageStream({ promise, formatNumber, t }: {
     promise: ReturnType<typeof getWatchlistThesisCoverage>;
-    retryHref: string;
+    formatNumber: Awaited<ReturnType<typeof getFormat>>['formatNumber'];
     t: Awaited<ReturnType<typeof getT>>;
 }) {
     const result = await boundedSlot(promise);
-    if (!result) {
-        return <>
+    // El timeout resuelve a null; la acción declara un error de lectura
+    // mediante unavailable. Ambos deben poder recuperarse en la misma vista.
+    if (!result?.coverage || result.unavailable) {
+        return <span role="status">
             {t('watchlist.page.slotUnavailable')}{' '}
-            <Link prefetch={false} href={retryHref} className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200">{t('watchlist.page.slotRetry')}</Link>
-        </>;
+            <ResearchRetryButton
+                label={t('watchlist.page.slotRetry')}
+                className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200"
+            />
+        </span>;
     }
     const { coverage } = result;
     // Pausar un valor lo excluye del denominador activo, no del total.
-    if (!coverage || coverage.evaluated <= 0) return null;
+    if (!coverage.evaluated) return coverage.paused > 0 ? t('watchlist.page.thesisCoveragePaused') : null;
     return <>
-        {t('watchlist.page.thesisCoverage', { covered: coverage.covered, evaluated: coverage.evaluated, pct: coverage.coverage_pct })}
+        {t('watchlist.page.thesisCoverage', {
+            covered: coverage.covered, evaluated: coverage.evaluated,
+            pct: formatNumber(coverage.coverage_pct, { maximumFractionDigits: 1 }),
+        })}
         {t('watchlist.page.thesisCoverageTotal', { total: coverage.followed })}
         {coverage.generating > 0 ? t('watchlist.page.thesisCoverageGenerating', { count: coverage.generating }) : null}
     </>;
@@ -989,7 +998,7 @@ export default async function WatchlistPage({
                     <div className="@container mb-2">
                         <p className="min-h-[3lh] text-sm leading-relaxed text-gray-400 @min-[480px]:min-h-[2lh] @min-[920px]:min-h-[1lh]">
                             <Suspense fallback={<span aria-busy="true">{t('common.states.loading')}</span>}>
-                                <ThesisCoverageStream promise={coveragePromise} retryHref={pageHref(page)} t={t} />
+                                <ThesisCoverageStream promise={coveragePromise} formatNumber={formatNumber} t={t} />
                             </Suspense>
                         </p>
                     </div>
