@@ -94,7 +94,7 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 | `NEWS_RAG_ENABLED` | Sin corpus ingerido: la colección `news_rag_v1` no existe; encender sin ingesta no responde. |
 | `RAG_HYBRID_ENABLED` | Sparse BM25 exige reindexar la colección antes; sin reindex, ingesta/búsqueda quedan a medias. |
 | `KNOWLEDGE_RAG_ENABLED` | El piloto no pasó precisión de citas ni abstención (ver `config.py`); además exige margen de memoria que el backend no tiene. |
-| `RESEARCH_PRECOMPUTE_ENABLED`, `SECOND_ORDER_LLM_ENABLED`, `THESIS_NARRATIVE_LLM_ENABLED`, `CAVA_THESIS_DEBATE_ENABLED` | Gasto LLM: cuota agotada; encender quema cuota sin respuesta. |
+| `RESEARCH_PRECOMPUTE_ENABLED`, `SECOND_ORDER_LLM_ENABLED`, `THESIS_NARRATIVE_LLM_ENABLED`, `CAVA_THESIS_DEBATE_ENABLED` | Trabajos adicionales con coste de cuota. El cambio de proveedor no los activa. Comprobar cuota y presupuesto antes de habilitarlos. |
 | `THESIS_LEAN_GATE_ENABLED` | La puerta bloquea publicar si no compila; el sello opcional (`THESIS_LEAN_SEAL_ENABLED`) va encendido con Lean 4.36 en la imagen y no bloquea. |
 | `PUBLIC_DEALS_ENABLED` | API+UI+tool existen, pero no hay job de ingesta ni entrada en navegación: encender sirve una sección vacía. Falta ingesta+nav. |
 | `PUBLIC_MARKET_DATA_ENABLED` | Repositorio sin consumidor: falta el resolver que lo lea. |
@@ -120,7 +120,9 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 | `PASSKEYS_ENABLED` | Solo existe en el plan de seguridad; no hay código que encender (exige dominio). |
 | `SEC_DOCUMENT_JOBS_ENABLED` | Apagada a propósito: la SEC bloquea la IP de producción (403) y esos jobs envenenaban la cola; la metadata entra por el espejo HF. |
 | `TELEGRAM_APPROVAL_ENABLED` | Aprobación de tesis por Telegram: exige bot/chat del dueño configurados. |
-| `GROQ/GEMINI/OPENROUTER_CHAT_FALLBACK_ENABLED`, `OPENCODE_FREE_CHAT_FALLBACK_ENABLED`, `LLM_FREE_ONLY`, `LLM_RUN_GUARD_REQUIRED`, `OPENCODE_GO_ALLOW_UNVERIFIED_MODEL` | Rutas LLM alternativas/guardas: cuota, términos de plan gratuito y decisión de proveedor. |
+| `LLM_DAILY_CAP_EUR`, `LLM_MONTHLY_CAP_EUR`, `LLM_FREE_ONLY` | En el entorno común de API y workers. Topes estimados 1,50/40 € y restricción a gratuitos desactivada por defecto. No equivalen al saldo de Go. |
+| `LLM_RUN_GUARD_*` | Cableado en Compose, inactivo por defecto. Un límite de peticiones positivo para tesis exige Redis, límites de tokens y listas de modelos y hosts. `REQUIRED=true` bloquea también el chat sin un guard activo. |
+| `GEMINI_CHAT_FALLBACK_ENABLED`, `OPENCODE_FREE_CHAT_FALLBACK_ENABLED`, `OPENCODE_GO_ALLOW_UNVERIFIED_MODEL` | Tras Go: OpenCode free y luego Gemini con plan gratuito confirmado. Sin Groq ni OpenRouter en esa cadena. Mantener el permiso de modelos no verificados apagado. Ver [proveedores y reversión](AI_PROVIDER_STRATEGY.md#cost-and-reliability). |
 | `RETRIEVAL_DIAGNOSTICS_ENABLED`, `KNOWLEDGE_RAG_DOCLING_OCR`, `CACHE_PREWARM_TOP_N`, `MEMORY_DIAGNOSTICS_ENABLED` | Diagnóstico/OCR/precalentado: herramientas de operación, no funcionalidad de usuario. |
 | `AUTH_RATE_LIMIT_ENABLED` | Ya encendida en producción por `NODE_ENV/APP_ENV=production`; el flag solo la fuerza fuera de producción. |
 

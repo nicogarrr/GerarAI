@@ -62,18 +62,17 @@ def _sent_effort(request: LLMRequest) -> str | None:
 # --- La tabla y su override por env ---
 
 
-def test_tabla_por_defecto_low_salvo_el_analisis_de_cartera():
+def test_tabla_por_defecto_low_salvo_cartera_y_tesis_profunda():
     s = _settings()
-    assert s.reasoning_effort_for("chat_cartera") == "high"
     for section in LLM_REASONING_EFFORT_DEFAULTS:
-        if section != "chat_cartera":
-            assert s.reasoning_effort_for(section) == "low", section
+        expected = "high" if section in {"chat_cartera", "tesis_profunda"} else "low"
+        assert s.reasoning_effort_for(section) == expected, section
 
 
 def test_override_por_env_json_cambia_solo_esa_seccion(monkeypatch):
-    monkeypatch.setenv("LLM_REASONING_EFFORT_BY_SECTION", json.dumps({"tesis_profunda": "high", "chat_consulta": "max"}))
+    monkeypatch.setenv("LLM_REASONING_EFFORT_BY_SECTION", json.dumps({"tesis_profunda": "low", "chat_consulta": "max"}))
     s = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
-    assert s.reasoning_effort_for("tesis_profunda") == "high"
+    assert s.reasoning_effort_for("tesis_profunda") == "low"
     assert s.reasoning_effort_for("chat_consulta") == "max"
     assert s.reasoning_effort_for("traduccion_titular") == "low"
 
@@ -170,10 +169,10 @@ def test_cerebro_general_envia_su_seccion_y_respeta_el_override(settings):
 _FACTS = [{"id": 1, "texto": "Ingresos 2024: 436,2 M$", "fuente": "10-K 2024"}]
 
 
-def test_tesis_profunda_envia_low_con_tope_que_deja_sitio_al_razonamiento(settings):
+def test_tesis_profunda_envia_high_con_tope_que_deja_sitio_al_razonamiento(settings):
     settings()
     request = thesis_deep_narrative._build_request(_FACTS)
-    assert _sent_effort(request) == "low"
+    assert _sent_effort(request) == "high"
     assert request.max_tokens >= 16000
 
 

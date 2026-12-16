@@ -38,7 +38,7 @@ def test_factory_is_deterministically_disabled_without_opencode_key():
         run(provider.complete(LLMRequest(messages=[Message("user", "Hello")])))
 
 
-def test_factory_only_accepts_opencode_go_and_routes_to_default_model():
+def test_factory_routes_opencode_go_and_rejects_standalone_openrouter():
     provider = create_llm_provider(
         Settings(
             _env_file=None,
@@ -50,7 +50,7 @@ def test_factory_only_accepts_opencode_go_and_routes_to_default_model():
 
     assert isinstance(provider, OpenAICompatibleProvider)
     assert provider.name == "opencode-go"
-    with pytest.raises(ValueError, match="OpenCode Go provider or the free cascade"):
+    with pytest.raises(ValueError, match="OpenCode Go, the free cascade or Gemini only"):
         create_llm_provider(
             Settings(
                 _env_file=None,
@@ -330,7 +330,7 @@ def test_reasoning_effort_goes_to_allowlisted_model_only():
 
     assert run(scenario()).text == "ok"
     assert seen[0]["model"] == "deepseek-v4.1-flash"
-    assert seen[0]["reasoning_effort"] == "high"
+    assert seen[0]["reasoning_effort"] == "low"
     # El fallback (muse-spark) no esta en la lista por defecto y no debe
     # recibir el parametro.
     assert seen[-1]["model"] == "muse-spark-1.3-contributor-free"

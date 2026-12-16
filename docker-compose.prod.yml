@@ -242,10 +242,22 @@ x-llm-env: &llm-env
   # API rechaza guardar claves con 503 y la UI muestra "cifrado no disponible".
   LLM_SETTINGS_ENCRYPTION_KEY: ${LLM_SETTINGS_ENCRYPTION_KEY:-}
   CHAT_TOTAL_TIMEOUT_SECONDS: ${CHAT_TOTAL_TIMEOUT_SECONDS:-45}
-  # Respaldos gratuitos si cae OpenCode Go (Groq -> Gemini; OpenRouter :free
-  # tras Groq). `auto` (defecto) = cada uno entra SOLO si tiene clave y las
-  # confirmaciones de plan gratuito (Groq ademas ZDR); sin clave se salta.
-  # `false` lo apaga aunque haya clave; `true` lo exige (falla si falta algo).
+  # El primario y sus respaldos comparten los límites de la app. Sin
+  # estas entradas los valores del operador no llegan a los contenedores.
+  LLM_DAILY_CAP_EUR: ${LLM_DAILY_CAP_EUR:-1.50}
+  LLM_MONTHLY_CAP_EUR: ${LLM_MONTHLY_CAP_EUR:-40.00}
+  LLM_FREE_ONLY: ${LLM_FREE_ONLY:-false}
+  # Guard de tesis optativo. Exigirlo globalmente bloquea también el chat
+  # interactivo sin un guard activo. No habilitarlo por defecto.
+  LLM_RUN_GUARD_REQUIRED: ${LLM_RUN_GUARD_REQUIRED:-false}
+  LLM_RUN_GUARD_MAX_POSTS: ${LLM_RUN_GUARD_MAX_POSTS:-0}
+  LLM_RUN_GUARD_MAX_TOKENS_PER_REQUEST: ${LLM_RUN_GUARD_MAX_TOKENS_PER_REQUEST:-0}
+  LLM_RUN_GUARD_MAX_TOTAL_OUTPUT_TOKENS: ${LLM_RUN_GUARD_MAX_TOTAL_OUTPUT_TOKENS:-0}
+  LLM_RUN_GUARD_ALLOWED_HOSTS: ${LLM_RUN_GUARD_ALLOWED_HOSTS:-}
+  LLM_RUN_GUARD_ALLOWED_MODELS: ${LLM_RUN_GUARD_ALLOWED_MODELS:-}
+  LLM_RUN_GUARD_WINDOW_SECONDS: ${LLM_RUN_GUARD_WINDOW_SECONDS:-604800}
+  # Chat/fondo/debate: Go -> OpenCode free -> Gemini con plan gratuito
+  # confirmado. Groq y OpenRouter no forman parte de esta cadena.
   GROQ_API_KEY: ${GROQ_API_KEY:-}
   GROQ_CHAT_FALLBACK_ENABLED: ${GROQ_CHAT_FALLBACK_ENABLED:-auto}
   GROQ_FREE_PLAN_CONFIRMED: ${GROQ_FREE_PLAN_CONFIRMED:-false}

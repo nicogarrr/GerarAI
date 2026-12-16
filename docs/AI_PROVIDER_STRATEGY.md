@@ -7,39 +7,31 @@ Date: 2026-08-16 (decision updated 2026-12-16)
 **2026-12-16, owner order (revokes the 2026-12-15 Gemini-only order):
 OpenCode Go with `deepseek-v4.1-flash` is the primary again** for chat
 (Cerebro), background jobs, experts/debate and thesis narratives.
-Production runs `LLM_PROVIDER=opencode-go` (also the code and compose
-default, so an env swap that loses the variable stays on the approved
-primary). Gemini is only a free-tier backup after Go fails: it joins
+The code and Compose default to `LLM_PROVIDER=opencode-go`. This is a
+target configuration, **not evidence of the provider currently serving a
+request**. An existing explicit environment setting wins. Gemini is only a
+free-tier backup after Go fails: it joins
 the chain solely with `GEMINI_API_KEY` plus
 `GEMINI_FREE_PLAN_CONFIRMED=true` (a key on a billed project never
 runs). `LLM_PROVIDER=gemini` remains available as an explicit
 Gemini-only mode (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`,
 fail-closed without key/free-plan confirmation, no Go/free/BYOK); it
-is not the default and not the production mode.
+is not the default.
 
-GerarAI's brain is **OpenCode Go with `deepseek-v4.1-flash`**, covered by the
-owner's already-contracted OpenCode Go subscription. It is not a new provider
-and it is not billed per token: the cost is the existing subscription.
+### What “1214” means
 
-```text
-https://opencode.ai/inference/go/openai/v1/chat/completions
-```
+OpenCode Go exposes `deepseek-v4.1-flash` at
+`https://opencode.ai/inference/go/openai/v1/chat/completions`.
+The [OpenCode registry at the time of this rollout](https://github.com/anomalyco/models.dev/blob/e97d976508b4132589bb20640c1b6394d865a645/providers/opencode-go/models/deepseek-v4.1-flash.toml#L1-L9)
+maps it to base model `deepseek/deepseek-v4.1-flash-1214`. Send the
+**regular alias**, not a made-up suffixed API ID, `-fast`, `-free` or Pro.
+The alias may advance upstream: do not claim a permanently pinned revision.
 
-The owner approved this model explicitly. Decision 2026-10-27 (revised the same
-day): OpenCode Go with DeepSeek V4.1 Flash is always the primary, and backups
-only run **after Go fails** (an error, an unusable answer, or Go running out of
-its time budget, which is 2/3 of the chat budget). There is no race and no
-2-second head start any more. `GROQ_CHAT_FALLBACK_ENABLED`,
-`GEMINI_CHAT_FALLBACK_ENABLED` and `OPENROUTER_CHAT_FALLBACK_ENABLED` default to
-`auto`: the backup is armed only if its key (and, for Groq and Gemini, the
-free-plan confirmations) exists. `true` arms it and fails provider construction
-when the key or a confirmation is missing. `false` turns it off completely.
-A backup answer is never presented as Go's: the chat prepends
-«Respondido por respaldo (Groq) porque OpenCode Go falló: <motivo>», the
-`fallback_trail` names the Go failure first, and a `llm.fallback` warning plus
-the per-call `llm.call` lines record provider, model and reasoning effort. The
-debate chain does not append the free OpenCode models behind the Go model, and
-with a tenant key it uses the tenant provider.
+The interactive chat does not race providers. It gives the primary up to
+two thirds of its deadline and tries the next configured provider only
+after timeout, failure or rejection. Read the actual provider, model and
+`fallback_trail` for the served answer. A tenant key stays on its own
+provider; it must not fall through to platform credentials.
 
 - OpenCode free (`deepseek-v4.1-flash-free` on `/zen/v1`, same platform
   key, zero spend): first backup after Go in chat, background and debate.
@@ -94,7 +86,9 @@ CHAT_TOTAL_TIMEOUT_SECONDS=45
 CHAT_GO_SUBSCRIPTION_ENABLED=true
 CHAT_GO_SUBSCRIPTION_BASE_URL=https://opencode.ai/inference/go/openai/v1
 OPENCODE_GO_ALLOW_UNVERIFIED_MODEL=false
-LLM_MODEL_OVERRIDES=
+LLM_MODEL_OVERRIDES={}
+LLM_DAILY_CAP_EUR=1.50
+LLM_MONTHLY_CAP_EUR=40.00
 ```
 
 Single source of truth: `app/core/config.py` defines the defaults (Go endpoint,
@@ -136,11 +130,19 @@ separates key/quota accounting, has no backup by design and fails
 closed without its own key. Tenant BYOK keys never mix with platform
 backups in any chain.
 
+**Do not confuse narratives with the long v2 writer.**
+`generate_thesis_v2` passes its own global provider to the expert
+reasoner, with up to 24,000 output tokens per part and separate
+600 s / 900 s transport limits. On a provider HTTP 402 or 429,
+`STOP_HTTP` stops that run rather than retrying through another key or
+the 16,000-token narrative chain. With no valid sections it saves no
+thesis; already accepted sections may be reported as partial.
+
 `OPENCODE_GO_REASONING_EFFORT` is sent as `reasoning_effort` only to the models
 listed in `OPENCODE_GO_REASONING_EFFORT_MODELS` (default includes the Go model
 and the free legacy models). An empty value disables the parameter.
 
-Long calls (document/principle extraction, theses, KPIs) keep a 120 s
+General long calls (document/principle extraction, KPIs) keep a 120 s
 per-attempt timeout, one retry and a 250 s total cap (`LLM_TIMEOUT_SECONDS`,
 `LLM_MAX_RETRIES`, `LLM_TOTAL_TIMEOUT_SECONDS`). The interactive chat has its
 own 45 s budget (`CHAT_TOTAL_TIMEOUT_SECONDS`); Go gets 2/3 of it and
@@ -165,9 +167,9 @@ pinned to `deepseek-v4.1-flash`). A paid/unapproved primary, fallback or
 override is rejected before any network call; the default configuration never
 returns `chat_primary_not_verified_free`. `LLM_PROVIDER=disabled` (or
 `LLM_ENABLED=false`) does not build the Go primary or any backup: chat returns
-`disabled_by_configuration` and readiness stays 503. Groq/Gemini/OpenRouter
-only join when their keys and free-plan confirmations are present (flag
-`auto`, the default) or their flag is `true`; otherwise they are not built.
+`disabled_by_configuration` and readiness stays 503. OpenCode free and Gemini are optional
+backups, never a paid replacement for exhausted quota. Do not send the Go
+subscription ID as the free model to Zen: it is a separate endpoint.
 
 `OPENCODE_GO_FALLBACK_MODEL` is passed to the Go subscription primary. If the
 primary model fails, the adapter retries once with that model; the fallback
@@ -199,13 +201,34 @@ enforces the approved-model guard above.
 
 ## Cost and reliability
 
-OpenCode Go applies its subscription quotas and model limits; this is a fixed
-subscription, not a per-token charge. Free models are EUR 0 but lower quality
-and may be unavailable via direct API (403 `FreeTierError`); that is why they
-now live behind the optional bridge/legacy path. GerarAI keeps request timeout,
-retry, daily cap and monthly cap controls so expensive workflows stay bounded.
-Provider failures surface as typed LLM errors and never create unsupported
-financial facts.
+1. Check the [Go console and usage limits](https://opencode.ai/docs/console/go/).
+   Keep **Use balance off** to avoid pay-as-you-go when the subscription
+   runs out. The app cannot verify this switch. Check rolling, weekly and
+   monthly headroom with `GET https://opencode.ai/inference/go/v1/usage`;
+   missing telemetry does not establish that quota is available.
+2. Keep the Go key in the deployment secret store. Review the generated
+   Compose services against the running services with a dry run before
+   replacing anything. Check provider/model and budget flags in the API
+   and workers without dumping the environment. Roll out the same code and
+   settings to each. Do not enable extra polling or background jobs just
+   to change the provider.
+3. `LLM_DAILY_CAP_EUR` and `LLM_MONTHLY_CAP_EUR` are estimates enforced by
+   budget-aware flows, not a provider bill or a substitute for step 1.
+   Keep the existing free-only policy. Set `LLM_RUN_GUARD_MAX_POSTS` above
+   zero only with a tested Redis store and all token, host, model and
+   time limits. `LLM_RUN_GUARD_REQUIRED=true` is for isolated guarded runs:
+   ordinary unguarded chat would be blocked, including its backup path.
+4. Readiness is a configuration check, not an inference test. Verify a
+   synthetic, non-personal chat question that needs a model and a test
+   thesis with public or fixture inputs. Check actual provider, model,
+   reasoning effort and usage, then reopen the thesis without another
+   model request. Never count a deterministic local answer as a Go call.
+   Explicit subscription exhaustion and payment holds are shared by key
+   **within one process**. Workers do not share in-memory timers.
+5. On failure roll back the release and its settings together. To run
+   Gemini only, explicitly select `LLM_PROVIDER=gemini` with its configured
+   key and verified free-plan confirmation, then recheck API and workers.
+   Do not turn on billing or switch to an unverified model as a workaround.
 
 The API key is a secret and must live only in local `.env` files or deployment
 secret stores. It must never be committed, placed in `config.yaml`, or exposed
@@ -213,4 +236,4 @@ in client-side code.
 
 See the official model/endpoint list at:
 
-https://opencode.ai/docs/zen/
+https://opencode.ai/docs/console/go/
