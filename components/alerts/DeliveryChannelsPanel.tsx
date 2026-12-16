@@ -15,17 +15,15 @@ import {
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { deliveryChannelsAllServerOff } from '@/lib/alerts/channel-status';
+import { deliveryChannelsAllServerOff, privateTelegramChatId } from '@/lib/alerts/channel-status';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 import { ownKey } from '@/lib/i18n/own-key';
 import { useT } from '@/lib/i18n/client';
 
-const ESSENTIAL_TYPES: readonly PushEventType[] = ['price_alert', 'thesis_broken', 'daily_digest'];
+type TestedDelivery = DeliveryTestResult & { channel: DeliveryTestChannel };
 
-function privateChat(subs: TelegramSubscription[] | null) {
-    return subs?.find(sub => typeof sub.chat_id === 'string' && /^[1-9][0-9]{0,19}$/.test(sub.chat_id))?.chat_id ?? null;
-}
+const ESSENTIAL_TYPES: readonly PushEventType[] = ['price_alert', 'thesis_broken', 'daily_digest'];
 
 function essentialsEnabled(preferences: { event_type: string; enabled: boolean }[] | null) {
     return ESSENTIAL_TYPES.every(type => preferences?.some(item => item.event_type === type && item.enabled));
@@ -47,7 +45,7 @@ export default function DeliveryChannelsPanel() {
     const [telegramReading, setTelegramReading] = useState(false);
     const [channelsData, setChannelsData] = useState<DeliveryChannelsData | null>(null);
     const [testBusy, setTestBusy] = useState<DeliveryTestChannel | null>(null);
-    const [testResult, setTestResult] = useState<DeliveryTestResult | null>(null);
+    const [testResult, setTestResult] = useState<TestedDelivery | null>(null);
 
     // Prueba de entrega real (1/hora y canal, al destino propio verificado):
     // el resultado se pinta tal cual responde el backend; sin configuración
@@ -56,7 +54,10 @@ export default function DeliveryChannelsPanel() {
         setTestBusy(channel);
         setTestResult(null);
         try {
-            setTestResult(await sendDeliveryTest(channel));
+            const result = await sendDeliveryTest(channel);
+            // No atribuir el éxito de otro canal a la prueba solicitada.
+            if (result.channel !== channel) throw new Error('delivery test channel mismatch');
+            setTestResult({ ...result, channel });
         } catch {
             setTestResult({ channel, status: 'failed', error: null });
         } finally {
@@ -64,7 +65,7 @@ export default function DeliveryChannelsPanel() {
         }
     }
 
-    function testResultText(result: DeliveryTestResult): string {
+    function testResultText(result: TestedDelivery): string {
         const channelLabel = ti(`alerts.deliveryLabels.channel.${result.channel}` as const);
         if (result.status === 'delivered') return ti('alerts.deliveryChannels.testDelivered', { channel: channelLabel });
         if (result.status === 'not_configured') return ti('alerts.deliveryChannels.testNotConfigured', { channel: channelLabel });
@@ -107,7 +108,7 @@ export default function DeliveryChannelsPanel() {
         }
     }
 
-    const telegramChatId = privateChat(telegramSubs);
+    const telegramChatId = privateTelegramChatId(telegramSubs);
     // Un paso claro: qué falta exactamente en cada canal para poder activar.
     // Sin ningún canal listo el preset se deshabilita con el motivo, en vez
     // de dejar pulsar y responder un genérico «conecta un canal».
@@ -147,7 +148,7 @@ export default function DeliveryChannelsPanel() {
     // (chips, prueba de entrega y secciones). Sin ninguno, el panel
     // entero desaparece en vez de anunciar «no activado» tres veces.
     const testChannels: DeliveryTestChannel[] = [
-        ...(telegramConfigured ? ['telegram' as const] : []),
+        ...(telegramConfigured && telegramChatId ? ['telegram' as const] : []),
         ...(channelsData?.emailStatus?.smtp ? ['email' as const] : []),
         ...(channelsData?.pushStatus?.enabled && channelsData.pushStatus.public_key ? ['push' as const] : []),
     ];
@@ -181,7 +182,7 @@ export default function DeliveryChannelsPanel() {
                 return;
             }
             const { pushStatus, emailStatus } = current;
-            const chatId = current.telegramConfigured ? privateChat(current.telegramSubs) : null;
+            const chatId = current.telegramConfigured ? privateTelegramChatId(current.telegramSubs) : null;
             const email = emailStatus.smtp ? emailStatus.email : null;
             const push = pushStatus.enabled && pushStatus.public_key && pushStatus.devices > 0;
 
@@ -214,7 +215,7 @@ export default function DeliveryChannelsPanel() {
             // activar. Ni un 2xx ni un chat distinto acreditan ese guardado.
             const saved = await loadTelegram(true);
             const confirmed = saved
-                && (!chatId || (saved.telegramConfigured && privateChat(saved.telegramSubs) === chatId
+                && (!chatId || (saved.telegramConfigured && privateTelegramChatId(saved.telegramSubs) === chatId
                     && essentialsEnabled(saved.telegramSubs)))
                 && (!email || (saved.emailStatus?.smtp && saved.emailStatus.email === email
                     && essentialsEnabled(saved.emailStatus.preferences)))

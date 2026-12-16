@@ -5,6 +5,7 @@ import { getEmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import { getPushStatus } from '@/lib/actions/push.actions';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
+import { personalTelegramBotAvailable } from '@/lib/alerts/channel-status';
 import type { DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
 
 /** Lectura de montaje del panel de canales de /alerts (Telegram + correo +
@@ -27,7 +28,7 @@ async function getHandler() {
                 getEmailAlertStatus().catch(() => null),
                 getPushStatus().catch(() => null),
             ]);
-            return { telegramConfigured: telegramStatus?.configured ?? null, telegramSubs, emailStatus, pushStatus };
+            return { telegramConfigured: personalTelegramBotAvailable(telegramStatus), telegramSubs, emailStatus, pushStatus };
         },
         { telegramConfigured: null, telegramSubs: null, emailStatus: null, pushStatus: null },
         timer,
