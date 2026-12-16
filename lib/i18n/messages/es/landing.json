@@ -415,7 +415,7 @@
       },
       "llm": {
         "title": "Modelos LLM: OpenCode Go (DeepSeek V4.1 Flash)",
-        "text": "El modelo de lenguaje principal es DeepSeek V4.1 Flash vía OpenCode Go, cubierto por la suscripción del dueño sin coste por token. Si OpenCode Go falla o agota su cuota, responden como respaldo OpenCode free y Gemini (gemini-3.5-flash-lite y gemini-3.8-flash) en su capa gratuita en el chat, los trabajos en segundo plano, los expertos y las narrativas; la redacción principal de la tesis para y lo declara, en vez de cambiar de modelo sin constancia. El consumo se registra por modelo en tu cuenta y el contador de Ajustes marca como estimadas las cifras sin API pública de cuota."
+        "text": "El modelo de lenguaje principal es DeepSeek V4.1 Flash vía OpenCode Go, cubierto por la suscripción del dueño sin coste por token. Si OpenCode Go falla o agota su cuota, responden como respaldo OpenCode free y Gemini (gemini-3.5-flash-lite y gemini-3.8-flash) en su capa gratuita en el chat, los trabajos en segundo plano, los expertos y las narrativas; si toda la cadena falla, la narrativa se omite y queda el resumen determinista, nunca un cambio de modelo sin constancia. El consumo se registra por modelo en tu cuenta y el contador de Ajustes marca como estimadas las cifras sin API pública de cuota."
       },
       "infra": {
         "title": "Infraestructura: autoalojada",
