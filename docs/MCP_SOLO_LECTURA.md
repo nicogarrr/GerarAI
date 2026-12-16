@@ -1,4 +1,4 @@
-# Servidor MCP de solo lectura (37 herramientas)
+# Servidor MCP de solo lectura (39 herramientas)
 
 GerarAI expone un servidor MCP (Model Context Protocol) de solo lectura en
 `POST /api/mcp`, al estilo de ROIC: muchas herramientas de consulta, una
@@ -18,7 +18,8 @@ Crea tu clave en **Ajustes → Conexiones → API pública** (la misma de la API
 de tus scopes y solo sobre datos de tu cuenta — `research:read` (maestro,
 moat, noticias, métricas…), `valuation:read` (valoración y DCA),
 `thesis:read` (tesis e historial), `watchlist:read` (watchlist y
-alertas), `screener:read` (screeners) y `portfolio:read` (cartera,
+alertas), `screener:read` (screeners), `community:read` (feed y tesis de la
+comunidad visibles para tu cuenta; márcalo a propósito) y `portfolio:read` (cartera,
 efectivo y plan; márcalo a propósito). Revocar la clave corta el MCP al
 instante. El token de operador queda solo como mantenimiento del maestro:
 ya no concede cuenta ni cartera de un tenant fijo.
@@ -72,7 +73,7 @@ Comprobar la conexión sin abrir ningún cliente:
 
 ```bash
 GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_stdio.py --check
-# GerarAI MCP en https://gerarai.es/api/mcp: 37 herramientas
+# GerarAI MCP en https://gerarai.es/api/mcp: 39 herramientas
 # - comparar_empresas: ...
 ```
 
@@ -94,7 +95,7 @@ Tres niveles de herramientas, cada uno con su permiso:
 | Nivel | Herramientas | Permiso extra |
 | --- | --- | --- |
 | Maestro | 11 | ninguno |
-| Cuenta | 24 | `MCP_SOLO_LECTURA_CUENTA_ENABLED=true` + `MCP_SOLO_LECTURA_CUENTA_TENANT_ID=<id>` |
+| Cuenta | 26 | `MCP_SOLO_LECTURA_CUENTA_ENABLED=true` + `MCP_SOLO_LECTURA_CUENTA_TENANT_ID=<id>` |
 | Cartera | 2 | `MCP_SOLO_LECTURA_CARTERA_ENABLED=true` + `MCP_SOLO_LECTURA_CARTERA_TENANT_ID=<id>` |
 
 Sin el permiso de un nivel, sus herramientas ni se anuncian en `tools/list`
@@ -141,7 +142,7 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 | `consultar_bolsas` | — | Bolsas/divisas con nº de empresas |
 | `consultar_resultados_proximos` | `ticker?`, `days`, `limit` | Próximas fechas de resultados |
 
-### Cuenta (24, con permiso de cuenta)
+### Cuenta (26, con permiso de cuenta)
 
 | Herramienta | Argumentos |
 | --- | --- |
@@ -163,6 +164,8 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 | `consultar_insiders` | `ticker` — Form 4 registrados |
 | `consultar_propicks` | `limit?` (1–100, por defecto 20) — selección ProPicks vigente, mismo payload que `GET /api/v1/propicks` |
 | `consultar_plan_inversion` | — (scope `portfolio:read`, como cartera y efectivo) |
+| `consultar_comunidad` | `query?`, `limit?` (scope `community:read`) — feed visible para tu cuenta |
+| `consultar_tesis_comunidad` | `publication_id`, `include_content?` (scope `community:read`) |
 
 ### Cartera (2, con permiso de cartera)
 
