@@ -18,6 +18,7 @@ import { getThesisSocialOverview } from '@/lib/actions/thesis-social.actions';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import { adoptCommunityThesis, getCommunityTheses } from '@/lib/actions/research-tools.actions';
 import { MutationForm } from '@/components/forms/MutationForm';
+import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { getPortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { validateUsername } from '@/lib/auth/username-policy';
@@ -352,9 +353,9 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           <h2 className="text-base font-semibold text-gray-100" id="community-quiet-title">
             {t('research.forum.hubQuietTitle')}
           </h2>
-          <p className="mt-1 text-sm leading-6 text-gray-400">
-            {t('research.forum.hubQuietHint')}
-          </p>
+          {/* Una sola instrucción: el hint y los pasos decían lo mismo
+              («busca/abre una seguida y escribe el primer comentario»)
+              en dos párrafos seguidos sobre los chips. */}
           <p className="mt-1 text-sm leading-6 text-gray-300" data-testid="community-quiet-steps">
             {t('research.forum.hubQuietSteps')}
           </p>
@@ -742,6 +743,9 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
             {communityTheses === null ? t('ui.sectionError.generic') : t('knowledge.communityThesesEmpty')}
           </p>
         )}
+        {communityTheses === null ? (
+          <ResearchRetryButton className={`${ACTION_CHIP} shrink-0`} label={t('common.actions.retry')} />
+        ) : null}
         <Link className={`${ACTION_CHIP} shrink-0`} href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
       </section>
       )}
