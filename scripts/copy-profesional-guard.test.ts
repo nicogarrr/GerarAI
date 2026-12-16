@@ -27,18 +27,16 @@ function visibleCopy(): { file: string; text: string }[] {
 
 describe('copy profesional', () => {
   it('sin expresiones coloquiales de veracidad en el copy visible es/en', () => {
-    // Excepción documentada: «no se inventa» / «never invented» en
-    // portfolio.plainSummary son NEGACIONES de honestidad (el copy promete no
-    // inventar la G/P sin coste), lo contrario de lo que banea esta regla.
-    const HONESTY_NEGATIONS = new Set([
-      'lib/i18n/messages/es/portfolio.json: se inventa',
-      'lib/i18n/messages/en/portfolio.json: invented',
-      'lib/i18n/messages/en.compact.json: invented',
-    ]);
     const offences = visibleCopy()
       .filter(({ text }) => BANNED.test(text))
-      .map(({ file, text }) => `${file}: ${text.match(BANNED)?.[0]}`)
-      .filter((offence) => !HONESTY_NEGATIONS.has(offence));
+      .map(({ file, text }) => `${file}: ${text.match(BANNED)?.[0]}`);
     assert.deepEqual(offences, []);
+  });
+
+  it('explica en ambos idiomas por qué se deja la G/P en blanco si falta coste', () => {
+    const es = JSON.parse(readFileSync('lib/i18n/messages/es/portfolio.json', 'utf8'));
+    const en = JSON.parse(readFileSync('lib/i18n/messages/en/portfolio.json', 'utf8'));
+    assert.match(es.holdings.plainSummary, /Si falta el coste de compra, la G\/P se deja en blanco y se explica el motivo\.$/);
+    assert.match(en.holdings.plainSummary, /If the purchase cost is missing, P\/L is left blank and the reason is shown\.$/);
   });
 });
