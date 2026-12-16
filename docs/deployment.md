@@ -125,6 +125,18 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 
 Este compose no publica la web. Los usuarios llegan a Next.js por `https://gerarai.es`, que se despliega aparte: [frontend-oracle.md](frontend-oracle.md).
 
+### Cambios de compose que el despliegue rápido no aplica solo
+
+En la VM, el despliegue rápido de backend/workers no recrea los contenedores desde `docker-compose.prod.yml`: clona la configuración del contenedor anterior (entorno, límites de CPU/memoria, volúmenes y redes) cambiando solo la imagen. Por tanto, un cambio que solo toque `environment:` o `deploy.resources.limits` en el compose **no llega a producción** aunque la imagen nueva sí entre, y ningún healthcheck lo delata.
+
+Caso medido el 2026-12-16: la PR #10108 puso `FASTEMBED_DENSE_THREADS=2` y techo de 2,50 CPU en `worker-knowledge` para drenar la biblioteca RAG, pero el contenedor desplegado seguía sin la variable y con techo 1,50 (1 hilo ONNX, ~100 % de CPU, lote de embeddings cada ~54 s y 787 fuentes en cola). Se corrigió inyectando la variable en el script de swap de la VM, recreando ese worker y subiendo su techo con `docker update --cpus=2.50`; desde ahí el swap ya replica ambos valores.
+
+Regla para cualquier cambio de entorno o límites en el compose:
+
+1. Comprobar el valor **dentro** del contenedor desplegado (`docker exec <contenedor> sh -c 'echo $VARIABLE; cat /sys/fs/cgroup/cpu.max'`), no solo en el fichero.
+2. Si no está, inyectarlo en el script de swap de la VM (mismo patrón que los umbrales RAG) o recrear el servicio desde compose, y ajustar límites con `docker update` si hace falta.
+3. Verificar el efecto medible que motivó el cambio (CPU, ritmo de la cola, memoria), no solo que el contenedor esté healthy.
+
 ---
 
 ## 4. Verificación de Salud Post-Despliegue
