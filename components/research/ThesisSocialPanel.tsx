@@ -13,7 +13,6 @@ import {
   removeThesisFromCollection,
   subscribeThesisUpdates,
   unsubscribeThesisUpdates,
-  type ThesisProposal,
   type ThesisSocialState,
 } from '@/lib/actions/thesis-social.actions';
 
@@ -35,24 +34,33 @@ export function ThesisSocialPanel({
   ticker: string;
   state: ThesisSocialState | null;
 }) {
+  if (!state || typeof state.version !== 'number' || !Array.isArray(state.history)
+    || !Array.isArray(state.collections) || !Array.isArray(state.proposals)) return null;
+
+  // No arrastrar propuestas ni el permiso de publicar una colección a otra edición.
+  return <SocialPanelContent key={`${ticker}:${state.thesis_version_id}`} ticker={ticker} state={state} />;
+}
+
+function SocialPanelContent({ ticker, state }: { ticker: string; state: ThesisSocialState }) {
   const t = useT();
   const fmt = useFormat();
-  const [subscribed, setSubscribed] = useState(state?.subscribed === true);
-  const [collections, setCollections] = useState(state?.collections ?? []);
-  const [fork, setFork] = useState(state?.fork ?? null);
-  const [proposals, setProposals] = useState<ThesisProposal[]>(state?.proposals ?? []);
+  // Los cambios locales complementan una única lectura. Cuando App Router
+  // trae datos nuevos prevalecen los permisos y las propuestas actuales.
+  const [change, setChange] = useState<{ source: ThesisSocialState; value: ThesisSocialState; notice: string | null }>();
+  const current = change?.source === state ? change : null;
+  const view = current?.value ?? state;
+  const { subscribed, collections, fork, proposals } = view;
+  const patch = (updates: Partial<ThesisSocialState>, notice: string | null = null) =>
+    setChange({ source: state, value: { ...view, ...updates }, notice });
   const [newCollection, setNewCollection] = useState('');
   const [makePublic, setMakePublic] = useState(false);
   const [proposalTitle, setProposalTitle] = useState('');
   const [proposalBody, setProposalBody] = useState('');
-  const { pending, error, setError, run } = useThesisMutation();
-  const [notice, setNotice] = useState<string | null>(null);
-
-  if (!state || typeof state.version !== 'number' || !Array.isArray(state.history)) return null;
+  const { pending, error, setError, run, isCurrent } = useThesisMutation();
 
   const mutate = (call: () => Promise<{ ok: boolean; status?: number | null; message?: string }>) =>
     run(async () => {
-      setNotice(null);
+      patch({});
       const result = await call();
       if (!result.ok) {
         setError(result.status === 401 ? t('ui.thesisSocial.signIn') : (result.message || t('ui.rootError.unexpected')));
@@ -63,7 +71,7 @@ export function ThesisSocialPanel({
     const result = subscribed
       ? await unsubscribeThesisUpdates(ticker)
       : await subscribeThesisUpdates(ticker);
-    if (result.ok) setSubscribed(result.data.subscribed);
+    if (result.ok) patch({ subscribed: result.data.subscribed });
     return result;
   });
 
@@ -72,7 +80,7 @@ export function ThesisSocialPanel({
       ? await removeThesisFromCollection(ticker, id)
       : await addThesisToCollection(ticker, id);
     if (result.ok) {
-      setCollections((prev) => prev.map((row) => (row.id === id ? { ...row, contains: !contains } : row)));
+      patch({ collections: collections.map((row) => (row.id === id ? { ...row, contains: !contains } : row)) });
     }
     return result;
   });
@@ -81,16 +89,17 @@ export function ThesisSocialPanel({
     const name = newCollection.trim();
     if (!name) return { ok: false, message: t('ui.thesisSocial.collectionName') };
     const result = await createThesisCollection(name, '', makePublic ? 'public' : 'private');
-    if (result.ok) {
+    if (result.ok && isCurrent()) {
       // Crear y añadir son dos operaciones distintas. Si la segunda falla,
       // la colección ya existe: se reintenta desde su botón y no se duplica.
       const { id, name, visibility } = result.data;
-      setCollections((prev) => [...prev, { id, name, visibility, contains: false }]);
+      const created = [...collections, { id, name, visibility, contains: false }];
+      patch({ collections: created });
       setNewCollection('');
       setMakePublic(false);
       const added = await addThesisToCollection(ticker, id);
       if (!added.ok) return added;
-      setCollections((prev) => prev.map((row) => row.id === id ? { ...row, contains: true } : row));
+      patch({ collections: created.map((row) => row.id === id ? { ...row, contains: true } : row) });
     }
     return result;
   });
@@ -98,11 +107,8 @@ export function ThesisSocialPanel({
   const doFork = () => mutate(async () => {
     const result = await forkThesis(ticker);
     if (result.ok) {
-      setFork({
-        fork_thesis_version_id: result.data.fork_thesis_version_id,
-        source_version: result.data.source_version,
-      });
-      setNotice(t('ui.thesisSocial.forked', { version: result.data.source_version }));
+      const { fork_thesis_version_id, source_version } = result.data;
+      patch({ fork: { fork_thesis_version_id, source_version } }, t('ui.thesisSocial.forked', { version: source_version }));
     }
     return result;
   });
@@ -110,7 +116,7 @@ export function ThesisSocialPanel({
   const sendProposal = () => mutate(async () => {
     const result = await createThesisProposal(ticker, proposalTitle.trim(), proposalBody.trim());
     if (result.ok) {
-      setProposals((prev) => [result.data, ...prev]);
+      patch({ proposals: [result.data, ...proposals] });
       setProposalTitle('');
       setProposalBody('');
     }
@@ -120,7 +126,7 @@ export function ThesisSocialPanel({
   const decide = (id: number, action: 'accept' | 'reject') => mutate(async () => {
     const result = await decideThesisProposal(id, action, '');
     if (result.ok) {
-      setProposals((prev) => prev.map((row) => (row.id === id ? result.data : row)));
+      patch({ proposals: proposals.map((row) => (row.id === id ? result.data : row)) });
     }
     return result;
   });
@@ -136,8 +142,8 @@ export function ThesisSocialPanel({
       <h3 id="thesis-social-title" className="text-sm font-semibold text-gray-100">
         {t('ui.thesisSocial.title')}
       </h3>
-      {error ? <p className="mt-2 text-sm text-red-300" role="alert">{error}</p> : null}
-      {notice ? <p className="mt-2 text-sm text-teal-300" role="status">{notice}</p> : null}
+      {error && current ? <p className="mt-2 text-sm text-red-300" role="alert">{error}</p> : null}
+      {current?.notice ? <p className="mt-2 text-sm text-teal-300" role="status">{current.notice}</p> : null}
 
       <div className="mt-3 flex flex-wrap gap-2">
         <button

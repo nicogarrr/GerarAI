@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LocaleProvider } from '@/lib/i18n/client';
 import { ThesisCommunityCard } from '@/components/research/ThesisCommunityCard';
 import type { ThesisCommentsOut, ThesisVotesSummary } from '@/lib/actions/thesis-community.actions';
@@ -382,5 +382,88 @@ describe('Recuperación sin repetir escrituras', () => {
     if (expected) expect(screen.getByTestId('thesis-comment-own-likes')).toHaveTextContent(String(expected));
     else expect(screen.queryByTestId('thesis-comment-own-likes')).toBeNull();
     expect(screen.queryByTestId('thesis-comment-like-2')).toBeNull();
+  });
+});
+
+describe('Lectura actualizada de la misma página de tesis', () => {
+  const view = (ticker: string, posts: ThesisCommentsOut, snapshot: ThesisVotesSummary | null = votes) => (
+    <LocaleProvider locale="es">
+      <ThesisCommunityCard ticker={ticker} votes={snapshot} comments={posts} />
+    </LocaleProvider>
+  );
+
+  it('retira lo moderado, mantiene el borrador de la misma edición y no deja votos antiguos', () => {
+    const { rerender } = render(view('PLTR', comments));
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Aún no publicado' } });
+    rerender(view('PLTR', { ...comments, comments: [
+      { ...comments.comments[0], status: 'hidden' },
+      { ...comments.comments[1], body: 'Mi edición en otro navegador.' },
+    ] }, null));
+    expect(screen.queryByText('Tesis razonable.')).toBeNull();
+    expect(screen.getByText('Mi edición en otro navegador.')).toBeVisible();
+    expect(screen.queryByTestId('thesis-votes')).toBeNull();
+    expect(screen.getByLabelText(/Tu comentario/)).toHaveValue('Aún no publicado');
+    expect(actions.createThesisComment).not.toHaveBeenCalled();
+  });
+
+  it('se recupera sin desmontar al pasar de no disponible a datos completos', () => {
+    const { rerender } = renderCard({ comments: null, votes: null });
+    rerender(view('PLTR', comments));
+    expect(screen.getByText('Tesis razonable.')).toBeVisible();
+    expect(screen.getByTestId('thesis-vote-count')).toHaveTextContent('4 votos');
+  });
+
+  it.each([['NVDA', 10], ['PLTR', 11]] as const)('no arrastra una edición a %s / %i', (ticker, id) => {
+    const { rerender } = render(view('PLTR', comments));
+    fireEvent.click(screen.getByTestId('thesis-comment-edit'));
+    expect(screen.getByLabelText(/Tu comentario/)).toHaveValue('Mi comentario.');
+    rerender(view(ticker, { ...comments, thesis_version_id: id }, { ...votes, thesis_version_id: id }));
+    expect(screen.getByLabelText(/Tu comentario/)).toHaveValue('');
+    expect(actions.editThesisComment).not.toHaveBeenCalled();
+  });
+
+  it('no transfiere el permiso de borrar al comentario que sustituye al anterior', () => {
+    const { rerender } = render(view('PLTR', comments));
+    fireEvent.click(screen.getByTestId('thesis-comment-delete'));
+    expect(screen.getByTestId('thesis-comment-delete-yes')).toBeVisible();
+    rerender(view('PLTR', { ...comments, comments: [{ ...comments.comments[1], id: 21, body: 'Texto nuevo' }] }));
+    expect(screen.queryByTestId('thesis-comment-delete-yes')).toBeNull();
+    expect(screen.getByText('Texto nuevo')).toBeVisible();
+    expect(actions.deleteThesisComment).not.toHaveBeenCalled();
+  });
+
+  it('una respuesta de voto tardía no tapa una lectura posterior de la misma versión', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    actions.castThesisVote.mockImplementationOnce(async () => {
+      await pending;
+      return { ok: true, data: { ...votes, vote_count: 5, my_vote: true } };
+    });
+    const { rerender } = render(view('PLTR', comments));
+    fireEvent.click(screen.getByTestId('thesis-vote-toggle'));
+    rerender(view('PLTR', comments, { ...votes, vote_count: 12, my_vote: true }));
+    await act(async () => { finish(); await pending; });
+    expect(screen.getByTestId('thesis-vote-count')).toHaveTextContent('12 votos');
+    expect(actions.castThesisVote).toHaveBeenCalledTimes(1);
+  });
+
+  it('si cambia la tesis al elegir alias, no publica el borrador en segundo plano', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    actions.createThesisComment.mockResolvedValueOnce({ ok: false, code: 'USERNAME_REQUIRED' });
+    usernameActions.updateUsername.mockImplementationOnce(async () => {
+      await pending;
+      return { ok: true, username: 'inversor_1' };
+    });
+    const { rerender } = render(view('PLTR', { ...comments, comments: [] }));
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Mi opinión de PLTR' } });
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+    fireEvent.change(await screen.findByTestId('thesis-username-input'), { target: { value: 'inversor_1' } });
+    fireEvent.click(screen.getByTestId('thesis-username-save'));
+    rerender(view('NVDA', { ...comments, comments: [] }));
+    await act(async () => { finish(); await pending; });
+    expect(actions.createThesisComment).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText(/Tu comentario/)).toHaveValue('');
+    expect(screen.queryByTestId('thesis-username-form')).toBeNull();
   });
 });
