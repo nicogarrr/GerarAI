@@ -27,12 +27,20 @@ from datetime import UTC, datetime, timedelta
 from html import unescape
 from typing import Any
 
-from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select, tuple_
 from sqlalchemy.orm import Session, aliased
 
 from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.core.tenancy import session_tenant_id
-from app.models import CalculatedMetric, Company, KnowledgeChunk, KnowledgeDocument, NewsEvent
+from app.models import (
+    CalculatedMetric,
+    CommunityProfile,
+    Company,
+    KnowledgeChunk,
+    KnowledgeDocument,
+    NewsEvent,
+    ThesisInvestorFollow,
+)
 from app.models.community_thesis import (
     CommunityThesisAdoption,
     CommunityThesisComment,
@@ -100,6 +108,42 @@ def _publication(db: Session, publication_id: int, *, for_update: bool = False) 
 
 def _is_owner(pub: CommunityThesisPublication, tenant_id: int, user_id: str) -> bool:
     return pub.tenant_id == tenant_id and pub.user_id == user_id
+
+
+def _author_social(db: Session, pairs: set[tuple[int, str]], tenant_id: int,
+                   user_id: str) -> tuple[set[tuple[int, str]], set[tuple[int, str]]]:
+    """(autores que sigo, autores con perfil público) en dos consultas.
+
+    Sin esto la tarjeta solo enlazaba @autor a su perfil: si no lo había
+    abierto, el enlace caía en el 404 de perfil privado y seguirle era
+    imposible desde la tesis que acababas de leer. El par propio se
+    excluye: nadie se sigue a sí mismo ni necesita botón.
+    """
+    others = {pair for pair in pairs if pair != (tenant_id, user_id)}
+    if not others:
+        return set(), set()
+    followed = {
+        (ft, fu) for ft, fu in db.execute(
+            select(ThesisInvestorFollow.followed_tenant_id,
+                   ThesisInvestorFollow.followed_user_id)
+            .where(
+                ThesisInvestorFollow.tenant_id == tenant_id,
+                ThesisInvestorFollow.user_id == user_id,
+                tuple_(ThesisInvestorFollow.followed_tenant_id,
+                       ThesisInvestorFollow.followed_user_id).in_(sorted(others)),
+            ).execution_options(include_all_tenants=True)).all()
+    }
+    public = {
+        (t, u) for t, u in db.execute(
+            select(CommunityProfile.tenant_id, CommunityProfile.user_id)
+            .where(
+                tuple_(CommunityProfile.tenant_id,
+                       CommunityProfile.user_id).in_(sorted(others)),
+                CommunityProfile.profile_public.is_(True),
+                CommunityProfile.username.not_like("~%"),
+            ).execution_options(include_all_tenants=True)).all()
+    }
+    return followed, public
 
 
 def _has_entitlement(db: Session, pub_id: int, tenant_id: int, user_id: str) -> bool:
@@ -195,6 +239,15 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
             select(func.count()).select_from(CommunityThesisPublication).where(
                 CommunityThesisPublication.forked_from_publication_id == pub.id,
             ).execution_options(include_all_tenants=True)) or 0
+    if stats is not None:
+        followed_authors = stats.get("followed_authors", set())
+        public_authors = stats.get("public_authors", set())
+    elif owner:
+        followed_authors, public_authors = set(), set()
+    else:
+        followed_authors, public_authors = _author_social(
+            db, {(pub.tenant_id, pub.user_id)}, tenant_id, user_id)
+    author_pair = (pub.tenant_id, pub.user_id)
     readable = can_read_full(pub.visibility, is_owner=owner, has_entitlement=entitled)
     if full:
         corrections = _corrections(db, pub.id) if readable else []
@@ -215,6 +268,8 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
         "ticker": pub.ticker,
         "summary": pub.summary,
         "author": pub.author_username,
+        "author_following": not owner and author_pair in followed_authors,
+        "author_profile_public": not owner and author_pair in public_authors,
         "visibility": pub.visibility,
         "price_cents": pub.price_cents,
         "currency": pub.currency,
@@ -367,17 +422,28 @@ def feed(db: Session, *, limit: int = 50,
                 & (CommunityThesisPublication.user_id == user_id),
             ),
         ))
+    # Seguir a un autor tiene que notarse aquí: sin orden social, seguir
+    # solo llenaba la lista de Seguidos y sus tesis nuevas quedaban
+    # enterradas por fecha entre las de desconocidos.
+    followed_join = aliased(ThesisInvestorFollow)
+    stmt = stmt.outerjoin(followed_join, and_(
+        followed_join.followed_tenant_id == CommunityThesisPublication.tenant_id,
+        followed_join.followed_user_id == CommunityThesisPublication.user_id,
+        followed_join.tenant_id == tenant_id,
+        followed_join.user_id == user_id,
+    ))
+    followed_first = case((followed_join.id.is_not(None), 0), else_=1)
     # Búsqueda ambigua: «SAN» casa por subcadena con «santander» o
     # «saneamiento» en cualquier título; la tesis cuyo ticker ES el
-    # término buscado va primero, no enterrada por fecha.
-    exact_ticker = (
-        case((func.upper(CommunityThesisPublication.ticker)
-              == needle.upper(), 0), else_=1)
-        if needle else CommunityThesisPublication.id.desc()
+    # término buscado va primero, no enterrada por fecha ni por follow.
+    order = (
+        (case((func.upper(CommunityThesisPublication.ticker)
+               == needle.upper(), 0), else_=1), followed_first)
+        if needle else (followed_first,)
     )
     rows = list(db.scalars(
         stmt
-        .order_by(exact_ticker,
+        .order_by(*order,
                   CommunityThesisPublication.updated_at.desc(),
                   CommunityThesisPublication.id.desc())
         .limit(max(1, min(limit, 100)))
@@ -387,6 +453,8 @@ def feed(db: Session, *, limit: int = 50,
             if can_see_in_feed(pub.visibility,
                                is_owner=_is_owner(pub, tenant_id, user_id))]
     stats = _feed_stats(db, [pub.id for pub in rows], tenant_id, user_id)
+    stats["followed_authors"], stats["public_authors"] = _author_social(
+        db, {(pub.tenant_id, pub.user_id) for pub in rows}, tenant_id, user_id)
     stats["visible_fork_origins"] = _visible_fork_origins(
         db, {pub.forked_from_publication_id for pub in rows if pub.forked_from_publication_id is not None},
     )
@@ -401,7 +469,8 @@ def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,
     empty: dict[str, Any] = {
         "like_counts": {}, "my_likes": set(), "comment_counts": {},
         "fork_counts": {}, "correction_counts": {}, "adoptions": {},
-        "entitlements": set(),
+        "entitlements": set(), "followed_authors": set(),
+        "public_authors": set(),
     }
     if not pub_ids:
         return empty
@@ -977,11 +1046,17 @@ def _visible_publication(db: Session, publication_id: int,
 
 
 def _comment_out(row: CommunityThesisComment, tenant_id: int, user_id: str,
-                 pub: CommunityThesisPublication) -> dict[str, Any]:
+                 pub: CommunityThesisPublication,
+                 followed_authors: set[tuple[int, str]] | None = None,
+                 public_authors: set[tuple[int, str]] | None = None,
+                 ) -> dict[str, Any]:
     mine = row.tenant_id == tenant_id and row.user_id == user_id
+    pair = (row.tenant_id, row.user_id)
     return {
         "id": row.id,
         "author": row.author_username,
+        "author_following": not mine and pair in (followed_authors or set()),
+        "author_profile_public": not mine and pair in (public_authors or set()),
         "body": row.body,
         "mine": mine,
         "can_delete": mine or _is_owner(pub, tenant_id, user_id),
@@ -1000,7 +1075,10 @@ def list_comments(db: Session, publication_id: int, *, limit: int = 100) -> dict
         .limit(max(1, min(limit, 200)))
         .execution_options(include_all_tenants=True)
     ).all())
-    return {"items": [_comment_out(r, tenant_id, user_id, pub) for r in rows]}
+    followed, public = _author_social(
+        db, {(r.tenant_id, r.user_id) for r in rows}, tenant_id, user_id)
+    return {"items": [_comment_out(r, tenant_id, user_id, pub, followed, public)
+                      for r in rows]}
 
 
 def create_comment(db: Session, publication_id: int, body: str) -> dict[str, Any]:
