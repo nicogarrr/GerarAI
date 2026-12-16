@@ -24,7 +24,13 @@ versión indexada también (``superseded_library_sources``); ninguna de
 las dos bloquea. ``actionable_document_ids`` es la lista exacta que el
 drenaje (``library_index.drain_library_index``) puede reencolar de
 forma idempotente: sin fuente, fallidos reintentables y pendientes
-abandonados.
+abandonados. Va ordenada por último intento (sin fuente primero,
+después el intento más antiguo), no por id: con orden por id, los
+primeros ``limit`` documentos que fallan siempre encabezaban cada
+lote y los de detrás no se intentaban nunca (el mismo bloqueo de
+cabecera que el drenaje legacy resolvió con excluidos en la UI).
+Un intento que falla actualiza ``updated_at`` de su fuente, así que
+rota al final de la cola sin que el llamador guarde estado.
 """
 
 from __future__ import annotations
@@ -97,11 +103,21 @@ def document_id_for_source(source_uri: str, filename: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def _is_stale(updated_at: datetime | None, now: datetime) -> bool:
+def _touched(updated_at: datetime | None) -> datetime | None:
     if updated_at is None:
-        return False
-    touched = updated_at if updated_at.tzinfo is not None else updated_at.replace(tzinfo=UTC)
-    return now - touched > STALE_AFTER
+        return None
+    return updated_at if updated_at.tzinfo is not None else updated_at.replace(tzinfo=UTC)
+
+
+def _is_stale(updated_at: datetime | None, now: datetime) -> bool:
+    touched = _touched(updated_at)
+    return touched is not None and now - touched > STALE_AFTER
+
+
+def _last_attempt(sources: list[LibrarySourceState]) -> datetime | None:
+    """Último toque de las fuentes del documento; ``None`` si no consta."""
+    touched = [t for t in (_touched(s.updated_at) for s in sources) if t is not None]
+    return max(touched) if touched else None
 
 
 def _non_indexable_reason(error: str | None) -> str | None:
@@ -150,6 +166,9 @@ def classify_library_completeness(
     superseded_sources = 0
     pending_sources = 0
     failed_sources = 0
+    # Último intento por documento accionable, para ordenar el drenaje
+    # por antigüedad del intento y no por id (ver docstring del módulo).
+    actionable_attempt: dict[int, datetime | None] = {}
 
     for document_id in sorted(ready_ids):
         doc_sources = by_document.get(document_id, [])
@@ -180,24 +199,39 @@ def classify_library_completeness(
         elif stale_pending:
             pending.append(document_id)
             abandoned.append(document_id)
+            actionable_attempt[document_id] = _last_attempt(stale_pending)
             pending_sources += len(stale_pending)
             failed_sources += len(failed_doc)
         elif failed_doc:
             failed_retryable.append(document_id)
+            actionable_attempt[document_id] = _last_attempt(failed_doc)
             failed_sources += len(failed_doc)
         elif doc_sources:
             # Estado desconocido: no es indexado ni pendiente conocido;
             # se trata como reintentable para que el drenaje lo toque y
             # el estado real quede registrado, no como completo.
             failed_retryable.append(document_id)
+            actionable_attempt[document_id] = _last_attempt(doc_sources)
         else:
             missing_source.append(document_id)
+            actionable_attempt[document_id] = None
 
     # Compatibilidad con #9952: «missing» = con fragmentos y sin fuente
     # indexada, sea cual sea el motivo (en cola, fallido o sin fuente).
     indexed_set = set(indexed)
     missing = sorted(with_chunks - indexed_set)
-    actionable = sorted([*missing_source, *failed_retryable, *abandoned])
+    # Sin fuente (nunca intentado) primero; después, intento más
+    # antiguo primero. Un documento que acaba de fallar rota detrás de
+    # los que llevan más tiempo esperando, así que repetir el drenaje
+    # recorre toda la cola aunque la cabecera falle siempre.
+    actionable = sorted(
+        actionable_attempt,
+        key=lambda doc_id: (
+            actionable_attempt[doc_id] is not None,
+            actionable_attempt[doc_id] or datetime.min.replace(tzinfo=UTC),
+            doc_id,
+        ),
+    )
     return {
         "ready_documents": len(ready_ids),
         "ready_documents_with_chunks": len(with_chunks),
