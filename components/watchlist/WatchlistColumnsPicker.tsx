@@ -7,6 +7,7 @@
  * `data-col`: la tabla sigue siendo la del servidor, sin duplicar
  * filas ni perder el streaming.
  */
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
@@ -32,6 +33,7 @@ const LABEL_KEYS: Record<WatchlistColumn, TranslationKey> = {
 export default function WatchlistColumnsPicker() {
     const t = useT();
     const [visible, setVisible] = useState<WatchlistColumn[]>([...WATCHLIST_COLUMNS]);
+    const colsParam = useSearchParams().get('cols');
 
     useEffect(() => {
         const fromUrl = parseWatchlistColumns(new URLSearchParams(window.location.search).get('cols'));
@@ -48,6 +50,20 @@ export default function WatchlistColumnsPicker() {
         if (fromUrl) apply(initial);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // v3: navegar a una vista guardada con <Link> del mismo segmento cambia la
+    // URL sin remontar: los cols NO NULOS se adoptan también aquí (antes solo
+    // al montar, y la vista compartida no se aplicaba). Sin cols en la URL no
+    // se resucita nada: ordenar/paginar ya no llevan cols a propósito. Sin
+    // bucle: apply escribe la misma URL (replaceState sincronizado por Next) y
+    // la guarda de igualdad corta.
+    useEffect(() => {
+        const fromUrl = parseWatchlistColumns(colsParam);
+        if (!fromUrl) return;
+        if (serializeWatchlistColumns(fromUrl) === serializeWatchlistColumns(visible)) return;
+        apply(fromUrl);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [colsParam, visible]);
 
     const apply = (next: WatchlistColumn[]) => {
         setVisible(next);
