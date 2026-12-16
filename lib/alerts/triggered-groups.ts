@@ -148,7 +148,9 @@ function capHigh(severity: string): string {
 // adverso; resolución favorable que cierra el riesgo (demanda
 // desestimada, cargos retirados, investigación sin cargos) como mucho
 // media, también sin dirección declarada si el titular es inequívoco.
-const FAVORABLE_RESOLUTION = /\b(?:dismiss(?:es|ed|al)?|desestim\w*|charges? (?:dropped|dismissed)|drops? (?:the )?(?:charges?|case|lawsuit)|cleared of|acquitted|absuelt\w*|wins? (?:the )?(?:lawsuit|case|appeal)|gana (?:la )?(?:demanda|el juicio)|favorable (?:ruling|decision)|fallo favorable|sentencia favorable|investigation (?:closed|ends?) (?:with )?no (?:charges?|action)|no charges? (?:filed|brought)|sin cargos|archiva(?:da)? (?:la )?(?:causa|investigaci[oó]n|demanda))\b/i;
+const FAVORABLE_RESOLUTION = /\b(?:dismiss(?:es|ed|al)?|desestim\w*|charges? (?:dropped|dismissed)|drops? (?:the )?(?:charges?|case|lawsuit)|cleared of|acquitted|absuelt\w*|wins? (?:the )?(?:lawsuit|case|appeal|court relief)|gana (?:la )?(?:demanda|el juicio)|favorable (?:ruling|decision)|fallo favorable|sentencia favorable|investigation (?:closed|ends?) (?:with )?no (?:charges?|action)|no charges? (?:filed|brought)|sin cargos|archiva(?:da)? (?:la )?(?:causa|investigaci[oó]n|demanda))\b/i;
+
+const LAWSUIT_ROUNDUP = /\b(?:sued|lawsuit|faces? (?:a )?suit)\b[^.]{0,120}\b(?:as|while)\b[^.]{0,90}\b(?:sued|lawsuit|faces? (?:a )?suit)\b/i;
 
 // Dirección inferida del titular cuando el productor no la declaró:
 // espejo de alert_triage._POSITIVE/_NEUTRAL/_ADVERSE_HEADLINE. Sin esto
@@ -176,6 +178,7 @@ function directionCap(item: TriggeredGroupable, headlineText: string): 'high' | 
   // alert_triage._direction_cap.
   if (triggeredFamily(item.alert_type) === 'price') return null;
   if (FAVORABLE_RESOLUTION.test(headlineText)) return 'medium';
+  if (item.alert_type !== 'thesis_invalidation' && triggeredFamily(item.alert_type) === 'news' && LAWSUIT_ROUNDUP.test(headlineText)) return 'high';
   const rawDirection = (item.impactDirection ?? '').trim().toLowerCase();
   // Sinónimos de productores distintos (espejo de normalize_direction):
   // «bullish»/«favorable»/«alcista» también es positiva, nunca crítica.

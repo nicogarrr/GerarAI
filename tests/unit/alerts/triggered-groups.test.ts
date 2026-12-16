@@ -453,6 +453,10 @@ describe('displaySeverity: dirección manda sobre materialidad', () => {
     expect(displaySeverity(item)).toBe('medium');
     expect(countActionableTriggered([item])).toBe(0);
   });
+  it('no eleva a crítica el alivio judicial ni dos demandas agrupadas', () => {
+    expect(displaySeverity(news("Walmart's Myntra wins court relief", { impactDirection: 'negative' }))).toBe('medium');
+    expect(displaySeverity(news('Meta sued over privacy as Coca-Cola faces a suit', { impactDirection: 'negative' }))).toBe('high');
+  });
   it('positiva material como mucho alta; neutra media; mixta alta', () => {
     expect(displaySeverity(news('UnitedHealth earnings beat, guidance raised',
       { impactDirection: 'positive' }))).toBe('high');
