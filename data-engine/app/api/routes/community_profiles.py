@@ -47,6 +47,8 @@ class PortfolioItem(BaseModel):
 
 class PublicPortfolio(BaseModel):
     items: list[PortfolioItem]
+    items_total: int = 0
+    truncated: bool = False
     note: str
     weights_unavailable_reason: Literal["mixed_valuation_bases"] | None = None
 
@@ -96,6 +98,9 @@ class CopyPortfolioOut(BaseModel):
     already: int
     author: str
     items: list[PortfolioItem]
+    items_total: int = 0
+    truncated: bool = False
+    omitted: int = 0
     orders_placed: bool
 
 
