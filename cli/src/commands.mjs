@@ -25,17 +25,26 @@ function needTicker(args, usage) {
     return ticker;
 }
 
+// Techo por invocación: cada ticker es una petición a la API (con clave,
+// una por ticker contra el límite de 60/min). Sin techo, un agente podía
+// lanzar cientos en paralelo y agotar la cuota de la clave en un comando.
+const MAX_TICKERS = 20;
+
 function tickers(args, usage) {
     const list = [...new Set(args.flatMap((a) => a.split(',')).map((t) => t.trim().toUpperCase()).filter(Boolean))];
     if (!list.length || list.some((t) => !/^[A-Z0-9.^=-]{1,32}$/.test(t))) {
         throw new CliError(`Faltan tickers válidos. Uso: ${usage}`);
+    }
+    if (list.length > MAX_TICKERS) {
+        throw new CliError(`Máximo ${MAX_TICKERS} tickers por comando (pediste ${list.length}); divídelo en tandas.`);
     }
     return list;
 }
 
 function intFlag(flags, name, fallback, { min = 1, max = 500 } = {}) {
     if (flags[name] === undefined) return fallback;
-    const value = Number(flags[name]);
+    // Number(true) es 1: un --limit sin valor no debe valer como limit=1.
+    const value = typeof flags[name] === 'boolean' ? NaN : Number(flags[name]);
     if (!Number.isInteger(value) || value < min || value > max) {
         throw new CliError(`--${name} debe ser un entero entre ${min} y ${max}.`);
     }
@@ -96,12 +105,15 @@ export const COMMANDS = {
     async key(ctx, args) {
         const [action, value] = args;
         if (action === 'set') {
-            if (!value) throw new CliError('Uso: gerarai key set <clave>');
-            const path = saveConfig({ apiKey: value, apiKeyOrigin: ctx.config.baseUrl }, ctx.env);
-            const formato = /^gerar_live_[0-9a-f]+\..+/.test(value)
+            // Sin argumento se pide oculta: en argv la clave queda en el
+            // historial de la shell y en la lista de procesos.
+            const secret = value || (await ctx.promptSecret('API key (gerar_live_…): '));
+            if (!secret) throw new CliError('Uso: gerarai key set [clave] (sin clave la pide oculta)');
+            const path = saveConfig({ apiKey: secret, apiKeyOrigin: ctx.config.baseUrl }, ctx.env);
+            const formato = /^gerar_live_[0-9a-f]+\..+/.test(secret)
                 ? 'Pruébala con «gerarai whoami» o «gerarai doctor».'
                 : 'Ojo: no tiene el formato gerar_live_<prefijo>.<secreto> de las claves de GerarAI.';
-            ctx.out(`API key guardada en ${path} (0600): ${maskSecret(value)}\n${formato}`);
+            ctx.out(`API key guardada en ${path} (0600): ${maskSecret(secret)}\n${formato}`);
             return;
         }
         if (action === 'clear') {
@@ -234,13 +246,18 @@ export const COMMANDS = {
                     .catch((e) => ({ error: e.message })),
             ]);
             printData({ ticker, company, valuation }, ctx);
-            return;
+            // Fallo parcial visible también en el código de salida: un
+            // agente no debe dar por buena una valoración que es un error.
+            return valuation?.error ? 1 : 0;
         }
         const [quote, valuation] = await Promise.all([
             ctx.client.getJson(`/api/companies/${enc(ticker)}/extended-quote`).catch((e) => ({ error: e.message })),
             ctx.client.getJson(`/api/valuation-summaries?symbols=${enc(ticker)}`).catch((e) => ({ error: e.message })),
         ]);
         printData({ ticker, quote, valuation: valuation?.[ticker] ?? valuation }, ctx);
+        // Sin sesión ambas llamadas son 401: antes salía 0 con dos errores
+        // incrustados y un script lo tomaba por éxito.
+        return quote?.error && valuation?.error ? 1 : 0;
     },
 
     async valuation(ctx, args) {
@@ -300,7 +317,8 @@ export const COMMANDS = {
         needKey(ctx, 'screens');
         const data = await ctx.client.getJson('/api/v1/screener/screens');
         const rows = (data?.screens ?? []).slice(0, intFlag(flags, 'limit', 50, { max: 200 }));
-        printData(ctx.json ? data : rows, ctx);
+        // --json respeta el mismo --limit que la tabla (antes lo ignoraba).
+        printData(ctx.json ? { ...data, screens: rows } : rows, ctx);
     },
 
     async screen(ctx, args, flags) {
