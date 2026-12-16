@@ -461,6 +461,14 @@ export default function HelpTabs({ signedIn = false, supportEmailDisplay = '' }:
               <Link href="/privacidad" className="inline-flex min-h-11 items-center text-gray-400 underline underline-offset-4 hover:text-gray-200">
                 {t('help.contactPrivacyLink')}
               </Link>
+              {/* Legal en un solo sitio: al quitar el pie de la app, Términos
+                  y Cookies quedan aquí junto a Privacidad. */}
+              <Link href="/terminos" className="inline-flex min-h-11 items-center text-gray-400 underline underline-offset-4 hover:text-gray-200">
+                {t('landing.nav.terms')}
+              </Link>
+              <Link href="/cookies" className="inline-flex min-h-11 items-center text-gray-400 underline underline-offset-4 hover:text-gray-200">
+                {t('landing.nav.cookies')}
+              </Link>
             </p>
           </section>
         </TabsContent>
