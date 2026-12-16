@@ -127,27 +127,26 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
 
     return (
         <>
-            <h1 className="form-title !mb-3">{signUpOpen ? t('auth.signUp.titleOpen') : t('auth.signUp.titleClosed')}</h1>
-            <p className="mb-3 text-sm leading-6 text-gray-400">
-                {signUpOpen ? t('auth.signUp.subtitleOpen') : t('auth.signUp.subtitleClosed')}
-            </p>
-            {/* Un solo aviso de aprobacion por pantalla (QA 15-dic-2026): con el
-                registro abierto lo da `approvalNote`; cerrado, ya lo lleva
-                `closedBody` dentro del aviso destacado y repetirlo era ruido. */}
+            <h1 className="form-title !mb-2">{signUpOpen ? t('auth.signUp.titleOpen') : t('auth.signUp.titleClosed')}</h1>
+            {/* Una sola nota por pantalla: abierto, la de aprobacion manual
+                (plazo y estado, sin subtitulo que la repita); cerrado, el
+                subtitulo corto y el detalle dentro del aviso destacado. */}
             {signUpOpen ? (
-                <p className="mb-7 text-sm leading-6 text-gray-500">{t('auth.signUp.approvalNote')}</p>
-            ) : null}
+                <p className="mb-5 text-base leading-6 text-gray-400">{t('auth.signUp.approvalNote')}</p>
+            ) : (
+                <p className="mb-5 text-base leading-6 text-gray-400">{t('auth.signUp.subtitleClosed')}</p>
+            )}
 
             {/* En producción el alta está cerrada por defecto (`disableSignUp`
                 en `lib/better-auth/auth.ts`, que se abre con
                 ALLOW_PUBLIC_SIGNUP=true). Se dice ANTES de rellenar el
                 formulario en lugar de dejar que el usuario descubra el
                 rechazo al enviarlo. */}
-            {intent ? <p className="mb-7 -mt-4 text-sm leading-6 text-teal-200" data-testid="signup-intent-note">{t('auth.signUp.intentNote')}</p> : null}
+            {intent ? <p className="mb-5 -mt-2 text-base leading-6 text-teal-200" data-testid="signup-intent-note">{t('auth.signUp.intentNote')}</p> : null}
             {!signUpOpen ? (
-                <div className="mb-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4">
-                    <p className="text-sm font-semibold text-gray-300">{t('auth.signUp.closedTitle')}</p>
-                    <p className="mt-1 text-sm leading-6 text-gray-200/90">
+                <div className="mb-5 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4">
+                    <p className="text-base font-semibold text-gray-200">{t('auth.signUp.closedTitle')}</p>
+                    <p className="mt-1 text-base leading-6 text-gray-200/90">
                         {t('auth.signUp.closedBody')}{' '}
                         <a href="/sign-in" className="underline underline-offset-4 hover:text-gray-200 inline-flex min-h-11 items-center">
                             {t('auth.signUp.closedSignIn')}
@@ -155,7 +154,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         .
                     </p>
                     {invitationsEnabled ? (
-                        <p className="mt-2 text-sm leading-6 text-gray-200/90">
+                        <p className="mt-2 text-base leading-6 text-gray-200/90">
                             {t('auth.signUp.inviteBody')}{' '}
                             <a href="/sign-up?invitacion=1" className="underline underline-offset-4 hover:text-gray-200 inline-flex min-h-11 items-center">
                                 {t('auth.signUp.inviteLink')}
@@ -167,9 +166,9 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
             ) : null}
 
             {inviteOnly ? (
-                <div className="mb-6 rounded-lg border border-teal-900/60 bg-teal-950/20 p-4">
-                    <p className="text-sm font-semibold text-teal-200">{t('auth.signUp.inviteOnlyTitle')}</p>
-                    <p className="mt-1 text-sm leading-6 text-teal-100/90">
+                <div className="mb-5 rounded-lg border border-teal-900/60 bg-teal-950/20 p-4">
+                    <p className="text-base font-semibold text-teal-200">{t('auth.signUp.inviteOnlyTitle')}</p>
+                    <p className="mt-1 text-base leading-6 text-teal-100/90">
                         {t('auth.signUp.inviteOnlyBody')}{' '}
                         <a href="/sign-up" className="underline underline-offset-4 hover:text-teal-100 inline-flex min-h-11 items-center">
                             {t('auth.signUp.inviteOnlyLink')}
@@ -183,10 +182,10 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 (el servidor rechazaria el alta de todos modos). */}
             {!signUpOpen ? <>
                 <AccessRequestForm />
-                <div className="mt-6"><FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" /></div>
+                <div className="mt-4"><FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" /></div>
             </> : (<>
             <SocialSignInButtons providers={oauthProviders} callbackURL={intent?.next ?? "/inicio"} />
-            <form method="post" onSubmit={(event) => { void handleSubmit(onSubmit, onInvalid)(event); }} className="space-y-5">
+            <form method="post" onSubmit={(event) => { void handleSubmit(onSubmit, onInvalid)(event); }} className="space-y-4">
                 {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
                 <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
                     <input id="su-website" ref={honeypotRef} name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
@@ -213,7 +212,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                             validate: (value: string) => validateUsername(value).ok || t('auth.signUp.usernameInvalid'),
                         }}
                     />
-                    <p className="mt-1 text-xs leading-5 text-gray-500">{t('auth.signUp.usernameHint')}</p>
+                    <p className="mt-1.5 text-base leading-6 text-gray-400">{t('auth.signUp.usernameHint')}</p>
                 </div>
 
                 <InputField
@@ -249,7 +248,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     legales no se crea la cuenta. Los enlaces abren en otra
                     pestaña para no perder lo ya rellenado. */}
                 <div>
-                    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm leading-6 text-gray-300" htmlFor="acceptTerms">
+                    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-base leading-6 text-gray-300" htmlFor="acceptTerms">
                         <input
                             id="acceptTerms"
                             type="checkbox"
@@ -283,18 +282,18 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         </span>
                     </label>
                     {errors.acceptTerms ? (
-                        <p id="acceptTerms-error" className="mt-2 text-sm text-red-400" role="alert">{errors.acceptTerms.message}</p>
+                        <p id="acceptTerms-error" className="mt-2 text-base leading-6 text-red-400" role="alert">{errors.acceptTerms.message}</p>
                     ) : null}
                 </div>
 
                 {formError ? (
-                    <div ref={errorRef} tabIndex={-1} id="sign-up-error" role="alert" className="mt-5 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200 outline-none">
+                    <div ref={errorRef} tabIndex={-1} id="sign-up-error" role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-base leading-6 text-red-200 outline-none">
                         <p className="font-medium">{formError.title}</p>
                         <p className="mt-1">{formError.description}</p>
                     </div>
                 ) : null}
 
-                <Button type="submit" disabled={!hydrated || isSubmitting || !signUpOpen} className="brand-btn w-full mt-5">
+                <Button type="submit" disabled={!hydrated || isSubmitting || !signUpOpen} className="brand-btn w-full">
                     {isSubmitting ? t('auth.signUp.submitting') : signUpOpen ? t('auth.signUp.submitOpen') : t('auth.signUp.submitClosed')}
                 </Button>
 
