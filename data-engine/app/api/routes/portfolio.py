@@ -755,6 +755,10 @@ def portfolio_summary(db: Session = Depends(get_db)) -> dict:
     return {
         "total_value": risk["total_value"],
         "equity_value": risk["equity_value"],
+        # Σ|posición| del mismo cálculo que Riesgo: sin esto Cartera
+        # derivaba el «bruto» del equity firmado y con cortos salía
+        # otra cifra (200 % frente a 400 % del neto).
+        "gross_exposure_value": risk.get("gross_exposure_value"),
         "cash_assets_base": risk["cash_assets_base"],
         "margin_debt_base": risk["margin_debt_base"],
         "cash": risk["cash"],
