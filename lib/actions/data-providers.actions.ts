@@ -1,0 +1,46 @@
+'use server';
+
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { researchRequest } from '@/lib/research/client';
+
+/** Vista pública de una fuente: nunca la clave, solo configured + last4. */
+export type DataProviderView = {
+    provider_id: string;
+    name: string;
+    auth_location: string;
+    license_note: string | null;
+    api_key_configured: boolean;
+    api_key_last4: string | null;
+};
+
+export type DataProvidersList = { providers: DataProviderView[] };
+
+/** GET /api/settings/providers: estado de las fuentes del espacio firmado. */
+export async function getDataProviders(): Promise<DataProvidersList> {
+    await requireAuthenticatedUser();
+    return researchRequest<DataProvidersList>('/api/settings/providers', { cache: 'no-store' });
+}
+
+/**
+ * PUT /api/settings/providers/{id}: guarda la clave cifrada del espacio.
+ * Guardar no verifica la clave contra el proveedor ni programa tareas.
+ */
+export async function saveDataProviderKey(
+    providerId: string,
+    apiKey: string,
+): Promise<DataProviderView> {
+    await requireAuthenticatedUser();
+    return researchRequest<DataProviderView>(
+        `/api/settings/providers/${encodeURIComponent(providerId)}`,
+        { method: 'PUT', body: JSON.stringify({ api_key: apiKey }) },
+    );
+}
+
+/** DELETE /api/settings/providers/{id}: borra la clave guardada aquí. */
+export async function deleteDataProviderKey(providerId: string): Promise<DataProviderView> {
+    await requireAuthenticatedUser();
+    return researchRequest<DataProviderView>(
+        `/api/settings/providers/${encodeURIComponent(providerId)}`,
+        { method: 'DELETE' },
+    );
+}
