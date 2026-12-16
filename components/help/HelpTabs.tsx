@@ -178,20 +178,24 @@ export default function HelpTabs({ signedIn = false, supportEmailDisplay = '' }:
         <p className="mt-2 text-base leading-6 text-gray-300 sm:text-xl sm:leading-9">
           {t('help.subtitle')}
         </p>
-        {/* Contacto a la vista desde la cabecera de Ayuda: no escondido en
-            la tercera pestaña ni en Privacidad. */}
-        <a
-          href="#contacto"
-          onClick={(event) => { if (event.currentTarget.hash === window.location.hash) openSection('contacto'); }}
-          className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200"
-        >
-          {t('help.tabContact')}
-        </a>
       </div>
 
       {/* Buscador siempre visible, no solo en la pestaña FAQ. */}
         <div role="search">
-          <label htmlFor="help-search" className="mb-2 block text-base font-medium text-gray-100">{t('help.searchLabel')}</label>
+          <div className="mb-2 flex min-h-11 items-center justify-between gap-2">
+            <label htmlFor="help-search" className="text-base font-medium text-gray-100">{t('help.searchLabel')}</label>
+            {/* One shortcut: when the search matches Contact, the link belongs
+                in the results after the input. Keep the label row stable. */}
+            {!sections.some(({ id }) => id === 'contacto') && (
+              <a
+                href="#contacto"
+                onClick={(event) => { if (event.currentTarget.hash === window.location.hash) openSection('contacto'); }}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-teal-500/40 px-3 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200"
+              >
+                {t('help.tabContact')}
+              </a>
+            )}
+          </div>
           <div className="relative">
             <input
               ref={search}
