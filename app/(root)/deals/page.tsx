@@ -22,7 +22,7 @@ export default async function DealsPage() {
     const t = await getT();
     const result = await getPublicDeals();
     return (
-        <main className="mx-auto w-full max-w-3xl">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('discover.deals.title')}<InfoTip label={t('discover.deals.title')}><p>{t('discover.deals.intro')}</p><p>{t('discover.deals.disclaimer')}</p></InfoTip></h1>
             <div className="mt-6">
                 {result.status === 'disabled' ? (
