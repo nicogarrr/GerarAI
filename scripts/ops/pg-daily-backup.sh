@@ -16,6 +16,16 @@
 # BACKUP_VERIFY=auto|full|light (default auto). BACKUP_KEEP default 7
 # (matches the VM since 2026-12-12; repo default was 2 and had diverged).
 #
+# Orphan markers: a .verified/.verified-light marker whose dump was
+# deleted or truncated outside this script (manual cleanup, disk sweep)
+# used to count as the newest strict restore (deferring the weekly full
+# verification), consume a BACKUP_KEEP rotation slot and even become the
+# protected "newest strict" dump -- rotating away the real verified dumps
+# while keeping a marker for a backup that no longer exists. Orphan
+# markers (and their .sha256) are pruned under the lock before the mode
+# decision and rotation; check-backup-freshness.sh likewise refuses to
+# count them, so freshness can never go green on a missing dump.
+#
 # Disk retention beyond verified dumps: a dump whose verification fails
 # was retained FOREVER (rotation only touched verified markers), so a
 # streak of failing nights filled the disk with ~DB/8 each, and the
@@ -49,6 +59,25 @@ exec 9>"${LOCKFILE:-/tmp/cavaai-pgbackup.lock}"
 # SKIP exits 0: another backup running is not a failure (VM behaviour since
 # 2026-12-12; the repo copy still exited 4 and showed as a failed unit).
 flock -n 9 || { log 'SKIP another backup is running'; exit 0; }
+# Prune orphan markers/sha256 of this script's own naming scheme only.
+# A non-empty dump is never touched here; an empty dump keeps its file
+# (unverified retention below decides) but loses the verified claim.
+for marker_path in "$DIR"/pg-daily-*.sql.gz.verified "$DIR"/pg-daily-*.sql.gz.verified-light; do
+  [[ -e "$marker_path" ]] || continue
+  marker_dump="${marker_path%.verified-light}"
+  marker_dump="${marker_dump%.verified}"
+  if [[ ! -s "$marker_dump" ]]; then
+    rm -f -- "$marker_path" "$marker_dump.sha256"
+    log "ROTATE orphan marker removed (dump missing or empty): ${marker_path##*/}"
+  fi
+done
+for sha_path in "$DIR"/pg-daily-[0-9]*T[0-9]*-*.sql.gz.sha256; do
+  [[ -e "$sha_path" ]] || continue
+  if [[ ! -e "${sha_path%.sha256}" ]]; then
+    rm -f -- "$sha_path"
+    log "ROTATE orphan sha256 removed (dump missing): ${sha_path##*/}"
+  fi
+done
 TS="$(date -u +%Y%m%dT%H%M%S)-$$"
 OUT="$DIR/pg-daily-$TS.sql.gz"
 TMP="pgverify-$TS"
