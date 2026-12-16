@@ -241,11 +241,11 @@
       "metaDescription": "GerarAI está en beta gratuita con acceso aprobado manualmente. No cobraremos durante la beta. Cuando salga la app final tampoco será open source.",
       "eyebrow": "Beta gratuita",
       "h1": "Beta gratuita",
-      "lead": "Estamos en beta: se puede usar sin pagar. No cobraremos durante la beta. Cuando salga la app final tampoco será open source. El acceso se aprueba manualmente, por tandas, y no pedimos tarjeta.",
+      "lead": "Sin tarjeta: pide acceso y te avisamos cuando tu cuenta esté lista.",
       "noChargeTitle": "No cobraremos durante la beta",
       "noChargeBody": "No hay planes de pago activos, no pedimos tarjeta y no cobraremos por usar la beta. Cuando salga la app final tampoco será open source.",
       "accessTitle": "Cómo entrar",
-      "accessBody": "Pide acceso con tu email: aprobamos las cuentas manualmente, por tandas y sin plazo garantizado, y te avisamos cuando la tuya esté lista. Mientras tanto puedes ver la demo pública sin cuenta."
+      "accessBody": "Aprobamos las cuentas manualmente, por tandas y sin plazo garantizado. Mientras tanto, la demo pública no necesita cuenta."
     }
   },
   "metodologia": {
