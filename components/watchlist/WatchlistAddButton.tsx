@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useT } from '@/lib/i18n/client';
 import { useOpenFromQuery } from '@/hooks/useOpenFromQuery';
@@ -24,9 +25,12 @@ const WatchlistAddDialog = dynamic(loadWatchlistAddDialog, { loading: () => null
 export default function WatchlistAddButton({ followedSymbols }: { followedSymbols: string[] }) {
     const { open, openedOnce, onOpenChange, openDialog } = useLazyDialog();
     const t = useT();
-    // Enlace directo «…?anadir=1» (Primeros pasos de Inicio): abre el alta al llegar.
-    useOpenFromQuery(() => {
-      openDialog();
+    const [requestedSymbol, setRequestedSymbol] = useState<string | null>(null);
+    // Inicio abre el diálogo vacío; el foro puede proponer un símbolo.
+    // Abrir el enlace nunca ejecuta el alta.
+    useOpenFromQuery(({ symbol }) => {
+        setRequestedSymbol(symbol);
+        openDialog();
     });
 
     return (
@@ -45,7 +49,7 @@ export default function WatchlistAddButton({ followedSymbols }: { followedSymbol
                     {t('watchlist.add.button')}
                 </Button>
             </DialogTrigger>
-            {openedOnce && <WatchlistAddDialog followedSymbols={followedSymbols} open={open} />}
+            {openedOnce && <WatchlistAddDialog followedSymbols={followedSymbols} open={open} requestedSymbol={requestedSymbol} />}
         </Dialog>
     );
 }

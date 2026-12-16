@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Bookmark } from 'lucide-react';
 
 import { CompanyForum } from '@/components/research/CompanyForum';
 import { PageHeader } from '@/components/ui/page-header';
@@ -8,6 +8,7 @@ import { getCompanyForum, getCompanyForumAtPost } from '@/lib/actions/company-fo
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { validateUsername } from '@/lib/auth/username-policy';
 import { getT } from '@/lib/i18n/server';
+import { watchlistAddTarget } from '@/lib/watchlist/add-target';
 import { assertTickerShape } from '@/lib/research/assert-ticker-shape';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,7 @@ export default async function ForumPage({ params, searchParams }: Props) {
     getT(), postId ? getCompanyForumAtPost(ticker, postId) : getCompanyForum(ticker),
   ]);
   const symbol = feed.ok ? feed.data.ticker : ticker;
+  const target = feed.ok ? watchlistAddTarget(symbol) : null;
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <PageHeader
@@ -50,6 +52,13 @@ export default async function ForumPage({ params, searchParams }: Props) {
               className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
               {t('nav.items.comunidad')}
             </Link>
+            {target && (
+              <Link href={target.href} prefetch={false}
+                aria-label={`${t('nav.items.watchlist')}: ${target.symbol}`}
+                className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
+                <Bookmark aria-hidden className="size-4" />{t('nav.items.watchlist')}
+              </Link>
+            )}
           </span>
         )}
       />

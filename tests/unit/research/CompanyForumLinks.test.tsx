@@ -28,7 +28,6 @@ vi.mock('@/components/research/SharedListsPanel', () => ({ SharedListsPanel: () 
 vi.mock('@/components/research/InvestorProfilePanel', () => ({ InvestorDiscoverPanel: () => null }));
 vi.mock('@/components/forms/MutationForm', () => ({ MutationForm: () => null }));
 vi.mock('@/components/settings/UsernameForm', () => ({ default: () => null }));
-vi.mock('@/components/ui/page-header', () => ({ PageHeader: () => null }));
 vi.mock('@/components/ui/experience-mode', () => ({ PlainSummary: () => null }));
 vi.mock('@/components/layout/HubChildren', () => ({ HubChildren: () => null }));
 
@@ -213,4 +212,26 @@ it('si falla el agregado no describe los foros como vacíos y conserva el enlace
   await openHub();
   expect(screen.queryByText(/Ver tus foros sin debate todavía/)).toBeNull();
   expect(screen.getByTestId('community-watchlist-forum-link')).toHaveAttribute('href', '/research/MSFT/foro');
+});
+
+it('desde el foro prepara el símbolo de la empresa para revisarlo sin crear un seguimiento', async () => {
+  request.mockResolvedValueOnce({ ...feed, ticker: 'BRK.B' });
+  render(await ForumPage({
+    params: Promise.resolve({ ticker: 'BRK-B' }), searchParams: Promise.resolve({}),
+  }));
+
+  const link = screen.getByRole('link', { name: 'Watchlist: BRK.B' });
+  expect(link).toHaveAttribute('href', '/watchlist?anadir=1&simbolo=BRK.B');
+  expect(link).toHaveClass('min-h-11');
+  expect(watchlist).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('si no se pudo abrir la empresa no propone seguir un símbolo sin verificar', async () => {
+  request.mockRejectedValueOnce(new Error('offline'));
+  render(await ForumPage({
+    params: Promise.resolve({ ticker: 'NVDA' }), searchParams: Promise.resolve({}),
+  }));
+  expect(screen.queryByRole('link', { name: /Watchlist/i })).toBeNull();
+  expect(watchlist).not.toHaveBeenCalled();
 });

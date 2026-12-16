@@ -16,6 +16,7 @@ vi.mock('sonner', () => ({
     toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+import { addToWatchlistCanonical } from '@/lib/actions/watchlist.actions';
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
 
 async function flush(ms = 0) {
@@ -166,4 +167,51 @@ it('prefetches on focus and pointerdown without opening the add dialog', () => {
     const trigger = screen.getByRole('button', { name: /Añadir empresa/ });
     fireEvent.focus(trigger); fireEvent.pointerDown(trigger);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+describe('desde un foro a la watchlist', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        searchStocksWithStatus.mockResolvedValue([]);
+    });
+    afterEach(() => {
+        window.history.replaceState({}, '', '/watchlist');
+    });
+
+    it('precarga el símbolo una vez y espera la decisión explícita, incluso con dos gatillos', async () => {
+        window.history.replaceState({}, '', '/watchlist?sort=name&anadir=1&simbolo=brk.b#lista');
+        render(<><WatchlistAddButton followedSymbols={[]} /><WatchlistAddButton followedSymbols={[]} /></>);
+
+        const dialog = within(await screen.findByRole('dialog'));
+        expect(dialog.getByLabelText('Buscar acciones para añadir a la watchlist')).toHaveValue('BRK.B');
+        expect(window.location.search + window.location.hash).toBe('?sort=name#lista');
+        expect(dialog.queryByText('¿No aparece en la lista?')).toBeNull();
+        expect(searchStocksWithStatus).not.toHaveBeenCalled();
+        expect(addToWatchlistCanonical).not.toHaveBeenCalled();
+
+        vi.mocked(addToWatchlistCanonical).mockResolvedValueOnce({ success: true });
+        await act(async () => { fireEvent.click(dialog.getByRole('button', { name: /Añadir «BRK.B»/ })); });
+        expect(addToWatchlistCanonical).toHaveBeenCalledExactlyOnceWith('BRK.B', undefined);
+    });
+
+    it('si ya se sigue, lo dice sin ofrecer duplicar el alta y permite cambiar de empresa', async () => {
+        window.history.replaceState({}, '', '/watchlist?anadir=1&simbolo=msft');
+        render(<WatchlistAddButton followedSymbols={['MSFT']} />);
+        const dialog = within(await screen.findByRole('dialog'));
+        expect(dialog.getByText(/Ya sigues «MSFT»/)).toBeVisible();
+        expect(dialog.queryByRole('button', { name: /Añadir «MSFT»/ })).toBeNull();
+        fireEvent.change(dialog.getByLabelText('Buscar acciones para añadir a la watchlist'), { target: { value: 'nvda' } });
+        expect(dialog.getByRole('button', { name: /Añadir «NVDA»/ })).toBeVisible();
+        expect(addToWatchlistCanonical).not.toHaveBeenCalled();
+    });
+
+    it.each(['../otra-ruta', 'una empresa', 'ABCDEFGHIJK', '.'])('no precarga ni busca un valor no válido: %s', async symbol => {
+        window.history.replaceState({}, '', '/watchlist?anadir=1&simbolo=' + encodeURIComponent(symbol));
+        render(<WatchlistAddButton followedSymbols={[]} />);
+        const dialog = within(await screen.findByRole('dialog'));
+        expect(dialog.getByLabelText('Buscar acciones para añadir a la watchlist')).toHaveValue('');
+        expect(dialog.queryByRole('button', { name: /Añadir «/ })).toBeNull();
+        expect(searchStocksWithStatus).not.toHaveBeenCalled();
+        expect(addToWatchlistCanonical).not.toHaveBeenCalled();
+    });
 });
