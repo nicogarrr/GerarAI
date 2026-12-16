@@ -23,6 +23,7 @@ from app.core.auth import sign_research_identity
 from app.core.rate_limit import (
     _carries_valid_signature,
     _rate_limit_identity,
+    _limit_for,
     _tier_for,
     _trusted_proxy_peer,
     is_exempt_path,
@@ -178,3 +179,27 @@ def test_signature_vinculacion_parcial_o_inconsistente():
         (b"x-cavaai-signature", sig_otra.encode()),
     ]
     assert _carries_valid_signature(_request(headers=headers).scope, s) is False
+
+
+def test_lecturas_alertas_cubo_propio_no_compiten_con_navegacion():
+    # Primera carga de /alerts en 429 por la ráfaga de navegación previa
+    # (auditoría 2026-12-16 12:08): sus lecturas exactas van a un cubo
+    # propio acotado; mutaciones y rutas vecinas no entran.
+    for path in ("/api/alerts", "/api/alerts/inbox", "/api/alerts/open-count",
+                 "/api/alerts/rules", "/api/alerts/telegram-status",
+                 "/api/alerts/telegram-subscriptions", "/api/alerts/backlog/summary"):
+        assert _tier_for(path, "GET") == "alerts_read", path
+        assert _tier_for(path + "/", "GET") == "alerts_read", path
+    assert _tier_for("/api/alerts/inbox", "POST") == "standard"
+    assert _tier_for("/api/alerts/123/action", "POST") == "standard"
+    assert _tier_for("/api/alerts/123/analysis", "GET") == "standard"
+    settings = SimpleNamespace(
+        rate_limit_requests_per_minute=300,
+        rate_limit_alerts_requests_per_minute=120,
+        rate_limit_expensive_requests_per_minute=20,
+        rate_limit_market_requests_per_minute=900,
+        is_local_environment=False,
+        rate_limit_local_request_floor=10000,
+    )
+    assert _limit_for(settings, "/api/alerts/inbox", "GET") == 120
+    assert _limit_for(settings, "/api/portfolio", "GET") == 300
