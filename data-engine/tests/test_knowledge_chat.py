@@ -512,3 +512,30 @@ def test_library_chat_declares_partial_search_when_v2_yields_nothing(monkeypatch
     monkeypatch.setattr(knowledge_chat, "_verified_library_sources", lambda *a, **k: {})
     resp = asyncio.run(ask_library(setup_library(), "repurchases", author="Buffett", provider=Provider()))
     assert resp["degraded"] == ["knowledge_rag_v2"]
+
+
+def test_library_chat_declares_partial_index_when_v2_yields_some_sources(monkeypatch):
+    # CBR-04 (resto): v2 aporta fuentes verificadas pero una pata cayó y
+    # otro pasaje no verificó; antes degraded salía vacío y la búsqueda
+    # parcial se presentaba como completa.
+    from app.services import knowledge_chat
+    from app.services import unified_retrieval as unified
+
+    db = setup_library()
+    monkeypatch.setattr(knowledge_chat, "get_settings", lambda: SimpleNamespace(knowledge_rag_enabled=True))
+    monkeypatch.setattr(unified, "retrieve_unified", lambda question, **kwargs: unified.UnifiedResult(
+        passages=[unified.RetrievedPassage(
+            origin="knowledge_rag_v2", text="Repurchases can add value at sensible prices.",
+            title="Verified letter", author="Buffett", label="kr:test-point", verified=True,
+            verification="citation_hash", source_id=27, point_id="test-point", page_number=3,
+            source_uri="https://example.test/letter.pdf", doc_type="letter",
+        )],
+        degraded=["knowledge_rag_v2_sparse_unavailable"],
+        dropped_unverified=1,
+    ))
+    resp = asyncio.run(ask_library(db, "Repurchases", author="Buffett", provider=Provider()))
+    assert resp["status"] == "ok"
+    assert resp["degraded"] == [
+        "knowledge_rag_v2_sparse_unavailable",
+        "knowledge_rag_v2_unverified_dropped",
+    ]
