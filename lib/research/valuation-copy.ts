@@ -18,8 +18,57 @@ const SUMMARY_REASON_KEYS = [
   'researchShared.valuationSummary.backendReasons.quarantined',
 ] as const;
 
+const ENGINE_METADATA_KEYS = [
+  'researchShared.valuationSummary.engineMetadata.expectedValue',
+  'researchShared.valuationSummary.engineMetadata.normalizedCapex',
+  'researchShared.valuationSummary.engineMetadata.multistageDcf',
+  'researchShared.valuationSummary.engineMetadata.combined',
+] as const;
+const ENGINE_SOURCE_KEYS = [
+  'researchShared.valuationSummary.backendReasons.valuationEngine',
+  'researchShared.valuationSummary.backendReasons.indicativeEngine',
+] as const;
+const [EXPECTED_VALUE_KEY] = ENGINE_METADATA_KEYS;
+const segments = (text: string) => text.split(' · ');
+
+type EngineLabelKey = (typeof ENGINE_SOURCE_KEYS)[number] | (typeof ENGINE_METADATA_KEYS)[number];
+
+/** Reconoce únicamente etiquetas completas del contrato, en ambos idiomas. */
+function matchEngineLabel<Key extends EngineLabelKey>(text: string, keys: readonly Key[]): Key | undefined {
+  const normalized = text.toLowerCase();
+  return keys.find((key) => translateMessage('es', key).toLowerCase() === normalized
+    || translateMessage('en', key).toLowerCase() === normalized);
+}
+
+export function isEngineExpectedValueLabel(label: string): boolean {
+  const [source, ...metadata] = segments(label);
+  return Boolean(matchEngineLabel(source, ENGINE_SOURCE_KEYS))
+    && metadata.some((segment) => Boolean(matchEngineLabel(segment, [EXPECTED_VALUE_KEY])));
+}
+
+function localizedMetadataSegment(segment: string, locale: 'es' | 'en'): string {
+  const key = matchEngineLabel(segment, ENGINE_METADATA_KEYS);
+  return key ? translateMessage(locale, key) : segment;
+}
+
+function localizeEngineMetadata(text: string, locale: 'es' | 'en'): string {
+  return segments(text).map((segment) => localizedMetadataSegment(segment, locale)).join(' · ');
+}
+
+/** Localiza los códigos exactos del motor, sin traducir notas, nombres ni cifras. */
+export function valuationMethodLabelText(label: string, locale: 'es' | 'en'): string {
+  const wrapped = /^DCF \((.+)\)$/.exec(label);
+  return wrapped ? `DCF (${localizeEngineMetadata(wrapped[1], locale)})` : localizeEngineMetadata(label, locale);
+}
+
 export function valuationSummaryText(text: string, locale: 'es' | 'en' = 'es'): string {
-  if (locale !== 'en' || !text) return text;
+  if (!text) return text;
+  const [source, ...metadata] = segments(text);
+  const sourceKey = matchEngineLabel(source, ENGINE_SOURCE_KEYS);
+  if (sourceKey) {
+    return [translateMessage(locale, sourceKey), ...metadata.map((segment) => localizedMetadataSegment(segment, locale))].join(' · ');
+  }
+  if (locale !== 'en') return text;
   const reasonKey = SUMMARY_REASON_KEYS.find((key) => translateMessage('es', key) === text);
   if (reasonKey) return translateMessage('en', reasonKey);
   const thesis = /^Tesis publicada v(\d+)( \(antigua\))?$/.exec(text);

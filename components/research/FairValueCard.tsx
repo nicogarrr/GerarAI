@@ -6,6 +6,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { createFormatters, isValidCurrencyCode } from '@/lib/format';
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import type { CanonicalFairValue } from '@/lib/research/fair-value';
+import { isEngineExpectedValueLabel, valuationSummaryText } from '@/lib/research/valuation-copy';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
@@ -75,7 +76,7 @@ export function FairValueCard({
         ? t('research.fairValueCard.statusStale')
         : t('research.fairValueCard.statusPublishable')
     : t('research.fairValueCard.statusNoValue');
-  const sourceLabel = fairValueLabelText(reading.label, locale);
+  const sourceLabel = valuationSummaryText(fairValueLabelText(reading.label, locale), locale);
   // El backend devuelve la precedencia en español; en inglés se usa la
   // traducción local para no mezclar idiomas en la misma frase.
   const precedence = locale === 'en'
@@ -145,7 +146,7 @@ export function FairValueCard({
       id="valor-justo"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}<InfoTip label={t('research.fairValueCard.title')}>{hasValue && /valor esperado/i.test(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}{hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}{!hasValue && (reading.reason || quarantined) ? <p>{t('research.fairValueCard.whyNoValue', { reason: reading.reason ?? t('researchShared.canonicalFairValue.quarantineReason') })}</p> : null}{!hasValue && missing.length ? <p>{t('research.fairValueCard.missingInputs', { list: missing.join(', ') })}</p> : null}{!hasValue ? <p>{t('research.fairValueCard.noValueHint')}</p> : null}<p>{t('research.fairValueCard.precedence', { text: precedence })}</p></InfoTip></h2>
+        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}<InfoTip label={t('research.fairValueCard.title')}>{hasValue && isEngineExpectedValueLabel(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}{hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}{!hasValue && (reading.reason || quarantined) ? <p>{t('research.fairValueCard.whyNoValue', { reason: reading.reason ?? t('researchShared.canonicalFairValue.quarantineReason') })}</p> : null}{!hasValue && missing.length ? <p>{t('research.fairValueCard.missingInputs', { list: missing.join(', ') })}</p> : null}{!hasValue ? <p>{t('research.fairValueCard.noValueHint')}</p> : null}<p>{t('research.fairValueCard.precedence', { text: precedence })}</p></InfoTip></h2>
         {/* Sin cifra el titular ya lo dice: la insignia «Sin dato» lo repetía. */}
         {hasValue ? <Badge variant={reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge> : null}
       </div>
