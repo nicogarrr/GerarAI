@@ -212,6 +212,14 @@ def material_fingerprint(
     else:
         feed("price", None)
 
+    # Biblioteca etiquetada con el ticker (nota propia, tesis adoptada/
+    # forkeada y sus correcciones): alimenta la seccion documental de la
+    # tesis, asi que adoptarla, sincronizarla o corregirla es evidencia
+    # material nueva. Sin esto la cache devolvia la tesis anterior.
+    from app.services.thesis_context import library_evidence_identity
+
+    feed("library_evidence", library_evidence_identity(db, company))
+
     return digest.hexdigest()
 
 

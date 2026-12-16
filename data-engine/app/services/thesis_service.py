@@ -46,7 +46,7 @@ from app.services.number_format import format_compact_es
 from app.services.source_auditor import SourceAuditor
 from app.services.source_hierarchy_service import classify_source
 from app.services.text_clip import clip_words
-from app.services.thesis_context import retrieve_thesis_context
+from app.services.thesis_context import library_evidence_identity, retrieve_thesis_context
 from app.services.thesis_deep_narrative import is_sin_datos, maybe_deep_narrative
 from app.services.thesis_invalidation_rules import (
     RULES_ALERT_STATUSES,
@@ -1324,6 +1324,12 @@ class ThesisService:
                     for item in (news_items or [])
                 }
             ),
+            # Biblioteca etiquetada con el ticker (nota propia, tesis
+            # adoptada/forkeada y correcciones): entra en el contexto RAG
+            # de la tesis, asi que su identidad por contenido forma parte
+            # de la huella; adoptarla/sincronizarla regenera la version en
+            # vez de devolver la anterior por el atajo.
+            "library_evidence": library_evidence_identity(db, company),
         }
         raw = json.dumps(payload, sort_keys=True, default=str)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()

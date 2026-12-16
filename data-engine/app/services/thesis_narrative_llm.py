@@ -34,6 +34,7 @@ from app.llm.chat_provider import create_background_llm_provider
 from app.models.entities import Company
 from app.services.async_bridge import run_from_any_context
 from app.services.budget import BudgetController
+from app.services.library_context import evidence_role_label
 from app.services.memo_text_es import date_es, percent_es
 from app.services.text_clip import clip_words
 from app.valuation.engines.base import margin_of_safety_reference
@@ -80,7 +81,7 @@ def evidence_sections(filing_items: list[dict], rag_context: list[dict]) -> dict
         sections["filings"] = {"titulo": "Filings disponibles", "parrafos": filings}
     paragraphs = [
         (
-            f"Doctrina de inversión (no es un dato financiero de esta empresa): {item.get('title') or 'Sin titulo'}. "
+            f"{evidence_role_label(item)}: {item.get('title') or 'Sin titulo'}. "
             f"Fuente: {_source_locator(item)}. Biblioteca {item.get('knowledge_document_id')}: {item.get('text', '')}"
             if item.get("type") == "knowledge_chunk" else
             f"Extracto documental (no verificado): {item.get('title') or 'Sin titulo'}. "

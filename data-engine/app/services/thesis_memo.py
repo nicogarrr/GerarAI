@@ -159,7 +159,16 @@ def _full_analysis_lines(markdown: str) -> list[str]:
         line = raw.rstrip()
         if line.startswith("# "):
             continue
-        if line.startswith("Doctrina de inversión") or line.startswith("Extracto documental"):
+        if line.startswith((
+            "Doctrina de inversión",
+            "Extracto documental",
+            # Etiquetas por rol de Biblioteca (tesis adoptada/forkeada de la
+            # comunidad y documento propio): mismo recorte, la prosa de
+            # terceros o propia no entra en el documento exportable.
+            "Tesis adoptada de la comunidad",
+            "Tesis bifurcada de la comunidad",
+            "Documento propio sobre esta empresa",
+        )):
             # Contexto recuperado (biblioteca o documentos): solo la referencia
             # (título y fuente), nunca el texto del fragmento en un documento exportable.
             ref = re.split(r"\s(?:Biblioteca|Documento)\s\d+:", line, maxsplit=1)[0].rstrip()
