@@ -2467,7 +2467,11 @@
     "low": "Low",
     "previousClose": "Previous close",
     "vsRegularClose": "vs regular close",
-    "closeChangeLabel": "Close {date}"
+    "closeChangeLabel": "Close {date}",
+    "metricsSession": "Open, high and low from the {session} session",
+    "metricsChart": "Open, high and low from the chart, {session} session",
+    "metricsChartLag": "Open, high and low from the chart, {session} session; the series runs to {chartDate} and the header is from {quoteDate}",
+    "chartLag": "The chart series runs to {chartDate}; the header is from {quoteDate}"
   },
   "facts": {
     "unknown": "unknown",
