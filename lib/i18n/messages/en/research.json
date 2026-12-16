@@ -2808,7 +2808,7 @@
     "draftPlain": "In plain terms: thesis v{version} is an unpublished draft. You can read it for guidance, but there is no publishable fair value yet and it will not publish itself. Next step: review it and approve it only if the valuation passes the gate; otherwise it will need regenerating when the Brain is available again."
   },
   "leanSeal": {
-    "title": "Lean 4 · Scenario arithmetic",
+    "title": "Arithmetic and logic verified, assumptions in plain sight (Lean 4)",
     "hash": "Lean proof · SHA-256",
     "verifiedAt": "Verified on {date}",
     "proofLink": "View the proof (.lean)",
