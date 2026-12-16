@@ -8,6 +8,7 @@ import {
   type CommunityThesisCorrection,
 } from '@/lib/actions/community-theses.actions';
 import { useT } from '@/lib/i18n/client';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 export function CommunityThesisCorrectionsForm({ id, buttonClassName }: { id: number; buttonClassName: string }) {
   const t = useT();
@@ -36,7 +37,7 @@ export function CommunityThesisCorrectionsForm({ id, buttonClassName }: { id: nu
                   <p>{item.correction}</p>
                   <blockquote className="mt-1 border-l-2 border-gray-700 pl-2">{item.claim_excerpt}</blockquote>
                   {item.citation.news_url && /^https?:\/\//i.test(item.citation.news_url) && item.citation.news_title ? (
-                    <a className="text-teal-300 underline" href={item.citation.news_url}
+                    <a className="text-teal-300 underline" href={safeHttpUrl(item.citation.news_url) ?? undefined}
                       rel="noreferrer" target="_blank">{item.citation.news_title}</a>
                   ) : null}
                 </li>
