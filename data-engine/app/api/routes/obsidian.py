@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.download_responses import download_responses
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.models import (
@@ -147,7 +148,7 @@ def _load_thesis_notes_by_company(
     return notes
 
 
-@router.get("/{ticker}/obsidian.zip")
+@router.get("/{ticker}/obsidian.zip", response_class=Response, responses=download_responses("application/zip"))
 def export_obsidian(ticker: str, db: Session = Depends(get_db)) -> Response:
     company = resolve_company(db, ticker)
     if company is None:
@@ -159,7 +160,7 @@ def export_obsidian(ticker: str, db: Session = Depends(get_db)) -> Response:
     return _zip_response(content, f"gerarai-obsidian-{company.ticker}.zip")
 
 
-@vault_router.get("/vault.zip")
+@vault_router.get("/vault.zip", response_class=Response, responses=download_responses("application/zip"))
 def export_obsidian_vault(db: Session = Depends(get_db)) -> Response:
     """Vault Markdown del tenant: cartera + watchlist, solo datos persistidos.
 
