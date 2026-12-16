@@ -7,8 +7,9 @@
  *   (solo con el borrador vacío; nada se publica solo).
  * - Feed de tesis: autor enlaza a su perfil (seguirle), ticker a su foro
  *   (debatir) y «Comentar» visible sin abrir primero la lectura completa.
- * - Tesis vacías y comunidad tranquila: siguiente acción concreta y
- *   lectura real ya existente (cartas, conceptos, inversores referentes).
+ * - Tesis vacías y comunidad tranquila: siguiente acción concreta; la
+ *   lectura real (cartas, conceptos, inversores) va una sola vez, en el
+ *   índice del hub, no repetida en la sección tranquila.
  *
  * Ejecucion: node --experimental-strip-types --test scripts/comunidad-viva-guard.test.ts
  */
@@ -50,10 +51,12 @@ test('vacios accionables: subir/buscar tesis y lectura real en comunidad tranqui
     'el alta plegada precede al estado vacío',
   );
   const hub = source('app/(root)/comunidad/page.tsx');
-  assert.match(hub, /data-testid="community-quiet-reading"/);
-  for (const href of ['/inversores/cartas', '/inversores/aprender', '/inversores']) {
-    assert.match(hub, new RegExp(`'${href}'`));
-  }
+  // Cartas/Aprender/Inversores ya van en HubChildren (índice del hub):
+  // los chips de lectura de la sección tranquila duplicaban esa
+  // navegación en la comunidad vacía.
+  assert.match(hub, /<HubChildren hubHref="\/comunidad" compact \/>/);
+  assert.doesNotMatch(hub, /community-quiet-reading/);
+  assert.doesNotMatch(hub, /hubQuietReading/);
 });
 
 test('copy nueva en es y en con los mismos placeholders', () => {

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { InvestorProfileActions } from '@/components/research/InvestorProfilePanel';
 import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { PageHeader } from '@/components/ui/page-header';
+import { InfoTip } from '@/components/ui/info-tip';
 import { getInvestorProfile } from '@/lib/actions/investor-profile.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -82,18 +83,20 @@ export default async function InvestorProfilePage({
         title={`@${profile.username}`}
         description={profile.bio || undefined}
       />
+      {/* Sin contadores a cero («0 seguidores · Sigue a 0» en cada
+          perfil nuevo era ruido, como en las tarjetas de tesis). */}
       <p className="text-sm text-gray-400 [overflow-wrap:anywhere]">
-        {t('research.investorProfile.followers', {
-          count: fmt.formatNumber(profile.followers),
-        })}
-        {' · '}
-        {t('research.investorProfile.followingCount', {
-          count: fmt.formatNumber(profile.following_count),
-        })}
-        {' · '}
-        {t('research.investorProfile.updated', {
-          date: fmt.formatUserDateTime(profile.updated_at),
-        })}
+        {[
+          profile.followers > 0 ? t('research.investorProfile.followers', {
+            count: fmt.formatNumber(profile.followers),
+          }) : null,
+          profile.following_count > 0 ? t('research.investorProfile.followingCount', {
+            count: fmt.formatNumber(profile.following_count),
+          }) : null,
+          t('research.investorProfile.updated', {
+            date: fmt.formatUserDateTime(profile.updated_at),
+          }),
+        ].filter(Boolean).join(' · ')}
       </p>
 
       {!profile.mine && (
@@ -127,8 +130,13 @@ export default async function InvestorProfilePage({
       ) : (
       <>
       <section aria-labelledby="investor-portfolio-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-        <h2 id="investor-portfolio-title" className="text-base font-semibold text-gray-100">
+        <h2 id="investor-portfolio-title" className="flex items-center gap-1 text-base font-semibold text-gray-100">
           {t('research.investorProfile.portfolioTitle')}
+          {profile.portfolio && profile.portfolio.items.length > 0 ? (
+            <InfoTip label={t('research.investorProfile.portfolioTitle')}>
+              <p>{t('research.investorProfile.portfolioNote')}</p>
+            </InfoTip>
+          ) : null}
         </h2>
         {!profile.portfolio || profile.portfolio.items.length === 0 ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -168,9 +176,6 @@ export default async function InvestorProfilePage({
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-sm text-gray-400">
-              {t('research.investorProfile.portfolioNote')}
-            </p>
           </>
         )}
       </section>

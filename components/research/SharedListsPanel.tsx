@@ -14,7 +14,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 
 const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
-const ghost = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
+const ghost = 'inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm text-gray-300 hover:border-teal-500/40 hover:text-teal-200 disabled:opacity-50';
 
 function ListRow({ list, onRevoke, onCopy, busy }: {
   list: SharedList;
@@ -34,11 +34,16 @@ function ListRow({ list, onRevoke, onCopy, busy }: {
             ? t('research.sharedLists.kindModelBadge')
             : t('research.sharedLists.kindWatchlistBadge')}
           {' · '}{t('research.sharedLists.itemsCount', { count: f.formatNumber(total) })}
-          {' · '}
-          <Link href={investorProfileHref(list.author)} prefetch={false}
-            className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200">
-            {t('research.sharedLists.byAuthor', { author: list.author })}
-          </Link>
+          {/* En tus listas, «de @ti» enlazando a tu perfil es ruido. */}
+          {!list.mine && (
+            <>
+              {' · '}
+              <Link href={investorProfileHref(list.author)} prefetch={false}
+                className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200">
+                {t('research.sharedLists.byAuthor', { author: list.author })}
+              </Link>
+            </>
+          )}
         </span>
       </div>
       {list.description && (
@@ -51,6 +56,7 @@ function ListRow({ list, onRevoke, onCopy, busy }: {
             weight: f.formatNumber(item.weight_pct, { maximumFractionDigits: 1 }),
           })}`
           : item.symbol).join(' · ')}
+        {total > 8 ? ` · +${f.formatNumber(total - 8)}` : ''}
       </p>
       {onCopy && !list.mine && (
         <div className="mt-2">
@@ -154,10 +160,22 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
     await refresh();
   });
 
+  // La biblioteca trae también tus listas de comunidad: repetirlas bajo
+  // «Biblioteca» cuando ya van en «Tus listas» era la misma tarjeta dos
+  // veces. Aquí solo van las de otros miembros.
+  const libraryRows = Array.isArray(library)
+    ? library.filter((list) => !list.mine) : library;
   // Ambas listas vacias de verdad: una sola linea de vacio, no dos
   // subsecciones («Mis listas» + «Biblioteca») diciendo lo mismo.
   const bothEmpty = Array.isArray(mine) && mine.length === 0
-    && Array.isArray(library) && library.length === 0;
+    && Array.isArray(libraryRows) && libraryRows.length === 0;
+  // Una subsección vacía junto a la otra con contenido es ruido: el alta
+  // plegada de arriba ya es el siguiente paso para compartir la tuya, y
+  // tus listas ya se ven sin anunciar que no hay de otros.
+  const hideMine = Array.isArray(mine) && mine.length === 0
+    && Array.isArray(libraryRows) && libraryRows.length > 0;
+  const hideLibrary = Array.isArray(libraryRows) && libraryRows.length === 0
+    && Array.isArray(mine) && mine.length > 0;
 
   return (
     <section aria-labelledby="shared-lists-title" className="space-y-4" data-testid={bothEmpty ? 'shared-lists-empty-collapsed' : undefined}>
@@ -276,6 +294,7 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
       {bothEmpty ? (
         <p className="text-sm text-gray-400">{t('research.sharedLists.emptyMine')}</p>
       ) : (<>
+      {!hideMine && (
       <div>
         <h3 className="text-sm font-semibold text-gray-100">
           {t('research.sharedLists.mine')}
@@ -296,28 +315,31 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
           </ul>
         )}
       </div>
+      )}
 
+      {!hideLibrary && (
       <div>
         <h3 className="text-sm font-semibold text-gray-100">
           {t('research.sharedLists.library')}
         </h3>
-        {library === undefined ? (
+        {libraryRows === undefined ? (
           <p className="mt-2 text-sm text-gray-400" role="status">{t('common.states.loading')}</p>
-        ) : library === null ? (
+        ) : libraryRows === null ? (
           <p className="mt-2 text-sm text-gray-400" role="status">{t('research.sharedLists.unavailable')}</p>
-        ) : library.length === 0 ? (
+        ) : libraryRows.length === 0 ? (
           <p className="mt-2 text-sm text-gray-400">
             {t('research.sharedLists.libraryEmpty')}
           </p>
         ) : (
           <ul className="mt-2 grid gap-3">
-            {library.map((list) => (
+            {libraryRows.map((list) => (
               <ListRow key={list.id} list={list} busy={busy}
                 onCopy={(id) => void copy(id)} />
             ))}
           </ul>
         )}
       </div>
+      )}
       </>)}
     </section>
   );
