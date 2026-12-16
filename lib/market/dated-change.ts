@@ -12,6 +12,8 @@ export type DatedChange = {
   changePercent: number | null;
   previousClose: number | null;
   date: string | null;
+  /** Sesión del cierre anterior comparable; null si la variación es N/D. */
+  previousDate?: string | null;
   /** Fuente registrada del cierre (p. ej. 'yfinance'); null si el backend no la declara. */
   source: string | null;
   /** Hora de registro del cierre en BD (ISO); null si no consta. */
@@ -28,6 +30,7 @@ type ChangesResponse = {
       change_pct: number | null;
       previous_close: number | null;
       date: string | null;
+      previous_date?: string | null;
       source?: string | null;
       registered_at?: string | null;
     }
@@ -62,6 +65,12 @@ export async function fetchDatedChanges(symbols: string[]): Promise<Record<strin
       // fecha atribuida; selectDatedClose no lo dejará ganar a uno fechado.
       const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
         && item.date <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) ? item.date : null;
+      // La sesión contra la que se compara viaja con la variación: sin ella
+      // un % contra un cierre de hace una semana se lee como variación de
+      // la última sesión. Solo se declara si la variación se publica.
+      const previousDate = changePercent !== null && typeof item.previous_date === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(item.previous_date)
+        && (date === null || item.previous_date < date) ? item.previous_date : null;
       out[symbol.toUpperCase()] = {
         price: item.price,
         currency: item.currency ?? '',
@@ -69,6 +78,7 @@ export async function fetchDatedChanges(symbols: string[]): Promise<Record<strin
         changePercent,
         previousClose,
         date,
+        previousDate,
         source: item.source ?? null,
         registeredAt: item.registered_at ?? null,
       };
