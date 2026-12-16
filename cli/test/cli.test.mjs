@@ -374,6 +374,34 @@ test('run: propicks usa la API v1 con clave y explica la clave si falta', async 
     assert.match(errs.join('\n'), /research:read/);
 });
 
+test('run: community usa la API v1 con community:read y explica la clave si falta', async () => {
+    const env = { ...tempEnv(), GERARAI_API_KEY: 'gerar_live_ab12.secreto' };
+    const seen = [];
+    const lines = [];
+    const fetchImpl = async (url) => {
+        const parsed = new URL(url);
+        seen.push(parsed.pathname + parsed.search);
+        const data = parsed.pathname.endsWith('/theses')
+            ? { items: [{ id: 3, ticker: 'SAN', title: 'Tesis SAN', author: 'luz', visibility: 'public', like_count: 2, comment_count: 1 }] }
+            : { id: 3, ticker: 'SAN', title: 'Tesis SAN', author: 'luz', visibility: 'public', summary: 'Resumen', can_read_full: true, content: 'Texto', content_truncated: false };
+        return Response.json({ data, meta: {} });
+    };
+    const out = (line) => lines.push(String(line));
+    assert.equal(await run(['community', 'SAN', '--limit', '5'], { env, out, fetchImpl }), 0);
+    assert.equal(await run(['community-thesis', '3', '--content'], { env, out, fetchImpl }), 0);
+    assert.deepEqual(seen, [
+        '/api/v1/community/theses?limit=5&query=SAN',
+        '/api/v1/community/theses/3?include_content=true',
+    ]);
+    assert.match(lines.join('\n'), /Tesis SAN/);
+    const errs = [];
+    assert.equal(
+        await run(['community'], { env: tempEnv(), out, err: (l) => errs.push(String(l)), fetchImpl }),
+        1,
+    );
+    assert.match(errs.join('\n'), /community:read/);
+});
+
 test('run: watchlist/screen/search paginan con --offset y avisan has_more', async () => {
     const env = { ...tempEnv(), GERARAI_API_KEY: 'gerar_live_test' };
     const seen = [];
