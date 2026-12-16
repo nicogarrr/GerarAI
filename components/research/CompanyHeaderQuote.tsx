@@ -7,6 +7,7 @@ import { extendedQuoteLabel, headerQuoteOrNull, matchesDailyClose, quoteChangeBa
 import { priceProvenanceEnabled } from '@/lib/market/price-provenance';
 import { quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { chartFallbackCurrency } from '@/lib/market/chart-fallback-currency';
+import { reconcileHeaderMetrics } from '@/lib/market/header-metrics';
 import { isClosedCandle } from '@/lib/market/candle-close';
 import { CompanyTechnicalWorkspace } from './CompanyTechnicalWorkspace';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
@@ -153,7 +154,6 @@ export function CompanyHeaderQuote({
     // pinta el gráfico), rotulado con su fecha. Nunca se presenta como precio en
     // vivo ni se rellenan métricas que la vela no trae.
     const last = snapshot.history.at(-1) ?? null;
-    const prev = snapshot.history.at(-2) ?? null;
     const fallbackPrice = last?.close ?? null;
     // Listados en subunidad (LSE en peniques GBX, .JO, .TA): las velas no traen
     // divisa propia; solo hay fallback si el maestro ya declara la subunidad
@@ -168,8 +168,47 @@ export function CompanyHeaderQuote({
     const loading = !settled && !useFallback;
     // Con fallback, la divisa es la del listado; con cotización real, la suya.
     const currency: string = (useFallback ? fallbackCurrency : quoteCurrency) ?? '';
-    const datedPrevious = useFallback ? !!prev : !!(quote?.previous_close_timestamp || quote?.previous_close_date);
-    const hasDatedMetrics = !!quote?.metrics_timestamp && !!quote.metrics_session;
+    // Tira OHLC reconciliada con cabecera y gráfico (header-metrics):
+    // métricas fechadas de la cotización o, si no vienen fechadas, el
+    // OHLC de la última vela con su sesión declarada. Antes la tira
+    // entera caía a N/D junto a un gráfico que sí tenía esa vela
+    // (UBER 16-dic: premercado de hoy, serie hasta el 14, OHLC N/D).
+    const metrics = reconcileHeaderMetrics({
+        // Con fallback el precio es la vela: la tira entera sale de la
+        // misma serie y escala, sin campos sueltos de la cotización.
+        quote: quote && !useFallback ? {
+            open: quote.open, high: quote.high, low: quote.low,
+            previousClose: quote.previous_close,
+            metricsSession: quote.metrics_session, metricsTimestamp: quote.metrics_timestamp,
+            previousCloseDate: quote.previous_close_date,
+            previousCloseTimestamp: quote.previous_close_timestamp,
+            tradingDate: quote.trading_date, priceSession: quote.price_session,
+            currency: quote.currency,
+        } : null,
+        history: snapshot.history,
+        chartCurrency: fallbackCurrency,
+    });
+    const datedPrevious = metrics.previousDate !== null || metrics.previousFromQuote;
+    // Una sola línea de trazabilidad para la tira: sesión del OHLC y, si
+    // la serie va por detrás de la cabecera más de lo normal, ambas
+    // fechas. Con fallback el precio ya rotula la vela: no se duplica.
+    const metricsLine = useFallback || loading ? null
+        : metrics.chartLag && metrics.source === 'chart' && metrics.sessionDate
+            ? t('research.headerQuote.metricsChartLag', {
+                session: formatMarketDate(metrics.sessionDate),
+                chartDate: formatMarketDate(metrics.chartLag.chartDate),
+                quoteDate: formatMarketDate(metrics.chartLag.quoteDate),
+            })
+            : metrics.chartLag
+                ? t('research.headerQuote.chartLag', {
+                    chartDate: formatMarketDate(metrics.chartLag.chartDate),
+                    quoteDate: formatMarketDate(metrics.chartLag.quoteDate),
+                })
+                : metrics.source === 'chart' && metrics.sessionDate
+                    ? t('research.headerQuote.metricsChart', { session: formatMarketDate(metrics.sessionDate) })
+                    : metrics.source === 'quote' && metrics.sessionDate
+                        ? t('research.headerQuote.metricsSession', { session: formatMarketDate(metrics.sessionDate) })
+                        : null;
     return (
         <div className="flex w-full flex-col gap-4" data-testid="company-header-quote">
             <div data-testid="company-header-price-block">
@@ -227,23 +266,19 @@ export function CompanyHeaderQuote({
             </div>
             {children}
             {compact ? null : <div className="min-w-0 max-w-full">
+                {metricsLine ? <p className="pb-1 text-sm text-gray-400" data-testid="company-header-metrics-session">{metricsLine}</p> : null}
                 <dl className="grid min-w-0 grid-cols-2 gap-x-3 border-y border-gray-800 sm:grid-cols-4 sm:gap-x-0 sm:divide-x sm:divide-gray-800" data-testid="company-metric-strip">
-                    {(useFallback ? [
-                        ['Apertura', last?.open ?? null],
-                        ['Máximo', last?.high ?? null],
-                        ['Mínimo', last?.low ?? null],
-                        ['Cierre anterior', prev?.close ?? null],
-                    ] : [
-                        ['Apertura', hasDatedMetrics ? quote!.open : null],
-                        ['Máximo', hasDatedMetrics ? quote!.high : null],
-                        ['Mínimo', hasDatedMetrics ? quote!.low : null],
-                        ['Cierre anterior', quote?.previous_close_timestamp || quote?.previous_close_date ? quote.previous_close : null],
-                    ]).map(([metricLabel, value]) => (
+                    {([
+                        ['Apertura', metrics.open],
+                        ['Máximo', metrics.high],
+                        ['Mínimo', metrics.low],
+                        ['Cierre anterior', metrics.previousClose],
+                    ] as const).map(([metricLabel, value]) => (
                         <div className="min-w-0 py-3 sm:px-3 sm:first:pl-0" key={String(metricLabel)}>
                             <dt className="text-sm text-gray-400">{t(METRIC_KEYS[String(metricLabel) as keyof typeof METRIC_KEYS])}</dt>
                             <dd className={`mt-1 break-words text-base font-medium text-gray-100 ${metricLabel === 'Cierre anterior' && !datedPrevious ? 'pb-5' : ''}`}>{loading ? <span aria-hidden="true" className="inline-block h-4 w-16 animate-pulse rounded bg-gray-800 align-middle" /> : value == null || !isValidCurrencyCode(currency) ? NA : headerMoney(fmt, value as number, currency)}</dd>
-                            {useFallback && metricLabel === 'Cierre anterior' && prev ? <dd className="break-words text-sm text-gray-400">{formatMarketDate(prev.date)}</dd> : null}
-                            {!useFallback && metricLabel === 'Cierre anterior' && (quote?.previous_close_timestamp || quote?.previous_close_date) ? <dd className="break-words text-sm text-gray-400">{quote.previous_close_timestamp ? `${quoteDate(quote.previous_close_timestamp, locale)} · ${quoteTime(quote.previous_close_timestamp, locale)}` : quoteSessionDate(quote.previous_close_date, locale)}</dd> : null}
+                            {metricLabel === 'Cierre anterior' && metrics.previousFromQuote && quote?.previous_close_timestamp ? <dd className="break-words text-sm text-gray-400">{`${quoteDate(quote.previous_close_timestamp, locale)} · ${quoteTime(quote.previous_close_timestamp, locale)}`}</dd>
+                                : metricLabel === 'Cierre anterior' && metrics.previousDate ? <dd className="break-words text-sm text-gray-400">{quoteSessionDate(metrics.previousDate, locale)}</dd> : null}
                         </div>
                     ))}
                 </dl>

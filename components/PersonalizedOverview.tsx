@@ -6,7 +6,7 @@ import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Columns2, Eye, SlidersHorizontal, Wallet } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Columns2, Eye, RefreshCw, SlidersHorizontal, Wallet } from 'lucide-react';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueCoverage, fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
@@ -1217,9 +1217,24 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                     // altura de la cabecera (sin salto al terminar de cargar).
                     <span aria-hidden="true" className="min-h-[44px]" />
                 ) : (
-                    <IntentLink href="/portfolio" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-blue-400 hover:text-blue-300 text-sm transition-colors">
-                        <span className="whitespace-nowrap">{t('home.portfolio.details')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
-                    </IntentLink>
+                    <span className="flex items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={() => retrySection('portfolio')}
+                            disabled={retrying.portfolio || portfolioLoading}
+                            aria-busy={retrying.portfolio || undefined}
+                            aria-label={retrying.portfolio ? t('home.portfolio.refreshing') : t('home.portfolio.refresh')}
+                            title={t('home.portfolio.refresh')}
+                            data-testid="home-portfolio-refresh"
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg px-2 text-gray-300 transition-colors hover:bg-gray-800 hover:text-gray-100 disabled:opacity-60"
+                        >
+                            <RefreshCw aria-hidden="true" className={`h-4 w-4 ${retrying.portfolio ? 'animate-spin' : ''}`} />
+                            <span className="sr-only">{t('home.portfolio.refresh')}</span>
+                        </button>
+                        <IntentLink href="/portfolio" className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-blue-400 hover:text-blue-300 text-sm transition-colors">
+                            <span className="whitespace-nowrap">{t('home.portfolio.details')}</span> <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
+                        </IntentLink>
+                    </span>
                 )}
             </CardHeader>
             <CardContent className="pt-3">
@@ -1282,8 +1297,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             deuda de margen la ecuación es la explicación
                             de por qué el neto es menor que las posiciones
                             (ASTS >100 % del neto): se enseña igual. */}
-                        {(!isSimple || breakdown?.hasDebt) && portfolioSummary && breakdown && asOf ? (
+                        {portfolioSummary && breakdown && asOf ? (
                             <p className="-mt-1 min-w-0 break-words text-sm text-gray-500">
+                                {(!isSimple || breakdown.hasDebt) ? (
                                 <span className="block" data-testid="portfolio-net-worth-breakdown">
                                     {breakdown.hasDebt
                                         ? t('portfolio.summary.netWorthWithDebt', {
@@ -1296,6 +1312,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                             cash: formatMoney(breakdown.cashNet, portfolioSummary.baseCurrency),
                                         })}
                                 </span>
+                                ) : null}
                                 <span className="block" data-testid="portfolio-cash-positions-as-of">
                                     {asOf.kind === 'mixed'
                                         ? t('portfolio.summary.cashPositionsAsOf', { cash: formatDate(asOf.cash), positions: formatDate(asOf.positions) })

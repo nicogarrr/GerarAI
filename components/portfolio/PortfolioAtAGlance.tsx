@@ -135,6 +135,12 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                                     : asOf.kind === 'positions-undated'
                                         ? ti('portfolio.summary.positionsUndatedCash', { cash: f.formatDate(asOf.cash) })
                                         : ti('portfolio.summary.asOfUndated')}
+                        {/* Mismo instante de cálculo que declara Inicio
+                            (valuedAt): sin él, dos pantallas con totales
+                            de distinta hora parecían descuadrar. */}
+                        {summary.valuedAt ? (
+                            <span data-testid="portfolio-valued-at">{' · '}{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })}</span>
+                        ) : null}
                     </p>
                 ) : null}
             </div>
