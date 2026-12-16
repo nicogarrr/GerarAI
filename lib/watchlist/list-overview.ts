@@ -16,6 +16,7 @@ import { translateMessage } from '@/lib/i18n/translate';
 import { valuationSummaryText } from '@/lib/research/valuation-copy';
 import { FAIR_VALUE_RATIO_BAND, fairValueBand, isExtremeNonPublishable } from '@/lib/research/valuation-calibration';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
+import { valueRankKey, valueRankSummary, type ValueRank } from './value-rank';
 
 /** Lo mínimo del monitor que necesita el resumen (subconjunto estructural). */
 export type ValuationMonitorLike = {
@@ -43,6 +44,9 @@ export type ValuationMonitorLike = {
     /** Valor justo / precio comparable ya calculado por el backend, si lo
         trae: manda sobre last_close porque ya resolvió divisa/unidad. */
     fair_value_ratio?: number | null;
+    /** Puesto relativo que trae el monitor; solo cuenta si la lectura
+        visible de esta misma fila lo sostiene (canonicalValueRank). */
+    valuation_rank?: ValueRank | null;
 } | null | undefined;
 
 /**
@@ -315,6 +319,59 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[], lo
             || Number(a.reason === null) - Number(b.reason === null)
             || (a.reason ?? '').localeCompare(b.reason ?? '', locale));
     return breakdown;
+}
+
+/**
+ * Puesto relativo CANÓNICO de una fila: el único que la fila pinta y la
+ * cabecera cuenta. Un `valuation_rank` suelto no basta: la misma lectura
+ * visible que decide la cifra de la fila (fairValueReading sobre el monitor,
+ * sin precio local que pueda divergir del ratio del backend) debe sostenerlo
+ * — cifra publicable u orientativa, vigente y dentro de la banda 0,2x-5x.
+ * Sin esto la cabecera contaba puestos de filas «sin valoración», en
+ * cuarentena o caducadas y el numerador podía superar a las filas con cifra
+ * (26/55 con puesto frente a 23 con cifra), cambiando entre refrescos sin
+ * que cambiara ninguna fila.
+ */
+export function canonicalValueRank(monitor: ValuationMonitorLike, locale: Locale = 'es'): ValueRank | null {
+    if (!monitor || !valueRankKey(monitor.valuation_rank)) return null;
+    const reading = fairValueReading(monitor, null, null, locale);
+    if (reading.kind === 'none' || reading.stale || reading.extreme) return null;
+    return monitor.valuation_rank ?? null;
+}
+
+export type ValueRankCoverage = {
+    /** Filas con puesto canónico (subconjunto de `covered`, siempre). */
+    ranked: number;
+    cheap: number;
+    dear: number;
+    peers: number;
+    /** De los puestos, cuántos usan un valor orientativo. */
+    indicative: number;
+    /** Filas con cifra visible (publicable, orientativa o caducada). */
+    covered: number;
+    /** Con cifra pero sin puesto comparable: covered - ranked. */
+    unranked: number;
+};
+
+/**
+ * Recuento de la cabecera derivado de las MISMAS filas y la MISMA lectura
+ * que pinta la tabla: ranked ≤ covered por construcción, y cheap/dear/peers
+ * e indicative salen solo del conjunto con puesto canónico, nunca de ranks
+ * que ninguna fila enseña.
+ */
+export function valueRankCoverage(monitors: readonly ValuationMonitorLike[], locale: Locale = 'es'): ValueRankCoverage {
+    const rows = monitors.map((monitor) => ({
+        kind: fairValueReading(monitor, null, null, locale).kind,
+        rank: canonicalValueRank(monitor, locale),
+    }));
+    const covered = rows.filter((row) => row.kind !== 'none').length;
+    const summary = valueRankSummary(rows.map((row) => row.rank));
+    return {
+        ...summary,
+        indicative: rows.filter((row) => row.rank && row.kind === 'indicative').length,
+        covered,
+        unranked: covered - summary.ranked,
+    };
 }
 
 /** Umbral «cerca del extremo» de 52 semanas, el mismo que ya usaba el badge de mínimo. */
