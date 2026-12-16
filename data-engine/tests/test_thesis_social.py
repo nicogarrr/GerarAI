@@ -856,3 +856,85 @@ def test_subscriptions_ignore_old_versions_and_deduplicate_if_watermark_is_lost(
     assert current["unread"] == 0
     assert [row["id"] for row in current["notifications"]] == [first["notifications"][0]["id"]]
     assert reader.query(ThesisSubscription).one().last_notified_thesis_version_id == newest
+
+
+def test_follow_notices_apply_visibility_and_per_author_limit_before_reading_texts(engine):
+    from datetime import timedelta
+
+    from sqlalchemy import event
+
+    from app.models.entities import (
+        CommunityProfile,
+        CompanyPost,
+        ThesisComment,
+        ThesisInvestorFollow,
+        ThesisSocialNotification,
+    )
+
+    now = ts._now()
+    reader = _s(engine, 2)
+    for author in (1, 3):
+        reader.add(ThesisInvestorFollow(user_id="u", followed_tenant_id=author, followed_user_id="writer",
+                                        created_at=now - timedelta(days=20)))
+    reader.commit()
+    expected = set()
+    for tenant in (1, 3, 4):
+        name = f"autor_{tenant}"
+        with _s(engine, tenant, user="writer", username=name) as writer:
+            writer.add(CommunityProfile(user_id="writer", username=name, profile_public=tenant != 3))
+            for v in range(1, 13):
+                at = now - timedelta(days=13 - v)
+                version = ThesisVersion(company_id=1, version=v, status="draft" if v == 12 else "published",
+                                        thesis_markdown="Texto", executive_summary="Resumen", created_at=at)
+                writer.add(version)
+                writer.flush()
+                comment = ThesisComment(user_id="writer", company_id=1, thesis_version_id=version.id,
+                                        author_username=name, body=f"Comentario de {name} {v}", created_at=at)
+                post = CompanyPost(user_id="writer", company_id=1, author_username=name,
+                                   body=f"Mensaje de {name} {v}", status="hidden" if v == 12 else "visible",
+                                   created_at=at)
+                writer.add_all([comment, post])
+                writer.flush()
+                if tenant != 4 and 2 <= v <= 11:
+                    if tenant == 1:
+                        expected.add(f"author_thesis:{version.id}")
+                    expected.update((f"author_comment:{comment.id}", f"author_forum_post:{post.id}"))
+            writer.commit()
+    calls = []
+
+    def record(conn, cursor, statement, params, ctx, many):
+        if statement.lstrip().upper().startswith("SELECT"):
+            calls.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        shown = ts.list_notifications(reader)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert shown["unread"] == len(expected) == 50
+    notices = reader.query(ThesisSocialNotification).all()
+    assert {row.dedup_key for row in notices} == expected
+    assert not any(row.body for row in notices)
+    assert not any("thesis_markdown" in sql or "executive_summary" in sql for sql in calls)
+    assert len(calls) < 30
+    assert ts.list_notifications(reader) == shown
+
+
+def test_follow_activity_filters_the_actor_and_cutoff_before_limiting(engine):
+    from datetime import timedelta
+
+    from app.models.entities import CompanyPost, ThesisInvestorFollow
+
+    now = ts._now()
+    reader = _s(engine, 2)
+    reader.add(ThesisInvestorFollow(user_id="u", followed_tenant_id=1, followed_user_id="writer",
+                                    created_at=now - timedelta(days=2)))
+    reader.commit()
+    with _s(engine, 1) as writer:
+        for actor, days in (("writer", 3), ("other", 1), ("writer", 1)):
+            writer.add(CompanyPost(company_id=1, user_id=actor, author_username=actor,
+                                   body=f"Opinión de {actor} · día {days}", created_at=now - timedelta(days=days)))
+        writer.commit()
+    result = ts.list_notifications(reader)
+    assert [row["body"] for row in result["notifications"]] == ["Opinión de writer · día 1"]
+    assert ts.list_notifications(_s(engine, 2, user="otra"))["notifications"] == []
