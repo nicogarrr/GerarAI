@@ -304,5 +304,20 @@ describe('canales de la lista según las reglas existentes', () => {
         await list([news], channels(theses));
         expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
     });
-});
 
+    it('si también hay noticias, acota los canales al precio', async () => {
+        await list([news, price], channels(prices));
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(notice).toHaveTextContent('Precio: En la app · Telegram · Correo · Notificación');
+        expect(notice).not.toHaveTextContent('Canales: En la app');
+    });
+
+    it('ni precio ni tesis anuncian salidas o acciones si el servidor tiene todos los canales apagados', async () => {
+        await list([price, thesis], {
+            telegramSubs: [],
+            emailStatus: { smtp: false, email: null, preferences: [] },
+            pushStatus: { enabled: false, public_key: null, devices: 0, preferences: [] },
+        }, 'es', false);
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
+    });
+});
