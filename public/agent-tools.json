@@ -40,6 +40,8 @@
         "example": "https://gerarai.es/ejemplo",
         "help": "https://gerarai.es/help",
         "llms_txt": "https://gerarai.es/llms.txt",
+        "mcp_discovery": "https://gerarai.es/.well-known/mcp.json",
+        "mcp_endpoint": "https://gerarai.es/api/mcp",
         "methodology": "https://gerarai.es/metodologia",
         "openapi": "https://gerarai.es/api/v1/openapi.json?format=raw",
         "request_access": "https://gerarai.es/sign-up",
