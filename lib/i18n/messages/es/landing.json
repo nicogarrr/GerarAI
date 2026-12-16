@@ -183,7 +183,7 @@
     "popular": "Recomendado para cartera real",
     "perMonth": "/mes",
     "priceNote": "+ IVA · hoy no se cobra",
-    "priceNoteFree": "Sin coste · hoy no se cobra",
+    "priceNoteFree": "Sin coste · sin planes de pago",
     "disclaimer": "GerarAI es una herramienta de investigación, no asesoramiento financiero: no promete rentabilidad y las decisiones de inversión son tuyas.",
     "free": {
       "name": "Gratis",
@@ -237,13 +237,13 @@
     "requestTitle": "Entra en la lista de la beta",
     "requestBody": "Déjanos tu email y el plan que te interesa. Te escribiremos cuando haya plaza.",
     "beta": {
-      "metaTitle": "Precios: beta gratuita",
-      "metaDescription": "GerarAI está en beta gratuita con acceso aprobado manualmente. No cobraremos durante la beta y la app final no será open source.",
+      "metaTitle": "Precios: gratis y open source",
+      "metaDescription": "GerarAI está en beta gratuita con acceso aprobado manualmente. No cobraremos durante la beta ni cuando salga la app final, que será open source.",
       "eyebrow": "Beta gratuita",
-      "h1": "Hoy, gratis: estamos en beta",
-      "lead": "Estamos en beta: se puede usar sin pagar y no cobraremos durante esta etapa. El acceso se aprueba manualmente, por tandas, y no pedimos tarjeta.",
-      "noChargeTitle": "No cobraremos durante la beta",
-      "noChargeBody": "No hay planes de pago activos, no pedimos tarjeta y no cobraremos por usar la beta. Cuando salga la app final tampoco será open source: que la beta sea gratuita no significa que el producto final vaya a publicarse como código abierto.",
+      "h1": "Gratis, en beta y cuando salga la app final",
+      "lead": "Estamos en beta: se puede usar sin pagar. No cobraremos durante la beta ni cuando salga la app final, que será open source. El acceso se aprueba manualmente, por tandas, y no pedimos tarjeta.",
+      "noChargeTitle": "No cobraremos: ni en beta ni en la app final",
+      "noChargeBody": "No hay planes de pago, no pedimos tarjeta y no cobraremos por usar la beta. Cuando salga la app final tampoco cobraremos y será open source.",
       "accessTitle": "Cómo entrar",
       "accessBody": "Pide acceso con tu email: aprobamos las cuentas manualmente, por tandas y sin plazo garantizado, y te avisamos cuando la tuya esté lista. Mientras tanto puedes ver la demo pública sin cuenta."
     }
