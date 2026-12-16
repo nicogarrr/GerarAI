@@ -34,6 +34,8 @@ test('la traducción es bajo demanda (botón), no automática al pintar', () => 
     assert.ok(!effect.includes('/translation/summary'), 'sin POST al montar: cuota frugal');
     assert.ok(component.includes('onClick={onTranslate}'), 'el POST se dispara desde el botón');
     assert.ok(component.split('/translation/summary').length - 1 === 1, 'un solo punto de traducción');
+    assert.equal(component.split('fetch(').length - 1, 1, 'un solo fetch: el del botón');
+    assert.match(component, /const onTranslate = \(\) => \{[\s\S]*?fetch\(/, 'el fetch vive en onTranslate, no en un efecto');
 });
 
 test('el flujo de noticias pinta el resumen en la fila única', () => {
