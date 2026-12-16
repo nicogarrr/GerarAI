@@ -112,6 +112,21 @@ beforeEach(() => {
 });
 
 describe('/screener: prerender y cobertura de ramas', () => {
+  it.each([
+    { locale: 'es', wording: 'cuánto se han movido en la sesión indicada', stale: 'Mostrando la última lectura buena del 14 dic', misleading: 'cuánto se ha movido hoy' },
+    { locale: 'en', wording: 'how much they moved in the session shown', stale: 'Showing the last good read from Dec 14', misleading: 'how much they moved today' },
+  ])('distingue la sesión del snapshot y no dice hoy con una lectura antigua ($locale)', async ({ locale, wording, stale, misleading }) => {
+    mocks.locale = locale;
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk(
+      [rowOf('AAPL', { currency: 'USD', changePercent: 1.25, priceDate: '2026-12-14' })],
+      { staleAsOf: '2026-12-14T10:00:00Z' },
+    ));
+    const html = await renderHtml();
+    expect(html).toContain(stale);
+    expect(html).toContain(wording);
+    expect(html).not.toContain(misleading);
+  });
+
   it('comparte la identidad de una lectura de watchlist entre sus filas y la renueva en cada lectura válida', async () => {
     mocks.getScreenerStocksRealWithStatus.mockResolvedValue(screenerOk([rowOf('AAPL'), rowOf('MSFT')]));
     const read = async () => {
