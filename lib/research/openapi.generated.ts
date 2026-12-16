@@ -1309,6 +1309,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community-theses/public-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Summary */
+        get: operations["public_summary_api_community_theses_public_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/community-theses/upload": {
         parameters: {
             query?: never;
@@ -12290,6 +12307,17 @@ export interface components {
             channels: components["schemas"]["CommunityNotificationChannelsOut"];
             /** Items */
             items: components["schemas"]["CommunityNotificationOut"][];
+        };
+        /** CommunityPublicSummaryOut */
+        CommunityPublicSummaryOut: {
+            /** Authors */
+            authors: number;
+            /** Comments */
+            comments: number;
+            /** Public Profiles */
+            public_profiles: number;
+            /** Public Theses */
+            public_theses: number;
         };
         /** CommunityThesisAdoptedOut */
         CommunityThesisAdoptedOut: {
@@ -26199,6 +26227,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_summary_api_community_theses_public_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityPublicSummaryOut"];
                 };
             };
         };
