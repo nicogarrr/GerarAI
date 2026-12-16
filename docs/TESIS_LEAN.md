@@ -55,6 +55,30 @@ a otra versión o a datos que hayan cambiado. Desactivar los dos indicadores
 restaura el camino habitual sin borrar los sellos existentes. Si se usa un
 overlay que los fija, retirarlo también. Ver [piloto y reversión en ARM64](ops/lean-arm64.md).
 
+## Backfill de tesis ya publicadas
+
+El sello solo se emitía al publicar, así que las tesis publicadas antes de
+encenderlo no llevan insignia aunque su aritmética compile. El backfill las
+sella a posteriori sin republicar ni tocar cifras, estado, versión ni
+`updated_at`: solo añade `valuation_basis.lean_seal` si la prueba compila,
+con el mismo payload y etiqueta que al publicar
+(`app/services/thesis_lean_backfill.py`). Corre solo cuando un operador lo
+lanza, en tandas acotadas e idempotentes (defecto 50, máximo 200, cursor
+`--after-id`, presupuesto por tesis el de siempre: 15 s, techo 30 s), con
+una transacción por tesis. Lo ya sellado se salta sin compilar. Si no
+compila por la aritmética, queda sin sello y registrado en `audit_logs`
+(`thesis.lean_backfill_not_sealed`, con la identidad de la evidencia), y no
+se recompila mientras las cifras no cambien; si falta el compilador, la
+tanda se detiene sin avanzar el cursor sobre la tesis fallida. Respeta
+`THESIS_LEAN_SEAL_ENABLED`: con el sello apagado no escribe.
+
+```bash
+cd data-engine   # en el contenedor backend, donde vive Lean 4.36.0
+python scripts/backfill_thesis_lean_seals.py            # inventario, sin compilar
+python scripts/backfill_thesis_lean_seals.py --apply    # sella una tanda
+# repetir con el --after-id que imprime hasta que escaneadas sea 0
+```
+
 ## Verificación reproducible
 
 Lean 4.36.0 sin Mathlib. Usar una distribución oficial de Lean 4 y verificar
