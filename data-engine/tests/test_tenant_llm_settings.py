@@ -617,3 +617,19 @@ def test_probe_anthropic_autentica_con_x_api_key_y_version(monkeypatch) -> None:
     # Version fijada y contrastada con la pagina oficial de versioning.
     assert headers["anthropic-version"] == "2026-10-21"
     assert "Authorization" not in headers
+
+
+@pytest.mark.parametrize("bad_key", ["sk-ant-admin01-x", "sk-ant-oat01-x"])
+def test_clave_anthropic_admin_u_oauth_se_rechaza_al_probar(bad_key) -> None:
+    """No es una clave de la Messages API: se rechaza sin llamar al proveedor."""
+    import asyncio
+
+    with pytest.raises(ValueError, match="no sirve como clave API"):
+        asyncio.run(
+            probe_connection(
+                provider="anthropic",
+                base_url=None,
+                api_key=bad_key,
+                model="claude-haiku-5-5",
+            )
+        )
