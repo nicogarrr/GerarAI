@@ -42,15 +42,16 @@ describe('exportación fiscal completa', () => {
         assert.ok(serializer, 'csvFullValue no encontrado');
         assert.doesNotMatch(serializer[0], /más|MAX_VALUE|slice\(0, MAX/);
     });
-    it('neutraliza fórmulas solo en texto original, con la convención del backend', () => {
+    it('neutraliza fórmulas en texto y en arrays/objetos serializados (CF-12)', () => {
         const cell = view.match(/function csvExportCell[\s\S]*?\n}/);
         assert.ok(cell, 'csvExportCell no encontrado');
         // prefijo ' ante = + - @ | % (mismo alfabeto que _csv_cell de export.py)
         assert.match(cell[0], /\^\[=\+\\-@\|%\]/);
         assert.match(cell[0], /`'\$\{text\}`/);
-        // preservación de tipo: solo si el valor ORIGINAL es string;
-        // un number -10 nunca se convierte en texto "'-10"
-        assert.match(cell[0], /typeof value === 'string'/);
+        // CF-12: ['=cmd'] serializa a '=cmd' y también se neutraliza;
+        // solo number/boolean originales quedan intactos (-10 no es fórmula)
+        assert.match(cell[0], /typeof value !== 'number' && typeof value !== 'boolean'/);
+        assert.doesNotMatch(cell[0], /typeof value === 'string' &&/);
     });
     it('mantiene el escaping CSV y los mismos sentinelas de la UI', () => {
         assert.match(view, /value\.replaceAll\('"', '""'\)/);
