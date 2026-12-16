@@ -135,7 +135,7 @@ export function TimedFallback({
   }, [timeoutMs]);
 
   if (!timedOut) return <>{skeleton}</>;
-  const error = (
+  const fallback = (
     <DegradedState
       action={action}
       description={description}
@@ -144,6 +144,6 @@ export function TimedFallback({
       title={title}
     />
   );
-  if (timeoutMainClassName === undefined) return error;
-  return <main id="content" tabIndex={-1} className={timeoutMainClassName}>{error}</main>;
+  if (timeoutMainClassName === undefined) return fallback;
+  return <main id="content" tabIndex={-1} className={timeoutMainClassName}>{fallback}</main>;
 }
