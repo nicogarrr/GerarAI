@@ -27,6 +27,7 @@ from app.models import (
     PlanContribution,
     Position,
 )
+from app.services.finance_snapshot import invalidate_finance_snapshot
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.position_value import position_base_value
 
@@ -246,6 +247,7 @@ class InvestmentPlanService:
             note=note,
         )
         db.add(contribution)
+        invalidate_finance_snapshot(db)
         db.commit()
         db.refresh(contribution)
         return contribution
@@ -279,6 +281,7 @@ class InvestmentPlanService:
         if contribution is None:
             return False
         db.delete(contribution)
+        invalidate_finance_snapshot(db)
         db.commit()
         return True
 

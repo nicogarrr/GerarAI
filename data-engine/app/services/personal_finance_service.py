@@ -21,10 +21,11 @@ tipo, el total afectado queda ``None`` en vez de sumarse a la par.
 
 from __future__ import annotations
 
+from calendar import monthrange
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -33,6 +34,7 @@ from sqlalchemy.orm import Session
 from app.core.local_date import local_today
 from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import PersonalFinanceEntry, PersonalFinanceSettings, PlanContribution
+from app.services.finance_snapshot import invalidate_finance_snapshot
 from app.services.investment_plan_service import InvestmentPlanService
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 
@@ -72,6 +74,7 @@ class PersonalFinanceService:
         balance_date: date,
         essential_monthly: Decimal,
         cushion_months: int,
+        pending_reviewed: bool = False,
     ) -> PersonalFinanceSettings:
         outside_broker_balance = _cents(outside_broker_balance)
         essential_monthly = _cents(essential_monthly)
@@ -81,7 +84,10 @@ class PersonalFinanceService:
             raise ValueError("Los gastos esenciales mensuales no pueden ser negativos.")
         if not 0 <= cushion_months <= 24:
             raise ValueError("Los meses de colchón deben estar entre 0 y 24.")
-        if balance_date > local_today() + timedelta(days=1):
+        today = local_today()
+        if pending_reviewed and balance_date != today:
+            raise ValueError("Confirma los gastos pendientes con el saldo de hoy.")
+        if balance_date > today:
             raise ValueError("La fecha del saldo no puede ser futura.")
         values = {
             "outside_broker_balance": outside_broker_balance,
@@ -89,6 +95,7 @@ class PersonalFinanceService:
             "balance_date": balance_date,
             "essential_monthly": essential_monthly,
             "cushion_months": cushion_months,
+            "pending_reviewed": pending_reviewed,
         }
         tenant_id = session_tenant_id(db)
         dialect = db.bind.dialect.name if db.bind is not None else ""
@@ -146,6 +153,7 @@ class PersonalFinanceService:
         currency: str | None,
         date_: date,
         note: str,
+        pending: bool = False,
     ) -> PersonalFinanceEntry:
         if currency is None:
             settings = self.get_settings(db)
@@ -158,16 +166,16 @@ class PersonalFinanceService:
             currency=currency.upper(),
             date=date_,
             note=note,
+            pending=pending,
         )
         self._validate_entry(entry)
         db.add(entry)
+        invalidate_finance_snapshot(db)
         db.commit()
         db.refresh(entry)
         return entry
 
-    def update_entry(
-        self, db: Session, entry_id: int, fields: dict
-    ) -> PersonalFinanceEntry | None:
+    def update_entry(self, db: Session, entry_id: int, fields: dict) -> PersonalFinanceEntry | None:
         entry = self._get_entry(db, entry_id)
         if entry is None:
             return None
@@ -180,6 +188,7 @@ class PersonalFinanceService:
                 value = value.strip()
             setattr(entry, key, value)
         self._validate_entry(entry)
+        invalidate_finance_snapshot(db)
         db.commit()
         db.refresh(entry)
         return entry
@@ -189,6 +198,7 @@ class PersonalFinanceService:
         if entry is None:
             return False
         db.delete(entry)
+        invalidate_finance_snapshot(db)
         db.commit()
         return True
 
@@ -211,11 +221,11 @@ class PersonalFinanceService:
         if entry.kind == "income" and entry.essential:
             raise ValueError("Un ingreso no puede marcarse como gasto esencial.")
         if entry.amount <= 0:
-            raise ValueError(
-                "El importe debe ser positivo con precisión de céntimos."
-            )
-        if entry.date > local_today() + timedelta(days=1):
-            raise ValueError("La fecha no puede ser futura.")
+            raise ValueError("El importe debe ser positivo con precisión de céntimos.")
+        if entry.pending and entry.kind != "expense":
+            raise ValueError("Solo los gastos pueden registrarse como pendientes.")
+        if not entry.pending and entry.date > local_today():
+            raise ValueError("Solo un gasto pendiente puede tener una fecha futura.")
 
     # -- overview ---------------------------------------------------------
 
@@ -229,16 +239,23 @@ class PersonalFinanceService:
     ) -> dict:
         today = today or local_today()
         settings = self.get_settings(db)
-        currency = (
-            settings.currency.upper() if settings else self.fx.base_currency(db)
-        )
+        currency = settings.currency.upper() if settings else self.fx.base_currency(db)
 
+        week_end = today + timedelta(days=6 - today.weekday())
+        month_end = today.replace(day=monthrange(today.year, today.month)[1])
+        # El rango del historial no cambia las obligaciones que cubre el margen.
+        # Incluye los pendientes relevantes aunque el rango elegido acabe ayer.
         entries = list(
             db.scalars(
                 select(PersonalFinanceEntry)
                 .where(
-                    PersonalFinanceEntry.date >= date_from,
-                    PersonalFinanceEntry.date <= date_to,
+                    or_(
+                        PersonalFinanceEntry.date.between(date_from, date_to),
+                        and_(
+                            PersonalFinanceEntry.pending.is_(True),
+                            PersonalFinanceEntry.date <= max(week_end, month_end),
+                        ),
+                    ),
                     *tenant_filters(db, PersonalFinanceEntry),
                 )
                 .order_by(PersonalFinanceEntry.date, PersonalFinanceEntry.id)
@@ -280,11 +297,11 @@ class PersonalFinanceService:
 
         def add(key: str, field: str, converted: Decimal | None) -> None:
             current = bucket(key)[field]
-            bucket(key)[field] = (
-                None if current is None or converted is None else current + converted
-            )
+            bucket(key)[field] = None if current is None or converted is None else current + converted
 
         for entry in entries:
+            if entry.pending or entry.date > today:
+                continue
             converted = self._convert(
                 db,
                 amount=entry.amount,
@@ -292,14 +309,12 @@ class PersonalFinanceService:
                 to_currency=currency,
                 as_of=entry.date,
             )
-            field = (
-                "income"
-                if entry.kind == "income"
-                else "essential" if entry.essential else "nonessential"
-            )
+            field = "income" if entry.kind == "income" else "essential" if entry.essential else "nonessential"
             add("summary", field, converted)
             add(entry.date.strftime("%Y-%m"), field, converted)
         for movement in movements:
+            if movement.date > today:
+                continue
             converted = self._convert(
                 db,
                 amount=movement.amount,
@@ -307,9 +322,7 @@ class PersonalFinanceService:
                 to_currency=currency,
                 as_of=movement.date,
             )
-            field = (
-                "withdrawals" if movement.kind == "withdrawal" else "contributions"
-            )
+            field = "withdrawals" if movement.kind == "withdrawal" else "contributions"
             add("summary", field, converted)
             add(movement.date.strftime("%Y-%m"), field, converted)
 
@@ -317,39 +330,46 @@ class PersonalFinanceService:
         income = total["income"]
         essential = total["essential"]
         nonessential = total["nonessential"]
-        expenses = (
-            essential + nonessential
-            if essential is not None and nonessential is not None
-            else None
-        )
+        expenses = essential + nonessential if essential is not None and nonessential is not None else None
         savings = income - expenses if income is not None and expenses is not None else None
         contributions = total["contributions"]
         withdrawals = total["withdrawals"]
         net_contributions = (
-            contributions - withdrawals
-            if contributions is not None and withdrawals is not None
-            else None
+            contributions - withdrawals if contributions is not None and withdrawals is not None else None
         )
         remainder = (
-            savings - net_contributions
-            if savings is not None and net_contributions is not None
-            else None
+            savings - net_contributions if savings is not None and net_contributions is not None else None
         )
 
-        if settings is not None:
-            cushion_target: Decimal | None = (
-                settings.essential_monthly * settings.cushion_months
-            )
-            available: Decimal | None = max(
-                _ZERO, settings.outside_broker_balance - cushion_target
-            )
-        else:
-            # Sin saldo declarado no se inventa un colchón ni un disponible.
-            cushion_target = None
-            available = None
-        pending = self.plan.current_period_pending(
-            db, target_currency=currency, today=today
+        cushion_target = (
+            settings.essential_monthly * settings.cushion_months if settings is not None else None
         )
+        ready = bool(settings and settings.balance_date == today and settings.pending_reviewed)
+
+        def horizon(end: date) -> tuple[dict, Decimal | None]:
+            due = [
+                entry for entry in entries if entry.pending and entry.kind == "expense" and entry.date <= end
+            ]
+            # Un vencimiento de otra divisa no puede valorarse a la par ni con
+            # un cambio especulativo. Solo invalida el horizonte que lo incluye.
+            comparable = bool(settings) and all(entry.currency.upper() == currency for entry in due)
+            owed = sum((entry.amount for entry in due), _ZERO) if comparable else None
+            available = (
+                max(_ZERO, settings.outside_broker_balance - cushion_target - owed)
+                if ready and settings is not None and cushion_target is not None and owed is not None
+                else None
+            )
+            return {
+                "end": end.isoformat(),
+                "pending_expenses": _money(owed),
+                "available": _money(available),
+            }, available
+
+        week_capacity, _ = horizon(week_end)
+        month_capacity, available = horizon(month_end)
+        # Alias anterior conservador: nunca vuelve a mostrar saldo obsoleto o
+        # dinero reservado para un vencimiento del mes.
+        pending = self.plan.current_period_pending(db, target_currency=currency, today=today)
         if pending is not None and pending == 0:
             shortfall: Decimal | None = _ZERO
         elif pending is not None and available is not None:
@@ -370,17 +390,11 @@ class PersonalFinanceService:
                 if m_essential is not None and m_nonessential is not None
                 else None
             )
-            m_savings = (
-                m_income - m_expenses
-                if m_income is not None and m_expenses is not None
-                else None
-            )
+            m_savings = m_income - m_expenses if m_income is not None and m_expenses is not None else None
             m_contributions, m_withdrawals = row["contributions"], row["withdrawals"]
             m_net = (
                 m_savings - (m_contributions - m_withdrawals)
-                if m_savings is not None
-                and m_contributions is not None
-                and m_withdrawals is not None
+                if m_savings is not None and m_contributions is not None and m_withdrawals is not None
                 else None
             )
             monthly.append(
@@ -406,7 +420,13 @@ class PersonalFinanceService:
                 "nonessential_expenses": _money(nonessential),
                 "savings": _money(savings),
                 "cushion_target": _money(cushion_target),
-                "available_to_invest": _money(available),
+                "available_to_invest": month_capacity["available"],
+                "capacity": {
+                    "today": today.isoformat(),
+                    "reviewed": ready,
+                    "week": week_capacity,
+                    "month": month_capacity,
+                },
                 "plan_pending_current_period": _money(pending),
                 "shortfall": _money(shortfall),
                 "contributions": _money(contributions),
@@ -459,6 +479,7 @@ def _settings_payload(settings: PersonalFinanceSettings) -> dict:
         "balance_date": settings.balance_date.isoformat(),
         "essential_monthly": _money(settings.essential_monthly),
         "cushion_months": settings.cushion_months,
+        "pending_reviewed": settings.pending_reviewed,
     }
 
 
@@ -472,6 +493,7 @@ def _entry_payload(entry: PersonalFinanceEntry) -> dict:
         "kind": entry.kind,
         "category": entry.category,
         "essential": bool(entry.essential),
+        "pending": bool(entry.pending),
         "amount": _money(entry.amount),
         "currency": entry.currency.upper(),
         "date": entry.date.isoformat(),
@@ -523,9 +545,7 @@ def _sankey(
     ):
         return {"nodes": [income_node], "links": []}
     retained = max(_ZERO, remainder)
-    cushion_slice = (
-        min(retained, cushion_gap) if cushion_gap is not None else _ZERO
-    )
+    cushion_slice = min(retained, cushion_gap) if cushion_gap is not None else _ZERO
     destinations = [
         ("essential", "Gastos esenciales", "essential_expense", essential),
         ("nonessential", "Gastos no esenciales", "nonessential_expense", nonessential),
@@ -541,9 +561,7 @@ def _sankey(
     nodes = [income_node]
     links = []
     if net_contributions < 0:
-        nodes.append(
-            {"id": "withdrawals", "label": "Retiradas del bróker", "kind": "withdrawal"}
-        )
+        nodes.append({"id": "withdrawals", "label": "Retiradas del bróker", "kind": "withdrawal"})
         links.append(
             {
                 "source": "withdrawals",

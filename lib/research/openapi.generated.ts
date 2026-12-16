@@ -4,6 +4,81 @@
  */
 
 export interface paths {
+    "/api/plan/personal-finance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Personal Finance
+         * @description Resumen, serie mensual, Sankey y movimientos del periodo.
+         *
+         *     Sin rango: últimos 12 meses hasta hoy. El pendiente del plan es solo
+         *     el del periodo en curso, no el atraso acumulado.
+         */
+        get: operations["personal_finance_api_plan_personal_finance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/personal-finance/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Personal Finance Entry */
+        post: operations["create_personal_finance_entry_api_plan_personal_finance_entries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plan/personal-finance/entries/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Personal Finance Entry */
+        delete: operations["delete_personal_finance_entry_api_plan_personal_finance_entries__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Personal Finance Entry */
+        patch: operations["update_personal_finance_entry_api_plan_personal_finance_entries__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/plan/personal-finance/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Upsert Personal Finance Settings */
+        put: operations["upsert_personal_finance_settings_api_plan_personal_finance_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/": {
         parameters: {
             query?: never;
@@ -11014,6 +11089,225 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** FinanceCapacityOut */
+        FinanceCapacityOut: {
+            month: components["schemas"]["FinanceHorizonOut"];
+            /** Reviewed */
+            reviewed: boolean;
+            /** Today */
+            today: string;
+            week: components["schemas"]["FinanceHorizonOut"];
+        };
+        /** FinanceHorizonOut */
+        FinanceHorizonOut: {
+            /** Available */
+            available: number | null;
+            /** End */
+            end: string;
+            /** Pending Expenses */
+            pending_expenses: number | null;
+        };
+        /** PersonalFinanceEntryInput */
+        PersonalFinanceEntryInput: {
+            /** Amount */
+            amount: number;
+            /** Category */
+            category: string;
+            /** Currency */
+            currency?: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Essential
+             * @default false
+             */
+            essential: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "income" | "expense";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Pending
+             * @default false
+             */
+            pending: boolean;
+        };
+        /** PersonalFinanceEntryOut */
+        PersonalFinanceEntryOut: {
+            /** Amount */
+            amount: number;
+            /** Category */
+            category: string;
+            /** Currency */
+            currency: string;
+            /** Date */
+            date: string;
+            /** Essential */
+            essential: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "income" | "expense";
+            /** Note */
+            note: string;
+            /** Pending */
+            pending: boolean;
+        };
+        /** PersonalFinanceEntryPatchInput */
+        PersonalFinanceEntryPatchInput: {
+            /** Amount */
+            amount?: number | null;
+            /** Category */
+            category?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Essential */
+            essential?: boolean | null;
+            /** Kind */
+            kind?: ("income" | "expense") | null;
+            /** Note */
+            note?: string | null;
+            /** Pending */
+            pending?: boolean | null;
+        };
+        /** PersonalFinanceMonthlyOut */
+        PersonalFinanceMonthlyOut: {
+            /** Contributions */
+            contributions: number | null;
+            /** Essential Expenses */
+            essential_expenses: number | null;
+            /** Expenses */
+            expenses: number | null;
+            /** Income */
+            income: number | null;
+            /** Month */
+            month: string;
+            /** Net */
+            net: number | null;
+            /** Nonessential Expenses */
+            nonessential_expenses: number | null;
+            /** Savings */
+            savings: number | null;
+            /** Withdrawals */
+            withdrawals: number | null;
+        };
+        /** PersonalFinanceOut */
+        PersonalFinanceOut: {
+            /** Entries */
+            entries: components["schemas"]["PersonalFinanceEntryOut"][];
+            /** Monthly */
+            monthly: components["schemas"]["PersonalFinanceMonthlyOut"][];
+            sankey: components["schemas"]["PersonalFinanceSankeyOut"];
+            settings: components["schemas"]["PersonalFinanceSettingsOut"] | null;
+            summary: components["schemas"]["PersonalFinanceSummaryOut"];
+        };
+        /** PersonalFinanceSankeyLinkOut */
+        PersonalFinanceSankeyLinkOut: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            /** Value */
+            value: number;
+        };
+        /** PersonalFinanceSankeyNodeOut */
+        PersonalFinanceSankeyNodeOut: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+        };
+        /** PersonalFinanceSankeyOut */
+        PersonalFinanceSankeyOut: {
+            /** Links */
+            links: components["schemas"]["PersonalFinanceSankeyLinkOut"][];
+            /** Nodes */
+            nodes: components["schemas"]["PersonalFinanceSankeyNodeOut"][];
+        };
+        /** PersonalFinanceSettingsInput */
+        PersonalFinanceSettingsInput: {
+            /**
+             * Balance Date
+             * Format: date
+             */
+            balance_date: string;
+            /** Currency */
+            currency: string;
+            /** Cushion Months */
+            cushion_months: number;
+            /** Essential Monthly */
+            essential_monthly: number;
+            /** Outside Broker Balance */
+            outside_broker_balance: number;
+            /**
+             * Pending Reviewed
+             * @default false
+             */
+            pending_reviewed: boolean;
+        };
+        /** PersonalFinanceSettingsOut */
+        PersonalFinanceSettingsOut: {
+            /** Balance Date */
+            balance_date: string;
+            /** Currency */
+            currency: string;
+            /** Cushion Months */
+            cushion_months: number;
+            /** Essential Monthly */
+            essential_monthly: number;
+            /** Outside Broker Balance */
+            outside_broker_balance: number;
+            /** Pending Reviewed */
+            pending_reviewed: boolean;
+        };
+        /** PersonalFinanceSummaryOut */
+        PersonalFinanceSummaryOut: {
+            /** Available To Invest */
+            available_to_invest: number | null;
+            capacity: components["schemas"]["FinanceCapacityOut"];
+            /** Contributions */
+            contributions: number | null;
+            /** Currency */
+            currency: string;
+            /** Cushion Target */
+            cushion_target: number | null;
+            /** Essential Expenses */
+            essential_expenses: number | null;
+            /** Expenses */
+            expenses: number | null;
+            /** Income */
+            income: number | null;
+            /** Net Contributions */
+            net_contributions: number | null;
+            /** Nonessential Expenses */
+            nonessential_expenses: number | null;
+            /** Plan Pending Current Period */
+            plan_pending_current_period: number | null;
+            /** Remainder */
+            remainder: number | null;
+            /** Savings */
+            savings: number | null;
+            /** Shortfall */
+            shortfall: number | null;
+            /** Withdrawals */
+            withdrawals: number | null;
+        };
         /** AdHocScreen */
         AdHocScreen: {
             /** Criteria */
@@ -23180,6 +23474,233 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    personal_finance_api_plan_personal_finance_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalFinanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_personal_finance_entry_api_plan_personal_finance_entries_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalFinanceEntryInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalFinanceEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_personal_finance_entry_api_plan_personal_finance_entries__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_personal_finance_entry_api_plan_personal_finance_entries__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalFinanceEntryPatchInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalFinanceEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_personal_finance_settings_api_plan_personal_finance_settings_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalFinanceSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalFinanceSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     root__get: {
         parameters: {
             query?: never;

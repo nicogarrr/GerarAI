@@ -16,7 +16,21 @@ export interface PersonalFinanceSettings {
     cushionMonths: number | null;
     /** Fecha a la que está confirmado el saldo (YYYY-MM-DD). */
     balanceAsOf: string | null;
+    pendingReviewed?: boolean;
     currency: string;
+}
+
+export interface FinanceHorizon {
+    end: string;
+    pendingExpenses: number | null;
+    available: number | null;
+}
+
+export interface FinanceCapacity {
+    today: string;
+    reviewed: boolean;
+    week: FinanceHorizon;
+    month: FinanceHorizon;
 }
 
 /** Totales del backend: null = no calculable (sin FX o sin saldo), nunca 0. */
@@ -28,6 +42,7 @@ export interface PersonalFinanceSummary {
     savings: number | null;
     cushionTarget: number | null;
     availableToInvest: number | null;
+    capacity?: FinanceCapacity | null;
     planPendingCurrentPeriod: number | null;
     shortfall: number | null;
     contributions: number | null;
@@ -54,6 +69,7 @@ export interface PersonalFinanceEntry {
     kind: PersonalFinanceEntryKind;
     category: string;
     essential: boolean;
+    pending?: boolean;
     date: string;
     amount: number;
     currency: string | null;
@@ -125,8 +141,27 @@ export function normalizeSettings(raw: unknown): PersonalFinanceSettings {
         ]),
         cushionMonths: pickNum(s, ['cushion_months', 'cushion_months_target', 'target_cushion_months']),
         balanceAsOf: (pickStr(s, ['balance_date', 'balance_as_of', 'as_of']) ?? confirmedAt)?.slice(0, 10) ?? null,
+        pendingReviewed: s.pending_reviewed === true,
         currency: (pickStr(s, ['currency']) ?? 'EUR').toUpperCase(),
     };
+}
+
+function normalizeCapacity(raw: unknown): FinanceCapacity | null {
+    const c = record(raw);
+    const parts = (value: unknown): FinanceHorizon | null => {
+        const p = record(value);
+        return typeof p.end === 'string' && isValidDateString(p.end) ? {
+            end: p.end,
+            pendingExpenses: pickNum(p, ['pending_expenses']),
+            available: pickNum(p, ['available']),
+        } : null;
+    };
+    const week = parts(c.week);
+    const month = parts(c.month);
+    if (typeof c.today !== 'string' || !isValidDateString(c.today) || !week || !month) return null;
+    const reviewed = c.reviewed === true;
+    return { today: c.today, reviewed, week: reviewed ? week : {...week, available: null},
+        month: reviewed ? month : {...month, available: null} };
 }
 
 export function normalizeSummary(raw: unknown, fallbackCurrency = 'EUR'): PersonalFinanceSummary {
@@ -141,6 +176,7 @@ export function normalizeSummary(raw: unknown, fallbackCurrency = 'EUR'): Person
         savings: pickNum(s, ['savings']),
         cushionTarget: pickNum(s, ['cushion_target']),
         availableToInvest: pickNum(s, ['available_to_invest']),
+        capacity: normalizeCapacity(s.capacity),
         planPendingCurrentPeriod: pickNum(s, ['plan_pending_current_period', 'plan_pending']),
         shortfall: pickNum(s, ['shortfall']),
         contributions: pickNum(s, ['contributions']),
@@ -191,6 +227,7 @@ export function normalizeEntries(raw: unknown): PersonalFinanceEntry[] {
                 kind,
                 category: pickStr(e, ['category']) ?? '',
                 essential: pick(e, ['essential', 'is_essential']) === true,
+                pending: e.pending === true,
                 date: pickStr(e, ['date', 'entry_date'])?.slice(0, 10) ?? '',
                 amount: Math.abs(amount),
                 currency: pickStr(e, ['currency'])?.toUpperCase() ?? null,
@@ -362,6 +399,7 @@ export interface SettingsInput {
     essentialMonthlyExpenses: number;
     cushionMonths: number;
     balanceAsOf: string;
+    pendingReviewed?: boolean;
     currency: string;
 }
 
@@ -369,6 +407,7 @@ export interface EntryInput {
     kind: PersonalFinanceEntryKind;
     category: string;
     essential: boolean;
+    pending?: boolean;
     date: string;
     amount: number;
     currency?: string;
@@ -386,13 +425,14 @@ export function validateSettings(input: SettingsInput): string | null {
 
 export function validateEntry(input: EntryInput): string | null {
     if (input.kind !== 'income' && input.kind !== 'expense') return 'kind';
+    if (input.pending && input.kind !== 'expense') return 'kind';
     if (!input.category.trim()) return 'category';
     if (!isValidDateString(input.date)) return 'date';
     if (!Number.isFinite(input.amount) || input.amount <= 0) return 'amount';
     return null;
 }
 
-/** Payload exacto de PUT settings: las cinco claves del contrato backend. */
+/** Payload de PUT settings; la confirmación solo viaja si se indicó. */
 export function settingsPayload(input: SettingsInput): Record<string, unknown> {
     return {
         outside_broker_balance: input.cashOutsideBroker,
@@ -400,6 +440,7 @@ export function settingsPayload(input: SettingsInput): Record<string, unknown> {
         balance_date: input.balanceAsOf,
         essential_monthly: input.essentialMonthlyExpenses,
         cushion_months: input.cushionMonths,
+        ...(input.pendingReviewed === undefined ? {} : { pending_reviewed: input.pendingReviewed }),
     };
 }
 
@@ -408,6 +449,7 @@ export function entryPayload(input: EntryInput): Record<string, unknown> {
         kind: input.kind,
         category: input.category.trim().slice(0, 80),
         essential: input.kind === 'expense' ? input.essential : false,
+        ...(input.pending === undefined ? {} : { pending: input.pending }),
         date: input.date,
         amount: input.amount,
         ...(input.currency ? { currency: input.currency.toUpperCase() } : {}),

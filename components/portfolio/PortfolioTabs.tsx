@@ -7,6 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import dynamic from 'next/dynamic';
 import PortfolioDataNotice, { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
+import { PlanFinanceLink } from '@/components/plan/PlanPortfolioCrossLinks';
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance, { PortfolioNetWorth } from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
@@ -610,6 +611,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                 {/* Tab: Movimientos */}
                 <TabsContent value="movimientos" className="mt-0">
                     <div className="max-w-4xl">
+                        <p className="mb-3"><PlanFinanceLink /></p>
                         {/* La lectura del mercado no debe desplazar los filtros ni las operaciones.
                             Con teclado se puede saltar al resumen sin recorrer hasta 50 filas. */}
                         <a className="skip-link" href="#portfolio-market-moves">{ti('portfolio.moves.title')}</a>

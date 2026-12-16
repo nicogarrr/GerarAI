@@ -247,7 +247,7 @@
     "tab": "Spending & savings",
     "tabPlan": "Investment plan",
     "title": "Spending & savings",
-    "info": "Cash outside your broker is the money in your bank accounts, separate from your portfolio. Your cushion target is your monthly essential spending times the months you choose. What is available to invest is what remains after reserving the cushion. Plan contributions count once: they are not also added as savings.",
+    "info": "Today’s balance already includes payments, income received and contributions made. Each estimate subtracts the chosen reserve and unpaid expenses through that period, including overdue ones. Expected income is excluded and the two amounts should not be added together.",
     "loadError": "Your spending and savings could not be loaded.",
     "retry": "Retry",
     "loading": "Loading…",
@@ -267,7 +267,14 @@
       "available": "Available to invest",
       "pending": "Pending this period",
       "cushionTarget": "Cushion target",
-      "shortfall": "You are {amount} short of this period's pending contribution."
+      "shortfall": "This month’s estimated room is {amount} below the outstanding contribution for the plan period.",
+      "week": "Room to invest this week",
+      "month": "Room to invest this month",
+      "until": "Through {date}",
+      "reserve": "Recorded unpaid expenses: {amount}",
+      "unavailable": "Not enough data",
+      "needsReview": "Confirm today’s balance and review unpaid expenses to see the estimate.",
+      "mixedCurrency": "An unpaid expense is in another currency. No estimate is shown for a period that includes it."
     },
     "settings": {
       "title": "Your cushion",
@@ -284,7 +291,9 @@
       "errorCash": "Enter a valid balance (0 or more).",
       "errorEssential": "Enter valid essential spending (0 or more).",
       "errorCushion": "Cushion months go from 0 to 24.",
-      "errorDate": "Enter the balance date."
+      "errorDate": "Enter the balance date.",
+      "chooseCushion": "Choose the number of months",
+      "confirmPending": "I chose the reserve and recorded unpaid expenses, including overdue ones, through the end of this week or month, whichever is later."
     },
     "flows": {
       "title": "Where your income goes",
@@ -336,7 +345,12 @@
       "deleteConfirm": "Delete this entry?",
       "deleteError": "Could not delete. Try again.",
       "editAria": "Edit entry: {label}",
-      "deleteAria": "Delete entry: {label}"
-    }
+      "deleteAria": "Delete entry: {label}",
+      "markPending": "This expense is unpaid",
+      "pending": "Unpaid",
+      "pendingHint": "Unpaid expenses due this week or month appear even outside the selected history range. They are not counted as paid."
+    },
+    "linkFromPortfolio": "See spending and savings in Plan",
+    "linkToPortfolio": "See your portfolio transaction history"
   }
 }
