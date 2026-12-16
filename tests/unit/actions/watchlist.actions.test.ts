@@ -23,7 +23,7 @@ import {
     getWatchlistState,
     removeFromWatchlist,
 } from '@/lib/actions/watchlist.actions';
-import { WATCHLIST_MONITOR_TIMEOUT_MS } from '@/lib/watchlist/read-budget';
+import { WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_MONITOR_TIMEOUT_MS } from '@/lib/watchlist/read-budget';
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -172,9 +172,11 @@ describe('getWatchlistMonitor', () => {
         m.researchRequest.mockResolvedValueOnce({ items: { AAPL: { fair_value: 200 } }, earnings_status: 'ok' });
         const out = await getWatchlistMonitor(['aapl', ' MSFT ']);
         expect(m.researchRequest).toHaveBeenCalledWith('/api/watchlist/monitor?tickers=AAPL%2CMSFT', {
-            timeoutMs: WATCHLIST_MONITOR_TIMEOUT_MS,
+            timeoutMs: WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS,
             retryOnTimeout: false,
         });
+        // Intento + reintento partido caben en el presupuesto total del slot.
+        expect(WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS * 2).toBeLessThanOrEqual(WATCHLIST_MONITOR_TIMEOUT_MS);
         expect(out).toEqual({
             items: { AAPL: { fair_value: 200 } }, earningsStatus: 'ok',
             unavailable: true, stale: false, staleAsOf: null, missing: ['MSFT'],
@@ -187,6 +189,53 @@ describe('getWatchlistMonitor', () => {
             items: {}, earningsStatus: 'unavailable',
             unavailable: true, stale: false, staleAsOf: null, missing: ['TSLA'],
         });
+    });
+
+    it('un lote que agota su tope se reintenta partido y rescata las dos mitades', async () => {
+        // 12 símbolos en un lote: el intento entero falla (timeout) y las
+        // mitades de 6 llegan. Antes esto era toda la lista en N/D.
+        const symbols = Array.from({ length: 12 }, (_, i) => `SP${String(i).padStart(2, '0')}`);
+        m.researchRequest
+            .mockRejectedValueOnce(new AppError('timeout', 'RESEARCH_API_ERROR', 504))
+            .mockImplementation(async (url: string) => {
+                const tickers = decodeURIComponent(url.split('tickers=')[1]).split(',');
+                return { items: Object.fromEntries(tickers.map((t) => [t, { fair_value: 10 }])), earnings_status: 'stored' };
+            });
+        const out = await getWatchlistMonitor(symbols);
+        expect(m.researchRequest).toHaveBeenCalledTimes(3);
+        expect(Object.keys(out.items)).toHaveLength(12);
+        expect(out.unavailable).toBe(false);
+        expect(out.missing).toEqual([]);
+    });
+
+    it('si una mitad también falla, la otra llega: degradación parcial, no tabla entera', async () => {
+        const symbols = Array.from({ length: 12 }, (_, i) => `PT${String(i).padStart(2, '0')}`);
+        m.researchRequest
+            .mockRejectedValueOnce(new AppError('timeout', 'RESEARCH_API_ERROR', 504))
+            .mockImplementation(async (url: string) => {
+                const tickers = decodeURIComponent(url.split('tickers=')[1]).split(',');
+                if (tickers[0] === 'PT00') throw new AppError('timeout', 'RESEARCH_API_ERROR', 504);
+                return { items: Object.fromEntries(tickers.map((t) => [t, { fair_value: 10 }])), earnings_status: 'stored' };
+            });
+        const out = await getWatchlistMonitor(symbols);
+        expect(Object.keys(out.items)).toHaveLength(6);
+        expect(out.unavailable).toBe(true);
+        expect(out.earningsStatus).toBe('partial');
+        expect(out.missing).toEqual(symbols.slice(0, 6));
+    });
+
+    it('47 símbolos salen en lotes de 12 ordenados, no en una petición todo-o-nada', async () => {
+        const symbols = Array.from({ length: 47 }, (_, i) => `WL${String(46 - i).padStart(2, '0')}`);
+        m.researchRequest.mockImplementation(async (url: string) => {
+            const tickers = decodeURIComponent(url.split('tickers=')[1]).split(',');
+            expect(tickers.length).toBeLessThanOrEqual(12);
+            expect(tickers).toEqual([...tickers].sort());
+            return { items: Object.fromEntries(tickers.map((t) => [t, { fair_value: 10 }])), earnings_status: 'stored' };
+        });
+        const out = await getWatchlistMonitor(symbols);
+        expect(m.researchRequest).toHaveBeenCalledTimes(4);
+        expect(Object.keys(out.items)).toHaveLength(47);
+        expect(out.missing).toEqual([]);
     });
 
     it('sin símbolos no llama al backend', async () => {
