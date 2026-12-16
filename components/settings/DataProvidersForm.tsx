@@ -9,6 +9,7 @@ import {
 } from '@/lib/actions/data-providers.actions';
 import { useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
+import { createTranslator } from '@/lib/i18n/translate';
 import {
     dataProviderMeta,
     keyFitsProvider,
@@ -16,18 +17,26 @@ import {
     parseProviderKeyImport,
 } from '@/lib/settings/data-providers';
 
-/** Notas de licencia del backend (solo en castellano): se pintan en el
- *  idioma de la interfaz reconociendo el texto exacto del catálogo. */
-const LICENSE_KEYS: Record<string, TranslationKey> = {
-    'El plan gratis de FMP es solo para uso personal: los datos que traiga tu clave se usan solo en tu espacio y nunca se sirven a otros usuarios.':
-        'settings.dataProviders.license.fmp',
-    'El plan gratis de Finnhub es solo para uso personal: los datos que traiga tu clave se usan solo en tu espacio y nunca se sirven a otros usuarios.':
-        'settings.dataProviders.license.finnhub',
-    'El plan Starter gratis de Tiingo es solo para uso personal o interno: los datos que traiga tu clave se usan solo en tu espacio y nunca se sirven a otros usuarios.':
-        'settings.dataProviders.license.tiingo',
-    'El plan Basic gratis de Twelve Data es solo para uso personal o interno (8 creditos/min, 800/dia): los datos se usan solo en tu espacio, no se sirven a otros usuarios y hay que borrarlos tras cancelar la cuenta.':
-        'settings.dataProviders.license.twelvedata',
-};
+/** Traduce solo las notas conocidas del catálogo; conserva las nuevas tal cual. */
+const LICENSE_KEYS = [
+    'settings.dataProviders.license.fmp',
+    'settings.dataProviders.license.finnhub',
+    'settings.dataProviders.license.tiingo',
+    'settings.dataProviders.license.twelvedata',
+] as const;
+const translateSpanish = createTranslator('es');
+
+function licenseKeyFor(note: string | null) {
+    if (!note) return undefined;
+    return LICENSE_KEYS.find((key) => {
+        const spanish = translateSpanish(key);
+        // La nota de Twelve Data en el catálogo original no lleva tildes.
+        const catalogNote = key === 'settings.dataProviders.license.twelvedata'
+            ? spanish.normalize('NFD').replace(/\p{M}/gu, '')
+            : spanish;
+        return catalogNote === note;
+    });
+}
 
 const WITHOUT_KEY_KEYS: Record<string, TranslationKey> = {
     fred: 'settings.dataProviders.withoutKey.fred',
@@ -189,9 +198,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                 {providers.map((provider) => {
                     const meta = dataProviderMeta(provider.provider_id);
                     const draft = drafts[provider.provider_id] ?? '';
-                    const licenseKey = provider.license_note
-                        ? LICENSE_KEYS[provider.license_note]
-                        : undefined;
+                    const licenseKey = licenseKeyFor(provider.license_note);
                     const withoutKey = WITHOUT_KEY_KEYS[provider.provider_id];
                     return (
                         <li key={provider.provider_id} className="rounded-xl border border-gray-700/70 p-4">
@@ -331,9 +338,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                     <ul className="mt-3 flex flex-col gap-2">
                         {pending.map((provider) => {
                             const draft = (drafts[provider.provider_id] ?? '').trim();
-                            const licenseKey = provider.license_note
-                                ? LICENSE_KEYS[provider.license_note]
-                                : undefined;
+                            const licenseKey = licenseKeyFor(provider.license_note);
                             return (
                                 <li key={provider.provider_id} className="text-base text-gray-100">
                                     {provider.name} ·{' '}

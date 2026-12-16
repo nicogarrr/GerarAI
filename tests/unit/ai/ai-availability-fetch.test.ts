@@ -14,7 +14,7 @@ describe('availability transport', () => {
     it('accepts the requested feature and attaches a bounded abort signal', async () => {
         const fetchMock = respond(allowed);
         // resets_at se normaliza a null cuando el backend no lo rellena (#8065).
-        await expect(fetchAiAvailability('chat')).resolves.toEqual({ ...allowed, resets_at: null });
+        await expect(fetchAiAvailability('chat')).resolves.toEqual({ ...allowed, resets_at: null, provider: null });
         expect(fetchMock).toHaveBeenCalledWith('/api/ai/availability?feature=chat', { cache: 'no-store', signal: expect.any(AbortSignal) });
     });
 

@@ -26,7 +26,7 @@ describe('FairValueCard', () => {
         expect(card).toHaveTextContent('171,22 US$');
         expect(card).toHaveTextContent('Tesis publicada v3');
         expect(card).toHaveTextContent('20 nov 2026');
-        expect(card).toHaveTextContent('Publicable');
+        expect(screen.getByText('Valor justo publicable', { exact: true })).toBeVisible();
         // Procedencia honesta en llano: estimado, nunca fuente oficial.
         expect(card).toHaveTextContent('estimado');
         expect(card).not.toHaveTextContent('fuente oficial');
@@ -47,7 +47,8 @@ describe('FairValueCard', () => {
         }} ticker="TEST" />);
         const card = screen.getByTestId('fair-value-card');
         expect(card).toHaveTextContent('191,75 US$');
-        expect(card).toHaveTextContent('Orientativo, no publicable');
+        expect(screen.getByText('Valor justo orientativo, no publicable', { exact: true })).toBeVisible();
+        expect(card).toHaveTextContent('Motor de valoración (orientativo)');
     });
 
     it.each([
@@ -102,7 +103,7 @@ describe('FairValueCard', () => {
         expect(card).not.toHaveTextContent('No hay tesis publicada y el motor no dio cifra.');
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(document.body).toHaveTextContent('No hay tesis publicada y el motor no dio cifra.');
-        expect(document.body).toHaveTextContent('Faltan: WACC, ingresos');
+        expect(document.body).toHaveTextContent('Faltan: Coste del capital (WACC), ingresos');
         expect(card).not.toHaveTextContent('171,22');
     });
 
@@ -130,8 +131,10 @@ describe('FairValueCard', () => {
     it('un valor no publicable pesa más que uno antiguo: sale orientativo', () => {
         render(<FairValueCard reading={{ ...base, stale: true, publishable: false }} ticker="TEST" />);
         const card = screen.getByTestId('fair-value-card');
-        expect(card).toHaveTextContent('Orientativo, no publicable');
-        expect(card).not.toHaveTextContent('Antiguo');
+        expect(screen.getByText('Valor justo orientativo, no publicable', { exact: true })).toBeVisible();
+        expect(screen.queryByText('Antiguo', { exact: true })).not.toBeInTheDocument();
+        expect(screen.getByTestId('fair-value-coherence')).toHaveTextContent('marcado antiguo');
+        expect(card).toHaveTextContent('20 nov 2026');
     });
 
     it('sin fecha lo dice, y sin precedencia usa la de respaldo', () => {
@@ -302,9 +305,30 @@ describe('FairValueCard', () => {
         expect(screen.getByTestId('fair-value-card')).not.toHaveTextContent('-780');
     });
 
-    it('dentro de banda acota el margen a ≤ -100 % (CRM -128 %)', () => {
-        render(<FairValueCard reading={{ ...base, value: 44 }} ticker="CRM" livePrice={100} liveCurrency="USD" />);
-        expect(screen.getByTestId('fair-value-margin')).toHaveTextContent('≤ -100 %');
+    it.each([
+        ['es', /la mitad del precio/, '0,2x–5x'],
+        ['en', /half the price/, '0.2x–5x'],
+    ] as const)('distingue el umbral del margen de la banda general (%s)', (locale, floorReason, generalBand) => {
+        const card = (value: number) => <FairValueCard locale={locale} reading={{ ...base, value }} ticker="CRM" livePrice={100} liveCurrency="USD" />;
+        const { rerender } = render(card(44));
+        expect(screen.queryByTestId('fair-value-margin')).toBeNull();
+        expect(screen.getByTestId('fair-value-margin-below-signal-floor')).toHaveTextContent(floorReason);
+        expect(screen.getByTestId('fair-value-card')).not.toHaveTextContent(generalBand);
+        expect(screen.getByTestId('fair-value-card')).toHaveTextContent('44');
+        for (const value of [50, 20]) {
+            rerender(card(value));
+            expect(screen.queryByTestId('fair-value-margin')).toBeNull();
+            expect(screen.getByTestId('fair-value-margin-below-signal-floor')).toHaveTextContent(floorReason);
+        }
+        for (const value of [19, 501]) {
+            rerender(card(value));
+            expect(screen.queryByTestId('fair-value-margin')).toBeNull();
+            expect(screen.queryByTestId('fair-value-margin-below-signal-floor')).toBeNull();
+            expect(screen.getByTestId('fair-value-margin-out-of-band')).toHaveTextContent(generalBand);
+        }
+        rerender(card(51));
+        expect(screen.getByTestId('fair-value-margin')).toBeVisible();
+        expect(screen.queryByTestId('fair-value-margin-below-signal-floor')).toBeNull();
     });
 
     it('sin aviso de banda no pinta la línea de plausibilidad', () => {
