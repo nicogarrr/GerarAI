@@ -34,3 +34,14 @@ describe('fresherIndexPrice: frescura coherente con Explorar/Mercados', () => {
         expect(merged.TEST?.changePercent).toBeNull();
     });
 });
+
+describe('previousDate: la sesión comparable viaja con la variación', () => {
+    it('la cotización extendida declara contra qué sesión compara', () => {
+        const merged = fresherIndexPrice(fridayClose, mondayQuote);
+        expect(merged?.previousDate).toBe('2026-12-11');
+    });
+    it('sin cierre anterior comparable no se declara sesión previa', () => {
+        const merged = mergeIndexPrices({}, { TEST: { ...mondayQuote, previous_close: null } });
+        expect(merged.TEST?.previousDate).toBeNull();
+    });
+});
