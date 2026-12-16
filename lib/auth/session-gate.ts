@@ -52,6 +52,9 @@ const PUBLIC_PATHS = new Set([
     // registrarla como ruta conocida hay que declararla pública, o el
     // middleware la cerraría tras sesión (auditoría 2026-12-15, G5).
     '/developers',
+    // Puerta pública de la comunidad (normas y conteos agregados): el
+    // hub /comunidad sigue exigiendo sesión.
+    '/comunidad-de-tesis',
     '/forgot-password',
     '/reset-password',
     // RFC 9116: el canal de reporte responsable se lee sin sesion.
