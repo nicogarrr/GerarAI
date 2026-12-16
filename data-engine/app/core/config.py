@@ -829,8 +829,11 @@ class Settings(BaseSettings):
     thesis_experts_enabled: bool = True
     # Sello Lean 4 de tesis (app/services/thesis_lean): al publicar, job que
     # genera y compila la prueba de coherencia; sello solo si compila.
-    # Apagado por defecto. Env: THESIS_LEAN_SEAL_ENABLED.
-    thesis_lean_seal_enabled: bool = False
+    # Encendido por defecto (2026-12-16, orden de Nicolas): sello opcional,
+    # sin puerta; si no compila se publica sin sello. Apagar con
+    # THESIS_LEAN_SEAL_ENABLED=false. El defecto en codigo importa porque
+    # el swap de la VM clona el entorno del contenedor viejo.
+    thesis_lean_seal_enabled: bool = True
     # Puerta de publicacion Lean (Fase 2): con esto encendido, una version
     # que no compila no se publica. Independiente del sello y apagado por
     # defecto. Env: THESIS_LEAN_GATE_ENABLED.
