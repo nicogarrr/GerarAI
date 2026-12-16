@@ -12,6 +12,11 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({ deleteTransaction: vi.fn() }
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => <button>Añadir</button> }));
 vi.mock('@/components/portfolio/ImportIBKRButton', () => ({ default: () => <button>Importar IBKR</button> }));
 vi.mock('@/components/calendar/CompanyLogo', () => ({ CompanyLogo: () => null }));
+vi.mock('@/components/portfolio/EditTransactionButton', () => ({
+    default: ({ transaction }: { transaction: { symbol: string; notes?: string } }) => (
+        <button>Editar {transaction.symbol} {transaction.notes}</button>
+    ),
+}));
 
 import PortfolioHistory, { describeHistoryDeletion } from '@/components/portfolio/PortfolioHistory';
 import { parseHistoryKind, historyHref } from '@/components/portfolio/portfolio-history';
@@ -20,7 +25,7 @@ import type { PortfolioHistoryItem, PortfolioHistoryPage } from '@/lib/actions/p
 const item = (over: Partial<PortfolioHistoryItem> = {}): PortfolioHistoryItem => ({
     id: '1', kind: 'buy', date: '2026-01-15', symbol: 'AAPL', name: 'Apple Inc.',
     isin: 'US0378331005', quantity: 3, price: 10.5, gross: 31.5, net: 32.5,
-    fees: 1, currency: 'EUR', fxRate: null, amount: null, ...over,
+    fees: 1, currency: 'EUR', fxRate: null, amount: null, notes: '', ...over,
 });
 const page = (over: Partial<PortfolioHistoryPage> = {}): PortfolioHistoryPage => ({
     items: [item()], total: 1, hasMore: false, nextOffset: null,
@@ -34,14 +39,14 @@ describe('PortfolioHistory: lista única', () => {
             items: [
                 item(),
                 item({ id: 'c1', kind: 'contribution', symbol: null, name: null, isin: null, quantity: null, price: null, gross: null, net: null, fees: null, amount: 500, date: '2026-01-10' }),
-                item({ id: 'w1', kind: 'withdrawal', symbol: null, name: null, isin: null, quantity: null, price: null, gross: null, net: null, fees: null, amount: 200, date: '2026-01-05' }),
+                item({ id: 'w1', kind: 'withdrawal', symbol: null, name: null, isin: null, quantity: null, price: null, gross: null, net: null, fees: null, amount: -200, date: '2026-01-05' }),
             ],
         })} />);
         expect(screen.getByText('Compra')).toBeInTheDocument();
         expect(screen.getByText('Aportación')).toBeInTheDocument();
         expect(screen.getByText('Retirada')).toBeInTheDocument();
         expect(screen.getByText(/500,00/)).toBeInTheDocument();
-        expect(screen.getByText(/200,00/)).toBeInTheDocument();
+        expect(screen.getByText(/-200,00/)).toBeInTheDocument(); // retirada: flujo firmado negativo
         // Titular neto rotulado y bruto en el detalle, con comisión.
         expect(screen.getByText('neto')).toBeInTheDocument();
         expect(screen.getByText(/Bruto 31,50/)).toBeInTheDocument();
@@ -55,6 +60,14 @@ describe('PortfolioHistory: lista única', () => {
         })} />);
         expect(screen.getByText('bruto')).toBeInTheDocument();
         expect(screen.getByText(/Tipo de cambio 0,92/)).toBeInTheDocument();
+    });
+
+    it('compra/venta se puede editar con sus notas; la nota se pinta', () => {
+        render(<PortfolioHistory userId="u" page={page({
+            items: [item({ notes: 'Compra mensual' })],
+        })} />);
+        expect(screen.getByRole('button', { name: /Editar AAPL Compra mensual/ })).toBeInTheDocument();
+        expect(screen.getByText('Compra mensual')).toBeInTheDocument();
     });
 
     it('sin divisa válida el importe se omite, nunca se supone USD', () => {
