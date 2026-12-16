@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { InfoTip } from '@/components/ui/info-tip';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { AdvancedDetail, BeginnerNote } from '@/components/ui/experience-mode';
+import { AdvancedDetail } from '@/components/ui/experience-mode';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { parseLocalizedNumber } from '@/lib/i18n/parse-number';
 import {
@@ -226,7 +226,9 @@ export default function PersonalFinanceView({
                     })}
                 </p>
             ) : null}
-            <BeginnerNote>{t('plan.personalFinance.info')}</BeginnerNote>
+            {/* La explicación vive en la única (i) de la tarjeta de
+                disponibilidad; repetirla aquí como nota visible la
+                duplicaba palabra por palabra en nivel Simple. */}
 
             <SettingsForm
                 key={`${settings.cashOutsideBroker}-${settings.essentialMonthlyExpenses}-${settings.cushionMonths}-${settings.balanceAsOf}-${settings.currency}-${settings.pendingReviewed}`}

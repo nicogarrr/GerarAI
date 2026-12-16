@@ -48,8 +48,16 @@ export default async function PlanPage({
         const result = await getPersonalFinance(range.from, range.to);
         return (
             <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
-                <PlanTabs tab={tab} planLabel={t('plan.personalFinance.tabPlan')} gastosLabel={t('plan.personalFinance.tab')} />
-                <p><PortfolioMovementsLink /></p>
+                {/* Misma cabecera que la pestaña Plan: sin h1 la vista
+                    entraba directa a las pestañas y el enlace a movimientos
+                    quedaba suelto en su propia línea. */}
+                <header className="flex flex-col gap-3 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
+                    <h1 className="mt-1 text-3xl font-bold text-gray-100">{t('plan.personalFinance.tab')}</h1>
+                </header>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <PlanTabs tab={tab} planLabel={t('plan.personalFinance.tabPlan')} gastosLabel={t('plan.personalFinance.tab')} />
+                    <PortfolioMovementsLink />
+                </div>
                 <PersonalFinanceView initialData={result.ok ? result.data : null} initialWindow="6m" />
             </main>
         );
