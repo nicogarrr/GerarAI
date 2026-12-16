@@ -2,13 +2,13 @@ import math
 from datetime import UTC, datetime, timedelta
 
 import httpx
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.tenancy import tenant_filters
-from app.models import AlertDelivery, Company, NewsEvent, ResearchAlert
+from app.models import AlertDelivery, AlertSubscription, Company, NewsEvent, ResearchAlert
 from app.services.email_delivery import generic_alert_content, send_email, smtp_configured
 from app.services.owner_destination import NOT_OWNER_ERROR, may_use_global_destination
 
@@ -150,6 +150,7 @@ class NotificationService:
             db.commit()
         for channel in channels:
             if channel == "telegram" and not subscription:
+                self._retire_revoked_telegram(db, alert, category)
                 deliveries[channel] = self._result("skipped", error="Sin consentimiento para este tipo de alerta")
                 continue
             self._ensure_delivery_row(db, alert, channel)
@@ -238,6 +239,53 @@ class NotificationService:
         db.refresh(alert)
         return deliveries
 
+    @staticmethod
+    def _retire_revoked_telegram(db: Session, alert: ResearchAlert, category: str | None) -> None:
+        """Cierra reintentos sin consentimiento, no la entrega de otro usuario.
+
+        Una sesión sin identidad o sin vinculación no prueba una baja. Exigimos
+        la suscripción del titular desactivada o un alta posterior al aviso.
+        El mismo UPDATE protege un claim en curso y preserva los terminales.
+        Se confirma junto al espejo de dispatch; no hubo un nuevo intento.
+        """
+        tenant, user = db.info.get("tenant_id"), db.info.get("user_id")
+        if not tenant or tenant != alert.tenant_id or not user or not category:
+            return
+
+        revoked = select(AlertSubscription.id).where(
+            AlertSubscription.tenant_id == tenant,
+            AlertSubscription.user_id == user,
+            AlertSubscription.event_type == category,
+            or_(AlertSubscription.enabled.is_(False), AlertSubscription.enabled_at > alert.created_at),
+        ).exists()
+        stale_before = datetime.now(UTC) - timedelta(seconds=STALE_CLAIM_SECONDS)
+        db.execute(
+            update(AlertDelivery)
+            .where(
+                AlertDelivery.tenant_id == tenant,
+                AlertDelivery.alert_id == alert.id,
+                AlertDelivery.channel == "telegram",
+                revoked,
+                or_(
+                    AlertDelivery.status.in_(("pending", "throttled")),
+                    and_(
+                        AlertDelivery.status.in_(("unknown", "sending")),
+                        AlertDelivery.updated_at < stale_before,
+                    ),
+                ),
+            )
+            .values(
+                status="skipped",
+                last_error=case(
+                    (
+                        AlertDelivery.status.in_(("unknown", "sending")),
+                        "Reintento omitido por baja; entrega previa sin confirmar",
+                    ),
+                    else_="Reintento omitido: sin consentimiento para este aviso",
+                ),
+            )
+        )
+
     def reconcile_stale_deliveries(
         self,
         db: Session,
@@ -255,31 +303,40 @@ class NotificationService:
         """
         cutoff = datetime.now(UTC) - timedelta(seconds=STALE_CLAIM_SECONDS)
         statement = (
-            select(AlertDelivery.alert_id)
+            select(
+                AlertDelivery.alert_id,
+                func.max(case((AlertDelivery.channel == "telegram", 1), else_=0)),
+            )
             .where(
                 AlertDelivery.status.in_(("pending", "sending", "unknown", "throttled")),
                 AlertDelivery.updated_at < cutoff,
             )
-            .distinct()
+            .group_by(AlertDelivery.alert_id)
             .limit(limit)
         )
         if tenant_id is not None:
             statement = statement.where(AlertDelivery.tenant_id == tenant_id)
-        alert_ids = list(db.execute(statement).scalars())
+        candidates = db.execute(statement).all()
         redispatched = 0
         errors: list[str] = []
-        for alert_id in alert_ids:
+        for alert_id, has_telegram in candidates:
             alert = db.get(ResearchAlert, alert_id)
             if alert is None:
                 continue
             try:
+                # Si el titular retiró también el canal de la alerta, dispatch
+                # no lo recorre. No dejar su entrega previa acaparando el lote.
+                if has_telegram and "telegram" not in (alert.channels or []):
+                    from app.services.outbound_alerts import event_type
+
+                    self._retire_revoked_telegram(db, alert, event_type(db, alert))
                 self.dispatch(db, alert)
                 redispatched += 1
             except Exception:  # noqa: BLE001 - una alerta rota no frena el barrido
                 db.rollback()
                 errors.append(f"alert_id={alert_id}")
         return {
-            "candidates": len(alert_ids),
+            "candidates": len(candidates),
             "redispatched": redispatched,
             "errors": errors,
         }
