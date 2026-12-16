@@ -10,12 +10,13 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 import main
 from app.core import auth as auth_module
 from app.core.database import SessionLocal, init_db
-from app.models import Company, ProductEvent, Tenant
+from app.models import Company, ProductEvent, Tenant, Transaction
 from app.schemas.api import PortfolioImportCommitOut
 from tests.auth_helpers import auth_settings, signed_request
 
@@ -126,3 +127,44 @@ def test_commit_wire_and_reimport_dedup(monkeypatch) -> None:
         db.commit()
     finally:
         db.close()
+
+
+@pytest.mark.parametrize("external_ref", [None, "degiro:trade-42"])
+def test_reimport_identical_buys_after_deleting_first_occurrence(monkeypatch, external_ref) -> None:
+    client, tenant, _ = _client(monkeypatch)
+    user = f"reimport-{uuid4().hex[:8]}"
+    ticker = _seed_company(tenant)
+    trade = {
+        "ticker": ticker, "date": "2026-10-29", "action": "buy", "quantity": 3,
+        "price": 50, "fees": 1, "currency": "EUR", "external_ref": external_ref,
+    }
+
+    def commit(count: int) -> tuple[int, int]:
+        result = signed_request(
+            client, SECRET, tenant, user, "POST", "/api/portfolio/import/commit",
+            json_body={"transactions": [{**trade, "row_number": i + 2} for i in range(count)]},
+        )
+        assert result.status_code == 200, result.text
+        return result.json()["imported_count"], result.json()["duplicates_skipped"]
+
+    def legs() -> dict[int, str | None]:
+        with SessionLocal() as db:
+            db.info["tenant_id"] = db.query(Tenant).filter(Tenant.external_id == tenant).one().id
+            return {tx.id: tx.external_id for tx in db.query(Transaction).order_by(Transaction.id)}
+
+    assert commit(2) == (2, 0)
+    first, survivor = legs().items()
+    removed = signed_request(
+        client, SECRET, tenant, user, "DELETE", f"/api/portfolio/transactions/{first[0]}",
+    )
+    assert removed.status_code == 204, removed.text
+    assert commit(3) == (2, 1)
+    restored = legs()
+    assert None not in restored.values()
+    assert len(restored) == len(set(restored.values())) == 3
+    assert restored[survivor[0]] == survivor[1]
+    assert commit(3) == (0, 3)
+    assert legs() == restored
+    positions = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/positions")
+    assert positions.status_code == 200, positions.text
+    assert [(row["ticker"], row["quantity"]) for row in positions.json()["items"]] == [(ticker, 9)]
