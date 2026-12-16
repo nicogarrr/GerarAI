@@ -32,7 +32,7 @@ from app.services.portfolio_whatif_service import (
 
 @pytest.fixture
 def db():
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         session.info["tenant_id"] = "tenant-test"
@@ -139,9 +139,10 @@ def test_aportacion_sin_precio_es_sin_datos_no_usa_el_ultimo_cierre(db):
     assert aapl["value_base"] is None
     assert aapl["weight"] is None
     assert "AAPL" in hypo["valuation_sin_datos"]
-    # El total hipotético solo cuenta lo valorado (MSFT), no 1000 + 10×100,
-    # y la caja queda SIN_DATOS: sin precio no se sabe cuanto efectivo sale.
-    assert hypo["total_value_base"] == pytest.approx(1000.0)
+    # Solo MSFT tiene valor; el subtotal de posiciones no es el total.
+    assert hypo["positions_value_base"] == pytest.approx(1000.0)
+    assert hypo["total_value_base"] is None
+    assert hypo["cash_sin_datos"] == ["modificacion_sin_precio"]
     assert hypo["cash_value_base"] is None
 
 
@@ -301,3 +302,94 @@ def test_suspended_position_is_not_reported_as_missing_fx(db):
         assert "AAPL" not in snapshot["missing_fx"]
         row = next(item for item in snapshot["positions"] if item["ticker"] == "AAPL")
         assert row["value_base"] is None and row["weight"] is None
+
+
+@pytest.mark.parametrize("balance", ["60", "-60"])
+def test_whatif_missing_cash_fx_never_returns_a_complete_amount(db, balance):
+    from app.models.entities import CashBalance
+    from app.services.portfolio_fx_service import PortfolioFXService
+
+    _seed(db)
+    cash_date = date.today() - timedelta(days=1)
+    db.add_all([
+        CashBalance(currency="EUR", balance=Decimal("25"), as_of=cash_date),
+        CashBalance(currency="USD", balance=Decimal(balance), as_of=cash_date),
+    ])
+    db.commit()
+    before = _state(db)
+    service = PortfolioWhatIfService()
+    modification = WhatIfModification(ticker="AAPL", action="sell", quantity=Decimal("1"))
+    incomplete = PortfolioWhatIfOut.model_validate(service.simulate(db, modification))
+    assert incomplete.current.cash_sin_datos == incomplete.hypothetical.cash_sin_datos == ["USD"]
+    assert incomplete.current.cash_value_base is incomplete.hypothetical.cash_value_base is None
+    assert incomplete.current.total_value_base is incomplete.hypothetical.total_value_base is None
+    assert incomplete.current.positions_value_base == pytest.approx(2000)
+    assert incomplete.hypothetical.positions_value_base == pytest.approx(1900)
+    assert _state(db) == before
+
+    # Solo añadir el FX de la foto permite calcular ambos totales, también si
+    # la caja extranjera era deuda. El caso incompleto no puede quedar cacheado.
+    PortfolioFXService().upsert_rate(
+        db, base_currency="EUR", quote_currency="USD",
+        rate=Decimal("0.90"), rate_date=cash_date, source="synthetic",
+    )
+    db.commit()
+    complete = PortfolioWhatIfOut.model_validate(service.simulate(db, modification))
+    cash = 25 + float(Decimal(balance) * Decimal("0.90"))
+    assert not complete.cached
+    assert complete.current.cash_sin_datos == complete.hypothetical.cash_sin_datos == []
+    assert complete.current.cash_value_base == pytest.approx(cash)
+    assert complete.hypothetical.cash_value_base == pytest.approx(cash + 100)
+    assert complete.current.total_value_base == complete.hypothetical.total_value_base == pytest.approx(2000 + cash)
+    assert _state(db) == before
+
+
+def test_whatif_priced_addition_cannot_value_an_unknown_existing_position(db):
+    first, _ = _seed(db)
+    held = db.query(Position).filter_by(company_id=first.id).one()
+    held.valuation_hold_reason = "split_pending"
+    db.commit()
+    out = PortfolioWhatIfService().simulate(
+        db, WhatIfModification(ticker="AAPL", action="contribute", quantity=Decimal("1"), price=Decimal("80"))
+    )
+    hypo = out["hypothetical"]
+    aapl = next(row for row in hypo["positions"] if row["ticker"] == "AAPL")
+    assert aapl["quantity"] == 11 and aapl["value_base"] is None
+    assert hypo["valuation_sin_datos"] == ["AAPL"]
+    assert hypo["cash_value_base"] == pytest.approx(-80)
+    assert hypo["positions_value_base"] == pytest.approx(1000)
+    assert hypo["total_value_base"] is None
+
+
+def test_whatif_http_serializes_incomplete_cash_as_null(db):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.routes.portfolio import router
+    from app.core.database import get_db
+    from app.models.entities import CashBalance
+
+    _seed(db)
+    cash_date = date.today() - timedelta(days=1)
+    db.add_all([
+        CashBalance(currency="EUR", balance=Decimal("25"), as_of=cash_date),
+        CashBalance(currency="USD", balance=Decimal("-60"), as_of=cash_date),
+    ])
+    db.commit()
+    before = _state(db)
+    app = FastAPI()
+    app.include_router(router, prefix="/api/portfolio")
+    app.dependency_overrides[get_db] = lambda: db
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/portfolio/what-if", json={"ticker": "AAPL", "action": "sell", "quantity": "1"},
+        )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["not_persisted"] is True
+    assert payload["current"]["total_value_base"] is None
+    assert payload["current"]["cash_value_base"] is None
+    assert payload["current"]["cash_sin_datos"] == ["USD"]
+    assert payload["hypothetical"]["positions_value_base"] == 1900
+    assert _state(db) == before

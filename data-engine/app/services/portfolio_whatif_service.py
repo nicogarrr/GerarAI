@@ -126,7 +126,7 @@ def _snapshot(
     positions_value_base: float | None = None,
     cash_value_base: float | None = None,
     cash_sin_datos: list[str] | None = None,
-    base_values: dict[str, float | None],
+    base_values: dict[str, float],
     rows_for_exposure: list[tuple[Any, Company]],
     dividend_gross_base: float | None,
     dividend_positions: list[dict[str, Any]],
@@ -459,7 +459,7 @@ class PortfolioWhatIfService:
         ) -> dict[str, Any]:
             items: list[dict[str, Any]] = []
             exposure_rows: list[tuple[Any, Company]] = []
-            base_values: dict[str, float | None] = {}
+            base_values: dict[str, float] = {}
             valuation_sin_datos: list[str] = []
             missing_fx: list[str] = []
             dividend_positions: list[dict[str, Any]] = []
@@ -500,12 +500,20 @@ class PortfolioWhatIfService:
                         {"ticker": ticker, "annual_gross_base": gross, "label": "INFERIDO"}
                     )
                     dividend_total = (dividend_total or 0.0) + gross
-            positions_total = sum(value for value in values.values() if value is not None)
-            total = positions_total + (cash_value or 0.0)
+            # Una suma conocida no es el total si falta valorar algún
+            # activo o convertir caja (puede ser deuda, no solo saldo positivo).
+            positions_total = sum(base_values.values(), 0.0) if base_values or not items else None
+            if cash_sin_datos:
+                cash_value = None
+            total = (
+                positions_total + cash_value
+                if positions_total is not None and cash_value is not None
+                and not (missing_fx or valuation_sin_datos) else None
+            )
             return _snapshot(
                 positions=items,
-                total_value_base=total if items or cash_value else 0.0,
-                positions_value_base=positions_total if items else 0.0,
+                total_value_base=total,
+                positions_value_base=positions_total,
                 cash_value_base=cash_value,
                 cash_sin_datos=cash_sin_datos,
                 base_values=base_values,
@@ -589,12 +597,12 @@ class PortfolioWhatIfService:
                     price_missing.add(key)
                 else:
                     added = convert_to_base(position, mod.quantity * mod.price)
-                    if added is None:
+                    if added is None or (old_quantity > 0 and old_value is None):
+                        # Conocer el coste de lo nuevo no valora las acciones
+                        # anteriores que siguen sin datos.
                         hypothetical_values[key] = None
-                    elif old_value is None:
-                        hypothetical_values[key] = added
                     else:
-                        hypothetical_values[key] = old_value + added
+                        hypothetical_values[key] = (old_value or 0.0) + added
         hypothetical = build_snapshot(
             hypothetical_quantities,
             hypothetical_values,
@@ -623,8 +631,8 @@ class PortfolioWhatIfService:
                 "No es una predicción: la concentración y el dividendo se recomputan con los datos actuales.",
                 "No incluye impuestos (para el impuesto de una venta, ver la simulación de venta) ni costes de broker.",
                 "Simula hasta dos modificaciones (p. ej. venta de A y compra/aportación en B); sin beta ni correlaciones.",
-                "El total es posiciones + efectivo: vender suma el importe a la caja y comprar lo resta (caja negativa = financiación necesaria). Pesos y concentración van sobre lo invertido, sin caja.",
-                "El caso base usa la misma foto y la misma regla que el total canónico de Inicio/Cartera (filas duplicadas sumadas, caja convertida con el FX de su fecha, redondeo a céntimos); as_of es la fecha más antigua de esa foto, no el día del cálculo.",
+                "El total es posiciones + efectivo y queda SIN_DATOS si falla alguna valoración o conversión. Vender suma caja y comprar la resta (caja negativa = financiación necesaria). Pesos y concentración solo incluyen posiciones valoradas, sin caja.",
+                "Si la cobertura es completa, el caso base usa la misma foto y la misma regla que el total canónico de Inicio/Cartera (filas duplicadas sumadas, caja convertida con el FX de su fecha, redondeo a céntimos); as_of es la fecha más antigua de esa foto, no el día del cálculo.",
             ],
         }
         if len(_cache) >= _CACHE_MAX_ENTRIES:

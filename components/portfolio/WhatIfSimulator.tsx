@@ -115,20 +115,53 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
         );
     }
 
+    // La API admite nulos y enumera datos ausentes. Consultar también la
+    // cobertura protege el resultado si el navegador y el motor se actualizan
+    // en distinto momento y el motor aún envía un subtotal como total.
+    const allCashGaps = [...new Set([
+        ...(result?.current.cash_sin_datos ?? []),
+        ...(result?.hypothetical.cash_sin_datos ?? []),
+    ])];
+    const cashFxGaps = allCashGaps.filter((entry) => entry !== 'modificacion_sin_precio');
+    const cashOperationGap = allCashGaps.includes('modificacion_sin_precio');
+    const allValuationGaps = [...new Set([
+        ...(result?.current.valuation_sin_datos ?? []),
+        ...(result?.current.missing_fx ?? []),
+        ...(result?.hypothetical.valuation_sin_datos ?? []),
+        ...(result?.hypothetical.missing_fx ?? []),
+    ])];
+    const totals = (item: PortfolioWhatIf['current'] | undefined) => {
+        const cashGap = Boolean(item?.cash_sin_datos?.length);
+        const valuationGap = Boolean(item?.valuation_sin_datos?.length || item?.missing_fx?.length);
+        return {
+            total: cashGap || valuationGap ? null : item?.total_value_base ?? null,
+            cash: cashGap ? null : item?.cash_value_base ?? null,
+        };
+    };
+    const currentTotals = totals(result?.current);
+    const hypotheticalTotals = totals(result?.hypothetical);
+    const showKnownPositions = allCashGaps.length > 0 || allValuationGaps.length > 0;
+
     const rows = result
         ? ([
               {
                   label: ti('portfolio.whatIf.totalValue'),
-                  current: result.current.total_value_base,
-                  hypo: result.hypothetical.total_value_base,
+                  current: currentTotals.total,
+                  hypo: hypotheticalTotals.total,
                   money: true,
               },
               {
                   label: ti('portfolio.whatIf.cashValue'),
-                  current: result.current.cash_value_base ?? null,
-                  hypo: result.hypothetical.cash_value_base ?? null,
+                  current: currentTotals.cash,
+                  hypo: hypotheticalTotals.cash,
                   money: true,
               },
+              ...(showKnownPositions ? [{
+                  label: ti('portfolio.whatIf.knownPositionsValue'),
+                  current: result.current.positions_value_base ?? null,
+                  hypo: result.hypothetical.positions_value_base ?? null,
+                  money: true,
+              }] : []),
               {
                   label: ti('portfolio.whatIf.top1'),
                   current: result.current.concentration.top_1,
@@ -273,13 +306,13 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                             {ti('portfolio.whatIf.staleResult')}
                         </p>
                     )}
-                    {canonicalBase && result.current.total_value_base != null ? (() => {
+                    {canonicalBase && currentTotals.total != null ? (() => {
                         // Coherencia con Inicio: el total actual simulado se
                         // compara con el canónico de la misma foto; si la
                         // foto cambió entre cargar y simular, la diferencia
                         // se explica en vez de dejar dos totales mudos.
                         const asOf = portfolioAsOf(canonicalBase);
-                        const difference = result.current.total_value_base - canonicalBase.totalValue;
+                        const difference = currentTotals.total - canonicalBase.totalValue;
                         return (
                             <p className="mb-3 text-sm text-gray-400" data-testid="whatif-canonical-base">
                                 {ti('portfolio.whatIf.canonicalBase', {
@@ -297,12 +330,25 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                                 {Math.abs(difference) <= 0.01
                                     ? ti('portfolio.whatIf.baseMatches')
                                     : ti('portfolio.whatIf.baseDiffers', {
-                                        current: f.formatMoney(result.current.total_value_base, result.base_currency),
+                                        current: f.formatMoney(currentTotals.total, result.base_currency),
                                         difference: f.formatMoney(difference, result.base_currency, { signDisplay: 'always' }),
                                     })}
                             </p>
                         );
                     })() : null}
+                    {showKnownPositions && (
+                        <div role="status" aria-label={ti('portfolio.whatIf.noData')} className="mb-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">
+                            <ul className="space-y-1">
+                                {cashFxGaps.length > 0 && (
+                                    <li>{ti('portfolio.whatIf.cashFxUnavailable', { currencies: cashFxGaps.join(', ') })}</li>
+                                )}
+                                {cashOperationGap && <li>{ti('portfolio.whatIf.cashOperationUnavailable')}</li>}
+                                {allValuationGaps.length > 0 && (
+                                    <li>{ti('portfolio.whatIf.valuationNoData')} ({allValuationGaps.join(', ')})</li>
+                                )}
+                            </ul>
+                        </div>
+                    )}
                     <div className="max-w-full overflow-x-auto [overscroll-behavior-x:contain]">
                     <table className="w-full min-w-[19rem] text-base">
                         <thead>
@@ -335,11 +381,6 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                         </tbody>
                     </table>
                     </div>
-                    {result.hypothetical.valuation_sin_datos.length > 0 && (
-                        <p className="mt-3 text-sm text-gray-400">
-                            {ti('portfolio.whatIf.valuationNoData')} ({result.hypothetical.valuation_sin_datos.join(', ')})
-                        </p>
-                    )}
                     {result.hypothetical.dividend.sin_datos.length > 0 && (
                         <p className="mt-2 text-sm text-gray-400">
                             {ti('portfolio.whatIf.dividendNoData')} ({result.hypothetical.dividend.sin_datos.join(', ')})
