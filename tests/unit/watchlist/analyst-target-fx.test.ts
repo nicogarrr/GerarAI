@@ -10,9 +10,13 @@ describe('watchlist: objetivo de analistas con tipos de cambio de la cartera', (
         const source = readFileSync(path.join(process.cwd(), 'app/(root)/watchlist/page.tsx'), 'utf8');
         const uses = source.match(/<AnalystTargetLine\b[^>]*\/>/g) ?? [];
         expect(uses.length).toBeGreaterThan(0);
+        // Formas aceptadas, ninguna otra: las variables sueltas originales
+        // o el objeto `fx` de getPortfolioFxContext (fx?.fxRates,
+        // fx?.baseCurrency). Una expresión arbitraria (undefined, una
+        // divisa fija, otro objeto) sigue rompiendo la guarda.
         for (const use of uses) {
-            expect(use).toContain('fxRates={fxRates}');
-            expect(use).toContain('baseCurrency={baseCurrency}');
+            expect(use).toMatch(/fxRates=\{(fxRates|fx\?\.fxRates)\}/);
+            expect(use).toMatch(/baseCurrency=\{(baseCurrency|fx\?\.baseCurrency)\}/);
         }
     });
 });
