@@ -2,6 +2,7 @@ import { createFormatters, formatPercent } from '@/lib/format';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import type { ActivityFilter, InstitutionalActivity } from '@/lib/research/institutional-holders';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 const FILTERS: ActivityFilter[] = ['all', 'aumenta', 'reduce', 'nuevo', 'vende_todo'];
 
@@ -63,7 +64,7 @@ export function InstitutionalActivityTable({ data, locale = DEFAULT_LOCALE, base
             <caption className="sr-only">{t('research.institutionalActivity.title')}</caption>
             <thead className="sticky top-0 bg-gray-950"><tr>{(['manager', 'status', 'current', 'previous', 'change', 'value', 'capital', 'filed'] as const).map(key => <th scope="col" className="whitespace-nowrap p-2 text-gray-400" key={key}>{labels[key]}</th>)}</tr></thead>
             <tbody>{data.rows.map(row => <tr className="border-t border-gray-800" key={row.cik}>
-              <th scope="row" className="min-w-48 p-2 font-medium text-gray-100">{row.filing_url || row.prev_filing_url ? <a className="text-teal-300 underline" href={(row.filing_url || row.prev_filing_url) as string} target="_blank" rel="noopener noreferrer">{row.name || row.cik}</a> : row.name || row.cik}</th>
+              <th scope="row" className="min-w-48 p-2 font-medium text-gray-100">{row.filing_url || row.prev_filing_url ? <a className="text-teal-300 underline" href={safeHttpUrl((row.filing_url || row.prev_filing_url) as string) ?? undefined} target="_blank" rel="noopener noreferrer">{row.name || row.cik}</a> : row.name || row.cik}</th>
               <td className="p-2 text-gray-300">{row.status && FILTERS.includes(row.status as ActivityFilter) ? labels[row.status as ActivityFilter] : row.status === 'igual' ? t('research.institucionales.status.igual') : row.status === 'sin_13f_aun' ? t('research.institucionales.status.sin13fAun') : row.status === 'sin_13f_previo' ? t('research.institucionales.status.sin13fPrevio') : na}</td>
               <td className="p-2">{fmt(row.shares)}</td><td className="p-2">{fmt(row.prev_shares)}</td><td className="p-2">{fmt(row.change)}</td><td className="whitespace-nowrap p-2">{money(row.reported_value_usd)}</td><td className="p-2">{row.company_ownership_pct === null ? na : formatPercent(row.company_ownership_pct, { fromRatio: false }, na, locale)}</td><td className="whitespace-nowrap p-2">{day(row.filed)}</td>
             </tr>)}</tbody>
@@ -75,7 +76,7 @@ export function InstitutionalActivityTable({ data, locale = DEFAULT_LOCALE, base
           {data.page < (data.pages ?? 0) ? <a className="text-teal-300" href={href(data.filter, data.page + 1)}>{t('research.institutionalActivity.nextPage')}</a> : null}
         </nav>
         <p className="text-xs text-gray-400">{t('research.institutionalActivity.basis')}</p>
-        <p className="text-xs text-gray-400">{t('research.institutionalActivity.fetched', { date: data.fetched_at ? formatters.formatUserDateTime(data.fetched_at) : na })}{data.source_url ? <> · <a className="text-teal-300 underline" href={data.source_url} target="_blank" rel="noopener noreferrer">SEC</a></> : null}</p>
+        <p className="text-xs text-gray-400">{t('research.institutionalActivity.fetched', { date: data.fetched_at ? formatters.formatUserDateTime(data.fetched_at) : na })}{data.source_url ? <> · <a className="text-teal-300 underline" href={safeHttpUrl(data.source_url) ?? undefined} target="_blank" rel="noopener noreferrer">SEC</a></> : null}</p>
       </>}
     </section>
   );
