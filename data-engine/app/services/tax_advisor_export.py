@@ -236,8 +236,14 @@ def build_advisor_csv(
 
 
 def build_advisor_pack(db: Session, fiscal_year: int) -> dict:
-    """Construye el pack CSV para asesoría sin persistir estado (solo lectura)."""
-    report = TaxReportService().get_report(db, fiscal_year)
+    """Construye el pack CSV para asesoría sin persistir estado (solo lectura).
+
+    Es una descarga que el usuario pide pulsando un botón, no la carga de
+    una página: si el informe aún no se generó, se calcula en memoria
+    para esta descarga sin guardarlo (``compute_if_missing``). El GET del
+    informe en sí nunca recalcula (BCF-10).
+    """
+    report = TaxReportService().get_report(db, fiscal_year, compute_if_missing=True)
     thresholds_720 = Modelo720Service().check_thresholds(db, fiscal_year)
     filing = report.get("filing") or {}
     casillas = filing.get("casillas") or {}
