@@ -50,6 +50,7 @@ from app.models import (
 )
 from app.services.claim_scope import latest_thesis_version
 from app.services.company_resolver import resolve_company
+from app.services.decision_valuation_units import value_currency
 from app.services.fair_value_service import listed_value
 from app.services.price_freshness import close_is_stale
 from app.services.price_units import listing_price
@@ -775,19 +776,29 @@ def observe(db: Session, rule: AlertRule) -> tuple[Decimal | None, dict[str, Any
                 thesis = shared
         if thesis is None:
             return None, {**base, "status": "missing", "missing": "tesis"}
+        basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
         if metric == MARGIN_OF_SAFETY_PCT:
             # Valor por acción COTIZADA: un ADR se compara con su valor por ADR.
-            basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
             listed_reference = listed_value(basis, fallback={"expected_value": thesis.expected_value})
             reference = Decimal(str(listed_reference)) if listed_reference is not None else None
         else:
             reference = thesis.current_price
-        if reference is None or Decimal(reference) <= 0:
+        if reference is None or not Decimal(reference).is_finite() or Decimal(reference) <= 0:
             missing = "valor_esperado" if metric == MARGIN_OF_SAFETY_PCT else "precio_tesis"
             return None, {**base, "status": "missing", "missing": missing}
         price, info = _latest_price(db, rule.company_id)
         if price is None or price <= 0:
             return None, {**base, **info}
+        # La valoración y la cotización de la tesis pueden tener divisas
+        # distintas. Una tesis moderna declara las dos en unidades mayores;
+        # una moneda inválida no equivale a la de la cotización actual.
+        # Las versiones anteriores sin ambos campos mantienen su contrato.
+        if "value_currency" in basis or "price_currency" in basis:
+            is_margin = metric == MARGIN_OF_SAFETY_PCT
+            currency = value_currency(basis.get("value_currency" if is_margin else "price_currency"))
+            if not currency or currency != info.get("currency"):
+                missing = "divisa_valor_esperado" if is_margin else "divisa_precio_tesis"
+                return None, {**base, **info, "status": "missing", "missing": missing}
         # La tesis esta en la base de acciones de su fecha; el cierre, en la del
         # dia. Un split posterior a la tesis cambia la base (10:1 -> precio de
         # tesis 1000 = 100 hoy). Sin esto «variacion desde tesis» leia -90 % y

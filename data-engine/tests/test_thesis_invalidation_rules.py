@@ -366,6 +366,55 @@ def _london(db: Session) -> Company:
     return company
 
 
+def test_incompatible_quote_cannot_trigger_percentage_alerts(db, monkeypatch):
+    monkeypatch.setattr("app.services.jev_triage_service.classify_urgency_sync", lambda _: None)
+    monkeypatch.setattr("app.services.notification_service.NotificationService.dispatch", lambda *_: {})
+    company = _company(db)
+    thesis = _thesis(db, company, rules=[
+        {"metric": "variacion_desde_tesis_pct", "operator": "<", "threshold": -30},
+        {"metric": "margen_seguridad_pct", "operator": ">", "threshold": 50},
+    ])
+    thesis.valuation_basis = {"price_currency": "USD", "value_currency": "USD"}
+    db.add(MarketPrice(company_id=company.id, date=date.today(), close=Decimal("100"), quote_currency="EUR"))
+    db.commit()
+
+    results = AlertRuleService().evaluate_all(db)
+    assert len(results) == 2 and all(not row["matched"] for row in results)
+    assert all(row["observed"] is None for row in results)
+    assert {row["observation"]["missing"] for row in results} == {"divisa_precio_tesis", "divisa_valor_esperado"}
+    assert db.query(ResearchAlert).count() == 0
+
+
+@pytest.mark.parametrize("price_unit,value_unit,change_ok,margin_ok", [
+    ("EUR", "GBP", False, True),
+    ("GBP", "USD", True, False),
+    ("GBP", "GBP", True, True),
+    ("GBp", "GBP", False, True),
+    (None, "GBP", False, True),
+    ("GBP", "", True, False),
+])
+def test_each_percentage_uses_its_own_declared_major_currency(db, price_unit, value_unit, change_ok, margin_ok):
+    company = _london(db)  # 1.500 GBp = 15 GBP
+    thesis = _thesis(db, company, price="15", expected="20")
+    thesis.valuation_basis = {"price_currency": price_unit, "value_currency": value_unit}
+    db.commit()
+    change, _ = _observe(db, company, thesis, "variacion_desde_tesis_pct")
+    margin, _ = _observe(db, company, thesis, "margen_seguridad_pct")
+    assert change == (Decimal("0") if change_ok else None)
+    assert margin == (Decimal("25") if margin_ok else None)
+
+
+def test_non_finite_thesis_price_cannot_be_a_return_reference(db):
+    company = _company(db)
+    thesis = _thesis(db, company, price="Infinity")
+    thesis.valuation_basis = {"price_currency": "USD", "value_currency": "USD"}
+    db.commit()
+    _price(db, company, "100")
+    change, info = _observe(db, company, thesis, "variacion_desde_tesis_pct")
+    assert change is None
+    assert info["missing"] == "precio_tesis"
+
+
 def test_london_pence_close_is_compared_in_pounds(db):
     company = _london(db)
     # Tesis: precio 15 £, esperado 18 £. Hoy 1.500 GBp = 15 £.
@@ -375,7 +424,7 @@ def test_london_pence_close_is_compared_in_pounds(db):
     assert change == Decimal("0")
     assert info["currency"] == "GBP"
     margin, _ = _observe(db, company, thesis, "margen_seguridad_pct")
-    assert margin.quantize(Decimal("0.01")) == Decimal("16.67")
+    assert margin is not None and margin.quantize(Decimal("0.01")) == Decimal("16.67")
 
 
 def test_adr_margin_uses_value_per_adr(db):
