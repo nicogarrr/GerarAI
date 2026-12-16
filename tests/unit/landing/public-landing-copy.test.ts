@@ -33,9 +33,11 @@ describe('copy de acceso de la landing', () => {
         // QA 15-dic-2026: la portada debe decir lo mismo que /sign-up (alta
         // manual por tandas, sin plazo). Lo que sigue prohibido es prometer
         // condiciones no verificadas (precio, invitación, cobro).
-        expect(es.product.access.note).toBe('El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email.');
-        expect(en.product.access.note).toBe('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you.');
-        for (const note of [es.product.access.note, en.product.access.note]) {
+        // La nota vive en hero.accessNote (misma declaración, extendida con
+        // «cuando tu cuenta esté lista. Sin tarjeta.»).
+        expect(es.hero.accessNote).toBe('El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email cuando tu cuenta esté lista. Sin tarjeta.');
+        expect(en.hero.accessNote).toBe('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you when your account is ready. No card required.');
+        for (const note of [es.hero.accessNote, en.hero.accessNote]) {
             expect(note).not.toMatch(/precio|price|cobro|charge|invitación|invite-only/i);
         }
     });
@@ -80,7 +82,7 @@ describe('copy de acceso de la landing', () => {
         const compact = JSON.parse(readFileSync('lib/i18n/messages/en.compact.json', 'utf8')) as Record<string, (string | null)[]>;
         expect(compact.landing).toEqual(valuesInOrder(es, en));
         expect(compact.landing).toContain('Create my account');
-        expect(compact.landing).toContain('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you.');
+        expect(compact.landing).toContain('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you when your account is ready. No card required.');
     });
 
     it('principiante: sin códigos crudos ni jerga sin explicar en portada y ejemplo', () => {
