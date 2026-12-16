@@ -47,6 +47,72 @@ def _real_isin(raw: str | None) -> str | None:
     return isin
 
 
+# Códigos de la leyenda del extracto IBKR publicada en su Reporting
+# Reference (Codes - Default Activity Statement, sitio de guias con marca
+# Interactive Brokers LLC: ibkrguides.com/reportingreference/reportguide/
+# codes_default.htm, actualizada 2025-03-20), unidos con las variantes que
+# recoge el análisis de tipos ib-flex (github.com/clifton/ib-flex,
+# TYPES_ANALYSIS.md). Ambos documentan el campo Flex Trade.notes como códigos
+# de máquina (O = Opening Trade, P = Partial Execution...), con ";".
+IBKR_NOTE_CODES = frozenset({
+    # Leyenda oficial (ibkrguides)
+    "A", "AEx", "Adj", "Al", "Aw", "B", "Bo", "C", "CD", "CP", "Ca",
+    "Co", "Cx", "ETF", "Ep", "Ex", "G", "GEA", "HC", "HFI", "HFR",
+    "I", "IA", "INV", "L", "LD", "LI", "LT", "Lo", "M", "MEx", "ML",
+    "MLG", "MLL", "MSG", "MSL", "O", "P", "PI", "Po", "Pr", "R", "Rb",
+    "RED", "Re", "Ri", "RI", "SI", "SL", "SO", "SS", "ST", "SY", "T",
+    # Variantes ib-flex (distinta capitalización y códigos extra, p. ej. W)
+    "Ae", "Af", "Cd", "Cp", "Cr", "Cs", "D", "Et", "Hc", "Hi", "Hr",
+    "Ia", "Iv", "Li", "Ln", "Lt", "Ml", "Mn", "Ms", "Mi", "Mx", "Pt",
+    "Fr", "Fp", "Pi", "Pa", "Rd", "Rv", "Si", "Sp", "So", "Ss", "St",
+    "Sy", "W",
+})
+
+# Identidad de bróker en raw_payload: la fila vino de un extracto, no del alta
+# manual (mismos marcadores que usa la conciliación de costes IBKR).
+BROKER_IDENTITY_KEYS = ("tradeID", "ibExecID", "transactionID")
+
+
+def user_notes_and_broker_codes(raw: dict) -> tuple:
+    """Separa la nota del usuario de los códigos de máquina del bróker.
+
+    Las importaciones Flex nuevas guardan los códigos en ``ibkr_notes``; las
+    filas históricas los llevan volcados en ``notes``, el campo del usuario.
+    Una fila con identidad de bróker cuyo ``notes`` son solo códigos de la
+    leyenda oficial no tiene nota del usuario: la API sirve notes=None y
+    expone los códigos aparte (el front pintaba una «P» a pelo). Un texto
+    cualquiera, aunque la fila sea del bróker, es nota del usuario y se sirve.
+    Autoría explícita: el alta y la edición manual marcan
+    ``notes_author="user"`` y su nota no se suprime nunca, ni aunque sea un
+    código de la leyenda (caso límite: una nota histórica "P" sin marcar en
+    fila de bróker sigue ocultándose; basta editarla una vez para fijarla).
+    """
+    notes = raw.get("notes")
+    if raw.get("notes_author") == "user":
+        codes_raw = raw.get("ibkr_notes")
+        codes = (
+            [part.strip() for part in codes_raw.split(";") if part.strip()]
+            if isinstance(codes_raw, str) and codes_raw.strip()
+            else None
+        )
+        return notes, codes
+    codes_raw = raw.get("ibkr_notes")
+    codes = None
+    if isinstance(codes_raw, str) and codes_raw.strip():
+        codes = [part.strip() for part in codes_raw.split(";") if part.strip()]
+    elif (
+        isinstance(notes, str)
+        and notes.strip()
+        and any(raw.get(key) for key in BROKER_IDENTITY_KEYS)
+    ):
+        parts = [part.strip() for part in notes.split(";") if part.strip()]
+        if parts and all(part in IBKR_NOTE_CODES for part in parts):
+            codes = parts
+            notes = None
+    return notes, codes
+
+
+
 class PortfolioHistoryService:
     def __init__(self) -> None:
         self.fx = PortfolioFXService()
@@ -171,6 +237,9 @@ class PortfolioHistoryService:
                     as_of=tx.trade_date,
                 ),
                 "amount": _money(-net if tx.action == "buy" else net),
+                # La edición compra/venta necesita las notas registradas:
+                # sin ellas, guardar desde la fila las borraría.
+                "notes": user_notes_and_broker_codes(tx.raw_payload or {})[0] or "",
             }
         movement = db.scalar(
             select(PlanContribution).where(
@@ -203,6 +272,7 @@ class PortfolioHistoryService:
             "amount": _money(
                 -movement.amount if kind == "withdrawal" else movement.amount
             ),
+            "notes": movement.note or "",
         }
 
     def _fx_rate(
