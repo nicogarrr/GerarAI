@@ -33,7 +33,7 @@ export const dynamic = 'force-dynamic';
 export default async function EstadoPage() {
     const [t, initial] = await Promise.all([getT(), getBackendStatusSnapshot()]);
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl px-4 py-12">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-12">
             <h1 className="flex items-center gap-1 text-3xl font-bold text-gray-100">
                 {t('help.status.title')}
                 <InfoTip label={t('help.status.title')}>
@@ -46,7 +46,7 @@ export default async function EstadoPage() {
                     </p>
                 </InfoTip>
             </h1>
-            <div className="mt-8 rounded-lg border border-gray-700/50 bg-gray-800/60 p-6">
+            <div className="mt-8 rounded-lg border border-gray-700/50 bg-gray-800/60 p-4 sm:p-6">
                 <ServiceStatus initialStatus={initial.status} initialComponents={initial.components} initialFreshness={initial.freshness} initialHistory={initial.history} />
             </div>
         </main>
