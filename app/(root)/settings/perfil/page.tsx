@@ -61,20 +61,26 @@ export default async function SettingsProfilePage() {
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.profile.title')}</h1>
       <SettingsNav />
-      <Panel title={t('settings.language.title')} description={t('settings.language.description')}>
-        <LanguageForm />
-      </Panel>
       <Panel id="nivel" className="scroll-mt-24" title={t('settings.experience.title')} description={t('settings.experience.description')}>
         <ExperienceModeForm initial={experienceMode} accountChoice={parseExperienceModeChoice(accountExperienceMode)} />
       </Panel>
       <Panel id="letra" className="scroll-mt-24" title={t('settings.textSize.title')} description={t('settings.textSize.description')}>
         <TextSizeForm initial={textSize} accountChoice={parseTextSizeChoice(accountTextSize)} />
       </Panel>
+      <Panel title={t('settings.language.title')} description={t('settings.language.description')}>
+        <LanguageForm />
+      </Panel>
       <Panel id="username" className="scroll-mt-24" title={t('settings.username.title')} description={t('settings.username.description')}>
         <UsernameForm initial={username} />
       </Panel>
       <Panel id="perfil-inversor" className="scroll-mt-24" title={t('research.investorProfile.title')} description={t('research.investorProfile.description')}>
         <InvestorProfileSettings />
+      </Panel>
+      <Panel title={t('settings.horizon.title')} description={t('settings.horizon.description')}>
+        <HorizonForm initial={horizon} />
+      </Panel>
+      <Panel title={t('settings.currency.title')} description={t('settings.currency.description')}>
+        {currency ? <BaseCurrencyForm initial={currency} /> : <SectionRetry />}
       </Panel>
       {/* Sin ningún control dentro: tres viñetas estáticas ocupaban
           media pantalla móvil entre ajustes que sí se tocan. Plegable
@@ -85,12 +91,6 @@ export default async function SettingsProfilePage() {
           <li>{t('settings.privacyDefaults.portfolio')}</li>
           <li>{t('settings.privacyDefaults.community')}</li>
         </ul>
-      </Panel>
-      <Panel title={t('settings.horizon.title')} description={t('settings.horizon.description')}>
-        <HorizonForm initial={horizon} />
-      </Panel>
-      <Panel title={t('settings.currency.title')} description={t('settings.currency.description')}>
-        {currency ? <BaseCurrencyForm initial={currency} /> : <SectionRetry />}
       </Panel>
     </main>
   );
