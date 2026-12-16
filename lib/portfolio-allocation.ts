@@ -1,9 +1,11 @@
 /**
- * Datos del donut de distribución de /portfolio. Decisión de producto
- * (11 oct 2026): los pesos se reparten SOLO entre las posiciones
- * (suman 100%) y la caja/margen se muestra como línea aparte fuera del
- * donut. Con caja negativa (margen), pesos sobre el valor total darían
- * porcentajes >100%: matemáticamente cierto y visualmente absurdo.
+ * Datos del reparto de /portfolio. Decisión de producto (11 oct 2026):
+ * los pesos se reparten SOLO entre las posiciones y la caja/margen se
+ * muestra como línea aparte. El denominador es la exposición bruta
+ * Σ|posición| (la misma base que el peso de Riesgo con deuda): con un
+ * corto, dividir por el equity firmado inflaba cada peso (largo 150 +
+ * corto −50: 150 %/−50 % frente a 75 %/−25 % en Riesgo). El signo se
+ * conserva —un corto pesa en negativo— y las magnitudes suman 100 %.
  */
 export type AllocationHolding = {
     symbol: string;
@@ -25,14 +27,14 @@ export function buildAllocationSlices(holdings: AllocationHolding[]): Allocation
     const known = holdings.filter(
         (holding): holding is AllocationHolding & { value: number } => holding.value !== null,
     );
-    const positionsValue = known.reduce((sum, holding) => sum + holding.value, 0);
+    const grossValue = known.reduce((sum, holding) => sum + Math.abs(holding.value), 0);
     return known
         .map((holding) => ({
             symbol: holding.symbol,
             value: holding.value,
             gain: holding.gain,
             gainPercent: holding.gainPercent,
-            percentage: positionsValue > 0 ? (holding.value / positionsValue) * 100 : 0,
+            percentage: grossValue > 0 ? (holding.value / grossValue) * 100 : 0,
         }))
-        .sort((a, b) => b.value - a.value);
+        .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
 }
