@@ -37971,6 +37971,8 @@ export interface operations {
                 lane?: ("empresa" | "macro" | "gobierno") | null;
                 ticker?: string | null;
                 tickers?: string | null;
+                /** @description Solo fuentes primarias/editoriales en la ficha con ticker */
+                editorial_only?: boolean;
             };
             header?: {
                 "x-cavaai-user"?: string | null;

@@ -1502,10 +1502,14 @@ export async function getResearchNews(
   ticker: string | null = null,
   /** Carril «Para ti»: tickers de cartera + watchlist del usuario (los conoce el cliente). */
   tickers: string[] = [],
+  editorialOnly = false,
 ): Promise<ResearchNewsEvent[]> {
   const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   if (lane === 'empresa' || lane === 'macro' || lane === 'gobierno') params.set('lane', lane);
-  if (ticker) params.set('ticker', ticker);
+  if (ticker) {
+    params.set('ticker', ticker);
+    if (editorialOnly) params.set('editorial_only', 'true');
+  }
   if (lane === 'para-ti' && tickers.length) params.set('tickers', tickers.join(','));
   const events = await getJson<ResearchNewsEvent[]>(`/api/news?${params.toString()}`, []);
   // Barrera de presentación: la ingesta a veces indexa la página de

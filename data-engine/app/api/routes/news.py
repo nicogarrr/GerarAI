@@ -48,6 +48,7 @@ from app.services.news_story_cluster import (
 )
 from app.services.public_headline_translation import translate_external_headline
 from app.services.second_order_news_service import analyze_second_order
+from app.services.source_hierarchy_service import classify_source
 from app.services.spcx_news_identity import spcx_matches_listing
 from app.services.ticker_news_lane import (
     _only_ticker_prefix_mention,
@@ -233,6 +234,29 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     )
 
 
+def _ficha_editorial_source(event: NewsEvent) -> bool:
+    """Ficha curada: fuentes primarias o medios reconocidos por dominio.
+
+    La relevancia temática se comprueba aparte. No convertir el nombre
+    libre del feed en un sello editorial, ni tratar un agregador como
+    el medio. Las notas del propio usuario se conservan en su tenant.
+    """
+    metadata = event.metadata_ or {}
+    if metadata.get("public") is False or (event.source or "").lower() == "manual":
+        return True
+    try:
+        parsed = urlparse(event.url or "")
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        if metadata.get("connector") in ("sec", "ir"):
+            return True
+        # La jerarquía de evidencia también reconoce heurísticas de IR
+        # en el path. Para esta vista, IR requiere su conector validado.
+        return classify_source(url=event.url).key in {"tier_1_regulatory", "tier_4_reputable_media"}
+    except ValueError:
+        return False
+
+
 def _effective_materiality(event: NewsEvent) -> float | None:
     """Materialidad servida con el tier/trust persistidos en ingesta:
     una fuente social/desconocida no pinta alta/crítica (ver
@@ -317,6 +341,7 @@ def news_events(
     lane: Literal["empresa", "macro", "gobierno"] | None = None,
     ticker: Annotated[str | None, Query(max_length=20)] = None,
     tickers: Annotated[str | None, Query(max_length=1000)] = None,
+    editorial_only: Annotated[bool, Query(description="Solo fuentes primarias/editoriales en la ficha con ticker")] = False,
 ) -> list[dict]:
     """Eventos por pagina (scroll infinito). ``lane`` filtra en SQL:
     ``empresa`` = atribuido a una empresa real; ``macro`` = carril macro GDELT;
@@ -417,6 +442,8 @@ def news_events(
             scanned += len(chunk)
             last_key = (chunk[-1][0].date, chunk[-1][0].id)
             for event, company in chunk:
+                if ticker and editorial_only and not _ficha_editorial_source(event):
+                    continue
                 if _is_off_topic(event, company):
                     continue
                 # Filas legacy sin contenido (titular y resumen = enlace del visor):

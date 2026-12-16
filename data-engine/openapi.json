@@ -113593,6 +113593,18 @@
             }
           },
           {
+            "description": "Solo fuentes primarias/editoriales en la ficha con ticker",
+            "in": "query",
+            "name": "editorial_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Solo fuentes primarias/editoriales en la ficha con ticker",
+              "title": "Editorial Only",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,

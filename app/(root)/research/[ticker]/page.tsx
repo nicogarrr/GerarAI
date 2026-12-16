@@ -879,7 +879,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   })();
   const fichaNewsPromise = activeView === 'documents'
     ? settleResearchBatch(
-        [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker) }],
+        [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker, [], true) }],
         RESEARCH_RENDER_BUDGET_MS,
       )
     : Promise.resolve<ResearchSettled<Awaited<ReturnType<typeof getResearchNews>>>[]>([]);

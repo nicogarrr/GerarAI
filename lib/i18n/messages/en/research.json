@@ -560,6 +560,7 @@
   "fichaCoverageTitle": "Coverage and traceability",
   "fichaCoverageDesc": "What evidence supports this page, which layers are missing and where to verify each claim.",
   "fichaCoverageNoMissing": "No missing research layers declared.",
+  "fichaNewsEditorial": "Official releases and articles from recognized publishers. This view excludes aggregators.",
   "fichaCompanyNews": "Company news",
   "sources": "Sources",
   "notAvailable": "date not available",

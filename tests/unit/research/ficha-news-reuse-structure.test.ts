@@ -10,7 +10,7 @@ describe('ficha: Novedades en Resumen y archivo solo en Fuentes', () => {
         const block = page.slice(start, page.indexOf('\n  // ', start + 10));
         expect(block).toContain("activeView === 'documents'");
         expect(block).not.toContain("activeView === 'overview'");
-        expect(block).toContain('getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker)');
+        expect(block).toContain('getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker, [], true)');
         expect(page).toContain("activeView === 'overview' ? <CompanyNovelties");
     });
 
