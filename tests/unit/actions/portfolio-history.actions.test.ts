@@ -19,7 +19,7 @@ describe('getPortfolioHistory', () => {
                 {
                     id: 7, kind: 'buy', date: '2026-01-15', symbol: 'AAPL', name: 'Apple Inc.',
                     isin: 'US0378331005', quantity: 3, price: 10.5, gross: 31.5, net: 32.5,
-                    fees: 1, currency: 'EUR', fx_rate: 0.92, amount: null,
+                    fees: 1, currency: 'EUR', fx_rate: 0.92, amount: null, notes: 'Compra mensual',
                 },
                 {
                     id: 'c1', kind: 'contribution', date: '2026-01-10', symbol: null, name: null,
@@ -37,8 +37,8 @@ describe('getPortfolioHistory', () => {
         expect(result.total).toBe(120);
         expect(result.hasMore).toBe(true);
         expect(result.nextOffset).toBe(100);
-        expect(result.items[0]).toMatchObject({ id: '7', kind: 'buy', fxRate: 0.92, isin: 'US0378331005' });
-        expect(result.items[1]).toMatchObject({ kind: 'contribution', amount: 500, symbol: null });
+        expect(result.items[0]).toMatchObject({ id: '7', kind: 'buy', fxRate: 0.92, isin: 'US0378331005', notes: 'Compra mensual' });
+        expect(result.items[1]).toMatchObject({ kind: 'contribution', amount: 500, symbol: null, notes: '' });
     });
 
     it('valores no finitos o vacíos llegan como ausencia (null), no como 0', async () => {
