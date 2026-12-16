@@ -92,9 +92,13 @@ export function hasExperienceModeChoice(
  * Jerga visible en la navegación (auditoría principiante 2026-12-15:
  * «jerga desde el primer minuto»): en Simple, los destinos cuyo nombre
  * es una sigla o un anglicismo (Watchlist, Insider, 13F, DCA, ProPicks,
- * What-If…) se llaman por lo que hacen, en lenguaje llano. Intermedio y
- * Experto conservan el nombre técnico de siempre: mismo destino, misma
- * ruta, solo cambia la etiqueta. Las claves llanas viven en
+ * What-If…) o un nombre que no dice qué hay dentro (Inteligencia,
+ * Laboratorio, Cuellos de botella…) se llaman por lo que hacen, en
+ * lenguaje llano. Toda descripción de destino del catálogo tiene su
+ * versión llana: en Simple ninguna tarjeta de hub ni resultado del
+ * buscador explica un destino con jerga (amplitud, mediana, futuros…).
+ * Intermedio y Experto conservan el nombre técnico de siempre: mismo
+ * destino, misma ruta, solo cambia la etiqueta. Las claves llanas viven en
  * `nav.itemsPlain.*` / `nav.descriptionsPlain.*` (es y en).
  */
 const PLAIN_LABEL_KEYS: Readonly<Partial<Record<TranslationKey, TranslationKey>>> = {
@@ -111,6 +115,11 @@ const PLAIN_LABEL_KEYS: Readonly<Partial<Record<TranslationKey, TranslationKey>>
   'nav.items.calendarioMacro': 'nav.itemsPlain.calendarioMacro',
   'nav.items.temas': 'nav.itemsPlain.temas',
   'nav.items.cripto': 'nav.itemsPlain.cripto',
+  'nav.items.inteligencia': 'nav.itemsPlain.inteligencia',
+  'nav.items.laboratorio': 'nav.itemsPlain.laboratorio',
+  'nav.items.cuellos': 'nav.itemsPlain.cuellos',
+  'nav.items.resumenes': 'nav.itemsPlain.resumenes',
+  'nav.items.export': 'nav.itemsPlain.export',
 };
 
 const PLAIN_DESCRIPTION_KEYS: Readonly<Partial<Record<TranslationKey, TranslationKey>>> = {
@@ -124,6 +133,12 @@ const PLAIN_DESCRIPTION_KEYS: Readonly<Partial<Record<TranslationKey, Translatio
   'nav.descriptions.calendarioMacro': 'nav.descriptionsPlain.calendarioMacro',
   'nav.descriptions.recomendaciones': 'nav.descriptionsPlain.recomendaciones',
   'nav.descriptions.comunidad': 'nav.descriptionsPlain.comunidad',
+  'nav.descriptions.hoy': 'nav.descriptionsPlain.hoy',
+  'nav.descriptions.resumenes': 'nav.descriptionsPlain.resumenes',
+  'nav.descriptions.panoramaMercado': 'nav.descriptionsPlain.panoramaMercado',
+  'nav.descriptions.cuellos': 'nav.descriptionsPlain.cuellos',
+  'nav.descriptions.cripto': 'nav.descriptionsPlain.cripto',
+  'nav.descriptions.comparador': 'nav.descriptionsPlain.comparador',
 };
 
 /** Etiqueta de navegación según nivel: llana en Simple, técnica en el resto. */

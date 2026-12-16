@@ -76,7 +76,12 @@
     "estresHistorico": "Qué pasaría en una crisis",
     "calendarioMacro": "Fechas clave de la economía",
     "temas": "Tendencias de mercado",
-    "cripto": "Criptomonedas"
+    "cripto": "Criptomonedas",
+    "inteligencia": "Cómo va tu cartera",
+    "laboratorio": "Herramientas de tu cartera",
+    "cuellos": "Lo que escasea",
+    "resumenes": "Resumen del mercado",
+    "export": "Descargar tu diario"
   },
   "descriptions": {
     "hoy": "Pulso del mercado de hoy: amplitud de los índices, mediana de la sesión y valores extremos.",
@@ -106,7 +111,13 @@
     "temas": "Cómo van las grandes tendencias del mercado este año y este mes.",
     "calendarioMacro": "Fechas de tipos de interés, inflación y empleo, con resúmenes de los avisos de tus empresas.",
     "recomendaciones": "Qué estudiar hoy de tu cartera y de las empresas que sigues, y por qué.",
-    "comunidad": "Habla de cada empresa con otros miembros y sigue la actividad de las que te interesan."
+    "comunidad": "Habla de cada empresa con otros miembros y sigue la actividad de las que te interesan.",
+    "hoy": "Cómo va el mercado hoy: cuántos índices suben, cuántos bajan y cuáles se mueven más.",
+    "resumenes": "El mercado explicado antes de abrir, a mediodía, al cerrar y cada semana.",
+    "panoramaMercado": "Cómo van las bolsas, las acciones, las materias primas y las divisas, con la hora de cada precio.",
+    "cuellos": "Qué falta en el mundo —chips, energía, materiales— y qué empresas podrían aportarlo.",
+    "cripto": "Precios de las criptomonedas y si el ambiente es de miedo o de codicia, con la fuente y la hora.",
+    "comparador": "Pon hasta cuatro empresas lado a lado y compara sus cifras sin cambiar de pantalla."
   },
   "subroutes": {
     "foro": "Foro",

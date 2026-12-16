@@ -81,13 +81,26 @@ describe('lenguaje llano por nivel en la navegación', () => {
     expect(plainLabelKey('nav.items.propicks', 'principiante')).toBe('nav.itemsPlain.propicks');
     expect(plainLabelKey('nav.items.whatIf', 'principiante')).toBe('nav.itemsPlain.whatIf');
     expect(plainDescriptionKey('nav.descriptions.ownership', 'principiante')).toBe('nav.descriptionsPlain.ownership');
+    // Nombres que no dicen qué hay dentro: también se llaman por lo que hacen.
+    expect(plainLabelKey('nav.items.inteligencia', 'principiante')).toBe('nav.itemsPlain.inteligencia');
+    expect(plainLabelKey('nav.items.laboratorio', 'principiante')).toBe('nav.itemsPlain.laboratorio');
+    expect(plainLabelKey('nav.items.cuellos', 'principiante')).toBe('nav.itemsPlain.cuellos');
+    expect(plainLabelKey('nav.items.resumenes', 'principiante')).toBe('nav.itemsPlain.resumenes');
+    expect(plainLabelKey('nav.items.export', 'principiante')).toBe('nav.itemsPlain.export');
+    // Toda descripción de destino tiene versión llana en Simple.
+    for (const key of ['hoy', 'resumenes', 'panoramaMercado', 'cuellos', 'cripto', 'comparador'] as const) {
+      expect(plainDescriptionKey(`nav.descriptions.${key}`, 'principiante')).toBe(`nav.descriptionsPlain.${key}`);
+    }
   });
 
   it('Intermedio y Experto conservan el nombre técnico', () => {
     for (const mode of ['intermedio', 'avanzado'] as const) {
       expect(plainLabelKey('nav.items.watchlist', mode)).toBe('nav.items.watchlist');
       expect(plainLabelKey('nav.items.ownership', mode)).toBe('nav.items.ownership');
+      expect(plainLabelKey('nav.items.inteligencia', mode)).toBe('nav.items.inteligencia');
+      expect(plainLabelKey('nav.items.cuellos', mode)).toBe('nav.items.cuellos');
       expect(plainDescriptionKey('nav.descriptions.ownership', mode)).toBe('nav.descriptions.ownership');
+      expect(plainDescriptionKey('nav.descriptions.hoy', mode)).toBe('nav.descriptions.hoy');
     }
   });
 
