@@ -48,6 +48,7 @@ from app.services.async_bridge import run_from_any_context
 from app.services.budget import BudgetController
 from app.services.framework_terms_es import framework_term_es
 from app.services.llm_output_guard import inspect_text
+from app.services.library_context import evidence_role_label
 from app.services.llm_proposal_runner import paid_model_risk
 from app.services.memo_text_es import date_es, percent_es
 from app.services.number_format import format_compact_es
@@ -719,7 +720,7 @@ def fact_pack(
         title = str(item.get("title") or "Sin título").strip()
         if item.get("type") == "knowledge_chunk":
             locator = f"Biblioteca {item.get('knowledge_document_id')}"
-            texto = f"Documento de doctrina de inversión disponible: «{title}» (no es un dato financiero de esta empresa)."
+            texto = f"{evidence_role_label(item)} disponible: «{title}»."
         else:
             locator = f"Documento {item.get('document_id')}"
             texto = f"Documento disponible: «{title}» (contenido no verificado)."
