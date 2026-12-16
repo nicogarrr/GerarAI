@@ -34,6 +34,58 @@ def test_freshness_entry_ok_stale_unknown_y_futuro():
     assert health._freshness_entry([future], 900, now=NOW)["state"] == "stale"
 
 
+def test_freshness_future_beyond_skew_cannot_mask_another_heartbeat():
+    valid = NOW - timedelta(minutes=10)
+    invalid_future = NOW + timedelta(seconds=61)
+    assert health._freshness_entry([invalid_future, None, valid], 900, now=NOW) == {
+        "state": "ok",
+        "last_run_at": valid.isoformat(),
+    }
+
+
+def test_freshness_keeps_reported_past_and_existing_skew_boundary():
+    expired = NOW - timedelta(seconds=901)
+    bad_future = NOW + timedelta(seconds=61)
+    assert health._freshness_entry([expired, bad_future], 900, now=NOW) == {
+        "state": "stale",
+        "last_run_at": expired.isoformat(),
+    }
+    tolerated = NOW + timedelta(seconds=60)
+    assert health._freshness_entry([bad_future, expired, tolerated], 900, now=NOW) == {
+        "state": "ok",
+        "last_run_at": tolerated.isoformat(),
+    }
+
+
+def test_public_health_keeps_verified_scheduler_despite_one_future_job(monkeypatch):
+    import asyncio
+
+    from app.services import scheduler_heartbeat
+
+    valid = NOW - timedelta(seconds=30)
+    fake_runs = {
+        "queue_watchdog": NOW + timedelta(minutes=2),
+        "source_health_watchdog": valid,
+    }
+    monkeypatch.setattr(scheduler_heartbeat, "last_runs", lambda _ids: fake_runs)
+    read_freshness = health._freshness_status
+    monkeypatch.setattr(health, "_freshness_status", lambda: read_freshness(now=NOW))
+    monkeypatch.setattr(
+        health, "get_settings", lambda: SimpleNamespace(workers_enabled=False)
+    )
+    monkeypatch.setattr(health, "_database_status", lambda: "ok")
+    monkeypatch.setattr(health, "_providers_status", lambda: {"state": "unknown"})
+    monkeypatch.setattr(health, "_git_version", lambda: "main-test")
+    monkeypatch.setattr(health, "schema_migration_issues", lambda: [])
+
+    result = asyncio.run(health.health())
+
+    assert result["status"] == "ok"
+    assert result["scheduler"]["running"] is True
+    assert result["freshness"]["scheduler"]["last_run_at"] == valid.isoformat()
+    assert result["freshness"]["notifications"]["state"] == "unknown"
+
+
 def test_scheduler_externo_observable_por_latido(monkeypatch):
     monkeypatch.setattr(
         health, "get_settings", lambda: SimpleNamespace(workers_enabled=False)

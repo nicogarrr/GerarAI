@@ -113,10 +113,11 @@ def _freshness_entry(last_runs, max_age_seconds: float, *, now: datetime) -> dic
     seen = [run for run in last_runs if run is not None]
     if not seen:
         return {"state": "unknown", "last_run_at": None}
-    latest = max(seen)
-    age = (now - latest).total_seconds()
-    # Latido futuro mas alla del desfase de reloj: no es frescura, es un
-    # dato corrupto; no se afirma salud con el.
+    # Un latido corrupto en el futuro no puede tapar evidencia válida de
+    # otro job. Si todos son futuros, conservamos el diagnóstico stale.
+    ages = [(run, (now - run).total_seconds()) for run in seen]
+    usable = [(run, age) for run, age in ages if age >= -60]
+    latest, age = min(usable or ages, key=lambda entry: entry[1])
     state = "ok" if -60 <= age <= max_age_seconds else "stale"
     return {"state": state, "last_run_at": latest.astimezone(UTC).isoformat()}
 
