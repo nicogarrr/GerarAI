@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Panel } from '@/components/ui/panel';
 import { useT } from '@/lib/i18n/client';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 type WatchItem = {
   id: number;
@@ -215,7 +216,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
                 </blockquote>
                 {event.source_url && /^https:\/\//.test(event.source_url) ? (
                   <a
-                    href={event.source_url}
+                    href={safeHttpUrl(event.source_url) ?? undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-1 inline-flex min-h-11 min-w-11 items-center text-xs text-teal-400 underline underline-offset-4"
