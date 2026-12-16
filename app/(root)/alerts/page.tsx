@@ -70,11 +70,11 @@ export default async function AlertsPage() {
                 </Popover>
             </div>
 
-            {userId ? (
-                <Suspense fallback={null}>
-                    <PortfolioXraySection />
-                </Suspense>
-            ) : null}
+            {/* Lo primero en /alerts es lo que ha saltado y tus reglas:
+                la radiografía de cartera es la misma tarjeta de Cartera
+                (contexto, no la tarea de esta pantalla) y va tras el
+                gestor, para que en móvil no empuje las disparadas fuera
+                de la primera pantalla. */}
             <AlertsManager
                 userId={userId}
                 deliveryChannels={(
@@ -85,6 +85,11 @@ export default async function AlertsPage() {
                 )}
                 defaultAlertType={horizonDefaults(horizon).alertType}
             />
+            {userId ? (
+                <Suspense fallback={null}>
+                    <PortfolioXraySection />
+                </Suspense>
+            ) : null}
             {/* Alertas combinadas y por cruce de medias: encendidas por
                 defecto en el motor (ALERTAS_COMBINADAS_ENABLED); sin puerta
                 env en la UI (2026-12-15): el panel se monta siempre y el
