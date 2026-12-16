@@ -358,12 +358,14 @@ describe('getStockQuote', () => {
         const { getStockQuote } = await loadModule('key');
         fetchJSON.mockResolvedValue({ c: 150, t: 946684800 });
         process.env.FMP_BACKEND_URL = 'https://backend.example';
+        // cd de hoy: un cierre caducado se rechaza en origen (frescura).
+        const cd = new Date().toISOString().slice(0, 10);
         vi.stubGlobal('fetch', vi.fn(async () => ({
             ok: true,
-            json: async () => ({ c: 99, pc: 98, cd: '2026-10-27' }),
+            json: async () => ({ c: 99, pc: 98, cd }),
         })));
         const quote = await getStockQuote('SAN.MC');
-        expect(quote).toMatchObject({ c: 99, source: 'Yahoo Finance', kind: 'close', closeDate: '2026-10-27', t: null });
+        expect(quote).toMatchObject({ c: 99, source: 'Yahoo Finance', kind: 'close', closeDate: cd, t: null });
     });
 
     it('todo caído -> null (la UI rotula desconocido, no inventa)', async () => {

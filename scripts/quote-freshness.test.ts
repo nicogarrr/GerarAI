@@ -81,10 +81,14 @@ test('F358 real: sanitizeFinnhubQuote rechaza la cache de ayer y acepta la fresc
 });
 
 test('Yahoo exact candle date survives mapping without borrowing another series', () => {
-    const mapped = mapBackendYahooQuote({ c: 19.75, cd: '2026-10-16', ct: 1792134000 });
+    const mapped = mapBackendYahooQuote({ c: 19.75, cd: '2026-10-16', ct: 1792134000 }, now('2026-10-19T15:00:00Z'));
     assert.equal(mapped?.closeDate, '2026-10-16');
     assert.equal(mapped?.t, null);
     for (const cd of [undefined, '2026-02-30', 'garbage', '2026-10-16T00:00:00Z']) {
         assert.equal(mapBackendYahooQuote({ c: 19.75, cd })?.closeDate, null);
     }
+    // Caducidad: el viernes 16 servido el miércoles 21 ya no es el último
+    // cierre (exigible martes 20, tolerado lunes 19): miss honesto.
+    assert.equal(mapBackendYahooQuote({ c: 19.75, cd: '2026-10-16' }, now('2026-10-21T15:00:00Z')), null);
+    assert.ok(mapBackendYahooQuote({ c: 19.75, cd: '2026-10-19' }, now('2026-10-21T15:00:00Z')));
 });

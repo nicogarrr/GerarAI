@@ -27,7 +27,7 @@ beforeEach(() => {
  */
 describe('watchlist: cotización en subunidad (peniques)', () => {
     it('el cierre Yahoo del backend conserva su unidad (GBp)', () => {
-        const q = mapBackendYahooQuote({ c: 118.25, d: 0.05, dp: 0.0423, pc: 118.2, currency: 'GBp', cd: '2026-10-26' } as never);
+        const q = mapBackendYahooQuote({ c: 118.25, d: 0.05, dp: 0.0423, pc: 118.2, currency: 'GBp', cd: '2026-10-26' } as never, Date.UTC(2026, 9, 27, 15, 0));
         expect(q?.currency).toBe('GBp');
     });
 

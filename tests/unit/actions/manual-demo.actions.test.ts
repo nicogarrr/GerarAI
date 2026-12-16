@@ -664,7 +664,7 @@ describe('getManualDemoValuation: cotización real o N/D', () => {
     it('callback real del backend con divisa EUR declarada -> valorada 1050 (backend-yahoo)', async () => {
         state = stateWith(100000, 0, [bbvaPosition]);
         backendEnv();
-        backendFetch(async () => ({ ok: true, json: async () => ({ c: 10.5, pc: 10.4, currency: 'EUR', cd: '2026-11-06' }) } as Response));
+        backendFetch(async () => ({ ok: true, json: async () => ({ c: 10.5, pc: 10.4, currency: 'EUR', cd: '2026-11-23' }) } as Response));
         realBackendCallback();
         const m = await load();
         const result = await m.getManualDemoValuation();
@@ -678,7 +678,7 @@ describe('getManualDemoValuation: cotización real o N/D', () => {
     it('callback real del backend SIN divisa -> N/D, nunca inferida', async () => {
         state = stateWith(100000, 0, [bbvaPosition]);
         backendEnv();
-        backendFetch(async () => ({ ok: true, json: async () => ({ c: 10.5, pc: 10.4, cd: '2026-11-06' }) } as Response));
+        backendFetch(async () => ({ ok: true, json: async () => ({ c: 10.5, pc: 10.4, cd: '2026-11-23' }) } as Response));
         realBackendCallback();
         const m = await load();
         const result = await m.getManualDemoValuation();
@@ -1272,7 +1272,7 @@ describe('getManualDemoValuation: bordes de agregación', () => {
         process.env.FMP_BACKEND_URL = 'https://backend.test';
         process.env.RESEARCH_AUTH_SECRET = 's'.repeat(32);
         vi.stubGlobal('fetch', vi.fn(async (...args: Parameters<typeof fetch>): Promise<Response> => {
-            if (String(args[0]).includes('/api/market/quote/')) return { ok: true, json: async () => ({ c: 10.5, pc: 10.4, currency: 'EUR', cd: '2026-11-06' }) } as Response;
+            if (String(args[0]).includes('/api/market/quote/')) return { ok: true, json: async () => ({ c: 10.5, pc: 10.4, currency: 'EUR', cd: '2026-11-23' }) } as Response;
             return { ok: true, json: async () => [{ symbol: 'AAPL', currency: 'USD' }] } as Response;
         }));
         cacheGetQuote.mockImplementation(async (symbol: string, fetcher: (s: string, signal?: AbortSignal) => Promise<{ quote: unknown; fetchFailed: boolean; retryAfterSeconds: number | null }>) => {
