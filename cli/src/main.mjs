@@ -32,6 +32,8 @@ Datos (API key o sesión)
   watchlist [--limit N] [--offset N]         Tu watchlist
   portfolio                     Resumen de tu cartera
   propicks [--limit N]          Selección ProPicks vigente (API key, research:read)
+  community [texto] [--limit N] Feed de tesis de la comunidad (API key, community:read)
+  community-thesis <id> [--content]  Detalle de una tesis de la comunidad
   alerts                        Alertas y canales de entrega
 
 Opciones globales: --json (salida JSON), --help, --version
