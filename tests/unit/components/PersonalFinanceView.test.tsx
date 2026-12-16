@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { fireEvent, render as renderDom, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('@/lib/actions/personal-finance.actions', () => ({
     getPersonalFinance: vi.fn(async () => ({ ok: false })),
@@ -10,8 +11,10 @@ vi.mock('@/lib/actions/personal-finance.actions', () => ({
     deletePersonalFinanceEntry: vi.fn(async () => ({ ok: true })),
 }));
 
+import { savePersonalFinanceSettings, createPersonalFinanceEntry } from '@/lib/actions/personal-finance.actions';
 import PersonalFinanceView from '@/components/plan/PersonalFinanceView';
 import {
+    entryPayload,
     groupFlows,
     normalizePersonalFinance,
     settingsPayload,
@@ -28,12 +31,17 @@ const RAW = {
         balance_date: '2026-12-16',
         essential_monthly: 1200,
         cushion_months: 6,
+        pending_reviewed: true,
     },
     summary: {
         income: 3000, expenses: 1800, essential_expenses: 1200,
         nonessential_expenses: 600, savings: 1200, cushion_target: 7200,
         available_to_invest: 1500, plan_pending_current_period: 2000,
         shortfall: 500, contributions: 800, withdrawals: 100,
+        capacity: { today: '2026-12-16', reviewed: true,
+            week: { end: '2026-12-20', pending_expenses: 150, available: 1650 },
+            month: { end: '2026-12-31', pending_expenses: 300, available: 1500 },
+        },
         net_contributions: 700, remainder: 200, currency: 'EUR',
     },
     monthly: [
@@ -183,10 +191,12 @@ describe('PersonalFinanceView', () => {
     it('enseña disponible vs pendiente con UN solo aviso de falta', () => {
         const markup = render();
         const out = text(markup);
-        expect(out).toContain('Disponible para invertir');
+        expect(markup).toContain('aria-label="Disponible para invertir"');
         expect(out).toContain('Pendiente del periodo');
         expect(out).toContain('Colchón objetivo');
-        expect(out.match(/Te faltan/g)).toHaveLength(1);
+        expect(out).toContain('Margen para invertir esta semana');
+        expect(out).toContain('Margen para invertir este mes');
+        expect(out.match(/queda .* por debajo/g)).toHaveLength(1);
         expect(markup.match(/role="alert"/g)).toHaveLength(1);
     });
 
@@ -209,7 +219,7 @@ describe('PersonalFinanceView', () => {
         expect(out).toContain('Gastos esenciales al mes');
         expect(out).toContain('Meses de colchón');
         expect(out).toContain('Confirmo el saldo de hoy');
-        expect(out).not.toContain('Gastos pendientes');
+        expect(out).toContain('Gastos pendientes registrados');
         expect(out).toContain('Guardar');
         expect(out).toContain('Nómina');
         expect(out).toContain('Vivienda');
@@ -223,16 +233,65 @@ describe('PersonalFinanceView', () => {
     it('totales null se pintan «—», no 0', () => {
         const data = normalizePersonalFinance({
             ...RAW,
-            summary: { ...RAW.summary, available_to_invest: null, cushion_target: null, shortfall: null },
+            summary: { ...RAW.summary, capacity: undefined, available_to_invest: 123456, cushion_target: null, shortfall: null },
         });
         const out = text(renderToStaticMarkup(<PersonalFinanceView initialData={data} />));
-        expect(out).toContain('Disponible para invertir|—');
-        expect(out).not.toContain('Te faltan');
+        expect(out.match(/Sin datos suficientes/g)).toHaveLength(2);
+        expect(out).not.toContain('123.456');
+        expect(out).not.toContain('por debajo');
     });
 
     it('sin datos del backend enseña error con reintento, no una pantalla vacía', () => {
         const out = text(renderToStaticMarkup(<PersonalFinanceView initialData={null} />));
         expect(out).toContain('No se pudieron cargar');
         expect(out).toContain('Reintentar');
+    });
+});
+
+
+describe('horizontes y gastos pendientes', () => {
+    it('no infiere cifras con un saldo sin revisar, aunque haya números antiguos', () => {
+        const result = normalizePersonalFinance({ ...RAW, summary: { ...RAW.summary,
+            capacity: { ...RAW.summary.capacity, reviewed: false } } });
+        expect(result.summary.capacity?.week.available).toBeNull();
+        expect(result.summary.capacity?.month.available).toBeNull();
+        expect(result.summary.capacity?.week.pendingExpenses).toBe(150);
+    });
+
+    it('pide elegir colchón, permite 0 explícito y confirma la fecha del motor', async () => {
+        vi.mocked(savePersonalFinanceSettings).mockClear();
+        renderDom(<PersonalFinanceView initialData={normalizePersonalFinance({ ...RAW, settings: null })} />);
+        const select = screen.getByLabelText('Meses de colchón');
+        expect(select).toHaveValue('');
+        const save = screen.getByRole('button', { name: 'Guardar', exact: true });
+        fireEvent.change(screen.getByLabelText('Saldo fuera del bróker'), { target: { value: '1200' } });
+        fireEvent.change(screen.getByLabelText('Gastos esenciales al mes'), { target: { value: '350' } });
+        fireEvent.click(save);
+        expect(savePersonalFinanceSettings).not.toHaveBeenCalled();
+        fireEvent.change(select, { target: { value: '0' } });
+        fireEvent.click(screen.getByLabelText('Confirmo el saldo de hoy'));
+        fireEvent.click(screen.getByLabelText(/He elegido el colchón/));
+        fireEvent.click(save);
+        await waitFor(() => expect(savePersonalFinanceSettings).toHaveBeenCalledWith(expect.objectContaining({
+            cushionMonths: 0, balanceAsOf: '2026-12-16', pendingReviewed: true,
+        })));
+    });
+
+    it('marca un gasto futuro como pendiente sin alterar el tipo', async () => {
+        vi.mocked(createPersonalFinanceEntry).mockClear();
+        renderDom(<PersonalFinanceView initialData={normalizePersonalFinance(RAW)} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Añadir movimiento' }));
+        const section = screen.getByRole('button', { name: 'Guardar movimiento' }).closest('form')!;
+        const form = within(section);
+        fireEvent.change(form.getByLabelText('Categoría'), { target: { value: 'Recibo del mes' } });
+        fireEvent.change(form.getByLabelText('Importe'), { target: { value: '125' } });
+        fireEvent.change(form.getByLabelText('Fecha'), { target: { value: '2026-12-29' } });
+        fireEvent.click(form.getByLabelText('Aún no he pagado este gasto'));
+        fireEvent.click(form.getByRole('button', { name: 'Guardar movimiento' }));
+        await waitFor(() => expect(createPersonalFinanceEntry).toHaveBeenCalledWith(expect.objectContaining({
+            pending: true, kind: 'expense', amount: 125, date: '2026-12-29',
+        })));
+        expect(entryPayload({ pending: true, kind: 'expense', amount: 125, date: '2026-12-29',
+            category: 'Recibo', essential: false, note: '' })).toMatchObject({ pending: true });
     });
 });

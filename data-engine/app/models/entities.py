@@ -3421,6 +3421,7 @@ class PersonalFinanceSettings(TenantOwnedMixin, Base, TimestampMixin):
     balance_date: Mapped[_DateT] = mapped_column(Date)
     essential_monthly: Mapped[Decimal] = mapped_column(Numeric(20, 2))
     cushion_months: Mapped[int] = mapped_column(Integer)
+    pending_reviewed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class PersonalFinanceEntry(TenantOwnedMixin, Base, TimestampMixin):
@@ -3453,6 +3454,7 @@ class PersonalFinanceEntry(TenantOwnedMixin, Base, TimestampMixin):
     essential: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
     )
+    pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     amount: Mapped[Decimal] = mapped_column(Numeric(20, 2))
     currency: Mapped[str] = mapped_column(String(10))
     date: Mapped[_DateT] = mapped_column(Date, index=True)

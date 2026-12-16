@@ -247,7 +247,7 @@
     "tab": "Gastos y ahorro",
     "tabPlan": "Plan de inversión",
     "title": "Gastos y ahorro",
-    "info": "El saldo fuera del bróker es tu dinero en cuentas, separado de la cartera. El colchón objetivo son tus gastos esenciales mensuales por los meses que elijas. Lo disponible para invertir es lo que queda tras reservar el colchón. Las aportaciones al plan cuentan una sola vez: no se suman también como ahorro.",
+    "info": "El saldo de hoy ya incluye los gastos pagados, los cobros y las aportaciones realizados. Para cada plazo se restan el colchón elegido y los gastos pendientes hasta su cierre, incluidos los vencidos. Los cobros previstos no cuentan y las dos cifras no se suman.",
     "loadError": "No se pudieron cargar tus gastos y ahorro.",
     "retry": "Reintentar",
     "loading": "Cargando…",
@@ -267,7 +267,14 @@
       "available": "Disponible para invertir",
       "pending": "Pendiente del periodo",
       "cushionTarget": "Colchón objetivo",
-      "shortfall": "Te faltan {amount} para cubrir la aportación pendiente del periodo."
+      "shortfall": "El margen de este mes queda {amount} por debajo de la aportación pendiente del periodo.",
+      "week": "Margen para invertir esta semana",
+      "month": "Margen para invertir este mes",
+      "until": "Hasta el {date}",
+      "reserve": "Gastos pendientes registrados: {amount}",
+      "unavailable": "Sin datos suficientes",
+      "needsReview": "Confirma el saldo de hoy y revisa los gastos pendientes para ver el margen.",
+      "mixedCurrency": "Hay gastos pendientes en otra divisa. No se calcula el margen del plazo que los incluye."
     },
     "settings": {
       "title": "Tu colchón",
@@ -284,7 +291,9 @@
       "errorCash": "Indica un saldo válido (0 o más).",
       "errorEssential": "Indica unos gastos esenciales válidos (0 o más).",
       "errorCushion": "Los meses de colchón van de 0 a 24.",
-      "errorDate": "Indica la fecha del saldo."
+      "errorDate": "Indica la fecha del saldo.",
+      "chooseCushion": "Elige los meses",
+      "confirmPending": "He elegido el colchón y anotado los gastos pendientes, incluidos los vencidos, hasta el fin de esta semana o de este mes, lo que quede más lejos."
     },
     "flows": {
       "title": "A dónde va tu ingreso",
@@ -336,7 +345,12 @@
       "deleteConfirm": "¿Eliminar este movimiento?",
       "deleteError": "No se pudo eliminar. Inténtalo de nuevo.",
       "editAria": "Editar movimiento: {label}",
-      "deleteAria": "Eliminar movimiento: {label}"
-    }
+      "deleteAria": "Eliminar movimiento: {label}",
+      "markPending": "Aún no he pagado este gasto",
+      "pending": "Pendiente de pago",
+      "pendingHint": "Los gastos pendientes de esta semana o mes se muestran aunque queden fuera del rango del historial. No cuentan como pagados."
+    },
+    "linkFromPortfolio": "Ver gastos y ahorro en Plan",
+    "linkToPortfolio": "Ver el historial de movimientos de tu cartera"
   }
 }

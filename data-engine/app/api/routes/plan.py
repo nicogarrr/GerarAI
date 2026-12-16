@@ -150,6 +150,7 @@ class PersonalFinanceSettingsInput(BaseModel):
     balance_date: date
     essential_monthly: float = Field(ge=0, le=1_000_000_000)
     cushion_months: int = Field(ge=0, le=24)
+    pending_reviewed: bool = Field(default=False, strict=True)
 
     _currency_is_iso = field_validator("currency")(_iso_currency)
 
@@ -160,6 +161,7 @@ class PersonalFinanceEntryInput(BaseModel):
     kind: Literal["income", "expense"]
     category: str = Field(min_length=1, max_length=80)
     essential: bool = False
+    pending: bool = Field(default=False, strict=True)
     amount: float = Field(gt=0, le=10_000_000)
     # Sin divisa: la de settings si existe, EUR si no.
     currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
@@ -184,6 +186,7 @@ class PersonalFinanceEntryPatchInput(BaseModel):
     kind: Literal["income", "expense"] | None = None
     category: str | None = Field(default=None, min_length=1, max_length=80)
     essential: bool | None = None
+    pending: bool | None = Field(default=None, strict=True)
     amount: float | None = Field(default=None, gt=0, le=10_000_000)
     currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
     date: _DateT | None = None
@@ -412,6 +415,7 @@ def upsert_personal_finance_settings(
             balance_date=payload.balance_date,
             essential_monthly=Decimal(str(payload.essential_monthly)),
             cushion_months=payload.cushion_months,
+            pending_reviewed=payload.pending_reviewed,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -434,6 +438,7 @@ def create_personal_finance_entry(
             currency=payload.currency,
             date_=payload.date,
             note=payload.note,
+            pending=payload.pending,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

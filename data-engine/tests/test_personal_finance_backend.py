@@ -120,7 +120,7 @@ def test_overview_cushion_sankey_and_no_double_counting(engine):
     assert out["settings"] == {
         "outside_broker_balance": 2500.0, "currency": "EUR",
         "balance_date": "2026-04-01", "essential_monthly": 1000.0,
-        "cushion_months": 3,
+        "cushion_months": 3, "pending_reviewed": False,
     }
     summary = out["summary"]
     assert summary["income"] == 2000.0
@@ -129,7 +129,7 @@ def test_overview_cushion_sankey_and_no_double_counting(engine):
     assert summary["nonessential_expenses"] == 200.0
     assert summary["savings"] == 1000.0
     assert summary["cushion_target"] == 3000.0  # 1000 x 3 meses
-    assert summary["available_to_invest"] == 0.0  # max(0, 2500 - 3000)
+    assert summary["available_to_invest"] is None  # el saldo del 1 no sirve el día 15
     assert summary["contributions"] == 300.0
     assert summary["withdrawals"] == 100.0
     assert summary["net_contributions"] == 200.0
@@ -137,7 +137,7 @@ def test_overview_cushion_sankey_and_no_double_counting(engine):
     assert summary["currency"] == "EUR"
     # Pendiente del periodo en curso (abril): cuota 300 - neto 50.
     assert summary["plan_pending_current_period"] == 250.0
-    assert summary["shortfall"] == 250.0  # max(0, 250 - disponible 0)
+    assert summary["shortfall"] is None  # no comparar el plan con un saldo antiguo
 
     assert out["monthly"] == [{
         "month": "2026-02", "income": 2000.0, "expenses": 1000.0,
@@ -180,13 +180,14 @@ def test_pending_is_current_period_not_accumulated_gap(engine):
     db.close()
 
 
-def test_available_and_shortfall_with_balance_above_cushion(engine):
+def test_available_and_shortfall_with_balance_above_cushion(engine, monkeypatch):
     db, _ = _tenant_session(engine, "pf-available")
     _seed_plan_and_finance(db)
+    monkeypatch.setattr("app.services.personal_finance_service.local_today", lambda: date(2026, 4, 15))
     PersonalFinanceService().upsert_settings(
         db, outside_broker_balance=Decimal("3200"), currency="EUR",
-        balance_date=date(2026, 4, 1), essential_monthly=Decimal("1000"),
-        cushion_months=3,
+        balance_date=date(2026, 4, 15), essential_monthly=Decimal("1000"),
+        cushion_months=3, pending_reviewed=True,
     )
     out = PersonalFinanceService().overview(
         db, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28),
@@ -535,7 +536,7 @@ def test_routes_contract_and_cross_tenant(monkeypatch):
     assert set(payload) == {"settings", "summary", "monthly", "sankey", "entries"}
     assert set(payload["summary"]) == {
         "income", "expenses", "essential_expenses", "nonessential_expenses",
-        "savings", "cushion_target", "available_to_invest",
+        "savings", "cushion_target", "available_to_invest", "capacity",
         "plan_pending_current_period", "shortfall", "contributions",
         "withdrawals", "net_contributions", "remainder", "currency",
     }
@@ -543,7 +544,7 @@ def test_routes_contract_and_cross_tenant(monkeypatch):
     assert payload["summary"]["withdrawals"] == 100.0
     assert payload["summary"]["net_contributions"] == -100.0
     assert set(payload["entries"][0]) == {
-        "id", "kind", "category", "essential", "amount", "currency", "date", "note",
+        "id", "kind", "category", "essential", "pending", "amount", "currency", "date", "note",
     }
     assert set(payload["monthly"][0]) == {
         "month", "income", "expenses", "essential_expenses",
@@ -563,6 +564,32 @@ def test_routes_contract_and_cross_tenant(monkeypatch):
         "gross", "net", "fees", "currency", "fx_rate", "amount", "notes",
     }
     assert history["items"][0]["amount"] == -100.0
+
+    # La API registra un vencimiento sin convertirlo en gasto pagado.
+    pending_expense = signed_request(
+        client, SECRET, tenant_ext, "pf-user", "POST", "/api/plan/personal-finance/entries",
+        json_body={"kind": "expense", "category": "Fixture pending", "amount": 125,
+                   "currency": "EUR", "date": today, "pending": True},
+    )
+    assert pending_expense.status_code == 201 and pending_expense.json()["pending"] is True
+    pending_id = pending_expense.json()["id"]
+    review = signed_request(
+        client, SECRET, tenant_ext, "pf-user", "PUT", "/api/plan/personal-finance/settings",
+        json_body={"outside_broker_balance": 1700, "currency": "EUR", "balance_date": today,
+                   "essential_monthly": 1000, "cushion_months": 1, "pending_reviewed": True},
+    )
+    assert review.status_code == 200 and review.json()["pending_reviewed"] is True
+    overview = signed_request(client, SECRET, tenant_ext, "pf-user", "GET", "/api/plan/personal-finance").json()
+    assert overview["summary"]["expenses"] == 0.0
+    assert overview["summary"]["capacity"]["week"]["available"] == 575.0
+    assert signed_request(client, SECRET, other_ext, "pf-user", "PATCH",
+        f"/api/plan/personal-finance/entries/{pending_id}", json_body={"pending": False}).status_code == 404
+    paid = signed_request(client, SECRET, tenant_ext, "pf-user", "PATCH",
+        f"/api/plan/personal-finance/entries/{pending_id}", json_body={"pending": False})
+    assert paid.status_code == 200 and paid.json()["pending"] is False
+    after = signed_request(client, SECRET, tenant_ext, "pf-user", "GET", "/api/plan/personal-finance").json()
+    assert after["summary"]["expenses"] == 125.0
+    assert after["summary"]["capacity"]["month"]["available"] is None
 
     # Otro tenant no ve ni toca el movimiento.
     res = signed_request(
@@ -596,3 +623,118 @@ def test_settings_upsert_is_atomic_one_row_per_tenant(engine):
     rows = db.execute(text("SELECT COUNT(*) FROM personal_finance_settings")).scalar()
     assert rows == 1
     db.close()
+
+
+def test_capacity_uses_today_and_overdue_across_report_ranges_without_paid_or_plan_double_counting(engine, monkeypatch):
+    from datetime import timedelta
+
+    from app.models import PersonalFinanceEntry
+
+    today = date(2026, 12, 16)  # miércoles
+    monkeypatch.setattr('app.services.personal_finance_service.local_today', lambda: today)
+    db, _ = _tenant_session(engine, 'pf-horizons')
+    pf = PersonalFinanceService()
+    plan_service = InvestmentPlanService()
+    plan_service.upsert_plan(db, monthly_contribution=Decimal('1000'), start_date=today.replace(day=1),
+                             horizon_years=30, target_allocations=[], monthly_contribution_currency='EUR')
+    plan_service.add_contribution(db, date_=today, amount=Decimal('150'), currency='EUR')
+
+    for day, kind, amount, pending, currency in [
+        (date(2026, 11, 30), 'expense', '20', True, 'EUR'),
+        (date(2026, 12, 18), 'expense', '230', True, 'EUR'),
+        (date(2026, 12, 29), 'expense', '100', True, 'EUR'),
+        (date(2027, 1, 4), 'expense', '888', True, 'EUR'),
+        (today, 'expense', '42.20', False, 'EUR'),
+        (today, 'income', '900', False, 'EUR'),
+    ]:
+        pf.create_entry(db, kind=kind, category='Fixture', essential=False, amount=Decimal(amount),
+                        currency=currency, date_=day, note='', pending=pending)
+    # Legacy rows (API tolerated tomorrow before this change) remain in the
+    # history but must not increase settled amounts before their date.
+    db.add(PersonalFinanceEntry(kind='income', category='Legacy future', essential=False,
+                               amount=Decimal(500), currency='EUR', date=today + timedelta(days=1), note=''))
+    db.commit()
+
+    def totals(start=date(2026, 12, 1), end=today, as_of=today):
+        return pf.overview(db, date_from=start, date_to=end, today=as_of)['summary']
+
+    params = dict(outside_broker_balance=Decimal(1600), currency='EUR', balance_date=today,
+                  essential_monthly=Decimal(350), cushion_months=2)
+    pf.upsert_settings(db, **params)
+    assert totals()['capacity']['week']['available'] is None
+    pf.upsert_settings(db, **params, pending_reviewed=True)
+    summary = totals(end=date(2026, 12, 31))
+    assert summary['capacity'] == {
+        'today': '2026-12-16', 'reviewed': True,
+        'week': {'end': '2026-12-20', 'pending_expenses': 250.0, 'available': 650.0},
+        'month': {'end': '2026-12-31', 'pending_expenses': 350.0, 'available': 550.0},
+    }
+    assert summary['available_to_invest'] == 550.0 and summary['plan_pending_current_period'] == 850.0
+    assert summary['income'] == 900.0 and summary['expenses'] == 42.20 and summary['contributions'] == 150.0
+    assert totals(start=date(2026, 10, 1), end=date(2026, 10, 31))['capacity'] == summary['capacity']
+    assert totals(as_of=today + timedelta(days=1))['capacity']['week']['available'] is None
+    with pytest.raises(ValueError):
+        pf.create_entry(db, kind='income', category='Future', essential=False, amount=Decimal(100),
+                        currency='EUR', date_=date(2026, 12, 17), note='')
+    foreign = pf.create_entry(db, kind='expense', category='Foreign', essential=False, amount=Decimal(10),
+                              currency='USD', date_=date(2026, 12, 27), note='', pending=True)
+    assert totals()['capacity']['reviewed'] is False
+    pf.upsert_settings(db, **params, pending_reviewed=True)
+    assert totals()['capacity']['week']['available'] == 650.0
+    assert totals()['capacity']['month']['available'] is None
+    assert pf.delete_entry(db, foreign.id)
+    assert totals()['capacity']['reviewed'] is False
+    pf.upsert_settings(db, **params, pending_reviewed=True)
+    transfer = plan_service.add_contribution(db, date_=today, amount=Decimal('25'), currency='EUR', kind='withdrawal')
+    assert totals()['capacity']['reviewed'] is False
+    pf.upsert_settings(db, **params, pending_reviewed=True)
+    assert plan_service.delete_contribution(db, transfer.id)
+    assert totals()['capacity']['reviewed'] is False
+    db.close()
+
+
+def test_capacity_horizons_are_calendar_bounds_at_month_end_and_zero_is_valid(engine, monkeypatch):
+    today = date(2027, 3, 31)  # miércoles, el domingo cae en abril
+    monkeypatch.setattr('app.services.personal_finance_service.local_today', lambda: today)
+    db, _ = _tenant_session(engine, 'pf-month-end')
+    pf = PersonalFinanceService()
+    pf.create_entry(db, kind='expense', category='April', essential=False, amount=Decimal(200),
+                    currency='EUR', date_=date(2027, 4, 1), note='', pending=True)
+    pf.upsert_settings(db, outside_broker_balance=Decimal(100), currency='EUR', balance_date=today,
+                       essential_monthly=Decimal(0), cushion_months=0, pending_reviewed=True)
+    cap = pf.overview(db, date_from=today, date_to=today, today=today)['summary']['capacity']
+    assert cap['week'] == {'end': '2027-04-04', 'pending_expenses': 200.0, 'available': 0.0}
+    assert cap['month'] == {'end': '2027-03-31', 'pending_expenses': 0.0, 'available': 100.0}
+    db.close()
+
+
+def test_migration_0197_marks_legacy_unreviewed_without_rewriting_entries(tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    path = Path(__file__).resolve().parents[1] / 'alembic/versions/0197_finance_horizons.py'
+    spec = importlib.util.spec_from_file_location('mig0197', path)
+    assert spec is not None and spec.loader is not None
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    eng = create_engine(f"sqlite:///{tmp_path / 'mig197.db'}")
+    with eng.begin() as conn:
+        conn.execute(text('CREATE TABLE personal_finance_settings (id INTEGER PRIMARY KEY, balance NUMERIC)'))
+        conn.execute(text('CREATE TABLE personal_finance_entries (id INTEGER PRIMARY KEY, amount NUMERIC)'))
+        conn.execute(text('INSERT INTO personal_finance_settings VALUES (1, 750)'))
+        conn.execute(text('INSERT INTO personal_finance_entries VALUES (1, 125)'))
+        with Operations.context(MigrationContext.configure(conn)):
+            migration.upgrade()
+            assert conn.execute(text('SELECT balance, pending_reviewed FROM personal_finance_settings')).one() == (750, 0)
+            assert conn.execute(text('SELECT amount, pending FROM personal_finance_entries')).one() == (125, 0)
+            conn.execute(text('UPDATE personal_finance_entries SET pending = true'))
+            with pytest.raises(RuntimeError, match='unpaid finance entries'):
+                migration.downgrade()
+            conn.execute(text('UPDATE personal_finance_entries SET pending = false'))
+            migration.downgrade()
+        assert conn.execute(text('SELECT * FROM personal_finance_settings')).one() == (1, 750)
+        assert conn.execute(text('SELECT * FROM personal_finance_entries')).one() == (1, 125)
+    eng.dispose()

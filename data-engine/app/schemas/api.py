@@ -3577,6 +3577,20 @@ class PersonalFinanceSettingsOut(BaseModel):
     balance_date: str
     essential_monthly: float
     cushion_months: int
+    pending_reviewed: bool
+
+
+class FinanceHorizonOut(BaseModel):
+    end: str
+    pending_expenses: float | None
+    available: float | None
+
+
+class FinanceCapacityOut(BaseModel):
+    today: str
+    reviewed: bool
+    week: FinanceHorizonOut
+    month: FinanceHorizonOut
 
 
 class PersonalFinanceSummaryOut(BaseModel):
@@ -3587,6 +3601,7 @@ class PersonalFinanceSummaryOut(BaseModel):
     savings: float | None
     cushion_target: float | None
     available_to_invest: float | None
+    capacity: FinanceCapacityOut
     plan_pending_current_period: float | None
     shortfall: float | None
     contributions: float | None
@@ -3630,6 +3645,7 @@ class PersonalFinanceEntryOut(BaseModel):
     kind: Literal["income", "expense"]
     category: str
     essential: bool
+    pending: bool
     amount: float
     currency: str
     date: str

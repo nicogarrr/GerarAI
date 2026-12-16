@@ -110,7 +110,8 @@ export default function PersonalFinanceView({
     // null del backend (sin FX / sin saldo) se pinta «—», nunca 0 ni derivado.
     const money = (value: number | null) =>
         value === null ? '—' : f.formatMoney(value, currency);
-    const shortfall = summary.shortfall !== null && summary.shortfall > 0
+    const capacity = pending || loadFailed ? null : summary.capacity;
+    const shortfall = capacity?.month.available != null && summary.shortfall !== null && summary.shortfall > 0
         ? summary.shortfall
         : null;
 
@@ -182,19 +183,25 @@ export default function PersonalFinanceView({
                 </p>
             ) : null}
 
-            {/* Disponible vs pendiente: UN aviso si no llega */}
-            <section aria-label={t('plan.personalFinance.summary.available')} className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-teal-800/60 bg-surface-1 p-4">
-                    <p className="flex items-center gap-1 text-sm text-gray-400">
-                        {t('plan.personalFinance.summary.available')}
-                        <InfoTip label={t('plan.personalFinance.title')}>
-                            <p>{t('plan.personalFinance.info')}</p>
-                        </InfoTip>
-                    </p>
-                    <p className="mt-1 text-3xl font-bold tabular-nums text-gray-100">
-                        {money(summary.availableToInvest)}
-                    </p>
-                </div>
+            <section aria-label={t('plan.personalFinance.summary.available')} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {(['week', 'month'] as const).map((span) => {
+                    const horizon = capacity?.[span];
+                    return <div key={span} className="min-w-0 rounded-xl border border-teal-800/60 bg-surface-1 p-4">
+                        <p className="flex items-center gap-1 text-sm text-gray-300">
+                            {t(span === 'week' ? 'plan.personalFinance.summary.week' : 'plan.personalFinance.summary.month')}
+                            {span === 'week' && <InfoTip label={t('plan.personalFinance.title')}><p>{t('plan.personalFinance.info')}</p></InfoTip>}
+                        </p>
+                        <p className="mt-1 break-words text-2xl font-bold tabular-nums text-gray-100" data-private-amount={horizon?.available != null || undefined}>
+                            {horizon?.available == null ? t('plan.personalFinance.summary.unavailable') : money(horizon.available)}
+                        </p>
+                        {horizon && <p className="mt-1 text-xs text-gray-300">
+                            {t('plan.personalFinance.summary.until', { date: f.formatUserDate(horizon.end) })}
+                        </p>}
+                        {horizon?.pendingExpenses != null && <p className="mt-1 text-xs text-gray-300" data-private-amount>
+                            {t('plan.personalFinance.summary.reserve', { amount: money(horizon.pendingExpenses) })}
+                        </p>}
+                    </div>;
+                })}
                 <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
                     <p className="text-sm text-gray-400">{t('plan.personalFinance.summary.pending')}</p>
                     <p className="mt-1 text-2xl font-semibold tabular-nums text-gray-100">
@@ -208,6 +215,10 @@ export default function PersonalFinanceView({
                     </p>
                 </div>
             </section>
+            {capacity && !capacity.reviewed && <p className="text-sm text-gray-300">{t('plan.personalFinance.summary.needsReview')}</p>}
+            {capacity?.reviewed && (capacity.week.pendingExpenses === null || capacity.month.pendingExpenses === null) && (
+                <p className="text-sm text-gray-300">{t('plan.personalFinance.summary.mixedCurrency')}</p>
+            )}
             {shortfall !== null ? (
                 <p role="alert" className="rounded-xl border border-amber-800/60 bg-surface-1 px-4 py-3 text-sm text-amber-200">
                     {t('plan.personalFinance.summary.shortfall', {
@@ -218,8 +229,9 @@ export default function PersonalFinanceView({
             <BeginnerNote>{t('plan.personalFinance.info')}</BeginnerNote>
 
             <SettingsForm
-                key={`${settings.cashOutsideBroker}-${settings.essentialMonthlyExpenses}-${settings.cushionMonths}-${settings.balanceAsOf}-${settings.currency}`}
+                key={`${settings.cashOutsideBroker}-${settings.essentialMonthlyExpenses}-${settings.cushionMonths}-${settings.balanceAsOf}-${settings.currency}-${settings.pendingReviewed}`}
                 settings={settings}
+                currentDate={summary.capacity?.today ?? null}
                 locale={locale}
                 onSaved={refresh}
             />
@@ -239,7 +251,7 @@ export default function PersonalFinanceView({
                 <MonthlyTable data={data} currency={currency} />
             </AdvancedDetail>
 
-            <EntriesSection entries={data.entries} currency={currency} locale={locale} onChanged={refresh} />
+            <EntriesSection entries={data.entries} currency={currency} locale={locale} canMarkPending={!!summary.capacity} onChanged={refresh} />
         </div>
     );
 }
@@ -312,10 +324,12 @@ function MonthlyTable({ data, currency }: { data: PersonalFinanceData; currency:
 
 function SettingsForm({
     settings,
+    currentDate,
     locale,
     onSaved,
 }: {
     settings: PersonalFinanceData['settings'];
+    currentDate: string | null;
     locale: string;
     onSaved: () => void;
 }) {
@@ -323,9 +337,10 @@ function SettingsForm({
     const uid = useId();
     const [cash, setCash] = useState(amountText(settings.cashOutsideBroker));
     const [essential, setEssential] = useState(amountText(settings.essentialMonthlyExpenses));
-    const [cushion, setCushion] = useState(settings.cushionMonths ?? 6);
-    const [balanceDate, setBalanceDate] = useState(settings.balanceAsOf ?? todayIso());
-    const [confirmToday, setConfirmToday] = useState(settings.balanceAsOf === todayIso());
+    const [cushion, setCushion] = useState(settings.cushionMonths?.toString() ?? '');
+    const [balanceDate, setBalanceDate] = useState(settings.balanceAsOf ?? currentDate ?? todayIso());
+    const [confirmToday, setConfirmToday] = useState(false);
+    const [pendingReviewed, setPendingReviewed] = useState(false);
     const [currency, setCurrency] = useState(settings.currency || 'EUR');
     const [error, setError] = useState<string | null>(null);
     const [saved, setSaved] = useState(false);
@@ -341,8 +356,9 @@ function SettingsForm({
         const input: SettingsInput = {
             cashOutsideBroker: parse(cash) ?? Number.NaN,
             essentialMonthlyExpenses: parse(essential) ?? Number.NaN,
-            cushionMonths: cushion,
-            balanceAsOf: confirmToday ? todayIso() : balanceDate,
+            cushionMonths: cushion === '' ? Number.NaN : Number(cushion),
+            balanceAsOf: confirmToday && currentDate ? currentDate : balanceDate,
+            ...(currentDate ? { pendingReviewed: confirmToday && pendingReviewed } : {}),
             currency,
         };
         const field = validateSettings(input);
@@ -391,21 +407,21 @@ function SettingsForm({
                             value={essential} onChange={(e) => setEssential(e.target.value)} className="min-h-11" />
                     </div>
                     <div className={fieldClass}>
-                        <Label htmlFor={`${uid}-cushion`}>
-                            {t('plan.personalFinance.settings.cushionMonths')}: {cushion}
-                        </Label>
-                        <input id={`${uid}-cushion`} type="range" min={0} max={24} step={1}
-                            value={cushion} onChange={(e) => setCushion(Number(e.target.value))}
-                            className="min-h-11 w-full accent-teal-400" />
+                        <Label htmlFor={`${uid}-cushion`}>{t('plan.personalFinance.settings.cushionMonths')}</Label>
+                        <select id={`${uid}-cushion`} value={cushion} onChange={(e) => setCushion(e.target.value)}
+                            className="min-h-11 rounded-lg border border-gray-700 bg-surface-1 px-3 text-base text-gray-100">
+                            <option value="" disabled>{t('plan.personalFinance.settings.chooseCushion')}</option>
+                            {Array.from({ length: 25 }, (_, months) => <option key={months} value={months}>{months}</option>)}
+                        </select>
                     </div>
                     <div className={fieldClass}>
                         <Label htmlFor={`${uid}-date`}>{t('plan.personalFinance.settings.balanceDate')}</Label>
-                        <Input id={`${uid}-date`} type="date" value={confirmToday ? todayIso() : balanceDate}
-                            disabled={confirmToday}
+                        <Input id={`${uid}-date`} type="date" value={confirmToday && currentDate ? currentDate : balanceDate}
+                            disabled={confirmToday && !!currentDate}
                             onChange={(e) => setBalanceDate(e.target.value)} className="min-h-11" />
                         <label className="flex min-h-11 items-center gap-2 text-sm text-gray-200">
-                            <input type="checkbox" checked={confirmToday}
-                                onChange={(e) => setConfirmToday(e.target.checked)}
+                            <input type="checkbox" checked={confirmToday} disabled={!currentDate}
+                                onChange={(e) => { setConfirmToday(e.target.checked); if (!e.target.checked) setPendingReviewed(false); }}
                                 className="size-5 accent-teal-400" />
                             {t('plan.personalFinance.settings.confirmToday')}
                         </label>
@@ -420,6 +436,11 @@ function SettingsForm({
                             ))}
                         </select>
                     </div>
+                    <label className="flex min-h-11 items-start gap-2 text-sm text-gray-200 sm:col-span-2 lg:col-span-3">
+                        <input type="checkbox" checked={pendingReviewed} disabled={!currentDate || !confirmToday}
+                            onChange={(e) => setPendingReviewed(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-teal-400" />
+                        {t('plan.personalFinance.settings.confirmPending')}
+                    </label>
                     <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-3">
                         <Button type="submit" disabled={saving} className="min-h-11">
                             {saving ? t('plan.personalFinance.settings.saving') : t('plan.personalFinance.settings.save')}
@@ -445,11 +466,13 @@ function EntriesSection({
     entries,
     currency,
     locale,
+    canMarkPending,
     onChanged,
 }: {
     entries: PersonalFinanceEntry[];
     currency: string;
     locale: string;
+    canMarkPending: boolean;
     onChanged: () => void;
 }) {
     const t = useT();
@@ -486,12 +509,14 @@ function EntriesSection({
                 ) : null}
             </CardHeader>
             <CardContent className="grid gap-4">
+                {canMarkPending && <p className="text-sm text-gray-300">{t('plan.personalFinance.entries.pendingHint')}</p>}
                 {editing !== null ? (
                     <EntryForm
                         key={editing === 'new' ? 'new' : editing.id}
                         entry={editing === 'new' ? null : editing}
                         currency={currency}
                         locale={locale}
+                        canMarkPending={canMarkPending}
                         onCancel={() => setEditing(null)}
                         onSaved={() => { setEditing(null); onChanged(); }}
                     />
@@ -510,9 +535,10 @@ function EntriesSection({
                             return (
                                 <li key={entry.id}
                                     className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-gray-800 px-3 py-2">
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-medium text-gray-100">
+                                    <div className="min-w-0 basis-full sm:flex-1">
+                                        <p className="break-words text-sm font-medium text-gray-100">
                                             {entry.category || t(`plan.personalFinance.entries.${entry.kind}`)}
+                                            {entry.pending && <span className="ml-2 text-xs text-amber-300">{t('plan.personalFinance.entries.pending')}</span>}
                                             {entry.kind === 'expense' && entry.essential ? (
                                                 <span className="ml-2 text-xs font-normal text-teal-300">
                                                     {t('plan.personalFinance.entries.essential')}
@@ -569,12 +595,14 @@ function EntryForm({
     entry,
     currency,
     locale,
+    canMarkPending,
     onCancel,
     onSaved,
 }: {
     entry: PersonalFinanceEntry | null;
     currency: string;
     locale: string;
+    canMarkPending: boolean;
     onCancel: () => void;
     onSaved: () => void;
 }) {
@@ -583,6 +611,7 @@ function EntryForm({
     const [kind, setKind] = useState<'income' | 'expense'>(entry?.kind ?? 'expense');
     const [category, setCategory] = useState(entry?.category ?? '');
     const [essential, setEssential] = useState(entry?.essential ?? false);
+    const [pendingExpense, setPendingExpense] = useState(entry?.pending ?? false);
     const [date, setDate] = useState(entry?.date || todayIso());
     const [amount, setAmount] = useState(entry ? amountText(entry.amount) : '');
     const [note, setNote] = useState(entry?.note ?? '');
@@ -597,6 +626,7 @@ function EntryForm({
             kind,
             category,
             essential,
+            ...(canMarkPending ? { pending: kind === 'expense' && pendingExpense } : {}),
             date,
             amount: parsed ?? Number.NaN,
             // Editar conserva la divisa registrada; crear usa la del resumen.
@@ -636,7 +666,7 @@ function EntryForm({
                         <label key={option}
                             className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-gray-700 px-3 text-sm text-gray-100 has-checked:border-teal-500 has-checked:bg-teal-950">
                             <input type="radio" name={`${uid}-kind`} value={option} checked={kind === option}
-                                onChange={() => setKind(option)} className="size-4 accent-teal-400" />
+                                onChange={() => { setKind(option); if (option === 'income') setPendingExpense(false); }} className="size-4 accent-teal-400" />
                             {t(`plan.personalFinance.entries.${option}`)}
                         </label>
                     ))}
@@ -662,13 +692,18 @@ function EntryForm({
                 <Input id={`${uid}-note`} value={note} autoComplete="off"
                     onChange={(e) => setNote(e.target.value)} className="min-h-11" />
             </div>
-            {kind === 'expense' ? (
+            {kind === 'expense' ? <>
                 <label className="flex min-h-11 items-center gap-2 self-end text-sm text-gray-200">
                     <input type="checkbox" checked={essential}
                         onChange={(e) => setEssential(e.target.checked)} className="size-5 accent-teal-400" />
                     {t('plan.personalFinance.entries.essential')}
                 </label>
-            ) : null}
+                {canMarkPending && <label className="flex min-h-11 items-center gap-2 self-end text-sm text-gray-200">
+                    <input type="checkbox" checked={pendingExpense} onChange={(e) => setPendingExpense(e.target.checked)}
+                        className="size-5 accent-teal-400" />
+                    {t('plan.personalFinance.entries.markPending')}
+                </label>}
+            </> : null}
             <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-3">
                 <Button type="submit" disabled={saving} className="min-h-11">
                     {saving ? t('plan.personalFinance.entries.saving') : t('plan.personalFinance.entries.save')}

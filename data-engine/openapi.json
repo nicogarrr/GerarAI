@@ -11709,6 +11709,69 @@
         "title": "FilingPreviewInput",
         "type": "object"
       },
+      "FinanceCapacityOut": {
+        "properties": {
+          "month": {
+            "$ref": "#/components/schemas/FinanceHorizonOut"
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "boolean"
+          },
+          "today": {
+            "title": "Today",
+            "type": "string"
+          },
+          "week": {
+            "$ref": "#/components/schemas/FinanceHorizonOut"
+          }
+        },
+        "required": [
+          "today",
+          "reviewed",
+          "week",
+          "month"
+        ],
+        "title": "FinanceCapacityOut",
+        "type": "object"
+      },
+      "FinanceHorizonOut": {
+        "properties": {
+          "available": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "pending_expenses": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Expenses"
+          }
+        },
+        "required": [
+          "end",
+          "pending_expenses",
+          "available"
+        ],
+        "title": "FinanceHorizonOut",
+        "type": "object"
+      },
       "FinancialFactOut": {
         "properties": {
           "company_id": {
@@ -19526,6 +19589,11 @@
             "maxLength": 500,
             "title": "Note",
             "type": "string"
+          },
+          "pending": {
+            "default": false,
+            "title": "Pending",
+            "type": "boolean"
           }
         },
         "required": [
@@ -19574,6 +19642,10 @@
           "note": {
             "title": "Note",
             "type": "string"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "boolean"
           }
         },
         "required": [
@@ -19581,6 +19653,7 @@
           "kind",
           "category",
           "essential",
+          "pending",
           "amount",
           "currency",
           "date",
@@ -19679,6 +19752,17 @@
               }
             ],
             "title": "Note"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending"
           }
         },
         "title": "PersonalFinanceEntryPatchInput",
@@ -19936,6 +20020,11 @@
             "minimum": 0.0,
             "title": "Outside Broker Balance",
             "type": "number"
+          },
+          "pending_reviewed": {
+            "default": false,
+            "title": "Pending Reviewed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -19969,6 +20058,10 @@
           "outside_broker_balance": {
             "title": "Outside Broker Balance",
             "type": "number"
+          },
+          "pending_reviewed": {
+            "title": "Pending Reviewed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -19976,7 +20069,8 @@
           "currency",
           "balance_date",
           "essential_monthly",
-          "cushion_months"
+          "cushion_months",
+          "pending_reviewed"
         ],
         "title": "PersonalFinanceSettingsOut",
         "type": "object"
@@ -19993,6 +20087,9 @@
               }
             ],
             "title": "Available To Invest"
+          },
+          "capacity": {
+            "$ref": "#/components/schemas/FinanceCapacityOut"
           },
           "contributions": {
             "anyOf": [
@@ -20139,6 +20236,7 @@
           "savings",
           "cushion_target",
           "available_to_invest",
+          "capacity",
           "plan_pending_current_period",
           "shortfall",
           "contributions",

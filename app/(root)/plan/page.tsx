@@ -10,6 +10,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getT } from '@/lib/i18n/server';
 import Link from 'next/link';
 import PersonalFinanceView from '@/components/plan/PersonalFinanceView';
+import { PortfolioMovementsLink } from '@/components/plan/PlanPortfolioCrossLinks';
 import { getPersonalFinance } from '@/lib/actions/personal-finance.actions';
 import { windowRange } from '@/lib/plan/personal-finance';
 
@@ -48,6 +49,7 @@ export default async function PlanPage({
         return (
             <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
                 <PlanTabs tab={tab} planLabel={t('plan.personalFinance.tabPlan')} gastosLabel={t('plan.personalFinance.tab')} />
+                <p><PortfolioMovementsLink /></p>
                 <PersonalFinanceView initialData={result.ok ? result.data : null} initialWindow="6m" />
             </main>
         );
