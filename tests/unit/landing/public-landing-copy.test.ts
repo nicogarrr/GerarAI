@@ -140,7 +140,12 @@ describe('copy de acceso de la landing', () => {
         const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
         expect(landing).toContain('id="landing-whats-new"');
         expect(landing).toContain("href: '/developers'");
-        expect(landing).toContain("href: '/demo'");
+        // La demo en el idioma de la portada: en español /ejemplo, no la
+        // versión inglesa /demo (auditoría 2026-12-16).
+        expect(landing).toContain('href: demoPath');
+        expect(landing).toContain('href={demoPath}');
+        expect(landing).not.toContain('href="/demo"');
+        expect(landing).not.toContain("href: '/demo'");
         // Alertas: dentro de la app, sin prometer canal externo ni email.
         expect(es.product.features.alerts.body).toMatch(/dentro de la app/);
         expect(es.product.features.alerts.body).not.toMatch(/por email/);
