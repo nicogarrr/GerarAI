@@ -78,15 +78,17 @@ export function dedupeSeriesByLabel<T extends { valor: number | null; periodo: s
 /** Vacío declarado en el cuerpo de la sección: motivo y reintento, nunca
  *  una sección que desaparece o queda en blanco sin decir por qué. */
 export function CalendarEmptyState({ message, retryLabel, retryHref = '/macro-calendar' }: {
-    message: string; retryLabel: string; retryHref?: string;
+    message: string; retryLabel: string; retryHref?: string | null;
 }) {
     return (
         <div role="status" className="mt-3 rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
             <p>{message}</p>
             {/* También si el destino es la URL actual: el reintento debe volver a leer. */}
-            <a href={retryHref} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
-                {retryLabel}
-            </a>
+            {retryHref ? (
+                <a href={retryHref} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                    {retryLabel}
+                </a>
+            ) : null}
         </div>
     );
 }
