@@ -67,3 +67,69 @@ export function authComponentStatus(env: AuthEnv = process.env): AuthComponentSt
     if (secret.trim().length < 32) return 'degraded';
     return 'ok';
 }
+
+/**
+ * Sonda runtime del acceso (2026-12-16): la configuración válida no basta.
+ * El 15-dic el login cayó con «trustedSiteOrigins is not defined» —un
+ * ReferenceError al construir la instancia de Better Auth— con el entorno
+ * ya correcto: una sonda solo-configuración habría dicho «ok» con la
+ * puerta cerrada. Esta sonda ejerce el mismo camino que /api/auth/[...all]
+ * (getAuth + handler) contra el endpoint de vida de Better Auth
+ * (GET /api/auth/ok), sin credenciales y sin POST de login (no consume
+ * cupo anti-fuerza-bruta ni crea sesiones).
+ *
+ * Solo en producción: en desarrollo/tests la instancia puede no tener
+ * Mongo ni secreto y el resultado sería un falso degradado permanente;
+ * ahí manda la sonda de configuración. La importación es dinámica para
+ * que readiness/estado no arrastren Better Auth+Mongo al cargar el módulo
+ * ni creen ciclos: solo se paga al sondear, y el resultado va cacheado
+ * 5 s por public-probe-cache en las rutas que lo usan.
+ */
+export type AuthRuntimeCheck = 'ok' | 'error:config' | 'error:runtime' | 'error:timeout';
+
+type AuthHandlerLoader = () => Promise<{
+    handler: (request: Request) => Promise<Response>;
+}>;
+
+const AUTH_RUNTIME_TIMEOUT_MS = 3_000;
+
+async function defaultLoadAuth() {
+    const { getAuth } = await import('@/lib/better-auth/auth');
+    return getAuth();
+}
+
+export async function authRuntimeCheck(
+    env: AuthEnv = process.env,
+    loadAuth: AuthHandlerLoader = defaultLoadAuth,
+): Promise<AuthRuntimeCheck> {
+    if (authComponentStatus(env) !== 'ok') return 'error:config';
+    const production = env.NODE_ENV === 'production' || env.APP_ENV === 'production';
+    if (!production) return 'ok';
+    const origin = originOf(siteUrl(env));
+    if (!origin) return 'error:config';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const probe = (async (): Promise<AuthRuntimeCheck> => {
+            const auth = await loadAuth();
+            const res = await auth.handler(
+                new Request(`${origin}/api/auth/ok`, {
+                    headers: { origin },
+                }),
+            );
+            if (res.status !== 200) return 'error:runtime';
+            const body: unknown = await res.json().catch(() => null);
+            return typeof body === 'object' && body !== null
+                && (body as { ok?: unknown }).ok === true
+                ? 'ok'
+                : 'error:runtime';
+        })();
+        const timeout = new Promise<AuthRuntimeCheck>((resolve) => {
+            timer = setTimeout(() => resolve('error:timeout'), AUTH_RUNTIME_TIMEOUT_MS);
+        });
+        return await Promise.race([probe, timeout]);
+    } catch {
+        return 'error:runtime';
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
