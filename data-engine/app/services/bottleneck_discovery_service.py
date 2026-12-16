@@ -36,7 +36,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.tenancy import tenant_filters
-from app.llm import LLMRequest, Message, ResponseFormat, create_llm_provider, parse_json_response
+from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
+from app.llm.chat_provider import create_background_llm_provider
 from app.llm.model_aliases import is_owner_approved_model
 from app.models import (
     BottleneckDiscovery,
@@ -622,6 +623,14 @@ def paid_model_risk(provider: Any, model: str, *, settings: Any = None) -> str |
     gastar nada. Fail-closed: si no se puede verificar, se bloquea.
     """
     settings = settings or get_settings()
+    if getattr(provider, "name", None) == "background-sequential-fallback":
+        # Cadena de fondo Go -> free -> Gemini: su router compuesto resuelve
+        # a «cascade[...]», nunca un modelo aprobado. La guardia comun la
+        # verifica miembro a miembro con la peticion real de este flujo.
+        from app.services.llm_proposal_runner import paid_model_risk as _chain_risk
+
+        probe = LLMRequest(messages=[Message("user", "x")], task=TASK, model=model)
+        return _chain_risk(provider, request=probe, settings=settings)
     router = getattr(provider, "model_router", None)
     if router is None:
         return "modelo_no_verificable"
@@ -664,7 +673,7 @@ async def discover(
     route = route_model(TASK)
     if not is_owner_approved_model(route.model, settings):
         return {**result, "status": "skipped", "stop_reason": "modelo_no_gratuito"}
-    provider = provider or create_llm_provider()
+    provider = provider or create_background_llm_provider()
     if provider.name == "disabled":
         return {**result, "status": "skipped", "stop_reason": "llm_deshabilitado"}
     blocked = paid_model_risk(provider, route.model, settings=settings)
