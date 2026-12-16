@@ -50,9 +50,11 @@ SCOPES = (
     "portfolio:read",
     "watchlist:read",
     "screener:read",
+    "community:read",
 )
-# Sin scopes pedidos: todo menos cartera (lo sensible se pide a propósito).
-DEFAULT_SCOPES = tuple(s for s in SCOPES if s != "portfolio:read")
+# Sin scopes pedidos: todo menos cartera y comunidad (incluye tus tesis
+# privadas y el estado de adopción: se pide a propósito, como la cartera).
+DEFAULT_SCOPES = tuple(s for s in SCOPES if s not in {"portfolio:read", "community:read"})
 MAX_ACTIVE_KEYS = 10
 DEFAULT_RATE_LIMIT = 60
 MAX_RATE_LIMIT = 120
@@ -722,6 +724,46 @@ _ERROR_SCHEMA = {
 }
 
 
+
+COMMUNITY_CONTENT_MAX_CHARS = 20_000
+
+
+def community_feed_payload(db: Session, *, limit: int = 50, query: str = "") -> dict:
+    """Feed de comunidad visible para el dueño de la clave (misma
+    visibilidad que la web: públicas/de pago + las suyas; nunca privadas
+    ajenas ni texto tras paywall sin derecho)."""
+    from app.services import community_thesis_service as community
+
+    try:
+        data = community.feed(db, limit=limit, query=query or None)
+    except community.CommunityThesisError as exc:
+        raise PublicApiError(exc.status, "not_found" if exc.status == 404 else "validation_error", exc.message) from exc
+    return {**data, "source": "GerarAI", "api_path": "/api/v1/community/theses"}
+
+
+def community_detail_payload(db: Session, publication_id: int, *, include_content: bool = False) -> dict:
+    """Detalle acotado: sin chunks crudos; el texto solo si se pide y con
+    techo declarado (``content_truncated``), solo si puede leerlo entero."""
+    from app.services import community_thesis_service as community
+
+    try:
+        data = community.detail(db, publication_id)
+    except community.CommunityThesisError as exc:
+        raise PublicApiError(exc.status, "not_found" if exc.status == 404 else "validation_error", exc.message) from exc
+    chunks = data.pop("chunks", [])
+    data["chunk_count"] = len(chunks)
+    if include_content and data.get("can_read_full"):
+        text = "\n\n".join(str(c.get("content") or "") for c in chunks)
+        data["content"] = text[:COMMUNITY_CONTENT_MAX_CHARS]
+        data["content_truncated"] = len(text) > COMMUNITY_CONTENT_MAX_CHARS
+    else:
+        data["content"] = None
+        data["content_truncated"] = False
+    data["source"] = "GerarAI"
+    data["api_path"] = f"/api/v1/community/theses/{publication_id}"
+    return data
+
+
 def _op(summary: str, scope: str | None, params: list | None = None, *, success_schema: str | None = None) -> dict:
     op: dict = {
         "summary": summary,
@@ -846,6 +888,18 @@ def openapi_document() -> dict:
                   "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
                  {"name": "offset", "in": "query",
                   "schema": {"type": "integer", "minimum": 0, "default": 0}}])},
+            "/api/v1/community/theses": {"get": _op(
+                "Feed de tesis de la comunidad visible para tu cuenta (públicas y tuyas)",
+                "community:read",
+                [{"name": "query", "in": "query", "schema": {"type": "string"}},
+                 {"name": "limit", "in": "query",
+                  "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}])},
+            "/api/v1/community/theses/{publication_id}": {"get": _op(
+                "Detalle de una tesis de la comunidad (texto opcional acotado si puedes leerla)",
+                "community:read",
+                [_path_param("publication_id", "Id de la publicación en el feed"),
+                 {"name": "include_content", "in": "query",
+                  "schema": {"type": "boolean", "default": False}}])},
         },
         "x-scopes": list(SCOPES),
         "x-rate-limit": {
