@@ -178,7 +178,10 @@ describe('GET /api/billing/status', () => {
         expect(body.enabled).toBe(false);
         expect(body.plan).toBe('free');
         expect(body.status).toBeNull();
-        expect(JSON.stringify(body)).not.toMatch(/sk_|whsec_|price_/);
+        // Beta sin cobro: ni precios ni límites de planes previstos.
+        expect(body.pricesEur).toBeNull();
+        expect(body.limits).toBeNull();
+        expect(JSON.stringify(body)).not.toMatch(/sk_|whsec_|price_|9\.99|19\.99/);
         expect(mocks.getSubscription).not.toHaveBeenCalled();
     });
 
