@@ -1,5 +1,5 @@
 import {render,screen} from '@testing-library/react';
-import {afterEach,describe,expect,it,vi} from 'vitest';
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import PaperTradingPage from '@/app/(root)/paper-trading/page';
 const mocks=vi.hoisted(()=>({account:vi.fn(),history:vi.fn(),valuation:vi.fn()}));
 vi.mock('next/headers', () => ({
@@ -16,9 +16,11 @@ vi.mock('@/lib/auth/require-user',()=>({requireAuthenticatedUser:async()=>({id:'
 // Panel servidor asíncrono que fetchea al backend: sin mock suspende todo el
 // árbol renderizado (body vacío) y hace llamadas de red reales.
 vi.mock('@/components/paper-trading/BehaviorSimPanel',()=>({BehaviorSimPanel:()=>null}));
-vi.mock('@/components/paper-trading/ManualDemoPanel',()=>({ManualDemoPanel:()=>null}));
+vi.mock('next/navigation',()=>({useRouter:()=>({refresh:vi.fn()}),useSearchParams:()=>new URLSearchParams()}));
+vi.mock('@/components/search/TickerSearchInput',()=>({TickerSearchInput:()=>null}));
 vi.mock('@/components/ui/page-header',()=>({PageHeader:()=>null}));
-afterEach(()=>vi.unstubAllEnvs());
+beforeEach(()=>{ vi.stubGlobal('matchMedia',()=>({ matches:false, addEventListener:vi.fn(), removeEventListener:vi.fn() })); });
+afterEach(()=>{ vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 describe('paper-trading example data notice',()=>{
  it('labels local fixtures when Mongo is absent',async()=>{
   vi.stubEnv('NODE_ENV','development');vi.stubEnv('MONGODB_URI','');

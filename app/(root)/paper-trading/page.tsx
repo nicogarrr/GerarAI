@@ -282,11 +282,6 @@ export default async function PaperTradingPage() {
             />
             <p className="mt-3 text-sm text-gray-400">{ti('paperTrading.page.aiLinkPre')}</p>
             <p className="mt-1 text-sm text-gray-400"><Link href="/propicks?tab=paper" className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200">{ti('paperTrading.page.aiLink')}</Link>.</p>
-            {loadError ? (
-                <p role="alert" className="mt-4 rounded-lg border border-gray-700/60 bg-gray-800/40 px-3 py-2 text-sm text-gray-300">
-                    {ti('paperTrading.page.loadError', { error: loadError })}
-                </p>
-            ) : null}
             {usingFixtures ? (
                 <p role="note" className="mt-4 rounded-lg border border-sky-900/60 bg-sky-950/40 px-3 py-2 text-xs text-sky-200">
                     {ti('paperTrading.page.fixtureNotice')}
@@ -295,6 +290,7 @@ export default async function PaperTradingPage() {
             <ManualDemoPanel
                 account={account}
                 ledger={ledger}
+                loadError={loadError}
                 historyHasMore={historyHasMore}
                 historyNextBefore={historyNextBefore}
                 loadMoreHistory={loadMoreHistory}
@@ -308,7 +304,7 @@ export default async function PaperTradingPage() {
                 refreshSeconds={horizonDefaults(horizon).paperRefreshSeconds}
             />
             {equityCurve ? <EquityCurveCard curve={equityCurve} /> : null}
-            {/* El [] usado por la tabla al fallar no demuestra que la muestra
+            {/* El [] de reserva al fallar el historial no demuestra que la muestra
                 simulada esté vacía. No se debe comparar contra esa sustitución. */}
             <BehaviorSimPanel demoRows={loadError !== null ? null : usingFixtures ? [] : ledger} />
         </main>

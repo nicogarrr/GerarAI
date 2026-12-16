@@ -25,22 +25,32 @@ vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () =
 // Panel servidor asíncrono que fetchea al backend: sin mock suspende todo el
 // árbol renderizado (body vacío, el role="alert" no aparece) y hace red real.
 vi.mock('@/components/paper-trading/BehaviorSimPanel', () => ({ BehaviorSimPanel: (props: unknown) => { mocks.behavior(props); return null; } }));
-vi.mock('@/components/paper-trading/ManualDemoPanel', () => ({ ManualDemoPanel: (p: unknown) => { mocks.panel(p); return null; } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => null }));
+vi.mock('@/components/paper-trading/ManualDemoPanel', async (importOriginal) => {
+    const { ManualDemoPanel } = await importOriginal<typeof import('@/components/paper-trading/ManualDemoPanel')>();
+    return { ManualDemoPanel: (props: React.ComponentProps<typeof ManualDemoPanel>) => {
+        mocks.panel(props);
+        return <ManualDemoPanel {...props} />;
+    } };
+});
 vi.mock('@/components/ui/page-header', () => ({ PageHeader: () => null }));
 
 const STATE = { cashEUR: 100, cashUSD: 50, realizedEUR: 0, realizedUSD: 0, positions: [], violations: [], notices: [] };
+const VALUATION = { rows: [], totals: [], coverage: { total: 0, valued: 0 } };
 const ORDER = { clientOrderId: 'x', kind: 'accion', symbol: 'MSFT', name: 'Microsoft', side: 'buy', openClose: 'open', quantity: 1, status: 'filled', fillPrice: 10, currency: 'USD', fee: 0, executedAt: 1, rejectReason: null, createdAt: 1, simulated: true };
 const INPUT = { kind: 'accion', symbol: 'MSFT' } as never;
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('MONGODB_URI', 'mongodb://test.invalid/local');
     mocks.account.mockResolvedValue({ ok: true, state: STATE });
     mocks.history.mockResolvedValue({ ok: true, orders: [ORDER], hasMore: true, nextBefore: 'cursor-1' });
-    mocks.valuation.mockResolvedValue({ ok: true, valuation: { total: 1 }, asOf: 123 });
+    mocks.valuation.mockResolvedValue({ ok: true, valuation: VALUATION, asOf: 123 });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function renderPage() {
     render(await PaperTradingPage());
@@ -54,7 +64,7 @@ describe('paper-trading page wiring (server actions + data path)', () => {
         expect(props.ledger).toEqual([ORDER]);
         expect(props.historyHasMore).toBe(true);
         expect(props.historyNextBefore).toBe('cursor-1');
-        expect(props.valuation).toEqual({ total: 1 });
+        expect(props.valuation).toEqual(VALUATION);
         expect(props.valuationAsOf).toBe(123);
         expect(props.fetchOptionChain).toBe(mocks.chain);
         expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: [ORDER] });
@@ -69,7 +79,10 @@ describe('paper-trading page wiring (server actions + data path)', () => {
         expect(props.historyNextBefore).toBeNull();
         expect(props.valuation).toBeNull();
         expect(props.valuationAsOf).toBeNull();
-        expect(screen.getByRole('alert')).toHaveTextContent('Sin historial');
+        expect(screen.getByRole('alert')).toHaveTextContent('Historial de operaciones: Sin historial');
+        expect(screen.getByRole('alert')).not.toHaveTextContent('No se pudo cargar la cuenta demo');
+        expect(screen.getByRole('button', { name: 'Actualizar historial' })).toBeEnabled();
+        expect(screen.getByRole('region', { name: /saldo/i })).toBeVisible();
         expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: null });
     });
     it('hands off an empty comparison sample only when the history read succeeded', async () => {

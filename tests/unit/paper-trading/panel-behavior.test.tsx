@@ -88,6 +88,53 @@ describe('valuation refresh gates', () => {
     });
 });
 
+describe.each(['es', 'en'] as const)('demo read failures (%s)', locale => {
+    const es = locale === 'es';
+    const history = es ? 'Historial' : 'History';
+    const positions = es ? 'Posiciones' : 'Positions';
+    const noTrades = es ? 'Sin operaciones registradas' : 'No trades recorded';
+    const noPositions = es ? 'Sin posiciones abiertas' : 'No open positions';
+    const unavailable = 'No se pudo completar la operación. Inténtalo de nuevo en unos minutos.';
+
+    it('never claims an empty ledger on a failed read; manual retry keeps the tab and never submits', async () => {
+        const submit = vi.fn();
+        const ui = setup({ loadError: unavailable, submitFill: submit, submitFx: submit }, locale);
+        await ui.tab(history);
+        expect(screen.queryByText(noTrades)).toBeNull();
+        expect(screen.getByRole('alert')).toHaveTextContent(es ? /Historial de operaciones: No se pudo/ : /Trade history: The operation/);
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(refreshPage).not.toHaveBeenCalled();
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: es ? 'Actualizar historial' : 'Refresh history' })); });
+        expect(refreshPage).toHaveBeenCalledOnce();
+        expect(submit).not.toHaveBeenCalled();
+        ui.rerender({ loadError: null, ledger: [row(100)] });
+        await act(async () => { await vi.dynamicImportSettled(); });
+        expect(screen.getByRole('tab', { name: history, selected: true })).toBeVisible();
+        expect(screen.getByText('T100')).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('does not present missing account data as no positions or no orders', async () => {
+        const ui = setup({ account: null, loadError: 'Inicia sesión para usar la cuenta demo.' }, locale);
+        await ui.tab(positions);
+        expect(screen.queryByText(noPositions)).toBeNull();
+        expect(screen.getByRole('alert')).toHaveTextContent(es ? /Inicia sesión/ : /Sign in to use/);
+        await ui.tab(history);
+        expect(screen.queryByText(noTrades)).toBeNull();
+        expect(screen.getByRole('button', { name: es ? 'Reintentar' : 'Retry' })).toBeEnabled();
+    });
+
+    it('still shows genuine empty states and lets positions work independently of history', async () => {
+        const ui = setup({ account: { ...account, positions: [] }, loadError: unavailable }, locale);
+        await ui.tab(positions);
+        expect(screen.getByText(noPositions)).toBeVisible();
+        ui.rerender({ loadError: null, ledger: [] });
+        await ui.tab(history);
+        expect(screen.getByText(noTrades)).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+});
+
 describe('cursor history', () => {
     it.each(['es', 'en'] as const)('keeps rows on transport failure and retries only on Next (%s)', async locale => {
         const load = vi.fn().mockRejectedValueOnce(new Error('raw transport details'))

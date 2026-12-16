@@ -41,6 +41,8 @@ export type ManualDemoPanelProps = {
     account: DemoStateView | null;
     /** Historial de órdenes (ejecutadas y rechazadas, append-only): PRIMERA página. */
     ledger: HistoryRow[];
+    /** Si la primera lectura falló, [] no demuestra que el libro esté vacío. */
+    loadError?: string | null;
     /** ¿Hay más historial tras la primera página y con qué cursor pedirlo? */
     historyHasMore?: boolean;
     historyNextBefore?: string | null;
@@ -137,7 +139,7 @@ function ValuationSummary({ valuation, asOf, onRefresh, refreshIntervalMs, pendi
  * Lo único automático es la reconsulta de la valoración mostrada (según el horizonte
  * con la pestaña visible), nunca el precio de los fills.
  */
-export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitSplit, fetchOptionChain = null, valuation: initialValuation = null, valuationAsOf = null, refreshValuation, historyHasMore = false, historyNextBefore = null, loadMoreHistory, refreshSeconds = 60 }: ManualDemoPanelProps) {
+export function ManualDemoPanel({ account, ledger, loadError = null, submitFill, submitFx, submitSplit, fetchOptionChain = null, valuation: initialValuation = null, valuationAsOf = null, refreshValuation, historyHasMore = false, historyNextBefore = null, loadMoreHistory, refreshSeconds = 60 }: ManualDemoPanelProps) {
     const ti = useT();
     const locale = useLocale();
     const wired = account !== null;
@@ -168,6 +170,19 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
     const [split, setSplit] = useState<TicketConfirmation>('confirmed');
     const unknownSubmission = [trade, fx, split].includes('unknown');
     const [checkingHistory, startCheckHistory] = useTransition();
+    const historyAvailable = wired && loadError === null;
+    const retryRead = () => startCheckHistory(() => router.refresh());
+    const detail = loadError ? paperTradingMessage(loadError, locale) : ti('common.states.errorHint');
+    const readFailure = historyAvailable ? null : (
+        <div className="space-y-2 rounded-lg border border-gray-700/60 bg-gray-800/40 px-3 py-2 text-sm text-gray-300">
+            <p role="alert">
+                {wired ? `${ti('paperTrading.panel.historyLabel')}: ${detail}` : ti('paperTrading.page.loadError', { error: detail })}
+            </p>
+            <Button type="button" className="min-h-11" variant="outline" disabled={checkingHistory} onClick={retryRead}>
+                {checkingHistory ? ti('common.states.loading') : wired ? ti('paperTrading.panel.refreshHistory') : ti('common.actions.retry')}
+            </Button>
+        </div>
+    );
     const [valuation, setValuation] = useState<DemoValuation | null>(initialValuation);
     const [asOf, setAsOf] = useState<number | null>(valuationAsOf);
     const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -334,6 +349,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                     <TabsTrigger className="min-h-11" value="posiciones" onPointerEnter={preloadPosiciones} onFocus={preloadPosiciones}>{ti('paperTrading.panel.tabPositions')}</TabsTrigger>
                     <TabsTrigger className="min-h-11" value="historial" onPointerEnter={preloadHistorial} onFocus={preloadHistorial}>{ti('paperTrading.panel.tabHistory')}</TabsTrigger>
                 </TabsList>
+                {activeTab !== 'historial' && (wired || activeTab !== 'posiciones') ? readFailure : null}
                 <TabsContent
                     value="operar"
                     className="mt-4"
@@ -367,7 +383,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                 </TabsContent>
                 <TabsContent value="posiciones" className="mt-4">
                     <Panel title={ti('paperTrading.panel.positionsPanel')}>
-                        {activeValuation ? (
+                        {!wired ? readFailure : activeValuation ? (
                             <ValuationSummary
                                 valuation={activeValuation}
                                 asOf={asOf}
@@ -389,7 +405,7 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                                 </Button>
                             </div>
                         ) : null}
-                        <PositionsTable positions={positions} valuation={activeValuation} />
+                        {wired ? <PositionsTable positions={positions} valuation={activeValuation} /> : null}
                     </Panel>
                 </TabsContent>
                 <TabsContent value="historial" className="mt-4">
@@ -397,27 +413,32 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                         {unknownSubmission ? (
                             <div className="mb-3 space-y-2">
                                 <p role="status" className="text-sm text-gray-400">{ti('paperTrading.panel.historyMayBeStale')}</p>
-                                <Button type="button" variant="outline" disabled={checkingHistory || loadingMore}
-                                    onClick={() => startCheckHistory(() => router.refresh())}>
-                                    {ti('paperTrading.panel.refreshHistory')}
-                                </Button>
+                                {historyAvailable ? (
+                                    <Button type="button" variant="outline" disabled={checkingHistory || loadingMore} onClick={retryRead}>
+                                        {ti('paperTrading.panel.refreshHistory')}
+                                    </Button>
+                                ) : null}
                             </div>
                         ) : null}
-                        <LedgerTable entries={historyView.items} />
-                        <Pagination
-                            busy={loadingMore || checkingHistory}
-                            className="mt-3"
-                            hasMore={Boolean(loadMoreHistory && moreHistory)}
-                            label={ti('paperTrading.panel.historyLabel')}
-                            onPageChange={onHistoryPageChange}
-                            page={historyView.page}
-                            pages={historyView.pages}
-                        />
-                        {loadMoreError ? (
-                            <p role="alert" className="mt-2 text-xs text-gray-400">
-                                {ti('paperTrading.panel.loadMoreError', { error: loadMoreError })}
-                            </p>
-                        ) : null}
+                        {historyAvailable ? (
+                            <>
+                                <LedgerTable entries={historyView.items} />
+                                <Pagination
+                                    busy={loadingMore || checkingHistory}
+                                    className="mt-3"
+                                    hasMore={Boolean(loadMoreHistory && moreHistory)}
+                                    label={ti('paperTrading.panel.historyLabel')}
+                                    onPageChange={onHistoryPageChange}
+                                    page={historyView.page}
+                                    pages={historyView.pages}
+                                />
+                                {loadMoreError ? (
+                                    <p role="alert" className="mt-2 text-xs text-gray-400">
+                                        {ti('paperTrading.panel.loadMoreError', { error: loadMoreError })}
+                                    </p>
+                                ) : null}
+                            </>
+                        ) : readFailure}
                     </Panel>
                 </TabsContent>
             </Tabs>
