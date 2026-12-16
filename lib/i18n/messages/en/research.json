@@ -1475,7 +1475,7 @@
     "eventsEmpty": "No saved events in this period.",
     "showOnChart": "Show on chart",
     "markersToggle": "Events on chart",
-    "markersLegend": "Each dot is a day with events: the letter is the type (N news, R results, F filings, I insiders, D ex-dividend, M movement) and the number is how many there were that day. A neutral dot mixes several types. Tap a dot to see what happened.",
+    "markersLegend": "Each dot is a day with events: with one event, the sign shows the type (T thesis, ✓ decision, R results, D ex-dividend, F filings, I insiders, N news, M movement); with several, the dot only shows how many there were that day. Tap a dot to see what happened.",
     "dayTitle": "What happened on {date}",
     "dayClose": "Close {close}",
     "dayChange": "{change} on the day",

@@ -418,10 +418,18 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         latest.current = { bars, levels, currency, fmt };
     });
     const [narrow, setNarrow] = useState(false);
+    const syncRef = useRef<() => void>(() => {});
     useEffect(() => {
         const element = container.current;
         if (!element) return;
-        const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 480));
+        const observer = new ResizeObserver(([entry]) => {
+            setNarrow(entry.contentRect.width < 480);
+            // El cambio de ancho (autoSize) tambien realinea el punto
+            // seleccionado: un solo observer para no depender del orden de
+            // suscripcion entre efectos. rAF: autoSize y el re-render por
+            // setNarrow terminan antes de recolocar el punto.
+            requestAnimationFrame(() => syncRef.current());
+        });
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
@@ -619,13 +627,36 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // aire a cada lado para que el primer y el último punto no toquen el borde.
         if (bars.length > 1) current.chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 });
     }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow, simple, canvasColors, forcedColors]);
-    useEffect(() => {
+    // Reajuste del punto seleccionado (tambien al cambiar el ancho: autoSize
+    // mueve el rango visible y el crosshair quedaba anclado a otro dia, con el
+    // aria-live anunciando el enfocado). Si el dia enfocado sale del rango,
+    // se desplaza la ventana conservando su amplitud.
+    const syncFocusedCrosshair = () => {
         const current = engine.current;
         if (!ready || !current || !focusDate) return;
-        const bar = bars.find((item) => item.date.slice(0, 10) === focusDate);
+        const index = bars.findIndex((item) => item.date.slice(0, 10) === focusDate);
+        if (index < 0) return;
+        const bar = bars[index];
         const priceSeries = candleMode ? current.candles : current.line;
-        if (bar) current.chart.setCrosshairPosition(bar.close, (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time, priceSeries);
-    }, [ready, focusDate, bars, hourly, candleMode]);
+        // Primero el rango y luego el cursor: al reves, un rango que aun no
+        // contiene el dia deja el crosshair anclado a la posicion del raton
+        // y el aria-live anuncia un dia que no se ve (fallo tras resize).
+        const scale = current.chart.timeScale();
+        const range = scale.getVisibleLogicalRange();
+        if (range && (index < range.from || index > range.to)) {
+            const span = range.to - range.from;
+            scale.setVisibleLogicalRange(index < range.from
+                ? { from: index - 1, to: index - 1 + span }
+                : { from: index + 1 - span, to: index + 1 });
+        }
+        current.chart.setCrosshairPosition(bar.close, (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time, priceSeries);
+    };
+    // narrow en deps: el efecto de datos re-corre con narrow; este efecto va
+    // declarado despues y sincroniza cuando aquel ya termino.
+    useEffect(syncFocusedCrosshair, [ready, focusDate, bars, hourly, candleMode, narrow]);
+    useEffect(() => {
+        syncRef.current = syncFocusedCrosshair;
+    });
     // Teclado: elegir día solo se podía con clic/toque sobre el lienzo
     // (WCAG 2.1.1). Con foco en el gráfico, flechas mueven el día elegido
     // (Mayús = 10 sesiones), Inicio/Fin saltan a los extremos; el panel

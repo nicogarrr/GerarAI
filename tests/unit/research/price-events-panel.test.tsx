@@ -2,7 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
-import type { PriceEvent } from '@/lib/market/price-events';
+import { readFileSync } from 'node:fs';
+
+import { EVENT_KIND_ORDER, EVENT_KINDS, type PriceEvent } from '@/lib/market/price-events';
 
 const EVENTS: PriceEvent[] = [
     { id: 'news-1', date: '2026-11-06', kind: 'news', title: 'Titular largo de ejemplo para la lista', detail: null, source: 'Yahoo Finance', source_url: 'https://example.com/noticia' },
@@ -146,6 +148,19 @@ describe('puntos clicables: leyenda, chips de día y panel del día', () => {
     it('la leyenda explica letra, número y punto blanco', () => {
         render(<PriceEventsPanel events={dayEvents} hiddenKinds={new Set()} onToggleKind={() => {}} onFocus={() => {}} hourly={false} t={t} formatMarketDate={(d) => String(d)} onSelectDay={() => {}} />);
         expect(screen.getByTestId('chart-markers-legend')).toHaveTextContent('research.chart.markersLegend');
+    });
+    it('la leyenda ES/EN cubre el signo de CADA tipo y explica la agrupación', () => {
+        // Cobertura: markersByDay pinta el signo solo con un evento y el
+        // número cuando hay varios; la leyenda debe nombrar cada signo de
+        // EVENT_KINDS (T tesis y ✓ decisión faltaban) y decir esa regla.
+        const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')) as { chart: { markersLegend: string } };
+        const en = JSON.parse(readFileSync('lib/i18n/messages/en/research.json', 'utf8')) as { chart: { markersLegend: string } };
+        for (const kind of EVENT_KIND_ORDER) {
+            expect(es.chart.markersLegend, `ES sin el signo de ${kind}`).toContain(EVENT_KINDS[kind].short);
+            expect(en.chart.markersLegend, `EN sin el signo de ${kind}`).toContain(EVENT_KINDS[kind].short);
+        }
+        expect(es.chart.markersLegend).toContain('si hay varios');
+        expect(en.chart.markersLegend).toContain('several');
     });
     it('el chip del día abre el panel con materiales primero y cierre del día', () => {
         const select = vi.fn();

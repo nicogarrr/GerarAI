@@ -208,6 +208,42 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-chart-event-news: #f472b6;
     --color-chart-event-movement: #f87171;
     --color-chart-event-mixed: #e5e7eb;
+
+    /* Fase 3 (paletas categoricas y exports): overlay fundamental, barras de
+     * distribucion y grafo de conocimiento. El PNG/SVG exportado lleva los
+     * mismos valores resueltos (tambien en forced-colors). */
+    --color-chart-fund-price: #e5e7eb;
+    --color-chart-fund-revenue: #2dd4bf;
+    --color-chart-fund-fcf: #38bdf8;
+    --color-chart-fund-margin: #c4b5fd;
+    --color-chart-export-bg: #0b0f14;
+    --color-chart-category-01: #14b8a6;
+    --color-chart-category-02: #8b5cf6;
+    --color-chart-category-03: #0ea5e9;
+    --color-chart-category-04: #ef4444;
+    --color-chart-category-05: #3b82f6;
+    --color-chart-category-06: #ec4899;
+    --color-chart-category-07: #22c55e;
+    --color-chart-category-08: #f97316;
+    --color-chart-category-09: #06b6d4;
+    --color-chart-category-10: #a855f7;
+    --color-chart-category-11: #f43f5e;
+    --color-chart-category-12: #6366f1;
+    --color-graph-node-company: #14b8a6;
+    --color-graph-node-principle: #c4b5fd;
+    --color-graph-node-author: #a78bfa;
+    --color-graph-node-decision: #3b82f6;
+    --color-graph-node-decision-lesson: #22c55e;
+    --color-graph-node-kpi: #e879f9;
+    --color-graph-node-risk: #ef4444;
+    --color-graph-node-concept: #ec4899;
+    --color-graph-node-case-study: #06b6d4;
+    --color-graph-node-sector: #94a3b8;
+    --color-graph-node-industry: #84cc16;
+    --color-graph-fallback: #9ca3af;
+    --color-graph-edge: #374151;
+    --color-graph-label: #d4d4d8;
+    --color-graph-focus: #5eead4;
 }
 
 /* === CUSTOM COLOR THEME === */
@@ -1056,6 +1092,38 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
         --color-chart-event-news: CanvasText;
         --color-chart-event-movement: CanvasText;
         --color-chart-event-mixed: CanvasText;
+        --color-chart-fund-price: CanvasText;
+        --color-chart-fund-revenue: GrayText;
+        --color-chart-fund-fcf: Highlight;
+        --color-chart-fund-margin: CanvasText;
+        --color-chart-export-bg: Canvas;
+        --color-chart-category-01: CanvasText;
+        --color-chart-category-02: GrayText;
+        --color-chart-category-03: Highlight;
+        --color-chart-category-04: CanvasText;
+        --color-chart-category-05: GrayText;
+        --color-chart-category-06: Highlight;
+        --color-chart-category-07: CanvasText;
+        --color-chart-category-08: GrayText;
+        --color-chart-category-09: Highlight;
+        --color-chart-category-10: CanvasText;
+        --color-chart-category-11: GrayText;
+        --color-chart-category-12: Highlight;
+        --color-graph-node-company: CanvasText;
+        --color-graph-node-principle: GrayText;
+        --color-graph-node-author: Highlight;
+        --color-graph-node-decision: CanvasText;
+        --color-graph-node-decision-lesson: GrayText;
+        --color-graph-node-kpi: Highlight;
+        --color-graph-node-risk: CanvasText;
+        --color-graph-node-concept: GrayText;
+        --color-graph-node-case-study: Highlight;
+        --color-graph-node-sector: GrayText;
+        --color-graph-node-industry: CanvasText;
+        --color-graph-fallback: GrayText;
+        --color-graph-edge: GrayText;
+        --color-graph-label: CanvasText;
+        --color-graph-focus: Highlight;
     }
     :focus-visible {
         outline: 2px solid Highlight !important;

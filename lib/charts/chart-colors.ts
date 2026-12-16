@@ -2,6 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
+import { FALLBACK, VARS, chartColorVar, type ChartColors, type ChartColorKey } from './chart-tokens';
+
+export { FALLBACK, VARS, chartColorVar, type ChartColors, type ChartColorKey };
+
 /**
  * Frontera de color de graficos (UI-14): los tokens --color-chart-* viven en
  * globals.css. Los atributos de presentacion SVG SI resuelven var() (probado
@@ -19,82 +23,6 @@ import { useEffect, useMemo, useState } from 'react';
  * CSS): deben coincidir con los valores base de los tokens en globals.css.
  */
 
-const FALLBACK = {
-    balanceUp: '#14b8a6',
-    balanceDown: '#ef4444',
-    balanceFlat: '#a1a1aa',
-    axis: '#a1a1aa',
-    grid: '#374151',
-    tooltipBg: '#111827',
-    tooltipInk: '#f3f4f6',
-    gap: '#9ca3af',
-    pointOutline: '#111111',
-    series1: '#2dd4bf',
-    price: '#60a5fa',
-    candleUp: '#2dd4bf',
-    candleDown: '#f87171',
-    volumeSpike: '#fb7185',
-    averageCost: '#93c5fd',
-    target: '#a78bfa',
-    fairValue: '#2dd4bf',
-    support: '#94a3b8',
-    resistance: '#fda4af',
-    level: '#c4b5fd',
-    axisLabelInk: '#101010',
-    crosshairLabel: '#3f3f46',
-    paneSeparator: '#27272a',
-    upside: '#22c55e',
-    downside: '#ef4444',
-    eventThesis: '#2dd4bf',
-    eventDecision: '#e879f9',
-    eventResults: '#60a5fa',
-    eventExDividend: '#34d399',
-    eventFiling: '#a78bfa',
-    eventInsider: '#fb923c',
-    eventNews: '#f472b6',
-    eventMovement: '#f87171',
-    eventMixed: '#e5e7eb',
-} as const;
-
-export type ChartColors = { -readonly [K in keyof typeof FALLBACK]: string };
-export type ChartColorKey = keyof ChartColors;
-
-const VARS: { [K in keyof typeof FALLBACK]: string } = {
-    balanceUp: '--color-chart-balance-up',
-    balanceDown: '--color-chart-balance-down',
-    balanceFlat: '--color-chart-balance-flat',
-    axis: '--color-chart-axis',
-    grid: '--color-chart-grid',
-    tooltipBg: '--color-chart-tooltip-bg',
-    tooltipInk: '--color-chart-tooltip-ink',
-    gap: '--color-chart-gap',
-    pointOutline: '--color-chart-point-outline',
-    series1: '--color-chart-series-1',
-    price: '--color-chart-price',
-    candleUp: '--color-chart-candle-up',
-    candleDown: '--color-chart-candle-down',
-    volumeSpike: '--color-chart-volume-spike',
-    averageCost: '--color-chart-average-cost',
-    target: '--color-chart-target',
-    fairValue: '--color-chart-fair-value',
-    support: '--color-chart-support',
-    resistance: '--color-chart-resistance',
-    level: '--color-chart-level',
-    axisLabelInk: '--color-chart-axis-label-ink',
-    crosshairLabel: '--color-chart-crosshair-label',
-    paneSeparator: '--color-chart-pane-separator',
-    upside: '--color-chart-upside',
-    downside: '--color-chart-downside',
-    eventThesis: '--color-chart-event-thesis',
-    eventDecision: '--color-chart-event-decision',
-    eventResults: '--color-chart-event-results',
-    eventExDividend: '--color-chart-event-ex-dividend',
-    eventFiling: '--color-chart-event-filing',
-    eventInsider: '--color-chart-event-insider',
-    eventNews: '--color-chart-event-news',
-    eventMovement: '--color-chart-event-movement',
-    eventMixed: '--color-chart-event-mixed',
-};
 
 let probe: HTMLDivElement | null = null;
 

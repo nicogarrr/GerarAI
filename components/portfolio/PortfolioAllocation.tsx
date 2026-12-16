@@ -5,7 +5,8 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import type { PortfolioHolding } from '@/lib/actions/portfolio.actions';
 import { PieChart as PieChartIcon } from 'lucide-react';
 import { useT, useFormat } from '@/lib/i18n/client';
-import { COLORS } from './allocation-colors';
+import { useChartColors } from '@/lib/charts/chart-colors';
+import { COLOR_KEYS } from './allocation-colors';
 import { buildAllocationSlices, CASH_SLICE_SYMBOL } from '@/lib/portfolio-allocation';
 import { netRisk, weightOnNet } from '@/lib/portfolio/net-risk';
 
@@ -36,6 +37,7 @@ type Props = {
  * pesa en negativo y las magnitudes suman ~100 %); la caja va aparte.
  */
 export default function PortfolioAllocation({ holdings, cash, baseCurrency, netValue, equityValue, grossExposureValue, marginDebt }: Props) {
+    const chartColors = useChartColors();
     const ti = useT();
     const f = useFormat();
     const hasCash = typeof cash === 'number' && cash !== 0;
@@ -98,7 +100,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                                     className="block h-full rounded-full"
                                     style={{
                                         width: `${Math.min(Math.abs(item.percentage), 100)}%`,
-                                        backgroundColor: COLORS[index % COLORS.length],
+                                        backgroundColor: chartColors[COLOR_KEYS[index % COLOR_KEYS.length]],
                                     }}
                                 />
                             </span>

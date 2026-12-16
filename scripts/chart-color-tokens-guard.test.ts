@@ -20,6 +20,13 @@ const MIGRATED = [
   'components/research/CompanyTechnicalChart.tsx',
   'components/research/PriceEventsPanel.tsx',
   'lib/market/price-events.ts',
+  // Fase 3 (paletas categoricas y exports):
+  'components/research/FundamentalOverlayChart.tsx',
+  'components/portfolio/PortfolioAllocation.tsx',
+  'components/portfolio/allocation-colors.ts',
+  'components/knowledge-graph/KnowledgeGraphCanvas.tsx',
+  'lib/knowledge-graph/graph-model.ts',
+  'app/(root)/knowledge-graph/page.tsx',
 ];
 
 const INLINE_COLOR = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{4}|[0-9a-f]{3})(?![\w-])|rgba?\([^)]+\)/i;

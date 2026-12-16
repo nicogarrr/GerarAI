@@ -19,6 +19,8 @@
 
 import { downloadBlob } from '@/lib/download-blob';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { useChartColors, type ChartColorKey } from '@/lib/charts/chart-colors';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -35,7 +37,6 @@ import {
     graphNodeTypeLabel,
     buildScene,
     describeDetail,
-    EDGE_COLOR,
     exportFullGraph,
     focusIds,
     labelAnchor,
@@ -81,6 +82,7 @@ function download(filename: string, content: string, mime: string) {
 
 export default function KnowledgeGraphCanvas({ graph }: Props) {
     const t = useT();
+    const chartColors = useChartColors();
     const scene = useMemo(() => buildScene(graph), [graph]);
     const nodeById = scene.nodeById;
 
@@ -418,12 +420,12 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
             // dibujados no lo era. El nombre del fichero declara lo que lleva.
             const count = graph.nodes.length;
             if (kind === 'svg') {
-                download(`gerarai-grafo-${count}-nodos.svg`, exportFullGraph(graph, 'svg', { selectedId, title: t('knowledgeGraph.canvas.roleDescription') }), 'image/svg+xml');
+                download(`gerarai-grafo-${count}-nodos.svg`, exportFullGraph(graph, 'svg', { selectedId, colors: { edge: chartColors.graphEdge, label: chartColors.graphLabel, focus: chartColors.graphFocus, background: chartColors.exportBg, node: (key) => chartColors[key] }, title: t('knowledgeGraph.canvas.roleDescription') }), 'image/svg+xml');
                 return;
             }
             download(`gerarai-grafo-${count}-nodos.json`, exportFullGraph(graph, 'json'), 'application/json');
         },
-        [graph, selectedId, t],
+        [graph, selectedId, t, chartColors],
     );
 
     /* -------------------------------------------------------------- *
@@ -523,7 +525,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                     ) : size.width > 0 && size.height > 0 ? (
                         <svg aria-hidden="true" className="block" focusable="false" height={size.height} viewBox={`0 0 ${size.width} ${size.height}`} width={size.width}>
                             <g data-testid="kg-layer" ref={layerRef}>
-                                <g stroke={EDGE_COLOR} strokeOpacity="0.65">
+                                <g stroke={chartColors.graphEdge} strokeOpacity="0.65">
                                     {scene.edges.map((edge) => {
                                         const from = nodeById.get(edge.from);
                                         const to = nodeById.get(edge.to);
@@ -549,7 +551,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                                         const active = selectedId === node.id;
                                         return (
                                             <g data-testid={`kg-node-${node.id}`} key={node.id} opacity={dim ? 0.18 : 1}>
-                                                {active ? <circle cx={node.x} cy={node.y} fill="none" r={node.radius + 6} stroke="#5eead4" strokeWidth={2} /> : null}
+                                                {active ? <circle cx={node.x} cy={node.y} fill="none" r={node.radius + 6} stroke={chartColors.graphFocus} strokeWidth={2} /> : null}
                                                 {/* Objetivo táctil invisible: el punto visible mide
                                                     10-32 px de diámetro (radio 5-16); con el dedo era
                                                     casi imposible acertar. 36 px de diámetro de escena
@@ -573,7 +575,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                                                     cy={node.y}
                                                     data-selected={active}
                                                     data-testid={`kg-dot-${node.id}`}
-                                                    fill={node.color}
+                                                    fill={chartColors[node.color as ChartColorKey]}
                                                     onClick={() => selectAndCenter(node.id)}
                                                     onPointerEnter={() => setHoveredId(node.id)}
                                                     r={node.radius}
@@ -583,7 +585,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                                                        izquierda del punto, y si no cabe a ningun lado
                                                        (escena de un nodo a zoom alto) va centrada debajo:
                                                        el lienzo recorta con overflow. */
-                                                    <text fill="#a1a1aa" fontSize={11} pointerEvents="none" textAnchor={labelAnchor(node, scene.bounds)} x={labelAnchor(node, scene.bounds) === 'end' ? node.x - node.radius - 4 : node.x + (labelAnchor(node, scene.bounds) === 'middle' ? 0 : node.radius + 4)} y={labelAnchor(node, scene.bounds) === 'middle' ? node.y + node.radius + 14 : node.y + 4}>
+                                                    <text fill={chartColors.graphLabel} fontSize={11} pointerEvents="none" textAnchor={labelAnchor(node, scene.bounds)} x={labelAnchor(node, scene.bounds) === 'end' ? node.x - node.radius - 4 : node.x + (labelAnchor(node, scene.bounds) === 'middle' ? 0 : node.radius + 4)} y={labelAnchor(node, scene.bounds) === 'middle' ? node.y + node.radius + 14 : node.y + 4}>
                                                         {node.label.slice(0, 28)}
                                                     </text>
                                                 ) : null}
