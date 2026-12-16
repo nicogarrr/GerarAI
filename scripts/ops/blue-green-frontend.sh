@@ -74,7 +74,7 @@ log() { echo "[blue-green] $*"; }
 if [ "$MODE" = "--dry-run" ]; then
   log "dry-run: proyecto=$PROJECT candidato=$CANDIDATE imagen=cavaai-frontend:$IMAGE_TAG"
   log "dry-run: env estable=$ENV_FILE red=$NETWORK alias=$ALIAS pool=3300-3302"
-  log "dry-run: plan: validar env/disco/red -> build -> candidato sin alias -> health+smoke -> conectar alias -> desconectar viejo -> verificar $PUBLIC_URL/sign-in -> parar viejo (rollback conservado)"
+  log "dry-run: plan: validar env/disco/red + gate de backup -> build -> candidato sin alias -> health+smoke -> conectar alias -> desconectar viejo -> verificar $PUBLIC_URL/sign-in -> parar viejo (rollback conservado)"
   log "dry-run: no se ha ejecutado docker; repite con --apply para desplegar"
   exit 0
 fi
@@ -101,6 +101,21 @@ for key in NEXT_PUBLIC_APP_URL NEXT_PUBLIC_SITE_URL BETTER_AUTH_SECRET RESEARCH_
 done
 if grep -qiE '^[A-Z0-9_]+=.*(cambia-esto|cambia_esto|genera-|tu-correo|example\.com)' "$ENV_FILE"; then
   log "ERROR: el env conserva placeholders del example"; exit 1
+fi
+
+# Gate de backup obligatorio (orden de Nicolas, 2026-12-16): el swap no se
+# hace sobre un backup sin validar. check-backup-freshness.sh sale !=0 si
+# algun pilar esta caducado o sin vigilar; aqui aborta en preflight, antes
+# de construir o tocar el alias. Escape solo explicito y ruidoso para el
+# deploy que arregla el propio backup: GERARAI_SKIP_BACKUP_GATE=1.
+if [ "${GERARAI_SKIP_BACKUP_GATE:-0}" = "1" ]; then
+  log "AVISO: GERARAI_SKIP_BACKUP_GATE=1, gate de backup saltado a sabiendas"
+else
+  log "gate de backup: validando frescura/restauracion…"
+  bash "$REPO_ROOT/scripts/ops/check-backup-freshness.sh" || {
+    log "ERROR: backup no validado (ver arriba); no se toca nada. Arregla el backup o, solo si este deploy lo arregla, relanza con GERARAI_SKIP_BACKUP_GATE=1"
+    exit 1
+  }
 fi
 
 free_gb="$(df -Pk "$REPO_ROOT" | awk 'NR==2 {printf "%d", $4/1024/1024}')"

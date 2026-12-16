@@ -15,6 +15,14 @@
  *  4. La decision visual (scripts/visual-regression-gate.mjs) es fail-closed:
  *     diff/nueva/borrada sin aprobar tumba, informe ausente o vacio tumba, y
  *     una allowlist caducada tumba (trinquete decreciente).
+ *  5. Sin depender de workflows: package.json expone gate:design/gate:a11y/
+ *     gate:visual/gate:backup sin `|| true`, y el hook pre-push corre el
+ *     subconjunto de diseno/a11y cuando el push toca UI (bloquea el push).
+ *  6. Backup validado antes de desplegar: scripts/deploy.sh y
+ *     scripts/ops/blue-green-frontend.sh ejecutan check-backup-freshness.sh
+ *     en preflight y abortan si falla (escape solo GERARAI_SKIP_BACKUP_GATE=1,
+ *     impreso en el log). Un backup caducado no puede ser un aviso que el
+ *     deploy se salta de largo.
  *
  * Pendiente fuera de este guard (token sin scope workflow, ver
  * docs/QUALITY_GATES.md): que visual-regression.yml invoque el script de la
@@ -97,4 +105,44 @@ test('gate visual CLI: exit 0 limpio, exit !=0 con diff inducido y con informe a
   assert.equal(run(cleanPath).status, 0);
   assert.notEqual(run(diffPath).status, 0);
   assert.notEqual(run(path.join(dir, 'no-existe.json')).status, 0);
+});
+
+test('package.json: gates a11y/visual/backup/design existen y no son avisos (sin || true)', () => {
+  const pkg = JSON.parse(read('package.json'));
+  const { scripts } = pkg;
+  assert.match(scripts['gate:a11y'] ?? '', /^E2E_UI_RUN=1 playwright test .*a11y-routes-axe\.spec\.ts.*a11y-app-axe\.spec\.ts.*a11y-public-axe\.spec\.ts/);
+  assert.equal(scripts['gate:visual'], 'node scripts/visual-regression-gate.mjs reg-out/report.json');
+  assert.equal(scripts['gate:backup'], 'bash scripts/ops/check-backup-freshness.sh');
+  assert.match(scripts['gate:design'] ?? '', /--test .*a11y-visual-gates-guard\.test\.mjs/);
+  assert.match(scripts['gate:design'] ?? '', /text-contrast-token-guard\.test\.ts/);
+  for (const name of ['gate:a11y', 'gate:visual', 'gate:backup', 'gate:design']) {
+    assert.doesNotMatch(scripts[name], /\|\|\s*true/, `${name} no puede terminar en || true`);
+  }
+});
+
+test('pre-push: tocar UI corre el gate de diseno/a11y y bloquea (rc=1), sin skip por entorno', () => {
+  const hook = read('.githooks/pre-push');
+  assert.match(hook, /app\/\*\|components\/\*\/\*\.css|app\/\*\|components\/\*\|.*\.css/);
+  assert.match(hook, /ui_count/);
+  const gate = hook.slice(hook.indexOf('gate de accesibilidad/diseno'));
+  assert.match(gate, /node --experimental-strip-types --test .*a11y-visual-gates-guard\.test\.mjs/);
+  assert.match(gate, /\|\| rc=1/, 'el gate de diseno tiene que tumbar el push');
+  assert.doesNotMatch(hook, /SKIP_UI|SKIP_A11Y|SKIP_DESIGN/, 'sin variable de entorno que apague el gate');
+});
+
+test('deploy: el gate de backup aborta antes de tocar contenedores/alias', () => {
+  const deploy = read('scripts/deploy.sh');
+  const gateAt = deploy.indexOf('check-backup-freshness.sh');
+  assert.ok(gateAt > -1, 'deploy.sh no valida el backup');
+  assert.ok(gateAt < deploy.indexOf('up -d'), 'el gate de backup va antes de compose up');
+  assert.match(deploy, /GERARAI_SKIP_BACKUP_GATE/);
+  assert.doesNotMatch(deploy.slice(gateAt - 200, gateAt + 200), /check-backup-freshness\.sh.*\|\|\s*true/);
+
+  const blueGreen = read('scripts/ops/blue-green-frontend.sh');
+  const bgGateAt = blueGreen.indexOf('check-backup-freshness.sh');
+  assert.ok(bgGateAt > -1, 'blue-green no valida el backup');
+  assert.ok(bgGateAt < blueGreen.indexOf('build frontend-oracle'), 'el gate va en preflight, antes del build');
+  assert.ok(bgGateAt < blueGreen.indexOf('network connect --alias'), 'el gate va antes del swap de alias');
+  assert.match(blueGreen, /GERARAI_SKIP_BACKUP_GATE/);
+  assert.doesNotMatch(blueGreen.slice(bgGateAt - 200, bgGateAt + 200), /check-backup-freshness\.sh.*\|\|\s*true/);
 });

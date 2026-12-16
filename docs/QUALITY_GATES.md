@@ -259,6 +259,7 @@ momento en que se mide, para que «preparado» no se confunda con «verde».
 | Visual (páginas públicas) | 0 capturas con diff/nuevas/borradas contra la baseline de main sin aprobar en `scripts/visual-regression-allowlist.json` (allowlist caducada = fallo, trinquete decreciente) | decisión en `scripts/visual-regression-gate.mjs` (fail-closed, probada por el mismo guard); comparación en `visual-regression.yml` | **Preparada, pendiente un paso de workflow**: ese workflow aún termina la comparación en `|| true` y sale 0 sin baseline; cambiarlo exige PAT con scope `workflow` o el clic de Nicolás (parche exacto abajo). Hasta entonces avisa, no bloquea |
 | i18n es/en | paridad exacta de claves (`check:i18n`), 0 literales sin traducir; sin jerga interna nueva en textos | `npm run check:i18n` + guard `scripts/i18n-internal-noise-guard.test.mjs` en `test:guards` | Gateando (baseline exacto: solo landing legal) |
 | Guards frontend | bundle completo verde, descubrimiento por glob fail-closed | `npm run test:guards -- --coverage` en el job `frontend` | Las PR #8430–#8437 están integradas. Para considerar verde una revisión hace falta comprobar la ejecución de ese SHA; una fusión no acredita el resultado. |
+| Backup/restore | frescura de los 4 pilares + edad del drill de restauración (`check-backup-freshness.sh` sale !=0 si un pilar está caducado o sin vigilar) | `npm run gate:backup` + preflight de `scripts/deploy.sh` y `scripts/ops/blue-green-frontend.sh`; drill completo en `restore-drill.yml` | **Bloqueante en deploy desde 2026-12-16**: sin backup validado no se despliega (escape solo `GERARAI_SKIP_BACKUP_GATE=1`, impreso en el log). El drill de CI sigue sin ser required check (workflow/billing) |
 | PWA | manifest instalable, iconos/splash reales con tamaño exacto, SW sin caché autenticada, offline honesto es/en | `tests/unit/pwa/*` en la suite unitaria | Gateando en código; instalación/push reales por verificar en dispositivo |
 
 ### Pendiente de workflow para cerrar los gates a11y/visual (2026-12-16)
@@ -289,3 +290,33 @@ en el gate de `ci.yml`, Lighthouse en `error`) ya está en el repo.
    bloquea de verdad. Lighthouse seguirá en el nocturno/manual salvo que se
    añada `pull_request` a `a11y-perf.yml` y se exija su check: es un job de
    build de producción de ~40 min, decisión de coste, no de código.
+
+### Gates bloqueantes sin workflow (2026-12-16)
+
+Lo que sí se puede cerrar sin scope `workflow` ni tocar facturación de
+Actions, ya en el repo y fijado por `scripts/a11y-visual-gates-guard.test.mjs`:
+
+- `npm run gate:design` — subconjunto de guards de accesibilidad/diseño
+  (contraste, foco, tap-targets, duplicados visuales, tokens). El hook
+  `.githooks/pre-push` lo ejecuta cuando el push toca `app/`, `components/` o
+  CSS y bloquea el push si falla; no hay variable de entorno que lo apague
+  (solo `git push --no-verify`, que es una decisión visible de quien empuja).
+- `npm run gate:a11y` — barrido axe completo (rutas firmadas, app y públicas)
+  con `E2E_UI_RUN=1`; el mismo barrido ya corre en el job `browser-e2e` de
+  `ci.yml`, dentro del `needs` del gate.
+- `npm run gate:visual` — decisión visual fail-closed sobre
+  `reg-out/report.json` (diff/nueva/borrada sin aprobar, informe ausente o
+  allowlist caducada = exit !=0).
+- `npm run gate:backup` — validación de backup; además `scripts/deploy.sh` y
+  `scripts/ops/blue-green-frontend.sh --apply` la ejecutan en preflight y
+  abortan antes de tocar contenedores o el alias si el backup no está
+  validado. Escape de emergencia: `GERARAI_SKIP_BACKUP_GATE=1`, siempre
+  impreso en el log.
+
+Sigue pendiente solo lo que exige workflow o ajustes de GitHub: que
+`visual-regression.yml` invoque `gate:visual` en vez de terminar en `|| true`
+y salir 0 sin baseline, que `main` exija el check «CI gate (single required
+check)» (y el de visual/restore-drill si se quieren obligatorios en PR), y
+que Actions deje de estar en pending por facturación. Hasta eso, un gate en
+rojo en CI avisa en la PR pero la fusión sigue siendo decisión humana; el
+pre-push y el gate de deploy sí bloquean de verdad en local/VM.
