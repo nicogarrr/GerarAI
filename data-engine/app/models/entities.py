@@ -3989,6 +3989,25 @@ class CommunityProfile(TenantOwnedMixin, Base, TimestampMixin):
 
 
 
+class CommunityAliasProjection(Base):
+    """Sombra por perfil, nunca autoridad del nombre ni opt-in de publicación."""
+
+    __tablename__ = "community_alias_projections"
+    __table_args__ = (
+        CheckConstraint("owner_revision >= 1", name="ck_community_alias_owner_revision"),
+        CheckConstraint("(alias IS NULL AND slot_version IS NULL) OR "
+                        "(alias IS NOT NULL AND slot_version IS NOT NULL AND slot_version >= 1)",
+                        name="ck_community_alias_slot_version"),
+    )
+
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("community_profiles.id", ondelete="CASCADE"), primary_key=True,
+    )
+    alias: Mapped[str | None] = mapped_column(String(20))
+    owner_revision: Mapped[int] = mapped_column(BigInteger)
+    slot_version: Mapped[int | None] = mapped_column(BigInteger)
+
+
 class FinancialGoal(TenantOwnedMixin, Base, TimestampMixin):
     """Objetivo financiero con progreso declarado (P6).
 

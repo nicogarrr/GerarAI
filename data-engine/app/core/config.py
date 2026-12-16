@@ -469,6 +469,13 @@ class Settings(BaseSettings):
     # conecta a Mongo.
     mongodb_uri: str | None = Field(default=None, repr=False)
 
+    # BCT-05: canal interno scheduler -> Next para proyectar alias de comunidad.
+    # Apagado por defecto; clave DEDICADA (distinta de RESEARCH_AUTH_SECRET) y
+    # el data-engine sigue sin conectar a Mongo. Activarlo es de despliegue.
+    community_alias_sync_enabled: bool = False
+    community_alias_sync_secret: str = Field(default="", repr=False)
+    community_alias_sync_base_url: str = ""
+
     finnhub_api_key: str | None = None
     # Consenso de analistas (Finnhub /stock/recommendation): la licencia FREE
     # es de uso personal, asi que solo se sirve al tenant de Nico. True SOLO
