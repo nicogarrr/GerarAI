@@ -24,6 +24,9 @@ prices are never presented as real-time without a licence for it.
   shares outstanding, sources and DCF inputs.
 - [Methodology](https://gerarai.es/metodologia): sources, valuation engines
   and provenance rules.
+- [Thesis community](https://gerarai.es/comunidad-de-tesis): how members
+  share theses, the public rules and moderation, and aggregate counts.
+  Theses themselves are visible to members only, not published on the web.
 - [Request free beta access](https://gerarai.es/sign-up): accounts are
   approved manually, in batches.
 - [Home (Spanish)](https://gerarai.es/): main landing; the interface follows
