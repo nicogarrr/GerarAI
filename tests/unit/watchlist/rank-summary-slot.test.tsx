@@ -84,7 +84,7 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     m.monitor.mockReturnValue(new Promise(() => {}));
     const page = await renderPage();
     expect(find(page, 'MonitorStockStream').length).toBeGreaterThan(0);
-    expect(hasClass(page, 'min-h-[60px]')).toBe(true);
+    expect(hasClass(page, 'min-h-20')).toBe(true);
   });
 
   it('mantiene el slot (no null) cuando el monitor resuelve sin ranks validos', async () => {
@@ -95,7 +95,7 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     const page = await renderPage();
     const resolved = await resolveSummaryStream(page);
     const json = JSON.stringify(resolved);
-    expect(json).toContain('min-h-[60px]');
+    expect(json).toContain('min-h-20');
     expect(json).not.toContain('watchlist.page.fairValue.summary');
   });
 
@@ -103,7 +103,7 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     m.state.mockResolvedValue(ONE_STOCK);
     m.basics.mockResolvedValue({ AAPL: { name: 'Apple', currency: 'USD' } });
     m.dated.mockResolvedValue({}); m.dca.mockResolvedValue({ data: null, unavailable: false });
-    m.monitor.mockResolvedValue({ items: { AAPL: { valuation_rank: { quintile: 1, cheaper_than_pct: 90, peers: 40 }, fair_value_source: 'tesis' } }, earningsStatus: 'ok' });
+    m.monitor.mockResolvedValue({ items: { AAPL: { fair_value: 120, fair_value_publishable: true, fair_value_ratio: 1.2, valuation_rank: { quintile: 1, cheaper_than_pct: 90, peers: 40 }, fair_value_source: 'tesis' } }, earningsStatus: 'ok' });
     const page = await renderPage();
     const resolved = await resolveSummaryStream(page);
     expect(JSON.stringify(resolved)).toContain('watchlist.page.fairValue.summary');
@@ -147,6 +147,6 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'ok' });
     const page = await renderPage();
     expect(find(page, 'MonitorStockStream')).toHaveLength(0);
-    expect(hasClass(page, 'min-h-[60px]')).toBe(false);
+    expect(hasClass(page, 'min-h-20')).toBe(false);
   });
 });
