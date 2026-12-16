@@ -4,8 +4,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
     createAlertResult: vi.fn(), deleteAlert: vi.fn(), getUserAlertsResult: vi.fn(),
     getTelegramStatus: vi.fn(), getRecentTriggeredAlerts: vi.fn(),
+    getAlertBacklogSummary: vi.fn(), archiveAlertBacklog: vi.fn(),
+    bulkSnoozeAutomaticRules: vi.fn(), bulkUnsnoozeAutomaticRules: vi.fn(),
 }));
 const state = vi.hoisted(() => ({ query: '' }));
+
+// Forma completa de AlertBacklogSummary: el panel de backlog se monta dentro
+// del gestor y sin openFacts/bySeverity rompía el árbol entero de la prueba.
+const backlogEmpty = {
+    openFacts: 0,
+    bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+    actionRequired: 0, requiresAction: false, groupedCopies: 0,
+    archiveCandidates: 0, archiveMinAgeDays: 30, oldestOpenDays: null,
+    rules: { total: 0, mine: 0, automatic: 0, unknown: 0, automaticBulkSnoozed: 0 },
+};
 const { showErrorToast } = vi.hoisted(() => ({ showErrorToast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock('@/lib/actions/alerts.actions', () => api);
@@ -58,6 +70,10 @@ beforeEach(() => {
     api.getUserAlertsResult.mockReset().mockResolvedValue({ ok: true, alerts: [alert] });
     api.getTelegramStatus.mockReset().mockResolvedValue(null);
     api.getRecentTriggeredAlerts.mockReset().mockResolvedValue([]);
+    api.getAlertBacklogSummary.mockReset().mockResolvedValue(backlogEmpty);
+    api.archiveAlertBacklog.mockReset().mockResolvedValue({ archived: 0 });
+    api.bulkSnoozeAutomaticRules.mockReset().mockResolvedValue({ snoozed: 0 });
+    api.bulkUnsnoozeAutomaticRules.mockReset().mockResolvedValue({ restored: 0 });
     api.createAlertResult.mockReset().mockResolvedValue({ ok: true, alert });
     api.deleteAlert.mockReset().mockResolvedValue(undefined);
 });
@@ -194,31 +210,52 @@ describe('alerts manager load and mutation contracts', () => {
         expect(api.deleteAlert).toHaveBeenCalledTimes(2);
     });
 
-    it('links to a configured Telegram channel once, without a warning', async () => {
+    it('names the active Telegram channel once, with access to Channels and no inactive warning', async () => {
+        // Contrato vigente: canal activo se nombra una sola vez y enlaza al
+        // panel de canales de esta página; «configurado en el servidor» ya
+        // no existe (#9703).
         api.getTelegramStatus.mockResolvedValueOnce({ configured: true });
         await load();
-        expect(screen.getByRole('link', { name: 'Telegram configurado en el servidor' })).toHaveAttribute('href', '/settings/conexiones');
-        expect(screen.queryByRole('note')).not.toBeInTheDocument();
+        const notices = screen.getAllByTestId('alerts-channels-once');
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toHaveTextContent('Canales: En la app · Telegram');
+        expect(within(notices[0]).getByRole('link', { name: 'Ir a Canales de entrega' }))
+            .toHaveAttribute('href', '#canales-entrega');
+        expect(notices[0]).not.toHaveTextContent(/no activado|Sin comprobar/);
     });
 
-    it('still warns when Telegram is known to be unavailable', async () => {
+    it('does not announce a server-off Telegram; only realizable steps remain', async () => {
+        // Un canal apagado en el servidor no se anuncia (no hay acción
+        // posible); el aviso conserva solo lo que el usuario sí puede hacer.
         api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
-        expect(screen.getByRole('note')).toHaveTextContent('Telegram no está configurado. No se enviarán avisos por Telegram.');
+        const notice = screen.getByTestId('alerts-channels-once');
+        expect(notice).not.toHaveTextContent(/Telegram/);
+        expect(screen.queryByText(/Telegram no está configurado/)).not.toBeInTheDocument();
+        expect(notice).toHaveTextContent('en tu móvil: aún no hay ningún dispositivo conectado');
+        expect(within(notice).getByRole('link', { name: 'Activar avisos en este dispositivo' }))
+            .toHaveAttribute('href', '#canales-entrega');
     });
 
     it('does not turn a missing status into a claim that Telegram is off', async () => {
+        // Sin dato no se afirma nada: sin estado de Telegram el aviso de
+        // canales no se pinta (ni «sin comprobar» ni «apagado»).
         api.getTelegramStatus.mockResolvedValueOnce(null);
         await load();
-        expect(screen.getByRole('link', { name: /Telegram: Sin comprobar/ })).toHaveAttribute('href', '/settings/conexiones');
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Sin comprobar/ })).not.toBeInTheDocument();
         expect(screen.queryByText('Telegram sin configurar')).not.toBeInTheDocument();
     });
 
-    it('retains the configured channel note for an empty list', async () => {
+    it('affirms nothing about channels when there are no rules', async () => {
+        // Sin reglas el alcance es «none»: el aviso de canales desaparece
+        // en vez de afirmar un Telegram que no entregaría nada.
         api.getTelegramStatus.mockResolvedValueOnce({ configured: true });
         api.getUserAlertsResult.mockResolvedValueOnce({ ok: true, alerts: [] });
         render(<AlertsManager />);
-        expect(await screen.findByRole('note')).toHaveTextContent('Canal Telegram configurado en el servidor');
+        await waitFor(() => expect(api.getUserAlertsResult).toHaveBeenCalled());
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Telegram configurado/)).not.toBeInTheDocument();
     });
 
     it('shows stale rule evaluation and saved trigger times, not a fresh successful comparison', async () => {
