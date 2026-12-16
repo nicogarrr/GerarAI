@@ -305,3 +305,48 @@ describe('paridad API pública v1', () => {
         );
     });
 });
+
+// --- 4. Paginación: toda lista v1 pagina igual en todas las superficies ----
+
+describe('paridad de paginación API/MCP/CLI', () => {
+    it('limit+offset en ruta, OpenAPI, developers, docs, MCP y CLI', () => {
+        const routes = read(`${ROUTES_DIR}/public_api.py`);
+        const service = read('data-engine/app/services/public_api.py');
+        const developers = read('app/(public)/developers/page.tsx');
+        const docs = read('docs/api-publica.md');
+        const cli = read('cli/src/commands.mjs');
+        // Listas v1 paginables: ninguna se trunca en silencio a su limit.
+        const lists: Array<[string, string]> = [
+            ['/api/v1/companies', 'search'],
+            ['/api/v1/propicks', 'propicks'],
+            ['/api/v1/watchlist', 'watchlist'],
+            ['/api/v1/community/theses', 'community'],
+        ];
+        for (const [path, cliCommand] of lists) {
+            assert.ok(developers.includes(`${path}?`) &&
+                developers.split(path)[1].split("'")[0].includes('offset='),
+                `/developers no anuncia offset en ${path}`);
+            assert.ok(docs.split(`GET ${path}?`)[1]?.split('`')[0].includes('offset='),
+                `docs/api-publica.md no anuncia offset en ${path}`);
+            assert.ok(cli.includes(`async ${cliCommand}(`), `CLI sin comando ${cliCommand}`);
+        }
+        // Ruta y contrato: cada handler de lista declara offset y el
+        // documento OpenAPI lo publica como parámetro.
+        assert.ok((routes.match(/offset: int = Query\(default=0, ge=0\)/g) ?? []).length >= 5,
+            'faltan offset en rutas v1 de lista');
+        assert.ok((service.match(/"name": "offset"/g) ?? []).length >= 5,
+            'faltan offset en openapi_document()');
+        // MCP: las herramientas de lista paginables anuncian offset.
+        const mcp = read('data-engine/app/services/mcp_readonly.py');
+        for (const tool of ['consultar_watchlist', 'consultar_propicks', 'consultar_comunidad']) {
+            const block = mcp.split(`add("${tool}"`)[1]?.split('add("')[0] ?? '';
+            assert.ok(block.includes('"offset"'), `MCP ${tool} no anuncia offset`);
+        }
+        // CLI: community y propicks piden la página al servidor y avisan.
+        for (const command of ['community', 'propicks']) {
+            const block = cli.split(`async ${command}(`)[1]?.split('async ')[0] ?? '';
+            assert.ok(block.includes('offsetFlag(flags)'), `CLI ${command} sin --offset`);
+            assert.ok(block.includes('has_more'), `CLI ${command} no avisa has_more`);
+        }
+    });
+});
