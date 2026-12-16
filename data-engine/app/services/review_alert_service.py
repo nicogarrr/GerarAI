@@ -73,8 +73,19 @@ class ReviewAlertService:
         # una evidencia nueva (otro ThesisChange) vuelve a avisar. Mismo
         # criterio que alert_rule_service y plan_proactivity ya aplican a
         # sus huellas.
+        # Misma guarda para cualquier evidencia identificada (cambio de
+        # tesis, afirmación o noticia): una revisión cerrada sobre esa
+        # evidencia es terminal; re-emitirla reabría la alerta resuelta
+        # sin hecho nuevo (auditoría 2026-12-16, backlog de alertas).
+        evidence_filter = None
+        if thesis_change_id is not None:
+            evidence_filter = ResearchReview.thesis_change_id == thesis_change_id
+        elif claim_id is not None:
+            evidence_filter = ResearchReview.claim_id == claim_id
+        elif news_event_id is not None:
+            evidence_filter = ResearchReview.news_event_id == news_event_id
         if (
-            thesis_change_id is not None
+            evidence_filter is not None
             and get_settings().thesis_change_closed_alert_guard_enabled
         ):
             closed = db.scalar(
@@ -83,7 +94,7 @@ class ReviewAlertService:
                     ResearchReview.status.in_(["approved", "dismissed", "resolved"]),
                     ResearchReview.company_id == company_id,
                     ResearchReview.review_type == review_type,
-                    ResearchReview.thesis_change_id == thesis_change_id,
+                    evidence_filter,
                 )
                 .limit(1)
             )
@@ -134,7 +145,19 @@ class ReviewAlertService:
                 str(claim_id or ""),
                 str(news_event_id or ""),
             ],
-            metadata=metadata,
+            metadata={
+                **(metadata or {}),
+                **(
+                    {"evidence_identity": evidence_identity}
+                    if (evidence_identity := (
+                        f"thesis_change:{thesis_change_id}" if thesis_change_id is not None
+                        else f"claim:{claim_id}" if claim_id is not None
+                        else f"news:{news_event_id}" if news_event_id is not None
+                        else None
+                    ))
+                    else {}
+                ),
+            },
         )
         return review
 
@@ -249,8 +272,12 @@ class ReviewAlertService:
                 existing.channels = channels or self._default_channels()
             existing.metadata_ = {**(existing.metadata_ or {}), **(metadata or {})}
             # Re-disparo de la misma huella: la hora exhibida debe ser la de
-            # este disparo, no la de la creacion de la fila.
-            existing.last_triggered_at = now
+            # este disparo, no la de la creacion de la fila. Salvo con
+            # identidad de evidencia: es el mismo hecho, no un disparo
+            # nuevo, y rejuvenecerlo impedía que envejeciera para el
+            # decaimiento de severidad y la poda del backlog.
+            if not (metadata or {}).get("evidence_identity"):
+                existing.last_triggered_at = now
             return existing
         alert = ResearchAlert(
             company_id=company_id,
