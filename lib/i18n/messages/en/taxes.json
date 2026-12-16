@@ -486,7 +486,6 @@
   },
   "noReportNext": "Next step: check your trades are imported in Portfolio and press \"Regenerate\". Without complete trades, the report cannot reconcile.",
   "noReportAction": "Review trades in Portfolio",
-  "helpJourney": "Journey: Spanish taxes",
   "pdf": {
     "title": "Indicative tax report {year}",
     "disclaimer": "Indicative calculation aid from your imported data: not personalised tax advice and not a filed return. Check every figure against your broker statements and the AEAT draft; if in doubt, ask a qualified tax adviser. GerarAI files nothing with the AEAT.",
