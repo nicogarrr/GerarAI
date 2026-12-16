@@ -13,6 +13,7 @@ import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { NewsLoadingSkeleton } from '@/components/LoadingState';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
+import { firstSearchParam } from '@/lib/research/index-filter';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,7 +28,8 @@ async function submitIngestFeed(formData: FormData): Promise<void> {
   await ingestResearchNewsFeed(formData);
 }
 
-type PageProps = { searchParams: Promise<{ lane?: string; pagina?: string; ticker?: string }> };
+// RM-12: una clave repetida (?ticker=A&ticker=B) llega como array.
+type PageProps = { searchParams: Promise<{ lane?: string | string[]; pagina?: string | string[]; ticker?: string | string[] }> };
 
 export async function generateMetadata(): Promise<Metadata> {
     return i18nPageTitle('research.newsMetaTitle');
@@ -37,18 +39,19 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ResearchNewsPage({ searchParams }: PageProps) {
   const t = await getT();
   const query = await searchParams;
-  const ticker = query.ticker?.trim().toUpperCase() || null;
+  const ticker = firstSearchParam(query.ticker).trim().toUpperCase() || null;
+  const laneParam = firstSearchParam(query.lane);
   // Defecto «Para ti»: sin carril explícito se entra por cartera+watchlist,
   // no por el feed general donde una noticia de otra empresa se lee como
   // etiquetada para el usuario (auditoría 2026-12-14). «Todas» sigue
   // existiendo como lane=todas; con ticker manda la empresa pedida y el
   // carril por defecto es el general de esa empresa.
-  const lane = query.lane === 'macro' || query.lane === 'empresa' || query.lane === 'para-ti' || query.lane === 'gobierno'
-    ? query.lane
-    : query.lane === 'todas' || ticker
+  const lane = laneParam === 'macro' || laneParam === 'empresa' || laneParam === 'para-ti' || laneParam === 'gobierno'
+    ? laneParam
+    : laneParam === 'todas' || ticker
       ? null
       : 'para-ti';
-  const parsed = Number.parseInt(query.pagina ?? '1', 10);
+  const parsed = Number.parseInt(firstSearchParam(query.pagina) || '1', 10);
   const page = Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), 1000) : 1;
   // Se pide uno de más para saber si hay página siguiente sin contar toda la tabla.
   const tickerContextPromise = getTickerContext();
