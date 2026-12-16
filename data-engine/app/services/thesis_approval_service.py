@@ -246,9 +246,10 @@ def _lean_seal_and_gate(
     - ``thesis_lean_seal_enabled``: genera el ``.lean`` desde la versión
       persistida, lo compila y persiste el sello en
       ``valuation_basis["lean_seal"]`` (JSON, sin migración). La
-      compilación es síncrona y acotada solo tras el flag: 0,7 s de CPU
-      medidos en el prototipo (INFORME tesis-lean §6, sin Mathlib); por
-      eso no va en el camino por defecto. Si no compila (o el núcleo no
+      compilación es síncrona pero con presupuesto total acotado
+      (``thesis_lean_timeout_seconds``, defecto 15 s y techo duro 30 s
+      sonda incluida; la plantilla compila en ~0,4 s en la VM ARM64).
+      Si no compila, vence o el núcleo no
       está disponible), no hay sello, el motivo queda en el log y en
       ``out["lean_seal"]`` y la publicación sigue.
     - ``thesis_lean_gate_enabled``: ``publication_gate_decision`` decide;
@@ -283,7 +284,13 @@ def _lean_seal_and_gate(
             reason = "la tesis no tiene datos formalizables en Lean"
         else:
             source = thesis_lean.generate_lean_source(inp)
-            verification = thesis_lean.verify_lean_source(source)
+            # Presupuesto total acotado (defecto 15 s, techo 30 s en el
+            # núcleo): si Lean tarda, se publica sin sello; el sello
+            # opcional no retiene la aprobación en la VM.
+            verification = thesis_lean.verify_lean_source(
+                source,
+                timeout=getattr(settings, "thesis_lean_timeout_seconds", 15.0),
+            )
             seal = thesis_lean.seal_payload(inp, verification)
             if not getattr(verification, "compiled", False):
                 reason = (
