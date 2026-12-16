@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // correo y push) montan a la vez y deben hacer UNA sola GET.
 
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
+import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
+import { ALERTS_RATE_RETRY_MS } from '@/lib/alerts/inbox';
 import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
 
 const fetchMock = vi.fn();
@@ -203,5 +205,18 @@ describe('fetchDeliveryChannels', () => {
         await expect(fetchDeliveryChannels()).rejects.toThrow();
         fetchMock.mockResolvedValueOnce(jsonResponse({ data: channels, error: null }));
         expect(await fetchDeliveryChannels()).toEqual(channels);
+    });
+});
+
+describe('429 en la primera carga de /alerts', () => {
+    it('el sobre rateLimit de la bandeja se distingue como http 429', async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: null, error: 'ui.sectionError.rateLimit' }));
+        await expect(fetchAlertInbox(0, true)).rejects.toThrow('alert inbox http 429');
+    });
+    it('el reintento automático espera a que salga la ventana de 60 s', () => {
+        // Los rechazos cuentan en la ventana: reintentar antes alarga
+        // el bloqueo; a los 60 s el badge ya volvía coherente.
+        expect(ALERTS_RATE_RETRY_MS).toBeGreaterThan(60_000);
+        expect(ALERTS_RATE_RETRY_MS).toBeLessThanOrEqual(65_000);
     });
 });
