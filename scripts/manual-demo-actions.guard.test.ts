@@ -921,7 +921,7 @@ describe('valoración bajo demanda (getManualDemoValuation)', () => {
         process.env.FMP_BACKEND_URL = 'http://backend.invalid';
         const secret = 'guard-research-secret-0123456789abcdef';
         process.env.RESEARCH_AUTH_SECRET = secret;
-        backend = { 'BBVA.MC': { c: 12, d: 0, dp: 0, h: 12, l: 12, o: 12, pc: 11, cd: '2026-11-06', currency: 'EUR' } };
+        backend = { 'BBVA.MC': { c: 12, d: 0, dp: 0, h: 12, l: 12, o: 12, pc: 11, cd: new Date().toISOString().slice(0, 10), currency: 'EUR' } }; // cd de hoy: un cierre caducado se rechaza en origen
         const r = (await actions.getManualDemoValuation()) as unknown as VResult;
         const rows = r.valuation.rows;
         // BBVA.MC no está en el listado US: lo valora el backend (divisa declarada EUR).
