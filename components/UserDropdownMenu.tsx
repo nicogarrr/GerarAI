@@ -18,7 +18,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useRouter } from "next/navigation";
 import IntentLink from "@/components/layout/IntentLink";
 import { Button } from "@/components/ui/button";
-import { BrainCircuit, ChevronDown, CircleHelp, Download, Eye, EyeOff, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { BrainCircuit, ChevronDown, Download, Eye, EyeOff, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { signOut } from "@/lib/actions/auth.actions";
 import { lazyToast } from "@/lib/lazy-toast";
 import { runSignOut } from "@/lib/auth/sign-out-flow";
@@ -89,16 +89,9 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                         </div>
                     </div>
                 </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-gray-700/50" />
-                <DropdownMenuItem
-                    asChild
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
-                >
-                    <IntentLink href="/help">
-                        <CircleHelp aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                        {t('nav.items.ayuda')}
-                    </IntentLink>
-                </DropdownMenuItem>
+                {/* Sin «Ayuda» aquí: ya va en el pie del lateral (escritorio)
+                    y lo primero del cajón (móvil); en el menú de usuario era
+                    el tercer enlace al mismo sitio. */}
                 <DropdownMenuSeparator className="bg-gray-700/50" />
                 <DropdownMenuItem
                     asChild
