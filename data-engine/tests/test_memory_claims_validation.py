@@ -52,13 +52,15 @@ def env(monkeypatch):
         db.add(thesis_b)
         db.commit()
         ids = {
-            "a": companies[0].id, "b": companies[1].id,
+            "a": companies[0].id, "b": companies[1].id, "ticker": companies[0].ticker,
             "thesis_b": thesis_b.id, "tenant": tenant.id,
         }
     client = TestClient(main.app)
 
-    def call(method: str, path: str, body=None):
-        return signed_request(client, SECRET, tenant_ext, "memclaim-user", method, path, json_body=body)
+    def call(method: str, path: str, body=None, *, params=None):
+        return signed_request(
+            client, SECRET, tenant_ext, "memclaim-user", method, path, json_body=body, params=params
+        )
 
     return call, ids
 
@@ -245,3 +247,52 @@ def test_cita_heredada_no_se_verifica_con_texto_de_otro_fragmento(fragment):
         assert by_id[second]["period"] == "FY2025"
         assert by_id[second]["currency"] == "USD"
         assert by_id[second]["source_url"] == "https://example.test/filing"
+
+
+@pytest.mark.parametrize("include_superseded", [False, True])
+def test_claims_por_ticker_distingue_signos_y_divisas_antes_de_paginar(env, include_superseded):
+    call, ids = env
+    path = "/api/memory/claims"
+    created = []
+    for statement in ("Margen: +15 %", "Margen: -15 %", "Caja: 5 €", "Caja: 5 $", "Caja: 5 $"):
+        response = call("POST", path, {"company_id": ids["a"], "statement": statement})
+        assert response.status_code == 200, response.text
+        created.append(response.json()["id"])
+
+    params = {"ticker": ids["ticker"], "include_superseded": include_superseded, "limit": 2}
+    pages = []
+    for page in (1, 2, 3):
+        response = call("GET", path, params={**params, "page": page})
+        assert response.status_code == 200, response.text
+        pages.append([claim["id"] for claim in response.json()])
+    assert [len(page) for page in pages] == [2, 2, 0]
+    assert set(pages[0] + pages[1]) == {*created[:3], created[4]}
+
+
+@pytest.mark.parametrize(("first", "second", "same"), [
+    ("Deuda: −5 %", "DEUDA -5%.", True),
+    ("Deuda: ＋5 %", "Deuda: +5%", True),
+    ("Caja: 5 €", "CAJA  5€.", True),
+    ("Precio: 5 GBp", "Precio: 5 GBX", True),
+    ("Beneficio: −5 %", "Beneficio: 5 %", False),
+    ("Margen: 1,500 %", "Margen: 1.500 %", False),
+    ("Rentabilidad: 5 %", "Rentabilidad: 5 ‰", False),
+    ("Precio: 5 GBP", "Precio: 5 GBp", False),
+    ("Margen: < 5 %", "Margen: > 5 %", False),
+    ("Resultado: (5)", "Resultado: 5", False),
+    ("Creció en España.", "CRECIÓ en España!", True),
+])
+def test_claims_conserva_diferencias_economicas_y_prefiere_la_copia_con_pruebas(
+    env, first, second, same
+):
+    call, ids = env
+    path = "/api/memory/claims"
+    original = call("POST", path, {"company_id": ids["a"], "statement": first})
+    assert original.status_code == 200
+    evidence = call("POST", f"{path}/{original.json()['id']}/evidence", {"summary": "Dato"})
+    assert evidence.status_code == 200
+    duplicate = call("POST", path, {"company_id": ids["a"], "statement": second})
+    assert duplicate.status_code == 200
+    response = call("GET", path, params={"ticker": ids["ticker"]})
+    assert response.status_code == 200
+    assert {row["statement"] for row in response.json()} == ({first} if same else {first, second})
