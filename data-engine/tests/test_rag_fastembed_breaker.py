@@ -130,3 +130,31 @@ def test_cached_model_keeps_original_error_without_baked_copy(monkeypatch, tmp_p
     with pytest.raises(RuntimeError, match="Could not load model"):
         hr._cached_model("dense", _FakeDense, hr.DEFAULT_DENSE_MODEL)
     assert calls["n"] == 1
+
+
+def test_cached_model_pasa_hilos_onnx_solo_al_denso_con_env(monkeypatch):
+    """FASTEMBED_DENSE_THREADS: el carril de ingesta pide 2 hilos ONNX
+    porque el defecto de fastembed es el suelo de la cuota cgroup (con
+    techo 1,50 inferia con 1 hilo). Sin env no se pasa ``threads`` (las
+    clases existentes no lo aceptan) y sparse/reranker lo ignoran."""
+    seen = {}
+
+    class _Fake:
+        def __init__(self, model, **kwargs):
+            seen[model] = kwargs
+
+    monkeypatch.setenv("FASTEMBED_DENSE_THREADS", "2")
+    hr.clear_model_cache()
+    hr._cached_model("dense", _Fake, "modelo-denso")
+    hr._cached_model("sparse", _Fake, "modelo-sparse")
+    assert seen == {"modelo-denso": {"threads": 2}, "modelo-sparse": {}}
+
+    monkeypatch.delenv("FASTEMBED_DENSE_THREADS")
+    hr.clear_model_cache()
+    hr._cached_model("dense", _Fake, "modelo-denso")
+    assert seen["modelo-denso"] == {}
+
+    monkeypatch.setenv("FASTEMBED_DENSE_THREADS", "no-es-numero")
+    hr.clear_model_cache()
+    hr._cached_model("dense", _Fake, "modelo-denso")
+    assert seen["modelo-denso"] == {}

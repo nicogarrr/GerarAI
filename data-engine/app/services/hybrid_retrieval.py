@@ -183,6 +183,29 @@ def _baked_model_dir(model: str) -> str | None:
     return _model_dir_in(BAKED_FASTEMBED_CACHE_DIR, model)
 
 
+def _dense_threads_kwargs(kind: str) -> dict[str, int]:
+    """Hilos ONNX explicitos para el modelo denso, solo si el servicio los pide.
+
+    Sin ``FASTEMBED_DENSE_THREADS`` no se pasa nada y fastembed decide:
+    su defecto en Linux es el suelo de la cuota cgroup de CPU, asi que
+    con techo 1,50 el worker-knowledge inferia e5-large con 1 hilo
+    (medido el 16-dic-2026: available_cpu_count()=1, uso ~1,0 CPU y
+    lote de 16 hijos cada ~55 s con ~870 fuentes encoladas). El carril
+    de ingesta fija 2 hilos con techo 2,50; backend/consultas no fijan
+    la variable y conservan el defecto. Sparse/reranker no la leen.
+    """
+    if kind != "dense":
+        return {}
+    raw = (os.environ.get("FASTEMBED_DENSE_THREADS") or "").strip()
+    if not raw:
+        return {}
+    try:
+        threads = int(raw)
+    except ValueError:
+        return {}
+    return {"threads": threads} if threads > 0 else {}
+
+
 def _cached_model(kind: str, cls: type, model: str):
     key = (kind, cls, model)
     cached = _MODEL_CACHE.get(key)
@@ -199,7 +222,7 @@ def _cached_model(kind: str, cls: type, model: str):
         if failure is not None:
             raise failure
         try:
-            cached = cls(model)
+            cached = cls(model, **_dense_threads_kwargs(kind))
         except Exception as exc:
             # La cache configurada (FASTEMBED_CACHE_PATH) puede estar vacia
             # aunque el modelo este horneado en la imagen (A12: el backend
@@ -215,6 +238,7 @@ def _cached_model(kind: str, cls: type, model: str):
                         model,
                         cache_dir=BAKED_FASTEMBED_CACHE_DIR,
                         local_files_only=True,
+                        **_dense_threads_kwargs(kind),
                     )
                 except Exception:
                     _MODEL_FAILURES[key] = exc

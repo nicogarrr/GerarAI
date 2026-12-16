@@ -36,7 +36,13 @@ test('production backend and default worker preserve measured CPU caps and memor
     // CPU 1,50 (16-dic-2026): drenaje de biblioteca con 969 fuentes encoladas;
     // a 0,50 el cgroup throttlaba el 93 % de los periodos y el ritmo era
     // 8,5 chunks/min; a 1,50 en vivo, 16,6 chunks/min con readiness 9/9.
-    assert.match(limits('worker-knowledge'), /limits:\s*\n\s*cpus: "1\.50"\s*\n\s*memory: 4G/);
+    // CPU 2,50 + FASTEMBED_DENSE_THREADS=2 (16-dic-2026 noche, ~870
+    // encoladas): fastembed fija los hilos ONNX al suelo de la cuota
+    // cgroup, con 1,50 inferia e5-large con 1 hilo (uso ~1,0 CPU, lote
+    // de 16 cada ~55 s, ETA ~27 h). Sin el env de hilos el techo solo
+    // no basta si la cuota vuelve a bajar de 2; memoria intacta.
+    assert.match(limits('worker-knowledge'), /limits:\s*\n\s*cpus: "2\.50"\s*\n\s*memory: 4G/);
+    assert.ok(source.includes('FASTEMBED_DENSE_THREADS: "2"'), 'worker-knowledge fija 2 hilos ONNX');
 });
 
 test('default worker does not overlap evidence scans', () => {

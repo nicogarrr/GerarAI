@@ -1294,12 +1294,26 @@ services:
     # (providers/llm incluidos) y backend al 0,3 % CPU. El techo es eso, un
     # techo: la suma de caps del stack ya supera el host y el resto de
     # carriles son I/O-bound; memoria sin cambio (anon medido 2,09 GiB).
+    # CPU 1,50 -> 2,50 + FASTEMBED_DENSE_THREADS=2 (16-dic-2026 noche,
+    # ~870 fuentes encoladas): fastembed fija los hilos ONNX por defecto
+    # al suelo de la cuota cgroup, asi que con techo 1,50 inferia con
+    # 1 hilo (available_cpu_count()=1 medido en el contenedor, uso
+    # ~1,0 CPU, throttling ya residual 8,8 s de 1.058 s) y el lote de
+    # 16 hijos tardaba ~55 s (17,5 chunks/min, media 112 s/documento,
+    # ETA ~27 h). Dos hilos explicitos con techo 2,50 dejan margen a
+    # Docling/sparse sin tocar memoria (anon medido 1,49-2,09 GiB de
+    # 4 GiB, oom=0): el modelo se comparte en el mismo proceso, no hay
+    # segunda copia. Sigue siendo un techo sobre un host de 4 CPU; el
+    # resto de carriles son I/O-bound y el backend va holgado.
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "1", "-Q", "knowledge"]
     environment:
       <<: [*app-env, *worker-db-env, *llm-env]
       # Un job pesado en curso como mucho: sin prefetch extra.
       dramatiq_queue_prefetch: "1"
       dramatiq_delay_queue_prefetch: "1"
+      # Hilos ONNX del denso e5-large (ver comentario CPU de arriba);
+      # solo este carril lo fija, backend/consultas conservan el defecto.
+      FASTEMBED_DENSE_THREADS: "2"
       # Pesos Docling/HF fuera de la imagen, en el volumen con espacio.
       # e5-large (knowledge_rag_v2) NO va horneado: su cache persistente vive
       # aqui (solo lo usa este carril).
@@ -1342,7 +1356,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1.50"
+          cpus: "2.50"
           memory: 4G
 
   # Carril "documents" (process_document / process_document_structured):
