@@ -7,8 +7,10 @@ vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () =
 vi.mock('next/link', () => ({ default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 vi.mock('@/components/research/InvestorProfilePanel', () => ({ InvestorProfileActions: ({ canCopy }: { canCopy: boolean }) => <button>{canCopy ? 'Copiar cartera' : 'Seguir'}</button> }));
 vi.mock('@/lib/actions/investor-profile.actions', () => ({ getInvestorProfile: async () => ({
-  username: 'inversor_demo', bio: '', mine: false, following: false, followers: 0, following_count: 0, portfolio_public: true,
-  portfolio: { items: [], note: '', weights_unavailable_reason: 'mixed_valuation_bases' }, theses: [], lists: [], updated_at: '2026-12-15T10:00:00Z',
+  ok: true, data: {
+    username: 'inversor_demo', bio: '', mine: false, following: false, followers: 0, following_count: 0, portfolio_public: true,
+    portfolio: { items: [], note: '', weights_unavailable_reason: 'mixed_valuation_bases' }, theses: [], lists: [], updated_at: '2026-12-15T10:00:00Z',
+  },
 }) }));
 vi.mock('@/lib/i18n/server', () => ({
   getT: async () => (key: string, vars: Record<string, string> = {}) => key.split('.').slice(1).reduce<unknown>((obj, part) => (obj as Record<string, unknown>)[part], messages)?.toString().replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? '') ?? key,

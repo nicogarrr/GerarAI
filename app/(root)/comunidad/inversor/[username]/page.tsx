@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { InvestorProfileActions } from '@/components/research/InvestorProfilePanel';
+import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { PageHeader } from '@/components/ui/page-header';
 import { getInvestorProfile } from '@/lib/actions/investor-profile.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -31,17 +32,27 @@ export default async function InvestorProfilePage({
 }) {
   await requireAuthenticatedUser();
   const { username } = await params;
-  const [t, fmt, profile] = await Promise.all([
+  const [t, fmt, result] = await Promise.all([
     getT(), getFormat(), getInvestorProfile(username),
   ]);
 
-  if (!profile) {
+  if (!result.ok) {
+    const unavailable = result.status !== 404;
+    const message = result.status === 401
+      ? t('ui.thesisCommunity.signIn')
+      : unavailable ? t('research.investorProfile.unavailable') : t('research.investorProfile.notFound');
     return (
       <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
         <PageHeader title={t('research.investorProfile.title')} />
         <p className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-3 text-sm text-gray-400" role="status">
-          {t('research.investorProfile.notFound')}
+          {message}
         </p>
+        {unavailable && (
+          <ResearchRetryButton
+            label={t('common.actions.retry')}
+            className="min-h-11 self-start rounded-lg border border-gray-700 px-4 text-sm font-medium text-gray-100 hover:border-teal-500/40 disabled:opacity-50"
+          />
+        )}
         <Link
           href="/comunidad" prefetch={false}
           className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
@@ -52,6 +63,7 @@ export default async function InvestorProfilePage({
     );
   }
 
+  const profile = result.data;
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 sm:gap-6">
       <PageHeader
