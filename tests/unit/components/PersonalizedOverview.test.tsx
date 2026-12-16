@@ -161,18 +161,32 @@ describe('PersonalizedOverview', () => {
         const { container } = await renderHome();
         const internal = [...container.querySelectorAll('a[href^="/"]')];
         expect(internal.length).toBeGreaterThan(4);
-        internal.forEach(link => expect(link).toHaveAttribute('data-prefetch', 'false'));
+        // Todos van con intención (IntentLink, prefetch=false al montar).
+        // Única excepción declarada: el enlace de nivel de detalle a
+        // /settings/perfil es un next/link ordinario (prefetch por
+        // defecto de Next al entrar en viewport, página ligera).
+        internal.filter((link) => link.getAttribute('data-testid') !== 'experience-level-link')
+            .forEach(link => expect(link).toHaveAttribute('data-prefetch', 'false'));
+        // Ratón: pointerenter habilita la precarga del destino elegido.
         const details = screen.getByRole('link', { name: /Ver detalles/ });
-        fireEvent.mouseEnter(details);
+        fireEvent(details, new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
         expect(details).toHaveAttribute('data-prefetch', 'true');
         expect(details).toHaveAttribute('href', '/portfolio');
+        // Teclado: solo el foco VISIBLE precarga.
         const watchlist = container.querySelector<HTMLAnchorElement>('a[href="/watchlist"]')!;
+        const matches = vi.spyOn(watchlist, 'matches').mockImplementation((selector) => selector === ':focus-visible');
         fireEvent.focus(watchlist);
         expect(watchlist).toHaveAttribute('data-prefetch', 'true');
+        matches.mockRestore();
+        // Táctil: ni el toque ni sus eventos de compatibilidad precargan —
+        // IntentLink no duplica el render de la navegación.
         const alerts = screen.getByRole('link', { name: 'Gestionar' });
-        fireEvent.touchStart(alerts);
-        // IntentLink no duplica el render de la navegación en táctil.
+        fireEvent.pointerOver(alerts, { pointerType: 'touch' });
+        fireEvent.mouseOver(alerts);
+        const matchesTouch = vi.spyOn(alerts, 'matches').mockReturnValue(false);
+        fireEvent.focus(alerts);
         expect(alerts).toHaveAttribute('data-prefetch', 'false');
+        matchesTouch.mockRestore();
         expect(alerts).toHaveAttribute('href', '/alerts');
     });
 
@@ -380,7 +394,10 @@ describe('PersonalizedOverview', () => {
         setup({ portfolio: summary([], { totalValue: 1234.56, cash: 1234.56, cashAsOf: '2026-11-30', positionsAsOf: '2026-12-14' }) });
         await renderHome();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
-        expect(within(portfolioCard).getByText(/1\.234,56/)).toBeInTheDocument();
+        // Total y desglose llevan la misma cifra cuando todo es caja: el
+        // total va bajo su rótulo y el desglose conserva la ecuación.
+        expect(within(portfolioCard).getByText('Valor total (neto)').parentElement).toHaveTextContent(/1\.234,56/);
+        expect(within(portfolioCard).getByTestId('portfolio-net-worth-breakdown')).toHaveTextContent(/1\.234,56/);
         expect(within(portfolioCard).getByTestId('portfolio-cash-positions-as-of')).toBeInTheDocument();
         expect(within(portfolioCard).queryByTestId('home-holding-grid')).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Ver detalles/ })).toHaveAttribute('href', '/portfolio');
@@ -564,7 +581,7 @@ describe('PersonalizedOverview', () => {
             signals: { fairValues: { ASTS: { value: 18, source: 'motor_orientativo', label: 'x', asOf: null, currency: 'USD', publishable: false } }, dca: null },
         });
         await renderHome();
-        await waitFor(() => expect(screen.getByText(/motor \(orientativo\)/)).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText(/orientativo, no es una señal/)).toBeInTheDocument());
     });
 
     it('señales caídas (DCA y valor justo): un solo mensaje para toda la tarjeta, no por posición', async () => {
@@ -672,19 +689,25 @@ describe('PersonalizedOverview', () => {
             trig: [
                 triggered(),
                 triggered({ id: 2, severity: 'low', ticker: null, sourceUrl: 'https://x.com/n', alert_type: 'tracked_news', title: 'Noticia sobre META: Lanza algo', eventForm: null, companyName: 'Meta' }),
-                triggered({ id: 3, ticker: 'ZZZ', sourceUrl: null, severity: 'critical', alert_type: 'news_material_update', eventHeadline: 'Titular real', eventForm: null }),
+                // Crítica publicable: titular verificable + fuente + fecha.
+                triggered({ id: 3, ticker: 'ZZZ', sourceUrl: 'https://example.com/noticia-real', severity: 'critical', alert_type: 'news_material_update', eventHeadline: 'Titular real y verificable', eventForm: null }),
+                // Sin evidencia no se publica como crítica: queda pendiente
+                // de revisión y no lleva insignia de severidad.
+                triggered({ id: 4, ticker: 'QQQ', sourceUrl: 'https://example.com/sin-evidencia', severity: 'critical', alert_type: 'news_material_update', eventHeadline: null, eventForm: null, title: 'Aviso sin evidencia verificable' }),
             ],
         });
         await renderHome();
-        expect(screen.getByText('crítica')).toBeInTheDocument();
+        // Solo la crítica con evidencia lleva insignia: la sin evidencia
+        // se degrada y no se presenta como crítica.
+        expect(screen.getAllByText('crítica')).toHaveLength(1);
         expect(screen.queryByText('baja')).not.toBeInTheDocument();
         const alertsCard = cardWithHeading('Alertas');
         // La disparada más reciente encabeza «Qué ha cambiado» y no se
         // repite en la tarjeta de Alertas: una sola vez en pantalla.
         expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(1);
         expect(within(alertsCard).queryByText(/AST SpaceMobile · 8-K/)).not.toBeInTheDocument();
-        expect(within(alertsCard).getByText('Titular real')).toBeInTheDocument();
-        expect(screen.getByText('2 reglas activas · muestra de avisos recientes; el total de eventos abiertos está en la bandeja de Alertas.')).toBeInTheDocument();
+        expect(within(alertsCard).getByText('Titular real y verificable')).toBeInTheDocument();
+        expect(screen.getByText('2 reglas activas · muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas')).toBeInTheDocument();
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
     });
 
@@ -845,7 +868,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText('AST SpaceMobile · 10-K')).toHaveLength(1);
         expect(within(alertsCard).queryByText('AST SpaceMobile · 10-K')).not.toBeInTheDocument();
         expect(within(alertsCard).getByText(/AST SpaceMobile · 10-Q · 5 ene 2025/)).toBeInTheDocument();
-        expect(screen.getByText('1 regla activa · muestra de avisos recientes; el total de eventos abiertos está en la bandeja de Alertas.')).toBeInTheDocument();
+        expect(screen.getByText('1 regla activa · muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas')).toBeInTheDocument();
     });
 
     it('falso onboarding: alta completa en el servidor sin visitas en este navegador retira la tarjeta', async () => {
@@ -1048,11 +1071,14 @@ describe('PersonalizedOverview', () => {
 
     it('G/P total con movimiento: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono', async () => {
         const filaDe = () => screen.getByText('Ganancia/Pérdida desde la compra').parentElement as HTMLElement;
-        setup({ portfolio: { ...summary([holding('ASTS')]), totalGainPercent: 0.004 } });
+        // El % lo recalcula insight de las filas (sum(gain)/sum(cost)),
+        // nunca del agregado del snapshot: los fixtures llevan coste y
+        // ganancia coherentes.
+        setup({ portfolio: summary([holding('ASTS', { gain: 0.04, gainPercent: 0.004 })]) });
         const { unmount } = await renderHome();
         expect(within(filaDe()).getByText('0,00 %')).toHaveClass('text-gray-500');
         unmount();
-        setup({ portfolio: { ...summary([holding('ASTS')]), totalGainPercent: 0.005 } });
+        setup({ portfolio: summary([holding('ASTS', { gain: 0.06, gainPercent: 0.006 })]) });
         await renderHome();
         expect(within(filaDe()).getByText('+0,01 %')).toHaveClass('text-good');
     });
@@ -1120,14 +1146,18 @@ describe('PersonalizedOverview', () => {
         // declara con la insignia canónica «Orientativo», no con la frase
         // antigua «Orientación del motor, no valoración final».
         expect(screen.getByText(/Fuente: Tesis publicada v3/)).toBeInTheDocument();
-        expect(screen.getAllByText('Orientativo').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getAllByText('Valor justo orientativo').length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText(/Precio \(divisa N\/D\): 10/)).toBeInTheDocument();
         expect(screen.getByText(/Mostramos 3 de 4/)).toBeInTheDocument();
         fireEvent.click(within(oppsCard).getByRole('button', { name: 'Ver todas las oportunidades' }));
         expect(within(oppsCard).getAllByRole('link').filter(l => l.getAttribute('href')?.includes('view=valoracion'))).toHaveLength(4);
         fireEvent.click(within(oppsCard).getByRole('button', { name: 'Mostrar las principales' }));
         expect(screen.getByText(/1 no se pudieron evaluar/)).toBeInTheDocument();
-        expect(screen.getByText('+80,0 % potencial')).toBeInTheDocument();
+// La orientación no se presenta como oportunidad verificada: la fila
+        // orientativa no pinta % ni barra de potencial («no es una señal»),
+        // solo la insignia «Valor justo orientativo»; las publicables sí.
+        expect(screen.queryByText(/\+80,0 %/)).not.toBeInTheDocument();
+        expect(within(oppsCard).getByText(/\+30,0 % potencial/)).toBeInTheDocument();
         expect(getHomeOpportunities).toHaveBeenCalledWith({ marketCapMoreThan: 10_000_000_000, limit: 10, candidateLimit: 6 });
         // El chunk dynamic(ssr:false) tarda más de 5 s en frío bajo carga
         // paralela: margen para que el findByText de la cabecera no corte.
@@ -1278,7 +1308,7 @@ describe('PersonalizedOverview', () => {
         // La lectura trae máximo 3: con las 3 dentro de 24 h se dice «al menos».
         expect(within(priority).getByText(/al menos 3 en 24 h/)).toBeInTheDocument();
         // Mayor movimiento absoluto entre las últimas añadidas, con su alcance.
-        const mover = within(priority).getByRole('link', { name: /NVDA -4,50\s% hoy/ });
+        const mover = within(priority).getByRole('link', { name: /NVDA Inc \(NVDA\) -4,50\s% hoy/ });
         expect(mover).toHaveAttribute('href', '/research/NVDA');
         expect(within(priority).getByText(/Entre las 3 últimas añadidas de 9/)).toBeInTheDocument();
     });
@@ -1341,7 +1371,7 @@ describe('PersonalizedOverview', () => {
         expect(link).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-41');
         expect(link).toHaveTextContent(/4 abr 2026/);
         expect(link).not.toHaveTextContent('Fecha de aviso');
-        const mover = priority.getByRole('link', { name: /ASTS -1,50\s%/ });
+        const mover = priority.getByRole('link', { name: /ASTS Inc \(ASTS\) -1,50\s%/ });
         expect(mover).not.toHaveTextContent(/hoy/);
         expect(mover).toHaveTextContent(/cierre/i);
         expect(mover).toHaveTextContent('Última añadida de 7');
