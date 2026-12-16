@@ -41,6 +41,7 @@ import {
 } from '@/lib/actions/macro-calendar.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { eightKExcerptCoverage, eightKItemTitle, eightKMatchingLabel, eightKReason } from '@/lib/calendar/eight-k-text';
+import { formatClockTime } from '@/lib/format';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { macroEventText, macroSourceName } from '@/lib/calendar/macro-text';
@@ -65,7 +66,7 @@ function Pager({ page, size, total, param, other, ti }: {
     page: number; size: number; total: number; param: 'macro' | 'k8'; other: number; ti: TFunction;
 }) {
     const pages = Math.max(1, Math.ceil(total / size));
-    if (pages === 1) return null;
+    if (pages === 1 || page > pages) return null;
     const href = (target: number) => {
         const query = new URLSearchParams({ [param]: String(target), [param === 'macro' ? 'k8' : 'macro']: String(other) });
         return `/macro-calendar?${query.toString()}`;
@@ -104,6 +105,12 @@ function Indicator({ build }: { build: () => Promise<ReactNode> }) {
 function unavailableAsNull(error: unknown): null {
     if (isBackendUnavailableError(error)) return null;
     throw error;
+}
+
+// El backend devuelve el total real pero no corrige el offset de un
+// enlace antiguo. El tramo puede caducar sin que desaparezca el conjunto.
+function pageExpired({ total, page, page_size }: { total: number; page: number; page_size: number }) {
+    return total > 0 && (page - 1) * page_size >= total;
 }
 
 function SectionOffline({ title, href, ti }: { title: string; href: string; ti: TFunction }) {
@@ -165,10 +172,11 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const from = macro?.from;
     const macroRaw = (Array.isArray(macro?.events) ? macro.events : [])
         .filter((event) => !/^\d{4}-\d{2}-\d{2}$/.test(from ?? '') || event.date >= (from ?? ''));
+    const sortTime = (time: string | null) => formatClockTime(time, '99:99', 'es');
     const macroEvents = dedupeMacroEvents(macroRaw)
         // Sin hora, al final de su día: antes '' ordenaba primero y un
         // evento sin hora tapaba la publicación de las 08:30.
-        .sort((a, b) => `${a.date}|${a.time_et ?? '99:99'}`.localeCompare(`${b.date}|${b.time_et ?? '99:99'}`));
+        .sort((a, b) => a.date.localeCompare(b.date) || sortTime(a.time_et).localeCompare(sortTime(b.time_et)));
     const macroGrouped = macroRaw.length - macroEvents.length;
     // El mismo 8-K servido dos veces (id o URL SEC repetidos) tampoco.
     const digestRaw = Array.isArray(digest?.items) ? digest.items : [];
@@ -207,7 +215,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                             })}
                         </p>
                     ) : null}
-                    {(down.length > 0 || short.length > 0 || staleSources.length > 0) && macroEvents.length > 0 ? (
+                    {(down.length > 0 || short.length > 0 || staleSources.length > 0) && (macroEvents.length > 0 || (macro && pageExpired(macro))) ? (
                         <>
                             {down.length > 0 ? (
                                 <p role="status">{ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') })}</p>
@@ -223,6 +231,12 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 </CalendarSectionHeading>
                 {!macro ? (
                     <SectionOffline title={ti('calendar.macro.macroTitle')} href={retryHref} ti={ti} />
+                ) : macroEvents.length === 0 && pageExpired(macro) ? (
+                    <CalendarEmptyState
+                        message={ti('calendar.macro.pageExpired')}
+                        retryLabel={ti('calendar.macro.firstPage')}
+                        retryHref={`/macro-calendar?macro=1&k8=${k8Page}#macro-title`}
+                    />
                 ) : macroEvents.length === 0 ? (
                     // Nunca en blanco ni «sin eventos» inventado: con cobertura
                     // degradada el vacío se declara en el cuerpo, con el motivo
@@ -237,13 +251,14 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                             ].filter(Boolean).join(' ') || ti('calendar.macro.emptyMacroUnavailable')
                             : ti('calendar.macro.emptyMacro')}
                         retryLabel={ti('common.actions.retry')}
+                        retryHref={retryHref}
                     />
                 ) : (
                     <>
                     <p className="mt-3 text-sm text-gray-400" role="status">
                         {ti('calendar.macro.showingPage', { n: macroEvents.length })}
                         {macroGrouped > 0 ? ` ${ti('calendar.macro.groupedDuplicates', { n: macroGrouped })}` : ''}
-                        {macroEvents[0] ? ` ${ti('calendar.macro.nextEvent', { date: f.formatMarketDate(macroEvents[0].date), title: macroEventText(macroEvents[0].title, f.locale) })}` : ''}
+                        {macro.page === 1 && macroEvents[0] ? ` ${ti('calendar.macro.nextEvent', { date: f.formatMarketDate(macroEvents[0].date), title: macroEventText(macroEvents[0].title, f.locale) })}` : ''}
                     </p>
                     <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
                         {macroEvents.map((event) => (
@@ -270,10 +285,17 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 </CalendarSectionHeading>
                 {!digest ? (
                     <SectionOffline title={ti('calendar.macro.k8Title')} href={retryHref} ti={ti} />
+                ) : digestItems.length === 0 && pageExpired(digest) ? (
+                    <CalendarEmptyState
+                        message={ti('calendar.macro.pageExpired')}
+                        retryLabel={ti('calendar.macro.firstPage')}
+                        retryHref={`/macro-calendar?macro=${macroPage}&k8=1#k8-title`}
+                    />
                 ) : digestItems.length === 0 ? (
                     <CalendarEmptyState
                         message={eightKReason(digest.reason, f.locale) ?? ti('calendar.macro.k8EmptyDefault')}
                         retryLabel={ti('common.actions.retry')}
+                        retryHref={retryHref}
                     />
                 ) : (
                     <>

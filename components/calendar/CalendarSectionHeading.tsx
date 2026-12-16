@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import Link from 'next/link';
 import { InfoTip } from '@/components/ui/info-tip';
 
 /**
@@ -84,9 +83,10 @@ export function CalendarEmptyState({ message, retryLabel, retryHref = '/macro-ca
     return (
         <div role="status" className="mt-3 rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
             <p>{message}</p>
-            <Link href={retryHref} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+            {/* También si el destino es la URL actual: el reintento debe volver a leer. */}
+            <a href={retryHref} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
                 {retryLabel}
-            </Link>
+            </a>
         </div>
     );
 }

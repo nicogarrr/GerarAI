@@ -43,11 +43,11 @@ describe('EcbSection', () => {
         expect(screen.getByText('2,40 %')).toBeInTheDocument();
         expect(container.textContent).toContain('En vigor desde el FECHA 2026-09-16');
     });
-    it('la nota de los 4 decimales vive en la viñeta (i), no en la vista por defecto', () => {
+    it('la nota de los 2 decimales vive en la viñeta (i), no en la vista por defecto', () => {
         view(data(bono()));
-        expect(screen.queryByText(/mostrados con hasta 4 decimales/)).toBeNull();
+        expect(screen.queryByText(/mostrados con hasta 2 decimales/)).toBeNull();
         openInfoTips();
-        expect(screen.getByText(/mostrados con hasta 4 decimales/)).toBeInTheDocument();
+        expect(screen.getByText(/mostrados con hasta 2 decimales/)).toBeInTheDocument();
     });
     it('desfasado: la cifra sale con su periodo y un aviso', () => {
         view(data(bono({ estado: 'desfasado', periodo: '2026-11-20' })));

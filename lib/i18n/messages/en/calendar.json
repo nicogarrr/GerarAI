@@ -251,7 +251,7 @@
     "eurostatPibEs": "GDP, Spain (quarterly change)",
     "eurostatQuarter": "Q{quarter} {year}",
     "ecbTitle": "Euro rates and yield curve",
-    "ecbNote": "European Central Bank values, shown with up to 4 decimals. If the ECB does not publish a figure or the data is out of date, we say so and do not fill it in.",
+    "ecbNote": "European Central Bank values, shown with up to 2 decimals. If the ECB does not publish a figure or the data is out of date, we say so and do not fill it in.",
     "ecbSource": "Source: European Central Bank",
     "ecbPeriodDay": "Data for {date}",
     "ecbPeriodMonth": "Average for {period}",
@@ -354,7 +354,7 @@
     "oecdUnavailable": "No OECD data right now. No figure is shown.",
     "oecdNoValue": "The OECD does not publish this data right now. No figure is shown.",
     "blsTitle": "US: unemployment, jobs and prices (BLS)",
-    "blsNote": "Unemployment rate, nonfarm payrolls and consumer price index published by the US Bureau of Labor Statistics, with the decimals it publishes. If a figure is missing or the data is out of date, we say so and do not fill it in.",
+    "blsNote": "Unemployment rate, nonfarm payrolls and consumer price index published by the US Bureau of Labor Statistics, with CPI rounded to 2 decimals. If a figure is missing or the data is out of date, we say so and do not fill it in.",
     "blsSource": "Source: U.S. Bureau of Labor Statistics (BLS)",
     "blsPeriod": "Data for {period}",
     "blsUnavailable": "No BLS data right now. No figure is shown.",
@@ -413,6 +413,8 @@
     "showingPage": "Showing {n} on this page.",
     "groupedDuplicates": "{n} duplicates grouped.",
     "nextEvent": "Next: {title}, {date}.",
+    "pageExpired": "This page is no longer available.",
+    "firstPage": "Go to the first page",
     "countsLine": "{shown} events on this page of {total} in total · {ok} of {sources} sources with data"
   }
 }
