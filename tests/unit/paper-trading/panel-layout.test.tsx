@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const NOT_WIRED = /not connected yet/;
+const NOT_WIRED = /Could not load the demo account/;
 
 describe('ManualDemoPanel: la degradación sin cuenta no finge que el ticket funciona', () => {
     it('sin cuenta: aviso visible en Operar y sin resumen de saldos', async () => {
@@ -39,7 +39,8 @@ describe('ManualDemoPanel: la degradación sin cuenta no finge que el ticket fun
     it('sin cuenta: el aviso también está en Divisas, no solo en la primera pestaña', async () => {
         const ui = setup({ account: null });
         await ui.tab('Currencies');
-        expect(screen.getAllByText(NOT_WIRED).length).toBeGreaterThan(0);
+        expect(screen.getByRole('alert')).toHaveTextContent(NOT_WIRED);
+        expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
     });
 
     it('con cuenta no hay aviso y el resumen pinta los saldos reales', () => {

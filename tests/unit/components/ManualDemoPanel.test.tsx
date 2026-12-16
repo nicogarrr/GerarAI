@@ -149,10 +149,12 @@ describe('ManualDemoPanel (cuenta demo manual)', () => {
     it('sin cuenta conectada los tickets quedan deshabilitados y se explica por qué', async () => {
         setup({ account: null });
         expect(screen.getByRole('button', { name: 'Registrar compra simulada' })).toBeDisabled();
-        expect(screen.getByText(/El registro en servidor todavía no está conectado/)).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent(/No se pudo cargar la cuenta demo/);
+        expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled();
         await openTab('Divisas');
         expect(screen.getByRole('button', { name: 'Registrar conversión simulada' })).toBeDisabled();
-        expect(screen.getByText(/El registro en servidor todavía no está conectado/)).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent(/No se pudo cargar la cuenta demo/);
+        expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled();
     });
 
     it('con cuenta muestra los saldos y cada pestaña su panel', async () => {

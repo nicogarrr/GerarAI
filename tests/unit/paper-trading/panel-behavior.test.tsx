@@ -88,6 +88,120 @@ describe('valuation refresh gates', () => {
     });
 });
 
+describe.each(['es', 'en'] as const)('demo read failures (%s)', locale => {
+    const es = locale === 'es';
+    const history = es ? 'Historial' : 'History';
+    const positions = es ? 'Posiciones' : 'Positions';
+    const noTrades = es ? 'Sin operaciones registradas' : 'No trades recorded';
+    const noPositions = es ? 'Sin posiciones abiertas' : 'No open positions';
+    const unavailable = 'No se pudo completar la operación. Inténtalo de nuevo en unos minutos.';
+
+    it('never claims an empty ledger on a failed read; manual retry keeps the tab and never submits', async () => {
+        const submit = vi.fn();
+        const ui = setup({ loadError: unavailable, submitFill: submit, submitFx: submit }, locale);
+        await ui.tab(history);
+        expect(screen.queryByText(noTrades)).toBeNull();
+        expect(screen.getByRole('alert')).toHaveTextContent(es ? /Historial de operaciones: No se pudo/ : /Trade history: The operation/);
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(refreshPage).not.toHaveBeenCalled();
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: es ? 'Actualizar historial' : 'Refresh history' })); });
+        expect(refreshPage).toHaveBeenCalledOnce();
+        expect(submit).not.toHaveBeenCalled();
+        ui.rerender({ loadError: null, ledger: [row(100)] });
+        await act(async () => { await vi.dynamicImportSettled(); });
+        expect(screen.getByRole('tab', { name: history, selected: true })).toBeVisible();
+        expect(screen.getByText('T100')).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('does not present missing account data as no positions or no orders', async () => {
+        const ui = setup({ account: null, loadError: 'Inicia sesión para usar la cuenta demo.' }, locale);
+        await ui.tab(positions);
+        expect(screen.queryByText(noPositions)).toBeNull();
+        expect(screen.getByRole('alert')).toHaveTextContent(es ? /Inicia sesión/ : /Sign in to use/);
+        await ui.tab(history);
+        expect(screen.queryByText(noTrades)).toBeNull();
+        expect(screen.getByRole('button', { name: es ? 'Reintentar' : 'Retry' })).toBeEnabled();
+    });
+
+    it('still shows genuine empty states and lets positions work independently of history', async () => {
+        const ui = setup({ account: { ...account, positions: [] }, loadError: unavailable }, locale);
+        await ui.tab(positions);
+        expect(screen.getByText(noPositions)).toBeVisible();
+        ui.rerender({ loadError: null, ledger: [] });
+        await ui.tab(history);
+        expect(screen.getByText(noTrades)).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+});
+
+describe('cursor history: competing first page', () => {
+    it.each(['rows', 'failure', 'transport'] as const)('ignores stale %s after the server refreshes the ledger', async outcome => {
+        let resolve!: (value: HistoryPageResult) => void;
+        let reject!: (error: Error) => void;
+        const load = vi.fn().mockImplementationOnce(() => new Promise<HistoryPageResult>((ok, fail) => {
+            resolve = ok;
+            reject = fail;
+        })).mockResolvedValueOnce({ ok: true, orders: [row(210)], hasMore: false, nextBefore: null });
+        const ui = setup({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'old', loadMoreHistory: load });
+        await ui.tab('History');
+        const next = () => screen.getByRole('button', { name: /next/i });
+        fireEvent.click(next());
+        expect(load).toHaveBeenCalledWith('old');
+        ui.rerender({ ledger: Array.from({ length: 10 }, (_, i) => row(200 + i)), historyHasMore: true, historyNextBefore: 'fresh' });
+        expect(screen.getByText('T200')).toBeVisible();
+        await act(async () => {
+            if (outcome === 'rows') resolve({ ok: true, orders: [row(10)], hasMore: false, nextBefore: null });
+            else if (outcome === 'failure') resolve({ ok: false, message: 'Old error' });
+            else reject(new Error('offline'));
+        });
+        expect(screen.queryByText('T10')).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByText('T200')).toBeVisible();
+        await act(async () => { fireEvent.click(next()); });
+        expect(load.mock.calls).toEqual([['old'], ['fresh']]);
+        expect(screen.getByText('T210')).toBeVisible();
+    });
+
+    it('keeps the refreshed read error, then accepts an error from the new cursor and retries that cursor', async () => {
+        let reject!: (error: Error) => void;
+        const load = vi.fn().mockImplementationOnce(() => new Promise<HistoryPageResult>((_, fail) => { reject = fail; }))
+            .mockResolvedValueOnce({ ok: false, message: 'Current cursor error' })
+            .mockResolvedValueOnce({ ok: true, orders: [row(210)], hasMore: false, nextBefore: null });
+        const ui = setup({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'old', loadMoreHistory: load });
+        await ui.tab('History');
+        const next = () => screen.getByRole('button', { name: /next/i });
+        fireEvent.click(next());
+        const failedPage: HistoryRow[] = [];
+        ui.rerender({ ledger: failedPage, historyHasMore: false, historyNextBefore: null, loadError: 'Current read error' });
+        await act(async () => { reject(new Error('old network failure')); });
+        expect(screen.getByRole('alert')).toHaveTextContent('Current read error');
+        expect(screen.queryByRole('navigation')).toBeNull();
+        ui.rerender({ ledger: Array.from({ length: 10 }, (_, i) => row(200 + i)), historyHasMore: true, historyNextBefore: 'fresh', loadError: null });
+        await act(async () => { fireEvent.click(next()); });
+        expect(screen.getByRole('alert')).toHaveTextContent('Current cursor error');
+        expect(screen.getByText('T200')).toBeVisible();
+        await act(async () => { fireEvent.click(next()); });
+        expect(load.mock.calls).toEqual([['old'], ['fresh'], ['fresh']]);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByText('T210')).toBeVisible();
+    });
+
+    it('does not resurrect a stale page even when returning to the original first-page object', async () => {
+        let resolve!: (value: HistoryPageResult) => void;
+        const load = vi.fn(() => new Promise<HistoryPageResult>(ok => { resolve = ok; }));
+        const ui = setup({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'old', loadMoreHistory: load });
+        await ui.tab('History');
+        fireEvent.click(screen.getByRole('button', { name: /next/i }));
+        ui.rerender({ ledger: [row(100)], historyHasMore: false, historyNextBefore: null });
+        ui.rerender({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'new' });
+        await act(async () => { resolve({ ok: true, orders: [row(10)], hasMore: false, nextBefore: null }); });
+        expect(screen.getByText('T0')).toBeVisible();
+        expect(screen.queryByText('T10')).toBeNull();
+        expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
+    });
+});
+
 describe('cursor history', () => {
     it.each(['es', 'en'] as const)('keeps rows on transport failure and retries only on Next (%s)', async locale => {
         const load = vi.fn().mockRejectedValueOnce(new Error('raw transport details'))
