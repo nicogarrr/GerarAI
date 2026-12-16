@@ -22,6 +22,8 @@ const LEGACY_BACKEND_PHRASES = [
     'Comparación incompleta: faltan acciones válidas en uno o ambos periodos; no se infiere una compra, venta ni posición sin cambios.',
 ];
 
+const CODE_NOTES = BACKEND.match(/^CODE_NOTES = \{([\s\S]*?)^\}/m)?.[1] ?? '';
+
 describe('cartera de un inversor: notas del backend en inglés', () => {
     it('el backend sigue mandando cada frase de la tabla', () => {
         for (const sentence of Object.keys(OWNERSHIP_TEXT_EN)) {
@@ -43,9 +45,21 @@ describe('cartera de un inversor: notas del backend en inglés', () => {
         expect(ownershipNote('Sin datos: no presenta 13F', 'en')).toBe('No data: no 13F on file.');
     });
 
+    it.each([
+        ['G', 'Code G (gift/transfer): not an open-market purchase or sale.'],
+        ['J', 'Code J (other acquisition or disposition; see the Form 4 notes): not open market.'],
+        ['F', 'Code F (tax withholding): not an open-market sale.'],
+    ])('localiza la nota actual del código %s sin cambiar el castellano', (code, english) => {
+        const note = CODE_NOTES.match(new RegExp(`"${code}": "([^"]+)"`))?.[1];
+        expect(note).toBeDefined();
+        expect(ownershipNote(note!, 'en')).toBe(english);
+        expect(ownershipNote(note!, 'es')).toBe(note);
+    });
+
     it('con English la nota de cada fila sale en inglés', () => {
         expect(ownershipNote('Opción (put/call): importe nocional, no posición en acciones.', 'en')).toBe('Option (put/call): notional amount, not a share position.');
         expect(ownershipNote('Codigo G (donacion/transferencia): no es compra ni venta en mercado.', 'en')).toBe('Code G (gift/transfer): not an open-market purchase or sale.');
+        expect(ownershipNote('Codigo J (otra adquisicion o disposicion; ver notas del Form 4): no es mercado abierto.', 'en')).toBe('Code J (other acquisition or disposition; see the Form 4 notes): not open market.');
         expect(ownershipNote('Diferencia entre dos 13F trimestrales (fecha = cierre del trimestre, no del trade).', 'en'))
             .toBe('Difference between two quarterly 13Fs (date = quarter end, not the trade date).');
         for (const english of Object.values(OWNERSHIP_TEXT_EN)) expect(english).not.toMatch(/[áéíóúñ]| de | sin | no es /);
