@@ -154,6 +154,9 @@ class PublicThesisValuation(BaseModel):
     version: int
     rating: str | None
     current_price: float | None
+    price_currency: str | None = Field(description="Moneda registrada de la cotización usada; null si se desconoce.")
+    price_as_of: str | None = Field(description="Fecha de esa cotización (AAAA-MM-DD); no es la fecha de edición.")
+    value_currency: str | None = Field(description="Moneda registrada de los escenarios por acción de la tesis.")
     bear_value: float | None
     base_value: float | None
     bull_value: float | None
@@ -169,6 +172,7 @@ class PublicModelOutput(BaseModel):
     scenario: str
     model_type: str | None
     value_per_share: float | None
+    value_currency: str | None = Field(description="Moneda registrada de value_per_share para este resultado.")
     equity_value: float | None
     margin_of_safety: float | None
     updated_at: str | None
@@ -177,7 +181,9 @@ class PublicModelOutput(BaseModel):
 class PublicValuation(BaseModel):
     ticker: str
     name: str | None
-    currency: str | None
+    currency: str | None = Field(
+        description="Moneda de escenarios de la tesis o, si no hay tesis, de los resultados cuando coinciden; null si no consta.")
+    company_currency: str | None = Field(description="Moneda de la ficha de empresa; no denomina la valoración ni su cotización.")
     source: Literal["GerarAI"]
     api_path: str
     thesis: PublicThesisValuation | None = Field(
@@ -191,11 +197,12 @@ class PublicValuationResponse(_Envelope):
 
     model_config = ConfigDict(json_schema_extra={"example": {
         "data": {
-            "ticker": "MSFT", "name": "Microsoft", "currency": "USD",
+            "ticker": "MSFT", "name": "Microsoft", "currency": "USD", "company_currency": "USD",
             "source": "GerarAI",
             "api_path": "/api/v1/companies/MSFT/valuation",
             "thesis": {
                 "version": 3, "rating": "buy", "current_price": 500.0,
+                "price_currency": "USD", "price_as_of": "2026-12-14", "value_currency": "USD",
                 "bear_value": 380.0, "base_value": 560.0, "bull_value": 680.0,
                 "expected_value": 552.0, "margin_of_safety": 0.094,
                 "scenario_probabilities": {"bear": 0.2, "base": 0.55, "bull": 0.25},

@@ -522,3 +522,71 @@ def test_key_create_and_revoke_are_audited_once_without_key_material(db):
     for row in rows:
         assert (row.tenant_id, row.user_id, row.resource_type, row.resource_id) == (1, "user-1", "api_key", str(key.id))
         assert all(secret not in str((row.before_state, row.after_state)) for secret in (plain, key.key_hash, key.prefix))
+
+
+def test_public_valuation_uses_stored_quote_and_value_provenance(db, monkeypatch):
+    import asyncio
+    from contextlib import nullcontext
+
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from app.api.routes import public_api as routes
+    from app.core import rate_limit
+    from app.schemas.public_v1 import PublicValuationResponse
+
+    company = db.get(Company, 1)
+    company.ticker = "ACME.L"
+    _, key = _key(db, scopes=["valuation:read"])
+    stored = ThesisVersion(
+        tenant_id=1, company_id=company.id, status="published", thesis_markdown="Tesis",
+        executive_summary="Resumen", current_price=31.50, base_value=38.50,
+        created_at=datetime(2026, 11, 11, tzinfo=UTC), updated_at=datetime(2026, 11, 15, tzinfo=UTC),
+        valuation_basis={"value_currency": "GBP", "price_currency": "GBP", "price_as_of": "2026-11-10"},
+    )
+    model = ValuationModel(tenant_id=1, company_id=company.id, model_type="standard_dcf")
+    db.add_all([stored, model])
+    db.flush()
+    db.add(ValuationOutput(tenant_id=1, valuation_model_id=model.id, scenario="base",
+                           value_per_share=44, output_payload={"value_currency": "EUR"}))
+    db.commit()
+
+    async def record(*_args, **_kwargs):
+        return 1, 12, False
+
+    monkeypatch.setattr(routes, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    app = FastAPI()
+    app.include_router(routes.public_router)
+
+    async def request():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.get("/api/v1/companies/ACME.L/valuation", headers={"Authorization": f"Bearer {key}"})
+
+    response = asyncio.run(request())
+    assert response.status_code == 200
+    body = response.json()
+    PublicValuationResponse.model_validate(body)
+    data = body["data"]
+    assert data["currency"] == "GBP" and data["company_currency"] == "USD"
+    thesis = data["thesis"]
+    assert (thesis["current_price"], thesis["base_value"], thesis["value_currency"]) == (31.50, 38.50, "GBP")
+    assert (thesis["price_currency"], thesis["price_as_of"]) == ("GBP", "2026-11-10")
+    assert thesis["updated_at"].startswith("2026-11-15")
+    assert data["model_outputs"][0]["value_currency"] == "EUR"
+
+    stored.valuation_basis = {"value_currency": "GBP", "price_currency": "USD", "price_as_of": "2026-11-10"}
+    db.commit()
+    cross = asyncio.run(request()).json()["data"]["thesis"]
+    assert (cross["price_currency"], cross["value_currency"]) == ("USD", "GBP")
+
+    stored.valuation_basis = {"value_currency": "desconocido", "price_as_of": "2027-01-01"}
+    db.commit()
+    legacy = asyncio.run(request()).json()["data"]
+    assert legacy["currency"] is None
+    assert all(legacy["thesis"][field] is None for field in ("price_currency", "price_as_of", "value_currency"))
+
+    db.delete(stored)
+    db.commit()
+    model_only = asyncio.run(request()).json()["data"]
+    assert "thesis" not in model_only and model_only["currency"] == "EUR"
