@@ -7,7 +7,10 @@ import { formatPlain, type ValuationHistoryResponse } from '@/lib/research/valua
  * Historial de valoracion (GET /api/valuation/{ticker}/history).
  * Multiplos anuales point-in-time (PER, EV/FCF, EV/Ventas) con su mediana
  * historica y la cobertura por metrica. Un ano sin precio o sin fundamental
- * es N/D; las definiciones del motor se muestran tal cual las devuelve.
+ * es N/D; las definiciones se pintan desde i18n (research.valuationHistory
+ * .definition*): el backend las devuelve solo en inglés
+ * (historical_valuation_service.definitions) y en la UI española salían
+ * tal cual («Price / EPS (EPS of the listed class…»).
  */
 export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data: ValuationHistoryResponse | null; locale?: Locale }) {
   const t = createTranslator(locale);
@@ -78,7 +81,7 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
         {data.split_basis.splits.length > 0 ? ` · ${t('research.valuationHistory.splitNote', { count: data.split_basis.splits.length })}` : ''}
       </p>
       <p className="mt-3 text-xs leading-5 text-gray-400">
-        {t('research.valuationHistory.definitions')}: {data.definitions.pe} · {data.definitions.ev_to_ebitda} · {data.definitions.price_to_fcf} · {data.definitions.price_to_revenue} · {data.definitions.price_to_book} · {data.definitions.ev_to_fcf} · {data.definitions.ev_to_revenue}
+        {t('research.valuationHistory.definitions')}: {t('research.valuationHistory.definitionPe')} · {t('research.valuationHistory.definitionEvEbitda')} · {t('research.valuationHistory.definitionPriceToFcf')} · {t('research.valuationHistory.definitionPriceToRevenue')} · {t('research.valuationHistory.definitionPriceToBook')} · {t('research.valuationHistory.definitionEvToFcf')} · {t('research.valuationHistory.definitionEvToRevenue')}
       </p>
     </div>
   );
