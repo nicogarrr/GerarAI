@@ -51,8 +51,19 @@ export function DeferredAnalystTargets({ symbol, currency, initial, quote }: { s
     const data = usePanel(symbol, readAnalystTargets, initial);
     const header = usePanel(symbol, noQuote, quote);
     const t = useT();
+    // Esqueleto con la forma del panel, no un «Cargando…» suelto: la
+    // ausencia de objetivos solo se declara cuando la lectura resolvió.
     return data && header ? <AnalystTargetsView data={data.value} currency={currency} headerQuote={header.value} />
-        : <p role="status" className="p-3 text-xs text-gray-400">{t('common.states.loading')}</p>;
+        : (
+            <section aria-busy="true" className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="analyst-targets-loading">
+                <p className="text-sm text-gray-400" role="status">{t('common.states.loading')}</p>
+                <div aria-hidden="true" className="mt-3 space-y-2">
+                    <div className="h-3 w-2/3 animate-pulse rounded bg-gray-800" />
+                    <div className="h-3 w-1/2 animate-pulse rounded bg-gray-800" />
+                    <div className="h-3 w-3/5 animate-pulse rounded bg-gray-800" />
+                </div>
+            </section>
+        );
 }
 
 export function DeferredAnalystHistory({ symbol, quote }: { symbol: string; quote?: Promise<ExtendedQuote | null> }) {
