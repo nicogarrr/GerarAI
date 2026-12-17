@@ -28,6 +28,12 @@ describe('legacyRedirect', () => {
         expect(legacyRedirect('/explorar')).toBe('/discover');
         expect(legacyRedirect('/laboratorio')).toBe('/portfolio/laboratorio');
         expect(legacyRedirect('/cartera/')).toBe('/portfolio');
+        // Acceso y alertas en español también daban 404 (2026-12-16).
+        expect(legacyRedirect('/registro')).toBe('/sign-up');
+        expect(legacyRedirect('/entrar')).toBe('/sign-in');
+        expect(legacyRedirect('/acceso')).toBe('/sign-in');
+        expect(legacyRedirect('/alertas')).toBe('/alerts');
+        expect(legacyRedirect('/alerts')).toBeNull();
         // Los destinos no se redirigen a sí mismos.
         expect(legacyRedirect('/portfolio')).toBeNull();
         expect(legacyRedirect('/discover')).toBeNull();
@@ -40,6 +46,7 @@ describe('legacyRedirect', () => {
         expect(legacyRedirect('/cartera', '?tab=resumen')).toBe('/portfolio?tab=resumen');
         expect(legacyRedirect('/cartera', '')).toBe('/portfolio');
         expect(legacyRedirect('/cartera', '?')).toBe('/portfolio');
+        expect(legacyRedirect('/alertas', '?vista=activas')).toBe('/alerts?vista=activas');
     });
 
     it('el resto de rutas históricas sigue descartando la query', () => {
