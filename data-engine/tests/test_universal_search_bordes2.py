@@ -187,6 +187,19 @@ def test_ticker_desconocido_devuelve_not_found_exacto():
     assert response == {
         "query": "cualquier cosa",
         "status": "not_found",
+        # El cero por ticker inexistente lleva el mismo eco de filtros que
+        # una búsqueda normal: el frontend confirma los filtros contra él.
+        "filters": {
+            "ticker": "NOPE",
+            "entity_types": [],
+            "source_types": [],
+            "document_types": [],
+            "document_language": None,
+            "collection_id": None,
+            "statuses": [],
+            "date_from": None,
+            "date_to": None,
+        },
         "retrieval": {"mode": "lexical_only", "vector_requested": False},
         "total": 0,
         "results": [],

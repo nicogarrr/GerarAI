@@ -50,5 +50,7 @@
       "tesis": "Tesis",
       "alert": "Alertas"
     }
-  }
+  },
+  "tickerNotFound": "«{ticker}» no está en el universo de empresas.",
+  "tickerNotFoundHint": "Revisa el símbolo o quita el filtro de empresa para buscar en toda la evidencia."
 }

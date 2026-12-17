@@ -123,7 +123,19 @@ class UniversalSearchService:
         if ticker:
             company = db.scalar(select(Company).where(Company.ticker == ticker.strip().upper()))
             if company is None:
-                return self._not_found(query, include_vector)
+                return self._not_found(
+                    query,
+                    include_vector,
+                    ticker=ticker.strip().upper(),
+                    entity_types=entity_types,
+                    source_types=source_types,
+                    document_types=document_types,
+                    document_language=document_language,
+                    collection_id=collection_id,
+                    statuses=statuses,
+                    date_from=date_from,
+                    date_to=date_to,
+                )
 
         # Cuando hay filtros de Biblioteca, solo una fila con documento
         # de Biblioteca (fragmento o principio) puede satisfacerlos.
@@ -141,6 +153,8 @@ class UniversalSearchService:
             collection_id=collection_id,
             knowledge_document_filters=knowledge_document_filters,
         )
+        # `company.ticker` viaja hasta el corpus de Biblioteca: el filtro de
+        # ticker también limita cartas/libros (KnowledgeDocument.ticker).
         candidates = [
             item
             for item in candidates
@@ -222,6 +236,25 @@ class UniversalSearchService:
                 continue
             candidates.append(item)
             known_keys.add(item.key)
+
+        # Referencia completa: claim/tesis/lección conocen su empresa por
+        # company_id pero llegaban sin ticker, así que la ficha no podía
+        # mostrar la insignia ni el enlace «Ver la ficha de X». Una sola
+        # consulta resuelve los tickers que falten.
+        missing_company_ids = {
+            item.company_id
+            for item in candidates
+            if item.company_id is not None and item.ticker is None
+        }
+        if missing_company_ids:
+            ticker_by_id = dict(
+                db.execute(
+                    select(Company.id, Company.ticker).where(Company.id.in_(missing_company_ids))
+                ).all()
+            )
+            for item in candidates:
+                if item.ticker is None and item.company_id is not None:
+                    item.ticker = ticker_by_id.get(item.company_id)
 
         by_key = {item.key: item for item in candidates}
         rrf: dict[str, float] = {}
@@ -315,10 +348,37 @@ class UniversalSearchService:
         }
 
     @staticmethod
-    def _not_found(query: str, include_vector: bool) -> dict[str, Any]:
+    def _not_found(
+        query: str,
+        include_vector: bool,
+        *,
+        ticker: str | None = None,
+        entity_types: set[str] | None = None,
+        source_types: set[str] | None = None,
+        document_types: set[str] | None = None,
+        document_language: str | None = None,
+        collection_id: int | None = None,
+        statuses: set[str] | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+    ) -> dict[str, Any]:
+        # El cero por ticker inexistente lleva el mismo eco de filtros que
+        # una búsqueda normal: el frontend confirma los filtros contra ese
+        # eco y sin él no puede explicar (ni distinguir) la ausencia.
         return {
             "query": query,
             "status": "not_found",
+            "filters": {
+                "ticker": ticker,
+                "entity_types": sorted(entity_types) if entity_types else [],
+                "source_types": sorted(source_types) if source_types else [],
+                "document_types": sorted(document_types) if document_types else [],
+                "document_language": document_language,
+                "collection_id": collection_id,
+                "statuses": sorted(statuses) if statuses else [],
+                "date_from": date_from,
+                "date_to": date_to,
+            },
             "retrieval": {"mode": "lexical_only", "vector_requested": include_vector},
             "total": 0,
             "results": [],
@@ -387,6 +447,7 @@ class UniversalSearchService:
                 entity_types,
                 collection_id=collection_id,
                 knowledge_document_filters=knowledge_document_filters,
+                company_ticker=company.ticker if company else None,
             )
         )
         return result
@@ -464,6 +525,8 @@ class UniversalSearchService:
             )
             if collection_id is not None:
                 statement = statement.where(KnowledgeDocument.collection_id == collection_id)
+            if company is not None:
+                statement = statement.where(KnowledgeDocument.ticker == company.ticker)
             for chunk, document, collection in db.execute(statement).all():
                 hydrated.append(
                     SearchCandidate(
@@ -718,6 +781,7 @@ class UniversalSearchService:
         *,
         collection_id: int | None,
         knowledge_document_filters: list[Any],
+        company_ticker: str | None = None,
     ) -> Iterable[SearchCandidate]:
         result: list[SearchCandidate] = []
         if self._allowed("knowledge_chunk", entity_types):
@@ -735,6 +799,12 @@ class UniversalSearchService:
             statement = statement.where(*knowledge_document_filters)
             if collection_id is not None:
                 statement = statement.where(KnowledgeDocument.collection_id == collection_id)
+            if company_ticker is not None:
+                # El filtro de empresa también vale para la Biblioteca: con
+                # ticker=ACME no salen cartas de otra empresa ni documentos
+                # sin empresa asociada (KnowledgeDocument.ticker se guarda
+                # normalizado en mayúsculas).
+                statement = statement.where(KnowledgeDocument.ticker == company_ticker)
             statement = self._fts(statement, KnowledgeChunk.content, query, db).limit(300)
             for chunk, document, collection in _rows(db, statement):
                 result.append(
