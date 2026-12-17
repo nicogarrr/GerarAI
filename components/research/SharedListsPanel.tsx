@@ -35,7 +35,7 @@ function ListRow({ list, onRevoke, onCopy, busy }: {
             : t('research.sharedLists.kindWatchlistBadge')}
           {' · '}{t('research.sharedLists.itemsCount', { count: f.formatNumber(total) })}
           {/* En tus listas, «de @ti» enlazando a tu perfil es ruido. */}
-          {!list.mine && (
+          {!list.mine && list.author && (
             <>
               {' · '}
               <Link href={investorProfileHref(list.author)} prefetch={false}
