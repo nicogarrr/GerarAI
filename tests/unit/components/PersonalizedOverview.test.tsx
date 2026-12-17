@@ -1033,6 +1033,22 @@ describe('PersonalizedOverview', () => {
         expect(within(alertsCard).queryByRole('link', { name: 'Crear la primera alerta' })).toBeNull();
     });
 
+    it('un solo hecho abierto concuerda en singular en el pie de Alertas', async () => {
+        // Antes: «1 hechos abiertos · 1 requieren acción hoy».
+        setup({ backlog: { openFacts: 1, actionRequired: 1 } });
+        await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByText(/1 hecho abierto · 1 requiere acción hoy \(crítica\/alta\)\./)).toBeVisible();
+        expect(within(alertsCard).queryByText(/1 hechos|1 requieren/)).toBeNull();
+    });
+
+    it('un solo hecho sin acción concuerda en singular en el pie de Alertas', async () => {
+        setup({ backlog: { openFacts: 1, actionRequired: 0 } });
+        await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByText(/1 hecho abierto · no requiere acción hoy\./)).toBeVisible();
+    });
+
     it('error de alertas con Reintentar propio', async () => {
         setup({ alerts: new Error('x') });
         await renderHome();
