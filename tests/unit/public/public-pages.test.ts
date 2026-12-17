@@ -61,6 +61,50 @@ describe('páginas públicas: SEO coherente', () => {
         expect(tw.card).toBe('summary_large_image');
     });
 
+    it('la versión inglesa se canonicaliza a sí misma con hreflang cruzado', () => {
+        const en = publicPageMetadata({
+            title: 'Methodology',
+            description: 'Sources and engines',
+            path: '/metodologia',
+            locale: 'en',
+        });
+        expect(en.alternates?.canonical).toBe('/metodologia?lang=en');
+        expect(en.alternates?.languages).toEqual({
+            es: '/metodologia',
+            en: '/metodologia?lang=en',
+            'x-default': '/metodologia',
+        });
+        const es = publicPageMetadata({
+            title: 'Metodología',
+            description: 'Fuentes y motores',
+            path: '/metodologia',
+            locale: 'es',
+        });
+        expect(es.alternates?.languages).toEqual(en.alternates?.languages);
+    });
+
+    it('las rutas inglesas fijas son el canónico inglés de su pareja', () => {
+        const demoEn = publicPageMetadata({
+            title: 'Demo',
+            description: 'Demo',
+            path: '/ejemplo',
+            locale: 'en',
+        });
+        expect(demoEn.alternates?.canonical).toBe('/demo');
+        const demo = publicPageMetadata({
+            title: 'Demo',
+            description: 'Demo',
+            path: '/demo',
+            locale: 'en',
+        });
+        expect(demo.alternates?.canonical).toBe('/demo');
+        expect(demo.alternates?.languages).toEqual({
+            es: '/ejemplo',
+            en: '/demo',
+            'x-default': '/ejemplo',
+        });
+    });
+
     it('una página legal sigue noindex con su propia tarjeta', () => {
         const meta = publicPageMetadata({
             title: 'Privacidad',
@@ -103,8 +147,8 @@ describe('páginas públicas: CTA y aviso único', () => {
 
 
 describe('páginas públicas: autenticación de la API', () => {
-    it('en español enumera las dos formas de autenticación sin repetir la conjunción', () => {
+    it('en español enumera las dos formas de autenticación con las dos cabeceras alternativas', () => {
         const auth = createTranslator('es')('settings.developers.authText');
-        expect(auth).toContain('como Bearer o en la cabecera X-API-Key');
+        expect(auth).toMatch(/como Bearer \S+ o en la cabecera X-API-Key/);
     });
 });
