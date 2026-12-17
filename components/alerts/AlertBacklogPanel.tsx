@@ -149,11 +149,18 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
                 })}
             </p>
             <p className="mt-1 text-sm text-gray-400">
-                {ti('alerts.backlog.rulesSummary', {
-                    total: summary.rules.total,
-                    mine: summary.rules.mine,
-                    automatic: summary.rules.automatic,
-                })}
+                {summary.rules.unknown > 0
+                    ? ti('alerts.backlog.rulesSummaryUnknown', {
+                        total: summary.rules.total,
+                        mine: summary.rules.mine,
+                        automatic: summary.rules.automatic,
+                        unknown: summary.rules.unknown,
+                    })
+                    : ti('alerts.backlog.rulesSummary', {
+                        total: summary.rules.total,
+                        mine: summary.rules.mine,
+                        automatic: summary.rules.automatic,
+                    })}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
                 {summary.archiveCandidates > 0 ? (

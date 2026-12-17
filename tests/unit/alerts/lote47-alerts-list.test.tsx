@@ -64,6 +64,25 @@ describe('AlertsList (lote 47)', () => {
             .toBe('2 reglas en 1 valor · 0 disparadas · 1 tuyas · 1 automáticas');
     });
 
+    it('el desglose por origen suma el total filtrado también con reglas sin origen', () => {
+        setup([
+            mk('a1', 'SAN', { source: 'user' }),
+            mk('a2', 'NVDA', { source: 'thesis' }),
+            mk('a3', 'ASTS'),
+            mk('a4', 'MSFT'),
+        ]);
+        // 1 tuya + 1 automática + 2 sin origen = 4, el total de cabecera.
+        expect(screen.getByTestId('alerts-summary').textContent)
+            .toBe('4 reglas · 0 disparadas · 1 tuyas · 1 automáticas · 2 sin origen');
+        // Al filtrar por origen no se pinta el 0 del origen excluido.
+        fireEvent.click(screen.getByRole('button', { name: 'Creadas por ti' }));
+        expect(screen.getByTestId('alerts-summary').textContent)
+            .toBe('1 regla · 0 disparadas');
+        fireEvent.click(screen.getByRole('button', { name: 'Automáticas' }));
+        expect(screen.getByTestId('alerts-summary').textContent)
+            .toBe('1 regla · 0 disparadas');
+    });
+
     it('chip de disparadas filtra y queda marcado; chip de silenciadas muestra las silenciadas', () => {
         setup([mk('a1', 'SAN'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' }), mk('a3', 'NVDA', { snoozedUntil: '2026-12-20T00:00:00Z' })]);
         fireEvent.click(screen.getByRole('button', { name: 'Disparadas' }));
