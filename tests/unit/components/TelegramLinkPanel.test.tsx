@@ -9,7 +9,9 @@ const api = vi.hoisted(() => ({
     confirmTelegramLink: vi.fn(),
     getTelegramSubscriptions: vi.fn(),
     getTelegramPreferences: vi.fn(),
+    setTelegramPreferences: vi.fn(),
     setTelegramSubscription: vi.fn(),
+    unlinkTelegram: vi.fn(),
 }));
 vi.mock('@/lib/actions/telegram.actions', () => api);
 const panel = vi.hoisted(() => ({ fetchTelegramPanel: vi.fn() }));
@@ -50,6 +52,8 @@ beforeEach(() => {
     });
     api.getTelegramSubscriptions.mockResolvedValue([]);
     api.getTelegramPreferences.mockResolvedValue({ quiet_start: null, quiet_end: null, max_per_hour: 20 });
+    api.setTelegramPreferences.mockResolvedValue({ quiet_start: null, quiet_end: null, max_per_hour: 20 });
+    api.unlinkTelegram.mockResolvedValue({ linked: false, unlinked: true });
     api.setTelegramSubscription.mockResolvedValue({
         event_type: 'price_alert',
         enabled: true,
@@ -277,6 +281,20 @@ describe('TelegramLinkPanel', () => {
 
         const confirm = await screen.findByRole('button', { name: 'Confirmar enlace' });
         expect(confirm.className.split(/\s+/)).toContain('min-h-11');
+    });
+
+    it('si fallan las suscripciones pero hay chat, Desvincular y Cambiar chat no desaparecen', async () => {
+        panel.fetchTelegramPanel.mockResolvedValue({ status: configured, subscriptions: null });
+        render(<TelegramLinkPanel />);
+
+        expect(await screen.findByText(/Telegram vinculado/)).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'No se pudieron cargar las preferencias de Telegram.',
+        );
+        expect(screen.getByRole('button', { name: 'Cambiar chat' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Desvincular Telegram' }));
+        await waitFor(() => expect(api.unlinkTelegram).toHaveBeenCalledTimes(1));
+        expect(await screen.findByRole('button', { name: 'Conectar Telegram' })).toBeInTheDocument();
     });
 
     it('al montar con chat ya vinculado muestra estado conectado y toggles sin activar nada por defecto', async () => {
