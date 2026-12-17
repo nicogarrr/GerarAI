@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -146,6 +147,64 @@ it('el último valor bueno de otra cuenta no se repinta en un navegador comparti
     render(<HeaderAlertsLink label="Alertas" userId="u2" />);
     await act(async () => {});
     expect(screen.queryByTestId('alerts-badge')).toBeNull();
+});
+
+const accountCount = (n: number) => ({ open: n, critical: 0, high: n, medium: 0, low: 0, info: 0 });
+const accountCache = (userId: string, n: number) => window.sessionStorage.setItem(
+    `gerarai:alerts-badge:${userId}`,
+    JSON.stringify({ count: accountCount(n), at: Date.now() }),
+);
+
+it('en el mismo header, una identidad nueva no pinta ni anuncia el conteo anterior antes de sus efectos', async () => {
+    accountCache('a', 31);
+    accountCache('b', 2);
+    let finishOld!: (value: Response) => void;
+    let finishNew!: (value: Response) => void;
+    const read = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {}))
+        .mockReturnValueOnce(new Promise<Response>((resolve) => { finishOld = resolve; }))
+        .mockReturnValueOnce(new Promise<Response>((resolve) => { finishNew = resolve; }));
+    vi.stubGlobal('fetch', read);
+    const committed: Array<{ badge: string | null; label: string | null }> = [];
+    function SameHeader({ userId }: { userId: string }) {
+        useLayoutEffect(() => {
+            if (userId === 'b') committed.push({
+                badge: document.querySelector('[data-testid="alerts-badge"]')?.textContent ?? null,
+                label: document.querySelector('a[href="/alerts"]')?.getAttribute('aria-label') ?? null,
+            });
+        }, [userId]);
+        return <HeaderAlertsLink label="Alertas" userId={userId} />;
+    }
+    const { rerender } = render(<SameHeader userId="a" />);
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^31$/);
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    rerender(<SameHeader userId="b" />);
+    expect(committed).toEqual([{ badge: null, label: 'Alertas' }]);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+    expect(screen.getByRole('link')).toHaveAccessibleName(/^Alertas: 2 eventos por revisar/);
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(read.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await act(async () => { finishOld(Response.json({ data: accountCount(81) })); });
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+    expect(JSON.parse(window.sessionStorage.getItem('gerarai:alerts-badge:b')!).count.open).toBe(2);
+    await act(async () => { finishNew(Response.json({ data: accountCount(5) })); });
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^5$/);
+});
+
+it('en la bandeja, cambiar a una cuenta sin copia oculta el conteo y espera su publicación', () => {
+    route.path = '/alerts';
+    accountCache('a', 31);
+    const read = vi.fn();
+    vi.stubGlobal('fetch', read);
+    const { rerender } = render(<HeaderAlertsLink label="Alertas" userId="a" />);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^31$/);
+    rerender(<HeaderAlertsLink label="Alertas" userId="b" />);
+    expect(screen.queryByTestId('alerts-badge')).toBeNull();
+    expect(screen.getByRole('link')).toHaveAccessibleName('Alertas');
+    expect(read).not.toHaveBeenCalled();
+    act(() => publishInboxCount(accountCount(2)));
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+    expect(JSON.parse(window.sessionStorage.getItem('gerarai:alerts-badge:b')!).count.open).toBe(2);
+    expect(JSON.parse(window.sessionStorage.getItem('gerarai:alerts-badge:a')!).count.open).toBe(31);
 });
 
 it('un primer fetch fallido reintenta en corto y el badge aparece sin esperar al minuto', async () => {
