@@ -516,9 +516,10 @@ def _scenario_integrity_issue(
       reconciliación); si no cuadra, las probabilidades o los valores
       son de otra corrida/modelo y no se publican como una sola tabla.
 
-    Conjuntos incompletos (un escenario N/D retenido) no se juzgan: sin
-    las tres cifras no hay tabla que cuadrar y el N/D ya viaja declarado.
-    Sin probabilidades utilizables solo se juzga el orden: el cuadre ya
+    El orden se juzga por pares presentes: un N/D retenido no absuelve un
+    bajista por encima del base (o un alcista por debajo) que sí se
+    publica. El cuadre sí exige las tres cifras. Sin probabilidades
+    utilizables solo se juzga el orden: el cuadre ya
     lo bloquea ``scenario_probabilities_invalid`` y un esperado que es
     mediana declarada (respaldo sectorial) no lleva probabilidades.
     """
@@ -541,11 +542,15 @@ def _scenario_integrity_issue(
         )
     for basis, values in bases:
         bear, base, bull = (values[key] for key in SCENARIO_KEYS)
-        if bear is None or base is None or bull is None:
-            continue
-        # Inversión real, no redondeo a céntimos entre bases escaladas.
-        slack = max(0.01, abs(base) * 0.001)
-        if bear > base + slack or bull < base - slack:
+        # Inversión real por pares presentes, no redondeo a céntimos entre
+        # bases escaladas. Antes un solo N/D saltaba el juicio entero y un
+        # bajista > base (alcista N/D) se publicaba como firme.
+        inverted = any(
+            low is not None and high is not None
+            and low > high + max(0.01, abs(high) * 0.001)
+            for low, high in ((bear, base), (base, bull), (bear, bull))
+        )
+        if inverted:
             return {
                 "code": "scenario_order_inverted",
                 "basis": basis,
@@ -555,6 +560,8 @@ def _scenario_integrity_issue(
             }
         expected = values["expected"]
         if probabilities is None or expected is None:
+            continue
+        if bear is None or base is None or bull is None:
             continue
         weighted = sum(probabilities[key] * (values[key] or 0.0) for key in SCENARIO_KEYS)
         if abs(weighted - expected) > max(
@@ -730,13 +737,16 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
     integrity_issue = guard.get("scenario_integrity_issue")
     if integrity_issue:
         if integrity_issue["code"] == "scenario_order_inverted":
+            def _shown(value: Any) -> str:
+                return f"{value:.2f}" if isinstance(value, (int, float)) else "N/D"
+
             warn(
                 "scenario_order_inverted",
                 "Los escenarios no están ordenados en la base "
                 f"{integrity_issue['basis']}: bajista "
-                f"{integrity_issue['bear']:.2f}, base "
-                f"{integrity_issue['base']:.2f}, alcista "
-                f"{integrity_issue['bull']:.2f} por acción. Un bajista por "
+                f"{_shown(integrity_issue['bear'])}, base "
+                f"{_shown(integrity_issue['base'])}, alcista "
+                f"{_shown(integrity_issue['bull'])} por acción. Un bajista por "
                 "encima del base (o un alcista por debajo) es una etiqueta "
                 "falsa: se muestra como orientación en revisión, no como "
                 "valoración firme, hasta recalcular los escenarios.",
