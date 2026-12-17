@@ -287,6 +287,18 @@ def derive_multiple(
             status="missing_denominator",
             reason=f"No {denominator_metric} fact: the multiple cannot be derived.",
         )
+    if not math.isfinite(denominator):
+        # Un denominador infinito daba múltiplo 0,0 «ok» (precio/inf) y uno
+        # NaN un motivo genérico: ninguno es una cifra, es N/D explicado.
+        return MultipleReading(
+            kind=kind,
+            value=None,
+            status="not_meaningful",
+            reason=(
+                f"{denominator_metric} is not finite: the multiple is N/D, "
+                "not zero."
+            ),
+        )
     if denominator_metric in _EARNINGS_DENOMINATORS and denominator <= 0:
         return MultipleReading(
             kind=kind,
