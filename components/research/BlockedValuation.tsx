@@ -4,7 +4,7 @@ import { termLabel } from '@/components/research/FundamentalModelPanels';
 import { sourceDisplay } from '@/lib/research/source-display';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
-import { blockerLabel, valuationBlockerReasons } from '@/lib/research/valuation-display';
+import { blockerLabel, isUnassignedModel, valuationBlockerReasons } from '@/lib/research/valuation-display';
 
 /** Solo presenta el bloqueo persistido. No sustituye datos ni ajusta márgenes. */
 export default function BlockedValuation({ valuation, ticker, locale = 'es' }: { valuation: ResearchValuation; ticker: string; locale?: Locale }) {
@@ -25,7 +25,9 @@ export default function BlockedValuation({ valuation, ticker, locale = 'es' }: {
     const href = (view: string) => `/research/${encodeURIComponent(ticker)}?view=${view}`;
     return (
         <section className="space-y-2 rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm leading-6 text-gray-300" aria-label={t('research.blockedValuation.ariaLabel')}>
-            <h2 className="font-semibold text-gray-100">{t('research.blockedValuation.title', { model: term(valuation.model_type) })}</h2>
+            <h2 className="font-semibold text-gray-100">{isUnassignedModel(valuation.model_type)
+                ? t('research.blockedValuation.titleNoModel')
+                : t('research.blockedValuation.title', { model: term(valuation.model_type) })}</h2>
             <p>{negativeFcf
                 ? t('research.blockedValuation.negativeFcf')
                 : t('research.blockedValuation.missingInputs', { inputs: [...missing.map((item) => term(item)), ...reasonParts].join(', ') || t('research.blockedValuation.missingUnspecified') })}</p>
