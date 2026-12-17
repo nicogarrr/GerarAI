@@ -382,7 +382,8 @@ describe('precio evaluado y distancia al umbral', () => {
         const line = await screen.findByText(/^Precio evaluado:/);
         expect(line).toHaveTextContent('Precio evaluado: 160');
         expect(line).toHaveTextContent('cierre del 28 nov 2026');
-        expect(line).toHaveTextContent('distancia al umbral: 6,7');
+        // Movimiento necesario desde 160 hasta 150: 10/160, no 10/150.
+        expect(line).toHaveTextContent('distancia al umbral: 6,3 %');
     });
 
     it.each([
@@ -467,7 +468,7 @@ describe('precio evaluado y distancia al umbral', () => {
         expect(row).toHaveTextContent('distancia al umbral: N/D');
     });
 
-    it('umbral 0 en precio: distancia N/D, nunca un infinito por dividir entre cero', async () => {
+    it('umbral 0 y cierre válido: la distancia a cero es 100 % del precio evaluado', async () => {
         api.getUserAlertsResult.mockResolvedValue({
             ok: true,
             alerts: [baseAlert({ condition: { operator: '>', value: 0 }, lastValue: '160' })],
@@ -475,8 +476,16 @@ describe('precio evaluado y distancia al umbral', () => {
         render(<AlertsManager />);
         await expandFirst();
         const line = await screen.findByText(/^Precio evaluado:/);
-        // La guarda devuelve null para la vista entera: sin ella el precio se
-        // pintaría (160) con una distancia infinita.
+        expect(line).toHaveTextContent('Precio evaluado: 160');
+        expect(line).toHaveTextContent('distancia al umbral: 100,0 %');
+        expect(line.textContent).not.toMatch(/Infinity|NaN|∞/);
+    });
+
+    it('cierre evaluado 0: distancia N/D, nunca divide entre cero', async () => {
+        api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [baseAlert({ lastValue: '0' })] });
+        render(<AlertsManager />);
+        await expandFirst();
+        const line = await screen.findByText(/^Precio evaluado:/);
         expect(line).toHaveTextContent('Precio evaluado: N/D');
         expect(line).toHaveTextContent('distancia al umbral: N/D');
         expect(line.textContent).not.toMatch(/Infinity|NaN|∞/);
