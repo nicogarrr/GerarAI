@@ -61,7 +61,7 @@ const MCP = `curl -X POST "https://gerarai.es/api/mcp" \
 
 const CLI = `git clone https://github.com/nicogarrr/GerarAI.git
 cd GerarAI && npm install -g ./cli
-gerarai key set gerar_live_…
+gerarai key set  # pide la clave oculta
 gerarai doctor
 gerarai whoami
 gerarai valuation NVDA MSFT --json
