@@ -131,4 +131,19 @@ describe('summarizeScreenDataDates', () => {
       total: 2, oldest: '2020-01-01', latest: '2026-01-01', undated: 0, partial: 0, missingLatest: 1,
     });
   });
+
+  it('fecha imposible o par invertido cuenta como sin fecha, nunca entra en el rango', () => {
+    const summary = summarizeScreenDataDates([
+      // Cumplen el formato YYYY-MM-DD pero no existen en el calendario.
+      { latest_data_at: '2026-11-31', oldest_data_at: '2026-02-30' },
+      // El extremo viejo es posterior al reciente: rango al revés.
+      { latest_data_at: '2020-01-01', oldest_data_at: '2026-01-01' },
+      // Un extremo imposible no invalida el otro: queda como parcial.
+      { latest_data_at: '2026-11-29', oldest_data_at: '2026-13-01' },
+      { latest_data_at: '2025-12-31', oldest_data_at: '2021-06-01' },
+    ]);
+    expect(summary).toEqual({
+      total: 4, oldest: '2021-06-01', latest: '2026-11-29', undated: 2, partial: 1, missingLatest: 0,
+    });
+  });
 });
