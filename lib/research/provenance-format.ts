@@ -15,6 +15,23 @@ const NA = "N/D";
 const RATIO_UNITS = new Set(["decimal", "ratio", "fraction", "fraccion", "fracción"]);
 const PERCENT_UNITS = new Set(["%", "pct", "percent", "percentage", "porcentaje"]);
 const UNIT_NAMES: Record<string, string> = { shares: "acciones", share: "acción", x: "x" };
+// Códigos internos de unidad (vocabulario de almacenamiento/proveedor) que
+// nunca se pintan tal cual: o se traducen a su forma legible o se omiten.
+const PENCE_UNITS = new Set(["GBp", "GBX", "GBx", "GBPENCE"]);
+const INTERNAL_UNITS = new Set(["unknown", "index", "level", "fx", "score", "multiple", "multiples"]);
+const SCALE_WORDS: Record<string, { es: string; en: string }> = {
+    thousands: { es: "miles", en: "k" },
+    millions: { es: "M", en: "M" },
+    billions: { es: "mil M", en: "B" },
+};
+const CURRENCY_SYMBOLS: Record<string, string> = { USD: "US$", EUR: "€", GBP: "£", JPY: "¥", CHF: "CHF" };
+
+function isInternalUnitToken(rawUnit: string, lower: string): boolean {
+    return INTERNAL_UNITS.has(lower)
+        || /^[A-Za-z0-9]+(_[A-Za-z0-9]+)+$/.test(rawUnit)
+        || /^[A-Z]{2,}[0-9]*$/.test(rawUnit)
+        || /^[a-z]+([A-Z][a-z]+)+$/.test(rawUnit);
+}
 
 function toNumber(value: number | string | null | undefined): number | null {
     if (value === null || value === undefined || value === "") return null;
@@ -55,6 +72,34 @@ function plainNumber(parsed: number): string {
         : formatNumber(parsed, { maximumFractionDigits: 2 });
 }
 
+/** Unidades con escala («$m», «USD_millions», «millionsOfShares»): se conserva
+ *  la cifra declarada y la escala se escribe legible, nunca el código crudo. */
+function scaledUnitText(parsed: number, rawUnit: string, locale: "es" | "en"): string | null {
+    const number = locale === "en"
+        ? new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(parsed)
+        : formatNumber(parsed, { maximumFractionDigits: 2 });
+    const symbolScale = /^([$€£¥])(k|m|bn|b)$/i.exec(rawUnit);
+    const codeScale = /^([A-Za-z]{3})_(thousands|millions|billions)$/i.exec(rawUnit);
+    const shareScale = /^(thousands|millions|billions)(?:OfShares|_shares|_acciones)$/i.exec(rawUnit)
+        ?? /^(?:shares|acciones)_(thousands|millions|billions)$/i.exec(rawUnit);
+    if (shareScale) {
+        const scale = SCALE_WORDS[shareScale[1].toLowerCase()][locale];
+        return locale === "en" ? `${number} ${scale} shares` : `${number} ${scale} acciones`;
+    }
+    let currency: string | null = null;
+    let scale: string | null = null;
+    if (symbolScale) {
+        currency = ({ $: "USD", "€": "EUR", "£": "GBP", "¥": "JPY" } as Record<string, string>)[symbolScale[1]] ?? null;
+        scale = SCALE_WORDS[({ k: "thousands", m: "millions", bn: "billions", b: "billions" } as Record<string, string>)[symbolScale[2].toLowerCase()] ?? "millions"][locale];
+    } else if (codeScale && isCurrencyCode(codeScale[1].toUpperCase())) {
+        currency = codeScale[1].toUpperCase();
+        scale = SCALE_WORDS[codeScale[2].toLowerCase()][locale];
+    }
+    if (!currency || !scale) return null;
+    const label = locale === "en" ? currency : CURRENCY_SYMBOLS[currency] ?? currency;
+    return `${number} ${scale} ${label}`;
+}
+
 /**
  * Valor legible de un input de la tesis. SOLO usa la unidad que declara el
  * dato: nunca adivina por el nombre de la clave ni por la magnitud. Sin unidad
@@ -87,9 +132,17 @@ export function formatProvenanceValue(
         }).format(ratio));
     }
     if (isCurrencyCode(rawUnit)) return formatMoneyShort(parsed, rawUnit);
+    if (/^[A-Za-z]{3}$/.test(rawUnit) && isCurrencyCode(rawUnit.toUpperCase())) return formatMoneyShort(parsed, rawUnit.toUpperCase());
+    if (PENCE_UNITS.has(rawUnit)) return formatMoney(parsed, 'GBp', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (lower === 'usc') return `${plainNumber(parsed)} ¢`;
+    const scaled = scaledUnitText(parsed, rawUnit, 'es');
+    if (scaled) return scaled;
     if (['pure', 'unitless', 'dimensionless', 'count', 'number', 'units', 'unit'].includes(lower)) return plainNumber(parsed);
     const perUnit = /^([A-Za-z]{3})_per_unit$/.exec(rawUnit);
     if (perUnit) return `${plainNumber(parsed)} ${perUnit[1].toUpperCase()} por unidad`;
+    const perShare = /^([A-Za-z]{3})(?:_per_share|\/shares?)$/.exec(rawUnit);
+    if (perShare && isCurrencyCode(perShare[1].toUpperCase())) return `${formatMoneyShort(parsed, perShare[1].toUpperCase())}/acción`;
+    if (isInternalUnitToken(rawUnit, lower)) return plainNumber(parsed);
     if (rawUnit) return `${plainNumber(parsed)} ${UNIT_NAMES[lower] ?? rawUnit}`;
     return plainNumber(parsed);
 }
@@ -112,10 +165,23 @@ function formatProvenanceValueEn(parsed: number, rawUnit: string, lower: string)
             ? { style: "currency", currency: rawUnit, notation: "compact", minimumFractionDigits: 2, maximumFractionDigits: 2 }
             : { style: "currency", currency: rawUnit, maximumFractionDigits: abs >= 100 ? 0 : 2, minimumFractionDigits: abs >= 100 ? 0 : 2 }).format(parsed);
     }
+    if (/^[A-Za-z]{3}$/.test(rawUnit) && isCurrencyCode(rawUnit.toUpperCase())) {
+        const abs = Math.abs(parsed);
+        return new Intl.NumberFormat("en-US", abs >= 1e6
+            ? { style: "currency", currency: rawUnit.toUpperCase(), notation: "compact", minimumFractionDigits: 2, maximumFractionDigits: 2 }
+            : { style: "currency", currency: rawUnit.toUpperCase(), maximumFractionDigits: abs >= 100 ? 0 : 2, minimumFractionDigits: abs >= 100 ? 0 : 2 }).format(parsed);
+    }
+    if (PENCE_UNITS.has(rawUnit)) return formatMoney(parsed, 'GBp', { minimumFractionDigits: 2, maximumFractionDigits: 2 }, undefined, 'en');
+    if (lower === 'usc') return `${plain(parsed)} ¢`;
+    const scaled = scaledUnitText(parsed, rawUnit, 'en');
+    if (scaled) return scaled;
     if (['pure', 'unitless', 'dimensionless', 'count', 'number', 'units', 'unit'].includes(lower)) return plain(parsed);
     const perUnit = /^([A-Za-z]{3})_per_unit$/.exec(rawUnit);
     if (perUnit) return `${plain(parsed)} ${perUnit[1].toUpperCase()} per unit`;
-    if (rawUnit) return `${plain(parsed)} ${rawUnit.replaceAll("_", " ")}`;
+    const perShare = /^([A-Za-z]{3})(?:_per_share|\/shares?)$/.exec(rawUnit);
+    if (perShare && isCurrencyCode(perShare[1].toUpperCase())) return `${plain(parsed)} ${perShare[1].toUpperCase()}/share`;
+    if (isInternalUnitToken(rawUnit, lower)) return plain(parsed);
+    if (rawUnit) return `${plain(parsed)} ${rawUnit}`;
     return plain(parsed);
 }
 
