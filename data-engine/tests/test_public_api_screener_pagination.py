@@ -37,7 +37,7 @@ def test_saved_screen_matches_continue_without_changing_total_or_scope(monkeypat
         with Session(engine) as session:
             yield session
 
-    async def record(_bucket):
+    async def record(_bucket, **_kwargs):
         return 1, 10, False
 
     monkeypatch.setattr(routes, "SessionLocal", session_local)

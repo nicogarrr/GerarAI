@@ -36,7 +36,7 @@ def watchlist_client(monkeypatch):
         with Session(engine) as session:
             yield session
 
-    async def record(_bucket):
+    async def record(_bucket, **_kwargs):
         return 1, 12, False
 
     watchlist_queries = []

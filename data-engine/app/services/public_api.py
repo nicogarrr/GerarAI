@@ -5,7 +5,7 @@ Contrato (documentado en docs/api-publica.md y /developers):
 - Autenticación: ``Authorization: Bearer gerar_live_<prefijo>.<secreto>``
   o cabecera ``X-API-Key``. En BD solo vive el SHA-256 de la clave entera.
 - Solo lectura. Scopes por bloque: research/valuation/thesis/portfolio/
-  watchlist/screener (``<bloque>:read``). La cartera exige el scope
+  watchlist/screener/community (``<bloque>:read``). La cartera exige el scope
   ``portfolio:read`` explícito y solo devuelve datos del tenant dueño de
   la clave: no hay forma de pedir datos de otro usuario.
 - Errores estándar ``{"error": {"code", "message", "request_id"}}`` y
@@ -292,7 +292,7 @@ async def enforce_limits(
     headers: dict[str, str] = {}
     for bucket, limit in buckets:
         try:
-            count, retry_after, degraded = await record_public_api_hit(bucket)
+            count, retry_after, degraded = await record_public_api_hit(bucket, limit=limit)
         except Exception as exc:  # Redis caído en producción: fail-closed
             raise PublicApiError(
                 503, "rate_limit_unavailable",
@@ -981,8 +981,14 @@ def openapi_document() -> dict:
                     {"name": "limit", "in": "query", "schema": {
                         "type": "integer", "minimum": 1, "maximum": WATCHLIST_PAGE_LIMIT,
                         "default": WATCHLIST_PAGE_LIMIT}},
+                    # Sin maximum: la ruta acepta cualquier offset >= 0 y
+                    # uno enorme devuelve pagina vacia (guarda bigint en
+                    # watchlist_payload), como el resto de listas v1. El
+                    # maximum 100000 que anunciaba el contrato no existia
+                    # en el servidor y un cliente generado rechazaba
+                    # paginas que la API si sirve.
                     {"name": "offset", "in": "query", "schema": {
-                        "type": "integer", "minimum": 0, "maximum": 100000, "default": 0}},
+                        "type": "integer", "minimum": 0, "default": 0}},
                 ], success_schema="PublicWatchlistResponse",
                 operation_id="listWatchlist")},
             "/api/v1/screener/screens": {"get": _op(

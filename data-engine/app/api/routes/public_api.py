@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -143,7 +143,9 @@ async def screener_screens(request: Request):
 @public_router.get("/api/v1/screener/screens/{screen_id}/matches")
 async def screener_matches(
     request: Request,
-    screen_id: int,
+    # minimum 1 como declara el OpenAPI publico: sin el, un id 0/negativo
+    # pasaba la validacion y salia 401/404 en vez del 422 del contrato.
+    screen_id: int = Path(ge=1),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ):
@@ -163,7 +165,11 @@ async def community_theses(
 
 
 @public_router.get("/api/v1/community/theses/{publication_id}")
-async def community_thesis(request: Request, publication_id: int, include_content: bool = False):
+async def community_thesis(
+    request: Request,
+    publication_id: int = Path(ge=1),
+    include_content: bool = False,
+):
     return await _serve(request, "community:read", lambda db, key:
                         service.community_detail_payload(
                             db, publication_id, include_content=include_content))

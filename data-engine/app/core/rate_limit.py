@@ -484,7 +484,9 @@ async def record_mcp_hit(bucket: str, *, redis_url: str, limit: int) -> tuple[in
     return count, retry_after
 
 
-async def record_public_api_hit(bucket: str) -> tuple[int, int, bool]:
+async def record_public_api_hit(
+    bucket: str, *, limit: int | None = None
+) -> tuple[int, int, bool]:
     """Un hit de la API publica v1 en su cubo (clave o IP): (cuenta, retry, degraded).
 
     Misma ventana deslizante Redis/local y mismo fail-closed en produccion
@@ -492,6 +494,12 @@ async def record_public_api_hit(bucket: str) -> tuple[int, int, bool]:
     envoltorio de error publico, y aplica el divisor por workers cuando
     ``degraded`` es True (contador local por proceso). Sin limite activado no
     cuenta y degraded es False.
+
+    ``limit`` se pasa como ``retain_first`` igual que en el limite principal,
+    el MCP y los cubos publicos por IP: era el unico limitador sin el, asi
+    que un cliente de la v1 que reintentaba durante su 429 retenia cada
+    intento denegado y la ventana deslizante nunca se vaciaba hasta parar
+    60 s seguidos (el mismo 429 autorrenovable del 17-dic-2026).
     """
     settings = get_settings()
     if not settings.rate_limit_enabled:
@@ -504,6 +512,7 @@ async def record_public_api_hit(bucket: str) -> tuple[int, int, bool]:
         redis_url=settings.redis_url,
         degrade_to_local=not settings.is_production,
         log_label="public-api",
+        retain_first=limit,
     )
 
 
