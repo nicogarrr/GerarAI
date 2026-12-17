@@ -96,6 +96,15 @@ describe('MoversTable', () => {
         expect(screen.getByRole('row', { name: /^OK/ })).not.toHaveTextContent('divisa no declarada');
     });
 
+    it('cifras imposibles: precio 0, caída < -100 % y volumen negativo son N/D, no datos', async () => {
+        const { container } = render(await table([
+            mover('ROTO', { price: 0, change_pct: -150, volume: -5 }),
+        ], { showVolume: true }));
+        expect(container.textContent).not.toContain('0,00');
+        expect(container.textContent).not.toContain('-150');
+        expect(screen.getAllByText('N/D').length).toBeGreaterThanOrEqual(3);
+    });
+
     it('precio null sin nota: N/D sin inventar motivo', async () => {
         render(await table([mover('X', { currency: null, price: null })]));
         expect(screen.getByRole('row', { name: /^X/ })).not.toHaveTextContent('divisa no declarada');
