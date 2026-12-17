@@ -39,16 +39,25 @@ describe('Precio y eventos: cálculos del gráfico de la ficha', () => {
         expect(markersByDay(inRange, new Set(['news']))[0]).toMatchObject({ count: 1, text: 'R' });
     });
 
-    it('tamaño de marcador: más pequeño en pantalla estrecha para que no se solapen', () => {
-        // Escritorio: tamaños históricos (1 / 1,4 con varios eventos en el día).
-        expect(markerSize(1, true)).toBe(1);
-        expect(markerSize(5, true)).toBe(1.4);
-        // Móvil (<640 px): el círculo se encoge para no tapar al vecino;
-        // el texto (letra o cuenta) y el color no cambian.
-        expect(markerSize(1, false)).toBe(0.6);
-        expect(markerSize(5, false)).toBe(0.9);
+    it('tamaño de marcador: techo razonable y acotado por el espaciado entre barras', () => {
+        // Sin espaciado conocido: techo absoluto, ya por debajo del
+        // histórico 1 / 1,4 que dibujaba puntos gigantes en rangos cortos.
+        expect(markerSize(1, true)).toBe(0.65);
+        expect(markerSize(5, true)).toBe(0.85);
+        expect(markerSize(1, false)).toBe(0.5);
+        expect(markerSize(5, false)).toBe(0.65);
+        // 1M en escritorio (~22 sesiones en 900 px, espaciado ~40 px): el
+        // multiplicador deja el punto en ~10 px, no en decenas.
+        expect(markerSize(1, true, 40)).toBeCloseTo(0.25);
+        expect(markerSize(5, true, 40)).toBeCloseTo(13 / 40);
+        // Rangos densos (espaciado pequeño): manda el techo, nunca crece.
+        expect(markerSize(1, true, 4)).toBe(0.65);
+        expect(markerSize(5, false, 2)).toBe(0.65);
         // Un día con muchos eventos nunca queda más pequeño que uno con uno.
-        expect(markerSize(5, false)).toBeGreaterThan(markerSize(1, false));
+        expect(markerSize(5, false, 40)).toBeGreaterThan(markerSize(1, false, 40));
+        // Espaciado inválido = sin acotar por espaciado.
+        expect(markerSize(1, true, Number.NaN)).toBe(0.65);
+        expect(markerSize(1, true, 0)).toBe(0.65);
     });
 
     it('«Desde compra» empieza en la fecha de la primera compra', () => {
