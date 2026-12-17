@@ -208,6 +208,19 @@ describe('fetchDeliveryChannels', () => {
     });
 });
 
+describe('búsqueda de bandeja en servidor', () => {
+    it('fetchAlertInbox manda q codificado y sin búsqueda no lo manda', async () => {
+        const page = { recent: [], page: { total: 0 } };
+        fetchMock.mockResolvedValue(jsonResponse({ data: page, error: null }));
+        await fetchAlertInbox(0, true, undefined, ' san.mc ');
+        expect(fetchMock.mock.calls.at(-1)?.[0])
+            .toBe('/api/alerts/inbox?offset=0&priority_only=true&q=san.mc');
+        await fetchAlertInbox(15, false);
+        expect(fetchMock.mock.calls.at(-1)?.[0])
+            .toBe('/api/alerts/inbox?offset=15&priority_only=false');
+    });
+});
+
 describe('429 en la primera carga de /alerts', () => {
     it('el sobre rateLimit de la bandeja se distingue como http 429', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ data: null, error: 'ui.sectionError.rateLimit' }));
