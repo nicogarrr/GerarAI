@@ -56,7 +56,7 @@ def test_why_base_differs_names_probabilities_and_gap():
     why = rec["why_base_differs"]
     assert why is not None
     assert "+34.81" in why
-    assert "25%" in why and "50%" in why
+    assert "25 %" in why and "50 %" in why
     assert "366.88" in why and "332.07" in why
 
 
