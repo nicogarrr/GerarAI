@@ -12,7 +12,7 @@ const baseItem: RadarDcaOpportunity = {
     ticker: 'BASE', name: null, sector: null, currency: 'USD',
     level: 2, level_label: '2X DCA', status: 'forming', signal_date: null,
     close: null, price_date: null, source: 'yfinance', price_verified: true,
-    confirmed_level: null, confirmed_period: null, clear_price_signal: false,
+    confirmed_level: null, confirmed_period: null, clear_price_signal: false, drawdown: null, sma_gap: null,
     change: { status: 'not_comparable', changed: null },
     formula_version: 'nico-v1', scan_date: '2026-10-30',
     quality: { passed: false, reasons: [], policy: 'quality-v1', market_cap_usd: null },
