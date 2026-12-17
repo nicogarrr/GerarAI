@@ -11,6 +11,7 @@ import type {
     BackendStatus,
     ComponentFreshness,
     ComponentStatus,
+    ProviderIssue,
     ServiceComponent,
     ServiceComponents,
 } from '@/lib/system/backend-status-probe';
@@ -120,6 +121,15 @@ function parseComponents(value: unknown): ServiceComponents | null {
 }
 
 
+function parseProviderIssues(value: unknown): ProviderIssue[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter((issue): issue is ProviderIssue =>
+        typeof issue === 'object' && issue !== null
+        && typeof (issue as ProviderIssue).key === 'string'
+        && typeof (issue as ProviderIssue).name === 'string'
+        && ['rate_limited', 'circuit_open', 'probing'].includes((issue as ProviderIssue).reason));
+}
+
 function parseFreshness(value: unknown): ComponentFreshness {
     if (typeof value !== 'object' || value === null) return {};
     const raw = value as Record<string, unknown>;
@@ -158,11 +168,13 @@ export default function ServiceStatus({
     initialComponents,
     initialFreshness,
     initialHistory,
+    initialProviderIssues,
 }: {
     initialStatus?: BackendStatus;
     initialComponents?: ServiceComponents;
     initialFreshness?: ComponentFreshness;
     initialHistory?: BackendStatusHistorySnapshot;
+    initialProviderIssues?: ProviderIssue[];
 }) {
     const t = useT();
     const locale = useLocale();
@@ -180,6 +192,7 @@ export default function ServiceStatus({
         initialComponents ?? null,
     );
     const [freshness, setFreshness] = useState<ComponentFreshness>(initialFreshness ?? {});
+    const [providerIssues, setProviderIssues] = useState<ProviderIssue[]>(initialProviderIssues ?? []);
 
     useEffect(() => {
         let cancelled = false;
@@ -189,12 +202,14 @@ export default function ServiceStatus({
                     status?: unknown;
                     components?: unknown;
                     freshness?: unknown;
+                    providerIssues?: unknown;
                 } | null;
                 if (cancelled) return;
                 if (body?.status === 'ok' || body?.status === 'degraded' || body?.status === 'down') {
                     setStatus(body.status);
                     setComponents(parseComponents(body.components));
                     setFreshness(parseFreshness(body.freshness));
+                    setProviderIssues(parseProviderIssues(body.providerIssues));
                 } else if (res.status >= 500) {
                     // La propia sonda responde 5xx sin contrato: el
                     // servicio no está operativo, digan lo que digan
@@ -202,10 +217,12 @@ export default function ServiceStatus({
                     setStatus('down');
                     setComponents(null);
                     setFreshness({});
+                    setProviderIssues([]);
                 } else {
                     setStatus('unknown');
                     setComponents(null);
                     setFreshness({});
+                    setProviderIssues([]);
                 }
             })
             .catch(() => {
@@ -213,6 +230,7 @@ export default function ServiceStatus({
                     setStatus('unknown');
                     setComponents(null);
                     setFreshness({});
+                    setProviderIssues([]);
                 }
             });
         return () => { cancelled = true; };
@@ -257,8 +275,14 @@ export default function ServiceStatus({
     const operationalList = listFormat.format(
         operational.map((component) => componentLabel(t, component)),
     );
-    const causeUnknown = components !== null && (['providers', 'llm'] as const)
-        .some((component) => components[component] === 'degraded' || components[component] === 'down');
+    // Con detalle de proveedor ya hay causa real nombrada abajo: el
+    // «esta comprobación no distingue la causa» solo queda para la IA o
+    // para proveedores degradados sin detalle (sonda anterior).
+    const causeUnknown = components !== null && (
+        components.llm === 'degraded' || components.llm === 'down'
+        || ((components.providers === 'degraded' || components.providers === 'down')
+            && providerIssues.length === 0)
+    );
     const percent = (value: number) => new Intl.NumberFormat(intlLocale, {
         style: 'percent', maximumFractionDigits: 1,
     }).format(value);
@@ -325,6 +349,18 @@ export default function ServiceStatus({
                                                 {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
                                             </span>
                                         ) : null}
+                                        {component === 'providers' ? providerIssues.map((issue) => (
+                                            <span className="block text-sm text-gray-300" key={issue.key}>
+                                                {t(
+                                                    issue.reason === 'rate_limited'
+                                                        ? 'help.status.providerIssueRateLimited'
+                                                        : issue.reason === 'circuit_open'
+                                                            ? 'help.status.providerIssueCircuitOpen'
+                                                            : 'help.status.providerIssueProbing',
+                                                    { name: issue.name },
+                                                )}
+                                            </span>
+                                        )) : null}
                                     </span>
                                     <span className="flex shrink-0 items-center gap-2 text-gray-400">
                                         <span
