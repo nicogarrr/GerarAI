@@ -162,14 +162,14 @@ export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }
             ) : null}
             {!nothingYet ? (
                 <p className="mt-1 break-words text-sm font-medium text-gray-200" data-testid="portfolio-net-worth-breakdown">
-                    {breakdown.hasDebt
-                        ? ti('portfolio.summary.reconciliationWithDebt', {
-                            equity: format(breakdown.equityValue),
-                            cash: format(breakdown.cashAssets),
-                            debt: format(breakdown.marginDebt),
-                            total: format(summary.totalValue),
-                        })
-                        : ti('portfolio.summary.reconciliation', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet), total: format(summary.totalValue) })}
+                    {ti(breakdown.reconciles
+                        ? (breakdown.hasDebt ? 'portfolio.summary.reconciliationWithDebt' : 'portfolio.summary.reconciliation')
+                        : (breakdown.hasDebt ? 'portfolio.summary.unreconciledInputsWithDebt' : 'portfolio.summary.unreconciledInputs'), {
+                        equity: format(breakdown.equityValue),
+                        cash: format(breakdown.hasDebt ? breakdown.cashAssets : breakdown.cashNet),
+                        ...(breakdown.hasDebt ? { debt: format(breakdown.marginDebt) } : {}),
+                        ...(breakdown.reconciles ? { total: format(summary.totalValue) } : {}),
+                    })}
                 </p>
             ) : null}
             {!nothingYet && !breakdown.reconciles ? (
