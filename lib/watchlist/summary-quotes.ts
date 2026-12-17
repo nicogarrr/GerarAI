@@ -10,12 +10,16 @@
  * N/D de la fila es un N/D de la tarjeta, con el mismo motivo.
  */
 import type { Locale } from '@/lib/i18n/locale';
+import { sessionDateEt } from '@/lib/market/quote-freshness';
 import { fairValueReading, type ValuationMonitorLike } from './list-overview';
 
 export type WatchlistSummaryStock = {
     symbol: string;
     price: number | null;
     currency: string | null;
+    /** Sesión del precio de la fila, para fecharlo igual en la tarjeta. */
+    priceAsOf?: string | null;
+    priceTimestamp?: number | null;
     /** La entrada falló: la fila no consulta el monitor (N/D); la tarjeta tampoco. */
     monitorSkipped?: boolean;
 };
@@ -24,6 +28,7 @@ export type WatchlistSummaryQuote = {
     symbol: string;
     price: number | null;
     currency: string | null;
+    priceAsOf: string | null;
     fairValue: {
         value: number | null;
         publishable: boolean;
@@ -56,6 +61,8 @@ export function watchlistSummaryQuotes(
             symbol: stock.symbol,
             price: stock.price,
             currency: stock.currency,
+            priceAsOf: stock.priceAsOf
+                ?? (stock.priceTimestamp ? sessionDateEt(stock.priceTimestamp) : null),
             fairValue: {
                 value: reading.value,
                 publishable: reading.kind === 'publishable',
