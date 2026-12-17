@@ -64,6 +64,33 @@ describe("ThesisMemo", () => {
     })
 })
 
+describe("códigos internos de unidad nunca visibles", () => {
+    it("escala monetaria legible conservando la cifra ($m, USD_millions)", () => {
+        assert.equal(formatProvenanceValue(2723.8, "$m"), "2.723,8 M US$")
+        assert.equal(formatProvenanceValue(4870, "USD_millions"), "4.870 M US$")
+        assert.equal(formatProvenanceValue(4870, "USD_millions", "en"), "4,870 M USD")
+        assert.equal(formatProvenanceValue(12.5, "€bn"), "12,5 mil M €")
+    })
+    it("acciones con escala y divisa por acción", () => {
+        assert.equal(formatProvenanceValue(255.9, "millionsOfShares"), "255,9 M acciones")
+        assert.equal(formatProvenanceValue(255.9, "millionsOfShares", "en"), "255.9 M shares")
+        assert.match(formatProvenanceValue(3.1, "USD/share"), /\/acción$/)
+        assert.match(formatProvenanceValue(3.1, "USD_per_share", "en"), /USD\/share$/)
+    })
+    it("peniques y centavos con símbolo, no GBp/USC crudos", () => {
+        assert.doesNotMatch(formatProvenanceValue(118.25, "GBp"), /GBp/)
+        assert.match(formatProvenanceValue(118.25, "GBp"), /p$/)
+        assert.equal(formatProvenanceValue(250, "USC"), "250 ¢")
+    })
+    it("código desconocido se omite; unidad humana se conserva", () => {
+        for (const unit of ["future_unit", "PC_ACT", "CLV_PCH_PRE", "unknown", "index"]) {
+            assert.equal(formatProvenanceValue(2, unit), "2", unit)
+            assert.equal(formatProvenanceValue(2, unit, "en"), "2", unit)
+        }
+        assert.equal(formatProvenanceValue(12, "satélites"), "12 satélites")
+        assert.match(formatProvenanceValue(14.4, "usd"), /US\$/)
+    })
+})
 describe('unidades en inglés', () => { it('count y USD_per_unit nunca se pintan crudas', () => {
   assert.equal(formatProvenanceValue(9, 'count'), '9');
   assert.match(formatProvenanceValue(12.5, 'USD_per_unit'), /USD por unidad$/);
