@@ -172,21 +172,45 @@ def _degrading_brakes() -> list:
     ]
 
 
+# Freno 429 -> fuente del registro que lo nombra en publico.
+_BRAKE_SOURCE_KEYS = {"sec": "sec_edgar"}
+
+
 def _providers_status() -> dict:
-    """Proveedores de datos en una palabra, sin revelar cuales ni TTL.
+    """Proveedores de datos: estado y, si degrada, cuales y por que.
 
     Freno 429 abierto en un carril primario (Redis, cross-proceso) o
     registro degradado = ``degraded`` («con limites» no es operativo).
     Registro sano = ``ok``. Sin senal (el registro es memoria de este
     proceso y la ingesta corre en el scheduler) = ``unknown``: no se afirma
     lo que no se ha comprobado.
+
+    ``affected`` nombra el proveedor y el motivo en llano
+    (rate_limited | circuit_open | probing) para que la banda global y
+    /estado digan algo accionable en vez de «con limitaciones» a secas.
+    Sin TTL ni cuota: cuando se reabre el freno sigue siendo recon y
+    vive solo en el detalle autenticado.
     """
-    overall = get_data_source_registry().overall_status()
-    if overall == "degraded" or _degrading_brakes():
-        return {"state": "degraded"}
+    registry = get_data_source_registry()
+    overall = registry.overall_status()
+    brakes = _degrading_brakes()
+    if overall == "degraded" or brakes:
+        affected = {item["key"]: item for item in registry.aggregate_affected()}
+        for brake in brakes:
+            key = _BRAKE_SOURCE_KEYS.get(str(brake.get("provider")))
+            if key and key in registry.sources:
+                affected[key] = {
+                    "key": key,
+                    "name": registry.sources[key].name,
+                    "reason": "rate_limited",
+                }
+        return {
+            "state": "degraded",
+            "affected": [affected[key] for key in sorted(affected)],
+        }
     if overall == "healthy":
-        return {"state": "ok"}
-    return {"state": "unknown"}
+        return {"state": "ok", "affected": []}
+    return {"state": "unknown", "affected": []}
 
 def _scheduler_status(freshness: dict | None = None) -> dict:
     """Estado del scheduler de workers.
