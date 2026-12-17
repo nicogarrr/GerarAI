@@ -613,13 +613,18 @@ def update_document_visibility(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/community/theses")
+class CommunityLibraryThesesOut(BaseModel):
+    items: list[dict[str, Any]]
+    total: int
+
+
+@router.get("/community/theses", response_model=CommunityLibraryThesesOut)
 def community_theses(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     ticker: Annotated[str | None, Query(max_length=32)] = None,
     db: Session = Depends(get_db),
-) -> list[dict]:
-    return KnowledgeLibraryService.community_theses(
+) -> dict:
+    return KnowledgeLibraryService.community_theses_page(
         db, limit=limit, ticker=normalize_knowledge_ticker(ticker) if ticker else None
     )
 
