@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // @ts-expect-error Node type stripping requires the extension.
-import { cleanBars, dailyPivots, sma, adx, structure, fibonacci, rangeBars, contiguousOhlcSuffix } from '../lib/market/technical.ts';
+import { cleanBars, dailyPivots, sma, adx, structure, fibonacci, rangeBars, contiguousOhlcSuffix, mergeDailyBars } from '../lib/market/technical.ts';
+// @ts-expect-error Node type stripping requires the extension.
+import { normalizeChartCandles } from '../lib/market/normalize-chart.ts';
 const bars = Array.from({ length: 60 }, (_, i) => ({ date: new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10), open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i, volume: null }));
 test('pivots use the observed last bar and no quote', () => {
     const levels = dailyPivots([{ date: '2026-01-01', open: 10, high: 15, low: 9, close: 12, volume: null }]);
@@ -71,4 +73,48 @@ test('lectura técnica usa el tramo OHLC contiguo reciente, no todo el historial
     // Hueco en mitad: solo cuenta lo posterior al hueco.
     const gapped = [...bars.slice(0, 50), { date: '2026-02-20', close: 150, volume: null }, ...bars.slice(50)];
     assert.equal(contiguousOhlcSuffix(gapped).length, 10);
+});
+
+test('una vela con cierre fuera de [low, high] no anula lectura ni OHLC', () => {
+    // Cierre de postmercado por encima del máximo servido: antes
+    // normalizeChartCandles anulaba todo el OHLC de esa vela y, al ser
+    // la última, estructura/ADX/Fibonacci decían «sin datos» aunque el
+    // gráfico de cierres pintaba bien. Apertura/cierre son precios
+    // negociados: el extremo se amplía hasta incluirlos.
+    const t = bars.map((b) => Date.parse(`${b.date}T00:00:00Z`) / 1000);
+    const payload = {
+        s: 'ok', t,
+        c: bars.map((b) => b.close),
+        o: bars.map((b) => b.open),
+        h: bars.map((b, i) => (i === bars.length - 1 ? b.close - 0.5 : b.high)),
+        l: bars.map((b) => b.low),
+        v: bars.map(() => 1000),
+    };
+    const normalized = normalizeChartCandles(payload, { from: t[0] - 1, to: t.at(-1) + 1, resolution: 'D' });
+    assert.equal(normalized.length, bars.length);
+    assert.equal(normalized.at(-1).high, bars.at(-1).close);
+    assert.equal(structure(normalized), 'Alcista');
+    assert.equal(adx(normalized), 100);
+    assert.equal(fibonacci(normalized).length, 5);
+    // Sin reparación posible (falta una pata o high < low) sigue sin OHLC.
+    const broken = normalizeChartCandles(
+        { ...payload, h: payload.h.map((v, i) => (i === bars.length - 1 ? null : v)) },
+        { from: t[0] - 1, to: t.at(-1) + 1, resolution: 'D' },
+    );
+    assert.equal(broken.at(-1).open, null);
+    assert.equal(structure(broken), 'Sin datos');
+});
+
+test('lectura y gráfico comparten serie: local solo-cierres + remota con velas', () => {
+    const closeOnly = bars.map((b) => ({ date: b.date, close: b.close, volume: null }));
+    assert.equal(structure(closeOnly), 'Sin datos');
+    const merged = mergeDailyBars(closeOnly, bars);
+    assert.equal(merged.length, bars.length);
+    assert.equal(structure(merged), 'Alcista');
+    assert.equal(adx(merged), 100);
+    // A la inversa, una remota solo-cierres no borra el OHLC local.
+    const kept = mergeDailyBars(bars, closeOnly);
+    assert.equal(structure(kept), 'Alcista');
+    assert.deepEqual(mergeDailyBars([], bars), bars);
+    assert.deepEqual(mergeDailyBars(bars, []), bars);
 });

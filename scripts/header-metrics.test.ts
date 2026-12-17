@@ -127,3 +127,40 @@ void test('OHLC incoherente o sin escala probada: N/D honesto, sin inventar', ()
     assert.equal(unproven.source, 'none');
     assert.deepEqual([unproven.open, unproven.high, unproven.low, unproven.previousClose], [null, null, null, null]);
 });
+
+void test('última barra solo con cierre: OHLC de la última vela completa, con su sesión', () => {
+    // Gráfico de cierres ok pero tira en N/D: la barra de hoy venía sin
+    // OHLC y la de ayer sí traía su vela. Se pinta la de ayer fechada,
+    // con el cierre anterior coherente con esa vela, no como si fuera hoy.
+    const metrics = reconcileHeaderMetrics({
+        quote: { tradingDate: '2026-12-17', priceSession: 'regular', currency: 'USD' },
+        history: [
+            bar('2026-12-14', 86),
+            bar('2026-12-15', 89),
+            { date: '2026-12-16', open: null, high: null, low: null, close: 91 },
+        ],
+        chartCurrency: 'USD',
+    });
+    assert.equal(metrics.source, 'chart');
+    assert.equal(metrics.sessionDate, '2026-12-15');
+    assert.deepEqual([metrics.open, metrics.high, metrics.low], [88, 91, 87]);
+    assert.equal(metrics.previousClose, 86);
+    assert.equal(metrics.previousDate, '2026-12-14');
+});
+
+void test('historial desordenado o duplicado: misma limpieza que el gráfico', () => {
+    const metrics = reconcileHeaderMetrics({
+        quote: null,
+        history: [
+            bar('2026-12-15', 89),
+            { date: '2026-12-15', open: null, high: null, low: null, close: 90 },
+            bar('2026-12-14', 86),
+        ],
+        chartCurrency: 'USD',
+    });
+    // La duplicada del 15 gana (como en cleanBars) y es solo-cierre, así
+    // que el OHLC sale de la vela completa del 14, fechada como tal.
+    assert.equal(metrics.source, 'chart');
+    assert.equal(metrics.sessionDate, '2026-12-14');
+    assert.deepEqual([metrics.open, metrics.high, metrics.low], [85, 88, 84]);
+});
