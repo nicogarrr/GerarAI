@@ -185,7 +185,7 @@
     "showFewerPage": "Show fewer",
     "reviewEmpty": "No alerts to review.",
     "orderNote": "Order: severity first (critical at the top); within a level, your holdings by weight and then the most recent.",
-    "asOf": "Data as of {time}; refreshing…",
+    "asOf": "Data as of {time} ({age}); refreshing…",
     "showHistory": "View history",
     "loadingReview": "Calculating the inbox total…",
     "busyReason": "Wait for the inbox update to finish.",
@@ -369,6 +369,8 @@
   "view": {
     "total": "{total} rules",
     "totalOne": "1 rule",
+    "totalFiltered": "{visible} of {total} rules",
+    "filteredNote": "(filter applied)",
     "totalGroups": "in {groups} tickers",
     "totalGroupsOne": "in 1 ticker",
     "fired": "{fired} triggered",
