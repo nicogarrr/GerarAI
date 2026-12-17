@@ -45,14 +45,18 @@ describe('foto de mercado única con fuente y corte visibles', () => {
 });
 
 describe('Mercados móvil sin chips apelotonados', () => {
-    it('accesos por horizonte: fila scrollable en móvil, wrap en sm+', () => {
-        // Forma vigente (#9383): sin scroll horizontal en móvil; wrap en todos
-        // los viewports con objetivos de 48px.
-        assert.match(mercados, /className="mb-4 flex flex-wrap gap-2"/);
-        assert.match(mercados, /min-h-12 items-center rounded-lg border border-gray-800/);
+    it('accesos por horizonte: envuelven sin scroll horizontal y mantienen objetivos de 48px', () => {
+        const nav = mercados.match(/<nav aria-label=\{t\('markets\.horizon\.title'\)\} className="([^"]+)">([\s\S]*?)<\/nav>/);
+        assert.ok(nav?.index !== undefined, 'la navegación de horizontes sigue presente y etiquetada');
+        const quoteSection = mercados.indexOf('<LiveMarketsSection />');
+        assert.ok(quoteSection !== -1 && nav.index > quoteSection, 'los accesos no vuelven a desplazar cotizaciones');
+        const classes = nav[1].trim().split(/\s+/);
+        for (const token of ['flex', 'flex-wrap', 'gap-2']) assert.ok(classes.includes(token), `falta ${token} en el nav`);
+        assert.doesNotMatch(nav[0], /(?:flex-nowrap|overflow-x-auto|overflow-x-scroll)/);
+        assert.match(nav[2], /min-h-12 items-center rounded-lg border border-gray-800/);
     });
 
-    it('hijos del hub compactos: misma fila scrollable', () => {
+    it('hijos del hub compactos: envuelven y conservan objetivos de 44px', () => {
         // Misma decisión #9383 en los hijos del hub: wrap total, chips de 44px.
         assert.match(hubChildren, /<ul className="flex flex-wrap gap-2">/);
         assert.match(hubChildren, /<li key=\{href\} className="min-w-0 max-w-full">/);
