@@ -74,12 +74,13 @@ const resolveSessionUser = cache(async (): Promise<AuthenticatedUser> => {
   // El username viaja en la sesión (plugin username de better-auth): leerlo
   // aquí no añade ninguna consulta.
   const username = (user as { username?: unknown }).username;
+  const rawTradingHorizon = (user as { tradingHorizon?: unknown }).tradingHorizon;
   return {
     id: user.id,
     email: user.email,
     name: user.name,
     username: typeof username === 'string' && username.length > 0 ? username : null,
-    tradingHorizon: isTradingHorizon((user as { tradingHorizon?: unknown }).tradingHorizon) ? (user as { tradingHorizon: TradingHorizon }).tradingHorizon : null,
+    tradingHorizon: isTradingHorizon(rawTradingHorizon) ? rawTradingHorizon : null,
     experienceMode: parseExperienceModeChoice((user as { experienceMode?: unknown }).experienceMode),
     textSize: parseTextSizeChoice((user as { textSize?: unknown }).textSize),
     benchmarkPreference: parseBenchmarkSpec((user as { benchmarkPreference?: unknown }).benchmarkPreference)?.spec ?? null,
