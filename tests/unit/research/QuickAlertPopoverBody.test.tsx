@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const { createAlert, showError, toastInfo, toastError, toastSuccess } = vi.hoisted(() => ({
+const { createAlert, getQuote, showError, toastInfo, toastError, toastSuccess } = vi.hoisted(() => ({
   createAlert: vi.fn(),
+  getQuote: vi.fn(),
   showError: vi.fn(),
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }));
-vi.mock('@/lib/actions/alerts.actions', () => ({ createAlertResult: createAlert }));
+vi.mock('@/lib/actions/alerts.actions', () => ({ createAlertResult: createAlert, getAlertTickerQuote: getQuote }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: showError }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, info: toastInfo, error: toastError } }));
 import QuickAlertPopoverBody from '@/components/research/QuickAlertPopoverBody';
@@ -25,7 +26,10 @@ function submit(value?: string) {
 }
 
 describe('QuickAlertPopoverBody errores visibles', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getQuote.mockResolvedValue({ symbol: 'AAPL', price: 150, currency: 'USD', tradingDate: '2026-12-01' });
+  });
 
   it('conserva la unidad de cotización en el campo y la confirmación, sin cambiar el valor enviado', async () => {
     createAlert.mockResolvedValue({ ok: true });
@@ -179,5 +183,39 @@ describe('QuickAlertPopoverBody errores visibles', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(priceInput()).toHaveAccessibleDescription(/sin divisa/);
     expect((priceInput() as HTMLInputElement).value).toBe('');
+  });
+
+  it('muestra el precio actual antes de crear la alerta de precio', async () => {
+    setup();
+    expect(await screen.findByText('Precio actual: 150 USD')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Alerta' })).toBeEnabled();
+  });
+
+  it('sin precio actual no crea la alerta de precio y ofrece reintentar la cotización', async () => {
+    getQuote.mockResolvedValueOnce(null)
+      .mockResolvedValue({ symbol: 'AAPL', price: 150, currency: 'USD', tradingDate: '2026-12-01' });
+    setup();
+    expect(await screen.findByText('Precio actual: N/D')).toBeInTheDocument();
+    const crear = screen.getByRole('button', { name: '+ Alerta' });
+    expect(crear).toBeDisabled();
+    fireEvent.change(priceInput(), { target: { value: '200' } });
+    fireEvent.click(crear);
+    expect(createAlert).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar cotización' }));
+    expect(await screen.findByText('Precio actual: 150 USD')).toBeInTheDocument();
+    expect(crear).toBeEnabled();
+  });
+
+  it('una alerta de noticia no necesita precio actual', async () => {
+    getQuote.mockResolvedValue(null);
+    createAlert.mockResolvedValue({ ok: true });
+    setup();
+    expect(await screen.findByText('Precio actual: N/D')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Tipo de alerta' }), { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Nueva noticia' }));
+    const crear = screen.getByRole('button', { name: '+ Alerta' });
+    expect(crear).toBeEnabled();
+    fireEvent.click(crear);
+    await waitFor(() => expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ type: 'news' })));
   });
 });
