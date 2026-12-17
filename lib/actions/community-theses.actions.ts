@@ -68,11 +68,50 @@ function pathId(id: number, entity: 'tesis' | 'comentario'): number {
   return id;
 }
 
-export async function getCommunityTheses(query?: string): Promise<CommunityThesis[] | null> {
+export type CommunityThesisPage = {
+  items: CommunityThesis[];
+  total: number;
+  offset: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+};
+
+function pageOf<T>(data: {
+  items?: T[]; total?: number; offset?: number;
+  has_more?: boolean; next_offset?: number | null;
+} | null | undefined, offset: number): {
+  items: T[]; total: number; offset: number;
+  hasMore: boolean; nextOffset: number | null;
+} | null {
+  if (!Array.isArray(data?.items)) return null;
+  const total = Number.isSafeInteger(data.total) && (data.total as number) >= data.items.length
+    ? data.total as number : offset + data.items.length;
+  const nextOffset = Number.isSafeInteger(data.next_offset)
+    && (data.next_offset as number) > offset ? data.next_offset as number : null;
+  return {
+    items: data.items,
+    total,
+    offset,
+    hasMore: data.has_more === true && nextOffset !== null,
+    nextOffset,
+  };
+}
+
+export async function getCommunityTheses(
+  query?: string,
+  offset = 0,
+): Promise<CommunityThesisPage | null> {
   try {
-    const suffix = query?.trim() ? `?q=${encodeURIComponent(query.trim().slice(0, 120))}` : '';
-    const data = await researchRequest<{ items?: CommunityThesis[] }>(`${BASE}${suffix}`, { timeoutMs: 8_000 });
-    return Array.isArray(data?.items) ? data.items : null;
+    const safeOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+    const params = new URLSearchParams();
+    if (query?.trim()) params.set('q', query.trim().slice(0, 120));
+    if (safeOffset > 0) params.set('offset', String(safeOffset));
+    const suffix = params.size ? `?${params}` : '';
+    const data = await researchRequest<{
+      items?: CommunityThesis[]; total?: number; offset?: number;
+      has_more?: boolean; next_offset?: number | null;
+    }>(`${BASE}${suffix}`, { timeoutMs: 8_000 });
+    return pageOf(data, safeOffset);
   } catch {
     return null;
   }
@@ -276,14 +315,28 @@ export async function forkCommunityThesis(
   return run(async () => { await post(id, '/fork')(); return undefined; });
 }
 
+export type CommunityThesisCommentPage = {
+  items: CommunityThesisComment[];
+  total: number;
+  offset: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+};
+
 export async function getCommunityThesisComments(
   id: number,
-): Promise<CommunityThesisComment[] | null> {
+  offset = 0,
+): Promise<CommunityThesisCommentPage | null> {
   try {
-    const data = await researchRequest<{ items?: CommunityThesisComment[] }>(
-      `${BASE}/${pathId(id, 'tesis')}/comments`, { timeoutMs: 8_000 },
+    const safeOffset = Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+    const suffix = safeOffset > 0 ? `?offset=${safeOffset}` : '';
+    const data = await researchRequest<{
+      items?: CommunityThesisComment[]; total?: number; offset?: number;
+      has_more?: boolean; next_offset?: number | null;
+    }>(
+      `${BASE}/${pathId(id, 'tesis')}/comments${suffix}`, { timeoutMs: 8_000 },
     );
-    return Array.isArray(data?.items) ? data.items : null;
+    return pageOf(data, safeOffset);
   } catch {
     return null;
   }
