@@ -51,6 +51,7 @@ from app.services.news_relevance import (
     headline_cites_alias_term,
     headline_cites_company,
     headline_place_only,
+    headline_sibling_class_only,
     is_generic_market_headline,
     is_promotional_noise,
     nonfinancial_noise_reason,
@@ -234,6 +235,10 @@ def is_company_novelty(event: NewsEvent, company: Company, headline: str) -> boo
     if _only_ticker_prefix_mention(company, event.title or "", event.summary or ""):
         return False
     if headline_place_only(company.ticker, company.name, headline, aliases=aliases):
+        return False
+    # Clase hermana (BRK.A en BRK.B, GOOG/Class C en GOOGL): tampoco es
+    # novedad de esta cotización aunque el alias del emisor la vinculara.
+    if headline_sibling_class_only(company.ticker, company.name, headline):
         return False
     alias_term = vinculo_alias_term(metadata)
     if alias_term and headline_cites_alias_term(headline, alias_term):
