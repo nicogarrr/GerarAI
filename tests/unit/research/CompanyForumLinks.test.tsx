@@ -18,7 +18,7 @@ vi.mock('@/lib/auth/require-user', () => ({
 vi.mock('@/lib/actions/username.actions', () => ({}));
 vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: watchlist }));
 vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlertsResult: alerts }));
-vi.mock('@/lib/actions/research-tools.actions', () => ({ getCommunityTheses: async () => [] }));
+vi.mock('@/lib/actions/research-tools.actions', () => ({ getCommunityTheses: async () => ({ items: [], total: 0 }) }));
 vi.mock('@/lib/actions/thesis-social.actions', () => ({ getThesisSocialOverview: async () => null }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({}));
 vi.mock('@/components/research/CommunityHubJump', () => ({ CommunityHubJump: () => null }));
@@ -149,6 +149,16 @@ const hub = {
   me: { points: 0, posts: 0 }, leaders: [],
 };
 const openHub = async () => render(await CommunityHubPage({ searchParams: Promise.resolve({}) }));
+
+it.each(['', '~parked-fixture'])('el hub separa el ticker de la fecha una sola vez si no hay autor (%s)', async (author) => {
+  request.mockResolvedValueOnce({ ...hub, recent: [{ ...tracked, author }], followed_recent: [] });
+  await openHub();
+  const link = screen.getByText(tracked.body).closest('a')!;
+  const time = link.querySelector('time')!;
+  expect(time).toHaveAttribute('datetime', tracked.created_at);
+  expect(time.parentElement?.textContent).toBe(`MSFT · ${time.textContent}`);
+  expect(link).not.toHaveTextContent(/@|~parked-fixture/);
+});
 
 it('si no se pueden leer las alertas no indica que falte una ni induce a crearla', async () => {
   request.mockResolvedValueOnce(hub);

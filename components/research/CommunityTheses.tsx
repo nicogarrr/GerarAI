@@ -21,12 +21,14 @@ import {
   uploadCommunityThesisVersion,
   updateCommunityThesisVisibility,
   uploadCommunityThesis,
+  type CommunityNotification,
   type CommunityThesis,
 } from '@/lib/actions/community-theses.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { InfoTip } from '@/components/ui/info-tip';
 import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
+import { communityPublicAlias } from '@/lib/research/community-public-alias';
 
 const INPUT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm';
 const BUTTON = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-teal-500/40 px-3 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200';
@@ -49,6 +51,22 @@ export async function CommunityTheses(
     // Una sola conversación, nunca una petición por cada tarjeta del listado.
     selectedId ? getCommunityThesisComments(selectedId, commentOffset) : null,
   ]);
+  const notificationText = (item: CommunityNotification) => {
+    const actor = communityPublicAlias(item.actor);
+    const title = item.publication_title;
+    switch (item.kind) {
+      case 'comment': return actor
+        ? t('research.communityTheses.notificationComment', { actor, title })
+        : t('research.communityTheses.notificationCommentWithoutActor', { title });
+      case 'fork': return actor
+        ? t('research.communityTheses.notificationFork', { actor, title })
+        : t('research.communityTheses.notificationForkWithoutActor', { title });
+      case 'correction': return t('research.communityTheses.notificationCorrection', { title });
+      default: return actor
+        ? t('research.communityTheses.notificationLike', { actor, title })
+        : t('research.communityTheses.notificationLikeWithoutActor', { title });
+    }
+  };
   const theses = feedPage?.items ?? null;
   const comments = commentPage?.items ?? null;
   const feedHref = (nextOffset: number) => {
@@ -220,13 +238,7 @@ export async function CommunityTheses(
                   href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${item.publication_id}#${item.kind === 'comment' ? `community-thesis-comments-${item.publication_id}` : `community-thesis-${item.publication_id}`}`}
                 >
                   <span>
-                    {item.kind === 'comment'
-                      ? t('research.communityTheses.notificationComment', { actor: item.actor ?? '', title: item.publication_title })
-                      : item.kind === 'fork'
-                        ? t('research.communityTheses.notificationFork', { actor: item.actor ?? '', title: item.publication_title })
-                        : item.kind === 'correction'
-                          ? t('research.communityTheses.notificationCorrection', { title: item.publication_title })
-                          : t('research.communityTheses.notificationLike', { actor: item.actor ?? '', title: item.publication_title })}
+                    {notificationText(item)}
                     {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
                   </span>
                 </Link>
@@ -251,13 +263,7 @@ export async function CommunityTheses(
                   href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${item.publication_id}#${item.kind === 'comment' ? `community-thesis-comments-${item.publication_id}` : `community-thesis-${item.publication_id}`}`}
                 >
                   <span>
-                    {item.kind === 'comment'
-                      ? t('research.communityTheses.notificationComment', { actor: item.actor ?? '', title: item.publication_title })
-                      : item.kind === 'fork'
-                        ? t('research.communityTheses.notificationFork', { actor: item.actor ?? '', title: item.publication_title })
-                        : item.kind === 'correction'
-                          ? t('research.communityTheses.notificationCorrection', { title: item.publication_title })
-                          : t('research.communityTheses.notificationLike', { actor: item.actor ?? '', title: item.publication_title })}
+                    {notificationText(item)}
                     {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
                   </span>
                 </Link>

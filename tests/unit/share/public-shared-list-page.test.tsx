@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTranslator } from '@/lib/i18n/translate';
 
 /**
  * Página pública /l/[token]: un enlace no publicado devuelve 404, sin
@@ -7,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * su título, autor, tipo y sus símbolos enlazados a la ficha, con peso solo
  * cuando existe. Los metadatos nunca dejan indexar el contenido compartido.
  */
-const mocks = vi.hoisted(() => ({ getPublicSharedList: vi.fn(), reload: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getPublicSharedList: vi.fn(), reload: vi.fn(), locale: undefined as 'es' | 'en' | undefined }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND'); } }));
 vi.mock('@/lib/reload-page', () => ({ reloadPage: mocks.reload }));
 vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
@@ -19,7 +20,7 @@ vi.mock('@/lib/research/public-shared-list', () => ({
     getPublicSharedList: mocks.getPublicSharedList,
 }));
 vi.mock('@/lib/i18n/server', () => ({
-    getT: async () => (key: string, params?: Record<string, unknown>) =>
+    getT: async () => mocks.locale ? createTranslator(mocks.locale) : (key: string, params?: Record<string, unknown>) =>
         params ? `${key}:${JSON.stringify(params)}` : key,
     getFormat: async () => ({
         formatUserDate: (d: string) => `fecha(${d})`,
@@ -52,6 +53,7 @@ const params = (token: string) => Promise.resolve({ token });
 beforeEach(() => {
     mocks.getPublicSharedList.mockReset();
     mocks.reload.mockReset();
+    mocks.locale = undefined;
 });
 
 describe('/l/[token]', () => {
@@ -123,6 +125,19 @@ describe('/l/[token]', () => {
             'research.sharedLists.weight:{"weight":"num(40)"}',
         );
         expect(screen.getAllByText(/weight/)).toHaveLength(1);
+    });
+
+    it.each([
+        ['es', '', 'Foto congelada de la lista. Solo símbolos y pesos: sin importes. Investigación, no asesoramiento financiero.'],
+        ['en', '', 'Frozen list snapshot. Symbols and weights only: no amounts. Research, not financial advice.'],
+        ['en', '~parked-fixture', 'Frozen list snapshot. Symbols and weights only: no amounts. Research, not financial advice.'],
+    ] as const)('lista pública sin atribución cuando no hay alias público (%s, %s)', async (locale, author, note) => {
+        mocks.locale = locale;
+        mocks.getPublicSharedList.mockResolvedValue({ ...list, author });
+        const { container } = render(await PublicSharedListPage({ params: params('gls_vigente') }));
+        expect(screen.getByText(note)).toBeInTheDocument();
+        expect(container).not.toHaveTextContent(/@|~parked-fixture/);
+        expect(screen.getByRole('link', { name: 'MSFT' })).toHaveAttribute('href', '/research/MSFT');
     });
 
     it('metadata: noindex/nofollow y sin referrer, con y sin lista', async () => {
