@@ -2,6 +2,7 @@ import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator } from '@/lib/i18n/translate';
 import { compactShares, pct, type InstitutionalHolder, type InstitutionalHolders, type InstitutionalStatus } from '@/lib/research/institutional-holders';
+import { overlapText } from '@/lib/ownership/overlap-text';
 import { safeHttpUrl } from '@/lib/safe-http-url';
 
 const STATUS_KEYS = {
@@ -74,10 +75,14 @@ export function InstitutionalHoldersPanel({ data, locale = DEFAULT_LOCALE }: { d
   const intl = intlLocale(locale);
   const title = <h3 className="text-base font-semibold text-gray-100">{t('research.institucionales.title')}</h3>;
   if (!data || data.status !== 'ok' || !data.totals) {
+    const identity = data?.status === 'sin_identificador' ? data.identity_source?.trim() : undefined;
+    const localizedIdentity = identity ? overlapText(identity, locale) : null;
+    // Un motivo nuevo del backend aún no traducido no debe salir en ES en la vista EN.
+    const identityReason = locale === 'en' && localizedIdentity === identity ? null : localizedIdentity;
     const message = !data
       ? t('research.institucionales.loadError')
       : data.status === 'sin_identificador'
-        ? t('research.institucionales.noCusip')
+        ? (identityReason ?? t('research.institucionales.noCusip'))
         : data.status === 'sin_snapshot_vinculado'
           ? t('research.institutionalActivity.unlinked')
           : t('research.institucionales.empty');
