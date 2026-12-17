@@ -57,7 +57,7 @@ function asFiscalYear(raw: string | undefined): number {
     // del servidor devolvía el ejercicio anterior. `en-CA` rinde "2026" con
     // year: 'numeric' y el instante se mide en USER_TZ (Europe/Madrid).
     const current = Number(new Intl.DateTimeFormat('en-CA', { timeZone: USER_TZ, year: 'numeric' }).format(new Date()));
-    const parsed = raw ? Number.parseInt(raw, 10) : current;
+    const parsed = raw && /^\d{4}$/.test(raw) ? Number(raw) : current;
     if (!Number.isInteger(parsed) || parsed < MIN_YEAR || parsed > MAX_YEAR) return current;
     return parsed;
 }
