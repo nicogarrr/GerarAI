@@ -11,6 +11,32 @@ export function cleanBars(history: readonly TechnicalBar[]): TechnicalBar[] {
     return [...dates.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/**
+ * Una sola serie diaria para gráfico, lectura técnica y señales: la
+ * serie guardada del snapshot y las velas diarias que el gráfico ya
+ * pidió al proveedor (rangos 5A/Máx o serie local insuficiente) son la
+ * misma fuente, pero la lectura solo miraba la local. Si la local
+ * venía corta o solo con cierres y la remota traía las velas, el
+ * gráfico pintaba bien y la lectura decía «sin datos». Se fusiona por
+ * fecha prefiriendo la barra con OHLC completo; a igualdad, la remota
+ * (lectura más reciente del mismo proveedor). Nunca se mezcla el
+ * cierre de una barra con el OHLC de otra.
+ */
+export function mergeDailyBars(
+    local: readonly TechnicalBar[],
+    remote: readonly TechnicalBar[],
+): TechnicalBar[] {
+    if (!remote.length) return cleanBars(local);
+    if (!local.length) return cleanBars(remote);
+    const byDate = new Map<string, TechnicalBar>();
+    for (const bar of cleanBars(local)) byDate.set(bar.date, bar);
+    for (const bar of cleanBars(remote)) {
+        const current = byDate.get(bar.date);
+        if (!current || hasOHLC(bar) || !hasOHLC(current)) byDate.set(bar.date, bar);
+    }
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /** Window anchored to the last bar, not to an invented live timestamp. */
 export function rangeBars(bars: readonly TechnicalBar[], range: ChartRange): TechnicalBar[] {
     if (!bars.length) return [];
