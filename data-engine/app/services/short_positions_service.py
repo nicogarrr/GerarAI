@@ -10,6 +10,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
+from app.services.async_bridge import run_from_any_context
 from app.models import Company, ConnectorState
 from app.services.cnmv_mapping import resolve_issuer
 from app.services.connectors.amf_vad import aggregate_by_isin as amf_aggregate_by_isin
@@ -290,7 +291,7 @@ def refresh_shorts_for_tracked(db: Session, *, limit: int = 50) -> dict:
     statuses: dict[str, int] = {}
     for company in companies:
         try:
-            result = asyncio.run(refresh_shorts(db, company))
+            result = run_from_any_context(refresh_shorts(db, company))
             status = str(result.get("status") or "unknown")
         except Exception:  # noqa: BLE001 - una empresa no tumba el job
             db.rollback()

@@ -16,13 +16,14 @@ nunca inventa cifras.
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import httpx
+
+from app.services.async_bridge import run_from_any_context
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +206,7 @@ def fetch_cached_go_weekly_resets_at(
     if go_quota_cache_fresh():
         return cached_go_weekly_resets_at()
     try:
-        raw = asyncio.run(fetch_go_usage(base_url, api_key, session=session))
+        raw = run_from_any_context(fetch_go_usage(base_url, api_key, session=session))
     except Exception as exc:  # noqa: BLE001 - sin fecha real, fallback honesto
         logger.warning("opencode usage: no se pudo leer resetsAt (%s)", type(exc).__name__)
         raw = None
