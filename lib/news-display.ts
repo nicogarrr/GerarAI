@@ -82,6 +82,14 @@ export type NewsDedupeEvent = {
     url?: string | null;
     original_headline?: string | null;
     headline_translation?: { text?: string | null } | null;
+    /** Resumen/cuerpo ingerido y su traducción cacheada: la misma nota de
+     *  prensa sindicada llega con titulares reescritos o truncados pero el
+     *  mismo contenido (duplicados FirstNet en la ficha ASTS,
+     *  auditoría 2026-12-17); sin esto solo mandaba el titular. */
+    summary?: string | null;
+    summary_translation?: { text?: string | null } | null;
+    description?: string | null;
+    content?: string | null;
     /** Ticker/fuente del evento, solo para normalizar la clave: la misma
      *  historia sindicada llega como «ASTS: …», «… - Reuters» y «…» y sin
      *  esto salía tres veces en la ficha. */
@@ -111,31 +119,99 @@ function headlineKey(value: string | null | undefined): string {
  *    titular de otro evento, ambos son la misma historia en dos idiomas
  *    (pares ES/EN del mismo medio, QA ASTS 21-oct-2026). Solo la igualdad
  *    exacta agrupa; textos parecidos sin coincidir no se juntan.
- *  - `u:` URL sin parámetros. */
+ *  - `c:` contenido (resumen/cuerpo) normalizado con sustancia.
+ *  - `u:` URL sin parámetros, www ni variante amp. */
+/** Variantes de la fuente declarada tal como aparece pegada al titular:
+ *  «PR Newswire» / «PRNewswire» / «prnewswire.com» son el mismo envoltorio. */
+function sourceKeyVariants(source: string | null | undefined): string[] {
+    const base = headlineKey(source);
+    if (!base) return [];
+    const variants = new Set([base, base.replace(/ /g, '')]);
+    const withoutDomain = base.replace(/ (com|net|org|es|io|co|uk)$/, '');
+    variants.add(withoutDomain);
+    variants.add(withoutDomain.replace(/ /g, ''));
+    return [...variants].filter(Boolean).sort((a, b) => b.length - a.length);
+}
+
+function stripTitleWrapping(title: string, tickerKey: string, sourceVariants: string[]): string {
+    let out = title;
+    if (tickerKey && out.startsWith(`${tickerKey} `)) out = out.slice(tickerKey.length + 1);
+    for (const variant of sourceVariants) {
+        if (out.endsWith(` ${variant}`)) {
+            out = out.slice(0, -(variant.length + 1));
+            break;
+        }
+    }
+    return out.trim();
+}
+
 export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
-    const keys: string[] = [];
+    const keys = new Set<string>();
     const tickerKey = headlineKey(event.ticker);
-    const sourceKey = headlineKey(event.source);
+    const sourceVariants = sourceKeyVariants(event.source);
+    const titleKeys: string[] = [];
     for (const value of [event.title, event.original_headline, event.headline_translation?.text]) {
-        let title = headlineKey(value);
-        if (!title) continue;
-        // Prefijo ticker y sufijo fuente son envoltorio del proveedor, no
-        // identidad de la historia (stripLeadingTicker/stripSourceSuffix
-        // ya los quitan al pintar). Solo se recortan si coinciden con el
-        // ticker/fuente declarados del propio evento.
-        if (tickerKey && title.startsWith(`${tickerKey} `)) title = title.slice(tickerKey.length + 1);
-        if (sourceKey && title.endsWith(` ${sourceKey}`)) title = title.slice(0, -(sourceKey.length + 1));
-        if (title) keys.push(`t:${title}`);
+        if (!value?.trim()) continue;
+        const raw = dedupeRepeatedHeadline(value.trim());
+        const full = headlineKey(raw);
+        if (!full) continue;
+        // Titular completo y sin envoltorio (prefijo ticker / sufijo
+        // fuente declarados): claves extra solo agrupan si el resto
+        // coincide exactamente con otro titular, nunca por parecido.
+        const candidates = new Set([full, stripTitleWrapping(full, tickerKey, sourceVariants)]);
+        // Prefijo ticker con separador aunque el evento no declare
+        // ticker (una copia llega clasificada y la otra no):
+        // «ASTS: …», «(ASTS) …» son envoltorio del proveedor.
+        const prefixed = /^\(?[A-Z][A-Z0-9.]{0,9}\)?\s*(?:[:\u00b7]|\s[-\u2013\u2014])\s+(.+)$/.exec(raw);
+        if (prefixed) candidates.add(stripTitleWrapping(headlineKey(prefixed[1]), tickerKey, sourceVariants));
+        // Sufijo de fuente tras separador aunque la fuente declarada sea
+        // otra (sindicación: «… - Business Wire» servido por Yahoo):
+        // solo si el sufijo es corto y el resto es un titular completo.
+        const segments = raw.split(/\s+[-\u2013\u2014|]\s+/);
+        if (segments.length > 1) {
+            const suffixWords = headlineKey(segments[segments.length - 1]).split(' ').filter(Boolean);
+            const rest = headlineKey(segments.slice(0, -1).join(' '));
+            if (suffixWords.length >= 1 && suffixWords.length <= 5 && rest.split(' ').length >= 4) {
+                candidates.add(stripTitleWrapping(rest, tickerKey, sourceVariants));
+            }
+        }
+        for (const candidate of candidates) {
+            if (candidate) {
+                keys.add(`t:${candidate}`);
+                titleKeys.push(candidate);
+            }
+        }
+    }
+    // Contenido: resumen/cuerpo normalizado. Solo con sustancia
+    // (>= 10 palabras): un resumen genérico corto («la acción sube»)
+    // se repite entre historias distintas y no es identidad. Variante
+    // sin el titular pegado delante (title+summary legacy).
+    for (const value of [event.summary, event.summary_translation?.text, event.description, event.content]) {
+        const normalized = headlineKey(value);
+        if (!normalized) continue;
+        const variants = new Set([normalized]);
+        for (const titleKey of titleKeys) {
+            if (normalized.startsWith(`${titleKey} `)) variants.add(normalized.slice(titleKey.length + 1));
+        }
+        for (const variant of variants) {
+            if (variant.length >= 60 && variant.split(' ').length >= 10) keys.add(`c:${variant}`);
+        }
     }
     if (event.url) {
         try {
             const parsed = new URL(event.url);
-            keys.push(`u:${parsed.hostname.replace(/^www\./, '')}${parsed.pathname.replace(/\/+$/, '')}`);
+            let pathname = parsed.pathname;
+            try { pathname = decodeURIComponent(pathname); } catch { /* ruta tal cual */ }
+            pathname = pathname
+                .replace(/\/(amp|index\.html?)$/i, '')
+                .replace(/\.amp$/i, '')
+                .replace(/\/+$/, '');
+            keys.add(`u:${parsed.hostname.toLowerCase().replace(/^www\./, '')}${pathname}`);
         } catch {
-            keys.push(`u:${event.url.trim()}`);
+            keys.add(`u:${event.url.trim()}`);
         }
     }
-    return keys;
+    return [...keys];
 }
 
 const HEADLINE_STOPWORDS = new Set([
@@ -152,26 +228,74 @@ function headlineTokens(event: NewsDedupeEvent): Set<string> {
     ));
 }
 
+function contentTokenSets(event: NewsDedupeEvent): Set<string>[] {
+    // Todas las variantes (original y traducción): quedarse solo con la
+    // más larga perdería el par EN/EN si la traducción ES es más larga.
+    return [event.summary, event.summary_translation?.text, event.description, event.content]
+        .map((value) => new Set(headlineKey(value).split(' ').filter(
+            (token) => token.length > 2 && !HEADLINE_STOPWORDS.has(token),
+        )))
+        .filter((tokens) => tokens.size > 0);
+}
+
+function tokenOverlap(a: Set<string>, b: Set<string>): { shared: number; containment: number; jaccard: number } {
+    const shared = [...a].filter((token) => b.has(token)).length;
+    return {
+        shared,
+        containment: shared / Math.max(1, Math.min(a.size, b.size)),
+        jaccard: shared / Math.max(1, a.size + b.size - shared),
+    };
+}
+
+function daysApart(a: NewsDedupeEvent, b: NewsDedupeEvent): number | null {
+    const atA = Date.parse(a.date ?? '');
+    const atB = Date.parse(b.date ?? '');
+    if (!Number.isFinite(atA) || !Number.isFinite(atB)) return null;
+    return Math.abs(atA - atB) / (24 * 60 * 60 * 1000);
+}
+
 /** Misma historia reescrita por otro medio (duplicado BN sin agrupar,
- *  auditoría 2026-12-15): mismo ticker base (BN/BN.TO), dentro de 48 h y
- *  solape fuerte de tokens del titular. Sin ticker o sin fecha no se
- *  agrupa por similitud: solo manda la identidad exacta. */
+ *  auditoría 2026-12-15) o republicada por el mismo (duplicados
+ *  FirstNet en ASTS, 2026-12-17: mismo titular/fuente con una copia
+ *  truncada, sin ticker o días después, fuera de la ventana de 48 h).
+ *  Agrupa solo con solape fuerte y un ancla compartida (ticker, fuente
+ *  o ventana de 7 días); el contenido casi idéntico agrupa aunque el
+ *  titular venga reescrito. Parecidos sin ancla no se juntan. */
 function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
     const base = (ticker: string | null | undefined) => (ticker ?? '').trim().toUpperCase()
         .replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
     const tickerA = base(a.ticker);
-    if (!tickerA || tickerA !== base(b.ticker)) return false;
-    const atA = Date.parse(a.date ?? '');
-    const atB = Date.parse(b.date ?? '');
-    if (!Number.isFinite(atA) || !Number.isFinite(atB)) return false;
-    if (Math.abs(atA - atB) > 48 * 60 * 60 * 1000) return false;
+    const sameTicker = Boolean(tickerA) && tickerA === base(b.ticker);
+    const sourcesA = new Set(sourceKeyVariants(a.source));
+    const sameSource = sourceKeyVariants(b.source).some((variant) => sourcesA.has(variant));
+    const apart = daysApart(a, b);
+    const withinWeek = apart === null || apart <= 7;
+
+    // Contenido: la nota de prensa sindicada/truncada conserva casi
+    // todos los tokens del resumen aunque cambie el titular. El
+    // boilerplate compartido entre notas distintas queda muy por
+    // debajo de 0,9 de contención.
+    for (const contentA of contentTokenSets(a)) {
+        for (const contentB of contentTokenSets(b)) {
+            if (Math.min(contentA.size, contentB.size) < 20) continue;
+            const { containment } = tokenOverlap(contentA, contentB);
+            if (containment >= 0.9 && (withinWeek || containment >= 0.97)) return true;
+        }
+    }
+
     const tokensA = headlineTokens(a);
     const tokensB = headlineTokens(b);
     if (tokensA.size < 4 || tokensB.size < 4) return false;
-    const shared = [...tokensA].filter((token) => tokensB.has(token)).length;
+    const { shared, containment, jaccard } = tokenOverlap(tokensA, tokensB);
     if (shared < 3) return false;
-    const jaccard = shared / (tokensA.size + tokensB.size - shared);
-    const containment = shared / Math.min(tokensA.size, tokensB.size);
+    // Titular truncado/envuelto: casi todos los tokens del corto están
+    // en el largo, con ancla de ticker, fuente o semana.
+    if (shared >= 5 && containment >= 0.92 && (sameTicker || sameSource || withinWeek)) return true;
+    // Republicación del mismo medio o del mismo ticker dentro de la
+    // semana (antes solo 48 h y solo con ticker: la copia FirstNet
+    // sin ticker o a los 3 días escapaba).
+    if ((sameSource || sameTicker) && withinWeek && shared >= 4 && containment >= 0.8) return true;
+    if (!sameTicker || apart === null || apart > 2) return false;
     return jaccard >= 0.55 || containment >= 0.8;
 }
 
@@ -243,9 +367,40 @@ export function orderedDedupedNewsEvents<T extends NewsDedupeEvent>(events: T[])
  *  la noticia de Nintendo salía en «Flujo de eventos» y en «Últimas noticias
  *  atribuidas»). Mismo criterio de identidad que dedupeNewsEvents (titular
  *  normalizado o URL sin parámetros); la guía trae la URL en `source_url`. */
-export function excludeShownGuideNews<T extends { title?: string | null; source_url?: string | null }>(items: T[], shown: NewsDedupeEvent[]): T[] {
+export function excludeShownGuideNews<T extends {
+    title?: string | null;
+    source_url?: string | null;
+    summary?: string | null;
+    source?: string | null;
+    ticker?: string | null;
+    date?: string | null;
+}>(items: T[], shown: NewsDedupeEvent[]): T[] {
     const shownKeys = new Set(shown.flatMap((event) => newsDedupeKeys(event)));
-    return items.filter((item) => !newsDedupeKeys({ title: item.title, url: item.source_url ?? null }).some((key) => shownKeys.has(key)));
+    // La guía también se deduplica consigo misma (mismo titular/fuente
+    // repetido dentro de «Últimas noticias atribuidas») y contra el
+    // flujo manda la misma identidad completa: titular, URL, contenido
+    // y reescritura anclada, no solo la clave exacta.
+    const unique = dedupeNewsEvents(items.map((item) => ({
+        item,
+        title: item.title,
+        url: item.source_url ?? null,
+        summary: item.summary ?? null,
+        source: item.source ?? null,
+        ticker: item.ticker ?? null,
+        date: item.date ?? null,
+    }))).map((row) => row.item);
+    return unique.filter((item) => {
+        const event: NewsDedupeEvent = {
+            title: item.title,
+            url: item.source_url ?? null,
+            summary: item.summary ?? null,
+            source: item.source ?? null,
+            ticker: item.ticker ?? null,
+            date: item.date ?? null,
+        };
+        if (newsDedupeKeys(event).some((key) => shownKeys.has(key))) return false;
+        return !shown.some((shownEvent) => sameStoryRewrite(shownEvent, event));
+    });
 }
 
 /**
@@ -253,10 +408,21 @@ export function excludeShownGuideNews<T extends { title?: string | null; source_
  * enseñaba el mismo titular dos veces). Mismo criterio que dedupeNewsEvents
  * (titular normalizado o URL), sobre artículos Finnhub ({headline, url}).
  */
-export function dedupeArticles<T extends { headline?: string | null; url?: string | null }>(items: T[]): T[] {
-    return dedupeNewsEvents(items.map((item) => ({ item, title: item.headline ?? '', url: item.url ?? undefined }))).map(
-        (row) => row.item,
-    );
+export function dedupeArticles<T extends {
+    headline?: string | null;
+    url?: string | null;
+    summary?: string | null;
+    source?: string | null;
+    datetime?: number | null;
+}>(items: T[]): T[] {
+    return dedupeNewsEvents(items.map((item) => ({
+        item,
+        title: item.headline ?? '',
+        url: item.url ?? undefined,
+        summary: item.summary ?? null,
+        source: item.source ?? null,
+        date: item.datetime ? new Date(item.datetime * 1000).toISOString() : null,
+    }))).map((row) => row.item);
 }
 
 function escapeRegExp(value: string): string {
