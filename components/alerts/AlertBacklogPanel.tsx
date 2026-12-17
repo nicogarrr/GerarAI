@@ -84,7 +84,7 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
         setBusy(true);
         try {
             const result = await archiveAlertBacklog(false);
-            toast.success(ti('alerts.backlog.archiveDone', { count: result.archived }));
+            toast.success(ti(result.archived === 1 ? 'alerts.backlog.archiveDoneOne' : 'alerts.backlog.archiveDone', { count: result.archived }));
             await reload();
             onChanged?.();
         } catch {
@@ -98,7 +98,7 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
         setBusy(true);
         try {
             const result = await bulkSnoozeAutomaticRules(30);
-            toast.success(ti('alerts.backlog.pauseDone', { count: result.snoozed }));
+            toast.success(ti(result.snoozed === 1 ? 'alerts.backlog.pauseDoneOne' : 'alerts.backlog.pauseDone', { count: result.snoozed }));
             await reload();
             onChanged?.();
         } catch {
@@ -112,7 +112,7 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
         setBusy(true);
         try {
             const result = await bulkUnsnoozeAutomaticRules();
-            toast.success(ti('alerts.backlog.resumeDone', { count: result.restored }));
+            toast.success(ti(result.restored === 1 ? 'alerts.backlog.resumeDoneOne' : 'alerts.backlog.resumeDone', { count: result.restored }));
             await reload();
             onChanged?.();
         } catch {
@@ -245,7 +245,7 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
                 open={confirm === 'archive'}
                 onOpenChange={(next) => { if (!next) setConfirm(null); }}
                 title={ti('alerts.backlog.archiveConfirmTitle')}
-                description={ti('alerts.backlog.archiveConfirm', {
+                description={ti(summary.archiveCandidates === 1 ? 'alerts.backlog.archiveConfirmOne' : 'alerts.backlog.archiveConfirm', {
                     count: summary.archiveCandidates,
                     days: summary.archiveMinAgeDays,
                 })}
@@ -258,7 +258,7 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
                 open={confirm === 'pause'}
                 onOpenChange={(next) => { if (!next) setConfirm(null); }}
                 title={ti('alerts.backlog.pauseConfirmTitle')}
-                description={ti('alerts.backlog.pauseConfirm', { count: summary.rules.automatic - summary.rules.automaticBulkSnoozed })}
+                description={ti(summary.rules.automatic - summary.rules.automaticBulkSnoozed === 1 ? 'alerts.backlog.pauseConfirmOne' : 'alerts.backlog.pauseConfirm', { count: summary.rules.automatic - summary.rules.automaticBulkSnoozed })}
                 confirmLabel={ti('alerts.backlog.confirm')}
                 cancelLabel={ti('alerts.backlog.cancel')}
                 tone="default"
