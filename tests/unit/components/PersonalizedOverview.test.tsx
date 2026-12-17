@@ -531,7 +531,9 @@ describe('PersonalizedOverview', () => {
         setup({ portfolio: summary([holding('ASTS', { quantity: 5, currentPrice: 12.3456 })]) });
         await renderHome();
         const asts = screen.getByRole('link', { name: /^ASTS/ });
-        expect(within(asts).getByText('5 títulos · 12,35 US$ por acción')).toBeInTheDocument();
+        // Sin fecha de sesión en la posición, la línea declara «precio sin
+        // fecha» (misma procedencia que Cartera), no lo presenta como de hoy.
+        expect(within(asts).getByText('5 títulos · 12,35 US$ por acción · precio sin fecha')).toBeInTheDocument();
         // Las señales llegan después: hasta entonces la línea de señales no se
         // pinta (antes el chip DCA dejaba un «…» solo en la tarjeta).
         await waitFor(() => expect(within(asts).getByText('Sin valor justo')).toBeInTheDocument());
@@ -718,17 +720,23 @@ describe('PersonalizedOverview', () => {
     });
 
     it('alertas disparadas: severidad, cabecera, tesis, documento y recuento de reglas', async () => {
+        // Fecha reciente relativa: la severidad pintada decae por edad
+        // (>14 días media, >30 baja), así que el createdAt fijo del fixture
+        // (2026-10-27) degradaba la crítica con el paso del calendario y el
+        // test caducaba solo. triggeredAt sigue nulo: la cabecera de «Qué
+        // ha cambiado» no cambia.
+        const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
         setup({
             portfolio: summary([holding('ASTS')]),
             alerts: [rule('1'), rule('2')],
             trig: [
-                triggered(),
-                triggered({ id: 2, severity: 'low', ticker: null, sourceUrl: 'https://x.com/n', alert_type: 'tracked_news', title: 'Noticia sobre META: Lanza algo', eventForm: null, companyName: 'Meta' }),
+                triggered({ createdAt: recent }),
+                triggered({ id: 2, createdAt: recent, severity: 'low', ticker: null, sourceUrl: 'https://x.com/n', alert_type: 'tracked_news', title: 'Noticia sobre META: Lanza algo', eventForm: null, companyName: 'Meta' }),
                 // Crítica publicable: titular verificable + fuente + fecha.
-                triggered({ id: 3, ticker: 'ZZZ', sourceUrl: 'https://example.com/noticia-real', severity: 'critical', alert_type: 'news_material_update', eventHeadline: 'Titular real y verificable', eventForm: null }),
+                triggered({ id: 3, createdAt: recent, ticker: 'ZZZ', sourceUrl: 'https://example.com/noticia-real', severity: 'critical', alert_type: 'news_material_update', eventHeadline: 'Titular real y verificable', eventForm: null }),
                 // Sin evidencia no se publica como crítica: queda pendiente
                 // de revisión y no lleva insignia de severidad.
-                triggered({ id: 4, ticker: 'QQQ', sourceUrl: 'https://example.com/sin-evidencia', severity: 'critical', alert_type: 'news_material_update', eventHeadline: null, eventForm: null, title: 'Aviso sin evidencia verificable' }),
+                triggered({ id: 4, createdAt: recent, ticker: 'QQQ', sourceUrl: 'https://example.com/sin-evidencia', severity: 'critical', alert_type: 'news_material_update', eventHeadline: null, eventForm: null, title: 'Aviso sin evidencia verificable' }),
             ],
         });
         await renderHome();

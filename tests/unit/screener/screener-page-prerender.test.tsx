@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ComponentProps } from 'react';
 import { prerender } from 'react-dom/static';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,9 +116,9 @@ beforeEach(() => {
 
 describe('/screener: prerender y cobertura de ramas', () => {
   it.each([
-    { locale: 'es', wording: 'cuánto se han movido en la sesión indicada', stale: 'Mostrando la última lectura buena del 14 dic', misleading: 'cuánto se ha movido hoy' },
-    { locale: 'en', wording: 'how much they moved in the session shown', stale: 'Showing the last good read from Dec 14', misleading: 'how much they moved today' },
-  ])('distingue la sesión del snapshot y no dice hoy con una lectura antigua ($locale)', async ({ locale, wording, stale, misleading }) => {
+    { locale: 'es', wording: 'cuánto se han movido en la sesión indicada', stale: 'Mostrando la última lectura buena del 14 dic', misleading: 'cuánto se ha movido hoy', expertDetail: 'Detalle para quien ya conoce el tema' },
+    { locale: 'en', wording: 'how much they moved in the session shown', stale: 'Showing the last good read from Dec 14', misleading: 'how much they moved today', expertDetail: 'Detail for experienced readers' },
+  ])('distingue la sesión del snapshot y no dice hoy con una lectura antigua ($locale)', async ({ locale, wording, stale, misleading, expertDetail }) => {
     mocks.locale = locale;
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk(
       [rowOf('AAPL', { currency: 'USD', changePercent: 1.25, priceDate: '2026-12-14' })],
@@ -124,8 +126,15 @@ describe('/screener: prerender y cobertura de ramas', () => {
     ));
     const html = await renderHtml();
     expect(html).toContain(stale);
-    expect(html).toContain(wording);
     expect(html).not.toContain(misleading);
+    // El resumen llano ya no va como bloque antes de la primera fila:
+    // vive en la (i) del título (InfoTip), cuyo popover cerrado no se
+    // prerenderiza. En el HTML consta el disparador de la (i) y la
+    // redacción se verifica en el diccionario que la (i) pinta al abrir.
+    expect(html).toContain(expertDetail);
+    const messages = JSON.parse(readFileSync(join(process.cwd(), `lib/i18n/messages/${locale}/screener.json`), 'utf8'));
+    expect(messages.plainSummary).toContain(wording);
+    expect(messages.plainSummary).not.toContain(misleading);
   });
 
   it('comparte la identidad de una lectura de watchlist entre sus filas y la renueva en cada lectura válida', async () => {
