@@ -29,7 +29,7 @@ const paidThesis = { ...privateThesis, id: 12, title: 'Tesis B', visibility: 'pa
 
 beforeEach(() => {
   vi.clearAllMocks();
-  feed.mockResolvedValue([privateThesis, paidThesis]);
+  feed.mockResolvedValue({ items: [privateThesis, paidThesis], total: 2, offset: 0, hasMore: false, nextOffset: null });
 });
 
 it.each([privateThesis, paidThesis])('el botón de $title activa solo el archivo de su versión', async ({ id, title }) => {
