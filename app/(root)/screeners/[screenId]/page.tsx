@@ -6,10 +6,11 @@ import { ArrowLeft } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { getScreenerWorkspace, runSavedScreen } from '@/lib/actions/research-tools.actions';
 import { formatNumber, formatPercent } from '@/lib/format';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { formatScreenCriterionRight, formatScreenRank, screenCriterionMetricLabel, screenMissingDataEntry, screenMissingFieldsLabel } from '@/lib/screener-results';
+import { formatScreenCriterionRight, formatScreenCriterionValue, formatScreenOperator, formatScreenRank, screenCriterionMetricLabel, screenMissingDataEntry, screenMissingFieldsLabel } from '@/lib/screener-results';
 
 // Sin metadata propia la pestaña heredaba el título genérico de la app y
 // todos los filtros guardados se llamaban igual (WCAG 2.4.2).
@@ -49,6 +50,8 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
     }
   }
   const topMissing = [...missingFreq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const hasMissingData = topMissing.length > 0 || Boolean(result.metrics_without_data?.length);
+  const noMatches = result.match_count === 0 && result.company_count > 0 && !hasMissingData;
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
       <header className="border-b border-gray-800 pb-5">
@@ -78,6 +81,13 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
         <p className="rounded-md border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-300" role="alert">
           {t('screener.noMatchMissingData', { details: topMissing.map(([field, count]) => screenMissingDataEntry(field, count, result.company_count, locale)).join(', ') })}
         </p>
+      ) : null}
+      {result.match_count === 0 && !hasMissingData ? (
+        <EmptyState
+          title={t(noMatches ? 'screener.screens.noMatchesTitle' : 'common.states.noResults')}
+          description={noMatches ? t('screener.screens.noMatchesBody') : undefined}
+          action={<EmptyLink href="/screener?tab=filtros">{t('screener.screens.noMatchesAction')}</EmptyLink>}
+        />
       ) : null}
       <section className="grid gap-3">
         {result.results.filter(row => row.matched).map((row) => (
@@ -129,7 +139,10 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
                     {criterion.passed ? t('screener.criterionPass') : criterion.missing_fields?.length || criterion.status === 'unevaluable' ? t('screener.criterionNoData') : t('screener.criterionFail')}
                   </span>
                   <span className="text-gray-300">
-                    {screenCriterionMetricLabel(criterion.left, locale)} {criterion.operator} {formatScreenCriterionRight(criterion.right, locale)}
+                    {screenCriterionMetricLabel(criterion.left, locale)}{' '}
+                    {formatScreenCriterionValue(criterion.left_value, criterion.left, locale, criterion.left_unit)}{' '}
+                    {formatScreenOperator(criterion.operator)}{' '}
+                    {formatScreenCriterionRight(criterion.right, criterion.left, locale)}
                   </span>
                   {criterion.extraordinary ? <span className="text-gray-400">· {t('screener.extraordinaryValue')}</span> : null}
                 </div>
