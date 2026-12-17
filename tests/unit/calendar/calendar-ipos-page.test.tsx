@@ -107,6 +107,23 @@ describe('página de IPOs', () => {
         }
     });
 
+    it.each([
+        ['es', 'diciembre de 2026, enero de 2027', 'Copia guardada de enero de 2027'],
+        ['en', 'December 2026, January 2027', 'Saved copy of January 2027'],
+    ] as const)('localiza el intervalo y la copia del mes ISO en %s', async (locale, range, stale) => {
+        request.cookie = locale;
+        try {
+            getIpoCalendar.mockResolvedValue({ ...calendarOk, months: ['2026-12', '2027-01'], stale_months: ['2027-01'] });
+            render(await IposPage());
+            expect(screen.getByText(new RegExp(range))).toBeVisible();
+            openInfoTips();
+            expect(screen.getByText(new RegExp(stale))).toBeVisible();
+            expect(screen.queryByText(/2026-12|2027-01/)).not.toBeInTheDocument();
+        } finally {
+            request.cookie = undefined;
+        }
+    });
+
     it('sin copia caducada no pinta el aviso', async () => {
         getIpoCalendar.mockResolvedValue({ ...calendarOk, stale_months: [] });
         render(await IposPage());
