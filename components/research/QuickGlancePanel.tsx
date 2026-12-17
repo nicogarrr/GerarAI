@@ -154,9 +154,9 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // (canonicalAnalystTarget). Antes Vistazo mostraba la mediana (230,00 US$)
   // mientras Valoración mostraba la media (245,24 US$): dos «objetivos»
   // distintos para la misma empresa (auditoría 6, hallazgo 5).
-  // A13 H-5: un solo «objetivo de analistas» arriba, con su fecha; la
-  // media del historial vive solo en el panel de analistas, rotulada como
-  // tal, y no compite con esta cifra. La media es el agregado NO OFICIAL
+  // A13 H-5: un solo «objetivo de analistas» en toda la ficha, con su
+  // fecha; el panel de historial ya no pinta su media simple, que era
+  // una segunda cifra para la misma métrica (BRK.B: 564 frente a 628). La media es el agregado NO OFICIAL
   // del proveedor: el nº de firmas que se muestra es el del detalle por
   // firma (rows, con tope y posible prensa), no el N del consenso, que el
   // proveedor no declara; atribuírselo inventaría la procedencia.
