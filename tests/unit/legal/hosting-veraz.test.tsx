@@ -1,13 +1,9 @@
 import { prerender } from 'react-dom/static';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Guarda de veracidad (hallazgo del auditor, 30-nov-2026): /metodologia decía
-// «Frontend en Vercel» y /privacidad atribuía el frontend a Vercel (fra1,
-// Fráncfort). Realidad comprobable: prod responde «via: 1.1 Caddy» y
-// «x-powered-by: Next.js», sin cabeceras de Vercel; el repo documenta el
-// frontend autoalojado en la VM de Oracle detrás de Caddy
-// (docker-compose.frontend.yml, docs/frontend-oracle.md). El texto legal
-// nombra lo que sirve de verdad: nada de Vercel ni fra1 en estas páginas.
+// #6062 corrigió la atribución del frontend a Vercel. #9989 retiró los
+// detalles de infraestructura de Metodología: deben seguir en Privacidad,
+// mientras Metodología explica fuentes, motores y límites para el lector.
 const mocks = vi.hoisted(() => ({ locale: 'es' }));
 
 vi.mock('next/headers', () => ({
@@ -28,11 +24,14 @@ beforeEach(() => {
 });
 
 describe.each(['es', 'en'] as const)('alojamiento veraz en %s', (locale) => {
-  it('/metodologia: el frontend no se atribuye a Vercel', async () => {
+  it('/metodologia: explica el método sin atribuir ni exponer el alojamiento', async () => {
     mocks.locale = locale;
     const html = await renderHtml(await MetodologiaPage());
-    expect(html).not.toContain('Vercel');
-    expect(html).toContain('Caddy');
+    expect(html).toContain(locale === 'es' ? '>Metodología</h1>' : '>Methodology</h1>');
+    expect(html).toContain('id="fuentes"');
+    expect(html).toContain('id="motores"');
+    expect(html).toContain('id="limites"');
+    expect(html).not.toMatch(/Vercel|Caddy|Oracle Cloud|eu-madrid-1|id="costes"/i);
   });
 
   it('/privacidad: ni Vercel ni fra1; el frontend va en el servidor autoalojado', async () => {
