@@ -67,6 +67,7 @@ def _class_map_key(ticker: str | None) -> str:
     match = _CLASS_TICKER_RE.fullmatch(key)
     return f"{match.group(1)}.{match.group(2)}" if match else key
 
+
 _SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 _ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/"
 
