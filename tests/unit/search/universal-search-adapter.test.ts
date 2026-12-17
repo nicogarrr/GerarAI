@@ -118,6 +118,18 @@ describe('toUniversalSearchResponse: duplicados y relevancia (auditoría 2026-12
         expect(out.total).toBe(3);
     });
 
+    it('plural y tildes cuentan como acierto léxico («acciones y luces» en «Acción y luz»)', () => {
+        const out = toUniversalSearchResponse({
+            query: 'acciones y luces',
+            total: 2,
+            items: [
+                { entity_type: 'document_chunk', entity_id: 1, title: 'Recetas de comida', text: 'cocina', scores: { reranker: 0.99 } },
+                { entity_type: 'document_chunk', entity_id: 2, title: 'Acción y luz en cartera', text: 'x', scores: { reranker: 0.1 } },
+            ],
+        });
+        expect(out.results.map((result) => result.entity_id)).toEqual([2, 1]);
+    });
+
     it('sin términos útiles conserva el orden del motor', () => {
         const out = toUniversalSearchResponse({
             query: 'de la',
