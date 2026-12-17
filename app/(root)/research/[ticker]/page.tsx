@@ -1175,7 +1175,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       const adr = adrBasis(keyStats);
       const quote = headerPriceOf(headerQuote);
       const value = quote && eps
-        ? canonicalPer({ price: quote.price, currency: quote.currency }, eps, adr)
+        ? canonicalPer({ price: quote.price, currency: quote.currency }, eps, adrBasis(keyStats))
         : null;
       const epsMetric = ttm?.metrics.find((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');
       const periodEnd = epsMetric?.period_end ?? null;
