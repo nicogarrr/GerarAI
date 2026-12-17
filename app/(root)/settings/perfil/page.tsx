@@ -16,6 +16,8 @@ import { InvestorProfileSettings } from '@/components/research/InvestorProfilePa
 import HorizonForm from '@/components/settings/HorizonForm';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
 import TextSizeForm from '@/components/settings/TextSizeForm';
+import AppearancePreview from '@/components/settings/AppearancePreview';
+import { APPEARANCE_COOKIE, resolveAppearance } from '@/lib/ui/appearance';
 import { EXPERIENCE_MODE_COOKIE, parseExperienceModeChoice, resolveExperienceMode } from '@/lib/ui/experience-mode';
 import { parseTextSizeChoice, resolveTextSize, TEXT_SIZE_COOKIE } from '@/lib/ui/text-size';
 
@@ -57,6 +59,8 @@ export default async function SettingsProfilePage() {
   const experienceMode = resolveExperienceMode(accountExperienceMode, cookieExperienceMode);
   const textSize = resolveTextSize(accountTextSize, cookieJar.get(TEXT_SIZE_COOKIE)?.value);
 
+  const appearance = resolveAppearance(cookieJar.get(APPEARANCE_COOKIE)?.value);
+
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.profile.title')}</h1>
@@ -67,6 +71,7 @@ export default async function SettingsProfilePage() {
       <Panel id="letra" className="scroll-mt-24" title={t('settings.textSize.title')} description={t('settings.textSize.description')}>
         <TextSizeForm initial={textSize} accountChoice={parseTextSizeChoice(accountTextSize)} />
       </Panel>
+      <AppearancePreview key={appearance} initial={appearance} />
       <Panel title={t('settings.language.title')} description={t('settings.language.description')}>
         <LanguageForm />
       </Panel>

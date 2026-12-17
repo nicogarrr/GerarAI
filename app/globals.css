@@ -39,10 +39,10 @@
 }
 
 /*
- * GerarAI es dark-ONLY: `app/layout.tsx` fija `className="dark"` en <html>.
+ * La aplicación fuera de la vista previa usa el tema oscuro: `app/layout.tsx` fija `className="dark"` en <html>.
  * Antes se mantenian aquí los tokens light de shadcn (--background: white...)
- * que nadie consumia y que solo servian para sugerir un tema que no existe.
- * `.dark` es la unica fuente de verdad del tema.
+ * que nadie consumía. El claro inicial queda acotado a la vista previa
+ * hasta que las pantallas también consuman tokens compatibles.
  */
 /*
  * Tamaño de letra elegido en Ajustes > Perfil (lib/ui/text-size).
@@ -251,6 +251,30 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-graph-focus: #5eead4;
 }
 
+/* The light preview overrides semantic roles, not Tailwind's legacy gray ramp. */
+[data-appearance-preview="light"] {
+    color-scheme: light;
+    --background: #f5f7f8;
+    --foreground: #20272e;
+    --card: #ffffff;
+    --card-foreground: #20272e;
+    --popover: #ffffff;
+    --popover-foreground: #20272e;
+    --primary: #0f766e;
+    --primary-foreground: #ffffff;
+    --secondary: #eaf0f1;
+    --secondary-foreground: #20272e;
+    --muted: #ecf1f2;
+    --muted-foreground: #475569;
+    --accent: #e1eeec;
+    --accent-foreground: #164e49;
+    --destructive: #b91c1c;
+    --destructive-foreground: #ffffff;
+    --border: #d8e0e4;
+    --input: #697682;
+    --ring: #0f766e;
+}
+
 /* === CUSTOM COLOR THEME === */
 @theme {
     /*
@@ -421,7 +445,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     }
 
     /*
-     * La app solo tiene tema oscuro, pero sin color-scheme el navegador pinta
+     * Fuera de la vista previa, sin color-scheme el navegador pinta
      * los controles nativos en claro: el icono del calendario de los
      * <input type="date"> salia negro sobre el fondo #0a0a0b (1,06:1, WCAG
      * 1.4.11), las flechas de los number eran una caja blanca y las barras de

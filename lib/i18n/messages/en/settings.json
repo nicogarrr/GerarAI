@@ -44,6 +44,14 @@
     "intro": "Every setting lives on its own page. Each integration's status is shown on its page.",
     "taxMissing": "No tax details yet."
   },
+  "appearance": {
+    "title": "Appearance",
+    "previewScope": "Your theme choice is saved in this browser. For now, light mode only applies to this panel.",
+    "label": "Preview theme",
+    "dark": "Dark",
+    "light": "Light",
+    "persistError": "Your theme could not be saved in this browser."
+  },
   "language": {
     "title": "Language",
     "description": "Interface language. Market data and proper names stay unchanged.",
