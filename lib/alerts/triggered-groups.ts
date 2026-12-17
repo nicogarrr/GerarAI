@@ -5,10 +5,11 @@ import { alertSourceForm, alertSourceHeadline, looksEnglishTemplate } from './ca
  * Alertas disparadas agrupadas por importancia y contexto (P6).
  *
  * Contexto = ticker cuando la alerta es de una empresa; si no, su tipo
- * (resumen diario, cartera…). Los grupos de valores en cartera van
- * primero y después manda la severidad más alta que contienen, el peso
- * en posiciones y el disparo más reciente; dentro del grupo manda el
- * triaje (accionables primero, resueltas al final).
+ * (resumen diario, cartera…). Manda la severidad más alta que contiene
+ * el grupo; a igual severidad, estar en cartera y el disparo más
+ * reciente (el mismo orden determinista de la bandeja del servidor,
+ * declarado en la UI). Dentro del grupo manda el triaje (accionables
+ * primero, resueltas al final).
  * Nada se descarta ni se fusiona: agrupar solo ordena la lectura.
  */
 export type TriggeredGroupable = {
@@ -366,15 +367,16 @@ export function triageTriggeredView<T extends TriggeredGroupable>(
   showAll = false,
 ): TriggeredTriageView<T> {
   const at = (item: T) => Date.parse(item.triggeredAt ?? item.createdAt) || 0;
-  // Mismo orden que la bandeja del servidor: accionable, en cartera,
-  // severidad, peso y recencia. Reordenar aquí solo por severidad
-  // deshacía la priorización por peso al pintar la página.
+  // Mismo orden determinista que la bandeja del servidor: accionable,
+  // severidad, en cartera a igual severidad, recencia, peso e id.
+  // Antes la cartera mandaba sobre la severidad y una alta propia
+  // encabezaba sobre una crítica ajena sin que nada lo explicara.
   const sorted = [...alerts].sort((a, b) =>
     Number(isActionable(b)) - Number(isActionable(a))
-    || Number(portfolioWeight(b) > 0) - Number(portfolioWeight(a) > 0)
     || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
-    || portfolioWeight(b) - portfolioWeight(a)
+    || Number(portfolioWeight(b) > 0) - Number(portfolioWeight(a) > 0)
     || at(b) - at(a)
+    || portfolioWeight(b) - portfolioWeight(a)
     || b.id - a.id);
   const actionableCount = sorted.filter(isActionable).length;
   if (showAll) return { visible: sorted, hiddenCount: 0, actionableCount };
@@ -569,19 +571,19 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
   const recent = eligible.filter(({ triggeredAt }) =>
     Date.parse(triggeredAt ?? '') >= nowMs - 24 * 60 * 60 * 1000);
   // Encabeza el hecho que pide revisión, no el primero que trajo la
-  // muestra: accionable, en cartera, severidad pintada (un positivo
-  // «crítico» guardado ya va capado a alta), peso y recencia, el mismo
-  // orden de la bandeja. Sin titular verificable sigue sin encabezar
-  // si hay otro hecho reciente que sí lo trae.
+  // muestra: accionable, severidad pintada (un positivo «crítico»
+  // guardado ya va capado a alta), en cartera a igual severidad y
+  // recencia, el mismo orden de la bandeja. Sin titular verificable
+  // sigue sin encabezar si hay otro hecho reciente que sí lo trae.
   const pool = recent.filter((entry) => !needsHeadlineReview(entry));
   const candidates = pool.length > 0 ? pool : recent;
   const at = (entry: T) => Date.parse(entry.triggeredAt ?? '') || 0;
   const item = [...candidates].sort((a, b) =>
     Number(isActionable(b)) - Number(isActionable(a))
-    || Number(portfolioWeight(b) > 0) - Number(portfolioWeight(a) > 0)
     || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
-    || portfolioWeight(b) - portfolioWeight(a)
+    || Number(portfolioWeight(b) > 0) - Number(portfolioWeight(a) > 0)
     || at(b) - at(a)
+    || portfolioWeight(b) - portfolioWeight(a)
     || b.id - a.id)[0] ?? eligible[0] ?? null;
   return {
     item,
@@ -631,15 +633,15 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
       statusRank(a) - statusRank(b)
       || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
       || (Date.parse(b.triggeredAt ?? b.createdAt) || 0) - (Date.parse(a.triggeredAt ?? a.createdAt) || 0)
-      || a.id - b.id);
+      || b.id - a.id);
   }
-  // Grupos en cartera primero (el ruido de valores sin posición se
-  // agrupa igual, pero no encabeza), luego severidad, peso y recencia:
-  // el mismo criterio con el que el servidor ordenó la bandeja.
+  // Severidad del grupo primero; a igual severidad, en cartera,
+  // recencia y peso: el mismo criterio con el que el servidor ordenó
+  // la bandeja, para que agrupar no reordene la página a otro orden.
   return [...groups.values()].sort((a, b) =>
-    Number(b.portfolioWeightPct > 0) - Number(a.portfolioWeightPct > 0)
-    || severityRank(a.severity) - severityRank(b.severity)
-    || b.portfolioWeightPct - a.portfolioWeightPct
+    severityRank(a.severity) - severityRank(b.severity)
+    || Number(b.portfolioWeightPct > 0) - Number(a.portfolioWeightPct > 0)
     || latest(b) - latest(a)
+    || b.portfolioWeightPct - a.portfolioWeightPct
     || a.key.localeCompare(b.key));
 }
