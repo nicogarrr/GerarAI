@@ -37,7 +37,7 @@ export default function LanguageForm() {
     };
 
     return (
-        <label className="flex flex-col gap-1 text-sm text-gray-300">
+        <label className="flex flex-col gap-1 text-sm text-chrome-ink">
             {t('settings.language.label')}
             <Select disabled={pending} value={locale} onValueChange={choose}>
                 <SelectTrigger className="w-64 data-[size=default]:h-11" aria-label={t('settings.language.label')}>
@@ -48,8 +48,8 @@ export default function LanguageForm() {
                     <SelectItem value={'en' satisfies Locale}>{t('settings.language.optionEn')}</SelectItem>
                 </SelectContent>
             </Select>
-            {pending ? <span className="text-xs text-gray-500">{t('settings.language.applying')}</span> : null}
-            {persistFailed ? <span className="text-xs text-gray-500">{t('settings.language.persistError')}</span> : null}
+            {pending ? <span className="text-xs text-muted-foreground">{t('settings.language.applying')}</span> : null}
+            {persistFailed ? <span className="text-xs text-muted-foreground">{t('settings.language.persistError')}</span> : null}
         </label>
     );
 }

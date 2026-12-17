@@ -129,8 +129,8 @@ export default function TextSizeForm({
             aria-pressed={current === size}
             onClick={() => void choose(size)}
             className={current === size
-              ? 'min-h-12 w-full min-w-0 break-words rounded-lg border border-teal-400 bg-teal-400/10 px-3 py-3 text-left font-medium text-teal-200 sm:w-auto sm:flex-1 sm:px-4'
-              : 'min-h-12 w-full min-w-0 break-words rounded-lg border border-gray-700 px-3 py-3 text-left text-gray-200 hover:border-gray-500 sm:w-auto sm:flex-1 sm:px-4'}
+              ? 'min-h-12 w-full min-w-0 break-words rounded-lg border border-nav-active bg-nav-active/10 px-3 py-3 text-left font-medium text-chrome-level sm:w-auto sm:flex-1 sm:px-4'
+              : 'min-h-12 w-full min-w-0 break-words rounded-lg border border-choice-border px-3 py-3 text-left text-ink-emphasis hover:border-muted-foreground sm:w-auto sm:flex-1 sm:px-4'}
           >
             <span className={`block font-medium ${samples[size].className}`}>
               {samples[size].label}
@@ -138,15 +138,15 @@ export default function TextSizeForm({
           </button>
         ))}
       </div>
-      <p className="mt-3 text-base leading-6 text-gray-400">{t('settings.textSize.note')}</p>
+      <p className="mt-3 text-base leading-6 text-foreground">{t('settings.textSize.note')}</p>
       {saveState === 'failed' ? (
-        <p role="alert" className="mt-2 text-base leading-7 text-gray-300">{t('settings.textSize.failed')}</p>
+        <p role="alert" className="mt-2 text-base leading-7 text-chrome-ink">{t('settings.textSize.failed')}</p>
       ) : null}
       {saveState === 'saved-browser-only' ? (
-        <p className="mt-2 text-base leading-7 text-gray-300" role="status">{t('settings.textSize.savedBrowserOnly')}</p>
+        <p className="mt-2 text-base leading-7 text-chrome-ink" role="status">{t('settings.textSize.savedBrowserOnly')}</p>
       ) : null}
       {saveState === 'saved' ? (
-        <p className="mt-2 text-base leading-7 text-teal-300" role="status">
+        <p className="mt-2 text-base leading-7 text-accent-ink" role="status">
           {busy ? t('settings.textSize.applying') : t('settings.textSize.saved')}
         </p>
       ) : null}

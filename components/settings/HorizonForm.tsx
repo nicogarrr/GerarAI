@@ -41,16 +41,16 @@ export default function HorizonForm({ initial }: { initial: string | null }) {
             aria-pressed={current === horizon}
             onClick={() => void choose(horizon)}
             className={current === horizon
-              ? 'rounded-lg border border-teal-400 bg-teal-400/10 px-3 py-2 text-sm font-medium text-teal-200'
-              : 'rounded-lg border border-gray-700 px-3 py-2 text-sm text-gray-300 hover:border-gray-500'}
+              ? 'rounded-lg border border-nav-active bg-nav-active/10 px-3 py-2 text-sm font-medium text-chrome-level'
+              : 'rounded-lg border border-choice-border px-3 py-2 text-sm text-chrome-ink hover:border-muted-foreground'}
           >
             {t(`settings.horizon.options.${horizon}`)}
           </button>
         ))}
       </div>
-      <p className="mt-3 text-sm text-gray-400">{t('settings.horizon.note')}</p>
+      <p className="mt-3 text-sm text-foreground">{t('settings.horizon.note')}</p>
       {message ? (
-        <p className={message.kind === 'ok' ? 'mt-2 text-sm text-teal-300' : 'mt-2 text-sm text-red-300'} role="status">
+        <p className={message.kind === 'ok' ? 'mt-2 text-sm text-accent-ink' : 'mt-2 text-sm text-feedback-error-ink'} role="status">
           {message.text}
         </p>
       ) : null}

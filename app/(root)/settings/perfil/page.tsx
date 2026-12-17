@@ -63,7 +63,7 @@ export default async function SettingsProfilePage() {
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.profile.title')}</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-ink-heading">{t('settings.pages.profile.title')}</h1>
       <SettingsNav />
       <Panel id="nivel" className="scroll-mt-24" title={t('settings.experience.title')} description={t('settings.experience.description')}>
         <ExperienceModeForm initial={experienceMode} accountChoice={parseExperienceModeChoice(accountExperienceMode)} />
@@ -91,7 +91,7 @@ export default async function SettingsProfilePage() {
           media pantalla móvil entre ajustes que sí se tocan. Plegable
           cerrado; la descripción sigue en la (i) del título. */}
       <Panel collapsible title={t('settings.privacyDefaults.title')} description={t('settings.privacyDefaults.description')}>
-        <ul className="grid gap-2 text-sm leading-6 text-gray-300">
+        <ul className="grid gap-2 text-sm leading-6 text-chrome-ink">
           <li>{t('settings.privacyDefaults.profile')}</li>
           <li>{t('settings.privacyDefaults.portfolio')}</li>
           <li>{t('settings.privacyDefaults.community')}</li>
