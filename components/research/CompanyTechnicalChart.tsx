@@ -152,9 +152,15 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
     // solo sobre la local del snapshot. Antes el gráfico remoto pintaba
     // bien y la lectura decía «sin datos» con la serie local corta o
     // solo con cierres. Intradía (1D/5D) no entra: son barras horarias.
-    const readingRemote = !hourly && remotePrices.bars.length > 0
-        && (!daily.currency || daily.currency === remotePrices.currency)
-        ? remotePrices.bars : [];
+    // useMemo: como dependencia de readingBars, el condicional desnudo
+    // creaba un [] nuevo en cada render (exhaustive-deps); con memo la
+    // identidad solo cambia si cambia la serie remota o la divisa.
+    const readingRemote = useMemo(
+        () => !hourly && remotePrices.bars.length > 0
+            && (!daily.currency || daily.currency === remotePrices.currency)
+            ? remotePrices.bars : [],
+        [hourly, remotePrices, daily.currency],
+    );
     const readingCurrency = readingRemote.length ? (daily.currency ?? remotePrices.currency) : daily.currency;
     const readingBars = useMemo(
         () => reconcileChartWithHeader(
@@ -253,6 +259,10 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
     }, [eventData, visibleCurrency]);
 
     const priceLines = useMemo(() => {
+        // El último cierre se lee de `visible` dentro del memo: como
+        // dependencia suelta (visible.at(-1)?.close) el compilador de
+        // React lo marcaba mutable y saltaba preserve-manual-memoization.
+        const lastClose = visible.at(-1)?.close ?? null;
         const targetDistanceRaw = target != null ? targetDistancePercent(target, lastClose) : null;
         const targetDistance = targetDistanceRaw !== null && targetDistanceRaw >= -80 && targetDistanceRaw <= 400
             ? targetDistanceRaw : null;
@@ -270,7 +280,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
             ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),
             ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: 'averageCost' as const, narrowLabel: '' }] : []),
         ];
-    }, [fairValue, target, lastClose, averageCost, t, fmt]);
+    }, [fairValue, target, visible, averageCost, t, fmt]);
 
     const rangeChange = visible.length > 1 && visible[0].close ? ((visible.at(-1)!.close - visible[0].close) / visible[0].close) * 100 : null;
     const rangeLow = visible.length ? Math.min(...visible.map((bar) => bar.low ?? bar.close)) : null;
@@ -674,7 +684,9 @@ function PriceCanvas({ bars, levels, currency, listingSymbol = null, listingCurr
             const current = engine.current;
             if (!ready || !current) return;
             current.chart.timeScale().applyOptions({ timeVisible: hourly });
-            const timeOf = (bar: CompanyChartBar) => (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time;
+            // UTCTimestamp | string (no Time): el saneado de abajo
+            // distingue número de fecha y Time también incluye BusinessDay.
+            const timeOf = (bar: CompanyChartBar): UTCTimestamp | string => bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date;
             // lightweight-charts exige tiempos únicos y crecientes y valores
             // finitos: una sola barra duplicada/desordenada o con cierre
             // inválido hacía lanzar setData y, sin captura, el error tumbaba
@@ -767,7 +779,9 @@ function PriceCanvas({ bars, levels, currency, listingSymbol = null, listingCurr
         } catch {
             // Un fallo del motor al pintar degrada a la recuperación
             // local del gráfico, nunca tumba la pestaña de la ficha.
-            setError(true);
+            // En microtask: setState síncrono dentro del efecto encadena
+            // renders (react-hooks/set-state-in-effect).
+            queueMicrotask(() => setError(true));
         }
     }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow, widthBucket, simple, canvasColors, forcedColors]);
     // Reajuste del punto seleccionado (tambien al cambiar el ancho: autoSize
