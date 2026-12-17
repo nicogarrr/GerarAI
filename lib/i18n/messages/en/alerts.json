@@ -412,7 +412,6 @@
     "filterNeverFired": "Never triggered",
     "filterMine": "Created by you",
     "filterAutomatic": "Automatic",
-    "originSummary": "{mine} yours · {automatic} automatic",
     "originMine": "{mine} yours",
     "originAutomatic": "{automatic} automatic",
     "originUnknown": "{unknown} unknown origin",
