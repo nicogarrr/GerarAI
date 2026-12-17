@@ -45,6 +45,8 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from app.services.tax_repurchase import LISTED_REPURCHASE_RULE
+
 # --- Escala del ahorro (base del ahorro) -----------------------------------
 # Historial del tipo del ahorro:
 #  - 2021-2022: 19 / 21 / 23 / 26 (tramo superior > 200.000)
@@ -336,7 +338,16 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
 
     groups = {"acciones_negociadas": _group(), "etf_iic_75_3_j": _group()}
     kind_unknown: list[str] = []
+    securities_outside_verified_form: list[str] = []
     for bucket in realized:
+        # Solo hay casillas verificadas de acciones negociadas/ETF. Las
+        # no admitidas o de admisión no identificada no entran por defecto.
+        if "wash_sale_rule" in bucket and bucket["wash_sale_rule"] != LISTED_REPURCHASE_RULE:
+            securities_outside_verified_form.append(str(bucket["ticker"]))
+            if bucket["wash_sale_rule"] is None:
+                for group in groups.values():
+                    group["incomplete"] = True
+            continue
         kind = bucket.get("asset_kind")
         if kind == "etf":
             group = groups["etf_iic_75_3_j"]
@@ -451,6 +462,7 @@ def build_casillas(dividends: list[dict], realized: list[dict], fiscal_year: int
             "incomplete": groups["etf_iic_75_3_j"]["incomplete"],
         },
         "kind_unknown_tickers": sorted(set(kind_unknown)),
+        "securities_outside_verified_form": sorted(set(securities_outside_verified_form)),
         "dividendos": {
             # Los pagos especiales (payment in lieu, return of capital,
             # lending) NO entran en la 0029: no son dividendos ordinarios y

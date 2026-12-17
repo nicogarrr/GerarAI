@@ -69,6 +69,7 @@ from app.services.tax_report_service import (
     TaxReportService,
     _rate_not_older_than,
 )
+from app.services.tax_repurchase import LISTED_REPURCHASE_RULE, declared_repurchase_rule
 from app.valuation.currency import listing_currency, normalize_currency
 
 #: Meses en los que el escaneo se ofrece sin pedirlo (fin de año fiscal).
@@ -264,12 +265,22 @@ class TaxHarvestService:
         sin_perdida: list[dict[str, Any]] = []
         sin_datos: list[dict[str, Any]] = []
         positions_without_company = 0
+        repurchase_cases_excluded: list[dict[str, Any]] = []
         for position, company in positions:
             if company is None:
                 positions_without_company += 1
                 continue
             held = Decimal(str(position.quantity))
             ticker = company.ticker
+            rule = declared_repurchase_rule(company.exchange)
+            # El informe de cosecha todavía anuncia solo 33.5.f. No se dan
+            # recomendaciones para 33.5.g o plaza pendiente con esa ventana.
+            if rule != LISTED_REPURCHASE_RULE:
+                repurchase_cases_excluded.append({
+                    "ticker": ticker, "wash_sale_rule": rule,
+                    "reason": "wash_sale_pending_classification" if rule is None else "wash_sale_rule_not_supported_by_harvest",
+                })
+                continue
             if position.tenant_id is None:
                 sin_datos.append({"ticker": ticker, "reason": "sin_tenant"})
                 continue
@@ -412,6 +423,7 @@ class TaxHarvestService:
             "offset_gains_eur": _money(offset),
             "saving_band_eur": saving_band,
             "sin_perdida_latente": sin_perdida,
+            "repurchase_cases_excluded": repurchase_cases_excluded,
             "sin_datos": [
                 {"ticker": item["ticker"], "reason": _SIN_DATOS_REASONS[item["reason"]]}
                 for item in sin_datos
@@ -422,6 +434,7 @@ class TaxHarvestService:
                 "sin_perdida_latente": len(sin_perdida),
                 "sin_datos": len(sin_datos),
                 "positions_without_company": positions_without_company,
+                "repurchase_cases_excluded": len(repurchase_cases_excluded),
             },
         }
 

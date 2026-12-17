@@ -24,11 +24,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
-from app.models import CashBalance, FxConversion, FXRate, Portfolio, Transaction
+from app.models import CashBalance, Company, FxConversion, FXRate, Portfolio, Transaction
+from app.services.tax_repurchase import (
+    UNLISTED_REPURCHASE_WINDOW,
+    declared_repurchase_rule,
+    is_wash_sale_observation,
+    repurchase_window,
+)
 
 #: Versión del formato de huella. Al cambiarlo, los informes guardados con una
 #: versión anterior se consideran desactualizados (nunca vigentes por error).
-FINGERPRINT_VERSION = 2
+FINGERPRINT_VERSION = 5
 
 #: Acciones que el informe fiscal trata como dividendo/retención. Se comparan
 #: por subcadena en el servicio; aquí se replica para separar el grupo visible.
@@ -81,6 +87,7 @@ def _transaction_payload(row) -> dict:
         "fees": row.fees,
         "currency": row.currency,
         "company_id": row.company_id,
+        "listing_exchange": row.listing_exchange,
         "external_id": row.external_id,
         "raw_payload": row.raw_payload or {},
         "updated_at": _iso(row.updated_at),
@@ -142,8 +149,9 @@ def data_fingerprint(db: Session, fiscal_year: int) -> dict:
     para que el diagnóstico sea legible. Cada grupo lleva hash, número de filas
     y su ``updated_at`` más reciente; ``digest`` combina los tres.
     """
+    start = date(fiscal_year, 1, 1)
     end = date(fiscal_year, 12, 31)
-    tx_rows = db.execute(
+    all_tx_rows = db.execute(
         select(
             Transaction.id,
             Transaction.action,
@@ -156,13 +164,44 @@ def data_fingerprint(db: Session, fiscal_year: int) -> dict:
             Transaction.external_id,
             Transaction.raw_payload,
             Transaction.updated_at,
+            Company.exchange.label("listing_exchange"),
         )
+        .outerjoin(Company, Company.id == Transaction.company_id)
         .where(
-            Transaction.trade_date <= end,
             *tenant_filters(db, Transaction),
         )
         .order_by(Transaction.id)
     ).all()
+    tx_rows = [row for row in all_tx_rows if row.trade_date <= end]
+    windows: dict[int, date] = {}
+    for row in tx_rows:
+        if row.company_id is None or row.trade_date < start or (row.action or "").strip().lower() not in {"sell", "sold"}:
+            continue
+        rule = declared_repurchase_rule(row.listing_exchange)
+        window = repurchase_window(rule) if rule else UNLISTED_REPURCHASE_WINDOW
+        deadline = row.trade_date + window
+        windows[row.company_id] = max(windows.get(row.company_id, date.min), deadline)
+    forward_repurchases = [
+        row for row in all_tx_rows if end < row.trade_date <= windows.get(row.company_id, end)
+        and (row.action or "").strip().lower() in {"buy", "bot", "b"}
+    ]
+    # Coverage can change an open-window warning even when the legal deadline
+    # fell before year-end. Compare the last same-security trade to the last
+    # possible deadline, not to the report's year-end. Dates past that deadline
+    # are equivalent; if already covered by the in-year ledger, ignore them.
+    observed_in_year: dict[int, date] = {}
+    observed_after_year: dict[int, date] = {}
+    for row in all_tx_rows:
+        deadline = windows.get(row.company_id)
+        if deadline is None or not is_wash_sale_observation(row.action, row.quantity):
+            continue
+        bucket = observed_in_year if row.trade_date <= end else observed_after_year
+        bucket[row.company_id] = max(bucket.get(row.company_id, date.min), min(row.trade_date, deadline))
+    observation = {
+        str(company): cutoff.isoformat()
+        for company, cutoff in observed_after_year.items()
+        if cutoff > observed_in_year.get(company, date.min)
+    }
     cash_rows = db.execute(
         select(
             CashBalance.id,
@@ -224,6 +263,8 @@ def data_fingerprint(db: Session, fiscal_year: int) -> dict:
     body = {
         "version": FINGERPRINT_VERSION,
         "transactions": _group(other_rows, _transaction_payload),
+        "forward_repurchases": _group(forward_repurchases, _transaction_payload),
+        "wash_sale_observation": observation,
         "cash": _group(cash_rows, _cash_payload),
         "dividends": _group(dividend_rows, _transaction_payload),
         "fx_conversions": _group(fx_conversion_rows, _fx_conversion_payload),
@@ -240,7 +281,7 @@ def fingerprint_digest(fingerprint: Any) -> str | None:
     # Huellas de versiones anteriores se aceptan como digest guardado: al
     # compararlas con la huella actual (otra versión, otro cuerpo) difieren
     # y el informe queda stale, nunca vigente por error.
-    if fingerprint.get("version") not in (1, FINGERPRINT_VERSION):
+    if fingerprint.get("version") not in (1, 2, FINGERPRINT_VERSION):
         return None
     digest = fingerprint.get("digest")
     return digest if isinstance(digest, str) and digest else None

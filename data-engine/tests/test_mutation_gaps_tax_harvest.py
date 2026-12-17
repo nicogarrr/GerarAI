@@ -43,7 +43,7 @@ def db():
             ("USDCO", "USD"), ("NOPRICE", "EUR"), ("LOSSY", "EUR"),
             ("MIXCO", "EUR"),
         ):
-            session.add(Company(ticker=ticker, name=ticker, exchange="XETRA",
+            session.add(Company(ticker=ticker, name=ticker, exchange="XETA",
                                 currency=currency, company_type="holding",
                                 valuation_model="unassigned"))
         session.add(Portfolio(tenant_id=1, name="P", base_currency="EUR", is_default=True))
@@ -317,3 +317,17 @@ def test_gain_positions_are_listed_apart_not_as_candidates(db):
     result = _scan(db)
     assert result["candidates"] == []
     assert result["sin_perdida_latente"] == [{"ticker": "EURCO", "latent_gain_eur": 500.0}]
+
+
+def test_harvest_does_not_offer_a_two_month_deadline_for_uncovered_venues(db):
+    for ticker, venue in (("EURCO", "OTC"), ("LOSSY", "XETRA")):
+        _company(db, ticker).exchange = venue
+        db.commit()
+        _tx(db, ticker, "2026-01-05", "buy", "100", "10")
+        _quote(db, ticker, "2026-11-20", "8")
+        _pos(db, ticker, "100")
+    result = _scan(db)
+    assert not result["candidates"]
+    assert {r["ticker"]: r["wash_sale_rule"] for r in result["repurchase_cases_excluded"]} == {
+        "EURCO": "es-irpf-1y", "LOSSY": None,
+    }

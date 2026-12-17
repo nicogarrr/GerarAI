@@ -22,6 +22,7 @@ from app.services.tax_report_fingerprint import fingerprint_digest
 #: V2422-20, V0282-22, V0152-26). Fuente única: ``compute_report`` lo escribe en
 #: ``summary.securities_fx_criterion`` con este valor.
 SECURITIES_FX_CRITERION = "dgt_native_gain_sale_date_v1"
+WASH_SALE_CRITERION = "es_irpf_by_listing_v1"
 
 #: Marcadores de ``summary`` que un informe debe llevar para considerarse
 #: calculado con las reglas actuales: clave -> valor vigente. Al cambiar un
@@ -29,6 +30,7 @@ SECURITIES_FX_CRITERION = "dgt_native_gain_sale_date_v1"
 #: anterior pasan a «desactualizados» sin reescribirlos.
 REQUIRED_SUMMARY_MARKERS: dict[str, str] = {
     "securities_fx_criterion": SECURITIES_FX_CRITERION,
+    "wash_sale_criterion": WASH_SALE_CRITERION,
 }
 
 REASON_MISSING_MARKER = "criterio_no_registrado"

@@ -129,7 +129,9 @@ def build_advisor_csv(
         flags = [
             name
             for name, active in (
-                ("wash_sale_2m", bucket.get("wash_sale_window_open")),
+                ("wash_sale_2m", bucket.get("wash_sale_window_open") and bucket.get("wash_sale_rule", "es-irpf-2m") == "es-irpf-2m"),
+                ("wash_sale_1y", bucket.get("wash_sale_window_open") and bucket.get("wash_sale_rule") == "es-irpf-1y"),
+                ("wash_sale_pending_classification", bucket.get("wash_sale_pending_classification")),
                 ("over_sell", bucket.get("over_sell")),
                 ("cost_unknown", bucket.get("cost_unknown")),
                 ("cancelled_lot", bucket.get("cancelled_lot")),

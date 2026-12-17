@@ -32,6 +32,18 @@ describe('informe fiscal markdown (PDF usuario/gestor)', () => {
         expect(md).toContain('Qué no cubre este informe');
     });
 
+    it.each([
+        ['es', 'Pérdidas diferidas por recompra', 'Un año antes o después de la venta'],
+        ['en', 'Losses deferred on repurchase', 'One year before or after the sale'],
+    ] as const)('el PDF %s no etiqueta como dos meses un importe diferido por un año', (locale, amount, rule) => {
+        const md = buildTaxReportMarkdown({ ...report, summary: {
+            ...report.summary, total_blocked_loss_base: 200, wash_sale_rule: 'es-irpf-1y',
+        } }, 2025, locale);
+        expect(md).toContain(amount);
+        expect(md).toContain(rule);
+        expect(md).not.toMatch(/es-irpf-1y|regla de los 2 meses|2-month rule/);
+    });
+
     it('sin casillas verificadas no inventa números', () => {
         const md = buildTaxReportMarkdown({ summary: {}, filing: { available: true, casillas: { available: false, unavailable_reason: 'Sin orden verificada' } } }, 2026, 'es');
         expect(md).toContain('Sin orden verificada');

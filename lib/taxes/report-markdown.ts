@@ -1,6 +1,7 @@
 import { formatMoney } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
+import { washSaleRuleText } from '@/lib/taxes/wash-sale-rule';
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === 'object' ? (v as Rec) : {});
@@ -43,6 +44,7 @@ export function buildTaxReportMarkdown(report: Rec, year: number, locale: Locale
         `| ${t('taxes.pdf.withholding')} | ${money(summary.total_withholding_base)} |`,
         `| ${t('taxes.pdf.realized')} | ${money(summary.total_realized_gain_base)} |`,
         `| ${t('taxes.pdf.blocked')} | ${money(summary.total_blocked_loss_base)} |`,
+        `| ${t('taxes.labels.washSaleRule')} | ${washSaleRuleText(summary.wash_sale_rule, summary.wash_sale_pending_classification, t)} |`,
         '',
         `## ${t('taxes.pdf.boxesTitle')}`,
         '',

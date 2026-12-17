@@ -27,6 +27,8 @@ from app.services.tax_report_service import TaxReportService
 from app.services.tax_report_versioning import (
     MARKER_DATA_FINGERPRINT,
     REASON_DATA_CHANGED,
+    SECURITIES_FX_CRITERION,
+    WASH_SALE_CRITERION,
     report_versioning,
 )
 
@@ -196,7 +198,7 @@ def test_informe_sin_huella_es_stale_nunca_vigente(db):
 
 
 def test_versioning_puro_no_cambia_sin_huellas():
-    result = report_versioning({"securities_fx_criterion": "dgt_native_gain_sale_date_v1"}, persisted=True)
+    result = report_versioning({"securities_fx_criterion": SECURITIES_FX_CRITERION, "wash_sale_criterion": WASH_SALE_CRITERION}, persisted=True)
     assert result == {
         "persisted": True,
         "stale": False,
@@ -252,3 +254,84 @@ def test_conversion_de_divisa_marca_stale(db):
     )
     db.commit()
     _stale_marker(TaxReportService().get_report(db, 2025))
+
+
+def test_regenerar_after_market_reclassification_and_next_year_repurchase(db):
+    company = _company(db)
+    _buy(db, company)
+    db.add(Transaction(company_id=company.id, trade_date=date(2025, 9, 10), action="sell",
+                       quantity=Decimal("10"), price=Decimal("80"), fees=Decimal("0"), currency="EUR"))
+    db.commit()
+    service = TaxReportService()
+    service.regenerate_report(db, 2025)
+    company.exchange = "OTC"
+    db.commit()
+    _stale_marker(service.get_report(db, 2025))
+    service.regenerate_report(db, 2025)
+    db.add(Transaction(company_id=company.id, trade_date=date(2026, 1, 10), action="buy",
+                       quantity=Decimal("10"), price=Decimal("80"), fees=Decimal("0"), currency="EUR"))
+    db.commit()
+    _stale_marker(service.get_report(db, 2025))
+    fresh = service.regenerate_report(db, 2025)
+    assert fresh["summary"]["total_realized_gain_base"] == 0
+    assert fresh["summary"]["total_blocked_loss_base"] == 200
+    assert fresh["filing"]["casillas"]["acciones_negociadas"]["rows"] == []
+    assert fresh["filing"]["casillas"]["securities_outside_verified_form"] == ["AAPL"]
+    assert not fresh["versioning"]["stale"]
+
+
+def test_unrelated_future_trade_never_closes_unknown_wash_window(db):
+    company = _company(db)
+    company.exchange = "UNKNOWN"
+    _buy(db, company)
+    db.add(Transaction(company_id=company.id, trade_date=date(2025, 12, 1), action="sell",
+                       quantity=10, price=98, fees=0, currency="EUR"))
+    other = Company(ticker="OTHER", name="Other", exchange="XMAD", company_type="holding", valuation_model="unassigned")
+    db.add(other)
+    db.commit()
+    service = TaxReportService()
+    persisted = service.regenerate_report(db, 2025)
+    assert persisted["summary"]["wash_sale_pending_classification"] == ["AAPL"]
+    db.add(Transaction(company_id=other.id, trade_date=date(2027, 1, 15), action="buy", quantity=1, price=8, fees=0, currency="EUR"))
+    db.commit()
+    live = service.compute_report(db, 2025)
+    assert live["summary"]["wash_sale_pending_classification"] == ["AAPL"]
+    assert live["summary"]["total_realized_gain_base"] is None
+    assert not service.get_report(db, 2025)["versioning"]["stale"]
+    db.add(Transaction(company_id=company.id, trade_date=date(2027, 1, 15), action="buy", quantity=1, price=8, fees=0, currency="EUR"))
+    db.commit()
+    assert service.compute_report(db, 2025)["summary"]["total_realized_gain_base"] == -20
+    _stale_marker(service.get_report(db, 2025))
+
+
+def test_same_value_observation_closes_window_ending_before_fiscal_year_end(db):
+    company = _company(db)
+    company.exchange = "XMAD"
+    db.add_all([
+        Transaction(company_id=company.id, trade_date=date(2023, 1, 5), action="buy",
+                    quantity=10, price=10, fees=0, currency="EUR"),
+        Transaction(company_id=company.id, trade_date=date(2024, 1, 10), action="sell",
+                    quantity=10, price=8, fees=0, currency="EUR"),
+    ])
+    other = Company(ticker="OTHER", name="Other", exchange="NASDAQ", company_type="holding", valuation_model="unassigned")
+    db.add(other)
+    db.commit()
+    service = TaxReportService()
+    initial = service.regenerate_report(db, 2024)
+    assert initial["summary"]["total_realized_gain_base"] == -20
+    assert initial["summary"]["wash_sale_window_open"] == ["AAPL"]
+    db.add(Transaction(company_id=other.id, trade_date=date(2025, 8, 1), action="buy",
+                       quantity=10, price=10, fees=0, currency="EUR"))
+    db.commit()
+    assert not service.get_report(db, 2024)["versioning"]["stale"]
+    assert service.compute_report(db, 2024)["summary"]["wash_sale_window_open"] == ["AAPL"]
+    db.add(Transaction(company_id=company.id, trade_date=date(2025, 8, 2), action="buy",
+                       quantity=10, price=10, fees=0, currency="EUR"))
+    db.commit()
+    recomputed = service.compute_report(db, 2024)
+    assert recomputed["summary"]["total_realized_gain_base"] == -20
+    assert recomputed["summary"]["wash_sale_window_open"] == []
+    _stale_marker(service.get_report(db, 2024))
+    regenerated = service.regenerate_report(db, 2024)
+    assert regenerated["summary"]["wash_sale_window_open"] == []
+    assert not regenerated["versioning"]["stale"]
