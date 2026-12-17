@@ -981,7 +981,7 @@
     "methodWarning": "Warning: {text}",
     "methodRange": "Cross-check range {low}–{high}:",
     "methodPriceImplies": "What the price implies: {text}",
-    "dcfReconciliationTitle": "Fair value from this DCF model",
+    "dcfReconciliationTitle": "Official fair value from this model",
     "dcfReconciliationRange": "Scenario range: {low}–{high}",
     "dcfReconciliationPerAdr": "Per ADR",
     "dcfReconciliationPerShare": "Per ordinary share",
