@@ -407,7 +407,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
     });
 
-    it('si falla la lectura tras reconocer, al volver solo reintenta la lectura, no da un falso cero', async () => {
+    it('si falla la lectura tras reconocer, mantiene el último valor bueno descontado y al volver solo reintenta la lectura', async () => {
         // Two recent high alerts make the optimistic count nonzero. A failed
         // reread must not republish that provisional count after invalidation.
         state.page = metadata(2);
@@ -422,7 +422,9 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         fireEvent.click(within(group).getByRole('button', { name: 'Reconocer' }));
         expect(await screen.findByText('No se ha podido actualizar la bandeja.')).toBeVisible();
         expect(screen.queryByText('No hay alertas por revisar.')).toBeNull();
-        expect(screen.queryByTestId('alerts-badge')).toBeNull();
+        // Último valor bueno ya descontado (2 -> 1): no desaparece
+        // mientras la relectura recalcula ni si esa relectura falla.
+        expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
         expect(screen.queryByRole('button', { name: 'Descartar' })).toBeNull();
         fireEvent(window, new Event('online'));
         expect(await screen.findByText('No hay alertas por revisar.')).toBeVisible();
@@ -431,7 +433,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     });
 
     it.each(['both-fail', 'reverse-success', 'rate-then-stale'] as const)(
-        'el conteo solo vuelve con una lectura vigente y verificable al cambiar vista (%s)', async (variant) => {
+        'el conteo descontado se mantiene recalculando y solo lo sustituye una lectura vigente y verificable al cambiar vista (%s)', async (variant) => {
             state.page = metadata(2);
             const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
             const alert = { ...triggeredItem, createdAt: recent, triggeredAt: recent };
@@ -454,13 +456,14 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
             await waitFor(() => expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true]]));
             fireEvent.click(screen.getByRole('button', { name: 'Ver historial' }));
             expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, false]]);
-            expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+            // Recalculando: la campana conserva el valor descontado.
+            expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
 
             if (variant === 'both-fail') {
                 await act(async () => history.reject(new Error('offline')));
                 await act(async () => postMutation.reject(new Error('offline')));
                 expect(await screen.findByText('No se ha podido actualizar la bandeja.')).toBeVisible();
-                expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+                expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
                 expect(screen.queryByText('No hay alertas por revisar.')).not.toBeInTheDocument();
             } else if (variant === 'reverse-success') {
                 await act(async () => history.resolve(verifiedHistory));
@@ -473,14 +476,16 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
                 try {
                     await act(async () => history.reject(new Error('alert inbox http 429')));
                     await act(async () => postMutation.resolve({ recent: [alert, other], page: metadata(2) }));
-                    expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+                    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
                     api.fetchAlertInbox.mockResolvedValueOnce({ recent: [alert, other], page: { ...metadata(2, 0, false), stale: true } })
                         .mockResolvedValueOnce(verifiedHistory);
                     await act(async () => vi.advanceTimersByTimeAsync(ALERTS_RATE_RETRY_MS - 1));
                     expect(api.fetchAlertInbox).toHaveBeenCalledTimes(2);
                     await act(async () => vi.advanceTimersByTimeAsync(1));
                     expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, false], [0, false]]);
-                    expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+                    // La copia fechada no sustituye el conteo, pero la
+                    // campana tampoco desaparece mientras se verifica.
+                    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
                     expect(screen.queryByRole('region', { name: 'AAPL' })).not.toBeInTheDocument();
                 } finally {
                     vi.useRealTimers();
