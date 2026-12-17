@@ -65,8 +65,8 @@ describe('copy de acceso de la landing', () => {
         // decisión del dueño (15-dic-2026): no cobrar durante la beta y
         // la app final tampoco será open source; sin planes ni
         // importes.
-        expect(es.precios.beta.eyebrow).toBe('Beta gratuita');
-        expect(en.precios.beta.eyebrow).toBe('Free beta');
+        expect(es.precios.beta.h1).toBe('Beta gratuita');
+        expect(en.precios.beta.h1).toBe('Free beta');
         for (const beta of [es.precios.beta, en.precios.beta]) {
             expect(JSON.stringify(beta)).not.toMatch(/€|9,99|19,99|Núcleo|Core plan|Pro plan/);
         }
