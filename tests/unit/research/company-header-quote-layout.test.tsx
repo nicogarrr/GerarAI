@@ -84,6 +84,20 @@ it.each([
     else expect(screen.getByTestId('company-header-quote-status')).toBeEmptyDOMElement();
 });
 
+it('paints chart OHLC already in the snapshot while the live quote still loads', async () => {
+    render(<CompanyHeaderQuote snapshot={{ ...snapshot, history: [
+        { date: '2026-09-07', open: 329, high: 332, low: 328, close: 330, volume: null },
+        { date: '2026-09-08', open: 331, high: 336, low: 330, close: 335, volume: null },
+    ] }} />);
+    // Sin responder la cotización: el precio sigue en skeleton, pero la
+    // tira OHLC de la última vela (ya en el snapshot) se pinta fechada.
+    const strip = screen.getByTestId('company-metric-strip');
+    for (const value of ['331', '336', '330']) expect(strip).toHaveTextContent(value);
+    expect(screen.getByTestId('company-header-metrics-session')).toHaveTextContent('research.headerQuote.metricsChart');
+    expect(screen.getByTestId('company-header-price-block').querySelector('[aria-busy="true"]')).not.toBeNull();
+    await respond(live);
+});
+
 it('full view keeps real metrics and the chart outside the reserved price block', async () => {
     render(<CompanyHeaderQuote snapshot={snapshot} />);
     await respond({ ...live, metrics_timestamp: live.timestamp, metrics_session: 'regular', open: 330, high: 340, low: 329,

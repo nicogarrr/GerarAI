@@ -7,7 +7,7 @@ import { extendedQuoteLabel, headerQuoteOrNull, matchesDailyClose, quoteChangeBa
 import { priceProvenanceEnabled } from '@/lib/market/price-provenance';
 import { quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { chartFallbackCurrency } from '@/lib/market/chart-fallback-currency';
-import { reconcileHeaderMetrics } from '@/lib/market/header-metrics';
+import { cleanHeaderHistory, reconcileHeaderMetrics } from '@/lib/market/header-metrics';
 import { isClosedCandle } from '@/lib/market/candle-close';
 import { CompanyTechnicalWorkspace } from './CompanyTechnicalWorkspace';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
@@ -216,7 +216,10 @@ export function CompanyHeaderQuote({
     // Fallback honesto: último cierre de las velas del gráfico (mismo dato que
     // pinta el gráfico), rotulado con su fecha. Nunca se presenta como precio en
     // vivo ni se rellenan métricas que la vela no trae.
-    const last = snapshot.history.at(-1) ?? null;
+    // Misma serie limpia que gráfico y tira OHLC: la última barra cruda
+    // podía ser una duplicada, desordenada o con cierre corrupto que el
+    // gráfico descarta, y el fallback rotulaba otra sesión que la pintada.
+    const last = cleanHeaderHistory(snapshot.history).at(-1) ?? null;
     const fallbackPrice = last?.close ?? null;
     // Listados en subunidad (LSE en peniques GBX, .JO, .TA): las velas no traen
     // divisa propia; solo hay fallback si el maestro ya declara la subunidad
@@ -229,8 +232,6 @@ export function CompanyHeaderQuote({
     // rotula «Última vela».
     const lastIsClose = last != null && isClosedCandle(last.date, { symbol: symbol ?? snapshot.ticker, currency: snapshot.currency });
     const loading = !settled && !useFallback;
-    // Con fallback, la divisa es la del listado; con cotización real, la suya.
-    const currency: string = (useFallback ? fallbackCurrency : quoteCurrency) ?? '';
     // Tira OHLC reconciliada con cabecera y gráfico (header-metrics):
     // métricas fechadas de la cotización o, si no vienen fechadas, el
     // OHLC de la última vela con su sesión declarada. Antes la tira
@@ -251,11 +252,18 @@ export function CompanyHeaderQuote({
         history: snapshot.history,
         chartCurrency: fallbackCurrency,
     });
+    // Con fallback, la divisa es la del listado; con cotización real, la
+    // suya. Mientras la cotización carga, el OHLC de la vela ya viene en
+    // el snapshot: se pinta con la divisa del gráfico en vez de esconder
+    // tras un skeleton un dato que la ficha ya tiene (ASTS: tira en
+    // skeleton junto a un gráfico con velas hasta que respondía la
+    // cotización). El precio sí sigue en skeleton: aún no hay cotización.
+    const currency: string = (useFallback || (loading && metrics.source === 'chart') ? fallbackCurrency : quoteCurrency) ?? '';
     const datedPrevious = metrics.previousDate !== null || metrics.previousFromQuote;
     // Una sola línea de trazabilidad para la tira: sesión del OHLC y, si
     // la serie va por detrás de la cabecera más de lo normal, ambas
     // fechas. Con fallback el precio ya rotula la vela: no se duplica.
-    const metricsLine = useFallback || loading ? null
+    const metricsLine = useFallback ? null
         : metrics.chartLag && metrics.source === 'chart' && metrics.sessionDate
             ? t('research.headerQuote.metricsChartLag', {
                 session: formatMarketDate(metrics.sessionDate),
@@ -343,7 +351,7 @@ export function CompanyHeaderQuote({
                                 : metricLabel === 'Cierre anterior' && metrics.previousCloseLabel === 'series-previous'
                                     ? t('research.headerQuote.previousSeriesClose')
                                     : t(METRIC_KEYS[String(metricLabel) as keyof typeof METRIC_KEYS])}</dt>
-                            <dd className={`mt-1 break-words text-base font-medium text-gray-100 ${metricLabel === 'Cierre anterior' && !datedPrevious ? 'pb-5' : ''}`}>{loading ? <span aria-hidden="true" className="inline-block h-4 w-16 animate-pulse rounded bg-gray-800 align-middle" /> : value == null || !isValidCurrencyCode(currency) ? NA : headerMoney(fmt, value as number, currency)}</dd>
+                            <dd className={`mt-1 break-words text-base font-medium text-gray-100 ${metricLabel === 'Cierre anterior' && !datedPrevious ? 'pb-5' : ''}`}>{loading && value == null ? <span aria-hidden="true" className="inline-block h-4 w-16 animate-pulse rounded bg-gray-800 align-middle" /> : value == null || !isValidCurrencyCode(currency) ? NA : headerMoney(fmt, value as number, currency)}</dd>
                             {metricLabel === 'Cierre anterior' && metrics.previousFromQuote && quote?.previous_close_timestamp ? <dd className="break-words text-sm text-gray-400">{`${quoteDate(quote.previous_close_timestamp, locale)} · ${quoteTime(quote.previous_close_timestamp, locale)}`}</dd>
                                 : metricLabel === 'Cierre anterior' && metrics.previousDate ? <dd className="break-words text-sm text-gray-400">{quoteSessionDate(metrics.previousDate, locale)}</dd> : null}
                         </div>
