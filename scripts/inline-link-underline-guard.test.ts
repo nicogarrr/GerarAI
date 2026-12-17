@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import test from 'node:test';
+import ts from 'typescript';
 
 /**
  * Guard: un enlace DENTRO de una frase (un <p> con más texto) va subrayado
@@ -54,10 +55,23 @@ const walk = (path: string, out: string[] = []): string[] => {
     return out;
 };
 
+// JSX comments are empty expression nodes. Remove them before the existing
+// paragraph scan so prose mentioning <Link> cannot create a phantom anchor.
+function withoutJsxComments(source: string): string {
+    const file = ts.createSourceFile('inline-link.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const comments: [number, number][] = [];
+    const visit = (node: ts.Node) => {
+        if (ts.isJsxExpression(node) && !node.expression) comments.push([node.getStart(file), node.getEnd()]);
+        ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return comments.reverse().reduce((text, [start, end]) => text.slice(0, start) + text.slice(end), source);
+}
+
 /** Enlaces de un <p> con texto propio cuyo className no lleva el token `underline`. */
 export function inlineLinksWithoutUnderline(source: string): string[] {
     const found: string[] = [];
-    for (const paragraph of source.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)) {
+    for (const paragraph of withoutJsxComments(source).matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)) {
         const inner = paragraph[1];
         const outside = inner.replace(/<(Link|a)\b[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, '');
         if (!/[A-Za-zÁÉÍÓÚáéíóúñ]|\{t\(|\{ti\(/.test(outside)) continue;
@@ -79,6 +93,14 @@ test('detector: rechaza el enlace que solo subraya al hover y acepta el subrayad
     assert.deepEqual(inlineLinksWithoutUnderline('<p>Texto <a className="text-teal-300 underline underline-offset-2" href="/x">ver</a></p>'), []);
     // El enlace que ocupa todo el párrafo no es un enlace dentro de texto.
     assert.deepEqual(inlineLinksWithoutUnderline('<p className="m-0"><Link className="text-teal-300" href="/x">{t(\'k\')}</Link></p>'), []);
+});
+
+test('ignora un Link mencionado en comentarios, pero conserva el ancla real sin subrayar', () => {
+    const note = '<p>Recuento parcial. {/* ancla nativa, no <Link> */}';
+    assert.deepEqual(inlineLinksWithoutUnderline(`${note}<a className="text-teal-300" href="/research">Reintentar</a></p>`), [
+        '<a className="text-teal-300">',
+    ]);
+    assert.deepEqual(inlineLinksWithoutUnderline(`${note}<a className="text-teal-300 underline" href="/research">Reintentar</a></p>`), []);
 });
 
 test('los enlaces dentro de frases de los recorridos principales van subrayados siempre', () => {
