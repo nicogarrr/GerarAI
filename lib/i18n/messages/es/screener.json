@@ -39,6 +39,8 @@
   "noDataNow": "No hay datos ahora mismo.",
   "serverErrorHint": "El servidor de GerarAI no ha podido completar la consulta. Reintenta en unos segundos.",
   "loadingPrices": "Cargando precios del mercado en segundo plano.",
+  "pricesDelayed": "La actualización de precios está tardando",
+  "pricesLastReadPending": "La última consulta aún no tenía precios para este sector.",
   "noResultsForSector": "Sin resultados para {sector} con este filtro. Prueba con otro sector.",
   "tableRegionLabel": "Oportunidades por sector",
   "tableCaption": "Oportunidades del screener por sector: ticker, nombre, precio, cambio de sesión, capitalización y acción de seguir",

@@ -31,6 +31,7 @@ import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import Link from 'next/link';
 import { RefreshCcw } from 'lucide-react';
 import FollowButton from '@/components/screener/FollowButton';
+import { ScreenerPricesPending } from '@/components/screener/ScreenerPricesPending';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import SectorSelect from '@/components/screener/SectorSelect';
 import { exploreSortHref, parseExploreSort, sortExploreRows, type ExploreSortKey } from '@/lib/screener-explore-sort';
@@ -405,13 +406,11 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
   const sourceSummary = tablePriceSource ?? (sourceCounts.size > 0 ? priceSources.join(' · ') : null);
   const knownUniverse = universeSize !== null && Number.isSafeInteger(universeSize) && universeSize > 0;
   const shown = fmt.formatNumber(visibleRows.length);
-  const coverage = backendDown
+  const coverage = backendDown || (rows.length === 0 && screenerRefreshing)
     ? `${t('screener.coverage')}: ${naFor(locale)}`
     : tableQuery
       ? `${t('screener.tableSearchResults', { shown, total: fmt.formatNumber(rows.length), query: tableQuery })}${knownUniverse ? ` · ${t('screener.basicUniverse', { count: fmt.formatNumber(universeSize) })}` : ''}`
-      : rows.length === 0 && screenerRefreshing
-        ? `${t('screener.coverage')}: ${t('common.states.loading')}`
-        : knownUniverse
+      : knownUniverse
         ? t('screener.shownOfUniverse', { shown, count: fmt.formatNumber(universeSize) })
         : `${t('screener.resultsTitle')}: ${shown}${knownUniverse ? '' : ` · ${t('screener.coverage')}: ${naFor(locale)}`}`;
   const oldestPriceDate = freshness.oldestDate;
@@ -585,21 +584,15 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
                 )}
               />
               ) : screenerRefreshing ? (
-              /* Carga fría: el motor responde pero aún no tiene precios (refresco
-               * en vuelo). No es «filtro sin resultados»: la acción es reintentar
-               * en unos segundos, no cambiar de sector. */
-              <DataState
-                locale={locale}
-                kind="loading"
-                title={t('screener.loadingPrices')}
-                description={(
-                  <Button asChild className="min-h-[44px] px-6" variant="outline">
-                    <Link href={retryHref}>
-                      <RefreshCcw aria-hidden="true" className="h-4 w-4" />
-                      {t('common.actions.retry')}
-                    </Link>
-                  </Button>
-                )}
+              <ScreenerPricesPending
+                key={retryHref}
+                retryHref={retryHref}
+                labels={{
+                  initial: t('screener.loadingPrices'),
+                  delayed: t('screener.pricesDelayed'),
+                  lastRead: t('screener.pricesLastReadPending'),
+                  retry: t('common.actions.retry'),
+                }}
               />
               ) : (
               /* Distinto del anterior: aquí el motor responde y el filtro no tiene
