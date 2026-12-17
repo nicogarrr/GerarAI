@@ -43,12 +43,24 @@ describe('AlertsList (lote 47)', () => {
     it('resumen con totales y disparadas, y disparadas ordenadas primero', () => {
         setup([mk('a1', 'SAN'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' })]);
         // El desglose por origen suma el total también sin origen conocido.
-        expect(screen.getByTestId('alerts-summary').textContent).toBe('2 reglas · 1 disparada · 2 sin origen');
+        expect(screen.getByTestId('alerts-summary').textContent).toBe('2 reglas · 1 ha disparado alguna vez · 2 sin origen');
         const rows = screen.getAllByTestId('alert-row');
         expect(within(rows[0]).getByText('ASTS')).toBeTruthy();
-        expect(within(rows[0]).getByText('Disparada')).toBeTruthy();
+        // Disparó en el pasado pero la última evaluación no la marca: la fila
+        // dice su estado actual (Activa), no «Disparada» para siempre.
+        expect(within(rows[0]).getByText('Activa')).toBeTruthy();
         expect(within(rows[1]).getByText('Activa')).toBeTruthy();
         expect(screen.getByTestId('alerts-showing').textContent).toBe('Filas 1-2 de 2 valores');
+    });
+
+    it('solo la disparada en la última evaluación lleva esa etiqueta; la pausada, la suya', () => {
+        setup([
+            mk('a1', 'SAN', { lastTriggered: '2026-12-09T10:00:00Z', lastResultStatus: 'triggered' }),
+            mk('a2', 'ASTS', { isActive: false }),
+        ]);
+        const rows = screen.getAllByTestId('alert-row');
+        expect(within(rows[0]).getByText('Disparada en la última evaluación')).toBeTruthy();
+        expect(within(rows[1]).getByText('Pausada')).toBeTruthy();
     });
 
     it('el desglose por origen cuenta las reglas filtradas, como el total', () => {
@@ -60,14 +72,14 @@ describe('AlertsList (lote 47)', () => {
         ]);
         // Sin filtrar: el desglose suma el total (1 tuya + 3 automaticas = 4).
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('4 reglas en 3 valores · 0 disparadas · 1 tuyas · 3 automáticas');
+            .toBe('4 reglas en 3 valores · 0 han disparado alguna vez · 1 tuyas · 3 automáticas');
         // Buscando SAN quedan 2: el desglose baja con el filtro en vez de
         // seguir sumando las 4 de partida, y la cabecera declara el
         // filtrado Y el total global etiquetados (antes el 2 sustituía
         // al 4 y parecía que las demás reglas habían desaparecido).
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'SAN' } });
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('2 de 4 reglas en 1 valor (con el filtro aplicado) · 0 disparadas · 1 tuyas · 1 automáticas');
+            .toBe('2 de 4 reglas en 1 valor (con el filtro aplicado) · 0 han disparado alguna vez · 1 tuyas · 1 automáticas');
     });
 
     it('el desglose por origen suma el total filtrado también con reglas sin origen', () => {
@@ -79,20 +91,20 @@ describe('AlertsList (lote 47)', () => {
         ]);
         // 1 tuya + 1 automática + 2 sin origen = 4, el total de cabecera.
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('4 reglas · 0 disparadas · 1 tuyas · 1 automáticas · 2 sin origen');
+            .toBe('4 reglas · 0 han disparado alguna vez · 1 tuyas · 1 automáticas · 2 sin origen');
         // Al filtrar por origen no se pinta el 0 del origen excluido.
         fireEvent.click(screen.getByRole('button', { name: 'Creadas por ti' }));
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('1 regla · 0 disparadas');
+            .toBe('1 regla · 0 han disparado alguna vez');
         fireEvent.click(screen.getByRole('button', { name: 'Automáticas' }));
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('1 regla · 0 disparadas');
+            .toBe('1 regla · 0 han disparado alguna vez');
     });
 
     it('chip de disparadas filtra y queda marcado; chip de silenciadas muestra las silenciadas', () => {
         setup([mk('a1', 'SAN'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' }), mk('a3', 'NVDA', { snoozedUntil: '2026-12-20T00:00:00Z' })]);
-        fireEvent.click(screen.getByRole('button', { name: 'Disparadas' }));
-        expect(screen.getByRole('button', { name: 'Disparadas' }).getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: 'Han disparado alguna vez' }));
+        expect(screen.getByRole('button', { name: 'Han disparado alguna vez' }).getAttribute('aria-pressed')).toBe('true');
         expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
         expect(screen.getByText('ASTS')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Silenciadas' }));
@@ -201,7 +213,7 @@ describe('AlertsList (lote 47)', () => {
         ]);
         const group = screen.getByTestId('alert-group');
         // El resumen nombra la condición compartida antes del recuento (copia actual).
-        expect(group.textContent).toMatch(/ASTS · 5.alertas · Precio por encima ×5.· 2.disparadas · 2.silenciadas/);
+        expect(group.textContent).toMatch(/ASTS · 5.alertas · Precio por encima ×5.· 2.han disparado alguna vez · 2.silenciadas/);
         fireEvent.click(screen.getByRole('button', { name: 'Ver las 5 alertas de ASTS' }));
         fireEvent.click(screen.getAllByRole('button', { name: /Ver detalle de ASTS/ })[0]);
         expect(screen.getByText('detalle ASTS')).toBeTruthy();
@@ -237,7 +249,7 @@ describe('AlertsList: menu de fila con teclado (patron APG)', () => {
         // Como tras recargar con esa URL: búsqueda y filtro aplicados,
         // grupo desplegado y fila abierta.
         expect((screen.getByLabelText('Buscar por ticker') as HTMLInputElement).value).toBe('ASTS');
-        expect(screen.getByRole('button', { name: 'Disparadas' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByRole('button', { name: 'Han disparado alguna vez' }).getAttribute('aria-pressed')).toBe('true');
         expect(screen.queryByText('SAN')).toBeNull();
         expect(screen.getByText('detalle ASTS')).toBeTruthy();
         // Y al cambiar la búsqueda, la URL lo refleja sin navegar.
