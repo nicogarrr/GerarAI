@@ -185,7 +185,7 @@
     "showFewerPage": "Ver menos",
     "reviewEmpty": "No hay alertas por revisar.",
     "orderNote": "Orden: severidad (crítica primero); a igual nivel, tus posiciones por peso y luego lo más reciente.",
-    "asOf": "Datos de las {time}; actualizando…",
+    "asOf": "Datos de las {time} ({age}); actualizando…",
     "showHistory": "Ver historial",
     "loadingReview": "Calculando el total de la bandeja…",
     "busyReason": "Espera a que termine la actualización de la bandeja.",
@@ -369,6 +369,8 @@
   "view": {
     "total": "{total} reglas",
     "totalOne": "1 regla",
+    "totalFiltered": "{visible} de {total} reglas",
+    "filteredNote": "(con el filtro aplicado)",
     "totalGroups": "en {groups} valores",
     "totalGroupsOne": "en 1 valor",
     "fired": "{fired} disparadas",
