@@ -869,10 +869,31 @@ def _plan_block(db: Session, tenant: int) -> ContextBlock:
         rendered = []
         rendered_en = []
         for alloc in allocations[:MAX_ALLOCATIONS]:
-            name = alloc.get("ticker") or alloc.get("symbol") or alloc.get("name") or alloc.get("asset") or "?"
-            weight = _f(alloc.get("weight") if alloc.get("weight") is not None else alloc.get("target_weight"))
-            if weight is not None:
-                fraction = weight / 100 if weight > 1 else weight
+            # Forma canónica primero: la API guarda PlanTarget.model_dump()
+            # ({kind, label, target_pct}); las claves legacy (ticker/weight...)
+            # quedan para planes escritos antes de ese contrato.
+            name = (
+                alloc.get("label")
+                or alloc.get("ticker")
+                or alloc.get("symbol")
+                or alloc.get("name")
+                or alloc.get("asset")
+                or "?"
+            )
+            canonical_pct = _f(alloc.get("target_pct"))
+            legacy_weight = _f(
+                alloc.get("weight") if alloc.get("weight") is not None else alloc.get("target_weight")
+            )
+            if canonical_pct is not None:
+                # Canónico (PlanTarget, ge=0 le=100): SIEMPRE porcentaje 0-100.
+                # Sin la heurística legacy: 0,5 es 0,5 %, no 50 %.
+                fraction = canonical_pct / 100
+            elif legacy_weight is not None:
+                # Legacy: el peso podía venir como fracción (0,5) o porcentaje (50).
+                fraction = legacy_weight / 100 if legacy_weight > 1 else legacy_weight
+            else:
+                fraction = None
+            if fraction is not None:
                 rendered.append(f"{name} {pct_es(fraction)}")
                 rendered_en.append(f"{name} {_pct_en(fraction)}")
             else:
