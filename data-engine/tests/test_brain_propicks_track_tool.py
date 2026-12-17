@@ -207,7 +207,10 @@ def test_pick_fuera_de_usd_lo_dice_con_su_nota(db):
     db.add(FXRate(base_currency="EUR", quote_currency="USD", rate=Decimal("1.0"), rate_date=today, source="ECB"))
     db.commit()
     r = _ask(db)
-    assert "Retorno convertido de EUR a USD con FX fechado. Cotiza en euros." in r.answer
+    # Con divisa declarada la nota no aplica: el pipeline solo la emite
+    # para divisa NO declarada (propicks_snapshot_service), y el resolver
+    # de filas la conserva unicamente si la divisa queda sin resolver.
+    assert "Retorno convertido de EUR a USD con FX fechado." in r.answer
 
 
 def test_pick_en_usd_no_anade_aviso_de_moneda(db):
@@ -371,12 +374,15 @@ def test_endpoint_conserva_la_descarga_directa(db, monkeypatch):
     assert out["spy"]["source"] == "sin_datos"
 
 
-def _una_fila(db, *, currency, note, close="11", price_day_offset=0):
+def _una_fila(db, *, currency, note, close="11", price_day_offset=0, company_currency="USD", ticker="CUR1"):
     today = date.today()
-    c = _company("CUR1")
+    c = _company(ticker, currency=company_currency if company_currency is not None else "USD")
     db.add(c)
     db.flush()
-    pick = _pick("CUR1", 10.0, today.isoformat())
+    # company_currency="?": ni ISO ni sufijo inequivoco, asi la divisa queda
+    # SIN resolver (la columna es NOT NULL y el default repone USD, no hay
+    # ficha "vacia" valida) y el resolver cae a "undeclared".
+    pick = _pick(ticker, 10.0, today.isoformat())
     pick["currency"] = currency
     if note is not None:
         pick["currency_note"] = note
@@ -388,8 +394,12 @@ def _una_fila(db, *, currency, note, close="11", price_day_offset=0):
 
 
 def test_sin_divisa_pero_con_nota_muestra_la_nota(db):
-    r = _una_fila(db, currency=None, note="divisa no declarada")
-    fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CUR1"))
+    # Ni snapshot ni ficha declaran divisa (ni sufijo inequivoco en el
+    # ticker): queda sin resolver y la nota es lo unico que se sabe. Ticker
+    # propio: CUR1 ya existe en la sesion con divisa USD de otros tests y el
+    # resolver tomaria esa ficha.
+    r = _una_fila(db, currency=None, note="divisa no declarada", company_currency="?", ticker="CURX9")
+    fila = next(ln for ln in r.answer.splitlines() if ln.startswith("- CURX9"))
     assert fila.endswith("divisa no declarada")
     assert "Retorno convertido" not in fila
 
