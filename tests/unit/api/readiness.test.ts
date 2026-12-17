@@ -7,7 +7,7 @@ vi.hoisted(() => {
     process.env.FMP_BACKEND_URL = 'http://backend:8000';
 });
 
-const authCheckMock = vi.hoisted(() => vi.fn(async () => 'ok' as const));
+const authCheckMock = vi.hoisted(() => vi.fn(async (): Promise<'ok' | 'error:config' | 'error:runtime' | 'error:timeout'> => 'ok'));
 vi.mock('@/lib/system/auth-status', () => ({
     authRuntimeCheck: authCheckMock,
 }));
