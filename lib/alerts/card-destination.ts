@@ -5,6 +5,9 @@
  * ninguno, la tarjeta no es navegable. El CTA secundario queda por encima
  * (z-10) y conserva su propio destino.
  */
+import { researchHref } from '@/lib/research/research-href';
+import { safeHttpUrl } from '@/lib/safe-http-url';
+
 export type AlertCardDestination = { href: string; external: boolean };
 
 /** Una alerta puede traer varias clases de acciones ("LEN, LEN.B"): la ficha usa solo la primera. */
@@ -20,7 +23,7 @@ export function alertPrimaryTicker(ticker: string): string {
  * seccion. Nunca un ticker con coma o espacio (daba 404).
  */
 export function alertThesisHref(ticker: string, alertId?: number | null): string {
-    const base = `/research/${encodeURIComponent(alertPrimaryTicker(ticker))}?view=fuentes`;
+    const base = researchHref(alertPrimaryTicker(ticker), '?view=fuentes');
     return alertId != null ? `${base}#thesis-alert-${alertId}` : `${base}#cambios`;
 }
 
@@ -39,8 +42,11 @@ export function alertCardDestination(item: {
         // Mismo destino que el CTA visible: la tarjeta decidible del aviso.
         return { href: alertThesisHref(item.ticker, item.id), external: false };
     }
-    if (item.sourceUrl) {
-        return { href: item.sourceUrl, external: true };
+    // URL externa del backend: solo http(s) válida y normalizada una
+    // vez (safeHttpUrl), nunca el valor crudo tal cual llegó.
+    const sourceHref = safeHttpUrl(item.sourceUrl);
+    if (sourceHref) {
+        return { href: sourceHref, external: true };
     }
     return null;
 }
