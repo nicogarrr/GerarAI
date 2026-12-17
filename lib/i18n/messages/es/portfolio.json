@@ -540,7 +540,6 @@
     "headlineReturnTitle": "Rentabilidad (MWRR/XIRR)",
     "headlineReturnHelp": "La rentabilidad titular es la MWRR/XIRR: la TIR anual de tu dinero con tus aportaciones y retiradas fechadas. Debajo va la ganancia sobre el coste de las posiciones actuales, que no es una rentabilidad anual. El detalle TWRR vive en Historial.",
     "headlineReturnPeriod": "{start} – {end}",
-    "headlineReturnUnavailable": "Sin tramo continuo para calcularla; el detalle está en Historial.",
     "gainOnCostTitle": "Ganancia sobre coste",
     "gainOnCostLine": "Ganancia sobre coste: {amount} ({pct})",
     "gainOnCostAmountLine": "Ganancia sobre coste: {amount}",

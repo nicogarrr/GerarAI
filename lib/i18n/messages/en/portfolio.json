@@ -540,7 +540,6 @@
     "headlineReturnTitle": "Return (MWRR/XIRR)",
     "headlineReturnHelp": "The headline return is MWRR/XIRR: the annual IRR of your money with your contributions and withdrawals dated. Below it is the gain over the cost of current positions, which is not an annual return. The TWRR detail lives in History.",
     "headlineReturnPeriod": "{start} – {end}",
-    "headlineReturnUnavailable": "No continuous stretch to calculate it; the detail is in History.",
     "gainOnCostTitle": "Gain over cost",
     "gainOnCostLine": "Gain over cost: {amount} ({pct})",
     "gainOnCostAmountLine": "Gain over cost: {amount}",
