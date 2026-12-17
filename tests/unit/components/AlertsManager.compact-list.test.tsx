@@ -104,11 +104,11 @@ describe('lista compacta de alertas', () => {
         expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-10 de 23');
     });
 
-    it('chips: Disparadas, Silenciadas y tipo filtran y reinician la página', async () => {
+    it('chips: histórico de disparos, Silenciadas y tipo filtran y reinician la página', async () => {
         await load();
         fireEvent.click(screen.getByRole('button', { name: 'Página siguiente: Lista de alertas' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Disparadas' }));
-        expect(screen.getByRole('button', { name: 'Disparadas' })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByRole('button', { name: 'Han disparado alguna vez' }));
+        expect(screen.getByRole('button', { name: 'Han disparado alguna vez' })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-4 de 4');
         fireEvent.click(screen.getByRole('button', { name: 'Silenciadas' }));
         expect(screen.getByTestId('alerts-showing')).toHaveTextContent('1 valor');
