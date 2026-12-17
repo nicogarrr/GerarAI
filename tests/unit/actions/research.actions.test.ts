@@ -391,6 +391,21 @@ describe('getResearchDocumentsWorkspace: total honesto y página acotada', () =>
         expect(researchRequest).toHaveBeenCalledWith('/api/sources/documents?ticker=AAPL&scope=all&source_type=sec&q=informe&include_chunks=false&page=3', { cache: 'no-store' });
     });
 
+    it('primera página: count y lista salen a la vez, sin esperar en serie', async () => {
+        const resolvers: Array<(value: unknown) => void> = [];
+        researchRequest.mockImplementation(() => new Promise((resolve) => { resolvers.push(resolve); }));
+        const pending = getResearchDocumentsWorkspace('aapl');
+        // Ambas lecturas ya estan en vuelo antes de que responda ninguna.
+        expect(researchRequest).toHaveBeenCalledTimes(2);
+        expect(String(researchRequest.mock.calls[0][0])).toContain('/documents/count');
+        expect(String(researchRequest.mock.calls[1][0])).toContain('/documents?ticker=AAPL');
+        resolvers[0]({ total: 3 });
+        resolvers[1]([]);
+        const result = await pending;
+        expect(result.documentsTotal).toBe(3);
+        expect(result.page).toBe(1);
+    });
+
     it('la búsqueda se acota a 120 caracteres', async () => {
         researchRequest.mockImplementation(async (path: string) => (path.includes('/count') ? { total: 0 } : []));
         await getResearchDocumentsWorkspace(' aapl ', false, { q: 'x'.repeat(200) });
