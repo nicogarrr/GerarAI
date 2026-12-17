@@ -21,12 +21,15 @@ export async function getCompanyChartHistory(ticker: string, range: string): Pro
         return { bars: seed.history, source: 'Fixture local', resolution: 'D', currency: seed.currency };
     }
     const window = chartRequestWindow(range, Date.now() / 1000);
-    const empty: CompanyChartHistory = { bars: [], source: null, resolution: window.resolution, currency: null };
     const company = await getResearchCompanyBasics(ticker);
     const symbol = quoteSymbolFor(company, ticker);
-    if (!symbol) return empty; // Never read a same-ticker listing from the wrong exchange.
+    // Fallo de símbolo/proveedor = error con reintento en cliente, nunca
+    // bars:[] «ready» (gráfico vacío sin reintento con el precio correcto).
+    // bars:[] solo queda para proveedor OK sin barras en la ventana.
+    // Never read a same-ticker listing from the wrong exchange.
+    if (!symbol) throw new Error('Sin símbolo de cotización para el gráfico');
     const candles = await getCandles(symbol, window.from, window.to, window.resolution, 900);
-    if (candles.s !== 'ok') return empty;
+    if (candles.s !== 'ok') throw new Error('El proveedor no devolvió velas para el gráfico');
     const bars = normalizeChartCandles(candles, window);
     return { bars: range === '1D' || range === '5D' ? intradayWindow(bars, range) : bars, source: candles.source ?? null, resolution: window.resolution, currency: candles.currency ?? null };
 }
