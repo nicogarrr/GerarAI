@@ -67,6 +67,26 @@ describe('getResearchCompanyBasics', () => {
         expect(await getResearchCompanyBasics('SAN.MC')).toBeNull();
     });
 
+    it('fallo transitorio (red o 5xx) -> reintenta una vez y recupera la identidad', async () => {
+        process.env.FMP_BACKEND_URL = 'http://backend';
+        fetchMock.mockRejectedValueOnce(new Error('timeout'));
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ticker: 'ASTS', exchange: 'NASDAQ', currency: 'USD' }) } as Response);
+        expect(await getResearchCompanyBasics('ASTS')).toMatchObject({ exchange: 'NASDAQ' });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        fetchMock.mockReset();
+        fetchMock.mockResolvedValueOnce({ ok: false, status: 503 } as Response);
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ticker: 'ASTS', exchange: 'NASDAQ', currency: 'USD' }) } as Response);
+        expect(await getResearchCompanyBasics('ASTS')).toMatchObject({ currency: 'USD' });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('4xx no se reintenta: el ticker desconocido no va a aparecer', async () => {
+        process.env.FMP_BACKEND_URL = 'http://backend';
+        fetchMock.mockResolvedValue({ ok: false, status: 404 } as Response);
+        expect(await getResearchCompanyBasics('NOPE')).toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('ok -> datos de la ficha research', async () => {
         process.env.FMP_BACKEND_URL = 'http://backend';
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ticker: 'SAN', name: 'Banco Santander', currency: 'EUR' }) } as Response);

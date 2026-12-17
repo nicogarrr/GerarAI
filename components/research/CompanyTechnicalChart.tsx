@@ -14,7 +14,7 @@ import { AdvancedDetail, ExperienceLevelLink, useExperienceMode } from '@/compon
 import { TRADINGVIEW_URL } from '@/lib/market/candles';
 import { CHART_RANGES, MAX_CHART_RANGE, type CompanyChartRange } from '@/lib/market/chart-ranges';
 import { normalizeChartPriceUnits } from '@/lib/market/chart-price-units';
-import { adx, cleanBars, dailyPivots, fibonacci, mergeDailyBars, preferCandlesticks, rangeBars, sma, structure } from '@/lib/market/technical';
+import { adx, cleanBars, dailyPivots, fibonacci, hasOHLC, mergeDailyBars, preferCandlesticks, rangeBars, sma, structure } from '@/lib/market/technical';
 import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
 import type { ChartEvents } from '@/lib/actions/price-events.actions';
 import { useChartCanvasColors, useForcedColors, withAlpha, type ChartColorKey } from '@/lib/charts/chart-colors';
@@ -552,14 +552,18 @@ function PriceCanvas({ bars, levels, currency, listingSymbol = null, listingCurr
     const [error, setError] = useState(false);
     useEffect(() => {
         let disposed = false;
-        let expired = false;
         let chart: IChartApi | null = null;
-        const timer = setTimeout(() => { expired = true; setError(true); }, CHART_LOAD_LIMIT_MS);
+        // Pasado el límite se ofrece recargar, pero un motor que llega
+        // después SÍ se pinta y limpia el error (mismo criterio que
+        // CompanyTechnicalWorkspace): descartarlo dejaba el gráfico en
+        // «fallo» permanente en conexiones lentas aunque el chunk ya
+        // estuviera en el navegador.
+        const timer = setTimeout(() => { if (!disposed) setError(true); }, CHART_LOAD_LIMIT_MS);
         (async () => {
             try {
                 const initialColors = colorsAtMount.current;
                 const { createChart, createSeriesMarkers, AreaSeries, CandlestickSeries, HistogramSeries, LineStyle, ColorType } = await loadChartEngine();
-                if (disposed || expired || !container.current) return;
+                if (disposed || !container.current) return;
                 chart = createChart(container.current, {
                     autoSize: true,
                     // attributionLogo: el logo de la librería (35×19 px) y su popup
@@ -643,8 +647,8 @@ function PriceCanvas({ bars, levels, currency, listingSymbol = null, listingCurr
                     const bar = day ? latest.current.bars.find((item) => item.date.slice(0, 10) === day) : undefined;
                     setHoverBar(bar ?? null);
                 });
-                if (!disposed) setReady(true);
-            } catch { if (!disposed && !expired) setError(true); }
+                if (!disposed) { setError(false); setReady(true); }
+            } catch { if (!disposed) setError(true); }
             finally { clearTimeout(timer); }
         })();
         return () => { disposed = true; clearTimeout(timer); chart?.remove(); engine.current = null; };
@@ -666,80 +670,105 @@ function PriceCanvas({ bars, levels, currency, listingSymbol = null, listingCurr
             : { upColor: c.candleUp, downColor: c.candleDown, borderVisible: false, wickUpColor: c.candleUp, wickDownColor: c.candleDown });
     }, [ready, canvasColors, forcedColors]);
     useEffect(() => {
-        const current = engine.current;
-        if (!ready || !current) return;
-        current.chart.timeScale().applyOptions({ timeVisible: hourly });
-        const priceSeries = candleMode ? current.candles : current.line;
-        const extra = [...levels.map((level) => level.price), ...priceLines.map((line) => line.price)];
-        priceSeries.applyOptions({ autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
-            const info = original();
-            if (!info || !info.priceRange || !extra.length) return info;
-            // Solo entran en la escala las líneas cercanas al tramo visible
-            // (hasta ±25 % de su amplitud): un valor justo u objetivo muy
-            // lejano aplastaba la serie de precios contra un borde y el
-            // gráfico dejaba de leerse (NVDA, auditoría 6,2/10). La línea
-            // lejana sigue existiendo fuera de escala; su cifra exacta va
-            // en la tarjeta de decisión y la tabla de niveles.
-            const { minValue, maxValue } = info.priceRange;
-            const span = Math.max(maxValue - minValue, Math.abs(maxValue) * 0.01, 1e-9);
-            const near = extra.filter((value) => Number.isFinite(value) && value >= minValue - span * 0.25 && value <= maxValue + span * 0.25);
-            if (!near.length) return info;
-            return { ...info, priceRange: { minValue: Math.min(minValue, ...near), maxValue: Math.max(maxValue, ...near) } };
-        } });
-        const timeOf = (bar: CompanyChartBar) => (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time;
-        current.line.setData(candleMode ? [] : bars.map((bar) => ({ time: timeOf(bar), value: bar.close })));
-        current.candles.setData(candleMode ? bars.map((bar) => ({ time: timeOf(bar), open: bar.open!, high: bar.high!, low: bar.low!, close: bar.close })) : []);
-        current.volume.setData(simple ? [] : bars.flatMap((bar, index) => typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
-            ? [{ time: timeOf(bar), value: bar.volume, color: spikes[index] ? withAlpha(canvasColors.volumeSpike, forcedColors ? 1 : 0.85) : bar.close >= (bars[index - 1]?.close ?? bar.close) ? withAlpha(canvasColors.candleUp, 0.35) : withAlpha(canvasColors.candleDown, 0.35) }]
-            : []));
-        const panesNow = current.chart.panes();
-        panesNow[0]?.setStretchFactor(simple ? 1 : 4);
-        panesNow[1]?.setStretchFactor(simple ? 0.01 : 1);
-        // En movil las etiquetas de precio de R/S taparian las del eje; los niveles exactos van en la tabla de pivotes.
-        const wide = window.matchMedia('(min-width: 640px)').matches;
-        const known = new Set(bars.map((bar) => bar.date));
-        // Marcadores más pequeños en pantallas estrechas: a tamaño fijo se
-        // solapaban hasta ser ilegibles (markerSize, tests en price-events).
-        // En tramos muy largos (Máx, >1.500 barras) los marcadores se funden en
-        // una banda que tapa el precio: se omiten en el canvas y el detalle
-        // queda en la lista «Eventos del período» (markersForBars).
-        // Burbujas debajo de la vela (auditoría 8, hallazgo 4): encima de la
-        // barra ('aboveBar') los círculos numerados tapaban la línea de
-        // precio; debajo quedan dentro del área sin cubrirla. El toggle del
-        // panel las oculta del todo (markers=[]).
-        const barSpacingPx = bars.length > 1 && container.current ? container.current.clientWidth / bars.length : undefined;
-        const seriesMarkers: SeriesMarker<Time>[] = hourly ? [] : markersForBars(markers, bars.length).filter((marker) => known.has(marker.date)).map((marker) => ({ time: marker.date as Time, position: 'belowBar', shape: 'circle', color: canvasColors[marker.colorKey], text: marker.text, size: markerSize(marker.count, wide, barSpacingPx) }));
-        current.markers.setMarkers(candleMode ? [] : seriesMarkers);
-        current.candleMarkers.setMarkers(candleMode ? seriesMarkers : []);
-        // Etiquetas del eje sin solaparse (auditoría 8, hallazgo 4): la escala
-        // se estira hasta el objetivo y los pivotes R1/R2/S1/S2, a 2-3 $ entre
-        // sí, caían a pocos píxeles en el eje y se apilaban en el borde
-        // derecho. Solo se rotula un subconjunto con separación mínima (4 %
-        // del rango visible, objetivo incluido); las líneas se dibujan todas.
-        const labelPrices = [...levels.map((level) => level.price), ...priceLines.map((line) => line.price)];
-        const axisLo = Math.min(...bars.map((bar) => bar.low ?? bar.close), ...labelPrices);
-        const axisHi = Math.max(...bars.map((bar) => bar.high ?? bar.close), ...labelPrices);
-        const axisGap = axisHi > axisLo ? (axisHi - axisLo) * 0.04 : 0;
-        const labelVisible = pickAxisLabels(labelPrices, bars.at(-1)?.close ?? null, axisGap);
-        current.labeledPrices = labelPrices.filter((_, i) => i < levels.length
-            ? wide && labelVisible[i]
-            : narrow || labelVisible[i]);
-        if (bars.length) current.labeledPrices.push(bars[bars.length - 1].close);
-        // Las líneas viven en la serie ACTIVA (línea o velas); al alternar de
-        // modo hay que retirarlas de ambas (la que no las creó no-op).
-        for (const level of current.levels) { current.line.removePriceLine(level); current.candles.removePriceLine(level); }
-        current.levels = levels.map((level, index) => priceSeries.createPriceLine({ axisLabelTextColor: canvasColors.axisLabelInk, price: level.price, title: level.label, color: level.kind === 'support' ? canvasColors.support : level.kind === 'resistance' ? canvasColors.resistance : canvasColors.level, lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
-        for (const dashed of current.dashed) { current.line.removePriceLine(dashed); current.candles.removePriceLine(dashed); }
-        current.dashed = priceLines.map((line, index) => priceSeries.createPriceLine({ axisLabelTextColor: canvasColors.axisLabelInk, price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: canvasColors[line.color], ...(line.axisLabelColor ? { axisLabelColor: canvasColors[line.axisLabelColor] } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: narrow ? true : labelVisible[levels.length + index] }));
-        const nextFitKey = `${bars[0]?.date ?? ''}|${bars.at(-1)?.date ?? ''}|${bars.length}`;
-        if (fitKey.current === nextFitKey) return;
-        fitKey.current = nextFitKey;
-        current.chart.timeScale().fitContent();
-        // El eje X se ciñe al tramo con datos: sin esto la escala podía quedar
-        // más ancha que los datos y la línea en una banda central con dos
-        // terceras partes vacías (auditoría 8, hallazgo 4). Media barra de
-        // aire a cada lado para que el primer y el último punto no toquen el borde.
-        if (bars.length > 1) current.chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 });
+        try {
+            const current = engine.current;
+            if (!ready || !current) return;
+            current.chart.timeScale().applyOptions({ timeVisible: hourly });
+            const timeOf = (bar: CompanyChartBar) => (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time;
+            // lightweight-charts exige tiempos únicos y crecientes y valores
+            // finitos: una sola barra duplicada/desordenada o con cierre
+            // inválido hacía lanzar setData y, sin captura, el error tumbaba
+            // la pestaña entera. Se sanea aquí (última barra por tiempo,
+            // orden ascendente) y las velas solo se piden si TODAS traen
+            // OHLC coherente; si no, línea de cierres.
+            const byTime = new Map<string | number, { bar: CompanyChartBar; index: number }>();
+            bars.forEach((bar, index) => {
+                if (!Number.isFinite(bar.close) || bar.close <= 0) return;
+                const time = timeOf(bar);
+                if (typeof time === 'number' ? !Number.isFinite(time) || time <= 0 : !/^\d{4}-\d{2}-\d{2}$/.test(time)) return;
+                byTime.set(time, { bar, index });
+            });
+            const entries = [...byTime.entries()]
+                .sort(([a], [b]) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b))))
+                .map(([, entry]) => entry);
+            const chartBars = entries.map((entry) => entry.bar);
+            const spikesAligned = entries.map((entry) => spikes[entry.index]);
+            const effectiveCandleMode = candleMode && chartBars.length > 1 && chartBars.every(hasOHLC);
+            const priceSeries = effectiveCandleMode ? current.candles : current.line;
+            const extra = [...levels.map((level) => level.price), ...priceLines.map((line) => line.price)];
+            priceSeries.applyOptions({ autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+                const info = original();
+                if (!info || !info.priceRange || !extra.length) return info;
+                // Solo entran en la escala las líneas cercanas al tramo visible
+                // (hasta ±25 % de su amplitud): un valor justo u objetivo muy
+                // lejano aplastaba la serie de precios contra un borde y el
+                // gráfico dejaba de leerse (NVDA, auditoría 6,2/10). La línea
+                // lejana sigue existiendo fuera de escala; su cifra exacta va
+                // en la tarjeta de decisión y la tabla de niveles.
+                const { minValue, maxValue } = info.priceRange;
+                const span = Math.max(maxValue - minValue, Math.abs(maxValue) * 0.01, 1e-9);
+                const near = extra.filter((value) => Number.isFinite(value) && value >= minValue - span * 0.25 && value <= maxValue + span * 0.25);
+                if (!near.length) return info;
+                return { ...info, priceRange: { minValue: Math.min(minValue, ...near), maxValue: Math.max(maxValue, ...near) } };
+            } });
+            current.line.setData(effectiveCandleMode ? [] : chartBars.map((bar) => ({ time: timeOf(bar), value: bar.close })));
+            current.candles.setData(effectiveCandleMode ? chartBars.map((bar) => ({ time: timeOf(bar), open: bar.open!, high: bar.high!, low: bar.low!, close: bar.close })) : []);
+            current.volume.setData(simple ? [] : chartBars.flatMap((bar, index) => typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
+                ? [{ time: timeOf(bar), value: bar.volume, color: spikesAligned[index] ? withAlpha(canvasColors.volumeSpike, forcedColors ? 1 : 0.85) : bar.close >= (chartBars[index - 1]?.close ?? bar.close) ? withAlpha(canvasColors.candleUp, 0.35) : withAlpha(canvasColors.candleDown, 0.35) }]
+                : []));
+            const panesNow = current.chart.panes();
+            panesNow[0]?.setStretchFactor(simple ? 1 : 4);
+            panesNow[1]?.setStretchFactor(simple ? 0.01 : 1);
+            // En movil las etiquetas de precio de R/S taparian las del eje; los niveles exactos van en la tabla de pivotes.
+            const wide = window.matchMedia('(min-width: 640px)').matches;
+            const known = new Set(chartBars.map((bar) => bar.date));
+            // Marcadores más pequeños en pantallas estrechas: a tamaño fijo se
+            // solapaban hasta ser ilegibles (markerSize, tests en price-events).
+            // En tramos muy largos (Máx, >1.500 barras) los marcadores se funden en
+            // una banda que tapa el precio: se omiten en el canvas y el detalle
+            // queda en la lista «Eventos del período» (markersForBars).
+            // Burbujas debajo de la vela (auditoría 8, hallazgo 4): encima de la
+            // barra ('aboveBar') los círculos numerados tapaban la línea de
+            // precio; debajo quedan dentro del área sin cubrirla. El toggle del
+            // panel las oculta del todo (markers=[]).
+            const barSpacingPx = chartBars.length > 1 && container.current ? container.current.clientWidth / chartBars.length : undefined;
+            const seriesMarkers: SeriesMarker<Time>[] = hourly ? [] : markersForBars(markers, chartBars.length).filter((marker) => known.has(marker.date)).map((marker) => ({ time: marker.date as Time, position: 'belowBar', shape: 'circle', color: canvasColors[marker.colorKey], text: marker.text, size: markerSize(marker.count, wide, barSpacingPx) }));
+            current.markers.setMarkers(effectiveCandleMode ? [] : seriesMarkers);
+            current.candleMarkers.setMarkers(effectiveCandleMode ? seriesMarkers : []);
+            // Etiquetas del eje sin solaparse (auditoría 8, hallazgo 4): la escala
+            // se estira hasta el objetivo y los pivotes R1/R2/S1/S2, a 2-3 $ entre
+            // sí, caían a pocos píxeles en el eje y se apilaban en el borde
+            // derecho. Solo se rotula un subconjunto con separación mínima (4 %
+            // del rango visible, objetivo incluido); las líneas se dibujan todas.
+            const labelPrices = [...levels.map((level) => level.price), ...priceLines.map((line) => line.price)];
+            const axisLo = Math.min(...chartBars.map((bar) => bar.low ?? bar.close), ...labelPrices);
+            const axisHi = Math.max(...chartBars.map((bar) => bar.high ?? bar.close), ...labelPrices);
+            const axisGap = axisHi > axisLo ? (axisHi - axisLo) * 0.04 : 0;
+            const labelVisible = pickAxisLabels(labelPrices, chartBars.at(-1)?.close ?? null, axisGap);
+            current.labeledPrices = labelPrices.filter((_, i) => i < levels.length
+                ? wide && labelVisible[i]
+                : narrow || labelVisible[i]);
+            if (chartBars.length) current.labeledPrices.push(chartBars[chartBars.length - 1].close);
+            // Las líneas viven en la serie ACTIVA (línea o velas); al alternar de
+            // modo hay que retirarlas de ambas (la que no las creó no-op).
+            for (const level of current.levels) { current.line.removePriceLine(level); current.candles.removePriceLine(level); }
+            current.levels = levels.map((level, index) => priceSeries.createPriceLine({ axisLabelTextColor: canvasColors.axisLabelInk, price: level.price, title: level.label, color: level.kind === 'support' ? canvasColors.support : level.kind === 'resistance' ? canvasColors.resistance : canvasColors.level, lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
+            for (const dashed of current.dashed) { current.line.removePriceLine(dashed); current.candles.removePriceLine(dashed); }
+            current.dashed = priceLines.map((line, index) => priceSeries.createPriceLine({ axisLabelTextColor: canvasColors.axisLabelInk, price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: canvasColors[line.color], ...(line.axisLabelColor ? { axisLabelColor: canvasColors[line.axisLabelColor] } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: narrow ? true : labelVisible[levels.length + index] }));
+            const nextFitKey = `${chartBars[0]?.date ?? ''}|${chartBars.at(-1)?.date ?? ''}|${chartBars.length}`;
+            if (fitKey.current === nextFitKey) return;
+            fitKey.current = nextFitKey;
+            current.chart.timeScale().fitContent();
+            // El eje X se ciñe al tramo con datos: sin esto la escala podía quedar
+            // más ancha que los datos y la línea en una banda central con dos
+            // terceras partes vacías (auditoría 8, hallazgo 4). Media barra de
+            // aire a cada lado para que el primer y el último punto no toquen el borde.
+            if (chartBars.length > 1) current.chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: chartBars.length - 0.5 });
+        } catch {
+            // Un fallo del motor al pintar degrada a la recuperación
+            // local del gráfico, nunca tumba la pestaña de la ficha.
+            setError(true);
+        }
     }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow, widthBucket, simple, canvasColors, forcedColors]);
     // Reajuste del punto seleccionado (tambien al cambiar el ancho: autoSize
     // mueve el rango visible y el crosshair quedaba anclado a otro dia, con el

@@ -60,19 +60,31 @@ export type ResearchCompanyBasics = { ticker?: string; name?: string; exchange?:
 export async function getResearchCompanyBasics(ticker: string): Promise<ResearchCompanyBasics | null> {
     const backendUrl = process.env.FMP_BACKEND_URL;
     if (!backendUrl) return null;
-    try {
-        const path = `/api/companies/${encodeURIComponent(ticker)}`;
-        const response = await fetch(`${backendUrl}${path}`, {
-            headers: await researchIdentityHeaders({ method: 'GET', path }),
-            signal: AbortSignal.timeout(4000),
-        });
-        if (!response.ok) return null;
-        const data = await response.json();
-        if (!data || typeof data !== 'object') return null;
-        return data as ResearchCompanyBasics;
-    } catch {
-        return null;
+    const path = `/api/companies/${encodeURIComponent(ticker)}`;
+    // La identidad de listado es la llave de precio e historial: un solo
+    // timeout/red caída/5xx del master dejaba la ficha entera en N/D y el
+    // gráfico vacío (sin símbolo verificado no se cotiza el ticker pelado),
+    // aunque el segundo intento respondiera al instante. Se reintenta UNA
+    // vez solo ante fallo transitorio; un 4xx (ticker desconocido) o una
+    // respuesta no-objeto no se reintentan: no van a cambiar.
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const response = await fetch(`${backendUrl}${path}`, {
+                headers: await researchIdentityHeaders({ method: 'GET', path }),
+                signal: AbortSignal.timeout(4000),
+            });
+            if (!response.ok) {
+                if (attempt === 0 && (response.status === 429 || response.status >= 500)) continue;
+                return null;
+            }
+            const data = await response.json();
+            if (!data || typeof data !== 'object') return null;
+            return data as ResearchCompanyBasics;
+        } catch {
+            if (attempt === 1) return null;
+        }
     }
+    return null;
 }
 
 /**
