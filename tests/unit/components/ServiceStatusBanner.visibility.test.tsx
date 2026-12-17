@@ -88,20 +88,40 @@ describe('ServiceStatusBanner', () => {
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
     });
 
-    it('reserva la hora a una caída real y la reinicia tras un estado parcial', async () => {
-        probe.mockResolvedValueOnce(new Response('Bad Gateway', { status: 502 }))
+    it('la hora es el since del servidor en hora de Madrid, no la de esta pestaña', async () => {
+        // 15:35 UTC = 16:35 CET. Antes se pintaba la primera detección de
+        // la pestaña en su zona: en un navegador UTC salía una hora menos
+        // que en /estado y al recargar «empezaba» de nuevo.
+        vi.setSystemTime(new Date('2026-12-17T16:00:00Z'));
+        probe.mockResolvedValueOnce(Response.json(
+            { status: 'down', since: '2026-12-17T15:35:00.000Z' }, { status: 503 }))
             .mockResolvedValueOnce(Response.json({ status: 'degraded' }))
-            .mockResolvedValueOnce(Response.json({ status: 'down' }, { status: 503 }));
+            .mockResolvedValueOnce(Response.json(
+                { status: 'down', since: '2026-12-17T15:58:00.000Z' }, { status: 503 }));
         await show();
         const status = screen.getByRole('status');
-        const first = status.textContent;
-        expect(first).toContain('Fallo detectado');
+        expect(status).toHaveTextContent('Aviso desde las 16:35 CET.');
+        expect(status).not.toHaveTextContent('15:35');
+        // Sin since del servidor no se inventa hora alguna.
         await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
         expect(status).toHaveTextContent(labels.degraded);
-        expect(status).not.toHaveTextContent('Fallo detectado');
+        expect(status).not.toHaveTextContent(/Aviso desde/);
+        // Una caída nueva trae su propio since, no hereda el anterior.
         await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-        expect(status).toHaveTextContent('Fallo detectado');
-        expect(status.textContent).not.toBe(first);
+        expect(status).toHaveTextContent('Aviso desde las 16:58 CET.');
+    });
+
+    it('un since de otro día lleva fecha; uno futuro se descarta', async () => {
+        vi.setSystemTime(new Date('2026-12-17T16:00:00Z'));
+        probe.mockResolvedValueOnce(Response.json(
+            { status: 'degraded', since: '2026-12-15T15:35:00.000Z' }))
+            .mockResolvedValueOnce(Response.json(
+                { status: 'degraded', since: '2026-12-17T17:00:00.000Z' }));
+        await show();
+        const status = screen.getByRole('status');
+        expect(status).toHaveTextContent(/Aviso desde las 15 dic, 16:35 CET\./);
+        await act(async () => { fireEvent.click(retry()); });
+        expect(status).not.toHaveTextContent(/Aviso desde/);
     });
 
     it('un error de red o una respuesta ilegible no se convierten en una caída confirmada', async () => {
@@ -144,16 +164,17 @@ describe('ServiceStatusBanner', () => {
     });
 
     it('IA degradada junto a proveedores pinta la banda nombrando precios y la hora del aviso', async () => {
+        vi.setSystemTime(new Date('2026-12-17T16:00:00Z'));
         probe.mockResolvedValue(Response.json({
-            status: 'degraded', reason: 'providers',
+            status: 'degraded', reason: 'providers', since: '2026-12-17T15:35:00.000Z',
             components: { web: 'ok', engine: 'ok', providers: 'degraded', llm: 'degraded' },
         }));
         await show();
         // Mensaje específico (precios/fundamentales), no el genérico, y
-        // con la hora del aviso en esta visita: sin ella parecía eterno.
+        // con desde cuándo consta en el servidor: sin ello parecía eterno.
         expect(screen.getByRole('status')).toHaveTextContent(t('ui.system.providersDegraded'));
         expect(screen.getByRole('status')).not.toHaveTextContent(labels.degraded);
-        expect(screen.getByRole('status')).toHaveTextContent(/Aviso desde las/);
+        expect(screen.getByRole('status')).toHaveTextContent('Aviso desde las 16:35 CET.');
     });
 
     it('con detalle real nombra el proveedor y el motivo, no «con limitaciones» a secas', async () => {
