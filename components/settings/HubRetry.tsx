@@ -1,5 +1,6 @@
 'use client';
 
+import { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n/client';
 
@@ -14,13 +15,15 @@ import { useT } from '@/lib/i18n/client';
 export default function HubRetry() {
   const t = useT();
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   return (
     <button
       type="button"
-      onClick={() => router.refresh()}
-      className="min-h-11 self-start rounded border border-teal-600 px-4 text-base text-teal-300"
+      aria-disabled={pending}
+      onClick={() => { if (!pending) startTransition(() => router.refresh()); }}
+      className="min-h-11 self-start rounded border border-teal-600 px-4 text-base text-teal-300 aria-disabled:opacity-70"
     >
-      {t('settings.common.retry')}
+      <span aria-live="polite">{t(pending ? 'ui.rateLimit.retrying' : 'settings.common.retry')}</span>
     </button>
   );
 }

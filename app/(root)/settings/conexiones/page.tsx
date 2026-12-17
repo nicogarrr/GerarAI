@@ -5,7 +5,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsNav from '@/components/settings/SettingsNav';
 import ConnectionShortcuts from '@/components/settings/ConnectionShortcuts';
-import SectionRetry from '@/components/settings/SectionRetry';
+import SectionRetry, { SettingsRetryScope } from '@/components/settings/SectionRetry';
 import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { Panel } from '@/components/ui/panel';
 import IBKRConnectionForm from '@/components/settings/IBKRConnectionForm';
@@ -49,7 +49,7 @@ export default async function SettingsConnectionsPage() {
     ? fmt.formatUserDateTime(ibkr.last_success_at, { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
 
-  return (
+  const content = (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.connections.title')}</h1>
       <SettingsNav />
@@ -93,4 +93,5 @@ export default async function SettingsConnectionsPage() {
       </Panel>
     </main>
   );
+  return <SettingsRetryScope>{content}</SettingsRetryScope>;
 }

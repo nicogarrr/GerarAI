@@ -1,10 +1,12 @@
-import { render, screen } from '@testing-library/react';
+import { Suspense, useState } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Ajustes ya no es una página infinita: cada página real (perfil, conexiones,
 // dca-alertas, ia, fiscalidad) pide solo sus datos. Los estados de borde se
 // prueban por página, con las mismas acciones del servidor mockeadas.
 const h = vi.hoisted(() => ({
+    refresh: vi.fn(),
     locale: 'es',
     dca: null as unknown,
     ibkr: null as unknown,
@@ -21,7 +23,7 @@ vi.mock('next/link', () => ({
     default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock('next/navigation', () => ({
-    useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+    useRouter: () => ({ refresh: h.refresh, push: vi.fn(), replace: vi.fn() }),
     usePathname: () => '/settings/ia',
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -32,6 +34,7 @@ vi.mock('@/lib/better-auth/auth', () => ({
     getAuth: vi.fn(async () => ({ api: { getSession: vi.fn(async () => ({ user: { id: 'u1', username: 'nico_ok' } })) } })),
 }));
 vi.mock('@/lib/actions/dca-settings.actions', () => ({ getDcaAlertSettings: vi.fn(async () => h.dca) }));
+vi.mock('@/lib/actions/data-providers.actions', () => ({ getDataProviders: vi.fn(async () => null) }));
 vi.mock('@/lib/actions/ibkr-settings.actions', () => ({ getIBKRConnection: vi.fn(async () => h.ibkr) }));
 vi.mock('@/lib/actions/llm-settings.actions', () => ({
     getLlmSettings: vi.fn(async () => h.llm),
@@ -118,6 +121,52 @@ describe('Ajustes: estados de datos por página', () => {
         h.llm = { ...FRESH['/api/settings/llm'], source: 'tenant' };
         const view = render(<LocaleProvider locale="es">{await SettingsAiPage()}</LocaleProvider>);
         expect(textOf(view)).toContain('Configuración con tu clave API.');
+    });
+
+    it.each([
+        ['es', 'Reintentar', 'Reintentando…', 'ibkr'],
+        ['en', 'Retry', 'Retrying…', 'fuentes'],
+    ] as const)('Conexiones (%s): un solo refresco para las tres secciones', async (locale, idle, waiting, firstId) => {
+        h.locale = locale;
+        empty();
+        const content = await SettingsConnectionsPage();
+        let release!: () => void;
+        let ready = false;
+        const data = new Promise<void>(resolve => { release = () => { ready = true; resolve(); }; });
+        function Reading({ active }: { active: boolean }) {
+            if (active && !ready) throw data;
+            return active ? <p>Lectura terminada</p> : null;
+        }
+        function RouteFixture() {
+            const [active, setActive] = useState(false);
+            h.refresh.mockImplementation(() => setActive(true));
+            return <LocaleProvider locale={locale}><Suspense fallback={null}>{content}<Reading active={active} /></Suspense></LocaleProvider>;
+        }
+        h.refresh.mockReset();
+        const { container } = render(<RouteFixture />);
+        const retry = (id: string) => within(container.querySelector<HTMLElement>(`#${id}`)!).getByRole('button', { name: idle });
+        const first = retry(firstId);
+        const others = [retry(firstId === 'ibkr' ? 'fuentes' : 'ibkr'), retry('salud-fuentes')];
+        first.focus();
+        fireEvent.click(first);
+        expect(first).toHaveFocus();
+        expect(first).toHaveTextContent(waiting);
+        expect(first.querySelector('[aria-live="polite"]')).toHaveTextContent(waiting);
+        for (const button of [first, ...others]) fireEvent.click(button);
+        expect(h.refresh).toHaveBeenCalledTimes(1);
+        for (const button of [first, ...others]) expect(button).toHaveAttribute('aria-disabled', 'true');
+        for (const button of others) expect(button).toHaveAccessibleName(idle);
+        await act(async () => { release(); await data; });
+        expect(await screen.findByText('Lectura terminada')).toBeVisible();
+        expect(first).toHaveFocus();
+        for (const button of [first, ...others]) {
+            expect(button).not.toHaveAttribute('aria-disabled', 'true');
+            expect(button).toHaveAccessibleName(idle);
+        }
+        fireEvent.click(others[0]);
+        fireEvent.click(others[0]);
+        expect(h.refresh).toHaveBeenCalledTimes(3);
+        h.refresh.mockReset();
     });
 
     it('cada acceso conserva su destino aunque IBKR y las fuentes no respondan', async () => {
