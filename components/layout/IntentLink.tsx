@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ComponentProps } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent } from 'react';
 
 /**
  * Enlace de navegacion que precarga la pagina COMPLETA solo cuando el usuario
@@ -16,14 +17,83 @@ import { useState, type ComponentProps } from 'react';
  * ~32 renders de servidor de 1-2,5 s que competian con los datos de la propia
  * pagina. Con intencion, la navegacion sigue siendo instantanea para el
  * destino al que el usuario se dirige.
+ *
+ * Respuesta inmediata al clic (retest dd8df1b4, «navegacion con retardo»):
+ * sin precarga (tactil, o clic nada mas posar el raton) el esqueleto de la
+ * ruta solo aparece cuando llega el primer trozo RSC, y hasta entonces la
+ * pantalla anterior no da ninguna senal: parece que el toque no ha hecho
+ * nada y se vuelve a tocar. Al clic valido se pinta al instante una barra
+ * fina superior (2 px, sin mover nada) y el enlace queda aria-busy; se
+ * retira en cuanto cambia la ruta o a los 15 s si la navegacion no llega.
+ * No es un indicador de progreso inventado: solo dice «tu clic va en
+ * camino», el esqueleto de la ruta sigue siendo el estado de carga real.
  */
 export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'prefetch'>) {
     const [intent, setIntent] = useState(false);
-    const { onPointerEnter, onFocus, ...rest } = props;
+    const [pending, setPending] = useState(false);
+    const pathname = usePathname();
+    const pendingFrom = useRef<string | null>(null);
+    const pendingTo = useRef<string | null>(null);
+    const { onPointerEnter, onFocus, onClick, children, ...rest } = props;
+
+    // La navegacion ha llegado (o se ha ido a otra ruta): fuera la barra.
+    useEffect(() => {
+        if (pendingFrom.current !== null && pathname !== pendingFrom.current) {
+            pendingFrom.current = null;
+            pendingTo.current = null;
+            setPending(false);
+        }
+    }, [pathname]);
+
+    // Llegada a destino con la misma ruta y otra query (p. ej. pestanas
+    // de /propicks): el pathname no cambia, asi que se comprueba la URL
+    // completa. Techo de seguridad de 15 s: si el RSC no resuelve, la
+    // barra no se queda puesta para siempre (el TimedFallback de la ruta
+    // declara el error con reintento).
+    useEffect(() => {
+        if (!pending) return;
+        const check = setInterval(() => {
+            const current = `${window.location.pathname}${window.location.search}`;
+            if (pendingTo.current !== null && current === pendingTo.current) {
+                pendingFrom.current = null;
+                pendingTo.current = null;
+                setPending(false);
+            }
+        }, 250);
+        const timer = setTimeout(() => {
+            pendingFrom.current = null;
+            pendingTo.current = null;
+            setPending(false);
+        }, 15_000);
+        return () => {
+            clearInterval(check);
+            clearTimeout(timer);
+        };
+    }, [pending]);
+
+    const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+        onClick?.(event);
+        if (event.defaultPrevented) return;
+        // Solo navegacion normal en esta pestana: clic modificado, boton
+        // central o destino en otra pestana no navegan aqui.
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (rest.target && rest.target !== '_self') return;
+        const href = typeof rest.href === 'string' ? rest.href : null;
+        if (!href || !href.startsWith('/') || href.startsWith('//')) return;
+        // Mismo destino (con su query): no hay navegacion que anunciar.
+        const current = `${window.location.pathname}${window.location.search}`;
+        if (href === current || href === window.location.pathname || href === pathname) return;
+        pendingFrom.current = pathname;
+        pendingTo.current = href;
+        setPending(true);
+    };
+
     return (
         <Link
             {...rest}
             prefetch={intent ? true : false}
+            aria-busy={pending || undefined}
+            data-nav-pending={pending || undefined}
             onPointerEnter={(event) => {
                 // Un toque también puede emitir mouseenter y foco de
                 // compatibilidad. No son intención de precargar.
@@ -34,6 +104,16 @@ export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'pre
                 if (event.currentTarget.matches(':focus-visible')) setIntent(true);
                 onFocus?.(event);
             }}
-        />
+            onClick={handleClick}
+        >
+            {children}
+            {pending ? (
+                <span
+                    aria-hidden="true"
+                    data-nav-progress
+                    className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-0.5 origin-left animate-pulse bg-teal-300"
+                />
+            ) : null}
+        </Link>
     );
 }

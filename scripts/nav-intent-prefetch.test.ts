@@ -30,3 +30,22 @@ test('el menú lateral y el cajón precargan ramas e hijos solo con intención',
         assert.match(nav, /<IntentLink\b[^>]*href=\{child\.href\}/, file);
     }
 });
+
+test('la cache de router cliente reutiliza la ruta dinamica recien vista (30 s)', () => {
+    // Sin staleTimes.dynamic, Next 15+ vale 0 s: cada clic del menu,
+    // tambien volver a la pantalla de hace 5 s, pide el RSC entero y la
+    // pantalla anterior se queda hasta el primer trozo (retardo medido
+    // en el retest dd8df1b4). 30 s es el defecto de Next 14; revalidar
+    // desde una server action o router.refresh() vacia la cache.
+    const config = readFileSync('next.config.ts', 'utf8');
+    assert.match(config, /staleTimes:\s*\{\s*dynamic:\s*30\s*\}/);
+});
+
+test('IntentLink responde al clic al instante, sin esperar al primer trozo RSC', () => {
+    const link = readFileSync('components/layout/IntentLink.tsx', 'utf8');
+    assert.match(link, /data-nav-progress/);
+    assert.match(link, /data-nav-pending/);
+    assert.match(link, /aria-busy/);
+    // La precarga sigue siendo solo con intencion: nada de prefetch al montar.
+    assert.match(link, /prefetch=\{intent \? true : false\}/);
+});

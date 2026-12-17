@@ -78,6 +78,20 @@ const nextConfig: NextConfig = {
     
     // Optimize bundling
     experimental: {
+        // Retardo de navegacion (retest dd8df1b4): desde Next 15 la cache
+        // de router del cliente para paginas dinamicas vale 0 s, asi que
+        // CADA clic del menu (tambien volver a una pantalla vista hace
+        // 5 s: Inicio -> Cartera -> Inicio) pedia el RSC entero al
+        // servidor y la pantalla anterior se quedaba hasta el primer
+        // trozo. Con 30 s (el defecto de Next 14) revisitar una ruta
+        // recien vista es instantaneo y sin peticion; pasado el plazo se
+        // vuelve a pedir. No es cache de datos de servidor: una server
+        // action que revalida (revalidatePath/updateTag) o un
+        // router.refresh() vacian esta cache, y los paneles con
+        // cotizacion en vivo ya se refrescan al montar. Las cifras
+        // llevan su fecha/hora de dato, nunca se presentan como de
+        // ahora si vienen de esta ventana.
+        staleTimes: { dynamic: 30 },
         optimizePackageImports: ['lucide-react', 'recharts'], // Tree-shake large dependencies
         serverActions: {
             // 16mb: producción propia (gerarai.es), sin el corte de ~4,5 MB
