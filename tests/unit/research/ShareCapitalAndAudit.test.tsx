@@ -99,7 +99,10 @@ describe('SourceAuditDetail', () => {
     ])('sin publicación identificable no apunta a la actual: %j', (fields) => {
         render(<SourceAuditDetail audit={audit(fields)} ticker="X" />);
         expect(screen.queryByRole('link')).toBeNull();
-        expect(screen.getByText(/no está disponible/i)).toBeInTheDocument();
+        // Nunca «Tesis no disponible» habiendo auditoría/fuentes: se nombra
+        // la versión auditada no publicada o la falta de versión.
+        expect(screen.queryByText(/no está disponible/i)).toBeNull();
+        expect(screen.getByText(/versión no publicada|sin versión de tesis identificada/i)).toBeInTheDocument();
     });
     it('auditoría bloqueada sin ningún motivo: lo dice en vez de callar', () => {
         render(<SourceAuditDetail audit={audit()} ticker="X" />);
