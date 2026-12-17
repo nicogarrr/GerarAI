@@ -37,16 +37,35 @@ test('compartir lista enseña el motivo del motor y no duplica el aviso', () => 
   assert.match(panel, /copyFailed/);
 });
 
+function assertBackendContract(rules: string, service: string, lists: string): void {
+  assert.match(rules, /def validate_community_ticker/);
+  const upload = service.match(/^def publish_upload\([\s\S]*?(?=^def )/m)?.[0] ?? '';
+  assert.match(upload, /validate_community_ticker\([\s\S]*?KnowledgeLibraryService\(\)\.ingest_bytes/, 'upload validates the symbol before ingestion');
+  assert.match(upload, /Elige el archivo de tu tesis/);
+  const create = lists.match(/^def create\([\s\S]*?(?=^def )/m)?.[0] ?? '';
+  assert.match(create, /if not looks_like_ticker\(item\["symbol"\]\)[\s\S]*?raise CommentError\([\s\S]*?no parecen tickers[\s\S]*?db\.add\(row\)/, 'watchlist sharing checks the symbol before persisting');
+  assert.match(lists, /looks_like_ticker\(symbol\)/); // Al copiar también se filtra la forma.
+  const feed = service.match(/^def feed\([\s\S]*?(?=^def )/m)?.[0] ?? '';
+  assert.match(feed, /order\s*=\s*\(\s*\(case\(\(func\.upper\(CommunityThesisPublication\.ticker\)\s*== needle\.upper\(\), 0\), else_=1\), followed_first/, 'exact symbol ranks before followed authors');
+  assert.match(feed, /\.order_by\(\*order,/);
+}
+
 test('backend: ZZZZNOPE no se guarda ni se comparte; ticker exacto primero', () => {
   const rules = source('data-engine/app/services/community_thesis_rules.py');
-  assert.match(rules, /def validate_community_ticker/);
   const service = source('data-engine/app/services/community_thesis_service.py');
-  assert.match(service, /validate_community_ticker\(/);
-  assert.match(service, /exact_ticker/);
-  assert.match(service, /Elige el archivo de tu tesis/);
   const lists = source('data-engine/app/services/shared_lists.py');
-  assert.match(lists, /no parecen tickers/);
-  assert.match(lists, /looks_like_ticker\(symbol\)/);
+  assertBackendContract(rules, service, lists);
+  for (const [before, after, failure] of [
+    ['== needle.upper(), 0), else_=1), followed_first', '== needle.upper(), 1), else_=0), followed_first', /exact symbol ranks/],
+    ['normalized_ticker = validate_community_ticker(', 'normalized_ticker = (', /before ingestion/],
+  ] as const) {
+    const mutant = service.replace(before, after);
+    assert.notEqual(mutant, service, 'negative control must change the community service');
+    assert.throws(() => assertBackendContract(rules, mutant, lists), failure);
+  }
+  const noShareValidation = lists.replace('if not looks_like_ticker(item["symbol"])]', 'if False]');
+  assert.notEqual(noShareValidation, lists);
+  assert.throws(() => assertBackendContract(rules, service, noShareValidation), /before persisting/);
 });
 
 test('formulario móvil: archivo primero y resumen opcional al final', () => {
