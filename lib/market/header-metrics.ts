@@ -11,10 +11,14 @@
  * Regla única, general (sin parches por ticker):
  * 1. Métricas de la cotización solo si vienen fechadas (timestamp o
  *    sesión válida): se pintan con SU sesión declarada.
- * 2. Si no, OHLC de la última vela del gráfico, con su fecha declarada,
- *    siempre que la escala sea la misma que la de la cabecera (divisa
- *    del gráfico probada y coincidente; GBp = GBX). Nunca se mezcla una
- *    escala x100 en peniques con un precio en libras.
+ * 2. Si no, OHLC de la última vela del gráfico CON OHLC completo, con
+ *    su fecha declarada, siempre que la escala sea la misma que la de
+ *    la cabecera (divisa del gráfico probada y coincidente; GBp = GBX).
+ *    Nunca se mezcla una escala x100 en peniques con un precio en
+ *    libras. La última barra puede venir solo con cierre (sesión en
+ *    curso sin OHLC servido) mientras la anterior sí trae su vela: la
+ *    tira salía entera en N/D junto a un gráfico con velas. Se pinta
+ *    esa vela completa con SU sesión, nunca como si fuera la de hoy.
  * 3. Cierre anterior: el fechado de la cotización manda; si no hay, el
  *    cierre de la vela anterior a la usada, también fechado.
  * 4. Si la serie va por detrás de lo que la sesión de la cabecera exige
@@ -130,10 +134,26 @@ function chartLagOf(input: HeaderMetricsInput, lastBar: HeaderMetricBar | null):
 
 export function reconcileHeaderMetrics(input: HeaderMetricsInput): HeaderMetrics {
     const quote = input.quote;
-    const history = input.history.filter((bar) => validDay(bar.date) !== null);
+    // Misma limpieza que el gráfico (cleanBars): orden por fecha y, ante
+    // fechas duplicadas, gana la última aparición. Sin esto la tira podía
+    // leer una barra vieja o duplicada que el gráfico ya había descartado.
+    const byDate = new Map<string, HeaderMetricBar>();
+    for (const bar of input.history) {
+        const day = validDay(bar.date);
+        if (day !== null) byDate.set(day, bar);
+    }
+    const history = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
     const lastBar = history.at(-1) ?? null;
-    const prevBar = history.at(-2) ?? null;
     const chartLag = chartLagOf(input, lastBar);
+    // Última vela con OHLC completo y coherente; si ninguna lo trae, la
+    // última barra tal cual (puede aportar una apertura suelta honesta).
+    let chartIndex = -1;
+    for (let i = history.length - 1; i >= 0; i--) {
+        const ohlc = saneOhlc(history[i].open, history[i].high, history[i].low);
+        if (ohlc.open !== null && ohlc.high !== null && ohlc.low !== null) { chartIndex = i; break; }
+    }
+    if (chartIndex < 0 && history.length) chartIndex = history.length - 1;
+    const chartBar = chartIndex >= 0 ? history[chartIndex] : null;
 
     // Cierre anterior fechado de la cotización: manda sobre el del gráfico
     // porque es el de la sesión inmediatamente anterior a la cabecera.
@@ -148,12 +168,21 @@ export function reconcileHeaderMetrics(input: HeaderMetricsInput): HeaderMetrics
     const chartCurrency = normalizeCurrency(input.chartCurrency);
     const quoteCurrency = normalizeCurrency(quote?.currency);
     const sameScale = chartCurrency !== null && (quoteCurrency === null || quoteCurrency === chartCurrency);
-    const chartPrevious = sameScale && prevBar ? positive(prevBar.close) : null;
-    const previous = quotePreviousDated
-        ? { value: quotePrevious, date: quotePreviousDate, fromQuote: true }
-        : chartPrevious !== null && prevBar
-            ? { value: chartPrevious, date: validDay(prevBar.date), fromQuote: false }
-            : { value: null, date: null, fromQuote: false };
+    // Cierre anterior del gráfico: el de la barra previa a la que aporta
+    // el OHLC pintado (conjunto coherente y fechado), no el de una barra
+    // posterior solo-cierre. Para métricas de la cotización manda la
+    // barra previa a la última de la serie.
+    const previousOf = (index: number) => {
+        const prevBar = index > 0 ? history[index - 1] : null;
+        const chartPrevious = sameScale && prevBar ? positive(prevBar.close) : null;
+        return quotePreviousDated
+            ? { value: quotePrevious, date: quotePreviousDate, fromQuote: true }
+            : chartPrevious !== null && prevBar
+                ? { value: chartPrevious, date: validDay(prevBar.date), fromQuote: false }
+                : { value: null, date: null, fromQuote: false };
+    };
+    const previous = previousOf(history.length - 1);
+    const chartPrevious = previousOf(chartIndex);
 
     // 1. Métricas fechadas de la cotización, con su sesión.
     const metricsSession = validDay(quote?.metricsSession);
@@ -176,17 +205,18 @@ export function reconcileHeaderMetrics(input: HeaderMetricsInput): HeaderMetrics
         }
     }
 
-    // 2. OHLC de la última vela, con la misma regla de escala.
-    if (lastBar && sameScale) {
-        const ohlc = saneOhlc(lastBar.open, lastBar.high, lastBar.low);
+    // 2. OHLC de la última vela completa, con la misma regla de escala
+    //    y su sesión declarada (puede no ser la de la última barra).
+    if (chartBar && sameScale) {
+        const ohlc = saneOhlc(chartBar.open, chartBar.high, chartBar.low);
         if (ohlc.open !== null || ohlc.high !== null || ohlc.low !== null) {
             return {
                 ...ohlc,
-                previousClose: previous.value,
+                previousClose: chartPrevious.value,
                 source: 'chart',
-                sessionDate: validDay(lastBar.date),
-                previousDate: previous.date,
-                previousFromQuote: previous.fromQuote,
+                sessionDate: validDay(chartBar.date),
+                previousDate: chartPrevious.date,
+                previousFromQuote: chartPrevious.fromQuote,
                 chartLag,
             };
         }
