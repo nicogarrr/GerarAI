@@ -31,7 +31,10 @@ export type ShareholderIrrResponse = {
   warnings?: string[];
   method?: { chosen?: string; kind_reason?: string };
   /** Unidades verificadas del valor por acción. Ausente en corridas antiguas. */
-  starting_point?: { currency?: string | null; share_basis?: 'ordinary_share' | 'adr' | null } | null;
+  starting_point?: { price?: number | null; currency?: string | null; share_basis?: 'ordinary_share' | 'adr' | null } | null;
+  /** Horizontes por escenario del backend: el exit_price base a 10 años es
+   * el valor terminal que, con el precio de entrada, sostiene la TIR. */
+  scenarios?: Partial<Record<IrrScenario, { horizons?: Record<string, { exit_price?: number | null; irr?: number | null }> }>>;
   /** Reconciliación interna del backend (scenario_model.build_reconciliation):
    * el ponderado cuadra con Σ p·valor de SUS escenarios. Viaja en la
    * respuesta desde H5 pero el tipo la descartaba y el panel no la pintaba. */
