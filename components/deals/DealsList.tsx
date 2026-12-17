@@ -73,7 +73,7 @@ export function DealsList({ deals }: { deals: PublicDealListRow[] }) {
                                 {t('discover.deals.cashPrice')}:{' '}
                                 {deal.cash_price !== null ? f.formatPrice(deal.cash_price, deal.currency) : '—'}
                                 {deal.current_price
-                                    ? ` · ${t('discover.deals.currentPrice')}: ${f.formatPrice(deal.current_price.price, deal.current_price.currency)}`
+                                    ? ` · ${t('discover.deals.currentPrice')}: ${f.formatPrice(deal.current_price.price, deal.current_price.currency)} · ${t('discover.deals.currentAsOf', { date: f.formatDate(deal.current_price.as_of), source: deal.current_price.source })}`
                                     : ` · ${t('discover.deals.noPrice')}`}
                             </span>
                             {deal.math.spread_annualized_pct !== null ? (
