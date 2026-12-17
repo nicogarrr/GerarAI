@@ -1,9 +1,9 @@
-"""Orden determinista de la bandeja: severidad, cartera, fecha.
+"""Orden determinista de la bandeja: severidad, posiciones por peso, fecha.
 
 Dentro de cada banda de estado: severidad efectiva primero (una
 crítica ajena nunca queda tras una alta propia), a igual severidad
-empresas en cartera, después recencia, peso e id como desempate
-total. Es el criterio declarado en la UI de /alerts.
+tus posiciones por peso descendente, después recencia e id como
+desempate total. Es el criterio declarado en la UI de /alerts.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -66,17 +66,19 @@ def test_inbox_ordena_severidad_cartera_y_fecha(db):
     _alert(db, fuera, "fuera-crit", "critical", hours_ago=0)
     _alert(db, grande, "grande-alta", "high", hours_ago=2)
     _alert(db, chica, "chica-crit", "critical", hours_ago=3)
-    # A igual severidad y ambas en cartera manda la recencia, no el peso.
+    # A igual severidad y ambas en cartera manda el peso, no la
+    # recencia: la alta reciente de la posición chica (25 %) no encabeza
+    # sobre la de la grande (75 %) contra lo declarado en la UI.
     _alert(db, chica, "chica-alta", "high", hours_ago=0)
     db.commit()
 
     page = alert_inbox(limit=15, offset=0, priority_only=True, db=db)
 
     assert [item.ticker for item in page.items] == [
-        "CHICA", "FUERA", "CHICA", "GRANDE",
+        "CHICA", "FUERA", "GRANDE", "CHICA",
     ]
     weights = [item.metadata.get("portfolio_weight_pct") for item in page.items]
-    assert weights == [25.0, None, 25.0, 75.0]
+    assert weights == [25.0, None, 75.0, 25.0]
 
 
 def test_sin_posiciones_orden_anterior(db):

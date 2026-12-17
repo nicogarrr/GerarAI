@@ -78,3 +78,17 @@ it('cancela la lectura pendiente al desmontar la campana', async () => {
     unmount();
     expect(signal?.aborted).toBe(true);
 });
+
+it('al entrar en /alerts descarta el conteo de otra página hasta que la bandeja publica el suyo', async () => {
+    const read = vi.fn().mockResolvedValue(response());
+    vi.stubGlobal('fetch', read);
+    const { rerender } = render(<HeaderAlertsLink label="Alertas" />);
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+    route.path = '/alerts';
+    rerender(<HeaderAlertsLink label="Alertas" />);
+    // Cabecera y cuerpo, una sola fuente: sin publicación de la bandeja
+    // no hay badge con la cifra de Inicio.
+    await waitFor(() => expect(screen.queryByTestId('alerts-badge')).toBeNull());
+    act(() => publishInboxCount({ open: 2216, critical: 8, high: 59, medium: 900, low: 1200, info: 49 }));
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^67$/);
+});

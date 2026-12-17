@@ -11,7 +11,7 @@ const page: AlertInboxMeta = {
 };
 
 describe('AlertInboxPager', () => {
-    it('conserva el foco al paginar e impide activar los límites o repetir una lectura en curso', () => {
+    it('conserva el foco al paginar, impide los límites y actualizar no bloquea historial ni paginación', () => {
         const onChange = vi.fn();
         const pager = (offset: number, busy = false) => (
             <LocaleProvider locale="es">
@@ -27,16 +27,23 @@ describe('AlertInboxPager', () => {
         next.focus();
         fireEvent.click(next);
         expect(onChange).toHaveBeenCalledExactlyOnceWith(15, false);
+        // Actualizando (busy): la navegación sigue viva y la petición
+        // nueva sustituye a la en vuelo; antes quedaba deshabilitada
+        // decenas de segundos mientras la bandeja se releía.
         view.rerender(pager(0, true));
         expect(next).toHaveFocus();
-        expect(next).toHaveAttribute('aria-disabled', 'true');
+        expect(next).toHaveAttribute('aria-disabled', 'false');
+        expect(next).toHaveAttribute('aria-busy', 'true');
         fireEvent.click(next);
-        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledTimes(2);
+        expect(onChange).toHaveBeenLastCalledWith(15, false);
+        const history = screen.getByRole('button', { name: 'Por revisar' });
+        expect(history).not.toBeDisabled();
         view.rerender(pager(30));
         expect(next).toHaveFocus();
         expect(next).toHaveAttribute('aria-disabled', 'true');
         fireEvent.click(next);
-        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledTimes(2);
         fireEvent.click(previous);
         expect(onChange).toHaveBeenLastCalledWith(15, false);
     });
@@ -73,8 +80,8 @@ describe('AlertInboxPager', () => {
                 />
             </LocaleProvider>,
         );
-        expect(screen.getByText(/Orden: severidad \(crítica primero\)/)).toBeVisible();
+        expect(screen.getByText(/Orden: severidad \(crítica primero\); a igual nivel, tus posiciones por peso y luego lo más reciente/)).toBeVisible();
         // 10 dic 23:41 en Madrid: con día, no solo la hora.
-        expect(screen.getByRole('status')).toHaveTextContent(/10 dic.*23:41.*actualizando/);
+        expect(screen.getByText(/10 dic.*23:41.*actualizando/)).toBeVisible();
     });
 });

@@ -184,7 +184,7 @@
     "showMorePage": "Show the other {count} on this page",
     "showFewerPage": "Show fewer",
     "reviewEmpty": "No alerts to review.",
-    "orderNote": "Order: severity first (critical at the top); within a level, your holdings and then the most recent.",
+    "orderNote": "Order: severity first (critical at the top); within a level, your holdings by weight and then the most recent.",
     "asOf": "Data as of {time}; refreshing…",
     "showHistory": "View history",
     "loadingReview": "Calculating the inbox total…",

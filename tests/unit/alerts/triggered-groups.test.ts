@@ -523,7 +523,7 @@ describe('displaySeverity: dirección manda sobre materialidad', () => {
   });
 });
 
-describe('orden determinista: severidad, cartera, fecha', () => {
+describe('orden determinista: severidad, posiciones por peso, fecha', () => {
   it('crítica sin posición antes que alta en cartera; peso declarado', () => {
     const groups = groupTriggeredAlerts([
       { ...alert(1, 'critical', 'FUERA'), portfolioWeightPct: undefined },
@@ -534,6 +534,20 @@ describe('orden determinista: severidad, cartera, fecha', () => {
     expect(groups.map((g) => g.ticker)).toEqual(['FUERA', 'GRANDE', 'CHICA']);
     expect(groups[1].portfolioWeightPct).toBe(40);
     expect(groups[0].portfolioWeightPct).toBe(0);
+  });
+
+  it('a igual severidad manda el peso en posiciones, no la recencia (ASTS 61,3 % antes que ONDS 3,6 %)', () => {
+    const groups = groupTriggeredAlerts([
+      { ...alert(1, 'high', 'ONDS', 'price', '2026-12-14T11:00:00Z'), portfolioWeightPct: 3.6 },
+      { ...alert(2, 'high', 'ASTS', 'price', '2026-12-14T08:00:00Z'), portfolioWeightPct: 61.3 },
+      { ...alert(3, 'high', 'FUERA', 'price', '2026-12-14T12:00:00Z') },
+    ]);
+    expect(groups.map((g) => g.ticker)).toEqual(['ASTS', 'ONDS', 'FUERA']);
+    const view = triageTriggeredView([
+      { ...alert(1, 'high', 'ONDS', 'price', '2026-12-14T11:00:00Z'), status: 'open', portfolioWeightPct: 3.6 },
+      { ...alert(2, 'high', 'ASTS', 'price', '2026-12-14T08:00:00Z'), status: 'open', portfolioWeightPct: 61.3 },
+    ], true);
+    expect(view.visible.map((i) => i.id)).toEqual([2, 1]);
   });
 
   it('la vista de triaje espeja el orden del servidor', () => {

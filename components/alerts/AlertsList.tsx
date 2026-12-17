@@ -62,6 +62,59 @@ const CHIP_OFF = 'border-gray-700 text-gray-300 hover:border-gray-500';
 /** Diez valores para leer; hasta 50 para trabajar en lote sin romper grupos. */
 const PAGE_SIZES = [DEFAULT_PAGE_SIZE, 25, 50] as const;
 
+const LIST_FILTERS: readonly AlertListFilter[] = [
+    'all', 'mine', 'automatic', 'fired', 'never_fired', 'snoozed',
+    'price_above', 'price_below', 'price_change', 'news', 'earnings',
+    'thesis_invalidation', 'ma_cross', 'combined',
+];
+
+/**
+ * Estado de lectura en la URL (?q=&filter=&open=&groups=): recargar o
+ * compartir el enlace conservaba ni la búsqueda ni lo desplegado, y con
+ * cientos de reglas volver a encontrar lo que estabas mirando era el
+ * trabajo entero otra vez. Se escribe con replaceState (sin navegación
+ * ni remontaje: el foco y el scroll no se mueven) y se lee al montar.
+ * Solo estos parámetros se tocan; el resto de la URL (symbol/type/value
+ * del alta) queda intacto.
+ */
+function readListUrlState(): {
+    query: string; filter: AlertListFilter; openRows: Set<string>; openGroups: Set<string>;
+} {
+    const empty = { query: '', filter: 'all' as AlertListFilter, openRows: new Set<string>(), openGroups: new Set<string>() };
+    if (typeof window === 'undefined' || !window.location.pathname.endsWith('/alerts')) return empty;
+    const params = new URLSearchParams(window.location.search);
+    const filter = params.get('filter');
+    const ids = (name: string) => new Set(
+        (params.get(name) ?? '').split(',').map((id) => decodeURIComponent(id)).filter(Boolean),
+    );
+    return {
+        query: params.get('q') ?? '',
+        filter: LIST_FILTERS.includes(filter as AlertListFilter) ? filter as AlertListFilter : 'all',
+        openRows: ids('open'),
+        openGroups: ids('groups'),
+    };
+}
+
+function writeListUrlState(state: {
+    query: string; filter: AlertListFilter; openRows: ReadonlySet<string>; openGroups: ReadonlySet<string>;
+}) {
+    if (typeof window === 'undefined' || !window.location.pathname.endsWith('/alerts')) return;
+    const params = new URLSearchParams(window.location.search);
+    const put = (name: string, value: string) => {
+        if (value) params.set(name, value);
+        else params.delete(name);
+    };
+    put('q', state.query.trim());
+    put('filter', state.filter === 'all' ? '' : state.filter);
+    put('open', [...state.openRows].map(encodeURIComponent).join(','));
+    put('groups', [...state.openGroups].map(encodeURIComponent).join(','));
+    const search = params.toString();
+    const url = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+    if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+        window.history.replaceState(window.history.state, '', url);
+    }
+}
+
 function groupCount(n: number, one: string, many: (n: number) => string): string {
     if (n === 0) return '';
     return n === 1 ? one : many(n);
@@ -299,14 +352,18 @@ function AlertRow({
 export function AlertsList(props: Props) {
     const ti = useT();
     const { alerts, isSnoozed } = props;
-    const [filter, setFilter] = useState<AlertListFilter>('all');
-    const [query, setQuery] = useState('');
+    const [initialUrlState] = useState(readListUrlState);
+    const [filter, setFilter] = useState<AlertListFilter>(initialUrlState.filter);
+    const [query, setQuery] = useState(initialUrlState.query);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
     const listRef = useRef<HTMLUListElement>(null);
     const focusAfterPaging = useRef(false);
-    const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
-    const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
+    const [openRows, setOpenRows] = useState<Set<string>>(initialUrlState.openRows);
+    const [openGroups, setOpenGroups] = useState<Set<string>>(initialUrlState.openGroups);
+    useEffect(() => {
+        writeListUrlState({ query, filter, openRows, openGroups });
+    }, [query, filter, openRows, openGroups]);
     /** Reglas seleccionadas para el lote: ids, así la selección sobrevive al
      * cambio de página y de filtro; las acciones resuelven contra `alerts`. */
     const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());

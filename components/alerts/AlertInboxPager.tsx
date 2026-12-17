@@ -47,9 +47,14 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
         : t('alerts.triggered.allCount');
     const size = inboxSize(page);
     const end = Math.min(offset + limit, size);
-    // Conserva el foco al pedir otra página y al alcanzar un extremo.
-    const previousUnavailable = busy || offset === 0;
-    const nextUnavailable = busy || end >= size;
+    // Actualizar no bloquea la navegación: la lectura de la bandeja puede
+    // tardar decenas de segundos y deshabilitar historial/paginación
+    // mientras tanto dejaba la pantalla muerta. Pedir otra vista en
+    // vuelo la sustituye (el gestor descarta la respuesta tardía por
+    // secuencia); solo los extremos reales impiden paginar. `busy` solo
+    // se anuncia (aria-busy), no deshabilita.
+    const previousUnavailable = offset === 0;
+    const nextUnavailable = end >= size;
     return <>
         {/* Titular accionable primero y UNA sola vez: «68 por revisar
             (Crítica ×a · Alta ×b)». Antes el mismo 68 se repetía en el
@@ -77,8 +82,7 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
         ) : null}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
-                <button className={button} type="button" disabled={busy}
-                    title={busy ? t('alerts.triggered.busyReason') : undefined}
+                <button className={button} type="button" aria-busy={busy}
                     aria-pressed={priorityOnly} onClick={() => !priorityOnly && onChange(0, true)}>
                     {t('alerts.triggered.reviewFilter')}
                 </button>
@@ -86,8 +90,7 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
                     se calcula al pedirlo): el acceso al historial no puede
                     depender de comparar pending con total, o con 0 abiertas
                     el historial quedaría inalcanzable. */}
-                <button className={button} type="button" disabled={busy}
-                    title={busy ? t('alerts.triggered.busyReason') : undefined}
+                <button className={button} type="button" aria-busy={busy}
                     aria-pressed={!priorityOnly} onClick={() => priorityOnly && onChange(0, false)}>
                     {history}
                 </button>
@@ -99,14 +102,14 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
                             start: formatNumber(offset + 1), end: formatNumber(end), total: formatNumber(size),
                         })}
                     </span>
-                    <button className={button} type="button" aria-disabled={previousUnavailable}
-                        title={busy ? t('alerts.triggered.busyReason') : offset === 0 ? t('alerts.triggered.firstPage') : undefined}
+                    <button className={button} type="button" aria-disabled={previousUnavailable} aria-busy={busy}
+                        title={offset === 0 ? t('alerts.triggered.firstPage') : undefined}
                         aria-label={t('alerts.triggered.previousPage')}
                         onClick={() => { if (!previousUnavailable) onChange(Math.max(offset - limit, 0), priorityOnly); }}>
                         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </button>
-                    <button className={button} type="button" aria-disabled={nextUnavailable}
-                        title={busy ? t('alerts.triggered.busyReason') : end >= size ? t('alerts.triggered.lastPage') : undefined}
+                    <button className={button} type="button" aria-disabled={nextUnavailable} aria-busy={busy}
+                        title={end >= size ? t('alerts.triggered.lastPage') : undefined}
                         aria-label={t('alerts.triggered.nextPage')} onClick={() => { if (!nextUnavailable) onChange(end, priorityOnly); }}>
                         <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>

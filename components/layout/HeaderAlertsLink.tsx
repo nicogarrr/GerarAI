@@ -24,6 +24,13 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
     const { formatNumber } = useFormat();
     const current = usePathname() === '/alerts';
     const [count, setCount] = useState<OpenAlertsCount | null>(null);
+    // Al entrar en /alerts el conteo traído de otra página deja de valer
+    // (ver efecto): se descarta en render, sin esperar a un efecto.
+    const [wasCurrent, setWasCurrent] = useState(current);
+    if (wasCurrent !== current) {
+        setWasCurrent(current);
+        if (current) setCount(null);
+    }
     const readVersion = useRef(0);
     const cancelRead = useRef<(() => void) | null>(null);
 
@@ -67,6 +74,10 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
         };
         // En /alerts gobierna su página: una petición independiente podría
         // llegar tarde y sustituir un total más reciente después de actuar.
+        // Tampoco vale el conteo traído de otra página: es otra lectura y
+        // la cabecera enseñaba 68/2.217 mientras el cuerpo ya decía
+        // 67/2.216. Sin conteo publicado por la bandeja, sin badge
+        // (descartado arriba al cambiar `current`).
         if (current) window.addEventListener(ALERT_INBOX_COUNT, receive);
         else queueMicrotask(() => { if (mounted) void refresh(); });
         // El navegador puede emitir focus y visibilitychange en cualquier

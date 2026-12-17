@@ -406,7 +406,26 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
      *  primeras: con decenas por revisar, quince tarjetas con botones
      *  abruman antes de decidir la primera. Se repliega al cambiar de
      *  página o de vista. */
-    const [showAllPageItems, setShowAllPageItems] = useState(false);
+    // Desplegada entera también tras recargar (?expanded=1 en la URL,
+    // replaceState sin remontaje); sin él, recargar replegaba la página
+    // a 5 tarjetas y se perdía lo que estabas revisando.
+    const [showAllPageItems, setShowAllPageItems] = useState(
+        () => searchParams.get('expanded') === '1',
+    );
+    const setShowAllPageItemsPersisted = (next: boolean | ((value: boolean) => boolean)) => {
+        setShowAllPageItems((value) => {
+            const resolved = typeof next === 'function' ? next(value) : next;
+            if (typeof window !== 'undefined') {
+                const params = new URLSearchParams(window.location.search);
+                if (resolved) params.set('expanded', '1');
+                else params.delete('expanded');
+                const search = params.toString();
+                window.history.replaceState(window.history.state, '',
+                    `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
+            }
+            return resolved;
+        });
+    };
     // El servidor ya ha aplicado identidad y filtro a la página. El triaje
     // local solo se utiliza en una copia antigua o sin el nuevo contrato.
     // Una muestra o copia antigua tampoco debe abrir el historial entre
@@ -417,8 +436,15 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const triggeredView = page
         ? { visible: triggered, actionableCount: 0, hiddenCount: 0 }
         : triageTriggeredView(distinctTriggered, showAllTriggered);
-    useEffect(() => { setShowAllPageItems(false); }, [page?.offset, page?.priorityOnly]);
-    // Grupos ya ordenados (severidad, cartera, fecha): en la vista por
+    const lastPageKey = useRef<string | null>(null);
+    useEffect(() => {
+        const key = page ? `${page.offset}:${page.priorityOnly}` : null;
+        if (key !== null && lastPageKey.current !== null && key !== lastPageKey.current) {
+            setShowAllPageItemsPersisted(false);
+        }
+        if (key !== null) lastPageKey.current = key;
+    }, [page]);
+    // Grupos ya ordenados (severidad, posiciones por peso, fecha): en la vista por
     // revisar se enseñan las 5 primeras tarjetas y el resto de la página
     // queda plegado tras un botón con su conteo. El historial, que el
     // usuario pide expresamente, se enseña entero como hasta ahora.
@@ -1696,7 +1722,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 </div>
             ) : null}
             {showInbox && !showingCache ? (
-                <AlertBacklogPanel onChanged={() => void loadAlerts(true)} />
+                <AlertBacklogPanel openCount={page?.openCount ?? null} onChanged={() => void loadAlerts(true)} />
             ) : null}
             {showInbox ? (
                 <div className="mb-4 sm:mb-6" id="disparadas" aria-busy={pageBusy}>
@@ -1871,7 +1897,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             variant="outline"
                             size="sm"
                             aria-expanded={showAllPageItems}
-                            onClick={() => setShowAllPageItems((value) => !value)}
+                            onClick={() => setShowAllPageItemsPersisted((value) => !value)}
                             className="mt-3 min-h-[44px] px-3 text-sm sm:min-h-11"
                         >
                             {showAllPageItems

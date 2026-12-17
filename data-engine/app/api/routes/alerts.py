@@ -1332,18 +1332,17 @@ def _portfolio_weights(db) -> dict[int, float]:
 
 def _ordered_inbox(representatives, now, ticker, weights=None):
     # Orden determinista y explicable en la UI («Orden: severidad
-    # (crítica primero); a igual nivel, tus posiciones y lo más
-    # reciente»): primero la banda de estado (abiertas accionables,
-    # abiertas resto, reconocidas, silenciadas, cerradas) y dentro de
-    # cada banda severidad efectiva, estar en cartera, fecha de
-    # disparo descendente, peso e id descendente como desempate total.
-    # Antes mandaba estar en cartera sobre la severidad (una alta de tu
-    # posición encabezaba sobre una crítica ajena sin que nada lo
-    # dijera), el peso sobre la recencia y un diferido de diversidad
-    # (máx. 3 por empresa y segmento) rompía la fecha dentro del mismo
-    # nivel: el orden se leía incoherente. La cartera sigue
-    # desempatando dentro de la misma severidad, que es donde ayuda
-    # sin esconder una crítica. `ticker` se conserva en la firma por
+    # (crítica primero); a igual nivel, tus posiciones por peso y luego
+    # lo más reciente»): primero la banda de estado (abiertas
+    # accionables, abiertas resto, reconocidas, silenciadas, cerradas)
+    # y dentro de cada banda severidad efectiva, peso en posiciones
+    # descendente, fecha de disparo descendente e id descendente como
+    # desempate total. El peso manda sobre la fecha dentro de la misma
+    # severidad: con recencia primero, una alta de una posición del
+    # 3,6 % encabezaba sobre otra del 61,3 % y el orden no cumplía lo
+    # declarado. Sin posición el peso es 0 y entre esas manda la fecha.
+    # La severidad sigue mandando sobre la cartera (una alta propia no
+    # esconde una crítica ajena). `ticker` se conserva en la firma por
     # los llamantes; ya no altera el orden.
     weights = weights or {}
     rank = {name: index for index, name in enumerate(SEVERITIES)}
@@ -1361,9 +1360,8 @@ def _ordered_inbox(representatives, now, ticker, weights=None):
         return (
             band(row),
             rank.get(row.effective_severity, rank["medium"]),
-            0 if weight(row) > 0 else 1,
-            -(at.timestamp() if at else 0),
             -weight(row),
+            -(at.timestamp() if at else 0),
             -row.id,
         )
 
