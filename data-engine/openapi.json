@@ -4033,6 +4033,28 @@
         "title": "CommunityCommentReviewOut",
         "type": "object"
       },
+      "CommunityLibraryThesesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CommunityLibraryThesesOut",
+        "type": "object"
+      },
       "CommunityNotificationChannelsOut": {
         "properties": {
           "email": {
@@ -4114,6 +4136,11 @@
         "properties": {
           "channels": {
             "$ref": "#/components/schemas/CommunityNotificationChannelsOut"
+          },
+          "has_more": {
+            "default": false,
+            "title": "Has More",
+            "type": "boolean"
           },
           "items": {
             "items": {
@@ -98837,12 +98864,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  "title": "Response Community Theses Api Knowledge Community Theses Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/CommunityLibraryThesesOut"
                 }
               }
             },

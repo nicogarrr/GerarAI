@@ -59,6 +59,7 @@ const investorProfile = z.object({
   })),
   lists: z.array(z.object({
     id: z.number().int(), title: z.string(), description: z.string(), items: z.array(weight),
+    items_total: z.number().int().nonnegative().nullish(),
   })),
   updated_at: z.string().min(1),
 }).refine((data) => data.portfolio_public === (data.portfolio !== null))

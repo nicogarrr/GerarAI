@@ -205,6 +205,8 @@ export async function CommunityTheses(
               <p>{t('research.communityTheses.notificationsChannels')}</p>
             </InfoTip>
           </h3>
+          {/* Diez a la vista y el resto a un toque, declarado: antes
+              el aviso 11 en adelante desaparecía sin decirlo. */}
           <ul className="mt-2 grid gap-1 text-sm text-gray-300">
             {notifications.items.slice(0, 10).map((item, index) => (
               <li className="min-w-0 [overflow-wrap:anywhere]" key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
@@ -231,6 +233,44 @@ export async function CommunityTheses(
               </li>
             ))}
           </ul>
+          {notifications.items.length > 10 ? (
+            <details className="mt-1">
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+                {t('research.communityTheses.notificationsMore', { count: notifications.items.length - 10 })}
+              </summary>
+              <ul className="grid gap-1 text-sm text-gray-300">
+                {notifications.items.slice(10).map((item, index) => (
+              <li className="min-w-0 [overflow-wrap:anywhere]" key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
+                {/* El aviso lleva a su destino: un comentario, a la
+                    conversación; un me gusta o una copia, a la tarjeta de
+                    la tesis. Sin enlace era un callejón sin salida: había
+                    que buscar la tesis a mano en el listado. */}
+                <Link
+                  className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
+                  data-testid="community-thesis-notification-link"
+                  href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${item.publication_id}#${item.kind === 'comment' ? `community-thesis-comments-${item.publication_id}` : `community-thesis-${item.publication_id}`}`}
+                >
+                  <span>
+                    {item.kind === 'comment'
+                      ? t('research.communityTheses.notificationComment', { actor: item.actor ?? '', title: item.publication_title })
+                      : item.kind === 'fork'
+                        ? t('research.communityTheses.notificationFork', { actor: item.actor ?? '', title: item.publication_title })
+                        : item.kind === 'correction'
+                          ? t('research.communityTheses.notificationCorrection', { title: item.publication_title })
+                          : t('research.communityTheses.notificationLike', { actor: item.actor ?? '', title: item.publication_title })}
+                    {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
+                  </span>
+                </Link>
+              </li>
+            ))}
+              </ul>
+            </details>
+          ) : null}
+          {notifications.hasMore ? (
+            <p className="mt-1 text-sm text-gray-400" role="status">
+              {t('research.communityTheses.notificationsTruncated', { shown: notifications.items.length })}
+            </p>
+          ) : null}
         </div>
       ) : null}
 

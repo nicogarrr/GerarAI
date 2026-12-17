@@ -165,6 +165,7 @@ class CommunityNotificationChannelsOut(BaseModel):
 class CommunityNotificationsOut(BaseModel):
     items: list[CommunityNotificationOut]
     channels: CommunityNotificationChannelsOut
+    has_more: bool = False
 
 
 class CommunityPublicSummaryOut(BaseModel):

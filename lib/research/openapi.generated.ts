@@ -12516,6 +12516,15 @@ export interface components {
             /** Next After Id */
             next_after_id: number | null;
         };
+        /** CommunityLibraryThesesOut */
+        CommunityLibraryThesesOut: {
+            /** Items */
+            items: {
+                [key: string]: unknown;
+            }[];
+            /** Total */
+            total: number;
+        };
         /** CommunityNotificationChannelsOut */
         CommunityNotificationChannelsOut: {
             /** Email */
@@ -12541,6 +12550,11 @@ export interface components {
         /** CommunityNotificationsOut */
         CommunityNotificationsOut: {
             channels: components["schemas"]["CommunityNotificationChannelsOut"];
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
             /** Items */
             items: components["schemas"]["CommunityNotificationOut"][];
         };
@@ -35525,9 +35539,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["CommunityLibraryThesesOut"];
                 };
             };
             /** @description Validation Error */
