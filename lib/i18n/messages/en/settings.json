@@ -398,7 +398,6 @@
     "changeLater": "You can change it whenever you like in Settings > Profile."
   },
   "sourcesHealth": {
-    "link": "Sources",
     "title": "Data source health",
     "overallHealthy": "All good",
     "overallDegraded": "Some sources have problems",
