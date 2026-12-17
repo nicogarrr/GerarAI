@@ -40,6 +40,20 @@ it('solo abrevia la insignia; mientras recalcula y tras un fallo mantiene el úl
     expect(read).toHaveBeenCalledTimes(3);
 });
 
+it.each([
+    // Un solo evento: antes «1 eventos por revisar de 1 eventos abiertos».
+    [{ open: 1, critical: 1, high: 0, medium: 0, low: 0, info: 0 },
+        'Alertas: 1 evento por revisar (crítica o alta) de 1 evento abierto en la bandeja. No son reglas activas.'],
+    [{ open: 302, critical: 0, high: 1, medium: 301, low: 0, info: 0 },
+        'Alertas: 1 evento por revisar (crítica o alta) de 302 eventos abiertos en la bandeja. No son reglas activas.'],
+    [{ open: 1, critical: 0, high: 0, medium: 1, low: 0, info: 0 },
+        'Alertas: 0 eventos por revisar (crítica o alta) de 1 evento abierto en la bandeja. No son reglas activas.'],
+])('el nombre accesible concuerda en singular y plural (%o)', async (single, expected) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ data: single })));
+    render(<HeaderAlertsLink label="Alertas" />);
+    await waitFor(() => expect(screen.getByRole('link')).toHaveAccessibleName(expected));
+});
+
 it('sin sesión (401) sí retira el conteo privado', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response())
         .mockResolvedValueOnce(new Response(null, { status: 401 })));
