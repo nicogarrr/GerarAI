@@ -36,11 +36,10 @@ function rangeInDays(desde: string, hasta: string): number {
 
 /** Un rango solo se usa si ambos extremos son fechas reales y caben en NASDAQ. */
 function requestedRange(params: Record<string, string | string[] | undefined>): { desde?: string; hasta?: string; invalid: boolean } {
-  const rawDesde = typeof params.desde === 'string' ? params.desde : undefined;
-  const rawHasta = typeof params.hasta === 'string' ? params.hasta : undefined;
-  if (!rawDesde && !rawHasta) return { invalid: false };
-  const desde = validDay(rawDesde);
-  const hasta = validDay(rawHasta);
+  if (params.desde === undefined && params.hasta === undefined) return { invalid: false };
+  if (typeof params.desde !== 'string' || typeof params.hasta !== 'string') return { invalid: true };
+  const desde = validDay(params.desde);
+  const hasta = validDay(params.hasta);
   if (!desde || !hasta || desde > hasta || rangeInDays(desde, hasta) + 1 > MAX_RANGE_DAYS) {
     return { invalid: true };
   }
@@ -62,7 +61,10 @@ export default async function DividendCalendarPage({
     const waitSeconds = researchRateLimitWaitSeconds(error);
     if (waitSeconds !== null) return <ResearchRateLimited waitSeconds={waitSeconds} />;
     if (isBackendUnavailableError(error)) {
-      return <BackendOffline feature={ti('calendar.dividends.offlineFeature')} retryHref="/calendar/dividendos" />;
+      const retryHref = range.desde && range.hasta
+        ? `/calendar/dividendos?${new URLSearchParams({ desde: range.desde, hasta: range.hasta })}`
+        : '/calendar/dividendos';
+      return <BackendOffline feature={ti('calendar.dividends.offlineFeature')} retryHref={retryHref} />;
     }
     throw error;
   }

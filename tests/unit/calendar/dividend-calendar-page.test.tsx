@@ -97,6 +97,33 @@ describe('Dividend calendar page', () => {
     expect(screen.getByRole('link', { name: 'Backend offline' })).toHaveAttribute('href', '/calendar/dividendos');
   });
 
+  it('un error de transporte conserva el rango válido al reintentar', async () => {
+    getDividendCalendar.mockRejectedValueOnce(new AppError('backend apagado', 'EXTERNAL_API_ERROR', 502));
+    render(await DividendCalendarPage({
+      searchParams: Promise.resolve({ desde: '2026-12-03', hasta: '2026-12-09', ignore: 'not-a-filter' }),
+    }));
+    expect(getDividendCalendar).toHaveBeenCalledExactlyOnceWith({ desde: '2026-12-03', hasta: '2026-12-09' });
+    expect(screen.getByRole('link', { name: 'Backend offline' })).toHaveAttribute(
+      'href', '/calendar/dividendos?desde=2026-12-03&hasta=2026-12-09',
+    );
+  });
+
+  it.each([
+    { desde: ['2026-12-01', '2026-12-02'], hasta: ['2026-12-03', '2026-12-04'] },
+    { desde: '', hasta: '' },
+  ])('un filtro enviado pero ambiguo declara el rango por defecto: %j', async (searchParams) => {
+    getDividendCalendar.mockResolvedValueOnce(calendar);
+    render(await DividendCalendarPage({ searchParams: Promise.resolve(searchParams) }));
+    expect(getDividendCalendar).toHaveBeenCalledExactlyOnceWith({ desde: undefined, hasta: undefined });
+    expect(screen.getByRole('status')).toHaveTextContent('entre 1 y 31 días');
+  });
+
+  it('un rango inválido no se copia al reintento de transporte', async () => {
+    getDividendCalendar.mockRejectedValueOnce(new AppError('backend apagado', 'EXTERNAL_API_ERROR', 502));
+    render(await DividendCalendarPage({ searchParams: Promise.resolve({ desde: '2026-02-30', hasta: '2026-03-03' }) }));
+    expect(screen.getByRole('link', { name: 'Backend offline' })).toHaveAttribute('href', '/calendar/dividendos');
+  });
+
   it('un 429 muestra la pantalla de reintento con espera, no la de backend caído', async () => {
     getDividendCalendar.mockRejectedValueOnce(new AppError('rate limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 120 }));
 
@@ -125,7 +152,7 @@ describe('Dividend calendar page', () => {
 
     render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
 
-    expect(screen.queryByText('dividendos')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^0 dividendos$/)).not.toBeInTheDocument();
     expect(screen.getByText('lista de dividendos')).toBeVisible();
   });
 
@@ -134,7 +161,7 @@ describe('Dividend calendar page', () => {
 
     render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
 
-    expect(screen.getByText('dividendos')).toBeVisible();
+    expect(screen.getByText(/^2 dividendos$/)).toBeVisible();
   });
 
   it('la metadata sale del diccionario', async () => {

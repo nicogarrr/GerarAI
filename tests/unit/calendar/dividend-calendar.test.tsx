@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let pathname = '/calendar/dividendos';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
+vi.mock('next/link', () => ({
+  useLinkStatus: () => ({ pending: false }),
+  default: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props} data-next-link>{children}</a>,
+}));
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => undefined }),
   headers: async () => new Headers(),
@@ -97,9 +101,9 @@ describe('DividendCalendarEvents', () => {
     // cuerpo queda en blanco (causa raíz del Calendario 2,5).
     expect(screen.getByRole('status')).toHaveTextContent('la lista puede estar incompleta');
     expect(screen.queryByText('Sin dividendos publicados por NASDAQ en este rango.')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute(
-      'href', '/calendar/dividendos?desde=2026-12-01&hasta=2026-12-07',
-    );
+    const retry = screen.getByRole('link', { name: 'Reintentar' });
+    expect(retry).toHaveAttribute('href', '/calendar/dividendos?desde=2026-12-01&hasta=2026-12-07');
+    expect(retry).not.toHaveAttribute('data-next-link'); // la misma URL debe volver a pedir el documento
   });
 
   it('avisa de la copia guardada y del rango sin eventos', async () => {
