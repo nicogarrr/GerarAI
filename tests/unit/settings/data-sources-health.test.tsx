@@ -59,6 +59,25 @@ describe('parseDataSourcesHealth (P11)', () => {
         expect(health.overall).toBe('healthy');
     });
 
+    it('duplicadas se funden con el peor estado y un freno agotado no se anuncia', () => {
+        const health = parseDataSourcesHealth({
+            sources: [
+                { name: 'Yahoo', status: 'healthy', last_checked_at: null, consecutive_failures: 0 },
+                { name: 'Yahoo', status: 'failing', last_checked_at: null, consecutive_failures: -2 },
+                { name: ' ', status: 'healthy', last_checked_at: null, consecutive_failures: 0 },
+            ],
+            provider_brakes: [
+                { provider: 'gdelt', ttl_seconds: 0 },
+                { provider: 'finnhub', ttl_seconds: -30 },
+                { provider: 'fmp', ttl_seconds: 120 },
+                { provider: 'fmp', ttl_seconds: 600 },
+            ],
+        })!;
+        expect(health.counts).toEqual({ healthy: 0, degraded: 0, failing: 1, unknown: 0 });
+        expect(health.problems).toHaveLength(1);
+        expect(health.brakes).toEqual([{ provider: 'fmp', minutesLeft: 10 }]);
+    });
+
     it.each([[null], [{}], [{ sources: [] }], [{ sources: 'no' }], ['x']])(
         'payload %j -> null', (p) => expect(parseDataSourcesHealth(p)).toBeNull());
 });
