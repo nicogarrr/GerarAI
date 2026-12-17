@@ -124,10 +124,10 @@ def test_workers_de_proveedor_en_compose():
     for nombre in ("worker", "worker-externa", "worker-gdelt"):
         comando = compose["services"][nombre]["command"]
         assert "finnhub" not in comando and '"yahoo"' not in comando, nombre
-    # Techo 23232 MiB frente a host23972; margen740+swap, no garantia de capacidad (A21).
+    # Techo 27328 MiB contando 2 replicas knowledge; overcommit sobre host23972, swap 4 GiB, no garantia de capacidad.
     _assert_memory_budget(compose)
     compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "8G"
-    with pytest.raises(AssertionError, match="23232"):
+    with pytest.raises(AssertionError, match="27328"):
         _assert_memory_budget(compose)
 
 
@@ -167,5 +167,6 @@ def _assert_memory_budget(compose):
         assert "memory" in limits, f"{name} sin limite de memoria"
         memory = str(limits["memory"])
         value = float(memory.rstrip("MG"))
-        total += int(value * 1024) if memory.endswith("G") else int(value)
-    assert total <= 23232, f"los limites suman {total} MiB (>23232 MiB)"
+        replicas = int(service.get("deploy", {}).get("replicas", 1))
+        total += replicas * (int(value * 1024) if memory.endswith("G") else int(value))
+    assert total <= 27328, f"los limites suman {total} MiB (>27328 MiB)"
