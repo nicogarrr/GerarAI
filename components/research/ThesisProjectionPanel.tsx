@@ -52,14 +52,15 @@ export function ThesisProjectionPanel({ data, locale = DEFAULT_LOCALE }: { data:
         const hasDatedQuote = price !== null && Number.isFinite(price) && price > 0 && quoteDay !== null;
         // The current model anchors the target and margin to this same dated quote.
         const targetValue = hasDatedQuote ? target.valor : null;
-        const hasMargin = Number.isFinite(targetValue) && target.mos !== null && Number.isFinite(target.mos);
+        const mos = target.mos;
+        const margin = Number.isFinite(targetValue) && mos !== null && Number.isFinite(mos) ? mos : null;
         return (
           <div key={scenario} className="rounded-lg border border-gray-800 p-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-sm font-medium text-gray-200">{t(projectionScenarioKey(scenario))}</span>
               <span className="text-sm tabular-nums text-gray-100">
                 {t('research.thesis5y.target')}: {formatPlain(targetValue, locale)}
-                {hasMargin ? ` · ${t('research.thesis5y.mos', { mos: formatPct(target.mos * 100, locale) })}` : ''}
+                {margin !== null ? ` · ${t('research.thesis5y.mos', { mos: formatPct(margin * 100, locale) })}` : ''}
               </span>
             </div>
             {hasDatedQuote ? (
