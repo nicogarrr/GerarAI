@@ -21,7 +21,7 @@ export default function HubRetry() {
       type="button"
       aria-disabled={pending}
       onClick={() => { if (!pending) startTransition(() => router.refresh()); }}
-      className="min-h-11 self-start rounded border border-teal-600 px-4 text-base text-teal-300 aria-disabled:opacity-70"
+      className="min-h-11 self-start rounded border border-accent-border-strong px-4 text-base text-accent-ink aria-disabled:opacity-70"
     >
       <span aria-live="polite">{t(pending ? 'ui.rateLimit.retrying' : 'settings.common.retry')}</span>
     </button>
