@@ -28,15 +28,15 @@ const ENDPOINTS: Array<[string, string]> = [
     ['GET /api/v1/propicks?limit=&offset=', 'research:read'],
     ['GET /api/v1/watchlist?limit=&offset=', 'watchlist:read'],
     ['GET /api/v1/screener/screens', 'screener:read'],
-    ['GET /api/v1/screener/screens/{id}/matches?limit=&offset=', 'screener:read'],
+    ['GET /api/v1/screener/screens/{screen_id}/matches?limit=&offset=', 'screener:read'],
     ['GET /api/v1/community/theses?query=&limit=&offset=', 'community:read'],
-    ['GET /api/v1/community/theses/{id}?include_content=false', 'community:read'],
+    ['GET /api/v1/community/theses/{publication_id}?include_content=false', 'community:read'],
     ['GET /api/v1/openapi.json?format=raw', '—'],
 ];
 
 const CURL = `export GERARAI_API_KEY="gerar_live_…"
 curl -H "Authorization: Bearer $GERARAI_API_KEY" \\
-  "https://gerarai.es/api/v1/companies/{ticker}/valuation"`;
+  "https://gerarai.es/api/v1/companies/MSFT/valuation"`;
 
 const JAVASCRIPT = `const response = await fetch(
   "https://gerarai.es/api/v1/watchlist",
