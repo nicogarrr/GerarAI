@@ -1,4 +1,11 @@
 {
+  "memoPdfCover": {
+    "reviewTitle": "Valoración en revisión",
+    "missingWeights": "Faltan pesos de escenario en esta versión.",
+    "unreconciled": "Los pesos, escenarios y valor esperado de esta versión no cuadran.",
+    "unverified": "Los pesos originales no se pueden verificar.",
+    "historicalExpected": "Valor esperado histórico"
+  },
   "forum": {
     "title": "Foro de {ticker}",
     "back": "Volver a {ticker}",

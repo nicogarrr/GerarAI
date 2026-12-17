@@ -4,6 +4,7 @@ import path from 'node:path';
 import PDFDocument from 'pdfkit';
 
 import { naFor } from '@/lib/format';
+import { createTranslator } from '@/lib/i18n/translate';
 import { probabilitiesFootToExpected } from '@/lib/research/scenario-probabilities';
 
 /**
@@ -833,18 +834,18 @@ function renderCover(
     }
 
     if (review) {
+      const t = createTranslator(locale);
       const reason = review === 'missing_weights'
-        ? en ? 'Missing weights for this version’s scenarios.' : 'Faltan pesos de escenario en esta versión.'
+        ? t('research.memoPdfCover.missingWeights')
         : review === 'unreconciled'
-          ? en ? 'The stored weights, scenarios and expected value do not reconcile.'
-            : 'Los pesos, escenarios y valor esperado de esta versión no cuadran.'
-          : en ? 'The original weights cannot be verified.' : 'Los pesos originales no se pueden verificar.';
+          ? t('research.memoPdfCover.unreconciled')
+          : t('research.memoPdfCover.unverified');
       doc.font('Helvetica-Bold').fontSize(14).fillColor(WARN_INK)
-        .text(en ? 'Valuation under review' : 'Valoración en revisión', left, doc.y, { width });
+        .text(t('research.memoPdfCover.reviewTitle'), left, doc.y, { width });
       doc.moveDown(0.35);
       doc.font('Helvetica').fontSize(11).fillColor(INK).text(reason, left, doc.y, { width });
       if (Number.isFinite(meta.expected)) {
-        const label = en ? 'Historical expected value' : 'Valor esperado histórico';
+        const label = t('research.memoPdfCover.historicalExpected');
         doc.moveDown(0.35);
         doc.font('Helvetica-Bold').fontSize(11)
           .text(`${label}: ${fmtMoney(meta.expected, meta.currency, locale)}`, left, doc.y, { width });
