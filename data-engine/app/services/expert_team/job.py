@@ -152,11 +152,11 @@ def enqueue(db: Session, ticker: str, *, dispatch=None) -> tuple[WorkflowRun, bo
 
 def run_job(run_id: int, *, reasoner=None, session_factory=None) -> None:
     """Ejecuta una corrida encolada: equipo completo y su informe no publicado."""
-    import asyncio
     import contextlib
 
     from app.models.entities import Company
     from app.services.company_resolver import resolve_company
+    from app.services.async_bridge import run_from_any_context
     from app.services.expert_team.service import build_team, run_context
     from app.services.expert_team.thesis_store import prepare_team_report
 
@@ -196,7 +196,7 @@ def run_job(run_id: int, *, reasoner=None, session_factory=None) -> None:
             return
         team = build_team(db, reasoner=reasoner)
         ctx = run_context(db, ticker=ticker, mode="thesis")
-        result = asyncio.run(team.run(ctx)).to_dict()
+        result = run_from_any_context(team.run(ctx)).to_dict()
         report = prepare_team_report(result, ticker, workflow_run_id=run.id)
         if report["expert_report"] is None:
             # Una corrida vacía no debe tapar el último informe con evidencia.

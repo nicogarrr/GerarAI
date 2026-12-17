@@ -39,7 +39,6 @@ conservador frente al ttl de 15 min del RSS oficial de IP.
 
 from __future__ import annotations
 
-import asyncio
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -50,6 +49,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Company, NewsEvent
 from app.services import cnmv_mapping
+from app.services.async_bridge import run_from_any_context
 from app.services.connectors.cnmv import fetch_oir_filings
 
 SOURCE = "CNMV"
@@ -90,7 +90,7 @@ def ingest_cnmv_oir(
     Idempotente por identidad oficial: la segunda pasada guarda 0.
     """
     if filings is None:
-        filings = asyncio.run(fetch_oir_filings(days=days))
+        filings = run_from_any_context(fetch_oir_filings(days=days))
     companies = db.scalars(select(Company)).all()
     by_isin = {c.isin.upper(): c for c in companies if c.isin}
     by_ticker = {c.ticker.upper(): c for c in companies if c.ticker}
