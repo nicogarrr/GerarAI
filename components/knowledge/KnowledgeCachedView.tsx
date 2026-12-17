@@ -100,6 +100,20 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
   if (!snapshot) return <>{fallback}</>;
 
   const { nonEmpty, empty } = splitKnowledgeCollections(snapshot.collections);
+  // Misma reconciliación que la Biblioteca viva: sin la fila «Sin
+  // colección» la suma por colección no cerraba contra el total, y sin
+  // el pie la cifra de colecciones con documentos parecía contradecir
+  // el total de colecciones guardadas.
+  const assignedDocuments = nonEmpty.reduce((sum, collection) => sum + collection.count, 0);
+  const unassignedDocuments = snapshot.scope === 'shared' ? 0 : Math.max(snapshot.documentTotal - assignedDocuments, 0);
+  const collectionsCaption = snapshot.scope === 'shared'
+    ? t('knowledge.stats.ownScopeCaption')
+    : empty.length
+      ? t(empty.length === 1 ? 'knowledge.stats.collectionsCaptionOne' : 'knowledge.stats.collectionsCaptionOther', {
+          total: formatNumber(snapshot.collections.length, { maximumFractionDigits: 0 }, undefined, locale),
+          empty: formatNumber(empty.length, { maximumFractionDigits: 0 }, undefined, locale),
+        })
+      : null;
   const documentNames = new Map(snapshot.documents.map((document) => [document.id, document.title]));
   const documentEnd = snapshot.documentOffset + snapshot.documents.length;
   const principleEnd = snapshot.principleOffset + snapshot.principles.length;
@@ -119,13 +133,14 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
 
       <section aria-label={t('knowledge.statsAria')} className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 sm:gap-4">
         {[
-          { label: t('knowledge.stats.collections'), value: nonEmpty.length },
-          { label: t('knowledge.stats.documents'), value: snapshot.documentTotal },
-          { label: t('knowledge.stats.pendingApproval'), value: snapshot.proposedTotal },
+          { label: t('knowledge.stats.collections'), value: nonEmpty.length, caption: collectionsCaption },
+          { label: t('knowledge.stats.documents'), value: snapshot.documentTotal, caption: snapshot.scope === 'shared' ? t('knowledge.stats.sharedScopeCaption') : null },
+          { label: t('knowledge.stats.pendingApproval'), value: snapshot.proposedTotal, caption: snapshot.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null },
         ].map((stat) => (
           <div className="surface-card min-w-0 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-4" key={stat.label}>
             <div className="text-sm font-semibold uppercase leading-tight tracking-wide text-gray-400">{stat.label}</div>
             <div className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:mt-2 sm:text-2xl">{formatNumber(Number(stat.value), { maximumFractionDigits: 0 }, undefined, locale)}</div>
+            {stat.caption ? <div className="mt-1 text-sm text-gray-400">{stat.caption}</div> : null}
           </div>
         ))}
       </section>
@@ -188,14 +203,24 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
           <ul className="grid gap-2 sm:grid-cols-2">
             {nonEmpty.map((collection) => (
               <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
-                <span>
+                <span className="min-w-0 break-words">
                   <span className="font-medium text-gray-200">{collection.name}</span>
-                  <span className="ml-2 text-sm text-gray-400">· {collection.count === 1 ? t('knowledge.documentsCount.one', { count: collection.count }) : t('knowledge.documentsCount.other', { count: collection.count })}</span>
+                  <span className="ml-2 whitespace-nowrap text-sm tabular-nums text-gray-400">· {collection.count === 1 ? t('knowledge.documentsCount.one', { count: formatNumber(collection.count, { maximumFractionDigits: 0 }, undefined, locale) }) : t('knowledge.documentsCount.other', { count: formatNumber(collection.count, { maximumFractionDigits: 0 }, undefined, locale) })}</span>
                 </span>
               </li>
             ))}
           </ul>
         ) : empty.length ? null : <p className="text-sm text-gray-500">{t('knowledge.noCollections')}</p>}
+        {unassignedDocuments ? (
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+            <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm">
+              <span className="min-w-0 break-words">
+                <span className="font-medium text-gray-200">{t('knowledge.noCollection')}</span>
+                <span className="ml-2 whitespace-nowrap text-sm tabular-nums text-gray-400">· {unassignedDocuments === 1 ? t('knowledge.documentsCount.one', { count: formatNumber(unassignedDocuments, { maximumFractionDigits: 0 }, undefined, locale) }) : t('knowledge.documentsCount.other', { count: formatNumber(unassignedDocuments, { maximumFractionDigits: 0 }, undefined, locale) })}</span>
+              </span>
+            </li>
+          </ul>
+        ) : null}
         {empty.length ? (
           <details className="mt-3">
             <summary className="min-h-12 cursor-pointer break-words py-3 text-base text-gray-400">
@@ -203,7 +228,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
             </summary>
             <ul className="grid gap-2 sm:grid-cols-2">
               {empty.map((collection) => (
-                <li className="break-words rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm text-gray-200" key={collection.id}>
+                <li className="min-w-0 break-words rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm text-gray-200" key={collection.id}>
                   {collection.name}
                 </li>
               ))}

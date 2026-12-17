@@ -35,7 +35,9 @@
     "documents": "Documentos",
     "pendingApproval": "Pendientes de aprobación",
     "ownScopeCaption": "Propias",
-    "sharedScopeCaption": "Catálogo compartido"
+    "sharedScopeCaption": "Catálogo compartido",
+    "collectionsCaptionOne": "{total} en total · {empty} vacía",
+    "collectionsCaptionOther": "{total} en total · {empty} vacías"
   },
   "jobsTitle": "Extracción en segundo plano en curso",
   "jobsCheckStatus": "Consultar estado",
