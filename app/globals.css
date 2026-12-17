@@ -251,30 +251,6 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-graph-focus: #5eead4;
 }
 
-/* The light preview overrides semantic roles, not Tailwind's legacy gray ramp. */
-[data-appearance-preview="light"] {
-    color-scheme: light;
-    --background: #f5f7f8;
-    --foreground: #20272e;
-    --card: #ffffff;
-    --card-foreground: #20272e;
-    --popover: #ffffff;
-    --popover-foreground: #20272e;
-    --primary: #0f766e;
-    --primary-foreground: #ffffff;
-    --secondary: #eaf0f1;
-    --secondary-foreground: #20272e;
-    --muted: #ecf1f2;
-    --muted-foreground: #475569;
-    --accent: #e1eeec;
-    --accent-foreground: #164e49;
-    --destructive: #b91c1c;
-    --destructive-foreground: #ffffff;
-    --border: #d8e0e4;
-    --input: #697682;
-    --ring: #0f766e;
-}
-
 /* === CUSTOM COLOR THEME === */
 @theme {
     /*
@@ -314,6 +290,14 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
        (#3f3f46) da 1,89:1 y gray-700 1,33:1: sirven de separador,
        no de borde de campo. */
     --color-border-strong: #71717a;
+
+    /* Shared UI roles: preserve the current dark inks without reusing the gray
+       ramp for light controls. */
+    --color-theme-separator: #27272a;
+    --color-ink-heading: #fafafa;
+    --color-ink-emphasis: #f4f4f5;
+    --color-ink-maximum: #ffffff;
+    --color-accent-ink: var(--color-teal-300);
 
     /* Estados semanticos. El acento teal se reserva a acciones y datos
      * positivos; el rojo nunca es decoracion. El amarillo salio de la app
@@ -382,6 +366,40 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --spacing-card: 1.25rem;
     --spacing-panel: 1.5rem;
     --spacing-section: 2.5rem;
+}
+
+/* The light preview overrides semantic roles, not Tailwind's legacy gray ramp. */
+[data-appearance-preview="light"] {
+    color-scheme: light;
+    --background: #f5f7f8;
+    --foreground: #20272e;
+    --card: #ffffff;
+    --card-foreground: #20272e;
+    --popover: #ffffff;
+    --popover-foreground: #20272e;
+    --primary: #0f766e;
+    --primary-foreground: #ffffff;
+    --secondary: #eaf0f1;
+    --secondary-foreground: #20272e;
+    --muted: #ecf1f2;
+    --muted-foreground: #475569;
+    --accent: #e1eeec;
+    --accent-foreground: #164e49;
+    --destructive: #b91c1c;
+    --destructive-foreground: #ffffff;
+    --border: #d8e0e4;
+    --input: #697682;
+    --ring: #0f766e;
+    --color-surface-0: #f5f7f8;
+    --color-surface-1: #ffffff;
+    --color-surface-2: #ecf1f2;
+    --color-border-strong: #697682;
+    --color-theme-separator: #b5c2c9;
+    --color-ink-heading: #20272e;
+    --color-ink-emphasis: #283641;
+    --color-ink-maximum: #141c23;
+    --color-accent-ink: #0f766e;
+    --panel-shadow: 0 1px 2px 0 rgb(32 39 46 / 0.13);
 }
 
 @layer base {
@@ -559,7 +577,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     }
 
     .surface-card {
-        box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.04), 0 1px 2px 0 rgb(0 0 0 / 0.35);
+        box-shadow: var(--panel-shadow, inset 0 1px 0 0 rgb(255 255 255 / 0.04), 0 1px 2px 0 rgb(0 0 0 / 0.35));
     }
     .surface-elevated {
         box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.06), 0 12px 32px -4px rgb(0 0 0 / 0.65);

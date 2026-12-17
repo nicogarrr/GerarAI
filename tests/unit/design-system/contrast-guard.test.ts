@@ -13,8 +13,8 @@ import { describe, expect, it } from 'vitest';
 const ROOT = join(__dirname, '..', '..', '..');
 const css = readFileSync(join(ROOT, 'app/globals.css'), 'utf8');
 
-function token(name: string): string {
-    const match = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css);
+function token(name: string, source = css): string {
+    const match = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`).exec(source);
     if (!match) throw new Error(`token ${name} no encontrado como hex en globals.css`);
     return match[1];
 }
@@ -45,6 +45,18 @@ describe('contraste de tokens del sistema', () => {
         expect(ratio(token('--color-border-strong'), bg)).toBeGreaterThanOrEqual(3);
         expect(ratio(token('--input'), bg)).toBeGreaterThanOrEqual(3);
         expect(ratio(token('--ring'), bg)).toBeGreaterThanOrEqual(3);
+    });
+
+    it.each(SURFACES)('modo claro: tinta y foco legibles sobre %s', (surface) => {
+        const light = /\[data-appearance-preview="light"\]\s*\{([^}]+)\}/.exec(css)?.[1];
+        expect(light).toBeDefined();
+        const bg = token(surface, light);
+        for (const ink of ['--foreground', '--muted-foreground', '--color-ink-heading', '--color-ink-emphasis', '--color-ink-maximum', '--color-accent-ink']) {
+            expect(ratio(token(ink, light), bg), `${ink} sobre ${surface}`).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const role of ['--color-border-strong', '--ring']) {
+            expect(ratio(token(role, light), bg), `${role} sobre ${surface}`).toBeGreaterThanOrEqual(3);
+        }
     });
 
     it('primario y destructivo: tinta encima AA', () => {
