@@ -92,13 +92,22 @@ class ShareScale:
     reference_fact_id: int | None
 
     def as_trace(self) -> dict:
-        return {
-            "factor": self.factor,
-            "method": (
+        if self.factor < 1.0:
+            inverse = 1.0 / self.factor
+            method = (
+                f"escala corregida /{inverse:g}: recuento declarado "
+                f"multiplicado por {'mil' if inverse == 1_000.0 else 'un millon'} "
+                f"(contraste con {self.reference_metric} {self.reference_period})"
+            )
+        else:
+            method = (
                 f"escala corregida x{self.factor:g}: recuento declarado en "
                 f"{'miles' if self.factor == 1_000.0 else 'millones'} "
                 f"(contraste con {self.reference_metric} {self.reference_period})"
-            ),
+            )
+        return {
+            "factor": self.factor,
+            "method": method,
             "reference_metric": self.reference_metric,
             "reference_value": self.reference_value,
             "reference_period": self.reference_period,

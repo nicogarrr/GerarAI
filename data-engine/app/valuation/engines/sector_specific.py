@@ -65,7 +65,7 @@ from app.valuation.engines.base import (
     is_adr_without_ratio,
     margin_of_safety,
 )
-from app.valuation.fact_reference import fact_confidence, split_scaled_value, usable_fact
+from app.valuation.fact_reference import fact_confidence, share_count_value, usable_fact
 from app.valuation.moat_framework import empty_moat_framework
 
 # Nombre de la regla de coherencia temporal, para que el trace diga qué se
@@ -282,9 +282,12 @@ def _resolve_inputs(
         sourced = _sourced(chosen)
         if sourced is not None and chosen is not None:
             # Acciones/por accion del ejercicio frente al precio de hoy: un split
-            # posterior al cierre cambia la escala (misma regla que el DCF).
-            scaled = split_scaled_value(
-                context.db, context.company.id, chosen, cutoff=context_split_cutoff(context)
+            # posterior al cierre cambia la escala (misma regla que el DCF) y
+            # un recuento declarado en miles/millones se corrige contra la
+            # portada (share_count_value; antes este motor lo leia crudo).
+            scaled = share_count_value(
+                context.db, context.company.id, chosen,
+                cutoff=context_split_cutoff(context), filed_not_after=context.as_of,
             )
             if scaled != sourced.value:
                 sourced = replace(sourced, value=scaled)

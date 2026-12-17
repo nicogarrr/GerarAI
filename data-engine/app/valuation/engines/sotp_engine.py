@@ -26,7 +26,7 @@ from app.valuation.engines.base import (
     is_adr_without_ratio,
     margin_of_safety,
 )
-from app.valuation.fact_reference import mean_fact_confidence, split_scaled_value, usable_fact
+from app.valuation.fact_reference import mean_fact_confidence, share_count_value, usable_fact
 from app.valuation.moat_framework import empty_moat_framework
 from app.valuation.scenario_definitions import holding_company_scenarios
 from app.valuation.scenario_model import Scenario, probability_weighted_value
@@ -214,7 +214,10 @@ class SOTPEngine(ValuationEngine):
         shares_fact = latest_by_metric.get("shares_diluted")
         net_debt_fact = latest_by_metric.get("net_debt")
         shares = (
-            split_scaled_value(context.db, company.id, shares_fact, cutoff=context_split_cutoff(context))
+            share_count_value(
+                context.db, company.id, shares_fact,
+                cutoff=context_split_cutoff(context), filed_not_after=context.as_of,
+            )
             if shares_fact is not None
             else None
         )
@@ -502,7 +505,10 @@ class SOTPEngine(ValuationEngine):
         if nav_fact is None or shares_fact is None:
             return None
         nav_total = float(nav_fact.value)
-        shares = split_scaled_value(context.db, company.id, shares_fact, cutoff=context_split_cutoff(context))
+        shares = share_count_value(
+            context.db, company.id, shares_fact,
+            cutoff=context_split_cutoff(context), filed_not_after=context.as_of,
+        )
         if nav_total <= 0 or shares <= 0:
             return None
         if (
