@@ -15,7 +15,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('solo abrevia la insignia; tras un fallo no mantiene una cifra como actual y al reconectar la recupera', async () => {
+it('solo abrevia la insignia; mientras recalcula y tras un fallo mantiene el último valor bueno y al reconectar lo refresca', async () => {
     const read = vi.fn().mockResolvedValueOnce(response()).mockRejectedValueOnce(new Error('offline'))
         .mockResolvedValueOnce(response());
     vi.stubGlobal('fetch', read);
@@ -25,24 +25,53 @@ it('solo abrevia la insignia; tras un fallo no mantiene una cifra como actual y 
     expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
     const bell = screen.getByRole('link', { name: 'Alertas: 1.001 eventos por revisar (crítica o alta) de 1.301 eventos abiertos en la bandeja. No son reglas activas.' });
     fireEvent(window, new Event('focus'));
-    await waitFor(() => expect(bell).toHaveAccessibleName('Alertas'));
-    expect(screen.queryByTestId('alerts-badge')).toBeNull();
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    // El recálculo falló (offline): el contador no desaparece.
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+    expect(bell).toHaveAccessibleName('Alertas: 1.001 eventos por revisar (crítica o alta) de 1.301 eventos abiertos en la bandeja. No son reglas activas.');
     fireEvent(window, new Event('online'));
     expect(await screen.findByTestId('alerts-badge')).toBeVisible();
     expect(read).toHaveBeenCalledTimes(3);
 });
 
-it.each([
-    () => new Response(null, { status: 401 }),
-    () => Response.json({ data: count, error: 'unavailable' }),
-    () => Response.json({ data: { ...count, open: 3 } }),
-])('no muestra la lectura anterior ante un error HTTP, de sección o de desglose', async (failure) => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response()).mockResolvedValueOnce(failure()));
+it('sin sesión (401) sí retira el conteo privado', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response())
+        .mockResolvedValueOnce(new Response(null, { status: 401 })));
     render(<HeaderAlertsLink label="Alertas" />);
     await screen.findByTestId('alerts-badge');
     fireEvent(window, new Event('focus'));
     await waitFor(() => expect(screen.queryByTestId('alerts-badge')).toBeNull());
     expect(screen.getByRole('link')).toHaveAccessibleName('Alertas');
+});
+
+it.each([
+    () => new Response(null, { status: 503 }),
+    () => Response.json({ data: count, error: 'unavailable' }),
+    () => Response.json({ data: { ...count, open: 3 } }),
+])('un recálculo fallido o inválido no borra el último valor bueno', async (failure) => {
+    const read = vi.fn().mockResolvedValueOnce(response()).mockResolvedValueOnce(failure());
+    vi.stubGlobal('fetch', read);
+    render(<HeaderAlertsLink label="Alertas" />);
+    await screen.findByTestId('alerts-badge');
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+});
+
+it('mientras el refresco recalcula el badge sigue visible', async () => {
+    let finish!: (value: Response) => void;
+    const pending = new Promise<Response>((resolve) => { finish = resolve; });
+    const read = vi.fn().mockResolvedValueOnce(response()).mockReturnValueOnce(pending);
+    vi.stubGlobal('fetch', read);
+    render(<HeaderAlertsLink label="Alertas" />);
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+    await act(async () => { finish(Response.json({ data: { ...count, open: 302, high: 1 } })); });
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
 });
 
 it('la lectura lenta de Inicio no pisa la bandeja al navegar', async () => {
@@ -79,16 +108,16 @@ it('cancela la lectura pendiente al desmontar la campana', async () => {
     expect(signal?.aborted).toBe(true);
 });
 
-it('al entrar en /alerts descarta el conteo de otra página hasta que la bandeja publica el suyo', async () => {
+it('al entrar en /alerts mantiene el último valor bueno mientras la bandeja calcula y luego publica el suyo', async () => {
     const read = vi.fn().mockResolvedValue(response());
     vi.stubGlobal('fetch', read);
     const { rerender } = render(<HeaderAlertsLink label="Alertas" />);
     expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
     route.path = '/alerts';
     rerender(<HeaderAlertsLink label="Alertas" />);
-    // Cabecera y cuerpo, una sola fuente: sin publicación de la bandeja
-    // no hay badge con la cifra de Inicio.
-    await waitFor(() => expect(screen.queryByTestId('alerts-badge')).toBeNull());
+    // Mientras la bandeja calcula su total exacto el contador de Inicio
+    // se queda: no desaparece al navegar ni durante el «calculando».
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
     act(() => publishInboxCount({ open: 2216, critical: 8, high: 59, medium: 900, low: 1200, info: 49 }));
     expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^67$/);
 });
