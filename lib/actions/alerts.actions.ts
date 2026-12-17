@@ -37,6 +37,12 @@ export interface Alert {
     lastResultStatus?: string;
     /** Fecha del cierre comparado en la ultima evaluacion (YYYY-MM-DD); null si no consta. */
     lastCloseDate?: string | null;
+    /** Serie del precio evaluado: 'official_close' (barra diaria canónica,
+     *  la misma que el cierre datado de la ficha) o 'spot_quote' (foto del
+     *  proveedor, no cierre oficial); null en evaluaciones antiguas. */
+    lastPriceBasis?: string | null;
+    /** Fuente guardada de esa fila (yfinance, FMP, Finnhub…); null si no consta. */
+    lastPriceSource?: string | null;
     /** Fin del silencio en ISO; null o ausente = la regla no esta silenciada. */
     snoozedUntil?: string | null;
     /** Nombre guardado de la regla (en las de tesis dice qué vigila). */
@@ -76,7 +82,14 @@ type ResearchAlertRule = {
     last_value?: string | null;
     last_result?: {
         status?: string;
-        observation?: { date?: string | null; latest_date?: string | null } | null;
+        observation?: {
+            date?: string | null;
+            latest_date?: string | null;
+            basis?: string | null;
+            series_basis?: string | null;
+            source?: string | null;
+            sources?: Array<string | null> | null;
+        } | null;
     } | null;
     last_triggered_at?: string | null;
     created_at: string;
@@ -108,6 +121,18 @@ function toAlert(alert: ResearchAlertRule): Alert {
         lastCloseDate:
             alert.last_result?.observation?.date ??
             alert.last_result?.observation?.latest_date ??
+            null,
+        // En price_change `basis` es adj_close/close; la serie (oficial o
+        // spot) viaja en series_basis. En precio, basis ya es la serie.
+        lastPriceBasis:
+            alert.last_result?.observation?.series_basis ??
+            (alert.last_result?.observation?.basis === 'official_close' ||
+            alert.last_result?.observation?.basis === 'spot_quote'
+                ? alert.last_result.observation.basis
+                : null),
+        lastPriceSource:
+            alert.last_result?.observation?.source ??
+            alert.last_result?.observation?.sources?.[0] ??
             null,
         snoozedUntil: alert.metadata.snoozed_until ?? null,
         name: alert.name ?? null,
