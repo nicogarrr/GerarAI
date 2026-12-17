@@ -28,6 +28,22 @@ from app.services.propicks_radar_store import FORMULA_VERSION, save_snapshot
 NOW = datetime(2026, 10, 30, 22, 0, tzinfo=UTC)
 
 
+def _quality_summary(evaluated: int, passed: int) -> dict:
+    """Desglose esperado del filtro de calidad para las filas base del fixture.
+
+    Sin FCF ni metricas, los 7 motivos saltan en cada fila excluida
+    (by_reason cuenta empresas por motivo; evaluated/passed/excluded son
+    particion exacta)."""
+    reasons = [
+        "fcf_not_positive_and_growing", "fcf_periods_not_comparable",
+        "fundamentals_stale_or_missing", "leverage_missing_or_high",
+        "liquidity_missing_or_low", "market_cap_missing_or_low",
+        "quality_funnel_not_passed",
+    ]
+    excluded = evaluated - passed
+    return {"evaluated": evaluated, "passed": passed, "excluded": excluded,
+            "by_reason": {reason: excluded for reason in reasons}}
+
 def _payload(level: int, *, status: str = "ok") -> dict:
     if status != "ok":
         return {"status": status, "reason": "stale"}
@@ -106,9 +122,11 @@ def test_pagination_20_per_page_and_counts(client):
     # como caducada, no como inválida.
     assert page1["coverage"] == {"universe": 27, "evaluated": 26, "ok": 25, "invalid": 0,
                                         "stale": 1, "implausible": 0, "penny": 0,
+                                        "not_evaluated": 1, "outside_universe": 0,
                                         "latest_scan_date": "2026-10-30",
                                         "latest_price_date": "2026-10-29"}
-    assert page1["excluded"] == {"quality": None, "implausible": 0, "penny": 0, "quality_fallback": False}
+    assert page1["excluded"] == {"quality": None, "quality_base": None, "quality_summary": None,
+                                 "implausible": 0, "penny": 0, "quality_fallback": False}
     row = page1["items"][0]
     assert row["formula_version"] == FORMULA_VERSION
     assert row["status"] == "forming"
@@ -190,6 +208,7 @@ def test_stale_scan_is_not_an_opportunity(client, db_session):
     assert res["total"] == 25
     assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 0,
                                "stale": 2, "implausible": 0, "penny": 0,
+                               "not_evaluated": 0, "outside_universe": 0,
                                "latest_scan_date": "2026-10-30",
                                "latest_price_date": "2026-10-29"}
 
@@ -215,6 +234,7 @@ def test_recent_scan_does_not_refresh_a_six_day_old_close(client, db_session):
     res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
     assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 0,
                                "stale": 2, "implausible": 0, "penny": 0,
+                               "not_evaluated": 0, "outside_universe": 0,
                                "latest_scan_date": "2026-10-30",
                                "latest_price_date": "2026-10-29"}
     assert res["total"] == res["counts_by_level"]["4"] == 3
@@ -315,7 +335,9 @@ def test_quality_clear_filter(client, db_session):
     assert {i["ticker"] for i in clear["items"]} == {"QUAL"}
     assert clear["total"] == 1
     # Las excluidas por calidad/liquidez se cuentan para explicarlo.
-    assert clear["excluded"] == {"quality": 25, "implausible": 0, "penny": 0, "quality_fallback": False}
+    assert clear["excluded"] == {"quality": 25, "quality_base": 26, "quality_fallback": False,
+                                 "implausible": 0, "penny": 0,
+                                 "quality_summary": _quality_summary(26, 1)}
 
     assert client.get("/api/propicks/radar/opportunities",
                       params={"quality": "bogus"}).status_code == 422
@@ -331,8 +353,9 @@ def test_quality_clear_que_excluye_a_todas_no_las_lista_igualmente(client):
     assert clear["coverage"]["ok"] == 25
     assert clear["total"] == 0
     assert clear["items"] == []
-    assert clear["excluded"] == {"quality": 25, "implausible": 0, "penny": 0,
-                                  "quality_fallback": False}
+    assert clear["excluded"] == {"quality": 25, "quality_base": 25, "quality_fallback": False,
+                                  "implausible": 0, "penny": 0,
+                                  "quality_summary": _quality_summary(25, 0)}
     sin_filtro = client.get("/api/propicks/radar/opportunities").json()
     assert sin_filtro["total"] == 25
 
@@ -410,7 +433,8 @@ def test_caida_extrema_precio_ajustado_dudoso_no_encabeza(client, db_session):
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
     assert res["total"] == 3
     assert res["coverage"]["implausible"] == 1
-    assert res["excluded"] == {"quality": None, "implausible": 1, "penny": 0, "quality_fallback": False}
+    assert res["excluded"] == {"quality": None, "quality_base": None, "quality_summary": None,
+                               "implausible": 1, "penny": 0, "quality_fallback": False}
     clear = client.get("/api/propicks/radar/opportunities",
                        params={"quality": "clear"}).json()
     assert "NOSNAP" not in {i["ticker"] for i in clear["items"]}
