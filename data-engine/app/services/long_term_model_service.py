@@ -2181,7 +2181,7 @@ class LongTermModelService:
             valuation_blockers.append("forecast_missing")
         if net_debt is None:
             valuation_blockers.append("current_net_debt_missing")
-        if terminal_shares in (None, 0):
+        if terminal_shares is None or terminal_shares <= 0:
             valuation_blockers.append("terminal_shares_missing")
         if valuation_blockers:
             valuation_note = (
@@ -2236,36 +2236,50 @@ class LongTermModelService:
                 # 250M-share raise the same enterprise value reported 1.07
                 # instead of 1.60 (-33%), a number produced entirely by a
                 # dilution whose cash is not in the numerator.
-                valuation_shares = current_shares if current_shares not in (None, 0) else terminal_shares
-                dcf = {
-                    "currency": currency,
-                    "enterprise_value": enterprise_value,
-                    "equity_value": equity_value,
-                    "value_per_share": equity_value / valuation_shares,
-                    "trace": {
-                        "method": "explicit_driver_fcff_dcf",
-                        "pv_explicit_fcf": pv_explicit,
-                        "terminal_fcf": terminal_fcf,
-                        "terminal_value": terminal_value,
-                        "pv_terminal_value": pv_terminal,
-                        "current_net_debt": net_debt,
-                        "valuation_shares": valuation_shares,
-                        "valuation_shares_basis": (
-                            "shares_at_valuation_date"
-                            if current_shares not in (None, 0)
-                            else "terminal_shares_fallback_no_current_count"
-                        ),
-                        "terminal_diluted_shares": terminal_shares,
-                        "forward_dilution_pct": (
-                            (terminal_shares - valuation_shares) / valuation_shares
-                            if terminal_shares is not None and valuation_shares
-                            else None
-                        ),
-                        "terminal_value_share": (
-                            pv_terminal / enterprise_value if enterprise_value else None
-                        ),
-                    },
-                }
+                valuation_shares = current_shares if current_shares not in (None, 0) and current_shares > 0 else terminal_shares
+                if equity_value <= 0 or valuation_shares is None or valuation_shares <= 0:
+                    # Equity no positivo (pre-ingresos/quema con deuda neta
+                    # alta, o denominador de acciones incoherente): el
+                    # cociente seria un valor/accion negativo publicado como
+                    # escenario. Es N/D explicado, nunca cifra negativa; el
+                    # bruto queda en la nota para auditarlo.
+                    valuation_blockers.append("equity_value_not_positive")
+                    valuation_note = (
+                        "DCF skipped: equity value is not positive "
+                        f"(equity_value={equity_value:.2f}, shares={valuation_shares}); "
+                        "a negative per-share figure is not a publishable scenario."
+                    )
+                    dcf = None
+                else:
+                    dcf = {
+                        "currency": currency,
+                        "enterprise_value": enterprise_value,
+                        "equity_value": equity_value,
+                        "value_per_share": equity_value / valuation_shares,
+                        "trace": {
+                            "method": "explicit_driver_fcff_dcf",
+                            "pv_explicit_fcf": pv_explicit,
+                            "terminal_fcf": terminal_fcf,
+                            "terminal_value": terminal_value,
+                            "pv_terminal_value": pv_terminal,
+                            "current_net_debt": net_debt,
+                            "valuation_shares": valuation_shares,
+                            "valuation_shares_basis": (
+                                "shares_at_valuation_date"
+                                if current_shares not in (None, 0)
+                                else "terminal_shares_fallback_no_current_count"
+                            ),
+                            "terminal_diluted_shares": terminal_shares,
+                            "forward_dilution_pct": (
+                                (terminal_shares - valuation_shares) / valuation_shares
+                                if terminal_shares is not None and valuation_shares
+                                else None
+                            ),
+                            "terminal_value_share": (
+                                pv_terminal / enterprise_value if enterprise_value else None
+                            ),
+                        },
+                    }
         first = forecast[0] if forecast else None
         return {
             "probability": spec["probability"],
