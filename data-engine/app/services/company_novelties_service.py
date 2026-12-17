@@ -16,6 +16,21 @@ Limites declarados: la independencia entre publicadores se mide por dominio
 dominio cuenta como dos. Una nota de prensa de empresa distribuida por una
 agencia (Business Wire...) NO cuenta como primaria: solo lo es si llega del
 dominio del propio regulador/emisor.
+
+Vigencia y relevancia (retest 2026-12-17: novedades de otra empresa y
+backfill antiguo presentado como novedad): ``company_id`` + ``date`` en la
+ventana NO bastan. La fila solo es novedad si (a) su fecha acredita
+publicacion dentro de la ventana y (b) el texto trata de ESTA empresa con
+el mismo gate de lectura del feed (``news.py::_is_off_topic``). Sin
+procedencia de fecha se abstiene: ``date_source`` distinto de ``source``
+(``ingested_at_fallback`` = fecha de ingesta de un item sin fecha, p. ej.
+un backfill de 2006 ingerido hoy; ``gdelt_first_seen`` = primera deteccion)
+nunca es novedad, y una fila legacy sin ``date_source`` solo vale si su
+escritor fecha por construccion (filing SEC / registro oficial). Las filas
+descartadas no se borran: siguen en el archivo de noticias, pero no se
+presentan como novedad ni inflan el recuento de publicadores de una
+historia legitima. El descarte se declara en
+``descartadas_sin_vigencia`` / ``descartadas_ajenas``.
 """
 
 from __future__ import annotations
@@ -31,6 +46,16 @@ from app.core.source_urls import linkable_source_url
 from app.core.tenancy import tenant_filters
 from app.models import Company, NewsEvent
 from app.services.news_headline_translation import original_headline
+from app.services.news_relevance import (
+    company_is_relevant,
+    headline_cites_alias_term,
+    headline_cites_company,
+    headline_place_only,
+    is_generic_market_headline,
+    is_promotional_noise,
+    nonfinancial_noise_reason,
+    vinculo_alias_term,
+)
 from app.services.news_story_cluster import (
     StoryClusterIndex,
     StoryGroup,
@@ -39,6 +64,15 @@ from app.services.news_story_cluster import (
     best_text,
     event_signature,
     exact_key,
+)
+from app.services.spcx_news_identity import spcx_matches_listing
+from app.services.ticker_news_lane import (
+    _only_ticker_prefix_mention,
+    _verified_aliases,
+    fails_strict_name,
+    is_data_page_headline,
+    is_law_firm_solicitation,
+    is_stock_move_explainer,
 )
 
 DEFAULT_DAYS = 14
@@ -112,6 +146,107 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+# Conectores cuyo vinculo con la empresa es por identidad (CIK, newsroom del
+# emisor, registro oficial), no por cita en el texto: su titular puede ser
+# generico («8-K presentado ante la SEC») y aun asi es de esta empresa.
+_PRIMARY_CONNECTORS = frozenset({"sec", "ir", "cnmv", "subtel"})
+# Escritores directos que fechan por construccion (fecha de filing SEC /
+# fecha-hora oficial de registro) y no siempre dejan ``date_source``:
+# form144_news, schedule13dg_news, subtel_news. El IR no entra: sin
+# ``date_source=source`` su fecha puede ser la de rastreo de la pagina.
+_DATE_PROVEN_CONNECTORS = frozenset({"sec", "cnmv", "subtel"})
+
+
+def _metadata(event: NewsEvent) -> dict[str, Any]:
+    metadata = event.metadata_
+    return metadata if isinstance(metadata, dict) else {}
+
+
+def _connector(event: NewsEvent) -> str:
+    return str(_metadata(event).get("connector") or "").strip().lower()
+
+
+def _primary_provenance(event: NewsEvent) -> bool:
+    """Vinculo por identidad primaria, no por cita en el titular."""
+    if _connector(event) in _PRIMARY_CONNECTORS:
+        return True
+    source = (event.source or "").strip().lower()
+    if source in ("sec", "sec edgar", "edgar") or source.startswith("sec "):
+        return True
+    return is_primary(event.url, event.sec_filing_identity)
+
+
+def date_proves_publication(event: NewsEvent) -> bool:
+    """True si ``event.date`` acredita fecha de publicacion (vigencia).
+
+    ``date_source=source`` es la unica etiqueta que lo acredita; cualquier
+    otra (ingesta, primera deteccion, desconocida) se abstiene aunque la
+    fecha caiga en la ventana: es asi como un backfill antiguo sin fecha
+    de fuente nacia «hoy» (``date=published_at or now`` en la ingesta).
+    Sin etiqueta (legacy) solo valen los escritores que fechan por
+    construccion; el resto no puede afirmar vigencia y no es novedad.
+    """
+    date_source = _metadata(event).get("date_source")
+    if date_source == "source":
+        return True
+    if date_source:
+        return False
+    if _connector(event) in _DATE_PROVEN_CONNECTORS:
+        return True
+    return is_primary(event.url, event.sec_filing_identity)
+
+
+def is_company_novelty(event: NewsEvent, company: Company, headline: str) -> bool:
+    """True si el texto trata de ESTA empresa (gate de lectura del feed).
+
+    Espejo de ``news.py::_is_off_topic`` para la ficha: la ingesta ya
+    filtra, pero las filas heredadas mal vinculadas seguian saliendo como
+    novedad de otra empresa porque este servicio solo miraba
+    ``company_id``. Excepciones por procedencia primaria y por titular
+    generado por GerarAI; el analisis manual/privado del usuario no es
+    una novedad externa y no entra.
+    """
+    metadata = _metadata(event)
+    if (event.source or "").strip().lower() == "manual" or metadata.get("public") is False:
+        return False
+    if _primary_provenance(event):
+        return True
+    if not metadata.get("headline_from_source", True):
+        return True
+    if is_data_page_headline(headline) or is_law_firm_solicitation(headline, event.summary):
+        return False
+    if is_promotional_noise(headline=headline, text=event.summary or "", source=event.source):
+        return False
+    if is_stock_move_explainer(headline):
+        return False
+    aliases = _verified_aliases(company)
+    if is_generic_market_headline(headline) and not headline_cites_company(
+        company.ticker, company.name, headline, aliases=aliases,
+    ):
+        return False
+    if nonfinancial_noise_reason(headline=headline, summary=event.summary):
+        return False
+    source_date = event.date if metadata.get("date_source") == "source" else None
+    if not spcx_matches_listing(company, headline, source_date):
+        return False
+    if fails_strict_name(company, f"{event.title or ''} {event.summary or ''}"):
+        return False
+    if _only_ticker_prefix_mention(company, event.title or "", event.summary or ""):
+        return False
+    if headline_place_only(company.ticker, company.name, headline, aliases=aliases):
+        return False
+    alias_term = vinculo_alias_term(metadata)
+    if alias_term and headline_cites_alias_term(headline, alias_term):
+        return True
+    if alias_term and alias_term not in aliases:
+        aliases = (*aliases, alias_term)
+    return company_is_relevant(
+        company.ticker, company.name,
+        headline=headline, summary=event.summary,
+        aliases=aliases,
+    )
+
+
 def novelties(
     db: Session, company: Company, *, days: int = DEFAULT_DAYS, now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -136,8 +271,20 @@ def novelties(
     rows = rows[:SCAN_LIMIT]
     index = StoryClusterIndex()
     members: dict[int, list[dict[str, Any]]] = {}
+    discarded_stale = 0
+    discarded_off_topic = 0
     for event in rows:
-        if not original_headline(event).strip():
+        headline = original_headline(event)
+        if not headline.strip():
+            continue
+        # Vigencia antes que relevancia y antes de agrupar: una fila sin
+        # fecha de publicacion acreditada o ajena a la empresa no es
+        # novedad ni cobertura de una historia legitima.
+        if not date_proves_publication(event):
+            discarded_stale += 1
+            continue
+        if not is_company_novelty(event, company, headline):
+            discarded_off_topic += 1
             continue
         sig = event_signature(event, company)
         group = index.find(event, company, sig)
@@ -192,9 +339,18 @@ def novelties(
         "total_historias": len(items),
         "items": top,
         "parcial": truncated,
+        "descartadas_sin_vigencia": discarded_stale,
+        "descartadas_ajenas": discarded_off_topic,
     }
     if not top:
-        result["motivo_nd"] = "sin_noticias_guardadas_en_la_ventana"
+        # Abstencion declarada: habia filas en la ventana pero ninguna
+        # acredita ser novedad de esta empresa; no se afirma que no haya
+        # noticias guardadas ni que no haya pasado nada.
+        result["motivo_nd"] = (
+            "sin_novedades_verificadas_en_la_ventana"
+            if discarded_stale or discarded_off_topic
+            else "sin_noticias_guardadas_en_la_ventana"
+        )
     return result
 
 
