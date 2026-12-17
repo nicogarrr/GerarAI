@@ -1,4 +1,8 @@
 import { readingSections, type ReadingSection } from '@/lib/research/thesis-reading-sections';
+import { headerPriceOf } from '@/lib/research/analyst-upside';
+import { quoteObservationLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
+import { formatPrice } from '@/lib/format';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 
 /**
  * Resumen llano de la ficha: las tres preguntas que un principiante hace
@@ -40,7 +44,15 @@ function plainExcerpt(paragraph: string | null | undefined, max = 320): string |
     const sentenceEnd = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
     if (sentenceEnd >= 120) return cut.slice(0, sentenceEnd + 1);
     const wordEnd = cut.lastIndexOf(' ');
-    return `${cut.slice(0, wordEnd > 0 ? wordEnd : max).trimEnd()}…`;
+    // Sin frontera de palabra no hay extracto legible: cortar a mitad de
+    // token truncaría la palabra (o la cifra) y parecería otro dato.
+    if (wordEnd <= 0) return null;
+    // El corte tampoco deja la frase colgando de una preposición o un
+    // artículo («cotiza a…»): se retira la palabra de enlace final.
+    const excerpt = cut.slice(0, wordEnd).trimEnd()
+        .replace(/[\s,;:]+$/, '')
+        .replace(/\s+(?:a|al|con|de|del|en|frente a|hasta|para|por|que|y)$/i, '');
+    return `${excerpt}…`;
 }
 
 function answerFrom(sections: ReadingSection[], title: RegExp, used: Set<ReadingSection>): string | null {
@@ -79,4 +91,36 @@ export function plainSummary(thesis: PlainSummaryThesis | null | undefined): Pla
  *  «Última tesis» que va justo debajo; con dos o más, orienta de verdad. */
 export function plainSummaryWorthShowing(summary: PlainSummary): boolean {
     return [summary.what, summary.how, summary.risks].filter(Boolean).length >= 2;
+}
+
+export type PlainSummaryPrice = {
+    /** Precio completo, sin compactar ni truncar (mismo formato que la cabecera). */
+    priceText: string;
+    /** Sesión y fecha/hora de esa cotización, con la etiqueta de la cabecera. */
+    observation: string;
+};
+
+/**
+ * Precio vigente del panel «En llano»: la MISMA cotización canónica de la
+ * cabecera (la que alimenta Vistazo, el PER canónico y el potencial de
+ * analistas), nunca una cifra citada en la prosa de la tesis, que es la
+ * instantánea de cuando se escribió y queda desfasada frente a la cabecera
+ * y la valoración. Solo se pinta si es utilizable como precio de hoy
+ * (`headerPriceOf`: sesión vigente, divisa válida) Y viene fechada
+ * (`quoteObservationLabel`: sesión + día y hora); sin fecha no hay línea,
+ * porque un precio sin fechar junto a la prosa vieja no aclara cuál manda.
+ */
+export function plainSummaryPrice(
+    quote: ExtendedQuote | null | undefined,
+    locale: Locale = DEFAULT_LOCALE,
+    nowMs: number = Date.now(),
+): PlainSummaryPrice | null {
+    const header = headerPriceOf(quote, nowMs);
+    if (!header) return null;
+    const observation = quoteObservationLabel(quote ?? null, locale);
+    if (!observation) return null;
+    return {
+        priceText: formatPrice(header.price, header.currency, {}, undefined, locale),
+        observation,
+    };
 }
