@@ -17,6 +17,12 @@ describe('lib/dca/format en inglés', () => {
         expect(dcaRunSummary(run({ status: 'running', trigger: 'manual' }), en, 'en').text).toMatch(/^Evaluation \(manual\) running since /);
     });
 
+    it('fecha de ejecución inválida no tumba el resumen', () => {
+        const summary = dcaRunSummary(run({ finished_at: 'no-es-fecha' }), en, 'en');
+        expect(summary.text).toContain('—');
+        expect(summary.text).toContain('17 of 19 evaluated');
+    });
+
     it('badges sin nivel, edad y estado', () => {
         expect(dcaMissingBadge(undefined, en).text).toBe('Not evaluated');
         expect(dcaMissingBadge({ symbol: 'X', evaluation_status: 'skipped', evaluation_reason: 'sin_datos' } as never, en).title).toBe('The evaluation skipped it: no price data.');
