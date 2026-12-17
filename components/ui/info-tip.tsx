@@ -68,7 +68,7 @@ export function InfoTip({
                     ref={panel}
                     onOpenAutoFocus={(event) => event.preventDefault()}
                     onCloseAutoFocus={(event) => event.preventDefault()}
-                    className="max-h-[min(60dvh,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto rounded-xl border-gray-700 bg-gray-900 p-3.5 text-left text-sm font-normal leading-6 text-gray-300 shadow-xl"
+                    className="max-h-[min(60dvh,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto rounded-xl border-gray-700 bg-gray-900 p-3.5 text-left text-base font-normal leading-6 text-gray-300 shadow-xl"
                 >
                     {children}
                 </PopoverContent>
