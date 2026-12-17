@@ -12,6 +12,7 @@ type WatchItem = {
   label: string;
   expected_window: string | null;
   state: string;
+  needs_review?: boolean;
   source_quote: string;
   depends_on: string | null;
 };
@@ -22,7 +23,8 @@ type WatchEvent = {
   label: string | null;
   assumption: string | null;
   relation: string;
-  quote: string;
+  reading?: 'unverified' | 'unchanged' | null;
+  quote: string | null;
   source_url: string | null;
   observed_date: string | null;
   state_before: string;
@@ -150,7 +152,9 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
         {t('research.thesisWatch.sincePublished', { version: data.thesis_version })}
         {data.pending_change ? (
           <Badge className="ml-2 bg-gray-500/10 text-gray-300">
-            {t('research.thesisWatch.pending')}
+            {data.events.some(event => !event.decision && !event.reading && event.quote?.trim() && event.state_before !== event.state_after)
+              ? t('research.thesisWatch.pending')
+              : t('researchShared.sourceLabels.evidenceStatus.pendingReview')}
           </Badge>
         ) : null}
       </p>
@@ -169,8 +173,8 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
             <li key={item.id} className="rounded-lg border border-gray-800 px-3 py-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-medium text-gray-200">{item.label}</span>
-                <Badge className={STATE_CLASS[item.state] ?? STATE_CLASS.sin_datos}>
-                  {watchLabel(STATE_KEYS, item.state)}
+                <Badge className={item.needs_review ? STATE_CLASS.sin_datos : STATE_CLASS[item.state] ?? STATE_CLASS.sin_datos}>
+                  {item.needs_review ? t('researchShared.watchReading.unverified') : watchLabel(STATE_KEYS, item.state)}
                 </Badge>
                 <span className="text-xs text-gray-500">{kindLabel(item.kind)}</span>
                 {item.expected_window ? (
@@ -198,22 +202,30 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
         <ol className="mt-4 space-y-3 border-l border-gray-800 pl-4">
           {data.events.map((event) => {
             const decision = decided[event.id] ?? event.decision;
+            const unverified = event.reading === 'unverified' || !event.quote?.trim();
+            const unchanged = event.reading === 'unchanged' || event.state_before === event.state_after;
+            const change = unverified
+              ? t('researchShared.watchReading.unverified')
+              : unchanged
+                ? t('researchShared.watchReading.unchanged')
+                : `${watchLabel(RELATION_KEYS, event.relation)} (${watchLabel(STATE_KEYS, event.state_before)} → ${watchLabel(STATE_KEYS, event.state_after)})`;
             return (
               <li key={event.id} className="relative">
                 <p className="text-sm text-gray-200">
                   {event.observed_date ? `${event.observed_date} · ` : ''}
-                  {event.label} · {watchLabel(RELATION_KEYS, event.relation)}
-                  {' '}({watchLabel(STATE_KEYS, event.state_before)}
-                  {' → '}{watchLabel(STATE_KEYS, event.state_after)})
+                  {event.label} · {change}
                 </p>
                 {event.assumption ? (
                   <p className="mt-0.5 text-xs text-gray-500">
                     {t('research.thesisWatch.assumption')}: «{event.assumption}»
                   </p>
                 ) : null}
-                <blockquote className="mt-1 border-l-2 border-teal-500/40 pl-2 text-sm text-gray-300">
-                  <span className="text-xs text-gray-500">{t('research.thesisWatch.evidence')}: </span>«{event.quote}»
-                </blockquote>
+                {event.quote?.trim() ? (
+                  <blockquote className="mt-1 border-l-2 border-teal-500/40 pl-2 text-sm text-gray-300">
+                    {!unverified && <span className="text-xs text-gray-500">{t('research.thesisWatch.evidence')}: </span>}
+                    «{event.quote}»
+                  </blockquote>
+                ) : null}
                 {event.source_url && /^https:\/\//.test(event.source_url) ? (
                   <a
                     href={safeHttpUrl(event.source_url) ?? undefined}

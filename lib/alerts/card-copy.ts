@@ -32,6 +32,18 @@ export function alertCardCopy(alert: TriggeredAlertDelivery, t: TranslateFn, loc
     const date = eventDateLabel(alert, locale);
     const dateSuffix = date ? ` · ${alert.eventDateSource === 'gdelt_first_seen' ? t('alerts.card.dateDetected', { date }) : date}` : null;
     const suffix = dateSuffix ?? '';
+    if (alert.alert_type === 'thesis_watch' && alert.watchReading) {
+        const { status, label } = alert.watchReading;
+        const notice = status === 'unverified'
+            ? t('researchShared.watchReading.unverified') : t('researchShared.watchReading.unchanged');
+        return {
+            heading: company ? `${company} · ${kind}${suffix}` : `${kind}${suffix}`,
+            summary: label ? `${notice} · ${label}` : notice,
+            technical: alert.message,
+            sourceHeadline: null,
+            dateSuffix,
+        };
+    }
     const headline = alertSourceHeadline(alert);
     if (!company) {
         // Portfolio-level alerts (daily digest) and unlinked ones have no company:

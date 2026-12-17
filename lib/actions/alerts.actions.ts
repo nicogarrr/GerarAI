@@ -399,6 +399,7 @@ export interface TriggeredAlertDelivery {
     /** Nombre de la fuente declarado por el backend; null si no consta. */
     sourceName?: string | null;
     publicSourceHeadline?: string | null;
+    watchReading?: { status: 'unverified' | 'unchanged'; label: string };
     /** Dirección del hecho (positive/negative/neutral/mixed); null si no consta. */
     impactDirection?: string | null;
     /** Resumen diario con datos reales (solo alert_type=daily_digest); null en filas antiguas sin digest_items. */
@@ -424,6 +425,8 @@ type ResearchAlertRow = {
     channels: string[];
     metadata: {
         deliveries?: TriggeredAlertDelivery['deliveries'];
+        watch_reading?: unknown;
+        watch_label?: unknown;
         digest_items?: unknown;
         anomaly?: unknown;
         grouped_count?: unknown;
@@ -461,6 +464,7 @@ function parseAnomaly(value: unknown): TriggeredAlertDelivery['anomaly'] {
 
 function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
     const original = row.metadata?.severity_original;
+    const reading = row.metadata?.watch_reading;
     return {
         id: row.id,
         companyId: row.company_id ?? null,
@@ -486,6 +490,9 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
             ? row.metadata.source_name.trim()
             : null,
         publicSourceHeadline: row.public_source_headline ?? null,
+        watchReading: row.alert_type === 'thesis_watch' && (reading === 'unverified' || reading === 'unchanged')
+            ? { status: reading, label: typeof row.metadata?.watch_label === 'string' ? row.metadata.watch_label.trim() : '' }
+            : undefined,
         impactDirection: typeof row.metadata?.impact_direction === 'string'
             && row.metadata.impact_direction.trim()
             ? row.metadata.impact_direction.trim()

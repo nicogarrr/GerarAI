@@ -374,5 +374,9 @@
     "medianFcf": "Mediana de los últimos márgenes FCF anuales",
     "revenueCagr": "CAGR anual de ingresos del historial disponible",
     "sharesCagr": "CAGR de acciones diluidas del historial disponible"
+  },
+  "watchReading": {
+    "unverified": "Cambio sin verificar",
+    "unchanged": "Sin cambio de estado"
   }
 }

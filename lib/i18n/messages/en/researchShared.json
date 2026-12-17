@@ -374,5 +374,9 @@
     "medianFcf": "median of latest annual FCF margins",
     "revenueCagr": "annual revenue CAGR across available history",
     "sharesCagr": "diluted share count CAGR across available history"
+  },
+  "watchReading": {
+    "unverified": "Unverified change",
+    "unchanged": "No status change"
   }
 }

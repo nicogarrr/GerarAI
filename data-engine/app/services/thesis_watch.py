@@ -852,35 +852,54 @@ def decide_watch_event(
     }
 
 
-def watch_timeline(db: Session, company: Company, *, force: bool = False) -> dict:
-    """Hitos + «que cambio desde la publicacion de la vN» para ficha/PDF."""
-    thesis = published_thesis(db, company.id)
-    if thesis is None:
-        return {"ticker": company.ticker, "thesis_version": None,
-                "items": [], "events": [], "pending_change": False,
-                "note": "sin tesis publicada"}
-    items = derive_watch_items(db, thesis, force=force) if (force or watch_enabled()) else list(
-        db.scalars(
-            select(ThesisWatchItem).where(ThesisWatchItem.thesis_version_id == thesis.id)
-        ).all()
-    )
-    item_ids = [item.id for item in items]
+def watch_reading(item: ThesisWatchItem, event: ThesisWatchEvent) -> str | None:
+    """Matiz de lectura, nunca una nueva decisión ni una corrección de la BD.
+
+    Antes del filtro de formularios, «production was delayed» podía asignarse
+    a cualquier 8-K. Una URL o coincidir en la categoría no verifica el hito.
+    No se consulta el estado de hoy para juzgar un aviso del pasado.
+    """
+    quote = (event.quote or "").strip()
+    if (
+        not quote or not event.state_before or not event.state_after
+        or is_generic_market_headline(quote)
+        or (event.observed_date and event.created_at and event.observed_date > event.created_at.date())
+    ):
+        return "unverified"
+    if _FILING.search(_norm(item.label).translate(_DASHES)):
+        tokens = _content_tokens(item.label) | _content_tokens((item.driver_key or "").replace("_", " "))
+        if (
+            not _filing_matches(item.label, quote, tokens & _content_tokens(quote))
+            or _relation(quote) != event.relation
+            or _STATE_BY_RELATION.get(event.relation) != event.state_after
+        ):
+            return "unverified"
+    return "unchanged" if event.state_before == event.state_after else None
+
+
+def _watch_history(db: Session, items: list[ThesisWatchItem]) -> dict:
+    """La ficha y el apéndice leen los mismos eventos de la versión elegida."""
+    by_id = {item.id: item for item in items}
     events = list(
         db.scalars(
             select(ThesisWatchEvent)
-            .where(ThesisWatchEvent.watch_item_id.in_(item_ids or [-1]))
+            .where(ThesisWatchEvent.watch_item_id.in_(by_id.keys()))
             .order_by(ThesisWatchEvent.created_at, ThesisWatchEvent.id)
         ).all()
-    )
-    by_id = {item.id: item for item in items}
+    ) if items else []
+    readings = {event.id: watch_reading(by_id[event.watch_item_id], event) for event in events}
+    # Una cita antigua sin acreditar no invalida una actualización posterior.
+    latest = {event.watch_item_id: event for event in events}
+    needs_review = {
+        key for key, event in latest.items()
+        if event.state_after == by_id[key].state and readings[event.id] == "unverified"
+    }
     return {
-        "ticker": company.ticker,
-        "thesis_version": thesis.version,
-        "published_at": thesis.created_at.isoformat() if thesis.created_at else None,
         "items": [
             {
                 "id": item.id, "watch_key": item.watch_key, "kind": item.kind,
                 "label": item.label, "expected_window": item.expected_window,
+                "needs_review": item.id in needs_review,
                 "state": item.state, "source_quote": item.source_quote,
                 "source_url": item.source_url,
                 "depends_on": item.depends_on_watch_key,
@@ -894,6 +913,7 @@ def watch_timeline(db: Session, company: Company, *, force: bool = False) -> dic
                 "kind": by_id[event.watch_item_id].kind if event.watch_item_id in by_id else None,
                 "label": by_id[event.watch_item_id].label if event.watch_item_id in by_id else None,
                 "assumption": by_id[event.watch_item_id].source_quote if event.watch_item_id in by_id else None,
+                "reading": readings[event.id],
                 "relation": event.relation, "quote": event.quote,
                 "source_url": event.source_url,
                 "observed_date": event.observed_date.isoformat() if event.observed_date else None,
@@ -903,7 +923,28 @@ def watch_timeline(db: Session, company: Company, *, force: bool = False) -> dic
             }
             for event in events
         ],
-        "pending_change": any(event.decision is None for event in events),
+    }
+
+
+def watch_timeline(db: Session, company: Company, *, force: bool = False) -> dict:
+    """Hitos + «que cambio desde la publicacion de la vN» para ficha/PDF."""
+    thesis = published_thesis(db, company.id)
+    if thesis is None:
+        return {"ticker": company.ticker, "thesis_version": None,
+                "items": [], "events": [], "pending_change": False,
+                "note": "sin tesis publicada"}
+    items = derive_watch_items(db, thesis, force=force) if (force or watch_enabled()) else list(
+        db.scalars(
+            select(ThesisWatchItem).where(ThesisWatchItem.thesis_version_id == thesis.id)
+        ).all()
+    )
+    history = _watch_history(db, items)
+    return {
+        "ticker": company.ticker,
+        "thesis_version": thesis.version,
+        "published_at": thesis.created_at.isoformat() if thesis.created_at else None,
+        **history,
+        "pending_change": any(event["decision"] is None for event in history["events"]),
         "note": None if items else f"sin hitos declarados en la v{thesis.version}",
         "position": position_snapshot(db, company.id),
     }
@@ -927,53 +968,32 @@ def watch_appendix_markdown(db: Session, company: Company, thesis: ThesisVersion
             f"## Hitos de la tesis y qué cambió desde la publicación de la v{thesis.version}\n\n"
             f"Sin hitos declarados en la v{thesis.version}.\n"
         )
-    events = list(
-        db.scalars(
-            select(ThesisWatchEvent)
-            .where(ThesisWatchEvent.watch_item_id.in_([item.id for item in items]))
-            .order_by(ThesisWatchEvent.created_at, ThesisWatchEvent.id)
-        ).all()
-    )
-    by_id = {item.id: item for item in items}
-    timeline = {
-        "items": [
-            {"label": i.label, "kind": i.kind, "expected_window": i.expected_window,
-             "state": i.state, "source_quote": i.source_quote}
-            for i in items
-        ],
-        "events": [
-            {"label": by_id[e.watch_item_id].label, "relation": e.relation,
-             "quote": e.quote, "source_url": e.source_url,
-             "observed_date": e.observed_date.isoformat() if e.observed_date else None,
-             "created_at": e.created_at.isoformat() if e.created_at else None,
-             "state_before": e.state_before, "state_after": e.state_after,
-             "decision": e.decision}
-            for e in events
-        ],
-        "note": None,
-    }
+    timeline = _watch_history(db, items)
     lines = [
         f"## Hitos de la tesis y qué cambió desde la publicación de la v{thesis.version}",
         "",
     ]
-    if not timeline["items"]:
-        lines.append(timeline["note"] or "Sin hitos declarados.")
-        return "\n".join(lines) + "\n"
     lines += ["| Hito | Tipo | Ventana esperada | Estado | Supuesto publicado |",
               "|---|---|---|---|---|"]
     for item in timeline["items"]:
         lines.append(
             f"| {item['label']} | {item['kind']} | {item['expected_window'] or 'no declarada'} "
-            f"| {item['state']} | «{item['source_quote']}» |"
+            f"| {'Por revisar' if item['needs_review'] else item['state']} | «{item['source_quote']}» |"
         )
     lines += ["", "### Cambios registrados desde la publicación", ""]
     if not timeline["events"]:
         lines.append("Sin cambios registrados desde la publicación.")
     for event in timeline["events"]:
+        if event["reading"] == "unverified":
+            status = "Por revisar: la cita no acredita el cambio del hito"
+        elif event["reading"] == "unchanged":
+            status = f"Sin cambio de estado: {event['state_after']}"
+        else:
+            status = f"{event['relation']} ({event['state_before']} -> {event['state_after']})"
         lines.append(
             f"- {event['observed_date'] or (event['created_at'] or '')[:10]} · "
-            f"{event['label']} · {event['relation']} "
-            f"({event['state_before']} -> {event['state_after']}): «{event['quote']}»"
+            f"{event['label']} · {status}"
+            + (f": «{event['quote']}»" if event["quote"] else "")
             + (f" — [Abrir la fuente]({event['source_url']})" if event["source_url"] else "")
             + (f" · decisión: {event['decision']}" if event["decision"] else " · sin decisión")
         )
