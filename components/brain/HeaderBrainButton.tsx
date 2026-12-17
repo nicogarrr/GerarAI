@@ -23,7 +23,7 @@ export default function HeaderBrainButton() {
             onPointerDown={() => { void import('./GlobalBrainPanel'); }}
             onFocus={() => { void import('./GlobalBrainPanel'); }}
             onClick={() => openBrain()}
-            className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-transparent px-2 text-teal-300 transition-colors hover:border-gray-700/70 hover:bg-surface-2/80"
+            className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-transparent px-2 text-accent-ink transition-colors hover:border-theme-separator/70 hover:bg-surface-2/80"
         >
             <BrainGlassesIcon aria-hidden="true" className="h-5 w-5 shrink-0" />
             {/* Etiqueta visible cuando hay sitio: sin la pista del flotante,

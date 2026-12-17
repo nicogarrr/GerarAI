@@ -62,7 +62,7 @@ export default function MobileNav() {
                 aria-label={t('shell.nav.openMenu')}
                 aria-expanded={open}
                 aria-controls="mobile-nav-drawer"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white md:hidden"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-chrome-ink transition-colors hover:bg-theme-separator/50 hover:text-ink-maximum md:hidden"
             >
                 <Menu className="h-6 w-6" aria-hidden="true" />
             </button>

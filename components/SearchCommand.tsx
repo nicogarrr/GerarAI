@@ -151,7 +151,7 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
                     {...trigger}
                     onPointerDown={preloadSearch}
                     aria-label={t('ui.search.openAria')}
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-gray-600 bg-surface-2 text-teal-300 transition-colors hover:border-teal-400"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-chrome-search-border bg-surface-2 text-accent-ink transition-colors hover:border-nav-active"
                 >
                     <Search aria-hidden="true" className="h-5 w-5" />
                 </button>
@@ -161,11 +161,11 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
                     onPointerDown={preloadSearch}
                     aria-keyshortcuts="Control+k Meta+k"
                     onFocus={preloadSearch}
-                    className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-xl border border-gray-600 bg-surface-2 px-3 text-sm text-gray-300 transition-colors hover:border-teal-400 hover:text-gray-100"
+                    className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-xl border border-chrome-search-border bg-surface-2 px-3 text-sm text-chrome-ink transition-colors hover:border-nav-active hover:text-ink-heading"
                 >
-                    <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
+                    <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-accent-ink" />
                     <span className="min-w-0 flex-1 truncate text-left">{t('ui.search.stocksPlaceholder')}</span>
-                    <kbd className="hidden shrink-0 rounded-md border border-gray-600 bg-surface-0 px-1.5 py-0.5 font-mono text-xs text-gray-400 sm:inline-flex">
+                    <kbd className="hidden shrink-0 rounded-md border border-chrome-search-border bg-surface-0 px-1.5 py-0.5 font-mono text-xs text-foreground sm:inline-flex">
                         Ctrl+K
                     </kbd>
                 </button>

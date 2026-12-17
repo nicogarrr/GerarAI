@@ -300,6 +300,12 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-ink-maximum: #ffffff;
     --color-accent-ink: var(--color-teal-300);
     --color-nav-active: var(--color-teal-400);
+    --color-chrome-ink: #e4e4e7;
+    --color-chrome-search-border: #3f3f46;
+    --color-chrome-avatar: var(--color-teal-500);
+    --color-chrome-avatar-ink: var(--color-surface-0);
+    --color-chrome-level: var(--color-teal-200);
+    --color-chrome-level-border: var(--color-teal-700);
 
     /* Estados semanticos. El acento teal se reserva a acciones y datos
      * positivos; el rojo nunca es decoracion. El amarillo salio de la app
@@ -402,6 +408,12 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-ink-maximum: #141c23;
     --color-accent-ink: #0f766e;
     --color-nav-active: #0f766e;
+    --color-chrome-ink: #283641;
+    --color-chrome-search-border: #697682;
+    --color-chrome-avatar: #0f766e;
+    --color-chrome-avatar-ink: #ffffff;
+    --color-chrome-level: #0f766e;
+    --color-chrome-level-border: #0f766e;
     --bottom-nav-shadow: 0 -8px 24px rgb(32 39 46 / 0.12);
     --panel-shadow: 0 1px 2px 0 rgb(32 39 46 / 0.13);
 }
@@ -602,7 +614,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
          pegajosa repinta el desenfoque de todo el ancho en cada frame
          de scroll, en todas las paginas (coste en movil). Con bg al
          92 % el aspecto es el mismo y el radio cae de 24 a 4 px. */
-        @apply z-50 flex h-[var(--header-h)] w-full items-center border-b border-gray-700/60 bg-gray-900/92 backdrop-blur-sm;
+        @apply z-50 flex h-[var(--header-h)] w-full items-center border-b border-theme-separator/60 bg-surface-0/92 backdrop-blur-sm;
     }
     /* La zona pegajosa empieza DEBAJO del notch/isla (viewport-fit=cover).
      * Sin este padding el header de 56 px quedaba entero bajo la barra de
@@ -611,7 +623,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * veia fantasma detras de la barra de estado/isla dinamica. */
     .shell-sticky {
         padding-top: env(safe-area-inset-top, 0px);
-        background-color: #0a0a0b;
+        background-color: var(--color-surface-0);
     }
     /* El padding horizontal vive solo en `.container`: antes se sumaba tres
      * veces (.container px-4/6/8 + .header-wrapper px-6 + px-4 sm:px-6 inline)
@@ -620,7 +632,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
         /* gap-2 y no gap-3: en movil la fila lleva hamburguesa, logo y
            cuatro accesos tactiles de 48 px; el hueco extra empujaba la
            cuenta fuera a 360 px. */
-        @apply flex w-full items-center gap-2 text-gray-400;
+        @apply flex w-full items-center gap-2 text-foreground;
         /* viewport-fit=cover: en horizontal el notch/isla tapa el lateral;
            el padding de .container no basta. Misma escala --shell-gutter
            sumando el inset de cada lado. Va despues de .container en la
@@ -630,7 +642,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     }
 
     .skip-link {
-        @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-gray-800 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-teal-300 focus:ring-2 focus:ring-teal-400;
+        @apply sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-surface-2 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-accent-ink focus:ring-2 focus:ring-nav-active;
     }
     /* Con viewport-fit=cover, top-3/left-3 dejaba el enlace de salto bajo la
        isla/notch en el shell autenticado (el publico ya lo corregia). */
@@ -693,7 +705,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
         @apply text-gray-400 font-medium hover:text-teal-400 transition-colors duration-200;
     }
     .search-text {
-        @apply cursor-pointer hover:text-teal-400 transition-colors duration-200;
+        @apply cursor-pointer hover:text-nav-active transition-colors duration-200;
     }
     /*
      * El dialogo se posicionaba con `top-10 translate-y-10` y la lista con

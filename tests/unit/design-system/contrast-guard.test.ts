@@ -51,12 +51,19 @@ describe('contraste de tokens del sistema', () => {
         const light = /\[data-appearance-preview="light"\]\s*\{([^}]+)\}/.exec(css)?.[1];
         expect(light).toBeDefined();
         const bg = token(surface, light);
-        for (const ink of ['--foreground', '--muted-foreground', '--color-ink-heading', '--color-ink-emphasis', '--color-ink-maximum', '--color-accent-ink']) {
+        for (const ink of ['--foreground', '--muted-foreground', '--color-ink-heading', '--color-ink-emphasis', '--color-ink-maximum', '--color-accent-ink', '--color-chrome-ink', '--color-chrome-level']) {
             expect(ratio(token(ink, light), bg), `${ink} sobre ${surface}`).toBeGreaterThanOrEqual(4.5);
         }
         for (const role of ['--color-border-strong', '--ring', '--color-nav-active']) {
             expect(ratio(token(role, light), bg), `${role} sobre ${surface}`).toBeGreaterThanOrEqual(3);
         }
+    });
+
+    it('modo claro: la inicial del avatar y el borde del buscador conservan contraste', () => {
+        const light = /\[data-appearance-preview="light"\]\s*\{([^}]+)\}/.exec(css)?.[1];
+        expect(light).toBeDefined();
+        expect(ratio(token('--color-chrome-avatar-ink', light), token('--color-chrome-avatar', light))).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(token('--color-chrome-search-border', light), token('--color-surface-2', light))).toBeGreaterThanOrEqual(3);
     });
 
     it('primario y destructivo: tinta encima AA', () => {

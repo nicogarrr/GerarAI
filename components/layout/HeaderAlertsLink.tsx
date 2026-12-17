@@ -249,7 +249,7 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
         <IntentLink href="/alerts" aria-current={current ? 'page' : undefined}
             aria-label={ariaLabel}
             title={ariaLabel}
-            className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-gray-400 transition-colors hover:border-gray-700/70 hover:bg-surface-2/80 hover:text-teal-300 aria-[current=page]:border-gray-700/70 aria-[current=page]:bg-surface-2 aria-[current=page]:text-gray-100"
+            className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-foreground transition-colors hover:border-theme-separator/70 hover:bg-surface-2/80 hover:text-accent-ink aria-[current=page]:border-theme-separator/70 aria-[current=page]:bg-surface-2 aria-[current=page]:text-ink-heading"
         >
             <Bell aria-hidden="true" className={badge ? 'h-5 w-5 translate-y-2' : 'h-5 w-5'} />
             {badge ? (
