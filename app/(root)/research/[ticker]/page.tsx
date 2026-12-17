@@ -56,6 +56,7 @@ import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { researchValuabilityReason, researchValuabilityReasonLabel, valuationIsPublishable, visibleThesisRating } from '@/lib/research/coverage-state';
 import { blockedValuationView } from '@/components/research/blockedValuationView';
+import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getProfile } from '@/lib/actions/finnhub.actions';
@@ -507,7 +508,25 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
     );
   }
   const blocked = blockedValuationView({ valuation, ticker, locale });
-  if (blocked) return blocked;
+  // Una sola cifra oficial: si la corrida del motor está bloqueada o no es
+  // publicable pero el valor justo canónico (la cifra del Resumen, por
+  // precedencia tesis/motor) sí existe, Valoración lo muestra rotulado
+  // junto al bloqueo. Antes Resumen daba 268 y Valoración «sin valor
+  // justo/bloqueada/N/D» sin reconciliar: dos verdades en la misma ficha.
+  const canonicalBanner = async () => {
+    const canonical = await getCanonicalFairValue(ticker);
+    if (!canonical || typeof canonical.value !== 'number' || !Number.isFinite(canonical.value) || canonical.value <= 0) return null;
+    return (
+      <section className="rounded-lg border border-gray-800 bg-surface-1 p-4" data-testid="valuation-canonical-fair-value">
+        <h2 className="text-sm font-semibold text-gray-100">{t('research.informe.fairValue')}</h2>
+        <CanonicalFairValueInline asOf={canonical.as_of} currency={canonical.currency} label={canonical.label} locale={locale} publishable={canonical.publishable} stale={canonical.stale} value={canonical.value} warnings={canonical.warnings} />
+      </section>
+    );
+  };
+  if (blocked) {
+    const banner = await canonicalBanner();
+    return banner ? <div className="space-y-3">{banner}{blocked}</div> : blocked;
+  }
   const engine = typeof valuation.trace?.engine === 'string' ? valuation.trace.engine : null;
   const method = typeof valuation.trace?.method === 'string' ? valuation.trace.method : null;
   const periods = Object.entries(valuation.trace?.periods ?? {})
@@ -567,8 +586,10 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
     </ValuationEvidence>
   );
   if (notPublishable) {
+    const banner = await canonicalBanner();
     return (
       <div className="space-y-3 [overflow-wrap:anywhere]">
+        {banner}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <ValuationPriceScenarioCards price={valuation.current_price} trace={valuation.trace} locale={locale} guidance priceOnly />
         </div>
