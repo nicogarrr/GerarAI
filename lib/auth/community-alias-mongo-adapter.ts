@@ -7,18 +7,23 @@ import {
   recordCommunityAliasChange,
   type CommunityAliasActor,
 } from '@/lib/auth/community-alias-authority';
-import { normalizeUsername, validateUsername } from '@/lib/auth/username-policy';
+import { normalizeUsername, validateUsername, validateUsernameForClaim } from '@/lib/auth/username-policy';
 
 const TRANSACTION_OPTIONS = {
   readConcern: { level: 'snapshot' },
   writeConcern: { w: 'majority' },
 } as const;
 
-function aliasOf(value: unknown): string | null {
+function aliasOf(value: unknown, current?: string | null): string | null {
   if (value == null) return null;
   if (typeof value !== 'string') throw new CommunityAliasConflict('Invalid community alias');
   const checked = validateUsername(value);
   if (!checked.ok) throw new CommunityAliasConflict('Invalid community alias');
+  // demo_* es del seed de Comunidad: no se puede reclamar (ver policy);
+  // conservar el que ya era tuyo no es reclamarlo.
+  if (checked.username !== current && !validateUsernameForClaim(value).ok) {
+    throw new CommunityAliasConflict('Invalid community alias');
+  }
   return checked.username;
 }
 
@@ -79,7 +84,7 @@ export function communityAliasMongoDb(db: Db, client: MongoClient): Db {
             const current = await target.findOne(filter, { session });
             if (!current) return target.findOneAndUpdate(filter, update, { ...options, session });
             const previous = current.username ? normalizeUsername(current.username) : null;
-            const next = aliasOf(update.$set?.username);
+            const next = aliasOf(update.$set?.username, previous);
             const patch: Document = { ...update, $set: { ...update.$set } };
             if (next == null) {
               delete patch.$set.username;
