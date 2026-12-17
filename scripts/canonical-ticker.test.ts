@@ -24,6 +24,10 @@ test('redirige la clase US con guion (Yahoo/SEC) a la canonica con punto del mas
     assert.equal(canonicalRedirectTicker('BRK-B', 'BRK.B'), 'BRK.B');
     assert.equal(canonicalRedirectTicker('brk-b', 'BRK.B'), 'BRK.B');
     assert.equal(canonicalRedirectTicker('BF-A', 'BF.A'), 'BF.A');
+    // Barra (NYSE/prensa): misma ficha canónica que el guion.
+    assert.equal(canonicalRedirectTicker('BRK/B', 'BRK.B'), 'BRK.B');
+    assert.equal(canonicalRedirectTicker('brk/b', 'BRK.B'), 'BRK.B');
+    assert.equal(canonicalRedirectTicker('BF/A', 'BF.A'), 'BF.A');
 });
 
 test('no redirige variantes que no son la misma clase ni el mismo emisor', () => {
@@ -32,4 +36,6 @@ test('no redirige variantes que no son la misma clase ni el mismo emisor', () =>
     assert.equal(canonicalRedirectTicker('BTC-USD', 'BTC.USD'), null); // clase >1 letra: fuera
     assert.equal(canonicalRedirectTicker('BRK-B', null), null);
     assert.equal(canonicalRedirectTicker('BRK-B', 'BRK-B'), null);
+    assert.equal(canonicalRedirectTicker('BRK/B', 'BRK.A'), null);
+    assert.equal(canonicalRedirectTicker('BRK/B', null), null);
 });

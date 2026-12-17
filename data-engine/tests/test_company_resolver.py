@@ -80,6 +80,18 @@ def test_us_share_class_dot_resolves_to_master_dash(db):
     assert resolve_company(db, "BRK.B").id == brk.id
 
 
+def test_us_share_class_slash_resolves_to_master_dot(db):
+    """BRK/B (notacion NYSE) resuelve a la misma ficha que BRK-B/BRK.B."""
+    brk = _company(db, "BRK.B")
+    assert resolve_company(db, "BRK/B").id == brk.id
+    assert resolve_company(db, "brk/b").id == brk.id
+    from app.services.company_resolver import resolve_companies
+
+    companies, missing = resolve_companies(db, ["BRK/B", "BRK-B"])
+    assert [c.id for c in companies] == [brk.id]
+    assert missing == []
+
+
 def test_share_class_exact_match_still_wins(db):
     dashed = _company(db, "BRK-B")
     _company(db, "BRK.B")

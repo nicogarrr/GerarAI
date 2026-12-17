@@ -159,3 +159,14 @@ describe('legacyResearchRedirect con URL mal codificada', () => {
     expect(legacyResearchRedirect('/research/%E0/share-capital', '')).toBeNull();
   });
 });
+
+describe('legacyResearchRedirect con clase de acción con barra', () => {
+  it('BRK/B sin codificar redirige a la ficha canónica BRK.B', () => {
+    expect(legacyResearchRedirect('/research/BRK/B', '')).toBe('/research/BRK.B');
+    expect(legacyResearchRedirect('/research/BRK/B', '?view=valoracion')).toBe('/research/BRK.B?view=valoracion');
+    expect(legacyResearchRedirect('/research/bf/a', '')).toBe('/research/BF.A');
+  });
+  it('una subruta de módulo no se confunde con clase', () => {
+    expect(legacyResearchRedirect('/research/AAPL/tesis', '')).not.toBe('/research/AAPL.TESIS');
+  });
+});

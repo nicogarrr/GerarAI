@@ -149,6 +149,17 @@ export const RESEARCH_TIMEOUTS = {
   // ofrece reintento manual, sin inventar la nota.
   RISK_DASHBOARD_MS: 30_000,
   CALCULATED_METRICS_MS: 30_000,
+  // Snapshot de ficha (GET /api/companies/{ticker}/snapshot): es la puerta
+  // de entrada de /research/[ticker] y pedía fast (8 s), por debajo del
+  // arranque en frío del motor (~10 s, ver arriba) y compitiendo con el
+  // abanico de lecturas paralelas de la ficha. Resultado intermitente:
+  // timeout a los 8 s, reintento duplicando la lectura sobre el motor ya
+  // saturado y «motor desconectado» (ASTS/BRK-B) aunque el backend
+  // respondía segundos después; las secciones que sí llegaban pintaban
+  // precio de cabecera mientras valoración/WACC salían N/D. Mismo criterio
+  // que métricas calculadas: 30 s una sola vez, sin reintento de timeout
+  // (NO_TIMEOUT_RETRY_PATHS).
+  COMPANY_SNAPSHOT_MS: 30_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -213,6 +224,18 @@ const NO_TIMEOUT_RETRY_PATHS = [
   // duplica la lectura justo en carga fría.
   /^\/api\/risk\/dashboard(\?|$)/,
   /^\/api\/companies\/[^/]+\/metrics\/calculated(\?|$)/,
+  // Ficha: snapshot (puerta de entrada, 30 s una sola vez) y valoración /
+  // modelo a largo plazo. Estas dos últimas pedían el presupuesto global
+  // (15 s) CON reintento de timeout: 15 + 1 + 8 = 24 s, por encima del
+  // presupuesto de render de la ficha (20 s), así que la entrada se
+  // declaraba «motor desconectado» por presupuesto mientras el reintento
+  // duplicaba la lectura pesada en el backend (amplificador A11) y el
+  // precio/WACC quedaban N/D junto a una cabecera con precio. Una sola
+  // vez dentro del presupuesto: o responde o se declara con reintento
+  // manual, sin apilar trabajo.
+  /^\/api\/companies\/[^/]+\/snapshot(\?|$)/,
+  /^\/api\/valuation\/[^/]+(\?|$)/,
+  /^\/api\/companies\/[^/]+\/long-term-model(\?|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -283,6 +306,12 @@ export function researchTimeoutFor(
   }
   if (method.toUpperCase() === 'GET' && /^\/api\/companies\/[^/]+\/metrics\/calculated(\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.CALCULATED_METRICS_MS;
+  }
+  // Snapshot de ficha: presupuesto propio aunque el caller pida fast
+  // (ver COMPANY_SNAPSHOT_MS). El lote /snapshots y /snapshot/refresh
+  // quedan fuera: no son esta lectura.
+  if (method.toUpperCase() === 'GET' && /^\/api\/companies\/[^/]+\/snapshot(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.COMPANY_SNAPSHOT_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
