@@ -39,7 +39,7 @@ beforeEach(() => {
     m.offline.mockReturnValue(false);
 });
 
-const props = async () => findByType(await PlanPage(), PlanView)!.props;
+const props = async () => findByType(await PlanPage({ searchParams: Promise.resolve({}) }), PlanView)!.props;
 
 describe('/plan: capability del contrato de divisa', () => {
     it('sin plan (getPlan -> null) lee la capability aparte y la pasa al alta', async () => {
@@ -88,17 +88,17 @@ describe('/plan: capability del contrato de divisa', () => {
     it('backend caído -> BackendOffline con reintento a /plan; otros errores se propagan', async () => {
         m.plan.mockImplementation(() => Promise.reject(new Error('down')));
         m.offline.mockReturnValue(true);
-        const offline = findByType(await PlanPage(), BackendOffline)!;
+        const offline = findByType(await PlanPage({ searchParams: Promise.resolve({}) }), BackendOffline)!;
         expect(offline.props.retryHref).toBe('/plan');
         expect(offline.props.feature).toBe('plan.offlineFeature');
         m.offline.mockReturnValue(false);
-        await expect(PlanPage()).rejects.toThrow('down');
+        await expect(PlanPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('down');
     });
 
     it('si la lectura extra de capability falla también se trata como caída/propaga', async () => {
         m.plan.mockResolvedValue(null);
         m.capability.mockImplementation(() => Promise.reject(new Error('cap down')));
-        await expect(PlanPage()).rejects.toThrow('cap down');
+        await expect(PlanPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('cap down');
     });
 });
 
