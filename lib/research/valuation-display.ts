@@ -171,7 +171,13 @@ export function scenarioNotesList(notes: Record<string, string> | null | undefin
 type ScenarioKey = 'bear' | 'base' | 'bull';
 export type ScenarioMoney = { currency: string; shareBasis: 'ordinary_share' | 'adr'; values: Record<ScenarioKey, number | null> };
 
-const isMajorCurrency = (value: unknown): value is string => typeof value === 'string' && /^[A-Z]{3}$/.test(value) && value !== 'GBX';
+// Subunidades de cotización en mayúsculas (espejo de MINOR_UNITS en
+// data-engine/app/valuation/currency.py; las formas mixtas GBp/ZAc/ILa ya
+// caen por la regex): peniques, centavos de rand y agorot no son la
+// divisa mayor. Solo excluir GBX dejaba pasar ZAC/ILA/ILX como si fueran
+// ZAR/ILS y la cifra de escenarios se leía x100.
+const MINOR_UNIT_CODES = new Set(['GBX', 'ZAC', 'ILA', 'ILX']);
+const isMajorCurrency = (value: unknown): value is string => typeof value === 'string' && /^[A-Z]{3}$/.test(value) && !MINOR_UNIT_CODES.has(value);
 
 export function readScenarioMoney(raw: unknown): ScenarioMoney | null {
   if (!raw || typeof raw !== 'object') return null;
