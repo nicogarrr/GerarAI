@@ -15,7 +15,7 @@ import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import { decrementOpenCount } from '@/lib/alerts/badge';
-import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
+import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, ALERTS_STALE_POLL_MAX, ALERTS_STALE_POLL_MS, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
@@ -418,7 +418,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         ? { visible: triggered, actionableCount: 0, hiddenCount: 0 }
         : triageTriggeredView(distinctTriggered, showAllTriggered);
     useEffect(() => { setShowAllPageItems(false); }, [page?.offset, page?.priorityOnly]);
-    // Grupos ya ordenados (cartera/severidad primero): en la vista por
+    // Grupos ya ordenados (severidad, cartera, fecha): en la vista por
     // revisar se enseñan las 5 primeras tarjetas y el resto de la página
     // queda plegado tras un botón con su conteo. El historial, que el
     // usuario pide expresamente, se enseña entero como hasta ahora.
@@ -503,9 +503,13 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
      *  el retorno con la muestra no debe pisarla. */
     const earlyInboxSeq = useRef<number | null>(null);
     const earlyInboxRecent = useRef<TriggeredAlertDelivery[] | null>(null);
-    const loadPageRef = useRef<(offset: number, priorityOnly: boolean, afterMutation?: boolean) => Promise<void>>(async () => {});
+    const loadPageRef = useRef<(offset: number, priorityOnly: boolean, afterMutation?: boolean, quiet?: boolean) => Promise<void>>(async () => {});
     const loadAlertsRef = useRef<(background?: boolean) => Promise<void>>(async () => {});
     const rateRetryTimer = useRef<number | null>(null);
+    /** Intentos de sondeo de frescura de la página fechada actual. */
+    const [stalePollAttempt, setStalePollAttempt] = useState(0);
+    const [stalePollTick, setStalePollTick] = useState(0);
+    const stalePollKey = useRef<string | null>(null);
 
     // 429 en la primera carga: un único reintento automático tras la
     // ventana de 60 s (los rechazos cuentan en ella; reintentar antes
@@ -735,11 +739,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         }
     };
 
-    const loadPage = async (offset: number, priorityOnly: boolean, afterMutation = false) => {
+    const loadPage = async (offset: number, priorityOnly: boolean, afterMutation = false, quiet = false) => {
         if (!mayMutate()) return;
         const request = ++pageSeq.current;
         refreshInFlight.current = true;
-        setPageBusy(true);
+        // El sondeo de frescura no marca busy: deshabilitar filtros y
+        // paginación cada 15 s mientras el motor refresca en fondo
+        // convertía el «actualizando…» en una bandeja inutilizable.
+        if (!quiet) setPageBusy(true);
         try {
             const next = await fetchAlertInbox(offset, priorityOnly);
             if (!mayMutate() || request !== pageSeq.current) return;
@@ -803,6 +810,46 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             window.removeEventListener(ALERT_RULES_REFRESH, refreshRules);
         };
     });
+
+    // Bandeja fechada (page.stale): sondear la misma página en silencio
+    // hasta que el refresco en fondo del motor converja. Sin sondeo el
+    // «Datos de las HH:MM; actualizando…» quedaba fijo hasta recargar a
+    // mano aunque la copia nueva existiera segundos después. Acotado
+    // (ALERTS_STALE_POLL_MAX), solo con la pestaña visible y sin pisar
+    // un triaje, un error o una recarga en curso; al cambiar de página
+    // o dejar de estar fechada el contador se reinicia.
+    useEffect(() => {
+        const key = page?.stale ? `${page.offset}:${page.priorityOnly}` : null;
+        if (key !== stalePollKey.current) {
+            stalePollKey.current = key;
+            // Reiniciar el contador re-ejecuta el efecto; si ya era 0
+            // se sigue y se programa el primer sondeo en esta pasada.
+            if (stalePollAttempt !== 0) { setStalePollAttempt(0); return; }
+        }
+        if (!key || !page || pageBusy || inboxError || loadError || loading
+            || showingCache || triaging.size > 0 || refreshInFlight.current
+            || stalePollAttempt >= ALERTS_STALE_POLL_MAX) return;
+        const { offset, priorityOnly } = page;
+        let onVisible: (() => void) | null = null;
+        const timer = window.setTimeout(() => {
+            if (!activeMount.current) return;
+            if (document.visibilityState === 'hidden') {
+                // No gastar intentos con la pestaña oculta: al volver a
+                // verse se reprograma el sondeo sin contar intento.
+                onVisible = () => setStalePollTick((tick) => tick + 1);
+                document.addEventListener('visibilitychange', onVisible, { once: true });
+                return;
+            }
+            setStalePollAttempt((attempt) => attempt + 1);
+            void loadPageRef.current(offset, priorityOnly, false, true);
+        }, ALERTS_STALE_POLL_MS);
+        return () => {
+            window.clearTimeout(timer);
+            if (onVisible) document.removeEventListener('visibilitychange', onVisible);
+        };
+        // loadPageRef es estable por ref; el resto son las guardas.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [page, pageBusy, inboxError, loadError, loading, showingCache, triaging, stalePollAttempt, stalePollTick]);
 
     useEffect(() => {
         // Carga inicial tras montar: el setState de loadAlerts no es síncrono
