@@ -2,14 +2,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func, select, union
+from sqlalchemy import and_, desc, func, select, union
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core.database import get_db
 from app.core.errors import safe_detail
 from app.core.source_urls import linkable_source_url
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.core.ui_errors import ui_error
 from app.llm.errors import LLMError
 from app.models import (
@@ -452,9 +452,17 @@ def source_audits(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> list[dict]:
+    tenant_id = session_tenant_id(db)
     statement = (
-        select(SourceAudit, ThesisVersion.version)
-        .outerjoin(ThesisVersion, SourceAudit.thesis_version_id == ThesisVersion.id)
+        select(SourceAudit, ThesisVersion.version, ThesisVersion.status)
+        .outerjoin(
+            ThesisVersion,
+            and_(
+                SourceAudit.thesis_version_id == ThesisVersion.id,
+                SourceAudit.tenant_id.is_not_distinct_from(ThesisVersion.tenant_id),
+            ),
+        )
+        .where(*tenant_filters(db, SourceAudit))
         .order_by(desc(SourceAudit.created_at))
     )
     if ticker:
@@ -468,8 +476,9 @@ def source_audits(
     return [
         {
             "id": audit.id,
-            "thesis_version_id": audit.thesis_version_id,
+            "thesis_version_id": audit.thesis_version_id if version is not None else None,
             "thesis_version": version,
+            "thesis_published": tenant_id is not None and status == "published",
             "created_at": audit.created_at.isoformat() if audit.created_at else None,
             "passed": audit.passed,
             "source_coverage_score": audit.source_coverage_score,
@@ -478,7 +487,7 @@ def source_audits(
             "data_conflicts": audit.data_conflicts,
             "required_fixes": audit.required_fixes,
         }
-        for audit, version in db.execute(statement).all()
+        for audit, version, status in db.execute(statement).all()
     ]
 
 

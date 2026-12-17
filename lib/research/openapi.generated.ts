@@ -50336,6 +50336,7 @@ export interface operations {
             query?: {
                 page?: number;
                 page_size?: number;
+                published_version_id?: number | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;

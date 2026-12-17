@@ -124,6 +124,10 @@ function ClaimList({ title, items, t }: { title: string; items: string[]; t: Tra
 export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconciliation = true, canonicalNetDebt = null }: { audit: ResearchSourceAudit; ticker: string; locale?: Locale; showReconciliation?: boolean; canonicalNetDebt?: CanonicalNetDebt | null }) {
   const t = createTranslator(locale);
   const date = formatGeneratedDate(audit.created_at, undefined, locale);
+  const { thesis_version_id: id, thesis_version: version } = audit;
+  const canOpen = audit.thesis_published === true
+    && id != null && Number.isInteger(id) && id > 0 && id <= 2_147_483_647
+    && version != null && Number.isInteger(version) && version > 0 && version <= 2_147_483_647;
   const hasReason = audit.required_fixes.length + audit.unsupported_claims.length + audit.data_conflicts.length > 0;
   // Conciliación de deuda neta en lectura (rondas A11+A13): cada afirmación
   // de deuda neta sin fuente se compara con la canónica OFICIAL; si es de
@@ -148,9 +152,12 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
     <>
       <p className="mt-3 text-xs text-gray-500">
         {date ? `${date} · ` : ''}
-        <Link className="relative whitespace-nowrap text-teal-300 underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-[''] hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}#tesis-actual`}>
-          {t('research.auditDetail.viewThesis')}{audit.thesis_version != null ? ` v${audit.thesis_version}` : ''}
-        </Link>
+        {canOpen ? (
+          <Link className="relative whitespace-nowrap text-teal-300 underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-[''] hover:text-teal-200"
+            prefetch={false} href={`/research/${encodeURIComponent(ticker)}/tesis?versionId=${id}&version=${version}`}>
+            {t('research.auditDetail.viewThesis')} v{version}
+          </Link>
+        ) : t('ui.system.unavailable', { feature: t('research.thesisDoc.eyebrow') })}
       </p>
       {audit.required_fixes.length ? <p className="mt-3 text-sm text-gray-400">{audit.required_fixes.map((fix) => auditFixLabel(fix, locale)).join(' · ')}</p> : null}
       {onlyWeak ? <p className="mt-3 text-sm text-gray-400">{t('research.auditDetail.blockedWeakOnly')}</p> : null}

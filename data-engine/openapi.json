@@ -176270,6 +176270,24 @@
             }
           },
           {
+            "in": "query",
+            "name": "published_version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Published Version Id"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,

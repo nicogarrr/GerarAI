@@ -11,7 +11,7 @@ const t = createTranslator('es');
 const tEn = createTranslator('en');
 
 const audit = {
-  id: 1, passed: false, source_coverage_score: 100, thesis_version: 3, created_at: '2026-10-30T10:00:00Z',
+  id: 1, passed: false, source_coverage_score: 100, thesis_version: 3, thesis_version_id: 703, thesis_published: true, created_at: '2026-10-30T10:00:00Z',
   required_fixes: ['Add source_id to every material claim.', 'Missing valuation inputs: shares_outstanding.'],
   unsupported_claims: ['Revenue grew 20%'], data_conflicts: [], weak_claims: ['SEC/FMP reconciliation missing for reported financial facts.'],
 } as unknown as ResearchSourceAudit;
@@ -42,7 +42,7 @@ describe('fuentes y auditorías en inglés', () => {
   it('el detalle de la auditoría no deja español con English elegido', () => {
     const html = renderToStaticMarkup(<SourceAuditDetail audit={audit} ticker="AAPL" locale="en" />);
     expect(html).toContain('View thesis');
-    expect(html).toContain('href="/research/AAPL#tesis-actual"');
+    expect(html).toContain('href="/research/AAPL/tesis?versionId=703&amp;version=3"');
     expect(html).toContain('Unsourced claims');
     expect(html).toContain('SEC/FMP reconciliation');
     expect(html).toContain('have not been reconciled with SEC/FMP');

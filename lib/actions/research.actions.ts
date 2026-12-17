@@ -332,6 +332,7 @@ export type ResearchSourceAudit = {
   id: number;
   thesis_version_id: number | null;
   thesis_version?: number | null;
+  thesis_published?: boolean;
   created_at?: string | null;
   passed: boolean;
   source_coverage_score: number;
