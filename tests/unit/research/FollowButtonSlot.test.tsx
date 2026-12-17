@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FollowButtonSlot from '@/components/research/FollowButtonSlot';
 import { getCompanyFollowState } from '@/lib/actions/company-follow.actions';
-import { WATCHLIST_BACKEND_DEADLINE_MS } from '@/lib/watchlist/read-budget';
+import { WATCHLIST_FOLLOW_STATE_BUDGET_MS } from '@/lib/watchlist/read-budget';
 
 const m = vi.hoisted(() => ({ read: vi.fn(), add: vi.fn(), remove: vi.fn() }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({
@@ -99,7 +99,7 @@ describe('seguimiento en la ficha', () => {
         m.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
             .mockResolvedValueOnce({ items: [], unavailable: false });
         await show();
-        await act(async () => { await vi.advanceTimersByTimeAsync(WATCHLIST_BACKEND_DEADLINE_MS); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(WATCHLIST_FOLLOW_STATE_BUDGET_MS); });
         const retry = screen.getByRole('button', { name: /Reintentar/i });
         await act(async () => { fireEvent.click(retry); });
         await act(async () => finish({ items: [{ symbol: 'MSFT' }], unavailable: false }));
@@ -126,6 +126,25 @@ describe('seguimiento en la ficha', () => {
         expect(screen.getByRole('button')).toBe(control);
         expect(control).toHaveAttribute('aria-pressed', 'false');
         expect(m.add).toHaveBeenCalledTimes(1);
+    });
+
+    it('una lectura lenta pero dentro del presupuesto de seguimiento no cae en Reintentar', async () => {
+        // Regresión: la pertenencia heredaba el corte de fila de 2,8 s y
+        // una respuesta válida a los ~5 s (motor contendido) se pintaba
+        // «Seguir no disponible · Reintentar» en bucle.
+        vi.useFakeTimers();
+        m.read.mockImplementation(() => new Promise(resolve => {
+            setTimeout(() => resolve({ items: [{ symbol: 'MSFT' }], unavailable: false }), 5_000);
+        }));
+        const membership = getCompanyFollowState('MSFT');
+        await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+        await expect(membership).resolves.toBe(true);
+    });
+
+    it('con la lectura caída, un positivo de la última copia buena se muestra; un negativo no se inventa', async () => {
+        m.read.mockResolvedValue({ items: [{ symbol: 'MSFT' }], unavailable: true, stale: true });
+        await expect(getCompanyFollowState('MSFT')).resolves.toBe(true);
+        await expect(getCompanyFollowState('NVDA')).resolves.toBeNull();
     });
 
     it('un rechazo inesperado conserva el estado desconocido', async () => {

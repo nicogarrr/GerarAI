@@ -24,6 +24,18 @@ export const WATCHLIST_QUOTE_BUDGET_MS = 2000;
 /** Margen bajo el corte de la fila para que la entrada devuelta llegue antes que él. */
 export const WATCHLIST_BACKEND_DEADLINE_MS = 2800;
 /**
+ * Presupuesto de la pertenencia («Seguir» en la ficha): NO es una fila de
+ * la watchlist y no hereda su corte de 2,8 s. La lectura subyacente
+ * (GET /api/watchlist) tiene presupuesto rápido de 8 s en
+ * researchRequest; cortarla a 2,8 s convertía una respuesta lenta pero
+ * válida (motor contendido) en «Seguir no disponible · Reintentar», y el
+ * reintento repetía el mismo corte. El botón vive en un slot Suspense:
+ * esperar el primer intento completo no bloquea la ficha. Si ese intento
+ * agota sus 8 s, se declara desconocido y el reintento manual entra con
+ * la caché ya caliente por el intento abortado.
+ */
+export const WATCHLIST_FOLLOW_STATE_BUDGET_MS = 9000;
+/**
  * Monitor denso de la lista (valor justo, 1M/1A, rango 52s, resultados):
  * alimenta celdas por streaming, así que su espera ES el «cargando» de esas
  * celdas. Sin tope propio caía en el presupuesto global de researchRequest

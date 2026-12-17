@@ -300,6 +300,22 @@ def test_failed_projection_refresh_keeps_dated_copy_and_backs_off(db, monkeypatc
     assert len(calls) == 1
 
 
+def test_projection_of_thousands_of_facts_counts_as_expensive():
+    """~2.211 hechos abiertos: copia SWR, no re-triaje en la request.
+
+    Inicio lee el resumen con presupuesto auxiliar de 2 s; una
+    proyección de miles de hechos que en caliente triaba en <1,5 s se
+    quedaba «barata», cada churn la re-triaba en la request y bajo
+    contención Inicio recibía backlog=null («sin alertas» con la
+    bandeja llena). Entrada: (huella, ts, representantes, compute_s,
+    generación).
+    """
+    representatives = [object()] * 2211
+    assert routes._projection_expensive((None, 0.0, representatives, 0.1, 0))
+    assert routes._projection_expensive((None, 0.0, [object()], 0.6, 0))
+    assert not routes._projection_expensive((None, 0.0, [object()], 0.1, 0))
+
+
 def test_cheap_projection_stays_exact_and_dated(db):
     _alert(db, "barata", severity="high")
     db.commit()

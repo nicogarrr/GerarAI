@@ -1687,10 +1687,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t(publishableTriggered.length > 0 ? 'home.alerts.evaluated' : 'home.alerts.noneTriggered')}`}
                     </p>
                 </div>
-            ) : publishableTriggered.length > 0 || (alertBacklog !== null && alertBacklog.openFacts > 0) ? (
-                // La única disparada ya encabeza «Qué ha cambiado», o hay
-                // hechos abiertos automáticos sin reglas propias: aquí no
-                // se repite ni se dice «sin alertas» contra la bandeja.
+            ) : publishableTriggered.length > 0 || alertBacklog === null || alertBacklog.openFacts > 0 ? (
+                // La única disparada ya encabeza «Qué ha cambiado», hay
+                // hechos abiertos automáticos sin reglas propias, o el
+                // resumen de la bandeja no llegó a tiempo (null = no
+                // comprobado, nunca cero): aquí no se repite ni se dice
+                // «sin alertas / crea la primera» contra una bandeja que
+                // puede contar miles de eventos. Solo un backlog leído
+                // con 0 hechos y 0 reglas llega al alta de abajo.
                 <p className="text-sm text-gray-500">
                     {`${t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t('home.alerts.evaluated')}`}
                 </p>

@@ -24,6 +24,10 @@ const getHomeWatchlistPreview = vi.fn();
 const getHomeOpportunities = vi.fn();
 const getHoldingSignals = vi.fn();
 const getResearchThesisTickers = vi.fn();
+// Resumen de bandeja que viaja en la sección de alertas (ruta real):
+// por defecto leído y a cero; cada test puede ponerlo a null (no llegó
+// a tiempo) o con miles de hechos abiertos.
+let homeBacklog: { openFacts: number; actionRequired: number } | null = { openFacts: 0, actionRequired: 0 };
 
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: (...a: unknown[]) => getPortfolioSummary(...a) }));
 vi.mock('@/lib/actions/alerts.actions', () => ({
@@ -59,8 +63,8 @@ vi.stubGlobal('fetch', (url: RequestInfo | URL): Promise<Response> => {
     const u = String(url);
     if (u.startsWith('/api/home/portfolio')) return homeSectionJson(() => getPortfolioSummary('u1'), null);
     if (u.startsWith('/api/home/alerts')) return homeSectionJson(
-        () => Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({ rules, triggered })),
-        { rules: [], triggered: [] });
+        () => Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({ rules, triggered, backlog: homeBacklog })),
+        { rules: [], triggered: [], backlog: null });
     if (u.startsWith('/api/home/watchlist')) return homeSectionJson(
         () => getHomeWatchlistPreview(3).then((preview: { unavailable?: boolean }) => {
             if (preview?.unavailable) throw new Error('No se pudo cargar la watchlist');
@@ -113,7 +117,9 @@ const opp = (symbol: string, upside: number, over: Record<string, unknown> = {})
 
 function setup(o: {
     portfolio?: unknown; alerts?: unknown; trig?: unknown; watch?: unknown; opps?: unknown; signals?: unknown; thesis?: unknown;
+    backlog?: { openFacts: number; actionRequired: number } | null;
 } = {}) {
+    homeBacklog = o.backlog === undefined ? { openFacts: 0, actionRequired: 0 } : o.backlog;
     getPortfolioSummary.mockImplementation(() => (o.portfolio instanceof Error ? Promise.reject(o.portfolio) : Promise.resolve(o.portfolio ?? summary([]))));
     getUserAlerts.mockImplementation(() => (o.alerts instanceof Error ? Promise.reject(o.alerts) : Promise.resolve(o.alerts ?? [])));
     getRecentTriggeredAlerts.mockImplementation(() => Promise.resolve(o.trig ?? []));
@@ -967,6 +973,27 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
         expect(within(alertsCard).getByRole('link', { name: 'Crear la primera alerta' })).toHaveAttribute('href', '/alerts');
+    });
+
+    it('sin reglas y resumen de bandeja no leído no dice «sin alertas»: lo desconocido no es cero', async () => {
+        // Regresión: con el backlog sin leer (null, presupuesto auxiliar
+        // agotado) y 0 reglas propias, Inicio caía en «No tienes alertas
+        // configuradas / Crea tu primera alerta» aunque la bandeja
+        // contara miles de eventos automáticos.
+        setup({ backlog: null });
+        await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).queryByRole('link', { name: 'Crear la primera alerta' })).toBeNull();
+        expect(within(alertsCard).queryByText(/No tienes alertas configuradas/)).toBeNull();
+        expect(within(alertsCard).getByText(/el total de eventos abiertos está en la bandeja de Alertas/)).toBeVisible();
+    });
+
+    it('sin reglas propias pero con hechos abiertos enseña el conteo de la bandeja', async () => {
+        setup({ backlog: { openFacts: 2211, actionRequired: 0 } });
+        await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByText(/2\.211 hechos abiertos · ninguno requiere acción hoy/)).toBeVisible();
+        expect(within(alertsCard).queryByRole('link', { name: 'Crear la primera alerta' })).toBeNull();
     });
 
     it('error de alertas con Reintentar propio', async () => {
