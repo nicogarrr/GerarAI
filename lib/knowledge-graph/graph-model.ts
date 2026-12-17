@@ -99,7 +99,7 @@ export type SceneNode = {
   id: number;
   label: string;
   type: string;
-  color: string;
+  color: ChartColorKey;
   x: number;
   y: number;
   radius: number;
