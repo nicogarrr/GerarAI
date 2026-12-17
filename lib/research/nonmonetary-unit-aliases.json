@@ -1,0 +1,5 @@
+{
+  "fraction": ["decimal", "ratio", "fraction", "fraccion", "fracción"],
+  "percent": ["%", "pct", "percent", "percentage", "porcentaje"],
+  "basisPoints": ["bps", "basis_points"]
+}

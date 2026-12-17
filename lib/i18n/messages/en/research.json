@@ -2881,6 +2881,7 @@
   "assistantMetaDescription": "The research guide now lives in the Brain.",
   "monetaryUnitUnverified": "Unit not verified",
   "metricPerShare": "{amount}/share",
+  "metricPerUnit": "{amount} per unit",
   "debateErrors": {
     "freeExhausted": "The free AI quota is used up; try again later",
     "freeUnavailable": "The free AI model isn't available; try again later",

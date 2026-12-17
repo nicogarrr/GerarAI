@@ -2,6 +2,8 @@
 import { formatCompact, formatMoney, formatMoneyCompact, formatNumber, naFor, visibleIntlSpaces } from '../format.ts';
 // @ts-expect-error TS5097
 import { RESEARCH_BPS_UNITS, RESEARCH_FRACTION_UNITS, RESEARCH_PERCENT_UNITS, researchMoneyUnit } from './monetary-unit.ts';
+// @ts-expect-error TS5097: explicit extension for node strip-types guards.
+import { createTranslator } from '../i18n/translate.ts';
 
 /**
  * Fichas «etiqueta / valor» para los inputs inferidos de una tesis (F4).
@@ -96,16 +98,17 @@ function declaredMoneyText(parsed: number, rawUnit: string, locale: "es" | "en")
         const number = formatNumber(parsed, { maximumFractionDigits: 2 }, undefined, locale);
         return `${number} ${SCALE_WORDS[unit.form][locale]} ${label}`;
     }
-    if (unit.form === "unit") return `${plain} ${unit.label ?? unit.code} ${locale === "es" ? "por unidad" : "per unit"}`;
+    if (unit.form === "unit") return createTranslator(locale)('research.metricPerUnit', { amount: `${plain} ${unit.label ?? unit.code}` });
     if (unit.kind === "subunit") {
         // No conversion to the principal unit; use the known display literal.
         const amount = unit.label === "p"
             ? formatMoney(parsed, "GBp", { minimumFractionDigits: 2, maximumFractionDigits: 2 }, undefined, locale)
             : `${plain} ${unit.label}`;
-        return unit.form === "share" ? `${amount}/${locale === "es" ? "acción" : "share"}` : amount;
+        return unit.form === "share" ? createTranslator(locale)('research.metricPerShare', { amount }) : amount;
     }
-    if (unit.form === "share") return locale === "es"
-        ? `${formatMoneyShort(parsed, unit.code)}/acción` : `${plain} ${unit.code}/share`;
+    if (unit.form === "share") return createTranslator(locale)('research.metricPerShare', {
+        amount: locale === "es" ? formatMoneyShort(parsed, unit.code) : `${plain} ${unit.code}`,
+    });
     if (locale === "es") return formatMoneyShort(parsed, unit.code);
     const abs = Math.abs(parsed);
     return new Intl.NumberFormat("en-US", abs >= 1e6

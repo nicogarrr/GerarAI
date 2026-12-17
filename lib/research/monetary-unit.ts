@@ -1,3 +1,5 @@
+import nonmonetaryUnitAliases from './nonmonetary-unit-aliases.json' with { type: 'json' };
+
 /** Display contract for declared Research units, not authorization to convert/trade. */
 // Mirror of ISO_4217_CODES in data-engine/app/valuation/currency.py (see parity test).
 // Includes historical codes the backend can still emit and CNH. Intl/ICU only
@@ -23,11 +25,11 @@ const SUBUNIT_LABELS = new Map([
   ['USC', '¢'],
 ]);
 
-// Research display aliases, including the explicit rate units from
-// data-engine/app/core/units.py. Classify these before the currency shape.
-export const RESEARCH_FRACTION_UNITS: ReadonlySet<string> = new Set(['decimal', 'ratio', 'fraction', 'fraccion', 'fracción']);
-export const RESEARCH_PERCENT_UNITS: ReadonlySet<string> = new Set(['%', 'pct', 'percent', 'percentage', 'porcentaje']);
-export const RESEARCH_BPS_UNITS: ReadonlySet<string> = new Set(['bps', 'basis_points']);
+// Source tokens, not translated display strings. Classify the explicit rate
+// aliases (including those from data-engine/app/core/units.py) before currency.
+export const RESEARCH_FRACTION_UNITS: ReadonlySet<string> = new Set(nonmonetaryUnitAliases.fraction);
+export const RESEARCH_PERCENT_UNITS: ReadonlySet<string> = new Set(nonmonetaryUnitAliases.percent);
+export const RESEARCH_BPS_UNITS: ReadonlySet<string> = new Set(nonmonetaryUnitAliases.basisPoints);
 const OTHER_NON_MONETARY: ReadonlySet<string> = new Set([
   'share', 'shares', 'count', 'number', 'units', 'unit', 'pure', 'unitless', 'dimensionless', 'x', 'times',
 ]);
