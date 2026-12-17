@@ -267,7 +267,32 @@ def _fundamentals(
             if alias in found:
                 resolved[canonical] = found[alias].value
                 break
-    return resolved
+    return _coherent_eps(resolved)
+
+
+def _coherent_eps(fundamentals: dict[str, float]) -> dict[str, float]:
+    """BPA utilizable para el PER, derivado si falta o es incoherente.
+
+    Filers por clases (holding con clases A/B) no traen ``eps_diluted``
+    consolidado en companyfacts y el PER salia N/D aunque beneficio neto y
+    acciones diluidas de la clase cotizada si estan: BPA = beneficio /
+    acciones. Y un BPA cuyo signo contradice el beneficio neto del mismo
+    cierre es de otro periodo/base (pre-ingresos con BPA de otra ventana):
+    no alimenta un PER; manda el derivado. Sin beneficio o sin acciones no
+    se inventa nada. General: ningun ticker, solo la identidad contable.
+    """
+    net_income = fundamentals.get("net_income")
+    shares = fundamentals.get("shares_diluted")
+    if (
+        net_income is None or shares is None
+        or not math.isfinite(net_income) or not math.isfinite(shares) or shares <= 0
+    ):
+        return fundamentals
+    derived = net_income / shares
+    eps = fundamentals.get("eps")
+    if eps is None or not math.isfinite(eps) or (eps != 0 and net_income != 0 and (eps > 0) != (net_income > 0)):
+        fundamentals = {**fundamentals, "eps": derived}
+    return fundamentals
 
 
 def _provider_multiple_metrics(tickers: list[str]) -> list[str]:
