@@ -165,14 +165,16 @@ def test_scheduler_receives_retention_and_storage_configuration():
 
 
 def test_memory_limits_fit_the_24gb_vm_with_host_reserve():
-    """Techo 23232 MiB frente a host medido de 23972; margen 740 + swap 4 GiB (A21: backend 4608M para RAG v2, compensado en externa/gdelt/kpis).
+    """Techo 27328 MiB contando las 2 replicas de worker-knowledge (17-dic-2026):
+    overcommit deliberado sobre host de 23972, cubierto por swap 4 GiB; los
+    limites son techos, no reservas (anon medido 1,49-2,09 GiB por replica).
 
     La suma de limites no garantiza capacidad bajo carga simultanea.
     """
     compose = _load_compose()
     _assert_memory_budget(compose)
     compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "8G"
-    with pytest.raises(AssertionError, match="23232"):
+    with pytest.raises(AssertionError, match="27328"):
         _assert_memory_budget(compose)
 
 
@@ -368,8 +370,9 @@ def _assert_memory_budget(compose):
         assert "memory" in limits, f"{name} sin limite de memoria"
         memory = str(limits["memory"])
         value = float(memory.rstrip("MG"))
-        total += int(value * 1024) if memory.endswith("G") else int(value)
-    assert total <= 23232, f"los limites suman {total} MiB (>23232 MiB)"
+        replicas = int(service.get("deploy", {}).get("replicas", 1))
+        total += replicas * (int(value * 1024) if memory.endswith("G") else int(value))
+    assert total <= 27328, f"los limites suman {total} MiB (>27328 MiB)"
 
 
 def test_universe_sweep_env_reaches_the_worker_that_runs_the_actor():
@@ -545,3 +548,12 @@ def test_every_app_process_receives_llm_env():
         assert env.get("GEMINI_FREE_PLAN_CONFIRMED") == (
             "${GEMINI_FREE_PLAN_CONFIRMED:-false}"
         ), service
+
+
+def test_knowledge_runs_two_coded_replicas_without_container_name():
+    """La segunda replica de knowledge deja de ser manual (17-dic-2026):
+    compose declara 2 y sin container_name (incompatible con replicas).
+    Al desplegar hay que retirar la replica manual para no quedar con 3."""
+    service = _load_compose()["services"]["worker-knowledge"]
+    assert service["deploy"]["replicas"] == 2
+    assert "container_name" not in service
