@@ -260,6 +260,30 @@ def test_record_public_api_hit_devuelve_flag_degraded(monkeypatch):
     assert degraded is True
 
 
+def test_public_api_reintentos_denegados_no_extienden_la_ventana(monkeypatch):
+    """La v1 era el unico limitador sin retain_first: reintentar durante el
+    429 retenia el intento denegado y la ventana nunca se vaciaba.
+
+    Reloj falso con limite 2: dos aceptadas en t=0, denegada en t=30 y en
+    t=61 la cuenta debe ser 1 (solo el hit nuevo); si la denegada contara
+    seria 2 y el cliente seguiria al limite por haber reintentado.
+    """
+    import asyncio
+
+    from app.core.rate_limit import record_public_api_hit
+
+    clock = {"now": 2_000.0}
+    monkeypatch.setattr(rate_limit_module, "_now", lambda: clock["now"])
+    monkeypatch.setattr(rate_limit_module, "get_settings", lambda: _settings())
+    hit = lambda: asyncio.run(record_public_api_hit("bucket-retry", limit=2))
+    assert hit()[0] == 1
+    assert hit()[0] == 2
+    clock["now"] += 30
+    assert hit()[0] == 3  # denegada: se informa, no se retiene
+    clock["now"] += 31  # t=61: las aceptadas expiraron
+    assert hit()[0] == 1
+
+
 def test_reintentos_denegados_no_extienden_la_ventana(monkeypatch):
     """El 429 no se autorrenueva: reintentar durante el bloqueo no empuja
     la ventana, asi que al expirar el hit aceptado mas viejo la identidad
