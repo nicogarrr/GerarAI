@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/cripto' }));
@@ -6,6 +6,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/cripto' }));
 import { FearGreedSection, fngClassificationLabel } from '@/components/cripto/FearGreedSection';
 import type { CriptoSentimentIndicator, CriptoSentimentResult } from '@/lib/actions/cripto.actions';
 import { t } from '@/lib/i18n/t';
+import { createTranslator } from '@/lib/i18n/translate';
 
 const base = {
     id: 'fng_cripto' as const,
@@ -21,8 +22,8 @@ const fng = (over: Partial<CriptoSentimentIndicator> = {}): CriptoSentimentIndic
     ...base, valor: 7, periodo: '2026-12-08', periodo_texto: 'x', clasificacion: 'Extreme Fear', estado: 'ok', ...over,
 });
 const data = (...indicators: CriptoSentimentIndicator[]): CriptoSentimentResult => ({ status: 'ok', indicators });
-const view = (d: CriptoSentimentResult | null) =>
-    render(<FearGreedSection data={d} formatDate={(iso) => `FECHA ${iso}`} />);
+const view = (d: CriptoSentimentResult | null, ti = t) =>
+    render(<FearGreedSection data={d} ti={ti} formatDate={(iso) => `FECHA ${iso}`} />);
 
 describe('FearGreedSection', () => {
     it('valor, clasificacion traducida, unidad, fecha y fuente visibles', () => {
@@ -52,9 +53,18 @@ describe('FearGreedSection', () => {
         view(data(fng({ valor: null, periodo: null, estado: 'no_disponible', aviso: 'x' })));
         expect(screen.getAllByText(t('markets.cripto.fngUnavailable')).length).toBeGreaterThan(0);
     });
-    it('data null: mensaje de no disponible', () => {
-        view(null);
-        expect(screen.getByRole('status').textContent).toBe(t('markets.cripto.fngUnavailable'));
+    it.each([
+        ['es', 'Reintentar', 'error', null],
+        ['en', 'Retry', 'error', null],
+        ['es', 'Reintentar', 'sin lecturas', data()],
+        ['en', 'Retry', 'sin lecturas', data()],
+    ] as const)('%s: muestra el aviso y el reintento por separado (%s, %s)', (locale, retry, _state, result) => {
+        const ti = createTranslator(locale);
+        view(result, ti);
+        const panel = within(screen.getByRole('status'));
+        expect(panel.getByText(ti('markets.cripto.fngUnavailable'), { exact: true })).toBeVisible();
+        expect(panel.getByRole('link', { name: retry, exact: true })).toHaveAttribute('href', '/cripto');
+        expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     });
 });
 
