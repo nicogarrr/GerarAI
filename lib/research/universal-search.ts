@@ -25,6 +25,9 @@
  *   ningún término. Dentro de cada nivel manda el orden del motor.
  */
 
+// @ts-expect-error TS5097: node --test (--experimental-strip-types) necesita la extensión.
+import { searchWordsMatch } from '../search-query.ts';
+
 export type UniversalSearchScores = {
   lexical: number | null;
   vector: number | null;
