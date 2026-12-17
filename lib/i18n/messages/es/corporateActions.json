@@ -60,6 +60,8 @@
     "lastImport": "Sin eventos pendientes. Última importación de datos: {day}."
   },
   "filter": {
+    "invalidTicker": "El enlace debe indicar una sola empresa.",
+    "openUnfiltered": "Abrir sin filtro de empresa",
     "onlyMine": "Solo mi cartera",
     "emptyMine": "Sin eventos de tu cartera. Hay {n} fuera de tu cartera: desmarca «Solo mi cartera» para verlos.",
     "breakdown": "{visible} visibles · {foreign} ocultos por filtro · {historical} históricos ocultos · {total} en total",

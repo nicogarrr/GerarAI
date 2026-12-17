@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { HistoryBackLink } from '@/components/common/HistoryBackLink';
 import { ArrowLeft, Building2 } from 'lucide-react';
 import CorporateActionsView from '@/components/corporate-actions/CorporateActionsView';
@@ -17,13 +18,29 @@ export async function generateMetadata(): Promise<Metadata> {
     return i18nPageMetadata('corporateActions.meta.title', 'corporateActions.meta.description');
 }
 
-type PageProps = { searchParams: Promise<{ ticker?: string }> };
+type PageProps = { searchParams: Promise<{ ticker?: string | string[] }> };
 
 export default async function CorporateActionsPage({ searchParams }: PageProps) {
     const t = await getT();
-    const f = await getFormat();
     const { ticker: rawTicker } = await searchParams;
-    const ticker = rawTicker?.trim().toUpperCase() || null;
+    const tickers = [...new Set((rawTicker === undefined ? [] : [rawTicker].flat()).map((value) => value.trim().toUpperCase()))];
+    // Si el enlace pide empresas distintas, elegir la primera o quitar el
+    // filtro enseñaría eventos que el usuario no ha confirmado que quiere ver.
+    if (rawTicker !== undefined && (tickers.length !== 1 || !tickers[0])) {
+        return (
+            <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] flex-col gap-6">
+                <h1 className="text-3xl font-bold text-gray-100">{t('corporateActions.header.title')}</h1>
+                <div className="rounded-xl border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
+                    <p role="alert">{t('corporateActions.filter.invalidTicker')}</p>
+                    <Link className="mt-2 inline-flex min-h-11 items-center rounded-lg px-3 text-teal-300 hover:bg-surface-2" href="/corporate-actions">
+                        {t('corporateActions.filter.openUnfiltered')}
+                    </Link>
+                </div>
+            </main>
+        );
+    }
+    const ticker = tickers[0] ?? null;
+    const f = await getFormat();
     let actions: CorporateActionRecord[];
     try {
         // Mismo universo que la tabla: un evento duplicado en BD no

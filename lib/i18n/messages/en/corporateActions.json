@@ -60,6 +60,8 @@
     "lastImport": "No pending events. Last data import: {day}."
   },
   "filter": {
+    "invalidTicker": "The link must specify a single company.",
+    "openUnfiltered": "Open without a company filter",
     "onlyMine": "Only my portfolio",
     "emptyMine": "No events from your portfolio. There are {n} outside your portfolio: uncheck “Only my portfolio” to see them.",
     "breakdown": "{visible} visible · {foreign} hidden by filter · {historical} historical hidden · {total} in total",
