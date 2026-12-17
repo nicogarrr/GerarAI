@@ -113,6 +113,11 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
     const rangeVisible = useMemo(() => needsRemote ? remoteRangeBars : localRangeBars, [localRangeBars, needsRemote, remoteRangeBars]);
     const visible = useMemo(() => sinceBuy ? barsSince(rangeVisible, chartEvents?.data.firstBuyDate) : rangeVisible, [rangeVisible, sinceBuy, chartEvents]);
     const visibleCurrency = needsRemote ? remotePrices.currency : daily.currency;
+    // Serie declarada del tramo visible: velas del proveedor (ajustadas por
+    // splits), no la serie canonica de cierres oficiales que evaluan las
+    // alertas. Sin declararla, el ultimo cierre del grafico y el precio
+    // evaluado de la alerta parecian el mismo dato con dos valores.
+    const visibleSource = needsRemote ? response?.data?.source ?? null : snapshot.historySource ?? null;
     const hourly = range === '1D' || range === '5D';
     // Misma fuente para gráfico y lectura: si el gráfico ya pidió velas
     // diarias remotas (5A/Máx o serie local insuficiente), la lectura y
@@ -272,7 +277,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                         {lastClose != null ? <span className="text-xl font-semibold tabular-nums text-gray-50">{price(lastClose, visibleCurrency, fmt)}</span> : null}
                         {rangeChange != null ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${rangeChange >= 0 ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>{fmt.formatPercent(rangeChange, { fromRatio: false, digits: 1, signDisplay: 'always' })} · {t(RANGE_KEYS[range])}</span> : null}
                         {rangeLow != null && rangeHigh != null ? <span className="text-xs tabular-nums text-gray-500">{price(rangeLow, visibleCurrency, fmt)} – {price(rangeHigh, visibleCurrency, fmt)}</span> : null}
-                        <span className="ml-auto flex items-center gap-2 text-xs text-gray-500"><ExperienceLevelLink />{hourly ? t('research.chart.hourlyUtc') : t('research.chart.daily')}{visible.at(-1) ? ` · ${formatMarketDate(visible.at(-1)!.date)}` : ''}</span>
+                        <span className="ml-auto flex items-center gap-2 text-xs text-gray-500"><ExperienceLevelLink />{hourly ? t('research.chart.hourlyUtc') : t('research.chart.daily')}{visible.at(-1) ? ` · ${formatMarketDate(visible.at(-1)!.date)}` : ''}{visibleSource ? ` · ${t('research.chart.seriesSource', { source: visibleSource })}` : ''}</span>
                     </div>
                     {priceLines.length ? <ul className="mb-2 flex flex-wrap gap-1.5" aria-label={t('research.chart.price')}>
                         {priceLines.map((line) => <li key={`${line.label}-${line.price}`} className="inline-flex items-center gap-1.5 rounded-full border border-gray-800 px-2 py-1 text-xs text-gray-300"><span aria-hidden="true" className="w-4 border-t-2 border-dashed" style={{ borderColor: canvasColors[line.color] }} />{line.label} <span className="font-medium tabular-nums text-gray-100">{price(line.price, visibleCurrency, fmt)}</span>{rangeHigh != null && line.price > rangeHigh ? <span aria-hidden="true">↑</span> : rangeLow != null && line.price < rangeLow ? <span aria-hidden="true">↓</span> : null}</li>)}
