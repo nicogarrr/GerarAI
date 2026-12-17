@@ -15,13 +15,37 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
+const emptyPage = { items: [], total: 0, offset: 0, hasMore: false, nextOffset: null };
+
 it.each([
-  { name: 'feed', load: () => getCommunityTheses('tesis'), empty: { items: [] } },
-  { name: 'comentarios', load: () => getCommunityThesisComments(3), empty: { items: [] } },
-  { name: 'Biblioteca', load: () => getLibraryTheses(), empty: [] },
-])('$name: solo una respuesta válida vacía equivale a []', async ({ load, empty }) => {
+  { name: 'feed', load: () => getCommunityTheses('tesis'), empty: { items: [] }, expected: emptyPage },
+  { name: 'comentarios', load: () => getCommunityThesisComments(3), empty: { items: [] }, expected: emptyPage },
+  { name: 'Biblioteca', load: () => getLibraryTheses(), empty: [], expected: [] },
+])('$name: solo una respuesta válida vacía equivale a vacío', async ({ load, empty, expected }) => {
   request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({}).mockResolvedValueOnce(empty);
   await expect(load()).resolves.toBeNull();
   await expect(load()).resolves.toBeNull();
-  await expect(load()).resolves.toEqual([]);
+  await expect(load()).resolves.toEqual(expected);
+});
+
+it('feed y comentarios piden su página y declaran si hay más', async () => {
+  request
+    .mockResolvedValueOnce({
+      items: [{ id: 51 }], total: 60, offset: 50, has_more: true, next_offset: 51,
+    })
+    .mockResolvedValueOnce({
+      items: [{ id: 101 }], total: 101, offset: 100, has_more: false, next_offset: null,
+    });
+  await expect(getCommunityTheses('SAN', 50)).resolves.toEqual({
+    items: [{ id: 51 }], total: 60, offset: 50, hasMore: true, nextOffset: 51,
+  });
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/community-theses?q=SAN&offset=50', { timeoutMs: 8_000 },
+  );
+  await expect(getCommunityThesisComments(8, 100)).resolves.toEqual({
+    items: [{ id: 101 }], total: 101, offset: 100, hasMore: false, nextOffset: null,
+  });
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/community-theses/8/comments?offset=100', { timeoutMs: 8_000 },
+  );
 });
