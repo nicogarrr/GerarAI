@@ -3545,7 +3545,7 @@
     "archive": "View the news archive",
     "title": "News from the last 2 weeks",
     "unavailable": "News not available right now. That does not mean there is none.",
-    "none": "N/A: no stored news in the last {days} days. That does not confirm nothing happened.",
+    "none": "N/A: no verified news for this company in the last {days} days. That does not confirm nothing happened.",
     "evidenceConfirmed": "regulatory source",
     "evidenceReported": "reported (2+ publisher identifiers)",
     "evidenceUnknown": "source not established",
