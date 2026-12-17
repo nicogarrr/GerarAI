@@ -70,9 +70,9 @@ describe('Pro Picks en inglés: pestañas, filtros, selección y error de carga'
         expect(screen.getAllByRole('button', { name: /Generate selection now|Refresh selection/ }).length).toBeGreaterThan(0);
         unmount();
         render(<LocaleProvider locale="en"><EnhancedProPicksContent initialPicks={[pick]} generatedAt="2026-10-30T10:00:00Z" initialPassedCount={1} /></LocaleProvider>);
-        expect(screen.getByText('Top 1')).toBeTruthy();
-        expect(screen.getByText('Score')).toBeTruthy();
-        expect(screen.getByText('Upside (12m)')).toBeTruthy();
+        expect(screen.getByText(/You asked for up to 20 and 1 are shown/)).toBeTruthy();
+        expect(screen.getByText('Score 0-100')).toBeTruthy();
+        expect(screen.getByText('Estimated 12-month upside')).toBeTruthy();
         expect(screen.getByText('View full analysis')).toBeTruthy();
         expect(screen.getByText(/sorted by overall score/)).toBeTruthy();
         expect(screen.queryByText(/Ver análisis|Puntuación|Potencial/)).toBeNull();
