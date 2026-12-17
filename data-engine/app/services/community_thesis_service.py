@@ -68,6 +68,7 @@ from app.services.knowledge_library_service import (
 )
 from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
 from app.services.shared_public_fundamentals import _filter_private_calculated_metrics
+from app.services.thesis_social_copy import public_alias
 
 _PER_METRIC_NAMES = ("pe_ratio", "per", "price_earnings", "price_to_earnings", "pe_ttm")
 _PRIVATE_NEWS_SOURCES = ("seed", "manual", "test", "dummy", "placeholder")
@@ -283,7 +284,8 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
         "title": pub.title,
         "ticker": pub.ticker,
         "summary": pub.summary,
-        "author": pub.author_username,
+        # Alias aparcado («~…») tras liberar el nombre: interno, no se pinta.
+        "author": public_alias(pub.author_username),
         "author_following": not owner and author_pair in followed_authors,
         "author_profile_public": not owner and author_pair in public_authors,
         "visibility": pub.visibility,
@@ -304,7 +306,7 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
         "comment_count": int(comment_count),
         "fork_count": int(fork_count),
         "forked_from_publication_id": origin_id if origin_visible else None,
-        "forked_from_author": pub.forked_from_author if origin_visible else None,
+        "forked_from_author": public_alias(pub.forked_from_author) if origin_visible else None,
         "updated_at": pub.updated_at.isoformat() if pub.updated_at else None,
     }
     if full:
@@ -1228,7 +1230,7 @@ def _comment_out(row: CommunityThesisComment, tenant_id: int, user_id: str,
     pair = (row.tenant_id, row.user_id)
     return {
         "id": row.id,
-        "author": row.author_username,
+        "author": public_alias(row.author_username),
         "author_following": not mine and pair in (followed_authors or set()),
         "author_profile_public": not mine and pair in (public_authors or set()),
         "body": row.body,
@@ -1498,7 +1500,7 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
         )
         for row, title in rows:
             items.append({
-                "kind": kind, "actor": row.author_username,
+                "kind": kind, "actor": public_alias(row.author_username),
                 "publication_id": row.forked_from_publication_id if kind == "fork" else row.publication_id,
                 "publication_title": title,
                 "excerpt": excerpt(row.body, 160) if kind == "comment" else None,
@@ -1536,7 +1538,7 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
     )
     for row, title, author in correction_rows:
         items.append({
-            "kind": "correction", "actor": author,
+            "kind": "correction", "actor": public_alias(author),
             "publication_id": row.publication_id,
             "publication_title": title,
             "excerpt": excerpt(row.correction, 160),
