@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { BellPlus, Loader2 } from 'lucide-react';
-import { createAlertResult, type AlertType } from '@/lib/actions/alerts.actions';
+import { createAlertResult, getAlertTickerQuote, type AlertTickerQuote, type AlertType } from '@/lib/actions/alerts.actions';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
@@ -52,6 +52,32 @@ export default function QuickAlertPopoverBody({ ticker, currency }: { ticker: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+  // Precio actual del valor: sin él, fijar un umbral de precio es crear
+  // a ciegas (no se sabe si ya se cumple ni a qué distancia queda).
+  const [quoteState, setQuoteState] = useState<{
+    loading: boolean;
+    quote: AlertTickerQuote | null;
+    checked: boolean;
+  }>({ loading: false, quote: null, checked: false });
+  const [quoteRetry, setQuoteRetry] = useState(0);
+
+  useEffect(() => {
+    const fetchQuote = typeof getAlertTickerQuote === 'function' ? getAlertTickerQuote : null;
+    if (!fetchQuote) {
+      setQuoteState({ loading: false, quote: null, checked: true });
+      return;
+    }
+    let cancelled = false;
+    setQuoteState((prev) => ({ ...prev, loading: true }));
+    Promise.resolve(fetchQuote(ticker))
+      .then((result) => {
+        if (!cancelled) setQuoteState({ loading: false, quote: result ?? null, checked: true });
+      })
+      .catch(() => {
+        if (!cancelled) setQuoteState({ loading: false, quote: null, checked: true });
+      });
+    return () => { cancelled = true; };
+  }, [ticker, quoteRetry]);
   const alertRef = useRef<HTMLParagraphElement>(null);
   // Reintentar desde el toast debe crear con los valores actuales, no los del
   // render que falló (el usuario pudo editarlos entre el fallo y Reintentar).
@@ -88,8 +114,28 @@ export default function QuickAlertPopoverBody({ ticker, currency }: { ticker: st
       }
       value = numericValue;
     }
-    setError(null);
+    // Antes de cualquier await (cotización incluida): dos clics no
+    // pueden colarse mientras se evalúa el precio.
     setBusy(true);
+    if (meta.needsValue && !quoteState.quote) {
+      // Clic antes de que la cotización resuelva: se evalúa el precio
+      // ahora y solo se crea si hay uno. Si ya se comprobó que no hay
+      // precio, el botón está deshabilitado y el reintento es visible.
+      if (quoteState.checked) {
+        setError(t('alerts.form.priceQuoteRequired'));
+        setBusy(false);
+        return;
+      }
+      const fetchQuote = typeof getAlertTickerQuote === 'function' ? getAlertTickerQuote : null;
+      const quote = fetchQuote ? await fetchQuote(ticker).catch(() => null) : null;
+      setQuoteState({ loading: false, quote: quote ?? null, checked: true });
+      if (!quote) {
+        setError(t('alerts.form.priceQuoteRequired'));
+        setBusy(false);
+        return;
+      }
+    }
+    setError(null);
     try {
       const result = await createAlertResult({
         symbol: ticker,
@@ -153,6 +199,27 @@ export default function QuickAlertPopoverBody({ ticker, currency }: { ticker: st
         </SelectContent>
       </Select>
       {meta.needsValue ? (
+        quoteState.loading && !quoteState.quote ? (
+          <p className="text-sm text-gray-300">{t('alerts.form.currentPriceLoading')}</p>
+        ) : quoteState.quote ? (
+          <p className="text-base text-gray-200 tabular-nums">
+            {t('alerts.form.currentPriceLabel', {
+              price: formatNumber(quoteState.quote.price, { maximumFractionDigits: 4 })
+                + (quoteState.quote.currency ? ` ${quoteState.quote.currency}` : ''),
+            })}
+          </p>
+        ) : quoteState.checked ? (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-gray-400">
+            {t('alerts.form.currentPriceUnavailable')}
+            <Button type="button" variant="outline" size="sm"
+              onClick={() => setQuoteRetry((retry) => retry + 1)}
+              className="min-h-[44px] px-3 text-sm">
+              {t('alerts.form.retryQuote')}
+            </Button>
+          </p>
+        ) : null
+      ) : null}
+      {meta.needsValue ? (
         <Input
           id={inputId}
           value={price}
@@ -177,7 +244,10 @@ export default function QuickAlertPopoverBody({ ticker, currency }: { ticker: st
         {confirmation}
       </div>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" onClick={onCreate} disabled={busy || !hydrated} aria-busy={busy} className="min-h-[44px] flex-1 gap-1.5 px-3 text-sm sm:min-h-0 sm:h-9">
+        <Button size="sm" variant="outline" onClick={onCreate}
+          disabled={busy || !hydrated || (meta.needsValue && quoteState.checked && !quoteState.quote)}
+          title={meta.needsValue && quoteState.checked && !quoteState.quote ? t('alerts.form.priceQuoteRequired') : undefined}
+          aria-busy={busy} className="min-h-[44px] flex-1 gap-1.5 px-3 text-sm sm:min-h-0 sm:h-9">
           {busy ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <BellPlus aria-hidden="true" className="h-4 w-4" />}
           {t('alerts.quick.create')}
         </Button>
