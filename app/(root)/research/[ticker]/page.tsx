@@ -218,7 +218,7 @@ import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
 import { NEWS_PAGE_SIZE } from '@/lib/news-paging';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { SourceAuditDetail } from '@/components/research/SourceAuditDetail';
-import { dedupeNewsEvents, excludeShownGuideNews } from '@/lib/news-display';
+import { excludeShownGuideNews, orderedDedupedNewsEvents } from '@/lib/news-display';
 import FollowButtonSlot from '@/components/research/FollowButtonSlot';
 import ThesisGenerateButton from '@/components/research/ThesisGenerateButton';
 import { createFormatters, formatMarketDate, naFor } from '@/lib/format';
@@ -1603,7 +1603,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const fichaNewsError = !fichaNewsEntry || !fichaNewsEntry.ok;
     const fetchedNews: Awaited<ReturnType<typeof getResearchNews>> = fichaNewsEntry && fichaNewsEntry.ok ? fichaNewsEntry.value : [];
     const newsHasMore = fetchedNews.length > NEWS_PAGE_SIZE;
-    const newsEvents = dedupeNewsEvents(fetchedNews.slice(0, NEWS_PAGE_SIZE));
+    // Cronológico estricto y sin duplicados, misma composición que la
+    // portada de noticias: sin ordenar, la materialidad del backend
+    // dejaba fechas que subían y bajaban en la ficha.
+    const newsEvents = orderedDedupedNewsEvents(fetchedNews.slice(0, NEWS_PAGE_SIZE));
     // Empresa recién añadida sin noticias aún: «preparando» mientras su
     // petición está pendiente (sin nada pendiente, el vacío de siempre).
     if (!fichaNewsError && newsEvents.length === 0 && newsPage === 1 && (await getNewsPreparing(ticker))) {
@@ -1990,7 +1993,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // (auditoría A10, Nintendo en NVDA). Si el filtro se lo come todo, el
     // bloque se oculta en vez de fingir que no hay noticias.
     const fichaNewsEntry = (await fichaNewsPromise).find((entry) => entry.key === 'ficha-news');
-    const shownNews = fichaNewsEntry && fichaNewsEntry.ok ? dedupeNewsEvents(fichaNewsEntry.value.slice(0, NEWS_PAGE_SIZE)) : [];
+    const shownNews = fichaNewsEntry && fichaNewsEntry.ok ? orderedDedupedNewsEvents(fichaNewsEntry.value.slice(0, NEWS_PAGE_SIZE)) : [];
     const guideNews = guideContext ? excludeShownGuideNews(guideContext.latest_news, shownNews) : [];
     const guideNewsHidden = guideContext !== null && guideContext.latest_news.length > 0 && guideNews.length === 0;
     return (
