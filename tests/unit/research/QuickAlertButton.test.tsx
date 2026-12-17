@@ -42,9 +42,9 @@ describe('quick research alert',()=>{
   expect(input).toHaveAccessibleDescription(/Solo subidas: te avisa cuando la subida supere este porcentaje/);
   expect(input).toHaveAccessibleDescription(/Para bajadas, crea la alerta desde Alertas/);
   fireEvent.change(input,{target:{value:'5'}});fireEvent.click(screen.getByRole('button',{name:'+ Alerta'}));
-  await waitFor(()=>expect(m.success).toHaveBeenCalledWith('Alerta creada: TEST sube más de 5%'));
+  await waitFor(()=>expect(m.success).toHaveBeenCalledWith('Alerta creada: TEST sube más de 5 %'));
   expect(m.create).toHaveBeenCalledWith({symbol:'TEST',type:'price_change',condition:{operator:'>',value:5}});
-  expect(screen.getByRole('status')).toHaveTextContent(/^Alerta creada: TEST sube más de 5%$/);
+  expect(screen.getByRole('status')).toHaveTextContent(/^Alerta creada: TEST sube más de 5 %$/);
  });
  it.each(['Nueva noticia','Resultados'])('nonprice alert %s has no value field',async label=>{
   m.create.mockResolvedValue({ok:true});render(<QuickAlertButton ticker="TEST"/>);await open();await type(label);expect(screen.queryByRole('textbox')).not.toBeInTheDocument();fireEvent.click(screen.getByRole('button',{name:'+ Alerta'}));await waitFor(()=>expect(m.success).toHaveBeenCalledWith(`Alerta creada: TEST · ${label}`));expect(m.create.mock.calls[0][0].condition.value).toBe('');
