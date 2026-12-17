@@ -16,7 +16,7 @@ test('las claves heredadas de Object no pasan por el mapa', () => {
 });
 
 test('todos los indexadores de claves externas usan ownKey', () => {
-    const cases = [
+    const cases: [string, RegExp][] = [
         ['components/data/RecordViews.tsx', /ownKey\(KEY_LABEL_KEYS, key\)/],
         ['app/(root)/inversores/_components/Portfolio.tsx', /ownKey\(ACTION_KEYS, row\.action\)/],
         ['components/settings/TelegramLinkPanel.tsx', /ownKey\(PUSH_TYPE_LABEL_KEYS, key\)/],
