@@ -17,7 +17,7 @@ import { DecisionDefensibilityPanel, type DefensibilityThesis } from '@/componen
 import { ThesisLibrarySource } from '@/components/research/ThesisLibrarySource';
 import { ThesisSummary } from '@/components/research/ThesisSummary';
 import { CompanyPlainSummary } from '@/components/research/CompanyPlainSummary';
-import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
+import { ThesisDecisionCard, ThesisDecisionCardSkeleton } from '@/components/research/ThesisDecisionCard';
 import { LiveThesisDecisionCard } from '@/components/research/LiveThesisDecisionCard';
 import { CompanyNavigation } from '@/components/research/CompanyNavigation';
 import LegacyChatRedirect from '@/components/research/LegacyChatRedirect';
@@ -473,7 +473,10 @@ async function OverviewThesisMobileCard({
   // hidden xl:block en el panel, con cifras y enlaces duplicados.
   return (
     <div>
-      <Suspense fallback={<ThesisDecisionCard responsive currency={currency} locale={locale} model={model} thesis={resolved.thesis} ticker={ticker} />}>
+      {/* Fallback = esqueleto, nunca la tarjeta sin precio vivo: pintarla
+          declaraba «N/D»/cifras fechadas un instante y luego saltaba a las
+          vivas (destello N/D al cargar). */}
+      <Suspense fallback={<ThesisDecisionCardSkeleton locale={locale} />}>
         <LiveThesisDecisionCard
           responsive
           currency={currency}
