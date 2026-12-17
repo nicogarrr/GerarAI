@@ -52,6 +52,45 @@ describe('canonical-metrics (auditoría 6, hallazgo 5)', () => {
     expect(canonicalEpsTtm({ ...ttm, metrics: [{ ...eps, unit: 'USD' }] })).toBeNull();
   });
 
+  it.each(['XYZ', 'BPS', 'PCT', 'USX'])('no calcula PER con dos entradas que declaran %s', (currency) => {
+    // Matching strings are not evidence that either input declares a currency.
+    expect(canonicalPer({ price: 62, currency }, { value: 3.10, currency })).toBeNull();
+  });
+
+  it.each(['XYZ', 'BPS', 'PCT', 'USX'])('no publica BPA canónico, fecha ni payout si la unidad es %s por acción', (currency) => {
+    const ttm: ResearchTtm = {
+      ticker: 'FIXTURE', formula: '', as_of: '2026-09-30', metrics: [{
+        metric: 'eps_diluted', basis: 'TTM', provenance: 'OFICIAL',
+        unit: `${currency}/share`, value: '3.10', period_end: '2026-09-30', label: 'BPA diluido',
+      }],
+    };
+    expect(canonicalEpsTtm(ttm)).toBeNull();
+    expect(canonicalEpsTtmPeriodEnd(ttm)).toBeNull();
+    expect(canonicalEpsTtmProvenance(ttm)).toBeNull();
+    expect(canonicalPayout(1, canonicalEpsTtm(ttm)?.value)).toBeNull();
+  });
+
+  it('conserva CNY del hecho de reporte y no sustituye la divisa del listado', () => {
+    // Contract: TTM serializes the filing's CNY/share, independently of a USD listing.
+    const ttm: ResearchTtm = {
+      ticker: 'FIXTURE', formula: '', as_of: '2026-09-30', metrics: [{
+        metric: 'eps_diluted', basis: 'TTM', provenance: 'OFICIAL',
+        unit: 'CNY/share', value: '3.10', period_end: '2026-09-30', label: 'BPA diluido',
+      }],
+    };
+    expect(canonicalEpsTtm(ttm)).toEqual({ value: 3.10, currency: 'CNY' });
+    expect(canonicalEpsTtmPeriodEnd(ttm)).toBe('2026-09-30');
+    expect(canonicalEpsTtmProvenance(ttm)).toBe('OFICIAL');
+    expect(canonicalPer({ price: 62, currency: 'CNY' }, canonicalEpsTtm(ttm))).toBeCloseTo(20);
+    expect(canonicalPer({ price: 62, currency: 'USD' }, canonicalEpsTtm(ttm))).toBeNull();
+  });
+
+  it('no admite una cantidad escalada ni por acción como código en las entradas del cociente', () => {
+    for (const currency of ['USD/share', 'USD_millions']) {
+      expect(canonicalPer({ price: 62, currency }, { value: 3.10, currency })).toBeNull();
+    }
+  });
+
   it.each(['GBp', 'GBX'])('conserva los hechos al convertir %s a GBP para el PER, sin FX', (currency) => {
     expect(canonicalPer({ price: 250.5, currency }, { value: 0.20, currency: 'GBP' })).toBeCloseTo(12.525, 8);
     expect(canonicalPer({ price: 250.5, currency }, { value: 0.20, currency: 'USD' })).toBeNull();
