@@ -1357,13 +1357,13 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             });
             await loadAlerts(true);
             if (result.failed.length === 0) {
-                toast.success(ti('alerts.toast.bulkSnoozed', { count: targets.length, date: f.formatUserDate(localDateAfter(7)) }));
+                toast.success(ti(targets.length === 1 ? 'alerts.toast.bulkSnoozedOne' : 'alerts.toast.bulkSnoozed', { count: targets.length, date: f.formatUserDate(localDateAfter(7)) }));
             } else {
                 // Parcial honesto (unión #8095+#8098): aviso si algo se hizo,
                 // error si falló todo; conteos, fecha, causa del primer fallo
                 // y reintento solo de las fallidas, nunca del lote entero.
                 const announce = result.done.length > 0 ? toast.warning : toast.error;
-                announce(ti('alerts.toast.bulkPartialSnoozed', { done: result.done.length, total: targets.length, failed: result.failed.length, date: f.formatUserDate(localDateAfter(7)) }), {
+                announce(ti(result.failed.length === 1 ? 'alerts.toast.bulkPartialSnoozedFailedOne' : 'alerts.toast.bulkPartialSnoozed', { done: result.done.length, total: targets.length, failed: result.failed.length, date: f.formatUserDate(localDateAfter(7)) }), {
                     description: getFriendlyErrorMessage(result.firstError, { locale }),
                     action: { label: ti('common.actions.retry'), onClick: () => void bulkSnoozeRef.current(result.failed) },
                 });
@@ -1384,10 +1384,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             });
             await loadAlerts(true);
             if (result.failed.length === 0) {
-                toast.success(ti('alerts.toast.bulkDeleted', { count: targets.length }));
+                toast.success(ti(targets.length === 1 ? 'alerts.toast.bulkDeletedOne' : 'alerts.toast.bulkDeleted', { count: targets.length }));
             } else {
                 const announce = result.done.length > 0 ? toast.warning : toast.error;
-                announce(ti('alerts.toast.bulkPartialDeleted', { done: result.done.length, total: targets.length, failed: result.failed.length }), {
+                announce(ti(result.failed.length === 1 ? 'alerts.toast.bulkPartialDeletedFailedOne' : 'alerts.toast.bulkPartialDeleted', { done: result.done.length, total: targets.length, failed: result.failed.length }), {
                     description: getFriendlyErrorMessage(result.firstError, { locale }),
                     action: { label: ti('common.actions.retry'), onClick: () => void bulkDeleteRef.current(result.failed) },
                 });
@@ -1618,7 +1618,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                         <p className="inline-flex items-center gap-1 text-sm text-gray-400" title={ti('alerts.list.channelsTitle', { channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)), count: String(alert.triggerCount) })}>
                                         <Send aria-hidden="true" className="h-3.5 w-3.5" />
                                         {alert.lastEvaluatedAt
-                                            ? ti('alerts.list.motorEvaluated', { date: f.formatUserDateTime(alert.lastEvaluatedAt), count: String(alert.triggerCount), channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)) })
+                                            ? ti(alert.triggerCount === 1 ? 'alerts.list.motorEvaluatedOne' : 'alerts.list.motorEvaluated', { date: f.formatUserDateTime(alert.lastEvaluatedAt), count: String(alert.triggerCount), channels: (alert.channels.map((c) => etiquetaCanal(c, ti)).join(', ') || etiquetaCanal('in_app', ti)) })
                                             : ti('alerts.list.motorPending')}
                                     </p>
                                     </div>
@@ -2166,7 +2166,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         >
                             {showAllPageItems
                                 ? ti('alerts.triggered.showFewerPage')
-                                : ti('alerts.triggered.showMorePage', { count: hiddenPageItemCount })}
+                                : ti(hiddenPageItemCount === 1 ? 'alerts.triggered.showMorePageOne' : 'alerts.triggered.showMorePage', { count: hiddenPageItemCount })}
                         </Button>
                     ) : null}
                     {!page && !searchingTicker && (triggeredView.hiddenCount > 0 || showAllTriggered) ? (
@@ -2340,7 +2340,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 open={!showingCache && confirmBulk !== null}
                 onOpenChange={(next) => { if (!next) setConfirmBulk(null); }}
                 title={ti('alerts.confirm.bulkDeleteTitle')}
-                description={confirmBulk ? ti('alerts.confirm.bulkDeleteDescription', { count: confirmBulk.length }) : ''}
+                description={confirmBulk ? ti(confirmBulk.length === 1 ? 'alerts.confirm.bulkDeleteDescriptionOne' : 'alerts.confirm.bulkDeleteDescription', { count: confirmBulk.length }) : ''}
                 confirmLabel={ti('common.actions.delete')}
                 onConfirm={() => { if (confirmBulk) { const targets = confirmBulk; setConfirmBulk(null); void handleBulkDelete(targets); } }}
             />
