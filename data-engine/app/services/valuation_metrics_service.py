@@ -38,9 +38,9 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Sequence
-from types import SimpleNamespace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import func, select
@@ -57,8 +57,8 @@ from app.services.split_adjustment import (
     split_events_by_company,
 )
 from app.valuation.currency import listing_quote_unit
-from app.valuation.fact_reference import detect_share_scale
 from app.valuation.engines.base import ADR_TAG_PREFIX, adr_ratio
+from app.valuation.fact_reference import detect_share_scale
 
 METRIC_VERSION = "valuation-v1"
 PRICE_FRESHNESS_DAYS = 7

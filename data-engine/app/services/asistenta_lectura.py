@@ -36,7 +36,6 @@ from app.models.entities import (
     TelegramChatBinding,
     ThesisVersion,
 )
-
 from app.services.position_value import position_base_value, weight_pct_from_gross
 
 WINDOW_SECONDS = 120
