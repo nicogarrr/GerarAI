@@ -1,11 +1,11 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { library } = vi.hoisted(() => ({ library: vi.fn() }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/knowledge' })); // KnowledgeHubTabs (#7307) lee usePathname: sin mock, null.startsWith
+const { library, textSearch, refresh, locale } = vi.hoisted(() => ({ library: vi.fn(), textSearch: vi.fn(), refresh: vi.fn(), locale: { value: 'es' } }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/knowledge', useRouter: () => ({ refresh }) })); // KnowledgeHubTabs (#7307) lee usePathname: sin mock, null.startsWith
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn(async () => ({ id: 'user-test' })) })); // sin mock, la página resuelve la sesión real contra MongoDB
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => name === 'gerarai_locale' ? { value: locale.value } : undefined }), headers: async () => new Headers() }));
 vi.mock('@/components/forms/MutationForm', () => ({ MutationForm: ({ children, className }: { children: React.ReactNode; className?: string }) => <form className={className}>{children}</form> }));
 vi.mock('@/components/forms/FileUploadInput', () => ({ FileUploadInput: () => null }));
 vi.mock('@/components/knowledge/ExtractionRefresh', () => ({ ExtractionRefresh: () => null }));
@@ -14,7 +14,7 @@ vi.mock('@/components/knowledge/DeleteCollectionButton', () => ({ DeleteCollecti
 vi.mock('@/app/(root)/inversores/_components/LibraryChat', () => ({ LibraryChat: () => null }));
 vi.mock('@/components/research/MarkdownComponents', () => ({ markdownComponents: {} }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({
-  getKnowledgeLibrary: library, searchResearchLibrary: vi.fn(async () => ({ results: [], total: 0 })), getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []), getKnowledgeDocumentChunkPage: vi.fn(async () => null),
+  getKnowledgeLibrary: library, searchResearchLibrary: textSearch, getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []), getKnowledgeDocumentChunkPage: vi.fn(async () => null),
   reviewUploadedThesis: vi.fn(), syncAdoptedThesis: vi.fn(),
   // La página importa las variantes *Result de las mutaciones: nombrarlas
   // en el mock o el render falla con «No "..." export is defined».
@@ -23,6 +23,7 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
 }));
 
 import Knowledge from '@/app/(root)/knowledge/page';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const doc = (id: number, title: string) => ({ id, title, author: 'Warren Buffett', ticker: null, collection_id: null, document_type: 'investor_letter', status: 'ready', publication_date: null, metadata: {} });
 const base = { collections: [], documentTotal: 120, collectionCounts: {}, principles: [], principleTotal: 0, proposedTotal: 0, jobs: [] };
@@ -32,7 +33,12 @@ const base = { collections: [], documentTotal: 120, collectionCounts: {}, princi
 // se busca en el backend por título, autor, ticker o texto de los fragmentos
 // y la lista lo respeta.
 describe('Biblioteca: buscador', () => {
-  beforeEach(() => library.mockReset());
+  beforeEach(() => {
+    library.mockReset();
+    textSearch.mockReset().mockResolvedValue({ results: [], total: 0 });
+    refresh.mockClear();
+    locale.value = 'es';
+  });
 
   it('sin búsqueda muestra el buscador vacío y pide la lista normal', async () => {
     library.mockResolvedValue({ ...base, documents: [doc(1, 'Carta 2019')], documentSearch: null });
@@ -44,6 +50,8 @@ describe('Biblioteca: buscador', () => {
     expect(input.closest('form')?.getAttribute('method')).toBe('get');
     expect(library).toHaveBeenCalledWith(expect.objectContaining({ q: '' }));
     expect(screen.queryByText('Quitar búsqueda')).toBeNull();
+    expect(textSearch).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('knowledge-fragment-search-error')).toBeNull();
   });
 
   it('con ?q= pide la búsqueda al backend, cuenta resultados y conserva la búsqueda al abrir y paginar', async () => {
@@ -66,5 +74,26 @@ describe('Biblioteca: buscador', () => {
     expect(screen.getByText(/Ningún documento coincide con «zzz»/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Buscar «zzz» en la búsqueda universal' }).getAttribute('href')).toBe('/search?q=zzz');
     expect(screen.queryByText('No hay documentos en esta página.')).toBeNull();
+    expect(screen.queryByTestId('knowledge-fragment-search-error')).toBeNull();
+  });
+
+  it.each([
+    ['es', 'No se pudieron cargar los fragmentos coincidentes', 'Reintentar'],
+    ['en', 'Could not load matching passages', 'Retry'],
+  ] as const)('avisa del fallo de fragmentos en %s, conserva documentos y ofrece reintento', async (language: 'es' | 'en', message, button) => {
+    locale.value = language;
+    library.mockResolvedValue({ ...base, documents: [doc(1, 'Documento local')], documentSearch: { query: 'fixture', total: 1 } });
+    textSearch.mockRejectedValue(new Error('private fixture diagnostics'));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<LocaleProvider locale={language}>{await Knowledge({ searchParams: Promise.resolve({ q: 'fixture', docType: 'books', docLang: 'en' }) })}</LocaleProvider>);
+      expect(textSearch).toHaveBeenCalledWith({ query: 'fixture', docType: 'books', docLang: 'en' });
+      expect(screen.getAllByRole('link', { name: 'Documento local' }).length).toBeGreaterThan(0);
+      const notice = screen.getByTestId('knowledge-fragment-search-error');
+      expect(within(notice).getByRole('alert')).toHaveTextContent(message);
+      expect(notice).not.toHaveTextContent('private fixture diagnostics');
+      fireEvent.click(within(notice).getByRole('button', { name: button }));
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally { error.mockRestore(); }
   });
 });

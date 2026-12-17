@@ -45,6 +45,7 @@ import { DocumentFreshness } from '@/components/knowledge/DocumentFreshness';
 import { splitKnowledgeCollections } from '@/lib/knowledge/collection-counts';
 import { KnowledgeDocumentsFilter, type KnowledgeLangFilter, type KnowledgeTypeFilter } from '@/components/knowledge/KnowledgeDocumentsFilter';
 import { LibrarySearchForm } from '@/components/knowledge/LibrarySearchForm';
+import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { LibraryIndexBackfillButton } from '@/components/knowledge/LibraryIndexBackfillButton';
 import { AdvancedDetail, NextStep, PlainSummary } from '@/components/ui/experience-mode';
 import { GroupedSearchResults } from '@/components/knowledge/GroupedSearchResults';
@@ -587,6 +588,12 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           <div className="mb-2" />
         )}
         <LibrarySearchForm locale={locale} query={searchQuery} t={t} total={library.documentSearch?.total ?? null} />
+        {searchQuery && textSearch === null ? (
+          <div data-testid="knowledge-fragment-search-error" className="mb-4 grid gap-2 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3">
+            <p role="alert" className="text-sm text-gray-200">{t('knowledge.search.passagesUnavailable')}</p>
+            <ResearchRetryButton label={t('common.actions.retry')} className="min-h-11 justify-self-start rounded-md border border-gray-700 px-3 text-sm text-teal-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 disabled:opacity-60" />
+          </div>
+        ) : null}
         <LibraryPagination offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentFilteredTotal ?? library.documentTotal} pageSize={KNOWLEDGE_PAGE_SIZE} href={(next) => `/knowledge?${new URLSearchParams({ tab: 'biblioteca', ...(next > 0 ? { documentOffset: String(next) } : {}), ...(searchQuery ? { q: searchQuery } : {}), ...filterParams(libraryFilters) })}`} ariaLabel={t('knowledge.pagesDocuments')} t={t} />
         {!documents.length && !library.documentSearch && !hasLibraryFilters ? <div className="py-2 text-sm text-gray-500"><p>{t('knowledge.emptyDocuments')}</p><Link className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-md border border-teal-800 px-3 py-2 text-xs font-medium text-teal-300 hover:border-teal-600 hover:text-teal-200" href="/knowledge?tab=subir">{t('knowledge.uploadFirst')}</Link></div> : null}
         <KnowledgeDocumentsFilter

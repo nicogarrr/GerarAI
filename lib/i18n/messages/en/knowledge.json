@@ -188,6 +188,7 @@
     "submit": "Search",
     "clear": "Clear search",
     "noMatch": "No document matches “{query}” in title, author, ticker or text.",
+    "passagesUnavailable": "Could not load matching passages. The document list is still available.",
     "inUniversalSearch": "Search for “{query}” in universal search",
     "matches": {
       "one": "{count} document matches “{query}”.",
