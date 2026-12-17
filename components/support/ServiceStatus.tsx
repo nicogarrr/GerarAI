@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 import { useLocale, useT } from '@/lib/i18n/client';
-import { InfoTip } from '@/components/ui/info-tip';
 import type { BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import {
     classifyProbeResponse,
@@ -435,7 +434,15 @@ export default function ServiceStatus({
             ) : null}
             {initialHistory ? (
                 <div className="mt-6 border-t border-gray-700/50 pt-5">
-                    <h2 className="flex items-center gap-1 text-base font-semibold text-gray-200">{t('help.status.historyTitle')}<InfoTip label={t('help.status.historyTitle')}>{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote', { days: initialHistory.windowDays })}</InfoTip></h2>
+                    <h2 className="text-base font-semibold text-gray-200">{t('help.status.historyTitle')}</h2>
+                    {/* Visible, no tras la (i): si el registro se reinicia
+                        en cada despliegue o se guarda entre ellos cambia
+                        cómo se lee cualquier porcentaje de abajo, y con
+                        la nota escondida la página parecía prometer un
+                        historial de 30 días que quizá acababa de nacer. */}
+                    <p className="mt-2 text-sm leading-6 text-gray-400">
+                        {t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote', { days: initialHistory.windowDays })}
+                    </p>
                     {initialHistory.checks > 0 ? (
                         <p className="mt-2 text-sm leading-6 text-gray-400">
                             {windowChecks >= minWindowChecks
