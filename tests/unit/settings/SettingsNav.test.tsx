@@ -19,7 +19,10 @@ describe.each(['es', 'en'] as const)('SettingsNav · %s', (locale) => {
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
     const links = within(nav).getAllByRole('link');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(paths);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/settings', ...paths, '/security', '/help']);
+    const hub = within(nav).getByRole('link', { name: locale === 'es' ? 'Ajustes' : 'Settings' });
+    expect(hub).toHaveAttribute('href', '/settings');
+    expect(hub).not.toHaveAttribute('aria-current');
     const list = document.getElementById(button.getAttribute('aria-controls')!);
     expect(list).toContainElement(links[0]);
     expect(within(nav).getByRole('link', { current: 'page' })).toHaveAttribute('href', path);
