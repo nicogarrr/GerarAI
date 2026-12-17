@@ -13,7 +13,7 @@ vi.mock('@/lib/i18n/client', () => ({
     // Solo los contadores se interpolan para poder afirmarlos; el resto
     // de claves se queda como nombre accesible exacto.
     useT: () => (key: string, values?: Record<string, unknown>) =>
-        values && (key === 'alerts.backlog.requiresAction' || key === 'alerts.backlog.severityBreakdown')
+        values && (key === 'alerts.backlog.requiresAction' || key.startsWith('alerts.backlog.severityBreakdown'))
             ? `${key}:${Object.values(values).join('/')}`
             : key,
 }));
@@ -43,7 +43,7 @@ describe('recuperación de la lectura del backlog de Alertas', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('ui.system.failedDetail');
         fireEvent.click(screen.getByRole('button', { name: 'common.actions.retry' }));
         // Al cargar, las reconocidas viajan fuera del conteo abierto.
-        expect(await screen.findByText(/alerts\.backlog\.acknowledged/)).toBeInTheDocument();
+        expect(await screen.findByText(/alerts\.backlog\.acknowledgedOther/)).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
@@ -87,8 +87,20 @@ describe('recuperación de la lectura del backlog de Alertas', () => {
         });
         render(<AlertBacklogPanel openCount={openCount} />);
         expect(await screen.findByText(/alerts\.backlog\.requiresAction:67\/8\/59/)).toBeInTheDocument();
-        expect(screen.getByText(/alerts\.backlog\.severityBreakdown:2216\//)).toBeInTheDocument();
+        expect(screen.getByText(/alerts\.backlog\.severityBreakdownOther:2216\//)).toBeInTheDocument();
         expect(document.body.textContent).not.toContain('2217');
         expect(document.body.textContent).not.toContain(':68/');
+    });
+
+    it('con 1 copia, 1 reconocido y 1 abierto elige las claves en singular', async () => {
+        // Antes: «1 copias…», «hay 1 hechos» y «Quedan 1 hechos».
+        api.getAlertBacklogSummary.mockResolvedValueOnce({
+            ...initial, groupedCopies: 1, acknowledgedFacts: 1,
+        });
+        render(<AlertBacklogPanel openCount={{ open: 1, critical: 1, high: 0, medium: 0, low: 0, info: 0 }} />);
+        expect(await screen.findByText(/alerts\.backlog\.groupedOne/)).toBeInTheDocument();
+        expect(screen.getByText(/alerts\.backlog\.acknowledgedOne/)).toBeInTheDocument();
+        expect(screen.getByText(/alerts\.backlog\.severityBreakdownOne:1\/1\/0\/0\/0\/0/)).toBeInTheDocument();
+        expect(document.body.textContent).not.toMatch(/groupedOther|acknowledgedOther|severityBreakdownOther/);
     });
 });
