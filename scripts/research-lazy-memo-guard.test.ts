@@ -57,6 +57,6 @@ describe('research ficha: popover de alerta diferido', () => {
     });
 
     it('el cuerpo conserva el control anti-clic antes de hidratar', () => {
-        assert.ok(alertBody.includes('disabled={busy || !hydrated}'), 'el envío sigue bloqueado antes de hidratar');
+        assert.match(alertBody, /<Button\b[^>]*onClick=\{onCreate\}[^>]*disabled=\{busy \|\| !hydrated(?: \|\| [^}]+)?\}/, 'el envío sigue bloqueado antes de hidratar');
     });
 });

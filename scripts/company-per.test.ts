@@ -30,6 +30,12 @@ test('la ficha enseña el PER con su motivo', async () => {
   // un ADR salia inflado x ratio, p. ej. BABA x8); el pin exige esa base.
   assert.match(page, /canonicalPer\(\{ price: quote\.price, currency: quote\.currency \}, eps, adrBasis\(keyStats\)\)/);
   assert.doesNotMatch(page, /getCompanyPer\(/);
-  assert.match(page, /research\.fichaPerTtm/);
+  const row = readFileSync('components/research/LiveCanonicalPer.tsx', 'utf8');
+  const per = page.match(/<LiveCanonicalPer\b[\s\S]*?>/)?.[0] ?? '';
+  assert.match(per, /initialValue=\{per\.value\}/);
+  assert.match(per, /initialNote=\{per\.note\}/);
+  assert.match(row, /t\('research\.fichaPerTtm'\)/);
+  assert.match(row, /const note = recovered \? recovered\.note : initialNote;/);
+  assert.match(row, /\{note \? <p[^>]*>\{note\}<\/p> : null\}/);
   assert.match(page, /research\.fichaPerUnavailable/);
 });

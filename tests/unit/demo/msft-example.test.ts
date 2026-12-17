@@ -66,6 +66,7 @@ describe('ejemplo público de research (MSFT, SEC EDGAR)', () => {
 
     it('la empresa del ejemplo declara divisa USD y CIK de la SEC', () => {
         expect(MSFT_DEMO_COMPANY.currency).toBe('USD');
+        expect(MSFT_DEMO_DERIVED.currency).toBe(MSFT_DEMO_COMPANY.currency);
         expect(MSFT_DEMO_COMPANY.cik).toBe('789019');
         expect(MSFT_DEMO_COMPANY.ticker).toBe('MSFT');
     });

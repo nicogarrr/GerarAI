@@ -19,7 +19,7 @@ test('la ruta vieja solo redirige: ticker válido a la ficha, resto a Research',
   assert.match(page, /TICKER_RE\.test\(ticker\)/);
   // «..» no es un ticker y «BRK/B» aterriza en la ficha canónica BRK.B.
   assert.match(page, /\^\[A-Z0-9\]\(\?:\[A-Z0-9\.\\-\]\{0,18\}\[A-Z0-9\]\)\?\$/);
-  assert.match(page, /replace\(\/\\\\\//);
+  assert.ok(page.includes(String.raw`replace(/\//g, '.')`), 'normaliza la clase con barra antes de validar');
   assert.doesNotMatch(page, /getResearchSources|MutationForm|<table/);
 });
 

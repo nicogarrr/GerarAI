@@ -203,7 +203,7 @@ export default async function PublicCompanyPage({ params }: PageProps) {
                                 {
                                     key: 'freeCashFlowPerShare',
                                     label: t('landing.publicCompany.figureFcfPerShare'),
-                                    value: f.formatMoney(MSFT_DEMO_DERIVED.freeCashFlowPerDilutedShare, 'USD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }, f.na),
+                                    value: f.formatMoney(MSFT_DEMO_DERIVED.freeCashFlowPerDilutedShare, MSFT_DEMO_DERIVED.currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 }, f.na),
                                 },
                             ].map((figure) => (
                                 <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-company-figure={figure.key} key={figure.key}>
