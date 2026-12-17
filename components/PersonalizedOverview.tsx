@@ -1205,7 +1205,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     const allZero = !portfolioLoading && !portfolioError && portfolioSummary !== null
         && portfolioSummary.holdings.length === 0
         && !watchlistLoading && !watchlistError && watchlistTotal === 0
-        && !alertsLoading && !alertsError && alertsTotal === 0;
+        && !alertsLoading && !alertsError && alertsTotal === 0
+        && triggeredAlerts.length === 0 && alertBacklog?.openFacts === 0;
 
     // 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de
     // esta tarjeta (antes era una tarjeta suelta con el mismo
@@ -1578,7 +1579,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // Conteos reales de la bandeja en el pie de la tarjeta: la muestra
     // de 3 disparadas no es el total. Sin resumen leído se conserva el
     // texto que declara el alcance de la muestra, nunca un cero.
-    const alertsBacklogNote = alertBacklog
+    // Solo con hechos abiertos: «0 hechos abiertos» bajo tarjetas ya
+    // cerradas/reconocidas se leía como «sin avisos» contra la propia
+    // muestra, y es ruido cuando la bandeja está a cero verificado.
+    const alertsBacklogNote = alertBacklog && alertBacklog.openFacts > 0
         ? t(alertBacklog.actionRequired > 0 ? 'home.alerts.backlogAction' : 'home.alerts.backlogNoAction', {
             open: formatNumber(alertBacklog.openFacts),
             action: formatNumber(alertBacklog.actionRequired),
@@ -1690,10 +1694,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         </IntentLink>
                     ))}
                     <p className="text-sm text-gray-500">
-                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t(publishableTriggered.length > 0 ? 'home.alerts.evaluated' : 'home.alerts.noneTriggered')}`}
+                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t(triggeredAlerts.length === 0 && alertBacklog?.openFacts === 0 ? 'home.alerts.noneTriggered' : 'home.alerts.evaluated')}`}
                     </p>
                 </div>
-            ) : publishableTriggered.length > 0 || alertBacklog === null || alertBacklog.openFacts > 0 ? (
+            ) : triggeredAlerts.length > 0 || alertBacklog === null || alertBacklog.openFacts > 0 ? (
                 // La única disparada ya encabeza «Qué ha cambiado», hay
                 // hechos abiertos automáticos sin reglas propias, o el
                 // resumen de la bandeja no llegó a tiempo (null = no
