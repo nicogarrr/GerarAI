@@ -141,12 +141,17 @@ export function reconcileChartWithHeader<T extends HeaderChartBar>(
     const quoteLow = metric(quote.low);
 
     if (lastDate === tradingDate) {
-        const highCandidates = [positive(last.high), quoteHigh, price].filter((v): v is number => v !== null);
-        const lowCandidates = [positive(last.low), quoteLow, price].filter((v): v is number => v !== null);
+        const open = positive(last.open) ?? quoteOpen;
+        // La apertura es un precio negociado de la sesión: el extremo real
+        // es al menos ese precio. Sin incluirla, una apertura fuera del
+        // [low, high] servido dejaba la vela incoherente (hasOHLC falso),
+        // las velas de todo el tramo caían a línea y la tira OHLC salía N/D.
+        const highCandidates = [positive(last.high), quoteHigh, price, open].filter((v): v is number => v !== null);
+        const lowCandidates = [positive(last.low), quoteLow, price, open].filter((v): v is number => v !== null);
         const synced = {
             ...last,
             close: price,
-            open: positive(last.open) ?? quoteOpen,
+            open,
             high: highCandidates.length ? Math.max(...highCandidates) : null,
             low: lowCandidates.length ? Math.min(...lowCandidates) : null,
         };
@@ -159,8 +164,11 @@ export function reconcileChartWithHeader<T extends HeaderChartBar>(
     const appended = {
         date: tradingDate,
         open: quoteOpen,
-        high: quoteHigh === null ? null : Math.max(quoteHigh, price),
-        low: quoteLow === null ? null : Math.min(quoteLow, price),
+        // Igual que al actualizar: apertura y cierre fechados acotan los
+        // extremos aunque falte high o low; sin ninguna métrica fechada
+        // quedan null (no se inventa OHLC).
+        high: quoteHigh === null && quoteOpen === null ? null : Math.max(quoteHigh ?? price, quoteOpen ?? price, price),
+        low: quoteLow === null && quoteOpen === null ? null : Math.min(quoteLow ?? price, quoteOpen ?? price, price),
         close: price,
         volume: null,
     } as T;
