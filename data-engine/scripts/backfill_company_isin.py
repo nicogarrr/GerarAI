@@ -38,6 +38,11 @@ from app.core.database import SessionLocal  # noqa: E402
 from app.models import Company  # noqa: E402
 from app.models.entities import InstrumentReference  # noqa: E402
 from app.services.identity_dry_run import _valid_isin  # noqa: E402
+from app.services.instrument_reference import (  # noqa: E402
+    normalize_ticker,
+    reference_ticker_candidates,
+    share_class_key,
+)
 
 # País de la bolsa de cotización. Las claves son los valores que hoy hay en
 # companies.exchange (verificado en producción); una bolsa desconocida no
@@ -85,22 +90,74 @@ def select_candidates(
 ) -> tuple[list[dict], list[dict]]:
     """Candidatos seguros y descartes con motivo. No escribe."""
     stmt = (
-        select(Company, InstrumentReference)
-        .join(InstrumentReference, InstrumentReference.ticker_normalized == Company.ticker)
+        select(Company)
         .where(or_(Company.isin.is_(None), Company.isin == ""))
         .order_by(Company.ticker)
     )
     if tickers:
         stmt = stmt.where(Company.ticker.in_(sorted(tickers)))
+    companies = list(db.scalars(stmt).all())
+    # La referencia nombra las clases con guion (BRK-B) y el master con
+    # punto (BRK.B): el join exacto dejaba esas empresas sin ISIN para
+    # siempre. Se empareja por variantes de la MISMA clase, nunca la
+    # contraria; sin referencia candidata la empresa sigue fuera, como
+    # con el join anterior.
+    ref_forms = sorted({
+        form
+        for company in companies
+        for form in reference_ticker_candidates(str(company.ticker or ""))
+    })
+    refs_by_ticker: dict[str, InstrumentReference] = {}
+    for start in range(0, len(ref_forms), 500):
+        for ref in db.scalars(select(InstrumentReference).where(
+                InstrumentReference.ticker_normalized.in_(ref_forms[start:start + 500]))).all():
+            refs_by_ticker[ref.ticker_normalized] = ref
+    pairs: list[tuple[Company, InstrumentReference]] = []
+    for company in companies:
+        present = [
+            refs_by_ticker[form]
+            for form in reference_ticker_candidates(str(company.ticker or ""))
+            if form in refs_by_ticker
+        ]
+        if present:
+            pairs.append((company, present[0]))
     if limit is not None:
-        stmt = stmt.limit(max(limit, 0))
+        pairs = pairs[:max(limit, 0)]
 
     candidates: list[dict] = []
     skipped: list[dict] = []
-    for company, reference in db.execute(stmt).all():
+    # ISIN reclamado por dos clases hermanas (BRK.A y BRK.B con el mismo):
+    # al menos una copia seria falsa, se descartan ambas.
+    isin_by_canonical: dict[str, str] = {}
+    for company, reference in pairs:
+        isin = (reference.isin or "").strip().upper()
+        if isin:
+            isin_by_canonical[normalize_ticker(str(company.ticker or ""))] = isin
+    contested: set[str] = set()
+    for canonical, isin in isin_by_canonical.items():
+        key = share_class_key(canonical)
+        base = key[0] if key else canonical
+        for other in (base, f"{base}.A", f"{base}.B"):
+            if other != canonical and isin_by_canonical.get(other) == isin:
+                contested.add(canonical)
+    for company, reference in pairs:
         ticker = str(company.ticker or "").upper()
         country = listing_country(company.exchange)
         reference_isin = (reference.isin or "").strip().upper()
+        present_isins = {
+            (refs_by_ticker[form].isin or "").strip().upper()
+            for form in reference_ticker_candidates(ticker)
+            if form in refs_by_ticker and (refs_by_ticker[form].isin or "").strip()
+        }
+        if len(present_isins) > 1:
+            skipped.append({"ticker": ticker,
+                            "reason": "referencias de la misma clase con ISIN distintos"})
+            continue
+        if normalize_ticker(ticker) in contested:
+            skipped.append({"ticker": ticker,
+                            "reason": "el ISIN lo comparte otra clase de acciones",
+                            "isin": reference_isin})
+            continue
         if not country:
             skipped.append({"ticker": ticker, "reason": "bolsa sin país verificado"})
             continue
