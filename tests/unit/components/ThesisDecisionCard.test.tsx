@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
+import { ThesisDecisionCard, ThesisDecisionCardSkeleton } from '@/components/research/ThesisDecisionCard';
 
 const thesis = {
     version: 3,
@@ -254,6 +254,14 @@ describe('coherencia precio/catalizadores (15-dic-2026)', () => {
         const card = screen.getByTestId('thesis-decision-card');
         expect(card).not.toHaveTextContent('Resultados antiguos');
         expect(card).toHaveTextContent('Resultados próximos');
+    });
+
+    it('esqueleto de carga: anuncia carga sin declarar N/D transitorio', () => {
+        render(<ThesisDecisionCardSkeleton locale="es" />);
+        const skeleton = screen.getByTestId('thesis-decision-card-skeleton');
+        expect(skeleton).toHaveAttribute('aria-busy', 'true');
+        expect(skeleton).not.toHaveTextContent('N/D');
+        expect(screen.queryByTestId('thesis-decision-card')).toBeNull();
     });
 
     it('variante responsive: una sola tarjeta en el DOM, listas solo desde xl', () => {
