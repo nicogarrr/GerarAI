@@ -7,7 +7,8 @@
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { LocaleProvider, type Locale } from '@/lib/i18n/client';
+import { LocaleProvider } from '@/lib/i18n/client';
+import type { Locale } from '@/lib/i18n/locale';
 import { ShareThesisForm } from '@/components/knowledge/ShareThesisForm';
 import { parsePriceEurToCents } from '@/lib/research/community-thesis-input';
 
