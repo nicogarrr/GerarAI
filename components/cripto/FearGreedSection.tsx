@@ -58,8 +58,8 @@ export function FearGreedRow({ item, ti = esT, dateLabel }: {
     );
 }
 
-export function FearGreedSection({ data, ti = esT, formatDate }: {
-    data: CriptoSentimentResult | null; ti?: TiFn; formatDate: (iso: string) => string;
+export function FearGreedSection({ data, ti = esT, formatDate, retryAllowed = true }: {
+    data: CriptoSentimentResult | null; ti?: TiFn; formatDate: (iso: string) => string; retryAllowed?: boolean;
 }) {
     return (
         <section aria-labelledby="fng-title">
@@ -70,9 +70,9 @@ export function FearGreedSection({ data, ti = esT, formatDate }: {
             {data === null || data.indicators.length === 0 ? (
                 <div role="status" className="mt-4 text-sm text-gray-400">
                     <p>{ti('markets.cripto.fngUnavailable')}</p>
-                    <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                    {retryAllowed ? <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
                         {ti('common.actions.retry')}
-                    </Link>
+                    </Link> : null}
                 </div>
             ) : (
                 <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">

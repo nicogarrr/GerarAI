@@ -335,6 +335,8 @@
         "paperClosed": "Closed",
         "paperAvgPnl": "Average PnL",
         "paperWinRate": "Win rate",
+        "paperInsufficientSample": "Insufficient sample. Closed trades: {closed}. Performance is shown once {minimum} trades have closed.",
+        "paperInsufficientSampleUnknown": "Insufficient sample. Performance is not available yet.",
         "paperNoData": "N/D",
         "marketCounts": "{withData} of {total} coins with Kraken data{without}",
         "marketCountsWithout": " · {count} with no data",

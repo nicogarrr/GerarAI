@@ -64,8 +64,8 @@ function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: F
     );
 }
 
-export function MarketSection({ data, ti = esT, fmt }: {
-    data: CriptoMarketResult | null; ti?: TiFn; fmt: Fmt;
+export function MarketSection({ data, ti = esT, fmt, retryAllowed = true }: {
+    data: CriptoMarketResult | null; ti?: TiFn; fmt: Fmt; retryAllowed?: boolean;
 }) {
     const stale = data !== null && data.status === 'partial' && data.items.length === 0 && data.leido !== null;
     return (
@@ -102,7 +102,7 @@ export function MarketSection({ data, ti = esT, fmt }: {
                             ? ti('markets.cripto.marketStale', { date: fmt.dateTime(data.leido as string) })
                             : ti('markets.cripto.marketUnavailable')}
                     </p>
-                    {data === null || data.status !== 'restricted' ? (
+                    {retryAllowed && (data === null || data.status !== 'restricted') ? (
                         <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
                             {ti('common.actions.retry')}
                         </Link>

@@ -7,8 +7,23 @@ const esT: TiFn = t;
 
 type Fmt = { percent: (pct: string) => string };
 
-export function InformeSection({ data, ti = esT, fmt }: { data: CriptoInformeResult | null; ti?: TiFn; fmt: Fmt }) {
+// El servicio desplegado aún devuelve este aviso en español, sin un campo
+// de umbral. Sólo traducimos este formato exacto y contrastamos su total.
+function paperNotice(data: CriptoInformeResult, ti: TiFn): string | null {
+    const raw = data.aviso?.trim();
+    if (!raw) return null;
+    const match = /^Muestra insuficiente: (\d+) trades cerrados; los rendimientos se muestran a partir de (\d+)\.$/.exec(raw);
+    if (!match) return raw;
+    const closed = Number(match[1]);
+    const minimum = Number(match[2]);
+    return Number.isSafeInteger(closed) && Number.isSafeInteger(minimum) && closed === data.cerrados && closed > 0 && minimum > closed
+        ? ti('markets.cripto.paperInsufficientSample', { closed, minimum })
+        : ti('markets.cripto.paperInsufficientSampleUnknown');
+}
+
+export function InformeSection({ data, ti = esT, fmt, retryAllowed = true }: { data: CriptoInformeResult | null; ti?: TiFn; fmt: Fmt; retryAllowed?: boolean }) {
     const nd = ti('markets.cripto.paperNoData');
+    const notice = data === null ? null : paperNotice(data, ti);
     const conCerrados = data !== null && (data.cerrados ?? 0) > 0;
     return (
         <section aria-labelledby="cripto-informe-title">
@@ -25,7 +40,7 @@ export function InformeSection({ data, ti = esT, fmt }: { data: CriptoInformeRes
                             ? ti('markets.cripto.paperRestricted')
                             : ti('markets.cripto.paperUnavailable')}
                     </p>
-                    {data === null ? (
+                    {retryAllowed && data === null ? (
                         <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
                             {ti('common.actions.retry')}
                         </Link>
@@ -33,9 +48,9 @@ export function InformeSection({ data, ti = esT, fmt }: { data: CriptoInformeRes
                 </div>
             ) : (
                 <>
-                {data.aviso ? (
+                {notice ? (
                     <p role="status" className="mt-2 text-xs text-gray-500">
-                        {data.aviso}
+                        {notice}
                     </p>
                 ) : null}
                 <dl className="mt-4 grid grid-cols-2 gap-2 text-sm text-gray-200 sm:grid-cols-4">
