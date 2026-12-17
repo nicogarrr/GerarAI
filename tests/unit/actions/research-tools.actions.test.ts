@@ -89,10 +89,15 @@ describe('biblioteca de conocimiento', () => {
 
     it('getKnowledgeLetters pagina hasta página corta y detecta páginas repetidas', async () => {
         const full = Array.from({ length: 500 }, (_, i) => ({ id: i + 1 }));
-        fetchMock.mockResolvedValueOnce(okJson(full)).mockResolvedValueOnce(okJson([{ id: 1 }]));
+        // Oleada paralela: se responde por offset, no por orden de llamada.
+        const byOffset = (second: unknown[]) => async (url: unknown) => {
+            const offset = Number(new URL(String(url)).searchParams.get('offset'));
+            return okJson(offset === 0 ? full : offset === 500 ? second : []);
+        };
+        fetchMock.mockImplementation(byOffset([{ id: 1 }]));
         await expect(getKnowledgeLetters()).rejects.toThrow('páginas repetidas');
         fetchMock.mockReset();
-        fetchMock.mockResolvedValueOnce(okJson(full)).mockResolvedValueOnce(okJson([{ id: 999 }]));
+        fetchMock.mockImplementation(byOffset([{ id: 999 }]));
         expect(await getKnowledgeLetters()).toHaveLength(501);
     });
 
