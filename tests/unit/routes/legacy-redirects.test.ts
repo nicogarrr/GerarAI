@@ -54,6 +54,33 @@ describe('legacyRedirect', () => {
         expect(legacyRedirect('/movers', '?vista=caidas')).toBe('/screener?vista=subidas');
     });
 
+    it('las rutas previsibles de descubrimiento API/MCP aterrizan en la canónica, no en 404', () => {
+        // Lo que un agente/directorio/persona prueba primero; antes todo
+        // esto era 404 (HTML o el JSON viejo de la catch-all de /api).
+        for (const alias of [
+            '/openapi.json',
+            '/api/openapi.json',
+            '/api/v1/openapi',
+            '/.well-known/openapi.json',
+        ]) {
+            expect(legacyRedirect(alias)).toBe('/api/v1/openapi.json?format=raw');
+        }
+        for (const alias of ['/api/docs', '/api-docs', '/docs', '/docs/api', '/swagger', '/redoc']) {
+            expect(legacyRedirect(alias)).toBe('/developers');
+        }
+        expect(legacyRedirect('/.well-known/mcp')).toBe('/.well-known/mcp.json');
+        // /mcp según método: navegador -> discovery, cliente MCP -> endpoint.
+        expect(legacyRedirect('/mcp')).toBe('/.well-known/mcp.json');
+        expect(legacyRedirect('/mcp', '', 'HEAD')).toBe('/.well-known/mcp.json');
+        expect(legacyRedirect('/mcp', '', 'POST')).toBe('/api/mcp');
+        expect(legacyRedirect('/mcp/', '', 'POST')).toBe('/api/mcp');
+        // Las canónicas no se redirigen a sí mismas.
+        expect(legacyRedirect('/developers')).toBeNull();
+        expect(legacyRedirect('/api/mcp', '', 'POST')).toBeNull();
+        expect(legacyRedirect('/.well-known/mcp.json')).toBeNull();
+        expect(legacyRedirect('/api/v1/openapi.json')).toBeNull();
+    });
+
     it('no redirige rutas reales ni segmentos inseguros', () => {
         expect(legacyRedirect('/research/AAPL')).toBeNull();
         expect(legacyRedirect('/inversores/warren-buffett')).toBeNull();

@@ -9,7 +9,6 @@
   "app/(root)/research/[ticker]/page.tsx": 1,
   "app/(root)/research/[ticker]/tesis/page.tsx": 6,
   "app/(root)/temas/_components/ThemeFundamentals.tsx": 1,
-  "app/api/[...rest]/route.ts": 1,
   "app/api/alerts/push/subscriptions/route.ts": 1,
   "app/api/calendar-feed/[token]/route.ts": 3,
   "app/api/export/[year]/route.ts": 3,

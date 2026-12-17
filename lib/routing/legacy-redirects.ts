@@ -75,6 +75,25 @@ const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
     '/entrar': '/sign-in',
     '/acceso': '/sign-in',
     '/alertas': '/alerts',
+    // Descubrimiento API/MCP (auditoría pública 2026-12-17): las rutas
+    // canónicas existen (/developers, /api/v1/openapi.json?format=raw,
+    // /.well-known/mcp.json, POST /api/mcp), pero las que un agente, un
+    // directorio o una persona prueban primero respondían 404 —HTML en
+    // /openapi.json, /docs o /mcp, y el JSON viejo de la catch-all en
+    // /api/openapi.json o /api/docs—. Alias 308 al destino canónico, sin
+    // abrir datos: el OpenAPI y el discovery ya son públicos y el MCP
+    // sigue exigiendo clave propia en su POST.
+    '/openapi.json': '/api/v1/openapi.json?format=raw',
+    '/api/openapi.json': '/api/v1/openapi.json?format=raw',
+    '/api/v1/openapi': '/api/v1/openapi.json?format=raw',
+    '/.well-known/openapi.json': '/api/v1/openapi.json?format=raw',
+    '/.well-known/mcp': '/.well-known/mcp.json',
+    '/api/docs': '/developers',
+    '/api-docs': '/developers',
+    '/docs': '/developers',
+    '/docs/api': '/developers',
+    '/swagger': '/developers',
+    '/redoc': '/developers',
 };
 
 /** Alias cuya query pertenece al destino y viaja con la redirección. */
@@ -96,10 +115,19 @@ const LEGACY_PREFIX_REDIRECTS: Readonly<Record<string, string>> = {
 
 const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 
-export function legacyRedirect(pathname: string, search = ''): string | null {
+export function legacyRedirect(pathname: string, search = '', method = 'GET'): string | null {
     // Barra final tecleada (/cartera/): mismo alias, sin depender de que
     // Next normalice antes de llegar al middleware.
     const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    // /mcp es el único alias que depende del método: quien lo abre en el
+    // navegador busca qué es y cómo conectarse (discovery público), y un
+    // cliente MCP mal configurado que hace POST ahí debe llegar al
+    // endpoint real —el 308 conserva método, cuerpo y cabeceras en el
+    // mismo origen, y la clave la sigue validando el backend—.
+    if (normalized === '/mcp') {
+        const verb = method.toUpperCase();
+        return verb === 'GET' || verb === 'HEAD' ? '/.well-known/mcp.json' : '/api/mcp';
+    }
     const exact = LEGACY_REDIRECTS[normalized];
     if (exact) {
         if (PRESERVE_QUERY.has(normalized) && search.startsWith('?') && search.length > 1) {

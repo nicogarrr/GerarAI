@@ -115,4 +115,21 @@ describe('redirects de rutas históricas (auditoría 2026-12-14)', () => {
         assert.equal(legacyRedirect('/login'), '/sign-in');
         assert.equal(legacyRedirect('/sign-in'), null, 'sign-in no redirige a sí mismo');
     });
+
+    it('descubrimiento API/MCP: alias previsibles a la canónica, sin abrir sesión', () => {
+        // Antes /openapi.json, /docs, /mcp y compañía eran 404 aunque el
+        // contrato canónico existía; el alias no debe exigir sesión (el
+        // middleware redirige antes del gating) ni redirigir la canónica.
+        assert.equal(legacyRedirect('/openapi.json'), '/api/v1/openapi.json?format=raw');
+        assert.equal(legacyRedirect('/api/openapi.json'), '/api/v1/openapi.json?format=raw');
+        assert.equal(legacyRedirect('/api/docs'), '/developers');
+        assert.equal(legacyRedirect('/docs'), '/developers');
+        assert.equal(legacyRedirect('/.well-known/mcp'), '/.well-known/mcp.json');
+        assert.equal(legacyRedirect('/mcp'), '/.well-known/mcp.json');
+        assert.equal(legacyRedirect('/mcp', '', 'POST'), '/api/mcp');
+        assert.equal(legacyRedirect('/developers'), null);
+        assert.equal(legacyRedirect('/api/mcp', '', 'POST'), null);
+        assert.equal(requiresSession('/developers'), false);
+        assert.equal(requiresSession('/.well-known/mcp.json'), false);
+    });
 });
