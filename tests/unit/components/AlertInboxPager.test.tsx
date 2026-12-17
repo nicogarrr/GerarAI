@@ -84,4 +84,18 @@ describe('AlertInboxPager', () => {
         // 10 dic 23:41 en Madrid: con día, no solo la hora.
         expect(screen.getByText(/10 dic.*23:41.*actualizando/)).toBeVisible();
     });
+
+    it('la frescura se declara por edad, no solo por hora', () => {
+        render(
+            <LocaleProvider locale="es">
+                <AlertInboxPager
+                    page={{ ...page, stale: true, asOf: new Date(Date.now() - 12 * 60_000).toISOString() }}
+                    busy={true} stale={false} onChange={vi.fn()}
+                />
+            </LocaleProvider>,
+        );
+        expect(screen.getByText(/hace 12 minutos.*actualizando/)).toBeVisible();
+        // Y actualizar no bloquea: historial y paginación siguen vivos.
+        expect(screen.getByRole('button', { name: 'Ver historial' })).not.toBeDisabled();
+    });
 });

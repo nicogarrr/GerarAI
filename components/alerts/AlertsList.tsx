@@ -473,7 +473,14 @@ export function AlertsList(props: Props) {
         entries.length < visibleCount
             ? ` ${entries.length === 1 ? ti('alerts.view.totalGroupsOne') : ti('alerts.view.totalGroups', { groups: entries.length })}`
             : '';
-    const total = visibleCount === 1 ? ti('alerts.view.totalOne') : `${ti('alerts.view.total', { total: visibleCount })}${groupsSuffix}`;
+    // Con filtro/búsqueda el contador no sustituye al total global: se
+    // declaran los dos («2 de 4 reglas en 1 valor (con el filtro
+    // aplicado)»). Solo el filtrado hacía creer que las demás reglas
+    // habían desaparecido. Sin filtro, o si el filtro lo deja todo, el
+    // total de siempre.
+    const total = filtered && visibleCount < alerts.length
+        ? `${ti('alerts.view.totalFiltered', { visible: visibleCount, total: alerts.length })}${groupsSuffix} ${ti('alerts.view.filteredNote')}`
+        : visibleCount === 1 ? ti('alerts.view.totalOne') : `${ti('alerts.view.total', { total: visibleCount })}${groupsSuffix}`;
     const fired = firedCount === 1 ? ti('alerts.view.firedOne') : ti('alerts.view.fired', { fired: firedCount });
     // Desglose por origen de las MISMAS reglas filtradas que el total:
     // mine + automatic + unknown = visibleCount siempre. Omitir las

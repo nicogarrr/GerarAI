@@ -62,10 +62,12 @@ describe('AlertsList (lote 47)', () => {
         expect(screen.getByTestId('alerts-summary').textContent)
             .toBe('4 reglas en 3 valores · 0 disparadas · 1 tuyas · 3 automáticas');
         // Buscando SAN quedan 2: el desglose baja con el filtro en vez de
-        // seguir sumando las 4 de partida.
+        // seguir sumando las 4 de partida, y la cabecera declara el
+        // filtrado Y el total global etiquetados (antes el 2 sustituía
+        // al 4 y parecía que las demás reglas habían desaparecido).
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'SAN' } });
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('2 reglas en 1 valor · 0 disparadas · 1 tuyas · 1 automáticas');
+            .toBe('2 de 4 reglas en 1 valor (con el filtro aplicado) · 0 disparadas · 1 tuyas · 1 automáticas');
     });
 
     it('el desglose por origen suma el total filtrado también con reglas sin origen', () => {
