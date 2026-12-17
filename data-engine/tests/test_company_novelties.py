@@ -106,17 +106,21 @@ def test_future_events_excluded():
     assert novelties(db, a, now=NOW)["items"] == []
 
 
-def test_same_story_two_publishers_is_reported_and_orders_by_evidence():
+def test_same_story_two_publishers_is_reported_and_presents_chronologically():
     db, a, _ = _db()
     _ev(db, a, "AST SpaceMobile secures regulatory approval Blackwater satellites", "https://reuters.com/a", days_ago=2)
     _ev(db, a, "AST SpaceMobile secures regulatory approval for Blackwater satellites", "https://cnbc.com/b", days_ago=2, hours=1)
     _ev(db, a, "Quarterly filing submitted today", "https://www.sec.gov/Archives/z", source="SEC", days_ago=5)
     _ev(db, a, "AST SpaceMobile lonely rumour about acquisition target Zebulon", "https://blog.io/r", days_ago=1)
     out = novelties(db, a, now=NOW)
-    assert [i["evidencia"] for i in out["items"]] == [EVIDENCE_CONFIRMED, EVIDENCE_REPORTED, EVIDENCE_SINGLE]
+    # Presentacion cronologica estricta (1, 2 y 5 dias): la evidencia
+    # selecciona, no ordena la lista (retest 2026-12-17).
+    assert [i["evidencia"] for i in out["items"]] == [EVIDENCE_SINGLE, EVIDENCE_REPORTED, EVIDENCE_CONFIRMED]
+    fechas = [i["fecha"] for i in out["items"]]
+    assert fechas == sorted(fechas, reverse=True)
     rep = out["items"][1]
     assert rep["n_publicadores"] == 2 and rep["n_eventos"] == 2
-    assert out["items"][0]["url"] == "https://www.sec.gov/Archives/z"
+    assert out["items"][-1]["url"] == "https://www.sec.gov/Archives/z"
 
 
 _WORDS = ['launches','merger','spectrum','lawsuit','dividend','outage','contract','layoffs','audit','recall','license','tariff','upgrade','probe']
@@ -150,14 +154,14 @@ def test_empty_publisher_does_not_count_as_second():
     assert classify_evidence([_m("", None), _m("a", "https://a.com/1")]) == EVIDENCE_SINGLE
 
 
-def test_more_publishers_first_within_same_evidence_even_if_older():
+def test_more_publishers_wins_selection_but_presentation_is_chronological():
     db, a, _ = _db()
     _ev(db, a, "Spectrum auction winner declared Zanzibar region for AST SpaceMobile", "https://one.com/a", days_ago=1)
     _ev(db, a, "Antenna patent granted Tasmania office for AST SpaceMobile", "https://two.com/a", days_ago=6)
     _ev(db, a, "Antenna patent granted Tasmania office today for AST SpaceMobile", "https://three.com/a", days_ago=6, hours=1)
     out = novelties(db, a, now=NOW)
-    assert [i["evidencia"] for i in out["items"]] == [EVIDENCE_REPORTED, EVIDENCE_SINGLE]
-    assert out["items"][0]["n_publicadores"] == 2
+    assert [i["evidencia"] for i in out["items"]] == [EVIDENCE_SINGLE, EVIDENCE_REPORTED]
+    assert out["items"][1]["n_publicadores"] == 2
 
 
 def test_primary_item_keeps_matching_source_link_and_date():
@@ -190,14 +194,15 @@ def test_scan_limit_marks_partial(monkeypatch):
     assert mod.novelties(db, a, now=NOW)["parcial"] is False
 
 
-def test_publisher_count_breaks_ties_before_recency():
+def test_publisher_count_selects_but_presentation_is_chronological():
     db, a, _ = _db()
     _ev(db, a, "Spectrum auction winner declared Zanzibar region for AST SpaceMobile", "https://one.com/a", days_ago=1)
     _ev(db, a, "Spectrum auction winner declared Zanzibar region today for AST SpaceMobile", "https://two.com/a", days_ago=1, hours=1)
     for n, h in (("three", 0), ("four", 1), ("five", 2)):
         _ev(db, a, "Antenna patent granted Tasmania office for AST SpaceMobile" + (" today" if h else ""), f"https://{n}.com/a", days_ago=6, hours=h)
     items = novelties(db, a, now=NOW)["items"]
-    assert [i["n_publicadores"] for i in items] == [3, 2]
+    # La de 2 publicadores es de ayer y la de 3 de hace 6 dias: manda la fecha.
+    assert [i["n_publicadores"] for i in items] == [2, 3]
 
 
 def test_google_news_rows_use_source_name_as_publisher():
@@ -218,8 +223,10 @@ def test_asts_like_mix_google_news_dominant():
     _ev(db, a, "Analyst raises AST SpaceMobile price estimate Zanzibar", f"{g}9", source="MarketBeat", days_ago=1)
     _ev(db, a, "Retail chatter about AST SpaceMobile shares Quokka", "https://stocktwits.com/x", source="stocktwits", days_ago=1, hours=3)
     out = novelties(db, a, now=NOW)
+    # Cronologico: las dos sueltas de ayer (la de las +3 h primero) y
+    # despues la reportada de hace 2 dias, aunque tenga 3 publicadores.
     assert [(i["evidencia"], i["n_publicadores"]) for i in out["items"]] == [
-        (EVIDENCE_REPORTED, 3), (EVIDENCE_SINGLE, 1), (EVIDENCE_SINGLE, 1),
+        (EVIDENCE_SINGLE, 1), (EVIDENCE_SINGLE, 1), (EVIDENCE_REPORTED, 3),
     ]
     assert sum(1 for i in out["items"] if i["evidencia"] == EVIDENCE_CONFIRMED) == 0
 
@@ -377,3 +384,22 @@ def test_vinculo_alias_in_headline_counts_but_summary_only_does_not():
     out = novelties(db, a, now=NOW)
     assert [i["titulo"] for i in out["items"]] == ["BlueBird satellite reaches orbit Tasmania"]
     assert out["descartadas_ajenas"] == 1
+
+
+def test_old_confirmed_story_survives_selection_and_closes_the_list():
+    """Seleccion por evidencia, presentacion cronologica: con mas de
+    TOP_N historias, un filing confirmado de hace 12 dias entra en la
+    seleccion (expulsa a la suelta mas antigua) y se pinta el ultimo,
+    sin romper que las fechas bajen en cada fila."""
+    db, a, _ = _db()
+    for i in range(TOP_N):
+        _ev(db, a, f"{_WORDS[i]} {_WORDS[(i + 7) % 14]}er beta{i:02d}xx AST SpaceMobile",
+            f"https://s{i}.com/x", days_ago=1, hours=i)
+    _ev(db, a, "Quarterly filing submitted to the regulator", "https://www.sec.gov/Archives/old",
+        source="SEC", days_ago=12)
+    out = novelties(db, a, now=NOW)
+    assert len(out["items"]) == TOP_N and out["total_historias"] == TOP_N + 1
+    fechas = [i["fecha"] for i in out["items"]]
+    assert fechas == sorted(fechas, reverse=True)
+    assert out["items"][-1]["evidencia"] == EVIDENCE_CONFIRMED
+    assert sum(1 for i in out["items"] if i["evidencia"] == EVIDENCE_SINGLE) == TOP_N - 1
