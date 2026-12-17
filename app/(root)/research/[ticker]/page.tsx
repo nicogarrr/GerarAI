@@ -2536,7 +2536,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     ];
   } else if (activeView === 'valuation') {
     sections = [
-      { id: 'valoracion', title: t('research.fichaSecValoracion'), node: await buildValuationContent() },
+      { id: 'valoracion', title: t('research.fichaSecValoracion'), node: <DeferredResearchSection build={buildValuationContent} /> },
       // Finanzas es sección no de entrada: si su workspace falla, degrada
       // a aviso inline con reintento (optionalSection), nunca a una
       // pestaña entera caída ni a un vacío fingido.
