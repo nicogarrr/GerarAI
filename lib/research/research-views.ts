@@ -200,6 +200,16 @@ export function legacyResearchRedirect(pathname: string, search: string): string
   }
   const subroute = match[2];
   const params = new URLSearchParams(search);
+  // Clase de acción con barra sin codificar (/research/BRK/B): la barra
+  // parte el ticker en dos segmentos y ninguna subruta de módulo es una
+  // sola letra de clase, así que es el alias NYSE del ticker con punto
+  // (BRK.B), misma ficha que BRK-B. Se redirige en middleware, antes de
+  // renderizar; la forma codificada (BRK%2FB) la resuelve la ficha vía
+  // canonicalRedirectTicker contra lo que resuelva el backend.
+  if (subroute !== undefined && /^[A-Za-z0-9]{1,5}$/.test(ticker) && /^[ABab]$/.test(subroute)) {
+    const canonical = `${ticker.toUpperCase()}.${subroute.toUpperCase()}`;
+    return `/research/${encodeURIComponent(canonical)}${params.size ? `?${params.toString()}` : ''}`;
+  }
   if (subroute !== undefined) {
     const target = subrouteRedirect(ticker, subroute);
     if (!target) return null;
