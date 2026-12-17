@@ -53,9 +53,12 @@ curl -H "Authorization: Bearer $GERARAI_API_KEY" \
   los datos exigen tu clave; no hay clave de demostración compartida.
 - `X-Request-Id` identifica la respuesta. Las cabeceras `X-RateLimit-Limit`,
   `X-RateLimit-Remaining` y `X-RateLimit-Reset` reflejan el último límite
-  medido en esa petición (IP o clave), también en errores. Si el contador
-  no está disponible no se inventa una cuota. Al superar el límite: `429`
-  con `Retry-After`.
+  medido en esa petición (IP o clave), también en los errores que pasan
+  por el contador. No las llevan los rechazos del relay previos al
+  contador (raíz `GET /api/v1` 404, 405 por método, 400 `invalid_path`,
+  502 si el motor no responde): ahí no se ha medido ninguna cuota y no se
+  inventa una. Al superar el límite: `429` con `Retry-After`; reintentar
+  durante el 429 no extiende la ventana.
 
 ## Respuestas y errores
 
@@ -64,6 +67,7 @@ documento OpenAPI con `format=raw`, que conserva el ID en `X-Request-Id`.
 Error: `{ "error": { "code": "…", "message": "…", "request_id": "…" } }`
 con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
 `not_found` (404), `method_not_allowed` (405, la v1 es solo GET),
+`invalid_path` (400, segmento `.`/`..` en la ruta),
 `key_limit_reached` (409 al crear claves), `validation_error` (422),
 `rate_limited` (429), `internal_error` (500), `engine_unavailable` (502/503)
 o `rate_limit_unavailable` (503). Si recibes `Retry-After`, espera los segundos
