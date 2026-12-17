@@ -37,7 +37,10 @@ def _seed_monitor_fixtures() -> int:
                 tenant_id=tenant.id if tenant else 1,
                 company_id=company.id, version=3, status="published",
                 thesis_markdown="t", executive_summary="s",
-                expected_value=150.0))
+                expected_value=150.0,
+                # A21: sin divisa y base por accion verificadas la lectura
+                # canonica retiene el valor justo (value=None con motivo).
+                valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"}))
         model = db.query(FundamentalModelVersion).filter(
             FundamentalModelVersion.company_id == company.id,
             FundamentalModelVersion.version == 1).first()
