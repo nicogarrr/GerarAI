@@ -13,17 +13,63 @@ import {
     type OpenAlertsCount,
 } from '@/lib/alerts/badge';
 
+const STORAGE_PREFIX = 'gerarai:alerts-badge:';
+/** El último valor bueno solo se repinta al recargar si es reciente. */
+const STORED_COUNT_TTL_MS = 30 * 60_000;
+/** Reintento corto tras un fallo transitorio, sin esperar al minuto. */
+const RETRY_MS = 8_000;
+const MAX_QUICK_RETRIES = 2;
+
+/**
+ * Último conteo bueno de ESTE usuario en esta pestaña. Al recargar, el
+ * estado nacía en null y la campana quedaba sin contador hasta que el
+ * fetch respondía —o hasta el sondeo del minuto si ese primer fetch
+ * fallaba—: el badge «desaparecía» en el primer pintado aunque el
+ * conteo se conocía segundos antes. La clave lleva el usuario para no
+ * enseñar el conteo de otra cuenta en un navegador compartido, y solo
+ * se repinta si es reciente; la lectura fresca lo sustituye enseguida.
+ */
+function readStoredCount(userId: string | undefined): OpenAlertsCount | null {
+    if (!userId) return null;
+    try {
+        const raw = window.sessionStorage.getItem(`${STORAGE_PREFIX}${userId}`);
+        if (!raw) return null;
+        const stored = JSON.parse(raw) as { count?: unknown; at?: unknown };
+        if (typeof stored.at !== 'number' || Date.now() - stored.at > STORED_COUNT_TTL_MS) return null;
+        return parseOpenAlertsCount(stored.count);
+    } catch {
+        return null;
+    }
+}
+
+function writeStoredCount(userId: string | undefined, count: OpenAlertsCount | null) {
+    if (!userId) return;
+    try {
+        if (count) {
+            window.sessionStorage.setItem(
+                `${STORAGE_PREFIX}${userId}`,
+                JSON.stringify({ count, at: Date.now() }),
+            );
+        } else {
+            window.sessionStorage.removeItem(`${STORAGE_PREFIX}${userId}`);
+        }
+    } catch { /* sin storage, el último valor bueno vive en memoria */ }
+}
+
 /**
  * Campana con badge de alertas abiertas por severidad. El conteo viene de
  * /api/alerts/badge (backend, sin cargar filas); sin dato válido no se
  * pinta badge: nunca un 0 ni un número inventado. Se refresca al volver a
  * la pestaña y cada minuto con la pestaña visible. Mientras recalcula (o
  * si el recálculo falla de forma transitoria) se mantiene el último valor
- * bueno: borrarlo hacía parpadear/desaparecer el contador en cada
- * refresco. Solo una lectura válida lo sustituye y solo perder la sesión
- * (401/403) o una invalidación expresa de la bandeja lo retira.
+ * bueno —también tras recargar, desde sessionStorage por usuario—:
+ * borrarlo hacía parpadear/desaparecer el contador en cada refresco y en
+ * el primer pintado. Solo una lectura válida lo sustituye y solo perder
+ * la sesión (401/403) o una invalidación expresa de la bandeja lo retira.
+ * La fuente es única: el mismo desglose que publica la bandeja en
+ * /alerts es el que se guarda y se repinta fuera de ella.
  */
-export default function HeaderAlertsLink({ label }: { label: string }) {
+export default function HeaderAlertsLink({ label, userId }: { label: string; userId?: string }) {
     const t = useT();
     const { formatNumber } = useFormat();
     const current = usePathname() === '/alerts';
@@ -35,6 +81,25 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
     // La publicación de la bandeja lo sustituye en cuanto llega.
     const readVersion = useRef(0);
     const cancelRead = useRef<(() => void) | null>(null);
+    const retryTimer = useRef<number | null>(null);
+    const quickRetries = useRef(0);
+    const refreshRef = useRef<() => Promise<void>>(async () => {});
+
+    // Todo conteo que se pinta pasa por aquí: memoria y copia de la
+    // pestaña nunca divergen, venga del fetch o de la bandeja.
+    const applyCount = useCallback((next: OpenAlertsCount | null) => {
+        setCount(next);
+        writeStoredCount(userId, next);
+    }, [userId]);
+
+    const scheduleQuickRetry = useCallback(() => {
+        if (quickRetries.current >= MAX_QUICK_RETRIES || retryTimer.current !== null) return;
+        quickRetries.current += 1;
+        retryTimer.current = window.setTimeout(() => {
+            retryTimer.current = null;
+            void refreshRef.current();
+        }, RETRY_MS);
+    }, []);
 
     const refresh = useCallback(async () => {
         if (cancelRead.current) return;
@@ -49,39 +114,63 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
             const res = await fetch('/api/alerts/badge', { cache: 'no-store', signal: controller.signal });
             if (!res.ok) {
                 // Sin sesión/permisos el conteo privado se retira; el
-                // resto (429, 5xx mientras el motor recalcula…) es
-                // transitorio y conserva el último valor bueno.
-                if ((res.status === 401 || res.status === 403) && version === readVersion.current) {
-                    setCount(null);
+                // resto (5xx mientras el motor recalcula…) es transitorio
+                // y conserva el último valor bueno, con reintento corto.
+                // Un 429 no se reintenta antes de su ventana: lo refresca
+                // el sondeo del minuto.
+                if (version === readVersion.current) {
+                    if (res.status === 401 || res.status === 403) applyCount(null);
+                    else if (res.status !== 429) scheduleQuickRetry();
                 }
                 return;
             }
             const body = (await res.json()) as { data?: unknown; error?: string | null };
             if (version !== readVersion.current) return;
-            // Error de sección (429 incluido) o desglose inválido: no es
-            // un total nuevo, así que no pisa el último bueno. El sondeo
-            // del minuto siguiente lo refresca; borrarlo hacía
-            // desaparecer la campana mientras se recalculaba.
-            if (body.error) return;
+            // Error de sección o desglose inválido: no es un total nuevo,
+            // así que no pisa el último bueno; borrarlo hacía
+            // desaparecer la campana mientras se recalculaba. Salvo
+            // límite de peticiones, un reintento corto lo recupera sin
+            // esperar al minuto (en el primer pintado no había nada que
+            // conservar y el badge tardaba un minuto en aparecer).
+            if (body.error) {
+                if (body.error !== 'ui.sectionError.rateLimit') scheduleQuickRetry();
+                return;
+            }
             const next = parseOpenAlertsCount(body.data);
-            if (next) setCount(next);
+            if (next) {
+                quickRetries.current = 0;
+                applyCount(next);
+            } else {
+                scheduleQuickRetry();
+            }
         } catch {
             // Red caída o timeout recalculando: se mantiene el último
             // valor bueno hasta que una lectura válida lo sustituya.
+            if (version === readVersion.current) scheduleQuickRetry();
         } finally {
             window.clearTimeout(timeout);
             if (version === readVersion.current) cancelRead.current = null;
         }
-    }, []);
+    }, [applyCount, scheduleQuickRetry]);
+
+    useEffect(() => {
+        refreshRef.current = refresh;
+    }, [refresh]);
 
     useEffect(() => {
         let mounted = true;
+        // Primer pintado tras recargar: repintar ya el último valor
+        // bueno reciente de este usuario mientras llega la lectura
+        // fresca, que lo sustituye en cuanto responde.
+        const stored = readStoredCount(userId);
+        if (stored) setCount((prev) => prev ?? stored);
         const receive = (event: Event) => {
             if (!current) return;
             readVersion.current += 1;
             cancelRead.current?.();
             cancelRead.current = null;
-            setCount(parseOpenAlertsCount((event as CustomEvent<unknown>).detail));
+            quickRetries.current = 0;
+            applyCount(parseOpenAlertsCount((event as CustomEvent<unknown>).detail));
         };
         // En /alerts gobierna su página: una petición independiente podría
         // llegar tarde y sustituir un total más reciente después de actuar.
@@ -114,13 +203,15 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
             readVersion.current += 1;
             cancelRead.current?.();
             cancelRead.current = null;
+            if (retryTimer.current !== null) window.clearTimeout(retryTimer.current);
+            retryTimer.current = null;
             window.clearInterval(timer);
             window.removeEventListener('online', onOnline);
             document.removeEventListener('visibilitychange', onVisible);
             window.removeEventListener('focus', onVisible);
             window.removeEventListener(ALERT_INBOX_COUNT, receive);
         };
-    }, [current, refresh]);
+    }, [applyCount, current, refresh, userId]);
 
     const badge = badgeLabel(count);
     const ariaLabel = count

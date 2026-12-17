@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ServiceStatus from '@/components/support/ServiceStatus';
@@ -24,6 +24,7 @@ const ALL_OK: ServiceComponents = {
 };
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -65,26 +66,56 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
-    // Antes: si el refresco fallaba se conservaba el estado del SSR, así
-    // que un «Operativo» podía quedarse en pantalla tras la caída.
-    it('refresco con 502 sin contrato: deja de decir Operativo y pasa a Caído', async () => {
+    // Un 502 sin contrato no confirma caída: el primer refresco fallido
+    // conserva el estado del SSR (antes pintaba un falso «Caído»
+    // segundos después del primer pintado bueno, contra la banda
+    // global) y solo la segunda lectura sin confirmar, tras el
+    // reintento corto, pasa a «sin comprobar» —nunca a «Caído» sin que
+    // la sonda lo declare en el cuerpo—.
+    it('refresco con 502 sin contrato: conserva el SSR y luego sin comprobar, no Caído', async () => {
+        vi.useFakeTimers();
         vi.stubGlobal('fetch', vi.fn(async () =>
             new Response('<html>Bad Gateway</html>', { status: 502 }),
         ));
         render(<ServiceStatus initialStatus="ok" initialComponents={ALL_OK} />);
+        await act(async () => {});
+        expect(fetch).toHaveBeenCalledTimes(1);
         expect(screen.getByText(/Operativo:/)).toBeInTheDocument();
-        await waitFor(() => expect(screen.getByText(/Caído:/)).toBeInTheDocument());
+        await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(screen.getByText(/No se pudo comprobar el estado/)).toBeInTheDocument();
+        expect(screen.queryByText(/Caído:/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Operativo:/)).not.toBeInTheDocument();
         expect(screen.getByText(/^Sin comprobar: Página web/)).toBeInTheDocument();
     });
 
-    it('refresco sin red: desconocido, nunca el ok anterior', async () => {
+    it('refresco sin red: desconocido tras confirmar, nunca el ok anterior para siempre', async () => {
+        vi.useFakeTimers();
         vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
         render(<ServiceStatus initialStatus="ok" initialComponents={ALL_OK} />);
-        await waitFor(() =>
-            expect(screen.getByText(/No se pudo comprobar el estado/)).toBeInTheDocument(),
-        );
+        await act(async () => {});
+        expect(screen.getByText(/Operativo:/)).toBeInTheDocument();
+        await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+        expect(screen.getByText(/No se pudo comprobar el estado/)).toBeInTheDocument();
         expect(screen.getByText(/^Sin comprobar:/)).toBeInTheDocument();
+    });
+
+    it('la hora del aviso es el since de la sonda, la misma que la banda global', async () => {
+        const components = { ...ALL_OK, llm: 'degraded' as const };
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'degraded', components, since: '2026-12-17T15:35:00.000Z' }),
+        ));
+        render(
+            <ServiceStatus
+                initialStatus="degraded"
+                initialComponents={components}
+                initialSince="2026-12-17T15:35:00.000Z"
+            />,
+        );
+        // 15:35 UTC = 16:35 CET, ya en el primer pintado del SSR.
+        expect(screen.getByText(/Degradado desde el .*16:35 CET \(hora de Madrid\)/)).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+        expect(screen.getByText(/Degradado desde el .*16:35 CET \(hora de Madrid\)/)).toBeInTheDocument();
     });
 
     // La hora de /estado es la de Madrid (CET/CEST) en servidor y cliente:

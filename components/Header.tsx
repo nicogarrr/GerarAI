@@ -53,7 +53,7 @@ const Header = async ({ user, initialStocks, experienceMode }: { user: User; ini
                         nivel se guarda en Perfil, la cabecera cambia al
                         momento y no enseña el anterior. */}
                     {experienceMode ? <HeaderExperienceLevel /> : null}
-                    <HeaderAlertsLink label={t('shell.header.alerts')} />
+                    <HeaderAlertsLink label={t('shell.header.alerts')} userId={user.id} />
                     <UserDropdown user={user} />
                 </div>
             </div>

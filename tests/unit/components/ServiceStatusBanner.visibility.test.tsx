@@ -139,12 +139,27 @@ describe('ServiceStatusBanner', () => {
     });
 
     it('un error de red o una respuesta ilegible no se convierten en una caída confirmada', async () => {
+        // Primer pintado honesto: sin estado previo, una sola lectura
+        // ilegible no pinta «sin comprobar» todavía; el reintento corto
+        // (o el manual) confirma antes de anunciar nada.
         probe.mockRejectedValueOnce(new TypeError('network'))
             .mockResolvedValueOnce(new Response('not JSON'));
         await show();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+        expect(probe).toHaveBeenCalledTimes(2);
         expect(screen.getByRole('status')).toHaveTextContent(labels.unknown);
-        await act(async () => { fireEvent.click(retry()); });
+        expect(screen.getByRole('status')).not.toHaveTextContent(t('ui.system.maintenanceBanner'));
+    });
+
+    it('un 502 del proxy sin contrato no es una caída: sin comprobar tras confirmar', async () => {
+        probe.mockResolvedValue(new Response('<html>Bad Gateway</html>', { status: 502 }));
+        await show();
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
         expect(screen.getByRole('status')).toHaveTextContent(labels.unknown);
+        expect(screen.getByRole('status')).not.toHaveTextContent(t('ui.system.maintenanceBanner'));
     });
 
     it('el reintento conserva el foco y no se solapa con otro clic ni con el sondeo', async () => {

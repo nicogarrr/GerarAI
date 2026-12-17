@@ -6,6 +6,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useLocale, useT } from '@/lib/i18n/client';
 import type { BackendStatus, ProviderIssue } from '@/lib/system/backend-status-probe';
+import {
+  classifyProbeResponse,
+  parseProbeSince,
+  PROBE_CONFIRM_RETRY_MS,
+  PROBE_UNKNOWN_CONFIRMATIONS,
+} from '@/lib/system/status-probe-reading';
 
 const POLL_MS = 60_000;
 const DISMISS_KEY = 'gerarai:service-banner-dismissed';
@@ -35,23 +41,6 @@ function isLlmOnlyDegraded(data: unknown): boolean {
 // Una comprobación incompleta o una sonda ilegible no confirman una caída.
 // Mismo contrato que /estado: HTTP 200 puede ser un servicio degradado.
 type ProbeResult = { status: Status; providersOnly: boolean; providerIssues: ProviderIssue[]; since: string | null };
-
-/**
- * Desde cuándo consta el estado en el servidor (ISO), validado: la hora
- * anterior era la de la primera detección en esta pestaña —se reiniciaba
- * al recargar, se conservaba al cambiar la causa y se pintaba en la zona
- * del navegador, una hora menos que /estado en un navegador en UTC—.
- * Sin `since` del servidor no se inventa ninguna hora.
- */
-function parseSince(data: unknown): string | null {
-  if (!data || typeof data !== 'object' || !('since' in data)) return null;
-  const raw = data.since;
-  if (typeof raw !== 'string') return null;
-  const at = Date.parse(raw);
-  // Un instante futuro (reloj del servidor adelantado) confundiría más
-  // que no pintar hora; un minuto de margen absorbe el desfase normal.
-  return Number.isNaN(at) || at > Date.now() + 60_000 ? null : raw;
-}
 
 /**
  * Hora de Madrid siempre, con su sigla (CET/CEST), como /estado: fijada
@@ -101,20 +90,19 @@ function isProvidersOnlyDegraded(data: unknown): boolean {
 async function readStatus(signal: AbortSignal): Promise<ProbeResult> {
   try {
     const res = await fetch('/api/backend-status', { cache: 'no-store', signal });
-    // El cuerpo se lee también en 5xx: la sonda declara la caída con su
-    // `since` y tirarlo dejaba la banda sin hora justo en el caso grave.
-    // Un 502 del proxy sin JSON sigue siendo caída, sin hora inventada.
+    // El cuerpo se lee también en 5xx: la sonda declara la caída en el
+    // cuerpo con su `since` y tirarlo dejaba la banda sin hora justo en
+    // el caso grave. Pero un 5xx SIN ese contrato (502 del proxy, HTML)
+    // no confirma caída alguna: es «sin comprobar», igual que en
+    // /estado, y necesita confirmación antes de pintarse.
     const data: unknown = await res.json().catch(() => null);
-    if (res.status >= 500) return { status: 'down', providersOnly: false, providerIssues: [], since: parseSince(data) };
-    if (!res.ok) return { status: 'unknown', providersOnly: false, providerIssues: [], since: null };
-    const status = data && typeof data === 'object' && 'status' in data ? data.status : null;
-    if (status === 'degraded' && isLlmOnlyDegraded(data)) return { status: 'ok', providersOnly: false, providerIssues: [], since: null };
-    const resolved: Status = status === 'ok' || status === 'degraded' || status === 'down' ? status : 'unknown';
+    const resolved: Status = classifyProbeResponse(data);
+    if (resolved === 'degraded' && isLlmOnlyDegraded(data)) return { status: 'ok', providersOnly: false, providerIssues: [], since: null };
     return {
       status: resolved,
       providersOnly: resolved === 'degraded' && isProvidersOnlyDegraded(data),
-      providerIssues: parseProviderIssues(data),
-      since: resolved === 'degraded' || resolved === 'down' ? parseSince(data) : null,
+      providerIssues: resolved === 'unknown' ? [] : parseProviderIssues(data),
+      since: resolved === 'degraded' || resolved === 'down' ? parseProbeSince(data) : null,
     };
   } catch {
     return { status: 'unknown', providersOnly: false, providerIssues: [], since: null };
@@ -140,8 +128,9 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     try { return window.sessionStorage.getItem(DISMISS_KEY); } catch { return null; }
   });
   const pending = useRef<AbortController | null>(null);
-  const statusRef = useRef<Status | null>(null);
   const unknownStreak = useRef(0);
+  const confirmTimer = useRef<number | null>(null);
+  const checkRef = useRef<() => Promise<void>>(async () => {});
 
   const check = useCallback(async () => {
     if (pending.current || !navigator.onLine || document.visibilityState !== 'visible') return;
@@ -154,21 +143,32 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     if (pending.current !== controller) return;
     pending.current = null;
     // Un solo sondeo ilegible (timeout de 5 s con el motor lento, un
-    // 4xx transitorio) no sustituye el último estado conocido: la
-    // banda alternaba degradado -> «sin comprobar» -> degradado en
-    // sondeos consecutivos. El segundo desconocido seguido sí se
-    // pinta: ya no es un parpadeo, es que no se puede comprobar.
-    // Sin estado previo el desconocido se pinta al instante.
-    if (next.status === 'unknown' && statusRef.current !== null && statusRef.current !== 'unknown') {
+    // 502 del borde, un 4xx transitorio) no sustituye el último estado
+    // conocido ni se pinta como primer estado: la banda alternaba
+    // degradado -> «sin comprobar» -> degradado, y al abrir la pestaña
+    // anunciaba «sin comprobar»/caído antes de que la sonda confirmara
+    // nada. El segundo desconocido seguido sí se pinta —ya no es un
+    // parpadeo— y entre ambos va un reintento corto, sin esperar al
+    // sondeo del minuto. Misma regla que /estado.
+    if (next.status === 'unknown') {
       unknownStreak.current += 1;
-      if (unknownStreak.current < 2) {
+      if (unknownStreak.current < PROBE_UNKNOWN_CONFIRMATIONS) {
         setChecking(false);
+        if (confirmTimer.current === null) {
+          confirmTimer.current = window.setTimeout(() => {
+            confirmTimer.current = null;
+            void checkRef.current();
+          }, PROBE_CONFIRM_RETRY_MS);
+        }
         return;
       }
     } else {
       unknownStreak.current = 0;
+      if (confirmTimer.current !== null) {
+        window.clearTimeout(confirmTimer.current);
+        confirmTimer.current = null;
+      }
     }
-    statusRef.current = next.status;
     setStatus(next.status);
     setProvidersOnly(next.providersOnly);
     setProviderIssues(next.providerIssues);
@@ -177,11 +177,17 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   }, []);
 
   useEffect(() => {
+    checkRef.current = check;
+  }, [check]);
+
+  useEffect(() => {
     void check();
     const timer = setInterval(check, POLL_MS);
     document.addEventListener('visibilitychange', check);
     return () => {
       clearInterval(timer);
+      if (confirmTimer.current !== null) window.clearTimeout(confirmTimer.current);
+      confirmTimer.current = null;
       document.removeEventListener('visibilitychange', check);
       pending.current?.abort();
       pending.current = null;

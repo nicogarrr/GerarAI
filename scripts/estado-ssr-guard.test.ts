@@ -26,6 +26,8 @@ test('/estado espera la sonda en servidor y pasa el estado inicial', () => {
   assert.match(component, /initialComponents=\{initial\.components\}/);
   assert.match(component, /initialFreshness=\{initial\.freshness\}/);
   assert.match(component, /initialHistory=\{initial\.history\}/);
+  // La hora del aviso viaja con el SSR: la misma que pinta la banda.
+  assert.match(component, /initialSince=\{initial\.since\}/);
   assert.doesNotMatch(page, /<ServiceStatus \/>/);
 });
 
@@ -34,11 +36,15 @@ test('ServiceStatus nace con el estado del servidor, no en «Comprobando…»', 
   assert.match(status, /initialComponents/);
   // El refresco al montar sigue existiendo (estado fresco tras el SSR)…
   assert.match(status, /fetch\('\/api\/backend-status'/);
-  // …y un refresco fallido NUNCA conserva un «Operativo» anterior que ya
-  // no se ha podido confirmar (2026-12-14: /estado decía Operativo con
-  // el backend en 502). 5xx sin contrato = caído; sin red = desconocido.
-  assert.match(status, /res\.status >= 500/);
-  assert.match(status, /setStatus\('down'\)/);
+  // …y solo el cuerpo con contrato confirma un estado: un refresco
+  // ilegible (502 sin contrato, sin red) no borra el SSR al primer
+  // intento —eso pintaba un falso «Caído» contra la banda global— y
+  // dos lecturas sin confirmar pasan a «sin comprobar», nunca a caído
+  // sin que la sonda lo declare. Misma lectura compartida que la banda.
+  assert.match(status, /classifyProbeResponse\(body\)/);
+  assert.match(status, /PROBE_UNKNOWN_CONFIRMATIONS/);
+  assert.match(status, /setStatus\('unknown'\)/);
+  assert.doesNotMatch(status, /res\.status >= 500/);
   assert.doesNotMatch(status, /!initialStatus\) setStatus/);
   // Solo el tipo cruza al cliente: la sonda (env del backend) no se
   // importa como valor en un componente cliente.

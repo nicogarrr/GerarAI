@@ -7,6 +7,12 @@ import Link from 'next/link';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { InfoTip } from '@/components/ui/info-tip';
 import type { BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
+import {
+    classifyProbeResponse,
+    parseProbeSince,
+    PROBE_CONFIRM_RETRY_MS,
+    PROBE_UNKNOWN_CONFIRMATIONS,
+} from '@/lib/system/status-probe-reading';
 import type {
     BackendStatus,
     ComponentFreshness,
@@ -157,11 +163,15 @@ function parseFreshness(value: unknown): ComponentFreshness {
  * `initialStatus`/`initialComponents` vienen resueltos del servidor
  * (/estado espera la sonda compartida), así el primer pintado ya dice
  * el estado real en vez de «Comprobando…». Al montar se refresca
- * contra /api/backend-status (cacheada 15 s en servidor). Si el refresco
- * falla —red, 502 del proxy, cuerpo ilegible— el estado pasa a caído/
- * desconocido: NUNCA se conserva un «Operativo» anterior que ya no se
- * ha podido confirmar (antes un refresco fallido dejaba el ok del SSR
- * en pantalla aunque el servicio hubiera caído después).
+ * contra /api/backend-status (cacheada 15 s en servidor). Solo un
+ * cuerpo con contrato confirma un estado nuevo —caída incluida—: un
+ * refresco ilegible (red, 502 del proxy sin contrato, timeout) no
+ * borra el estado del SSR al primer intento, porque eso pintaba un
+ * falso «Caído» segundos después del primer pintado bueno mientras la
+ * banda global, con la misma sonda, decía otra cosa. Dos lecturas
+ * seguidas sin confirmar (con reintento corto entre ellas) sí pasan a
+ * «sin comprobar»: un «Operativo» que ya no se puede confirmar no se
+ * conserva indefinidamente. Misma regla que la banda global.
  */
 export default function ServiceStatus({
     initialStatus,
@@ -169,12 +179,15 @@ export default function ServiceStatus({
     initialFreshness,
     initialHistory,
     initialProviderIssues,
+    initialSince,
 }: {
     initialStatus?: BackendStatus;
     initialComponents?: ServiceComponents;
     initialFreshness?: ComponentFreshness;
     initialHistory?: BackendStatusHistorySnapshot;
     initialProviderIssues?: ProviderIssue[];
+    /** `since` de la sonda del SSR: la misma hora que pinta la banda. */
+    initialSince?: string | null;
 }) {
     const t = useT();
     const locale = useLocale();
@@ -193,47 +206,61 @@ export default function ServiceStatus({
     );
     const [freshness, setFreshness] = useState<ComponentFreshness>(initialFreshness ?? {});
     const [providerIssues, setProviderIssues] = useState<ProviderIssue[]>(initialProviderIssues ?? []);
+    const [since, setSince] = useState<string | null>(
+        initialStatus === 'degraded' || initialStatus === 'down'
+            ? parseProbeSince({ since: initialSince ?? null })
+            : null,
+    );
 
     useEffect(() => {
         let cancelled = false;
-        fetch('/api/backend-status', { cache: 'no-store' })
-            .then(async (res) => {
-                const body = await res.json().catch(() => null) as {
-                    status?: unknown;
-                    components?: unknown;
-                    freshness?: unknown;
-                    providerIssues?: unknown;
-                } | null;
-                if (cancelled) return;
-                if (body?.status === 'ok' || body?.status === 'degraded' || body?.status === 'down') {
-                    setStatus(body.status);
-                    setComponents(parseComponents(body.components));
-                    setFreshness(parseFreshness(body.freshness));
-                    setProviderIssues(parseProviderIssues(body.providerIssues));
-                } else if (res.status >= 500) {
-                    // La propia sonda responde 5xx sin contrato: el
-                    // servicio no está operativo, digan lo que digan
-                    // los datos anteriores.
-                    setStatus('down');
-                    setComponents(null);
-                    setFreshness({});
-                    setProviderIssues([]);
-                } else {
-                    setStatus('unknown');
-                    setComponents(null);
-                    setFreshness({});
-                    setProviderIssues([]);
-                }
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    setStatus('unknown');
-                    setComponents(null);
-                    setFreshness({});
-                    setProviderIssues([]);
-                }
-            });
-        return () => { cancelled = true; };
+        let unknownStreak = 0;
+        let confirmTimer: number | null = null;
+        const load = async (): Promise<void> => {
+            let body: {
+                status?: unknown;
+                components?: unknown;
+                freshness?: unknown;
+                providerIssues?: unknown;
+                since?: unknown;
+            } | null = null;
+            try {
+                const res = await fetch('/api/backend-status', { cache: 'no-store' });
+                body = await res.json().catch(() => null) as typeof body;
+            } catch {
+                body = null;
+            }
+            if (cancelled) return;
+            const confirmed = classifyProbeResponse(body);
+            if (confirmed !== 'unknown' && body) {
+                unknownStreak = 0;
+                setStatus(confirmed);
+                setComponents(parseComponents(body.components));
+                setFreshness(parseFreshness(body.freshness));
+                setProviderIssues(parseProviderIssues(body.providerIssues));
+                // La hora sale del `since` de esta misma sonda, como en
+                // la banda global: antes /estado usaba la transición
+                // confirmada del historial (regla más lenta) y ambas
+                // pantallas podían decir horas distintas del mismo aviso.
+                setSince(confirmed === 'ok' ? null : parseProbeSince(body));
+                return;
+            }
+            unknownStreak += 1;
+            if (unknownStreak < PROBE_UNKNOWN_CONFIRMATIONS) {
+                confirmTimer = window.setTimeout(() => { void load(); }, PROBE_CONFIRM_RETRY_MS);
+                return;
+            }
+            setStatus('unknown');
+            setComponents(null);
+            setFreshness({});
+            setProviderIssues([]);
+            setSince(null);
+        };
+        void load();
+        return () => {
+            cancelled = true;
+            if (confirmTimer !== null) window.clearTimeout(confirmTimer);
+        };
     }, []);
 
     // Titular honesto: si algún componente consta no-ok (inicio de sesión
@@ -291,7 +318,12 @@ export default function ServiceStatus({
     // degradado/caído/degradado por parpadeos de la sonda; el porcentaje
     // sigue contando cada comprobación, incluidas las caídas breves.
     const latestTransition = initialHistory?.transitions[0] ?? null;
-    const currentSince = latestTransition?.status === effectiveStatus ? latestTransition : null;
+    // Manda el `since` de la sonda (el de la banda global); la
+    // transición del historial solo respalda cuando la sonda no trae
+    // hora (p. ej. estado ok, que no lleva `since`).
+    const currentSince = since && (effectiveStatus === 'degraded' || effectiveStatus === 'down')
+        ? { status: effectiveStatus, at: since }
+        : latestTransition?.status === effectiveStatus ? latestTransition : null;
     // Mínimo de comprobaciones en la ventana para pintar un porcentaje:
     // con menos, una sola caída sería «50 % caído» y no diría nada.
     const minWindowChecks = 20;
@@ -319,6 +351,15 @@ export default function ServiceStatus({
             {initialHistory?.checkedAt ? (
                 <p className="mt-2 text-sm text-gray-400">
                     {t('help.status.checkedAt', { when: formatWhen(initialHistory.checkedAt) })}
+                </p>
+            ) : null}
+            {currentSince ? (
+                <p className="mt-1 flex items-center gap-2 text-sm text-gray-400">
+                    <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(currentSince.status)}`} />
+                    {t('help.status.sinceState', {
+                        state: componentStateLabel(t, currentSince.status),
+                        when: formatWhen(currentSince.at),
+                    })}
                 </p>
             ) : null}
             {affected.length > 0 && components ? (
@@ -433,15 +474,6 @@ export default function ServiceStatus({
                                 {t('help.status.historyLimited')}
                             </p>
                         </>
-                    ) : null}
-                    {currentSince ? (
-                        <p className="mt-1 flex items-center gap-2 text-sm text-gray-400">
-                            <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(currentSince.status)}`} />
-                            {t('help.status.sinceState', {
-                                state: componentStateLabel(t, currentSince.status),
-                                when: formatWhen(currentSince.at),
-                            })}
-                        </p>
                     ) : null}
                 </div>
             ) : null}
