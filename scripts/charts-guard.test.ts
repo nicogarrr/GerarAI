@@ -67,7 +67,9 @@ describe('charts: atribución obligatoria a TradingView', () => {
         // bajo el gráfico (asserts de arriba) y el aviso público de
         // /metodologia con la NOTICE y el enlace (auditoría 375px, 29-nov-2026).
         if (/attributionLogo:\s*false/.test(chart)) {
-            assert.match(chart, /min-h-11 min-w-11 items-center text-xs text-gray-500 underline">TradingView<\/a>/, 'con attributionLogo:false el enlace propio debe seguir a 44×44');
+            // Solo varía el tamaño de letra: sin comodines donde se puedan
+            // colar clases o atributos que oculten el enlace o anulen su tamaño.
+            assert.match(chart, /<a href=\{TRADINGVIEW_URL\} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-(?:xs|sm) text-gray-500 underline">TradingView<\/a>/, 'con attributionLogo:false el enlace propio debe conservar el destino fijo y el objetivo de 44×44 sin ocultarse');
             assert.match(metodologia, /landing\.metodologia\.chartsAttribution/, 'con attributionLogo:false el aviso público de /metodologia es obligatorio');
             assert.match(metodologia, /https:\/\/www\.tradingview\.com\//);
             assert.match(landingEs, /TradingView Lightweight Charts™ · Copyright \(c\) 2025 TradingView, Inc\./);
