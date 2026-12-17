@@ -46,6 +46,10 @@ def test_operations_selects_only_aggregated_columns():
     tx_selects = [s for s in statements if "insider_transactions" in s and "JOIN" in s.upper()]
     assert tx_selects, "la lectura debe consultar las transacciones"
     for statement in tx_selects:
-        # Columnas pesadas/ajenas al agregado que la entidad completa traia.
-        assert "data_quality" not in statement
-        assert "fingerprint" not in statement
+        # La deduplicación sí usa data_quality y fingerprint. Mantén fuera
+        # la metadata de filing/ingesta que no usa ni el agregado ni el dedupe.
+        assert "insider_transactions.source_url" not in statement
+        assert "insider_filings.source_url" not in statement
+        assert "insider_filings.index_url" not in statement
+        assert "insider_filings.parser_version" not in statement
+        assert "insider_filings.error" not in statement
