@@ -283,7 +283,11 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         let finish!: () => void;
         state.pending = new Promise<void>((resolve) => { finish = resolve; });
         state.page = metadata(2);
-        api.getRecentTriggeredAlerts.mockResolvedValue(batch(10, 2));
+        // The provisional sample only includes actionable recent alerts.
+        const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        api.getRecentTriggeredAlerts.mockResolvedValue(batch(10, 2).map((item) => ({
+            ...item, createdAt: recent, triggeredAt: recent,
+        })));
         render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
 
         expect(await screen.findByText('Muestra de avisos recientes. Calculando el total de la bandeja…')).toBeVisible();
