@@ -372,7 +372,17 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                 {/* El alias se guarda con el comentario y puede reasignarse.
                     No permite identificar el perfil actual del autor. */}
                 {post.author ? <span className="[overflow-wrap:anywhere]">@{post.author}</span> : null}
-                {post.author_points > 0 && (
+                {/* Debate demo del seed: etiquetado y sin reputación a
+                    la vista, nunca como actividad real. */}
+                {(post.author?.startsWith('demo_') || post.body.startsWith('[DEMO]')) && (
+                  <span
+                    className="ml-2 inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 align-middle text-sm font-semibold uppercase tracking-wide text-teal-300"
+                    data-testid="community-forum-demo-badge"
+                  >
+                    {t('research.communityTheses.demoBadge')}
+                  </span>
+                )}
+                {!post.author?.startsWith('demo_') && post.author_points > 0 && (
                   <span className="ml-2 font-normal text-gray-400">
                     {t('research.community.myPoints', {
                       points: post.author_points,

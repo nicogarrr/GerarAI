@@ -29,6 +29,36 @@ describe('parseDataSourcesHealth (P11)', () => {
         expect(health.brakes).toEqual([{ provider: 'gdelt', minutesLeft: 15 }]);
     });
 
+    it('sin comprobar no es «Todo en orden» aunque el agregado diga healthy', () => {
+        // El overall_status del motor solo mira los carriles de precios:
+        // con 53 sin comprobar el titular decía «Todo en orden».
+        const unchecked = Array.from({ length: 53 }, (_, i) => ({
+            name: `Fuente ${i}`, status: 'unknown', last_checked_at: null, consecutive_failures: 0,
+        }));
+        const health = parseDataSourcesHealth({
+            overall_status: 'healthy',
+            sources: [
+                { name: 'SEC EDGAR', status: 'healthy', last_checked_at: null, consecutive_failures: 0 },
+                ...unchecked,
+            ],
+        })!;
+        expect(health.overall).toBe('unknown');
+        expect(health.counts).toEqual({ healthy: 1, degraded: 0, failing: 0, unknown: 53 });
+        render(<DataSourcesHealthView health={health} t={createTranslator('es')} formatDate={() => ''} />);
+        expect(screen.getByText(/Quedan 53 fuentes sin comprobar/)).toBeVisible();
+        expect(screen.queryByText(/Todo en orden/)).toBeNull();
+    });
+
+    it('«Todo en orden» solo cuando todas constan sanas', () => {
+        const health = parseDataSourcesHealth({
+            overall_status: 'unknown',
+            sources: [
+                { name: 'SEC EDGAR', status: 'healthy', last_checked_at: null, consecutive_failures: 0 },
+            ],
+        })!;
+        expect(health.overall).toBe('healthy');
+    });
+
     it.each([[null], [{}], [{ sources: [] }], [{ sources: 'no' }], ['x']])(
         'payload %j -> null', (p) => expect(parseDataSourcesHealth(p)).toBeNull());
 });

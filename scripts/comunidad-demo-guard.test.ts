@@ -59,6 +59,30 @@ test('el perfil enlaza las tesis subidas del autor, nunca las privadas', () => {
   assert.match(profile, /\/comunidad\?leer=\$\{thesis\.publication_id\}/);
 });
 
+test('el debate demo se ve etiquetado y no cuenta como actividad', () => {
+  const seed = source('data-engine/app/services/community_demo_seed.py');
+  assert.match(seed, /_FORUM_POSTS/);
+  assert.match(seed, /"\[DEMO\] /);
+  assert.match(seed, /forum_posts_skipped/);
+  assert.match(seed, /delete\(CompanyPost\)/);
+
+  // Hub: recientes enseñan la demo etiquetada; activos, seguidas y
+  // referentes la excluyen (nunca debate real en los conteos).
+  const forum = source('data-engine/app/services/company_forum.py');
+  assert.match(forum, /def _not_demo\(column\)/);
+  assert.equal((forum.match(/_not_demo\(CompanyPost\.author_username\)/g) ?? []).length, 3);
+
+  const page = source('app/(root)/comunidad/page.tsx');
+  assert.match(page, /post\.author\.startsWith\('demo_'\)/);
+  assert.match(page, /data-testid="community-forum-demo-badge"/);
+  assert.match(page, /data-testid="community-forum-demo-notice"/);
+  assert.match(page, /research\.forum\.hubQuietDemoNote/);
+
+  const companyForum = source('components/research/CompanyForum.tsx');
+  assert.match(companyForum, /post\.author\?\.startsWith\('demo_'\)/);
+  assert.match(companyForum, /data-testid="community-forum-demo-badge"/);
+});
+
 test('copy demo en es y en', () => {
   const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
   const en = JSON.parse(source('lib/i18n/messages/en/research.json'));
@@ -66,5 +90,7 @@ test('copy demo en es y en', () => {
     assert.equal(typeof dict.communityTheses.demoBadge, 'string');
     assert.equal(typeof dict.communityTheses.demoNotice, 'string');
     assert.ok(dict.communityTheses.demoNotice.length > 20);
+    assert.equal(typeof dict.forum.hubQuietDemoNote, 'string');
+    assert.ok(dict.forum.hubQuietDemoNote.length > 20);
   }
 });

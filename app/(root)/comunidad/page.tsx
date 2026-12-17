@@ -199,6 +199,29 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
     );
   };
 
+  // Debate demo del seed: se ve etiquetado como las tesis demo, nunca
+  // como actividad real (el hub ya lo excluye de activos/seguidas/
+  // referentes; aquí no suma puntos ni reputación a la vista).
+  const isDemoPost = (post: ForumHubPost) =>
+    post.author.startsWith('demo_') || post.body.startsWith('[DEMO]');
+  const demoBadge = (
+    <span
+      className="ml-2 inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 align-middle text-sm font-semibold uppercase tracking-wide text-teal-300"
+      data-testid="community-forum-demo-badge"
+    >
+      {t('research.communityTheses.demoBadge')}
+    </span>
+  );
+  const demoNotice = (posts: ForumHubPost[]) => posts.some(isDemoPost) ? (
+    <p
+      className="mt-3 rounded-lg border border-teal-500/30 bg-teal-500/5 px-3 py-2 text-sm text-gray-300"
+      data-testid="community-forum-demo-notice"
+      role="status"
+    >
+      {t('research.communityTheses.demoNotice')}
+    </p>
+  ) : null;
+
   // Una sola tarjeta de comentario para Descubrir y para tus seguidas:
   // eran dos copias identicas del mismo JSX (autor, puntos, util, tesis
   // vinculada, evidencia) que podian divergir en silencio.
@@ -213,12 +236,13 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           <span className="font-semibold text-gray-100">{post.ticker}</span>
           {' · '}
           <span className="font-medium text-teal-300">@{post.author}</span>
+          {isDemoPost(post) ? demoBadge : null}
           {' · '}
           <time dateTime={post.created_at}>
             {fmt.formatUserDateTime(post.created_at)}
           </time>
           {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
-          {post.author_points > 0 && (
+          {!isDemoPost(post) && post.author_points > 0 && (
             <> · {t('research.community.myPoints', {
               points: fmt.formatNumber(post.author_points),
               level: t(levelKey(post.author_level)),
@@ -407,6 +431,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                 <h3 className="mt-5 text-base font-semibold text-gray-100">
                   {t(watchlist.unavailable ? 'research.forum.latest' : 'research.forum.hubRecentTitle')}
                 </h3>
+                {demoNotice(discoverRecent)}
                 <ul className="mt-3 flex flex-col gap-3">
                   {discoverRecent.map(postCard)}
                 </ul>
@@ -428,6 +453,11 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
               en dos párrafos seguidos sobre los chips. */}
           <p className="mt-1 text-sm leading-6 text-gray-300" data-testid="community-quiet-steps">
             {t('research.forum.hubQuietSteps')}
+          </p>
+          {/* Coherencia con el seed visible arriba: tesis demo no es
+              debate real, y este vacío lo dice en vez de contradecirlo. */}
+          <p className="mt-1 text-sm leading-6 text-gray-400" data-testid="community-quiet-demo-note">
+            {t('research.forum.hubQuietDemoNote')}
           </p>
           {/* Foros reales de tus seguidas a un toque: abrir el primer
               debate sin pasar por la watchlist ni por la ficha. Sin
@@ -590,9 +620,12 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
               </p>
             </div>
           ) : (
-            <ul className="mt-3 flex flex-col gap-3">
-              {followedRecent.map(postCard)}
-            </ul>
+            <>
+              {demoNotice(followedRecent)}
+              <ul className="mt-3 flex flex-col gap-3">
+                {followedRecent.map(postCard)}
+              </ul>
+            </>
           )}
         </section>
       )}

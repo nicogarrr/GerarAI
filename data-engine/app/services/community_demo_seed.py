@@ -6,6 +6,14 @@ prefijo reservado ``demo_``, cada tesis empieza por ``[DEMO]``, la bio y
 los comentarios dicen que son demostración, la UI pinta insignia Demo y
 ``public_summary`` excluye todo el prefijo de los conteos públicos.
 
+También siembra debate de foro por empresa (``[DEMO]`` en cada
+comentario): sin él, Comunidad enseñaba tesis demo arriba y «Todavía
+no hay debate» abajo. El hub lo muestra etiquetado en recientes, pero
+los conteos de actividad (activos, seguidas, referentes) excluyen el
+prefijo demo: nunca cuenta como debate real. Si una empresa del seed
+aún no existe en el catálogo, su comentario se salta y se reporta; no
+se inventan empresas para la demo.
+
 El seed vive en tenants propios (``demo-community-*``), sin cuentas de
 acceso ni cartera pública. Repetirlo actualiza las mismas filas.
 ``cleanup_community_demo`` borra solo ese conjunto y las interacciones
@@ -22,6 +30,10 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     CommunityProfile,
+    Company,
+    CompanyPost,
+    CompanyPostReport,
+    CompanyPostVote,
     KnowledgeChunk,
     KnowledgeDocument,
     Tenant,
@@ -111,6 +123,21 @@ _COMMENTS = (
     ("san-banca", "demo_sofia", "[DEMO] En banca pediría siempre el puente entre beneficio, provisiones y capital."),
     ("ibe-redes", "demo_andres", "[DEMO] Separaría redes reguladas de renovables: se valoran con riesgos distintos."),
     ("brk-disciplina", "demo_lucia", "[DEMO] Buen ejemplo de tesis cualitativa; la parte difícil es ponerle precio sin inventar precisión."),
+)
+
+# Debate de foro demo: mismos autores y tickers que las tesis, sin
+# cifras ni recomendaciones. Cada cuerpo empieza por [DEMO] y cabe en
+# el límite del foro (280). Solo se siembra si la empresa ya existe en
+# el catálogo; si no, se salta y se reporta en forum_posts_skipped.
+_FORUM_POSTS = (
+    ("MSFT", "demo_marco", "[DEMO] ¿Qué miraríais primero para saber si la recurrencia se mantiene: retención o precio?"),
+    ("MSFT", "demo_sofia", "[DEMO] Yo empezaría por separar crecimiento de clientes nuevos y de clientes que ya pagan."),
+    ("NVDA", "demo_lucia", "[DEMO] ¿Qué señal veríamos primero si el ciclo de demanda empieza a girar?"),
+    ("NVDA", "demo_andres", "[DEMO] Antes de opinar pediría el escenario bajista: qué tendría que pasar para cambiar de idea."),
+    ("ASML", "demo_marco", "[DEMO] El foso se entiende; lo difícil es ponerle precio sin inventar precisión. ¿Por dónde empezáis?"),
+    ("SAN.MC", "demo_sofia", "[DEMO] En banca pediría siempre el puente entre beneficio, provisiones y capital antes de debatir."),
+    ("IBE.MC", "demo_andres", "[DEMO] Separaría redes reguladas de renovables: se valoran con riesgos muy distintos."),
+    ("BRK.B", "demo_lucia", "[DEMO] Buen ejemplo para debatir asignación de capital sin cifras sueltas: ¿qué hito lo confirmaría?"),
 )
 
 _FOLLOWS = (
@@ -370,6 +397,40 @@ def seed_community_demo(db: Session) -> dict:
                 like_count += 1
                 db.flush()
 
+        # Debate de foro demo, idempotente por (empresa, autor, cuerpo).
+        # Sin empresa en catálogo no se inventa: se salta y se reporta.
+        forum_posts = 0
+        forum_posts_skipped: list[str] = []
+        for ticker, author, body in _FORUM_POSTS:
+            tenant = tenants[author]
+            _set_tenant(db, tenant.id)
+            company = db.scalar(
+                select(Company).where(Company.ticker == ticker))
+            if company is None:
+                forum_posts_skipped.append(ticker)
+                continue
+            post = db.scalar(
+                select(CompanyPost)
+                .where(
+                    CompanyPost.company_id == company.id,
+                    CompanyPost.tenant_id == tenant.id,
+                    CompanyPost.user_id == _user_id(author),
+                    CompanyPost.body == body,
+                )
+                .execution_options(include_all_tenants=True)
+            )
+            if post is None:
+                db.add(CompanyPost(
+                    tenant_id=tenant.id, user_id=_user_id(author),
+                    company_id=company.id, author_username=author,
+                    body=body, status="visible",
+                ))
+            else:
+                post.author_username = author
+                post.status = "visible"
+            forum_posts += 1
+            db.flush()
+
         for follower, followed in _FOLLOWS:
             tenant = tenants[follower]
             _set_tenant(db, tenant.id)
@@ -399,6 +460,8 @@ def seed_community_demo(db: Session) -> dict:
             "theses": len(_THESES),
             "comments": len(_COMMENTS),
             "likes": like_count,
+            "forum_posts": forum_posts,
+            "forum_posts_skipped": forum_posts_skipped,
             "follows": len(_FOLLOWS),
             "publication_ids": {
                 slug: publication.id for slug, publication in publications.items()
@@ -457,6 +520,15 @@ def cleanup_community_demo(db: Session) -> dict:
             .execution_options(include_all_tenants=True)
         ).all())
 
+        forum_post_ids = list(db.scalars(
+            select(CompanyPost.id)
+            .where(or_(
+                CompanyPost.tenant_id.in_(tenant_ids or [-1]),
+                CompanyPost.author_username.like("demo\\_%", escape="\\"),
+            ))
+            .execution_options(include_all_tenants=True)
+        ).all())
+
         def wipe(statement) -> None:
             db.execute(statement.execution_options(include_all_tenants=True))
 
@@ -490,6 +562,15 @@ def cleanup_community_demo(db: Session) -> dict:
             KnowledgeChunk.knowledge_document_id.in_(all_document_ids or [-1])))
         wipe(delete(KnowledgeDocument).where(
             KnowledgeDocument.id.in_(all_document_ids or [-1])))
+        # Debate demo: votos y reportes sobre él fuera con el post. Las
+        # respuestas reales a un post demo no se borran: su reply_to_id
+        # queda a NULL por la FK y siguen siendo de su autor.
+        wipe(delete(CompanyPostVote).where(
+            CompanyPostVote.post_id.in_(forum_post_ids or [-1])))
+        wipe(delete(CompanyPostReport).where(
+            CompanyPostReport.post_id.in_(forum_post_ids or [-1])))
+        wipe(delete(CompanyPost).where(
+            CompanyPost.id.in_(forum_post_ids or [-1])))
         wipe(delete(ThesisInvestorFollow).where(or_(
             ThesisInvestorFollow.tenant_id.in_(tenant_ids or [-1]),
             ThesisInvestorFollow.followed_tenant_id.in_(tenant_ids or [-1]),
@@ -508,6 +589,7 @@ def cleanup_community_demo(db: Session) -> dict:
             "profiles": len(_USERS) if demo_tenants else 0,
             "theses": len(publications),
             "comments": len(comment_ids),
+            "forum_posts": len(forum_post_ids),
             "documents": len(all_document_ids),
         }
     except Exception:

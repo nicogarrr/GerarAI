@@ -5,6 +5,14 @@
  * que fallan, las degradadas, las frenadas por límite (429) y, plegadas,
  * las que aún no se han comprobado. Una fuente nunca sondeada es
  * «sin comprobar», nunca «sana».
+ *
+ * El titular se deriva de los conteos de esta misma lista, no del
+ * `overall_status` del motor: ese agregado solo mira los carriles de
+ * precios/fundamentales (para /estado) y puede decir «healthy» con
+ * decenas de fuentes sin comprobar, lo que aquí se leía «Todo en
+ * orden · … · 53 sin comprobar». Con problemas manda «degradado»; sin
+ * problemas pero con sin comprobar, el titular lo dice; «Todo en
+ * orden» solo cuando todas constan sanas.
  */
 export type SourceHealthStatus = 'healthy' | 'degraded' | 'failing' | 'unknown';
 
@@ -59,9 +67,11 @@ export function parseDataSourcesHealth(payload: unknown): DataSourcesHealth | nu
         const ttl = typeof row.ttl_seconds === 'number' && Number.isFinite(row.ttl_seconds) ? row.ttl_seconds : null;
         return [{ provider: row.provider, minutesLeft: ttl === null ? null : Math.max(1, Math.ceil(ttl / 60)) }];
     });
-    const overall = root.overall_status === 'healthy' || root.overall_status === 'degraded'
-        ? root.overall_status
-        : 'unknown';
+    const overall = counts.failing + counts.degraded > 0
+        ? 'degraded'
+        : counts.unknown > 0
+            ? 'unknown'
+            : 'healthy';
     return {
         overall,
         checkedAt: typeof root.checked_at === 'string' ? root.checked_at : null,

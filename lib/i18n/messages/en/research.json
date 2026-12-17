@@ -90,6 +90,7 @@
     "hubQuietFollowedTitle": "Forums of the stocks you follow",
     "hubQuietOwnedTitle": "Forums of companies you already hold",
     "hubQuietSteps": "To get started: pick a company below, open its forum and write your first question or thesis. You do not need market experience to ask.",
+    "hubQuietDemoNote": "If you see theses labelled Demo above, they are examples for testing Community: they do not count as discussion or in public figures.",
     "starterTitle": "Start from a template (edit it, it is your draft)",
     "starterThesisLabel": "My thesis",
     "starterThesis": "My thesis on {ticker} is … because … What fact would invalidate it?",

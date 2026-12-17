@@ -5,7 +5,8 @@ Uso desde data-engine, en el contenedor backend:
     # inventario: no escribe
     python scripts/seed_community_demo.py
     # crea/actualiza perfiles demo_*, tesis [DEMO], comentarios,
-    # me gusta y seguimientos; idempotente
+    # debate de foro [DEMO], me gusta y seguimientos; idempotente.
+    # Re-ejecutarlo tras desplegar siembra el debate demo que faltaba.
     python scripts/seed_community_demo.py --apply
     # deja la comunidad como estaba
     python scripts/seed_community_demo.py --cleanup --apply

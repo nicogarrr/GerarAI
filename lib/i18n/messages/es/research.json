@@ -90,6 +90,7 @@
     "hubQuietFollowedTitle": "Foros de tus seguidas",
     "hubQuietOwnedTitle": "Foros de empresas que ya tienes en cartera",
     "hubQuietSteps": "Para empezar: elige una empresa de abajo, entra en su foro y escribe tu primera pregunta o tu tesis. No necesitas saber de bolsa para preguntar.",
+    "hubQuietDemoNote": "Si ves tesis marcadas Demo arriba, son ejemplos para probar Comunidad: no cuentan como debate ni en las cifras públicas.",
     "starterTitle": "Empieza con una plantilla (edítala, es tu borrador)",
     "starterThesisLabel": "Mi tesis",
     "starterThesis": "Mi tesis sobre {ticker} es … porque … ¿Qué dato la invalidaría?",

@@ -63,6 +63,13 @@ def _preview(row: CompanyPost) -> dict:
     return {"id": row.id, "author": row.author_username, "body": row.body}
 
 
+def _not_demo(column):
+    """El seed demo (demo_*) se ve etiquetado en recientes, pero nunca
+    cuenta como debate real: fuera de activos, seguidas y referentes,
+    igual que public_summary lo excluye de las cifras públicas."""
+    return or_(column.is_(None), ~column.like("demo\\_%", escape="\\"))
+
+
 def _level(points: int) -> str:
     if points >= LEVEL_REFERENCE_AT:
         return "referente"
@@ -399,7 +406,8 @@ def _reputation_hub(db: Session, actor: tuple[int, str]) -> dict:
         select(CompanyPost.tenant_id, CompanyPost.user_id,
                func.count(CompanyPostVote.id).label("points"))
         .join(CompanyPostVote, CompanyPostVote.post_id == CompanyPost.id)
-        .where(CompanyPost.status == "visible")
+        .where(CompanyPost.status == "visible",
+               _not_demo(CompanyPost.author_username))
         .group_by(CompanyPost.tenant_id, CompanyPost.user_id)
         .order_by(func.count(CompanyPostVote.id).desc(), CompanyPost.tenant_id)
         .limit(HUB_LEADERS)
@@ -645,7 +653,8 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
             func.count(func.distinct(CompanyPost.author_username)),
             func.max(CompanyPost.created_at),
         ).join(Company, Company.id == CompanyPost.company_id)
-        .where(visible, CompanyPost.created_at >= since)
+        .where(visible, CompanyPost.created_at >= since,
+               _not_demo(CompanyPost.author_username))
         .group_by(Company.ticker)
         .order_by(func.count(CompanyPost.id).desc(), func.max(CompanyPost.created_at).desc())
         .limit(HUB_ACTIVE).execution_options(include_all_tenants=True)
@@ -664,7 +673,8 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
                 func.count(CompanyPost.id),
                 func.max(CompanyPost.created_at),
             ).join(Company, Company.id == CompanyPost.company_id)
-            .where(visible, Company.ticker.in_(tickers))
+            .where(visible, Company.ticker.in_(tickers),
+                   _not_demo(CompanyPost.author_username))
             .group_by(Company.ticker).execution_options(include_all_tenants=True)
         ).all()
         followed = [{
