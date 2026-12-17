@@ -48,6 +48,17 @@ test('el seed es idempotente, limpiable y no cuenta en público', () => {
   assert.match(cli, /--apply/);
 });
 
+test('el perfil enlaza las tesis subidas del autor, nunca las privadas', () => {
+  // Autor → perfil → tesis: sin las publicaciones de comunidad, un
+  // perfil demo (solo tesis subidas) se veía «sin tesis publicadas».
+  const service = source('data-engine/app/services/community_profiles.py');
+  assert.match(service, /CommunityThesisPublication\.visibility\.in_\(\("public", "paid"\)\)/);
+  assert.match(service, /"publication_id": pub\.id/);
+
+  const profile = source('app/(root)/comunidad/inversor/[username]/page.tsx');
+  assert.match(profile, /\/comunidad\?leer=\$\{thesis\.publication_id\}/);
+});
+
 test('copy demo en es y en', () => {
   const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
   const en = JSON.parse(source('lib/i18n/messages/en/research.json'));

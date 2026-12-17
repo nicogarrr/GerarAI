@@ -19,6 +19,7 @@ from app.core import auth, database
 from app.models import (
     CashBalance,
     Company,
+    KnowledgeDocument,
     Portfolio,
     Position,
     Tenant,
@@ -26,6 +27,7 @@ from app.models import (
     ThesisVersion,
     WatchItem,
 )
+from app.models.community_thesis import CommunityThesisPublication
 from app.services import privacy_service as privacy
 from app.services import thesis_social
 from tests.auth_helpers import auth_settings, bound_headers
@@ -154,6 +156,43 @@ def test_opt_in_profile_links_thesis_and_live_weights_only(api, sessions):
     discover = api("/api/community/profiles", actor="account-b", alias="norte")
     assert [p["username"] for p in discover.json()["profiles"]] == ["luz_3"]
     assert discover.json()["profiles"][0]["portfolio_public"] is True
+
+
+def test_profile_lists_uploaded_community_theses_not_private(api, sessions):
+    """Autor → perfil → tesis: las subidas públicas/de pago salen con
+    destino de lectura; la privada nunca, ni para el propio titular.
+    Sin esto, un autor solo-subidas (o un perfil demo del seed) se
+    veía «sin tesis» aunque el feed las enseñara."""
+    tenant_id = _seed(api, sessions)
+    with sessions() as db:
+        for title, visibility, ticker in (
+                ("[DEMO] MSFT", "public", "MSFT"),
+                ("De pago", "paid", None),
+                ("Privada", "private", "NVDA")):
+            doc = KnowledgeDocument(
+                tenant_id=tenant_id, title=title, document_type="own_thesis",
+                ticker=ticker, language="es", status="ready", metadata_={})
+            db.add(doc)
+            db.flush()
+            db.add(CommunityThesisPublication(
+                tenant_id=tenant_id, user_id="account-a",
+                author_username="luz_3", document_id=doc.id, title=title,
+                ticker=ticker, visibility=visibility, version=1))
+        db.commit()
+    _opt_in(api)
+    for actor, alias in (("account-b", "norte"), ("account-a", "luz_3")):
+        payload = api("/api/community/profiles/luz_3", actor=actor,
+                      alias=alias).json()
+        uploaded = {t["title"]: t for t in payload["theses"]
+                    if t["publication_id"] is not None}
+        assert set(uploaded) == {"[DEMO] MSFT", "De pago"}
+        assert uploaded["[DEMO] MSFT"]["ticker"] == "MSFT"
+        assert uploaded["[DEMO] MSFT"]["visibility"] == "public"
+        assert uploaded["De pago"]["ticker"] is None
+        assert uploaded["De pago"]["visibility"] == "paid"
+        # La generada publicada sigue saliendo junto a las subidas.
+        assert any(t["ticker"] == "NVDA" and t["publication_id"] is None
+                   for t in payload["theses"])
 
 
 def test_profile_without_portfolio_opt_in_hides_weights(api, sessions):

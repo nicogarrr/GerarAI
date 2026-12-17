@@ -250,14 +250,18 @@ def _is_following(db: Session, tenant_id: int, user_id: str,
         db, tenant_id, user_id, followed_tenant_id, followed_user_id) is not None
 
 
-def _published_theses(db: Session, tenant_id: int) -> list[dict]:
-    """Última versión publicada por empresa del tenant del perfil.
+def _published_theses(db: Session, tenant_id: int, user_id: str) -> list[dict]:
+    """Tesis publicadas del titular: generadas y subidas a Comunidad.
 
-    Solo estado ``published``: un borrador nunca sale por el perfil, y el
-    enlace lleva a la tesis compartida de esa empresa, no al texto crudo.
-    La última versión por empresa se resuelve en SQL y se acota a
-    ``MAX_THESES`` recientes: cargar el historial entero del tenant en cada
-    visita al perfil no escala con un autor prolífico.
+    Generadas: solo estado ``published`` (un borrador nunca sale por el
+    perfil), última versión por empresa resuelta en SQL. Subidas:
+    publicaciones de comunidad ``public``/``paid`` del titular — sin
+    ellas, quien solo sube tesis (y los perfiles demo del seed) llegaba
+    a un perfil «sin tesis» aunque el feed las enseñara, un callejón
+    sin salida autor → perfil → tesis. Una publicación ``private`` no
+    sale ni en el perfil propio: el perfil es la vista de miembro.
+    De pago solo viajan metadatos (título/ticker), como en el feed.
+    Todo acotado a ``MAX_THESES`` recientes entre ambas fuentes.
     """
     latest = (
         select(ThesisVersion.company_id,
@@ -286,10 +290,27 @@ def _published_theses(db: Session, tenant_id: int) -> list[dict]:
         theses.append({
             "ticker": ticker, "company": name, "version": version,
             "rating": rating, "updated_at": community._aware(updated_at),
+            "title": None, "publication_id": None, "visibility": None,
         })
         if len(theses) >= MAX_THESES:
             break
-    return theses
+    publications = db.scalars(
+        select(CommunityThesisPublication).where(
+            CommunityThesisPublication.tenant_id == tenant_id,
+            CommunityThesisPublication.user_id == user_id,
+            CommunityThesisPublication.visibility.in_(("public", "paid")),
+        ).order_by(CommunityThesisPublication.updated_at.desc(),
+                   CommunityThesisPublication.id.desc())
+        .limit(MAX_THESES)
+        .execution_options(include_all_tenants=True)).all()
+    theses.extend({
+        "ticker": pub.ticker, "company": None, "version": pub.version,
+        "rating": "", "updated_at": community._aware(pub.updated_at),
+        "title": pub.title, "publication_id": pub.id,
+        "visibility": pub.visibility,
+    } for pub in publications)
+    theses.sort(key=lambda item: item["updated_at"], reverse=True)
+    return theses[:MAX_THESES]
 
 
 def _community_lists(db: Session, row: CommunityProfile) -> list[dict]:
@@ -345,7 +366,7 @@ def get_profile(db: Session, username: str) -> dict:
         "following_count": following_count,
         "portfolio_public": bool(row.portfolio_public),
         "portfolio": portfolio,
-        "theses": _published_theses(db, row.tenant_id),
+        "theses": _published_theses(db, row.tenant_id, row.user_id),
         "lists": _community_lists(db, row),
         "updated_at": community._aware(row.updated_at),
     }

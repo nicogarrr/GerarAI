@@ -54,11 +54,17 @@ class PublicPortfolio(BaseModel):
 
 
 class ProfileThesis(BaseModel):
-    ticker: str
+    # ticker nulo: publicación de comunidad sin empresa asociada.
+    ticker: str | None = None
     company: str | None = None
     version: int
     rating: str
     updated_at: datetime
+    # Solo publicaciones subidas a Comunidad: título y destino de
+    # lectura (/comunidad?leer=<publication_id>). Generadas: nulos.
+    title: str | None = None
+    publication_id: int | None = None
+    visibility: Literal["public", "paid"] | None = None
 
 
 class InvestorProfileOut(BaseModel):
