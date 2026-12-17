@@ -10,6 +10,9 @@ vi.mock('next/headers', () => ({
 vi.mock('@/lib/research/fair-value', () => ({ getCanonicalFairValue: async () => null }));
 
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
+import { TtmPanel } from '@/components/research/TtmPanel';
+import { createTranslator } from '@/lib/i18n/translate';
+import type { ResearchTtm } from '@/lib/research/ttm-display';
 import type { AnalystTargets } from '@/lib/research/analyst-targets';
 import type { KeyStats } from '@/lib/research/key-stats';
 
@@ -65,5 +68,25 @@ describe('QuickGlancePanel: cifras y fechas con el idioma activo', () => {
         expect(text).toMatch(/\+87,2\s?%/);
         expect(text).toMatch(/630,00\s?US\$/);
         expect(text).toContain('19 nov 2026');
+    });
+});
+
+
+describe('Vistazo no calcula con una unidad TTM que Research no puede verificar', () => {
+    it.each(['es', 'en'] as const)('%s: mantiene el hecho en Finanzas, no el BPA, PER o payout canónicos', async (locale) => {
+        cookie.locale = locale;
+        const t = createTranslator(locale);
+        const ttm: ResearchTtm = { ticker: 'FIXTURE', as_of: '2026-09-30', formula: '', metrics: [{
+            metric: 'eps_diluted', basis: 'TTM', provenance: 'OFICIAL', unit: 'XYZ/share', value: '3.10', period_end: '2026-09-30', label: '',
+        }] };
+        const panel = await QuickGlancePanel({ ...props, ticker: 'FIXTURE', currency: 'XYZ',
+            liveCurrency: 'XYZ', livePrice: 62, analysts: null, ttm,
+            keyStats: { ...keyStats, currency: 'XYZ', dividend_rate: 1, provider_payout_ratio: 0.45 } });
+        render(<>{panel}<TtmPanel locale={locale} ttm={ttm} /></>);
+        expect(screen.queryByText(t('research.glance.peLabel'))).not.toBeInTheDocument();
+        expect(screen.queryByText(t('research.glance.epsLabel'))).not.toBeInTheDocument();
+        expect(screen.queryByText(t('research.glance.payoutNote', { pct: locale === 'es' ? '32,3 %' : '32.3%' }))).not.toBeInTheDocument();
+        expect(screen.getByText(t('research.monetaryUnitUnverified'))).toBeVisible();
+        expect(screen.getByText(locale === 'es' ? '3,1' : '3.1')).toBeVisible();
     });
 });

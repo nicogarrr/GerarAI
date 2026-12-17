@@ -1,6 +1,7 @@
 import { convertWithPortfolioFx, sameTargetUnit } from '@/lib/analyst-target-currency';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import type { AnalystTargets } from '@/lib/research/analyst-targets';
+import { researchMoneyUnit } from '@/lib/research/monetary-unit';
 import type { ResearchTtm, ResearchTtmMetric } from '@/lib/research/ttm-display';
 
 /**
@@ -93,6 +94,12 @@ function adrDivisor(adr: AdrBasis): number | null {
   return positive(adr) ? adr : 1;
 }
 
+/** A plain recognized currency or subunit, not an arbitrary three-letter token. */
+function isDeclaredCanonicalCurrency(currency: string): boolean {
+  const unit = researchMoneyUnit(currency);
+  return unit?.form === 'amount' && unit.kind !== 'unverified';
+}
+
 /**
  * PER canónico = precio vivo / BPA TTM.
  * `price` es la cotización viva de la cabecera; `epsTtm`, el BPA TTM de
@@ -107,6 +114,7 @@ export function canonicalPer(
 ): number | null {
   const divisor = adrDivisor(adr);
   if (divisor === null || !quote || !epsTtm || !positive(quote.price) || !positive(epsTtm.value)) return null;
+  if (!isDeclaredCanonicalCurrency(quote.currency) || !isDeclaredCanonicalCurrency(epsTtm.currency)) return null;
   const quoteUnit = chartPriceUnit(quote.currency);
   const epsUnit = chartPriceUnit(epsTtm.currency);
   // Same as the backend's LSE PER: GBP/share and a declared pence quote
@@ -118,20 +126,25 @@ export function canonicalPer(
   return positive(price) ? price / divisor / epsTtm.value : null;
 }
 
-/** El hecho canónico de BPA diluido TTM: sin FY/trimestre, sin SIN_DATOS y con cierre de periodo. */
-function canonicalEpsTtmMetric(ttm: ResearchTtm | null | undefined): ResearchTtmMetric | null {
+/** A canonical amount, period and provenance all come from the same usable fact. */
+function canonicalEpsTtmMetric(ttm: ResearchTtm | null | undefined): {
+  value: number;
+  currency: string;
+  period_end: string;
+  provenance: ResearchTtmMetric['provenance'];
+} | null {
   const eps = ttm?.metrics.find((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');
   if (!eps || eps.provenance === 'SIN_DATOS' || !eps.period_end) return null;
-  return eps;
+  const currency = /^([A-Za-z]{3})\/shares?$/.exec(eps.unit?.trim() ?? '')?.[1];
+  if (!currency || !isDeclaredCanonicalCurrency(currency)) return null;
+  const value = typeof eps.value === 'string' && eps.value.trim() ? Number(eps.value) : eps.value;
+  return finite(value) ? { value, currency, period_end: eps.period_end, provenance: eps.provenance } : null;
 }
 
 /** Only the canonical diluted trailing fact, without an FY/quarter or unit guess. */
 export function canonicalEpsTtm(ttm: ResearchTtm | null | undefined): { value: number; currency: string } | null {
   const eps = canonicalEpsTtmMetric(ttm);
-  if (!eps) return null;
-  const currency = /^([A-Za-z]{3})\/shares?$/.exec(eps.unit?.trim() ?? '')?.[1];
-  const value = typeof eps.value === 'string' && eps.value.trim() ? Number(eps.value) : eps.value;
-  return currency && finite(value) ? { value, currency } : null;
+  return eps ? { value: eps.value, currency: eps.currency } : null;
 }
 
 /**
