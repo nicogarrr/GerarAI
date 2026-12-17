@@ -188,6 +188,7 @@
     "submit": "Buscar",
     "clear": "Quitar búsqueda",
     "noMatch": "Ningún documento coincide con «{query}» en título, autor, ticker o texto.",
+    "passagesUnavailable": "No se pudieron cargar los fragmentos coincidentes. La lista de documentos sigue disponible.",
     "inUniversalSearch": "Buscar «{query}» en la búsqueda universal",
     "matches": {
       "one": "{count} documento coincide con «{query}».",
