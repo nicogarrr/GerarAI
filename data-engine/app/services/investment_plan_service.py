@@ -290,15 +290,24 @@ class InvestmentPlanService:
         plan = self.get_plan(db)
         if plan is None:
             return {"plan_exists": False}
+        # «Este mes» es el del usuario (Europe/Madrid), no el día UTC del servidor:
+        # entre las 00:00 y las 02:00 del día 1 en Madrid la cuota nueva ya cuenta.
+        today = today or local_today()
         # F369: sin tope silencioso de filas y con cada movimiento convertido a la
         # divisa base con el FX de su fecha; sin FX no se suma a la par. El
         # total real es NETO: las retiradas restan (0196), así que gap y
         # on_track miden lo que queda dentro del bróker frente a lo previsto.
+        # Solo cuentan los movimientos de la ventana del plan [start_date, hoy]:
+        # uno anterior al inicio (p. ej. tras mover start_date al editar el
+        # plan) o fechado en el futuro no tapa cuotas previstas desde el
+        # inicio ni anula el total por falta de FX.
         contributions = list(
             db.scalars(
                 select(PlanContribution)
                 .where(
                     PlanContribution.plan_id == plan.id,
+                    PlanContribution.date >= plan.start_date,
+                    PlanContribution.date <= today,
                     *tenant_filters(db, PlanContribution),
                 )
                 .order_by(PlanContribution.date, PlanContribution.id)
@@ -337,9 +346,6 @@ class InvestmentPlanService:
                 continue
             total_actual += sign * contribution.amount * rate
         complete = not missing_fx
-        # «Este mes» es el del usuario (Europe/Madrid), no el día UTC del servidor:
-        # entre las 00:00 y las 02:00 del día 1 en Madrid la cuota nueva ya cuenta.
-        today = today or local_today()
         months_elapsed = self._months_between(plan.start_date, today)
         plan_currency = (plan.monthly_contribution_currency or "").upper() or None
         enforced = plan_currency_enforced()
