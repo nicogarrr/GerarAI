@@ -55,9 +55,17 @@ type ReverseDcfLike = {
 };
 
 // Dos decimales: un margen FCF del 1,07 % no se puede redondear a «1,1 %»
-// (el contexto de la cifra es justamente ese segundo decimal).
-const pct = (value: number | null | undefined, locale: Locale = 'es') =>
-  value == null || !Number.isFinite(value) ? null : formatPercent(value, { digits: 2 }, undefined, locale);
+// (el contexto de la cifra es justamente ese segundo decimal). Y un
+// margen no nulo nunca se trunca a «0,00 %»: se añaden decimales hasta
+// que la primera cifra significativa se ve (0,004 % no es 0 %).
+const pct = (value: number | null | undefined, locale: Locale = 'es') => {
+  if (value == null || !Number.isFinite(value)) return null;
+  const percent = Math.abs(value * 100);
+  const digits = percent === 0 || percent >= 0.01
+    ? 2
+    : Math.min(6, Math.ceil(-Math.log10(percent)));
+  return formatPercent(value, { digits }, undefined, locale);
+};
 
 /** DCF inverso en una frase; null cuando el motor no devolvió nada que contar. */
 export function reverseDcfText(reverse: ReverseDcfLike | null | undefined, locale: Locale = 'es'): string | null {
@@ -200,7 +208,13 @@ const finitePositive = (value: unknown): value is number =>
 export function dcfReconciliationView(reconciliation: unknown): DcfReconciliationView | null {
   if (!reconciliation || typeof reconciliation !== 'object') return null;
   const { engine, display } = reconciliation as { engine?: unknown; display?: unknown };
-  if (engine !== 'standard_dcf' || !display || typeof display !== 'object') return null;
+  // Todo motor con escenarios (aseguradora, banco, SOTP, múltiplos…), no
+  // solo standard_dcf: la cifra oficial es el esperado ponderado que
+  // Inicio/ficha ya sirven, y el base (p. ej. 268) no debe leerse como
+  // un segundo valor justo frente al oficial (238). shareholder_irr es
+  // el modelo TIR de la tesis, no esta corrida de valoración.
+  if (typeof engine !== 'string' || !engine || engine === 'shareholder_irr'
+    || !display || typeof display !== 'object') return null;
   const { official_fair_value: official, currency, share_basis: shareBasis, base_value: base, scenario_range: rawRange } = display as Record<string, unknown>;
   if (!finitePositive(official) || !isMajorCurrency(currency) ||
       (shareBasis !== 'ordinary_share' && shareBasis !== 'adr')) return null;
