@@ -59,6 +59,15 @@ describe('getChartEvents: aviso de calidad del coste medio', () => {
         expect(result.target).toBe(210);
     });
 
+    it('propaga la divisa del timeline para el coste medio (subunidad GBp incluida)', async () => {
+        request.mockImplementation(async (url: string) => url.includes('/events/timeline')
+            ? { currency: 'GBp', events: [], holding: { average_cost: 650, first_buy_date: '2026-01-10' } }
+            : { currency: 'GBp', consensus: { mean: 900 } });
+        const result = await getChartEvents('HSBA.L', '2026-01-01', '2026-02-01');
+        expect(result.averageCost).toBe(650);
+        expect(result.averageCostCurrency).toBe('GBp');
+    });
+
     it('rechaza ticker o fechas con forma no válida antes de llamar al motor', async () => {
         await expect(getChartEvents('aapl!', '2026-01-01', '2026-02-01')).rejects.toThrow('Rango o empresa no válido');
         await expect(getChartEvents('AAPL', '01/01/2026', '2026-02-01')).rejects.toThrow('Rango o empresa no válido');
