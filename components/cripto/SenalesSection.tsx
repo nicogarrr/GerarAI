@@ -16,7 +16,6 @@ function SenalRow({ item, ti, fmt }: { item: CriptoSenalItem; ti: TiFn; fmt: Fmt
                     {item.simbolo}: {item.tipo}
                 </span>
                 {vigente ? (
-                    {/* Decimal del backend con punto («29.995»): coma es-ES al pintar. */}
                     <span className="text-lg font-semibold text-gray-100">{fmt.number(item.valor)}</span>
                 ) : (
                     <span className="text-sm text-gray-400">{ti('markets.cripto.signalStale')}</span>
