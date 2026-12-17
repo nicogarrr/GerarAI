@@ -6,13 +6,14 @@ import type { Alert, TriggeredAlertDelivery } from '@/lib/actions/alerts.actions
 import type { AlertsInboxArrival } from '@/lib/alerts/alerts-overview-fetch';
 import type { AlertInboxMeta } from '@/lib/alerts/inbox';
 
-const mocks = vi.hoisted(() => ({ overview: vi.fn(), mutate: vi.fn(), channels: vi.fn() }));
+const mocks = vi.hoisted(() => ({ overview: vi.fn(), mutate: vi.fn(), channels: vi.fn(), inbox: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/actions/alerts.actions', () => ({
     createAlertResult: mocks.mutate, setAlertSnooze: mocks.mutate, updateAlert: mocks.mutate,
     deleteAlert: mocks.mutate, actOnTriggeredAlert: mocks.mutate, getAlertBacklogSummary: vi.fn(async () => null),
 }));
 vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({ fetchAlertsOverview: mocks.overview }));
+vi.mock('@/lib/alerts/alerts-inbox-fetch', () => ({ fetchAlertInbox: mocks.inbox }));
 vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({ fetchDeliveryChannels: mocks.channels }));
 vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Símbolo" /> }));
 
@@ -49,18 +50,34 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
     expect(await screen.findByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
     expect(screen.getByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
 
-    // El buscador por ticker (en la lista de reglas) también filtra la
-    // bandeja superior, declarando su alcance de página.
+    // El buscador por ticker filtra TODA la bandeja en servidor, no
+    // solo la página cargada: el NVDA devuelto (id 9) ni siquiera
+    // estaba en la primera página pintada.
+    mocks.inbox.mockImplementation(async (_offset: number, _priority: boolean, _signal: unknown, search = '') => {
+        if (search === 'NVDA') {
+            return {
+                recent: [delivery(9, 'NVDA', 'high')],
+                page: { ...pageMeta(1, 1), query: 'NVDA', filteredTotal: 1 },
+            };
+        }
+        if (search === 'ZZZZ') {
+            return { recent: [], page: { ...pageMeta(1, 1), query: 'ZZZZ', filteredTotal: 0 } };
+        }
+        return { recent: exact, page: pageMeta(1, 1) };
+    });
     const search = screen.getByPlaceholderText('Buscar ticker');
     fireEvent.change(search, { target: { value: 'NVDA' } });
-    expect(screen.getByText(/Filtro «NVDA»: 1 de 2 avisos de esta página/)).toBeVisible();
+    expect(await screen.findByText(/Filtro «NVDA» en toda la bandeja: 1\./, {}, { timeout: 3000 })).toBeVisible();
+    expect(mocks.inbox).toHaveBeenCalledWith(0, true, undefined, 'NVDA');
     expect(screen.getByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
     expect(screen.queryByRole('heading', { name: /^AAPL\b/ })).not.toBeInTheDocument();
+    // El resumen global no se encoge al buscar.
+    expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
     fireEvent.change(search, { target: { value: 'ZZZZ' } });
-    expect(screen.getByText(/Ningún aviso de esta página de la bandeja coincide con «ZZZZ»/)).toBeVisible();
+    expect(await screen.findByText(/Ningún aviso de la bandeja coincide con «ZZZZ»/, {}, { timeout: 3000 })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Reconocer' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Quitar búsqueda' }));
-    expect(screen.getByRole('heading', { name: /^AAPL\b/ })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /^AAPL\b/ }, { timeout: 3000 })).toBeVisible();
     expect(screen.getByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
 
     let arrive!: (arrival: AlertsInboxArrival) => void;
@@ -115,4 +132,31 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
     expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 1');
     expect(screen.getByText(/No se ha podido actualizar la bandeja/)).toBeVisible();
     expect(screen.queryByRole('heading', { name: /^MSFT\b/ })).not.toBeInTheDocument();
+});
+
+// Mientras el total se calcula, Reconocer/Descartar no quedan en gris:
+// actúan sobre la muestra y la bandeja exacta se relee ya triada.
+it('con el total calculando, descartar sobre la muestra funciona y relee la exacta', async () => {
+    mocks.channels.mockResolvedValue({ telegramSubs: null, emailStatus: null, pushStatus: null });
+    mocks.overview.mockImplementationOnce(async (preview: (data: unknown) => void) => {
+        preview({
+            result: { ok: true, alerts: [rule] }, telegramStatus: null, recent: sample,
+        });
+        return {
+            result: { ok: true, alerts: [rule] }, telegramStatus: null,
+            recent: sample, page: null, inboxPending: true,
+        };
+    });
+    mocks.mutate.mockResolvedValue({ ...sample[0], status: 'resolved' });
+    mocks.inbox.mockResolvedValue({ recent: [], page: pageMeta(0, 0) });
+    render(<AlertsManager userId="test-user-preview" deliveryChannels={<button>Canales</button>} />);
+    expect(await screen.findByRole('heading', { name: /^MSFT\b/ })).toBeVisible();
+    expect(screen.getByText(/Calculando el total de la bandeja… Puedes reconocer o descartar ya\./)).toBeVisible();
+    const dismiss = screen.getByRole('button', { name: 'Descartar' });
+    expect(screen.getByRole('button', { name: 'Reconocer' })).toBeEnabled();
+    expect(dismiss).toBeEnabled();
+    fireEvent.click(dismiss);
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledWith(3, 'resolve'));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /^MSFT\b/ })).not.toBeInTheDocument());
+    expect(mocks.inbox).toHaveBeenCalledWith(0, true, undefined, '');
 });
