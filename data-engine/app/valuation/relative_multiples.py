@@ -242,7 +242,7 @@ def derive_multiple(
     kind: str,
     *,
     price: float,
-    shares: float,
+    shares: float | None,
     fundamentals: dict[str, float],
     total_debt: float | None = None,
     cash: float | None = None,
@@ -308,9 +308,31 @@ def derive_multiple(
                 status="missing_denominator",
                 reason="No positive market price to divide by.",
             )
-        numerator = price if spec["denominator_basis"] == "per_share" else price * shares
-        value = numerator / denominator
+        if spec["denominator_basis"] == "per_share":
+            # PER = precio / BPA: las acciones no entran. Exigirlas dejaba
+            # el multiplo N/D con precio y BPA calculables (filer sin
+            # shares_diluted pero con eps_diluted).
+            value = price / denominator
+        elif shares is None or not math.isfinite(shares) or shares <= 0:
+            return MultipleReading(
+                kind=kind,
+                value=None,
+                status="missing_denominator",
+                reason=(
+                    "No positive diluted shares: the aggregate denominator "
+                    "cannot be put per share."
+                ),
+            )
+        else:
+            value = price * shares / denominator
     else:
+        if shares is None or not math.isfinite(shares) or shares <= 0:
+            return MultipleReading(
+                kind=kind,
+                value=None,
+                status="missing_denominator",
+                reason="No positive diluted shares: no market capitalisation, no enterprise value.",
+            )
         ev = enterprise_value(
             price=price, shares=shares, total_debt=total_debt, cash=cash,
             net_debt=net_debt,
@@ -506,7 +528,7 @@ def implied_value(
     peer_multiple: float,
     fundamentals: dict[str, float],
     price: float,
-    shares: float,
+    shares: float | None,
     total_debt: float | None = None,
     cash: float | None = None,
     net_debt: float | None = None,
@@ -543,7 +565,9 @@ def implied_value(
             "positive_peer_multiple",
             f"peer multiple is {peer_multiple}: it cannot be applied.",
         )
-    if not math.isfinite(shares) or shares <= 0:
+    # El PER implicito (multiplo x BPA) no necesita acciones; el resto si.
+    per_share = spec["side"] == "equity" and spec["denominator_basis"] == "per_share"
+    if not per_share and (shares is None or not math.isfinite(shares) or shares <= 0):
         raise RelativeMultipleError(
             "positive_shares_diluted",
             f"shares_diluted is {shares}: there is no per-share value.",
@@ -570,6 +594,7 @@ def implied_value(
     if spec["side"] == "equity":
         if spec["denominator_basis"] == "per_share":
             return peer_multiple * denominator
+        assert shares is not None  # guardado arriba: agregado exige acciones
         return peer_multiple * denominator / shares
     if net_debt is not None and total_debt is not None and cash is not None:
         split = total_debt - cash
@@ -589,6 +614,7 @@ def implied_value(
             "cash_and_equivalents, to convert an enterprise value into an "
             "equity value.",
         )
+    assert shares is not None  # guardado arriba: EV exige acciones
     return (peer_multiple * denominator - bridge) / shares
 
 
