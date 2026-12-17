@@ -1286,7 +1286,17 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const history = workspace.historyDetail?.history ?? [];
     const latestUpdatedAt = history.find((entry) => entry.version === workspace.thesis?.version)?.updated_at
       ?? history[0]?.updated_at ?? null;
-    return resolveOverviewThesis(snapshot.latest_thesis ?? null, { thesis: workspace.thesis, latestUpdatedAt });
+    // El snapshot declara invalidation_criteria como unknown[] (OpenAPI);
+    // el resumen llano espera criterios de texto: se filtran los que no
+    // lo son en vez de afirmar el tipo con un cast.
+    const snapshotThesis = snapshot.latest_thesis
+      ? {
+          ...snapshot.latest_thesis,
+          invalidation_criteria: snapshot.latest_thesis.invalidation_criteria
+            ?.filter((criterion): criterion is string => typeof criterion === 'string') ?? null,
+        }
+      : null;
+    return resolveOverviewThesis(snapshotThesis, { thesis: workspace.thesis, latestUpdatedAt });
   })();
   // Constructores de secciones: cada pestaña compone sus módulos como
   // secciones seguidas con título claro («Una fila, no tres menús», 29-oct-2026).
