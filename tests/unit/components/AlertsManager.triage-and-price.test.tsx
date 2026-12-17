@@ -504,6 +504,8 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         fireEvent.click(within(dialog).getByRole('button', { name: 'Elegir AAPL' }));
 
         expect(await within(dialog).findByText('Precio actual: 150 USD')).toBeInTheDocument();
+        // La sesión del precio se declara: no es «actual» sin fecha.
+        expect(within(dialog).getByText(/Sesión 1 dic 2026/)).toBeInTheDocument();
         const minusTen = within(dialog).getByRole('button', { name: 'Fijar umbral -10% respecto al precio actual' });
         const plusTen = within(dialog).getByRole('button', { name: 'Fijar umbral +10% respecto al precio actual' });
         expect(minusTen.className).toContain('min-h-[44px]');
