@@ -52,7 +52,7 @@ describe('Pro Picks en inglés: radar DCA y track record', () => {
         expect(screen.getByText('Price not independently verified')).toBeTruthy();
         expect(screen.getByText('Clear quality')).toBeTruthy();
         expect(screen.getByText('Change 3X → 4X since Oct 15, 2026')).toBeTruthy();
-        expect(screen.getByText(/Coverage: 25 current · 26 evaluated of 27/)).toBeTruthy();
+        expect(screen.getByText('Coverage: 25 current + 1 out = 26 evaluated of 27 in the universe (1 invalid · 0 with an outdated close or scan · 0 for an extreme fall without a verified price · 0 penny stocks)')).toBeInTheDocument();
         expect(screen.getByText(/Page 1 · 20 per page · 1 in total/)).toBeTruthy();
         expect(screen.getByRole('option', { name: 'All levels' })).toBeTruthy();
         expect(screen.getByRole('button', { name: /Next/ })).toBeTruthy();

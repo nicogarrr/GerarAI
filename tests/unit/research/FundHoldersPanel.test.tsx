@@ -162,9 +162,18 @@ it('labels filed values, weights and rank as dated and does not estimate current
   const older = { ...data, by_weight: [data.by_weight[0], fund({ weight_pct: 3.5 })] };
   render(<FundHoldersPanel data={older} locale="en" />);
   expect(screen.getByTestId('fondos-valuation')).toHaveTextContent(/N-PORT filings as of each portfolio date.*estimate: N\/A/);
-  const rows = within(screen.getAllByRole('list')[1]).getAllByRole('listitem');
-  expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('Theme ETF9.0 %'), expect.stringContaining('Big Index Fund3.5 %')]);
-  expect(rows[0]).toHaveTextContent(/\$12.0K/);
+  const byWeight = screen.getByRole('heading', { name: 'Biggest weight' }).parentElement!;
+  const rows = within(within(byWeight).getByRole('list')).getAllByRole('listitem');
+  expect(rows).toHaveLength(2);
+  const [first, second] = rows.map((row) => within(row));
+  expect(first.getByText('Theme ETF')).toBeInTheDocument();
+  expect(first.getByText('9.0%')).toBeInTheDocument();
+  expect(first.getByText('60 shares · $12.00K')).toBeInTheDocument();
+  expect(first.getByText('portfolio at Jun 30, 2026')).toBeInTheDocument();
+  expect(second.getByText('Big Index Fund')).toBeInTheDocument();
+  expect(second.getByText('3.5%')).toBeInTheDocument();
+  expect(second.getByText('1K shares · $200.00K')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'SEC Form N-PORT Data Sets' })).toHaveAttribute('href', data.source?.page);
 });
 
 it('leaves missing filed totals unavailable rather than displaying a synthetic zero', () => {
