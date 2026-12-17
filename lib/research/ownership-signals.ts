@@ -1,4 +1,6 @@
 // @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
+import { overlapText } from '../ownership/overlap-text.ts';
+// @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
 import { createTranslator } from '../i18n/translate.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
 import { createFormatters } from '../format.ts';
@@ -136,7 +138,7 @@ export function ownershipText(text: string, locale: OwnershipLocale = 'es'): str
   if (noTrades) return `No open-market insider buys or sells (Form 4) stored for ${noTrades[1]} in the last ${noTrades[2]} days.`;
   const notInUniverse = NOT_IN_UNIVERSE_RE.exec(text);
   if (notInUniverse) return `${notInUniverse[1]} is not in the company universe: no 13F cross-check.`;
-  return text;
+  return overlapText(text, locale);
 }
 
 /** Líneas legibles del bloque insider (o su motivo si no hay datos). */

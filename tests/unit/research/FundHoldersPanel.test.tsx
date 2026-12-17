@@ -48,6 +48,15 @@ describe('FundHoldersPanel', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/No se pudieron cargar/);
   });
 
+  it.each([
+    ['es', 'Identidad en conflicto: dos clases de acciones comparten el mismo CUSIP.'],
+    ['en', 'Identity conflict: two share classes share the same CUSIP.'],
+  ] as const)('informa del conflicto sin atribuir tenencias (%s)', (locale, expected) => {
+    const reason = 'Identidad en conflicto: dos clases de acciones comparten el mismo CUSIP.';
+    render(<FundHoldersPanel data={{ ...data, status: 'sin_identificador', cusip: null, identity_source: reason, totals: undefined }} locale={locale} />);
+    expect(screen.getByRole('status')).toHaveTextContent(expected);
+  });
+
   it('las columnas pueden encoger: un nombre largo se recorta en vez de ensanchar la ficha en el móvil', () => {
     const { container } = render(<FundHoldersPanel data={data} locale="es" />);
     const columns = container.querySelectorAll('[data-testid="fondos"] .grid > div');

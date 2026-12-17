@@ -1,4 +1,6 @@
 import type { Locale } from '@/lib/i18n/locale';
+// @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
+import { createTranslator } from '../i18n/translate.ts';
 
 // investor_overlap.py manda en castellano el aviso de la vista «Solape con tu
 // cartera» y de dónde sale el CUSIP de cada posición. Con inglés se traducen
@@ -21,8 +23,11 @@ export function overlapText(text: string | null | undefined, locale: Locale): st
 export function overlapText(text: string | null | undefined, locale: Locale): string | null {
   if (!text) return text ?? null;
   if (locale !== 'en') return text;
-  const exact = OVERLAP_TEXT_EN[text];
-  if (exact) return exact;
+  if (Object.hasOwn(OVERLAP_TEXT_EN, text)) return OVERLAP_TEXT_EN[text];
+  const es = createTranslator('es');
+  const t = createTranslator(locale);
+  if (text === es('ownership.backendText.sameShareClassConflict')) return t('ownership.backendText.sameShareClassConflict');
+  if (text === es('ownership.backendText.sharedCusipConflict')) return t('ownership.backendText.sharedCusipConflict');
   // f"Referencia {reference.source} · {reference.as_of.isoformat()}"
   const reference = /^Referencia (.+) · (\d{4}-\d{2}-\d{2}\S*)$/.exec(text);
   return reference ? `Reference ${reference[1]} · ${reference[2]}` : text;

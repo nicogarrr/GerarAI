@@ -4,6 +4,7 @@ import { DEFAULT_LOCALE, intlLocale, parseLocale, type Locale } from '@/lib/i18n
 import { createTranslator } from '@/lib/i18n/translate';
 import { datasetLabel, fundHoldersExtraNotices, fundHoldersNotice, type FundHolder, type FundHolders } from '@/lib/research/fund-holders';
 import { compactShares, pct } from '@/lib/research/institutional-holders';
+import { overlapText } from '@/lib/ownership/overlap-text';
 
 function usd(value: number | null, intl: string): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return naFor(parseLocale(intl));
@@ -61,7 +62,7 @@ export function FundHoldersPanel({ data, locale = DEFAULT_LOCALE }: { data: Fund
     const message = !data
       ? t('research.fondos.loadError')
       : data.status === 'sin_identificador'
-        ? (data.identity_source ?? t('research.fondos.noCusip'))
+        ? (overlapText(data.identity_source, locale) ?? t('research.fondos.noCusip'))
         : data.status === 'sin_snapshot_vinculado'
           ? t('research.fondos.noLinkedSnapshot')
           : t('research.fondos.empty');
