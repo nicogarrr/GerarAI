@@ -2729,7 +2729,29 @@ def export_activities(db: Session = Depends(get_db)) -> dict:
     return export_document(db)
 
 
-@router.post("/activities/import/preview")
+@router.post(
+    "/activities/import/preview",
+    openapi_extra={
+        "requestBody": {
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "properties": {
+                            "document": {
+                                "type": "object",
+                                "additionalProperties": True,
+                                "description": (
+                                    "Documento portable de actividades. "
+                                    "También se admite el documento sin envolver."
+                                ),
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+)
 def preview_activities_import(
     payload: dict, db: Session = Depends(get_db)
 ) -> dict:

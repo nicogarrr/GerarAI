@@ -23,6 +23,7 @@ import ts from 'typescript';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readPrivateContract } from './contract-drift-private.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -141,8 +142,9 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
     postJson: { fixedMethod: 'post', initIndex: null, bodyIndex: 2 },
     postForm: { fixedMethod: 'post', initIndex: null, bodyIndex: 2, form: true },
   };
-  const findings = [];
-  const stats = { calls: 0, typed: 0, untyped: 0, unmatched: [] };
+  const privateContract = readPrivateContract(root, spec.paths);
+  const findings = [...privateContract.problems];
+  const stats = { calls: 0, typed: 0, untyped: 0, unmatched: [], privateChecked: [] };
 
   function queryNamesFromArg(arg) {
     const names = new Set();
@@ -182,15 +184,27 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
     return null;
   }
 
-  const methodFromInit = (init) => {
+  const literalMethods = (expression) => {
+    if (ts.isStringLiteralLike(expression)) return [expression.text.toLowerCase()];
+    if (ts.isParenthesizedExpression(expression)) return literalMethods(expression.expression);
+    if (ts.isConditionalExpression(expression)) {
+      const yes = literalMethods(expression.whenTrue);
+      const no = literalMethods(expression.whenFalse);
+      if (yes && no) return [...new Set([...yes, ...no])];
+    }
+    return null;
+  };
+
+  const methodsFromInit = (init) => {
     if (init && ts.isObjectLiteralExpression(init)) {
       for (const prop of init.properties) {
-        if (ts.isPropertyAssignment(prop) && prop.name.getText() === 'method' && ts.isStringLiteral(prop.initializer)) {
-          return prop.initializer.text.toLowerCase();
+        if (ts.isPropertyAssignment(prop) && prop.name.getText() === 'method') {
+          // Keep the prior fallback for expressions this scanner cannot resolve.
+          return literalMethods(prop.initializer) ?? ['get'];
         }
       }
     }
-    return 'get';
+    return ['get'];
   };
 
   const enclosingFunction = (node) => {
@@ -355,24 +369,43 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
             const matches = matchSpecPath(pat);
             const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
             const lineNo = line + 1;
+            const methods = helper.fixedMethod ? [helper.fixedMethod] : methodsFromInit(
+              helper.initIndex != null ? node.arguments[helper.initIndex] : undefined,
+            );
             if (!matches.length) {
               if (pat.startsWith('/')) {
-                const method = helper.fixedMethod ?? methodFromInit(helper.initIndex != null ? node.arguments[helper.initIndex] : undefined);
+                const pathOnly = pat.split('?')[0];
                 const item = { file: rel, line: lineNo, pattern: pat.replace(/\0/g, '${...}') };
-                stats.unmatched.push({ ...item, reason: pat.includes('\0') ? 'dynamic-unresolved' : 'static-missing' });
-                if (!pat.includes('\0')) findings.push({ kind: 'ENDPOINT_NOT_IN_SPEC', ...item, endpoint: `${method.toUpperCase()} ${pat.split('?')[0]}` });
+                if (pat.includes('\0')) {
+                  stats.unmatched.push({ ...item, reason: 'dynamic-unresolved' });
+                } else {
+                  let unresolved = false;
+                  for (const method of methods) {
+                    const endpoint = `${method.toUpperCase()} ${pathOnly}`;
+                    if (privateContract.operations.has(endpoint)) {
+                      stats.privateChecked.push({ ...item, endpoint });
+                    } else {
+                      unresolved = true;
+                      findings.push({ kind: 'ENDPOINT_NOT_IN_SPEC', ...item, endpoint });
+                    }
+                  }
+                  if (unresolved) stats.unmatched.push({ ...item, reason: 'static-missing' });
+                }
               }
-            } else {
-              const specPath = matches[0];
-              const method = helper.fixedMethod ?? methodFromInit(helper.initIndex != null ? node.arguments[helper.initIndex] : undefined);
+            }
+            const specPath = matches[0];
+            const typeNode = node.typeArguments?.[0];
+            if (specPath && methods.some((method) => spec.paths[specPath]?.[method])) {
+              if (typeNode) stats.typed++;
+              else stats.untyped++;
+            }
+            for (const method of specPath ? methods : []) {
               const op = spec.paths[specPath]?.[method];
               const ctx = { file: rel, line: lineNo, endpoint: `${method.toUpperCase()} ${specPath}` };
               if (!op) {
                 findings.push({ kind: 'METHOD_NOT_IN_SPEC', ...ctx, available: Object.keys(spec.paths[specPath] ?? {}) });
               } else {
-                const typeNode = node.typeArguments?.[0];
                 if (typeNode) {
-                  stats.typed++;
                   const t = checker.getTypeFromTypeNode(typeNode);
                   if (!(t.flags & ts.TypeFlags.Any) && !(t.flags & ts.TypeFlags.Unknown)) {
                     const rs = successSchema(op);
@@ -390,7 +423,7 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
                       }
                     }
                   }
-                } else stats.untyped++;
+                }
                 const q = queryNamesFromArg(node.arguments[0]);
                 const fnNode = enclosingFunction(node);
                 let holeCalls = 0;
@@ -475,11 +508,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     calls: stats.calls, typed: stats.typed, untyped: stats.untyped,
     unmatchedPatterns: stats.unmatchedCount, findings: findings.length,
     allowlisted: findings.length - open.length, open: open.length,
+    privateChecked: stats.privateChecked.length,
   };
-  if (args.json) console.log(JSON.stringify({ summary, findings, open, unmatched: stats.unmatched }, null, 1));
+  if (args.json) console.log(JSON.stringify({ summary, findings, open, unmatched: stats.unmatched, privateChecked: stats.privateChecked }, null, 1));
   else {
     console.log('contract-drift:', JSON.stringify(summary));
-    for (const f of open) console.log(`  ${f.kind} ${f.file}:${f.line} ${f.endpoint} ${f.field ?? ''} ${f.values ? JSON.stringify(f.values) : ''}`.trim());
+    for (const f of open) console.log(`  ${f.kind} ${f.file}:${f.line ?? ''} ${f.endpoint ?? ''} ${f.field ?? ''} ${f.detail ?? ''} ${f.values ? JSON.stringify(f.values) : ''}`.trim());
+    for (const p of stats.privateChecked) console.log(`  PRIVATE_CONTRACT_VERIFIED ${p.file}:${p.line} ${p.endpoint}`);
     if (stats.unmatchedCount) console.log('  (patrones no resueltos, limitacion conocida: query en hueco de template)');
   }
   process.exit(open.length ? 1 : 0);
