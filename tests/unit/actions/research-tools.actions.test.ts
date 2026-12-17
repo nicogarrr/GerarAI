@@ -95,7 +95,10 @@ describe('biblioteca de conocimiento', () => {
             return okJson(offset === 0 ? full : offset === 500 ? second : []);
         };
         fetchMock.mockImplementation(byOffset([{ id: 1 }]));
-        await expect(getKnowledgeLetters()).rejects.toThrow('páginas repetidas');
+        // Mensaje de dominio de cartas, no el genérico interno de paginateAll.
+        await expect(getKnowledgeLetters()).rejects.toThrow(
+            'No se pudo completar el listado de cartas: páginas repetidas.',
+        );
         fetchMock.mockReset();
         fetchMock.mockImplementation(byOffset([{ id: 999 }]));
         expect(await getKnowledgeLetters()).toHaveLength(501);
@@ -131,6 +134,33 @@ describe('biblioteca de conocimiento', () => {
     it('getKnowledgeDocumentChunks sin id devuelve [] sin llamar', async () => {
         expect(await getKnowledgeDocumentChunks(null)).toEqual([]);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('getKnowledgeDocumentChunks impone el tope de 10.000 DURANTE la paginación', async () => {
+        const offsets: number[] = [];
+        const fullPage = (offset: number) => Array.from(
+            { length: 1000 },
+            (_, i) => ({ id: offset + i + 1 }),
+        );
+        // Documento sin fin: páginas llenas siempre. El error debe llegar
+        // sin pedir ningún offset mayor que el tope (antes se descargaba
+        // entero y solo se rechazaba al final).
+        fetchMock.mockImplementation(async (url: unknown) => {
+            const offset = Number(new URL(String(url)).searchParams.get('offset'));
+            offsets.push(offset);
+            return okJson(fullPage(offset));
+        });
+        await expect(getKnowledgeDocumentChunks(7)).rejects.toThrow(
+            'No se pudo completar la lectura del documento: supera los 10.000 fragmentos.',
+        );
+        expect(Math.max(...offsets)).toBe(10_000);
+        // Exactamente 10.000 (sondeo en 10.000 vacío) sí es lectura completa.
+        fetchMock.mockReset();
+        fetchMock.mockImplementation(async (url: unknown) => {
+            const offset = Number(new URL(String(url)).searchParams.get('offset'));
+            return okJson(offset < 10_000 ? fullPage(offset) : []);
+        });
+        expect(await getKnowledgeDocumentChunks(7)).toHaveLength(10_000);
     });
 
     it('uploadKnowledgeDocument exige un fichero no vacío y elimina campos en blanco', async () => {
