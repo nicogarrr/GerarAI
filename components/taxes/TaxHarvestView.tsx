@@ -127,6 +127,19 @@ export default function TaxHarvestView({
     const savingBand = asRecord(harvest.saving_band_eur);
     const candidates = asCandidates(harvest.candidates);
     const sinDatos = asSinDatos(harvest.sin_datos);
+    const repurchaseExclusions = [...new Map(
+        asSinDatos(harvest.repurchase_cases_excluded).map((item) => [item.ticker, item] as const),
+    ).values()];
+    const repurchaseExclusionReason = (reason: string): string => {
+        switch (reason) {
+            case 'wash_sale_pending_classification':
+                return t('taxes.harvest.repurchasePendingClassification');
+            case 'wash_sale_rule_not_supported_by_harvest':
+                return t('taxes.harvest.repurchaseWindowUnsupported');
+            default:
+                return t('taxes.harvest.repurchaseReasonUnavailable');
+        }
+    };
     const sinPerdidaTickers = asTickers(harvest.sin_perdida_latente);
     // Optimizador (P9): subconjunto que cubre la ganancia compensable sin
     // sobre-cosechar. Si no está disponible, el motivo ya se explica arriba
@@ -190,6 +203,19 @@ export default function TaxHarvestView({
 
             <section aria-label={t('taxes.harvest.candidatesTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
                 <h2 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.candidatesTitle')}</h2>
+                {repurchaseExclusions.length > 0 ? (
+                    <section aria-label={t('taxes.harvest.repurchaseExcludedTitle')} className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-3">
+                        <h3 className="text-sm font-semibold text-gray-100">{t('taxes.harvest.repurchaseExcludedTitle')}</h3>
+                        <p className="mt-1 text-sm text-gray-300">{t('taxes.harvest.repurchaseExcludedBody')}</p>
+                        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-300">
+                            {repurchaseExclusions.map(({ ticker, reason }) => (
+                                <li key={ticker} className="break-words">
+                                    <span className="font-medium text-gray-100">{ticker}</span>: {repurchaseExclusionReason(reason)}
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                ) : null}
                 <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
                         <dt className="text-xs text-gray-500">{t('taxes.harvest.totalComputable')}</dt>
@@ -242,7 +268,7 @@ export default function TaxHarvestView({
                 ) : null}
 
                 {candidates.length === 0 ? (
-                    <p role="status" className="mt-4 text-sm text-gray-400">{t('taxes.harvest.noCandidates')}</p>
+                    <p role="status" className="mt-4 text-sm text-gray-400">{repurchaseExclusions.length > 0 ? t('taxes.harvest.noCandidatesWithExclusions') : t('taxes.harvest.noCandidates')}</p>
                 ) : (
                     <>
                     {/* Móvil: tarjeta por candidato con lo decisivo primero

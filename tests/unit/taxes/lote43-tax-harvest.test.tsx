@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 
 import TaxHarvestView from '@/components/taxes/TaxHarvestView';
@@ -100,5 +100,47 @@ describe('TaxHarvestView: optimizador fiscal (P9)', () => {
             optimizer: { available: false, reason: 'sin ganancia compensable conocida', selected: [] },
         })} year={2026} force={false} />);
         expect(screen.queryByTestId('harvest-optimizer')).toBeNull();
+    });
+});
+
+
+describe('TaxHarvestView: cobertura de la regla de recompra', () => {
+    it.each([
+        ['es', 'Posiciones no evaluadas', 'No hay candidatos en esta revisión.', /clasificación.*pendiente/i, /no admite.*plazo/i, /motivo.*no está disponible/i],
+        ['en', 'Positions not assessed', 'No candidates in this review.', /classification is pending/i, /does not support.*window/i, /reason.*is not available/i],
+    ] as const)('separa la exclusión del resultado vacío en %s', (locale, title, empty, pending, unsupported, unknown) => {
+        render(<LocaleProvider locale={locale}><TaxHarvestView harvest={baseHarvest({
+            repurchase_cases_excluded: [
+                { ticker: 'BME-UNK', reason: 'wash_sale_pending_classification', wash_sale_rule: null },
+                { ticker: 'TEST-OTC', reason: 'wash_sale_rule_not_supported_by_harvest', wash_sale_rule: 'es-irpf-1y' },
+                { ticker: 'FUTURE', reason: 'future_reason' },
+                { ticker: 'BME-UNK', reason: 'wash_sale_pending_classification' },
+                { ticker: 'BAD', reason: 1 },
+            ],
+        })} year={2026} force={false} /></LocaleProvider>);
+        const notice = within(screen.getByRole('region', { name: title }));
+        expect(notice.getAllByRole('listitem')).toHaveLength(3);
+        expect(notice.getByText('BME-UNK').parentElement).toHaveTextContent(pending);
+        expect(notice.getByText('TEST-OTC').parentElement).toHaveTextContent(unsupported);
+        expect(notice.getByText('FUTURE').parentElement).toHaveTextContent(unknown);
+        expect(notice.queryByText('BAD')).toBeNull();
+        expect(screen.getByRole('status')).toHaveTextContent(empty);
+        expect(screen.queryByText(/Ninguna posición abierta|No open position/)).toBeNull();
+    });
+
+    it('mantiene el vacío normal cuando no hay exclusiones', () => {
+        render(<TaxHarvestView harvest={baseHarvest({ repurchase_cases_excluded: [] })} year={2026} force={false} />);
+        expect(screen.getByRole('status')).toHaveTextContent('Ninguna posición abierta tiene minusvalía latente computable.');
+        expect(screen.queryByRole('region', { name: 'Posiciones no evaluadas' })).toBeNull();
+    });
+
+    it('conserva candidatos y exclusiones en una cartera mixta', () => {
+        render(<TaxHarvestView harvest={baseHarvest({
+            candidates: [{ ticker: 'ACS', quantity: 1, currency: 'EUR', price_native: 40, price_date: '2026-12-09', price_source: 'cotizacion', price_stale: false, proceeds_eur: 40, cost_eur: 50, latent_loss_eur: -10, blocked_loss_eur: 0, computable_loss_eur: -10 }],
+            repurchase_cases_excluded: [{ ticker: 'OTC', reason: 'wash_sale_rule_not_supported_by_harvest' }],
+        })} year={2026} force={false} />);
+        expect(screen.getByRole('cell', { name: 'ACS' })).toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'Posiciones no evaluadas' })).getByText('OTC')).toBeInTheDocument();
+        expect(screen.queryByText('No hay candidatos en esta revisión.')).toBeNull();
     });
 });
