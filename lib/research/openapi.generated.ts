@@ -208,6 +208,11 @@ export interface paths {
         /**
          * Alert Inbox
          * @description Bandeja de alertas con totales anteriores al corte y a la vista de prioridad.
+         *
+         *     `q` busca por subcadena de ticker en toda la bandeja (mismo
+         *     criterio que el buscador de reglas de la UI), antes de paginar:
+         *     filtrar solo la página ya cargada escondía avisos del valor que
+         *     vivían en otra página y el «sin coincidencias» era falso.
          */
         get: operations["alert_inbox_api_alerts_inbox_get"];
         put?: never;
@@ -11214,6 +11219,8 @@ export interface components {
         AlertInboxPageOut: {
             /** As Of */
             as_of?: string | null;
+            /** Filtered Total */
+            filtered_total?: number | null;
             /** Items */
             items: components["schemas"]["ResearchAlertOut"][];
             /** Limit */
@@ -11223,6 +11230,8 @@ export interface components {
             open_count: components["schemas"]["OpenAlertsCountOut"];
             /** Priority Only */
             priority_only: boolean;
+            /** Query */
+            query?: string | null;
             /**
              * Stale
              * @default false
@@ -24272,6 +24281,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 priority_only?: boolean;
+                q?: string | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;
