@@ -12,13 +12,13 @@ const historyData: ValuationHistoryResponse = {
   ticker: 'SYN', currency: 'USD', adr_ratio: null, years_requested: 2,
   series: [2024, 2025].map((year) => ({
     year, price: 123.45, eps: 3.2, fcf_per_share: null, revenue_per_share: 21,
-    pe: 38.58, ev_to_fcf: null, ev_to_revenue: year === 2024 ? 6 : 9, source_ids: {},
+    pe: 38.58, ev_to_ebitda: null, price_to_fcf: null, price_to_revenue: null, price_to_book: null, ev_to_fcf: null, ev_to_revenue: year === 2024 ? 6 : 9, source_ids: {},
   })),
-  statistics: { pe: { ...stats, median: 38.58 }, ev_to_fcf: { ...stats, median: null }, ev_to_revenue: stats },
+  statistics: { pe: { ...stats, median: 38.58 }, ev_to_ebitda: stats, price_to_fcf: stats, price_to_revenue: stats, price_to_book: stats, ev_to_fcf: { ...stats, median: null }, ev_to_revenue: stats },
   coverage: { points: 2, complete_valuation_points: 0, missing_by_metric: { ev_to_fcf: [2024, 2025] } },
   split_basis: { rule: '', splits: [], price_basis_unknown_years: [] },
   point_in_time: { as_of: '2026-03-10', price_rule: '', fact_rule: '', restatements: '', excluded_not_public: [] },
-  definitions: { price: '', fcf_per_share: '', revenue_per_share: '', pe: 'P/E', ev_to_fcf: 'EV/FCF', ev_to_revenue: 'EV/Revenue' },
+  definitions: { price: '', fcf_per_share: '', revenue_per_share: '', pe: 'P/E', ev_to_ebitda: 'EV/EBITDA', price_to_fcf: 'P/FCF', price_to_revenue: 'P/Sales', price_to_book: 'P/B', ev_to_fcf: 'EV/FCF', ev_to_revenue: 'EV/Revenue' },
 };
 const sensitivityData: ShareholderIrrResponse = {
   ticker: 'SYN', status: 'ok', weighted_value_per_share: 25.5,
@@ -68,6 +68,12 @@ describe.each(['es', 'en'] as const)('Valoración: ejes al desplazar la tabla (%
     render(<ValuationHistoryPanel data={historyData} locale={locale} />);
     expectAxis(es ? 'Historial de valoración' : 'Valuation history', ['2024', '2025', es ? 'Mediana' : 'Median'],
       es ? ['6,00', '9,00', '7,50'] : ['6.00', '9.00', '7.50']);
+    // La fila Mediana tiene una celda por columna, como cada ejercicio:
+    // sin colSpan que la desalinee de sus multiplos.
+    const table = screen.getByRole('table');
+    const rows = within(table).getAllByRole('row');
+    const widths = rows.map((row) => row.children.length);
+    expect(new Set(widths).size).toBe(1);
   });
 
   it('mantiene cada crecimiento junto a la TIR del último múltiplo', () => {
