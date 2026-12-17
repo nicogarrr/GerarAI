@@ -9,10 +9,12 @@ async function getHandler(request: Request) {
     const params = new URL(request.url).searchParams;
     const raw = params.get('offset') ?? '0';
     const priority = params.get('priority_only') ?? 'true';
-    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || !['true', 'false'].includes(priority)) {
+    const search = (params.get('q') ?? '').trim();
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || !['true', 'false'].includes(priority)
+        || search.length > 20) {
         return Response.json({ error: 'invalid-page' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
     }
-    return sectionResponse(() => getAlertInbox(Number(raw), priority === 'true'), null);
+    return sectionResponse(() => getAlertInbox(Number(raw), priority === 'true', search), null);
 }
 
 export const GET = withAuthErrors(getHandler);
