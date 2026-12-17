@@ -14,7 +14,7 @@ import { AdvancedDetail, ExperienceLevelLink, useExperienceMode } from '@/compon
 import { TRADINGVIEW_URL } from '@/lib/market/candles';
 import { CHART_RANGES, MAX_CHART_RANGE, type CompanyChartRange } from '@/lib/market/chart-ranges';
 import { normalizeChartPriceUnits } from '@/lib/market/chart-price-units';
-import { adx, cleanBars, dailyPivots, fibonacci, preferCandlesticks, rangeBars, sma, structure } from '@/lib/market/technical';
+import { adx, cleanBars, dailyPivots, fibonacci, mergeDailyBars, preferCandlesticks, rangeBars, sma, structure } from '@/lib/market/technical';
 import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
 import type { ChartEvents } from '@/lib/actions/price-events.actions';
 import { useChartCanvasColors, useForcedColors, withAlpha, type ChartColorKey } from '@/lib/charts/chart-colors';
@@ -114,6 +114,20 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
     const visible = useMemo(() => sinceBuy ? barsSince(rangeVisible, chartEvents?.data.firstBuyDate) : rangeVisible, [rangeVisible, sinceBuy, chartEvents]);
     const visibleCurrency = needsRemote ? remotePrices.currency : daily.currency;
     const hourly = range === '1D' || range === '5D';
+    // Misma fuente para gráfico y lectura: si el gráfico ya pidió velas
+    // diarias remotas (5A/Máx o serie local insuficiente), la lectura y
+    // las señales se calculan sobre la serie fusionada local+remota, no
+    // solo sobre la local del snapshot. Antes el gráfico remoto pintaba
+    // bien y la lectura decía «sin datos» con la serie local corta o
+    // solo con cierres. Intradía (1D/5D) no entra: son barras horarias.
+    const readingRemote = !hourly && remotePrices.bars.length > 0
+        && (!daily.currency || daily.currency === remotePrices.currency)
+        ? remotePrices.bars : [];
+    const readingBars = useMemo(
+        () => readingRemote.length ? mergeDailyBars(bars, readingRemote) : bars,
+        [bars, readingRemote],
+    );
+    const readingCurrency = readingRemote.length ? (daily.currency ?? remotePrices.currency) : daily.currency;
     const candlesAvailable = preferCandlesticks(visible, hourly);
     // «Precio y eventos»: eventos guardados del tramo visible (solo base de datos) sobre las mismas velas.
     const firstDay = visible[0]?.date.slice(0, 10);
@@ -201,18 +215,18 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
     const rangeChange = visible.length > 1 && visible[0].close ? ((visible.at(-1)!.close - visible[0].close) / visible[0].close) * 100 : null;
     const rangeLow = visible.length ? Math.min(...visible.map((bar) => bar.low ?? bar.close)) : null;
     const rangeHigh = visible.length ? Math.max(...visible.map((bar) => bar.high ?? bar.close)) : null;
-    const levels = useMemo(() => dailyPivots(bars), [bars]);
+    const levels = useMemo(() => dailyPivots(readingBars), [readingBars]);
     const fib = useMemo(() => fibonacci(visible), [visible]);
-    const trend = structure(bars);
-    const average = sma(bars, 50);
-    const previousAverage = sma(bars.slice(0, -1), 50);
-    const strength = adx(bars.slice(-100));
-    const last = bars.at(-1);
+    const trend = structure(readingBars);
+    const average = sma(readingBars, 50);
+    const previousAverage = sma(readingBars.slice(0, -1), 50);
+    const strength = adx(readingBars.slice(-100));
+    const last = readingBars.at(-1);
     const shortTerm = !last || average == null ? t('research.chart.noData') : { above: t('research.chart.aboveSma50'), below: t('research.chart.belowSma50'), at: t('research.chart.atSma50') }[sideKey(last.close, average)];
     const slope = average == null || previousAverage == null ? null : average > previousAverage ? t('research.chart.sma50Rising') : average < previousAverage ? t('research.chart.sma50Falling') : t('research.chart.sma50Flat');
     // Pivotes diarios solo donde significan algo (rangos cortos) y nunca en
     // Simple: en 5A/Máx cruzaban todo el historial como ruido.
-    const chartLevels = !isSimple && daily.currency === visibleCurrency && ['1D', '5D', '1M', '6M'].includes(range) ? levels : [];
+    const chartLevels = !isSimple && readingCurrency === visibleCurrency && ['1D', '5D', '1M', '6M'].includes(range) ? levels : [];
     const selectedDayPrice = selectedDay ? barDayChange(visible, selectedDay) : null;
     // El diálogo del día rotulaba «Cierre» también la vela de la sesión en
     // curso (premercado/regular de hoy, aún sin cerrar): el precio es el
@@ -232,7 +246,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                             </dl>
                             <div className="space-y-2 border-t border-gray-800 pt-3 leading-5">
                                 {trend !== 'Sin datos' ? <p>{readingLines(t, trend)}</p> : <p>{t('research.chart.structureNoData')}</p>}
-                                {average != null && last ? <p>{{ above: t('research.chart.lastCloseAbove', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }), below: t('research.chart.lastCloseBelow', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }), at: t('research.chart.lastCloseAt', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }) }[sideKey(last.close, average)]}</p> : null}
+                                {average != null && last ? <p>{{ above: t('research.chart.lastCloseAbove', { price: price(last.close, readingCurrency, fmt), average: price(average, readingCurrency, fmt) }), below: t('research.chart.lastCloseBelow', { price: price(last.close, readingCurrency, fmt), average: price(average, readingCurrency, fmt) }), at: t('research.chart.lastCloseAt', { price: price(last.close, readingCurrency, fmt), average: price(average, readingCurrency, fmt) }) }[sideKey(last.close, average)]}</p> : null}
                                 {strength != null ? <p>{strength >= 25 ? t('research.chart.adxStrong', { value: formatNumber(strength, { maximumFractionDigits: 1 }) }) : t('research.chart.adxWeak', { value: formatNumber(strength, { maximumFractionDigits: 1 }) })}</p> : null}
                             </div>
                         {experienceMode === 'intermedio' ? (
@@ -323,10 +337,10 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                 </aside></MobileCollapse>
             </div>
             {experienceMode === 'avanzado' ? (
-                <TechnicalSignalsCard bars={bars} />
+                <TechnicalSignalsCard bars={readingBars} />
             ) : (
                 <AdvancedDetail title={t('research.chart.techTitle')} className="border-t border-gray-800 px-3 py-1 sm:px-5">
-                    <TechnicalSignalsCard bars={bars} />
+                    <TechnicalSignalsCard bars={readingBars} />
                 </AdvancedDetail>
             )}
         </section>
