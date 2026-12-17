@@ -316,7 +316,11 @@ def weighted(results: Mapping[str, Mapping[int, HorizonResult]], probabilities: 
     Misma validación suma-1 que el ponderado por escenarios
     (``guardrails.probability_sum_issue``): un reparto que no suma 1, con
     claves que no son los escenarios calculados o fuera de [0, 1] es
-    ``ValueError``, no una TIR escalada en silencio.
+    ``ValueError``, no una TIR escalada en silencio. Dentro de la
+    tolerancia de redondeo (suma 1 ± 0,05) se renormaliza como en
+    ``probability_weighted_value``: sin dividir por la suma, un reparto
+    0,35/0,35/0,35 con las tres TIR al 10 % daba una ponderada del
+    10,5 %, fuera del rango de las TIR que pondera.
     """
     from app.valuation.guardrails import probability_sum_issue
 
@@ -333,7 +337,7 @@ def weighted(results: Mapping[str, Mapping[int, HorizonResult]], probabilities: 
         if value is None:
             return None
         total += p * value
-    return total
+    return total / sum(probabilities.values())
 
 
 def value_at_rate(sp: StartingPoint, d: Drivers, rate: float, years: int = 10) -> float | None:
