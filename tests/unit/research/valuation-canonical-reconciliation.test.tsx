@@ -112,6 +112,35 @@ describe('ShareholderIrrPanel: TIR y ponderado sin huérfanos', () => {
     expect(document.body.textContent).not.toContain('160,54');
   });
 
+  it('canónica orientativa o caducada: no reconcilia como oficial que manda', () => {
+    // Forma del residual: valoración bloqueada con cifra orientativa y
+    // TIR con entrada/terminal. La orientativa no puede salir a la vez
+    // como «sin canónica publicable» y como «valor justo canónico ...
+    // manda el canónico» frente al ponderado TIR.
+    const withBasis: ShareholderIrrResponse = {
+      ...irrData,
+      starting_point: { price: 100, currency: 'USD', share_basis: 'ordinary_share' },
+      scenarios: { base: { horizons: { '10': { exit_price: 663.4, irr: 0.209 } } } },
+    };
+    const { unmount } = render(<ShareholderIrrPanel
+      data={withBasis}
+      canonicalFairValue={{ value: 268, currency: 'USD', share_basis: 'ordinary_share', publishable: false, reason: 'motor bloqueado' }}
+    />);
+    expect(screen.getByTestId('irr-canonical-blocked').textContent).toContain('no es el valor justo oficial');
+    expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
+    expect(document.body.textContent).not.toContain('manda el canónico');
+    expect(document.body.textContent).not.toContain('268');
+    // La TIR con base visible sigue como lectura de este motor.
+    expect(screen.getByTestId('irr-basis').textContent).toContain('20,90');
+    unmount();
+    render(<ShareholderIrrPanel
+      data={withBasis}
+      canonicalFairValue={{ value: 268, currency: 'USD', share_basis: 'ordinary_share', publishable: true, stale: true }}
+    />);
+    expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
+    expect(document.body.textContent).not.toContain('manda el canónico');
+  });
+
   it('con entrada/terminal la sensibilidad sí se pinta', () => {
     render(<ShareholderIrrPanel data={{
       ...irrData,
