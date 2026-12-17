@@ -2,6 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('next/navigation', () => ({
+    usePathname: () => '/inicio',
+}));
+
 vi.mock('next/link', () => ({
     default: ({ prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean }) => (
         <a {...props} data-prefetch={String(prefetch)} />
@@ -44,5 +48,30 @@ describe('IntentLink', () => {
         fireEvent.focus(link);
         expect(link).toHaveAttribute('data-prefetch', 'true');
         matches.mockRestore();
+    });
+
+    it('el clic pinta al instante la barra de navegacion y marca aria-busy', () => {
+        render(<IntentLink href="/watchlist">Seguimiento</IntentLink>);
+        const link = screen.getByRole('link');
+        expect(link).not.toHaveAttribute('data-nav-pending');
+        fireEvent.click(link);
+        expect(link).toHaveAttribute('data-nav-pending', 'true');
+        expect(link).toHaveAttribute('aria-busy', 'true');
+        expect(link.querySelector('[data-nav-progress]')).not.toBeNull();
+    });
+
+    it('clic al mismo destino no anuncia navegacion', () => {
+        render(<IntentLink href="/inicio">Inicio</IntentLink>);
+        const link = screen.getByRole('link');
+        fireEvent.click(link);
+        expect(link).not.toHaveAttribute('data-nav-pending');
+    });
+
+    it('ctrl+clic abre otra pestana: sin barra en esta', () => {
+        render(<IntentLink href="/watchlist">Seguimiento</IntentLink>);
+        const link = screen.getByRole('link');
+        fireEvent.click(link, { ctrlKey: true });
+        expect(link).not.toHaveAttribute('data-nav-pending');
+        expect(link.querySelector('[data-nav-progress]')).toBeNull();
     });
 });
