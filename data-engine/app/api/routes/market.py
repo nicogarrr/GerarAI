@@ -742,10 +742,13 @@ def market_candles(
     fetch_from, fetch_to = _candles_fetch_window(from_ts, to_ts, interval)
     cache_key = (normalized, interval, fetch_from, fetch_to)
 
+    # Horarias en caché solo 5 min: la vela en curso se mueve.
+    cache_ttl = 300.0 if interval == "60m" else _CANDLES_CACHE_TTL
+
     def cached_payload() -> dict | None:
         with _candles_cache_lock:
             cached = _candles_cache.get(cache_key)
-            if cached and time.monotonic() - cached["at"] < _CANDLES_CACHE_TTL:
+            if cached and time.monotonic() - cached["at"] < cache_ttl:
                 return cached["data"]
         return None
 
