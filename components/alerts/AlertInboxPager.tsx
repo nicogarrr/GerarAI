@@ -26,6 +26,19 @@ function formatAsOf(asOf: string, locale: string): string {
     }).format(date);
 }
 
+// Edad de la copia fechada («hace 12 minutos»): la hora sola obligaba a
+// restar de cabeza para saber si el dato era de hace un minuto o de ayer.
+function formatAge(asOf: string, locale: string): string {
+    const seconds = Math.max(0, Math.floor((Date.now() - new Date(asOf).getTime()) / 1000));
+    const relative = new Intl.RelativeTimeFormat(locale === 'en' ? 'en-GB' : 'es-ES', { numeric: 'always' });
+    if (seconds < 60) return relative.format(-seconds, 'second');
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return relative.format(-minutes, 'minute');
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return relative.format(-hours, 'hour');
+    return relative.format(-Math.floor(hours / 24), 'day');
+}
+
 const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-50 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-pressed:border-teal-400 aria-pressed:bg-teal-950/50 aria-pressed:text-teal-200';
 
 export default function AlertInboxPager({ page, busy, stale, onChange }: {
@@ -122,7 +135,7 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
         <p className="mt-2 text-sm text-gray-400">{t('alerts.triggered.orderNote')}</p>
         {page.stale && page.asOf ? (
             <p className="mt-1 text-sm tabular-nums text-gray-400" role="status">
-                {t('alerts.triggered.asOf', { time: formatAsOf(page.asOf, locale) })}
+                {t('alerts.triggered.asOf', { time: formatAsOf(page.asOf, locale), age: formatAge(page.asOf, locale) })}
             </p>
         ) : null}
     </>;
