@@ -175,18 +175,78 @@ def test_candles_without_meta_currency_have_no_currency_key():
     assert out is not None and "currency" not in out
 
 
-@pytest.mark.parametrize("other_range", [(1, 4000), (0, 4001)])
-def test_candle_cache_keeps_exact_range(monkeypatch, other_range):
+@pytest.mark.parametrize("other_range", [(1, 4000), (0, 4001), (30, 4030)])
+def test_candle_cache_buckets_window_but_serves_exact_range(monkeypatch, other_range):
+    # La clave exacta en segundos nunca acertaba entre visitas (`to`=ahora):
+    # la ventana se agrupa al día para fetchear/cachear y cada respuesta se
+    # filtra a su rango exacto, sin velas fuera de [from, to].
     monkeypatch.setattr(market, "_candles_cache", {})
     monkeypatch.setattr(market, "_shared_yahoo_client", lambda: object())
     calls = []
 
     def fetch(_client, _symbol, start, end, _interval):
         calls.append((start, end))
-        return {"s": "ok", "t": [start, end]}
+        stamps = [0, 1000, 2000, 3000, 4000, 5000]
+        return {
+            "s": "ok",
+            "t": stamps,
+            "c": [float(s) for s in stamps],
+            "o": [None] * len(stamps),
+            "h": [None] * len(stamps),
+            "l": [None] * len(stamps),
+            "v": [None] * len(stamps),
+        }
 
     monkeypatch.setattr(market, "_fetch_yahoo_candles", fetch)
-    assert market.market_candles("AAA", from_ts=0, to_ts=4000)["t"] == [0, 4000]
-    assert market.market_candles("AAA", from_ts=other_range[0], to_ts=other_range[1])["t"] == list(other_range)
-    assert market.market_candles("AAA", from_ts=0, to_ts=4000)["t"] == [0, 4000]
-    assert calls == [(0, 4000), other_range]
+    assert market.market_candles("AAA", from_ts=0, to_ts=4000)["t"] == [0, 1000, 2000, 3000, 4000]
+    other = market.market_candles("AAA", from_ts=other_range[0], to_ts=other_range[1])
+    assert other["t"] == [s for s in (0, 1000, 2000, 3000, 4000, 5000) if other_range[0] <= s <= other_range[1]]
+    assert other["c"] == [float(s) for s in other["t"]]
+    assert market.market_candles("AAA", from_ts=0, to_ts=4000)["t"] == [0, 1000, 2000, 3000, 4000]
+    # Un solo fetch, con la ventana agrupada al día.
+    assert calls == [(0, 86400)]
+
+
+def test_candle_route_singleflight_concurrent_same_window(monkeypatch):
+    # Snapshot + gráfico + reintento a la vez: un solo fetch a Yahoo.
+    import threading
+    import time as time_module
+
+    monkeypatch.setattr(market, "_candles_cache", {})
+    monkeypatch.setattr(market, "_shared_yahoo_client", lambda: object())
+    calls = []
+
+    def fetch(_client, _symbol, start, end, _interval):
+        calls.append((start, end))
+        time_module.sleep(0.05)
+        return {"s": "ok", "t": [1000], "c": [1.0], "o": [1.0], "h": [1.0], "l": [1.0], "v": [1.0]}
+
+    monkeypatch.setattr(market, "_fetch_yahoo_candles", fetch)
+    results = []
+    threads = [
+        threading.Thread(
+            target=lambda offset=offset: results.append(
+                market.market_candles("AAA", from_ts=offset, to_ts=4000 + offset)["t"]
+            )
+        )
+        for offset in (0, 10, 20, 30)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == [[1000]] * 4
+    assert calls == [(0, 86400)]
+
+
+def test_candle_route_404_when_bucket_has_no_bars_in_exact_window(monkeypatch):
+    monkeypatch.setattr(market, "_candles_cache", {})
+    monkeypatch.setattr(market, "_shared_yahoo_client", lambda: object())
+    monkeypatch.setattr(
+        market,
+        "_fetch_yahoo_candles",
+        lambda *a: {"s": "ok", "t": [5000], "c": [1.0], "o": [1.0], "h": [1.0], "l": [1.0], "v": [1.0]},
+    )
+    with pytest.raises(HTTPException) as exc:
+        market.market_candles("AAA", from_ts=0, to_ts=4000)
+    assert exc.value.status_code == 404
