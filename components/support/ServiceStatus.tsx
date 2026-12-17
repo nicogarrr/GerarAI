@@ -24,6 +24,15 @@ import type {
 
 type Status = 'loading' | BackendStatus | 'unknown';
 
+/** Cuerpo de /api/backend-status tal como se lee en cliente (sin validar). */
+type ProbeResponseBody = {
+    status?: unknown;
+    components?: unknown;
+    freshness?: unknown;
+    providerIssues?: unknown;
+    since?: unknown;
+};
+
 const COMPONENT_ORDER: readonly ServiceComponent[] = [
     'web',
     'auth',
@@ -217,16 +226,13 @@ export default function ServiceStatus({
         let unknownStreak = 0;
         let confirmTimer: number | null = null;
         const load = async (): Promise<void> => {
-            let body: {
-                status?: unknown;
-                components?: unknown;
-                freshness?: unknown;
-                providerIssues?: unknown;
-                since?: unknown;
-            } | null = null;
+            let body: ProbeResponseBody | null = null;
             try {
                 const res = await fetch('/api/backend-status', { cache: 'no-store' });
-                body = await res.json().catch(() => null) as typeof body;
+                // Tipo explícito, no `typeof body`: con body estrechado a
+                // null el cast dejaba el flujo en null y el cuerpo bueno
+                // caía a never al leer components/freshness/providerIssues.
+                body = (await res.json().catch(() => null)) as ProbeResponseBody | null;
             } catch {
                 body = null;
             }
