@@ -1446,6 +1446,7 @@
     "tableVolume": "Volumen",
     "hourlyUtc": "Horario (UTC)",
     "daily": "Diario",
+    "seriesSource": "serie de velas {source}",
     "loadingRange": "Cargando rango {range}",
     "rangeError": "No se pudo cargar este rango",
     "rangeAria": "Rango del gráfico",

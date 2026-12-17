@@ -21,6 +21,7 @@ from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact, MarketPrice, Position, SavedScreen
 from app.services.alert_rule_service import AlertRuleService
+from app.services.canonical_close import spot_preserves_official_identity
 from app.services.connectors.base import UpstreamRateLimited
 from app.services.connectors.ecb import ECBClient, ECBRates
 from app.services.connectors.finnhub import FinnhubClient
@@ -618,7 +619,7 @@ class MarketRefreshService:
                     quote_currency=observation.quote_currency,
                 )
                 db.add(market)
-            elif market.source == "yfinance" and observation.price_date < as_of:
+            elif spot_preserves_official_identity(market.source) and observation.price_date < as_of:
                 # Barra de una sesion YA cerrada con el cierre oficial del
                 # OHLCV: un spot tardio del proveedor (0,01 % de deriva) no la
                 # pisa ni le cambia la fuente.
@@ -654,7 +655,11 @@ class MarketRefreshService:
                         price_errors.append({"ticker": company.ticker, "reason": "incompatible_bar_unit"})
                         continue
                 market.close = close
-                market.source = observation.source
+                # Barra oficial de hoy: el spot refresca el close pero no le
+                # cambia la fuente; si no, la fecha salia de la serie
+                # canonica y alerta/ficha fechaban cierres distintos.
+                if not spot_preserves_official_identity(market.source):
+                    market.source = observation.source
                 # OHL and adjusted values keep their original unit.
                 # El volumen solo se toca cuando el proveedor trae uno nuevo:
                 # un None intradia nunca pisa el volumen real de la barra.

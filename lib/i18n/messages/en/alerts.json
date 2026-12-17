@@ -116,7 +116,10 @@
     "distancePoints": "distance in percentage points",
     "closeOf": "close of {date}",
     "closeUnknown": "no close date",
-    "distance": "distance to threshold"
+    "distance": "distance to threshold",
+    "officialClose": "official close",
+    "spotQuote": "provider snapshot, not an official close",
+    "seriesSource": "{source} series"
   },
   "channels": {
     "label": "Channels"
@@ -330,7 +333,8 @@
   "skipNote": {
     "stale": "last close {date}; it will be evaluated with today's close",
     "staleNoDate": "the stored last close is old; it will be evaluated with today's close",
-    "sessionGap": "a trading session is missing: it is not compared until two consecutive closes are available"
+    "sessionGap": "a trading session is missing: it is not compared until two consecutive closes are available",
+    "splitBasisUnknown": "A split took effect after the last stored close: not compared until there is a close after the split."
   },
   "deliveryChannels": {
     "title": "Delivery channels",

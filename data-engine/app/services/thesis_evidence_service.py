@@ -47,6 +47,7 @@ from app.core.errors import redact_secrets
 from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact, MarketPrice, NewsEvent, Transcript
+from app.services.canonical_close import spot_preserves_official_identity
 from app.services.company_identity_verification import sec_identity_mismatch, sec_name_related_to_card
 from app.services.connectors import earnings_calendar as earnings_calendar_connector
 from app.services.connectors import sec_edgar as sec_edgar_connector
@@ -1212,8 +1213,11 @@ class ThesisEvidenceService:
                     existing.close = price
                     if volume is not None:
                         existing.volume = volume
-                    existing.source = "Finnhub"
-                    existing.quote_currency = "USD"
+                    # Barra oficial canonica: conserva fuente y unidad; solo
+                    # se refresca el close (ver canonical_close).
+                    if not spot_preserves_official_identity(existing.source):
+                        existing.source = "Finnhub"
+                        existing.quote_currency = "USD"
                 else:
                     # Spot no es barra ajustada: adj_close NULL, nunca una copia
                     # de close que afirme un ajuste no realizado.

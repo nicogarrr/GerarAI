@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import redact_secrets
 from app.models import Company, Document, FinancialFact, FinancialStatement, MarketPrice
+from app.services.canonical_close import spot_preserves_official_identity
 from app.services.company_identity_verification import names_compatible, sec_identity_mismatch
 from app.services.connectors import esef as esef_connector
 from app.services.connectors import fred as fred_connector
@@ -4995,11 +4996,15 @@ class FinancialIngestionService:
                 if price is None:
                     return
             # La fila existente es una barra real: se actualiza solo el close
-            # y se preservan OHLC y el adjusted autentico de esa fecha.
+            # y se preservan OHLC y el adjusted autentico de esa fecha. Si es
+            # la barra oficial canonica, tambien su fuente: cambiarla a FMP
+            # borraba la fecha de la serie oficial y la alerta evaluaba la
+            # foto rotulandola cierre mientras la ficha fechaba otro cierre.
             existing.close = price
             if volume is not None:
                 existing.volume = volume
-            existing.source = "FMP"
+            if not spot_preserves_official_identity(existing.source):
+                existing.source = "FMP"
             return
         # Una quote spot no es una barra ajustada: adj_close queda NULL en vez
         # de copiar close, que afirmaria un ajuste nunca realizado y

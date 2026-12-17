@@ -18,15 +18,14 @@ from sqlalchemy.orm import Session, aliased
 
 from app.models.entities import Company, MarketPrice
 from app.services import movers_cache
+from app.services.canonical_close import OFFICIAL_CLOSE_SOURCES
 from app.services.price_units import listing_price
 from app.valuation.currency import listing_currency
 
 logger = logging.getLogger(__name__)
 
-# Unica fuente que cuenta como cierre oficial: barras diarias reales (job
-# market_close_sync). Finnhub/FMP/yahoo intradia son fotos spot de un momento
-# cualquiera: comparar dos fotos daba variaciones distintas de las oficiales.
-OFFICIAL_CLOSE_SOURCES = ("yfinance",)
+# La definición de cierre oficial vive en canonical_close (una sola serie
+# para alertas, ficha, Movers, Mercado y watchlist); se reexporta aquí.
 
 
 # Las sesiones comunes solo cambian al escribir cierres oficiales (invalidacion

@@ -44,6 +44,7 @@ function isAlert(value: unknown): value is Alert {
     if (!isOptionalString(value.lastTriggered) || !isOptionalString(value.lastEvaluatedAt)) return false;
     if (!(value.lastValue === undefined || value.lastValue === null || typeof value.lastValue === 'string')) return false;
     if (!isOptionalString(value.lastResultStatus) || !isOptionalString(value.lastCloseDate)) return false;
+    if (!isOptionalString(value.lastPriceBasis) || !isOptionalString(value.lastPriceSource)) return false;
     if (!isOptionalString(value.snoozedUntil) || !isOptionalString(value.name)) return false;
     if (!(value.ruleType === undefined || typeof value.ruleType === 'string')) return false;
     if (!isOptionalString(value.targetDescription)) return false;

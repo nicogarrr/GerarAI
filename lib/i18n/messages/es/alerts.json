@@ -116,7 +116,10 @@
     "distancePoints": "distancia en puntos porcentuales",
     "closeOf": "cierre del {date}",
     "closeUnknown": "sin fecha de cierre",
-    "distance": "distancia al umbral"
+    "distance": "distancia al umbral",
+    "officialClose": "cierre oficial",
+    "spotQuote": "foto del proveedor, no cierre oficial",
+    "seriesSource": "serie {source}"
   },
   "channels": {
     "label": "Canales"
@@ -330,7 +333,8 @@
   "skipNote": {
     "stale": "último cierre {date}; se evaluará con el cierre de hoy",
     "staleNoDate": "el último cierre guardado es antiguo; se evaluará con el cierre de hoy",
-    "sessionGap": "falta una sesión de cotización: no se compara hasta tener dos cierres seguidos"
+    "sessionGap": "falta una sesión de cotización: no se compara hasta tener dos cierres seguidos",
+    "splitBasisUnknown": "Split efectivo tras el último cierre guardado: no se compara hasta tener un cierre posterior al split."
   },
   "deliveryChannels": {
     "title": "Canales de entrega",

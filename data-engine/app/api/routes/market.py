@@ -642,7 +642,11 @@ def _fetch_yahoo_candles(
             v.append(volume if volume is not None and volume >= 0 else None)
         if not c:
             return None
-        payload = {"s": "ok", "c": c, "t": t, "o": o, "h": h, "l": l, "v": v}
+        # Serie declarada: velas Yahoo (OHLC ajustado por splits), distinta
+        # de la serie canonica de cierres oficiales de market_prices que
+        # evaluan las alertas. Sin fuente, la ficha pintaba su ultimo cierre
+        # sin decir de que serie salia (ASTS: 59,71 frente a 23,02 evaluado).
+        payload = {"s": "ok", "c": c, "t": t, "o": o, "h": h, "l": l, "v": v, "source": "Yahoo Finance"}
         # Divisa de ESTA misma respuesta de Yahoo (GBp en LSE, ZAc en JSE...): las
         # velas no la traen por fila, y sin ella la cabecera no puede probar la unidad.
         meta_currency = (result.get("meta") or {}).get("currency")

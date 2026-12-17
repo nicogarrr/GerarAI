@@ -1446,6 +1446,7 @@
     "tableVolume": "Volume",
     "hourlyUtc": "Hourly (UTC)",
     "daily": "Daily",
+    "seriesSource": "{source} candle series",
     "loadingRange": "Loading {range} range",
     "rangeError": "Couldn't load this range",
     "rangeAria": "Chart range",

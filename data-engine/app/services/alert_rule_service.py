@@ -31,6 +31,7 @@ from app.services.alert_conditions import (
     normalize_condition,
     required_sessions,
 )
+from app.services.canonical_close import close_basis
 from app.services.market_calendar import ticker_market_closed
 from app.services.notification_service import NotificationService
 from app.services.number_format import format_number_es
@@ -38,6 +39,7 @@ from app.services.portfolio_ledger_service import trade_price_fallbacks
 from app.services.price_freshness import close_is_stale
 from app.services.price_units import close_in_company_currency, listing_price
 from app.services.review_alert_service import ReviewAlertService
+from app.services.split_adjustment import split_after_price, split_events_by_company
 from app.services.trading_sessions import missing_sessions
 
 logger = logging.getLogger(__name__)
@@ -404,6 +406,14 @@ class AlertRuleService:
                 prices_by_company.setdefault(price.company_id, []).append(price)
             for company_id in batch:
                 prices_by_company.setdefault(company_id, [])
+        # Splits de todas las companias con regla de precio en UNA consulta:
+        # la guarda de base tras split no puede ser un SELECT por regla.
+        splits_by_company = (
+            split_events_by_company(db, sorted(price_company_ids))
+            if price_company_ids else {}
+        )
+        for company_id in price_company_ids:
+            splits_by_company.setdefault(company_id, [])
         results: list[dict[str, Any]] = []
         for rule in rules:
             kind = str((rule.target or {}).get("kind") or "")
@@ -422,7 +432,7 @@ class AlertRuleService:
             rule_id = rule.id
             try:
                 results.append(
-                    self.evaluate(db, rule, commit=False, _prices=prices_by_company)
+                    self.evaluate(db, rule, commit=False, _prices=prices_by_company, _splits=splits_by_company)
                 )
             except Exception as exc:
                 # Aislamiento por regla: se deshace solo el trabajo sin
@@ -459,6 +469,7 @@ class AlertRuleService:
         *,
         commit: bool = True,
         _prices: dict[int, list[MarketPrice]] | None = None,
+        _splits: dict[int, list[tuple[date, Decimal]]] | None = None,
     ) -> dict[str, Any]:
         now = datetime.now(UTC)
         snoozed_until = self.snoozed_until(rule)
@@ -489,12 +500,13 @@ class AlertRuleService:
                 db.commit()
             return result
 
-        observed, observation = self._observe(db, rule, _prices=_prices)
+        observed, observation = self._observe(db, rule, _prices=_prices, _splits=_splits)
         event_kind = observation.get("kind") in _EVENT_KINDS
         stale_observation = observation.get("status") == "stale"
         session_gap = observation.get("status") == "session_gap"
         insufficient_observation = observation.get("status") == "insufficient_history"
-        matched = False if stale_observation or session_gap or insufficient_observation else self._matches(
+        split_basis_unknown = observation.get("status") == "split_basis_unknown"
+        matched = False if stale_observation or session_gap or insufficient_observation or split_basis_unknown else self._matches(
             observed,
             str((rule.condition or {}).get("operator") or "=="),
             (rule.condition or {}).get("value"),
@@ -736,6 +748,8 @@ class AlertRuleService:
                 if session_gap
                 else "skipped_insufficient_history"
                 if insufficient_observation
+                else "skipped_split_basis_unknown"
+                if split_basis_unknown
                 else "evaluated"
             ),
             "matched": bool(matched),
@@ -768,6 +782,7 @@ class AlertRuleService:
         rule: AlertRule,
         *,
         _prices: dict[int, list[MarketPrice]] | None = None,
+        _splits: dict[int, list[tuple[date, Decimal]]] | None = None,
     ) -> tuple[Any, dict[str, Any]]:
         kind = str((rule.target or {}).get("kind") or "")
 
@@ -788,9 +803,34 @@ class AlertRuleService:
                 ).all()
             )
 
+        def _split_basis_unknown(price_date: date) -> bool:
+            # Split ya efectivo despues del ultimo cierre guardado: ese cierre
+            # puede estar en la base vieja (sin refresco) o ya ajustado por el
+            # proveedor (refresco antes de la primera sesion nueva), y la serie
+            # de velas de la ficha ya va en base nueva. Compararlo con el
+            # umbral disparaba (o callaba) la alerta por el ratio del split, no
+            # por el precio. Misma abstencion que la valoracion
+            # (split_after_price): sin observacion hasta un cierre posterior.
+            if rule.company_id is None:
+                return False
+            if _splits is not None and rule.company_id in _splits:
+                events = _splits[rule.company_id]
+            else:
+                events = split_events_by_company(db, [rule.company_id]).get(rule.company_id, [])
+            return split_after_price(events, price_date, date.today())
+
         if kind == "market_price":
             prices = _latest_prices()
             if prices:
+                if _split_basis_unknown(prices[0].date):
+                    return None, {
+                        "kind": kind,
+                        "status": "split_basis_unknown",
+                        "market_price_id": prices[0].id,
+                        "date": prices[0].date.isoformat(),
+                        "source": prices[0].source or "",
+                        "basis": close_basis(prices[0].source),
+                    }
                 if not _valid_quote(prices[0].close):
                     return None, {"kind": kind, "status": "missing", "market_price_id": prices[0].id}
                 age_days = (date.today() - prices[0].date).days
@@ -807,6 +847,12 @@ class AlertRuleService:
                     "kind": kind,
                     "market_price_id": prices[0].id,
                     "date": prices[0].date.isoformat(),
+                    # Serie declarada: cierre oficial canonico o foto spot.
+                    # Sin esto la tarjeta rotulaba «cierre del {fecha}» un
+                    # precio de otra serie que la ficha (ASTS 23,02 vs 59,71).
+                    "source": prices[0].source or "",
+                    "basis": close_basis(prices[0].source),
+                    "quote_currency": prices[0].quote_currency,
                     "age_days": age_days,
                     "status": (
                         "stale"
@@ -895,6 +941,18 @@ class AlertRuleService:
             else:
                 current_value, previous_value = latest.close, previous.close
                 basis = "close"
+            if basis == "close" and _split_basis_unknown(latest.date):
+                # Sin adj_close en ambas filas el cociente mezcla bases si un
+                # split es efectivo tras el ultimo cierre: abstencion, como
+                # en market_price. Con adj_close la serie ya va ajustada.
+                return None, {
+                    "kind": kind,
+                    "status": "split_basis_unknown",
+                    "latest_date": latest.date.isoformat(),
+                    "previous_date": previous.date.isoformat(),
+                    "basis": basis,
+                    "sources": [latest.source or "", previous.source or ""],
+                }
             if not _valid_quote(previous_value) or not _valid_quote(current_value):
                 return None, {"kind": kind, "status": "missing_two_prices"}
             # Cada cierre en la divisa principal de SU cotizacion (70 GBp y
@@ -926,6 +984,8 @@ class AlertRuleService:
                 "price_ids": [prices[0].id, prices[1].id],
                 "latest_date": prices[0].date.isoformat(),
                 "basis": basis,
+                "sources": [prices[0].source or "", prices[1].source or ""],
+                "series_basis": close_basis(prices[0].source),
                 "age_days": age_days,
                 "status": (
                     "stale"
