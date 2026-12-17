@@ -412,7 +412,6 @@
     "filterNeverFired": "Sin disparar nunca",
     "filterMine": "Creadas por ti",
     "filterAutomatic": "Automáticas",
-    "originSummary": "{mine} tuyas · {automatic} automáticas",
     "originMine": "{mine} tuyas",
     "originAutomatic": "{automatic} automáticas",
     "originUnknown": "{unknown} sin origen",

@@ -51,7 +51,7 @@ export async function paginateAll<T>(
     );
     const maxItemsError = () => new Error(
         options?.maxItemsMessage
-            ?? `paginateAll: la lista supera el tope de ${maxItems} elementos; no se entrega una parcial como completa`,
+            ?? `paginateAll: the list exceeds the ${maxItems}-item limit; refusing to return a partial list as complete`,
     );
     const checkCap = (current: number, incoming: number) => {
         if (maxItems !== undefined && current + incoming > maxItems) throw maxItemsError();
