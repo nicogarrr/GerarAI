@@ -624,6 +624,8 @@
   "scopeValuableUnavailableTitle": "No se pudo calcular qué empresas son valorables.",
   "scopeValuableUnavailableDescription": "La lista de tesis no está disponible ahora mismo; el índice completo sigue disponible.",
   "sortLabel": "Ordenar por",
+  "sortUnavailableTitle": "No se pudo ordenar por este criterio.",
+  "sortUnavailableDescription": "La lista de tesis no está disponible. Reintenta o consulta el índice por relevancia.",
   "sortAria": "Orden del índice",
   "sort": {
     "relevance": "Relevancia",

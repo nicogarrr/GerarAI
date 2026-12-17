@@ -763,6 +763,9 @@ async function ResearchIndexSection({
     // Bloquea solo si el resultado visible depende de ella (scope valuable u orden por snapshot);
     // si no, el contador de «valorables» llega en su propio <Suspense>.
     const blocking = classificationBlocksRender(scope, sort);
+    // null significa lectura fallida, no que ninguna empresa tenga tesis.
+    // No se ordena, pagina ni cotiza un subconjunto que no se pudo construir.
+    const rankingUnavailable = blocking && thesisSet === null;
     // Diferida: arranca DESPUÉS de los snapshots visibles (puerta), no en paralelo con ellos.
     const classifyGate = blocking ? null : afterGate(runClassification);
     const classificationPromise: Promise<Classification> = classifyGate ? classifyGate.promise : runClassification();
@@ -791,7 +794,7 @@ async function ResearchIndexSection({
     // visible se materializa en el HTML.
     const scoped = filterResearchIndexScope(allRows, scope, scopeContext);
     const filtered = filterResearchIndex(scoped, query);
-    const sorted = sortResearchIndex(filtered, sort);
+    const sorted = rankingUnavailable ? [] : sortResearchIndex(filtered, sort);
     const slice = paginateResearchIndex(sorted, requestedPage);
 
     // Snapshots de la página visible que no vinieron de la clasificación:
@@ -887,6 +890,24 @@ async function ResearchIndexSection({
     ];
 
     const scopeEmpty = (() => {
+        if (rankingUnavailable) {
+            const isValuable = scope === 'valuable';
+            return (
+                <EmptyState
+                    action={(
+                        <>
+                            <EmptyLink href={scopeRetryHref}>{t('common.actions.retry')}</EmptyLink>
+                            <EmptyLink href={researchIndexHref(query, 1, isValuable ? 'all' : scope, 'relevance')}>
+                                {t(isValuable ? 'research.scopeEmptyActionAll' : 'research.sort.relevance')}
+                            </EmptyLink>
+                        </>
+                    )}
+                    description={t(isValuable ? 'research.scopeValuableUnavailableDescription' : 'research.sortUnavailableDescription')}
+                    icon={FileSearch}
+                    title={t(isValuable ? 'research.scopeValuableUnavailableTitle' : 'research.sortUnavailableTitle')}
+                />
+            );
+        }
         if (query) {
             return (
                 <EmptyState
@@ -1042,13 +1063,15 @@ async function ResearchIndexSection({
                             );
                         })}
                     </nav>
-                    <p className="text-xs text-gray-500">
-                        {query
-                            ? slice.total
-                                ? t('research.showingMatches', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total), query, companies: fmt.formatNumber(ordered.length) })
-                                : t('research.zeroMatches', { query, companies: fmt.formatNumber(ordered.length) })
-                            : t('research.showingAll', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total) })}
-                    </p>
+                    {!rankingUnavailable ? (
+                        <p className="text-xs text-gray-500">
+                            {query
+                                ? slice.total
+                                    ? t('research.showingMatches', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total), query, companies: fmt.formatNumber(ordered.length) })
+                                    : t('research.zeroMatches', { query, companies: fmt.formatNumber(ordered.length) })
+                                : t('research.showingAll', { from: fmt.formatNumber(slice.from), to: fmt.formatNumber(slice.to), total: fmt.formatNumber(slice.total) })}
+                        </p>
+                    ) : null}
                     </div>
                     {visible.unreadable.size > 0 ? (
                         <p className="mb-3 text-xs text-gray-400">{t(visiblePressure ? 'research.visibleSnapshotsBusy' : 'research.visibleSnapshotsPartial')}</p>
