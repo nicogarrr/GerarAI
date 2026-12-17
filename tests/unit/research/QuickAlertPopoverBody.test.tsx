@@ -1,3 +1,4 @@
+import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -29,6 +30,17 @@ describe('QuickAlertPopoverBody errores visibles', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getQuote.mockResolvedValue({ symbol: 'AAPL', price: 150, currency: 'USD', tradingDate: '2026-12-01' });
+  });
+
+  it('mantiene el botón de enviar deshabilitado en el HTML entregado antes de hidratar', () => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<QuickAlertPopoverBody ticker="AAPL" />);
+    const buttons = Array.from(container.querySelectorAll('button'));
+    const submit = buttons.find((button) => button.textContent?.trim() === '+ Alerta');
+    expect(submit).toBeDefined();
+    expect(submit).toBeDisabled();
+    expect(createAlert).not.toHaveBeenCalled();
+    expect(getQuote).not.toHaveBeenCalled();
   });
 
   it('conserva la unidad de cotización en el campo y la confirmación, sin cambiar el valor enviado', async () => {

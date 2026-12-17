@@ -217,6 +217,7 @@ const freeCashFlow = operatingCashFlow - capex;
  * TERMINAL, no al crecimiento explícito: TV = FCF_n·(1+g)/(WACC−g).
  */
 export const MSFT_DEMO_DERIVED = {
+    currency: MSFT_DEMO_COMPANY.currency,
     freeCashFlow,
     margins: {
         gross: figureValue('grossProfit') / revenue,

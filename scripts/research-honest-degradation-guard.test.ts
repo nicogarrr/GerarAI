@@ -48,8 +48,15 @@ describe('watchlist desconocida no pinta "Seguir"', () => {
     const read = readFileSync('lib/actions/company-follow.actions.ts', 'utf8');
     const slot = readFileSync('components/research/FollowButtonSlot.tsx', 'utf8');
     assert.match(PAGE, /<FollowButtonSlot[^>]*membership=\{membership\}/);
-    assert.match(read, /withinBudget\(getWatchlistState\(\), WATCHLIST_BACKEND_DEADLINE_MS\)/);
-    assert.match(read, /if \(!value \|\| value\.unavailable\) return null/);
+    assert.match(read, /withinBudget\(getWatchlistState\(\), WATCHLIST_FOLLOW_STATE_BUDGET_MS\)/);
+    assert.match(read, /if \(!value\) return null/);
+    // Un positivo conocido en la última copia puede seguir siendo visible;
+    // un negativo de una copia obsoleta nunca habilita una nueva acción.
+    assert.match(read, /const followed = value\.items\.some\(/);
+    assert.match(read, /if \(!value\.unavailable\) return followed/);
+    assert.match(read, /return followed \? true : null/);
+    assert.match(slot, /const initial = use\(membership\)/);
+    assert.match(slot, /<Suspense fallback=/);
     assert.match(slot, /if \(followed !== null\)/);
     assert.doesNotMatch(slot, /addToWatchlist|removeFromWatchlist/);
   });
