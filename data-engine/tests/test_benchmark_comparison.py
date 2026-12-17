@@ -187,3 +187,75 @@ def test_benchmark_return_includes_fx_movement(db):
     # no el 0 % nativo en USD.
     assert result["benchmark_twr"] == pytest.approx(0.10, rel=1e-6)
     assert result["alpha_annualized"] < 0
+
+
+@pytest.mark.parametrize(
+    ("holding", "quote", "snapshot", "expected_currency"),
+    [
+        ("USD", "USD", None, "USD"),  # La valoración de hoy en EUR no convierte la serie.
+        ("EUR", "USD", None, "USD"),  # Manda la unidad de los cierres.
+        ("USD", "EUR", None, "EUR"),
+        ("EUR", "EUR", None, "EUR"),
+        ("EUR", None, None, "EUR"),  # Legado: listado y posición de acuerdo.
+        ("USD", "switch", None, None),
+        ("USD", "USD", "EUR", "EUR"),  # Fotos en base, no los cierres nativos.
+        ("USD", "USD", "USD", "USD"),
+        ("USD", "USD", "switch", None),  # Cambio de base en el primer par.
+    ],
+)
+def test_alpha_needs_portfolio_returns_in_base(db, monkeypatch, holding, quote, snapshot, expected_currency):
+    from app.models.entities import Portfolio, PortfolioDailySnapshot, Position
+    from app.services import portfolio_intelligence_service as svc
+
+    start = date(2026, 1, 5)
+    days = [start + timedelta(days=i) for i in range(85) if i % 7 < 5]
+    monkeypatch.setattr(svc, "local_today", lambda: days[-1])
+    db.info["tenant_id"] = "test-alpha"
+    pf = Portfolio(name="Main", base_currency="EUR", is_default=True)
+    asset = Company(
+        ticker="QA", name="QA", exchange="TEST", currency=holding, sector="ETF", industry="ETF",
+        company_type="holding", valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add_all([pf, asset])
+    spy = _spy(db)
+    db.add(Position(
+        company_id=asset.id, portfolio_id=pf.id, quantity=1, currency=holding,
+        base_currency="EUR", market_value=100, market_value_base=88, as_of=days[-1],
+    ))
+    for i, day in enumerate(days):
+        unit = ("EUR" if i else "USD") if quote == "switch" else quote
+        for company, currency in ((spy, "USD"), (asset, unit)):
+            db.add(MarketPrice(
+                company_id=company.id, date=day, close=100, adj_close=100, quote_currency=currency, source="test",
+            ))
+        db.add(FXRate(
+            base_currency="EUR", quote_currency="USD", rate_date=day,
+            rate=Decimal("0.80" if i < 30 else "0.88"), source="test",
+        ))
+        if snapshot:
+            db.add(PortfolioDailySnapshot(
+                portfolio_id=pf.id, snapshot_date=day,
+                base_currency=("EUR" if i else "USD") if snapshot == "switch" else snapshot,
+                positions_value_base=100, cash_value_base=0, total_value_base=100,
+                daily_return=0, pricing_coverage=1,
+            ))
+    db.commit()
+
+    out = PortfolioIntelligenceService().build(db)
+    comparison = out["benchmark"]
+    assert comparison["observations"] == 60
+    assert comparison["currency_converted"] is True
+    assert comparison["benchmark_twr"] == pytest.approx(0.1)
+    assert comparison["portfolio_annualized"] == 0
+    assert out["performance"]["twr"] == 0
+    if expected_currency == "EUR":
+        assert comparison["alpha_annualized"] == pytest.approx(1 - 1.1 ** (252 / 60))
+        assert comparison["tracking_error"] > 0
+        assert comparison["information_ratio"] < 0
+        assert out["risk"]["beta"] == 0
+    else:
+        assert comparison["alpha_annualized"] is None
+        assert comparison["tracking_error"] is None
+        assert comparison["information_ratio"] is None
+        assert out["risk"]["beta"] is None
+    assert comparison["portfolio_currency"] == expected_currency

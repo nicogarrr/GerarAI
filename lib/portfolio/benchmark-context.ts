@@ -3,17 +3,12 @@
  * referencia (/portfolio/intelligence). Solo presentación: no recalcula
  * ninguna cifra del backend.
  *
- * El backend compara los retornos de la cartera (en la divisa base del
- * usuario) con la serie nativa de la referencia elegida (S&P 500, MSCI,
- * europeos, renta fija o una combinación) sin convertir por divisa. Con
- * base EUR frente a una referencia en USD, el alpha y el error de
- * seguimiento mezclan
- * rentabilidad y tipo de cambio; pintarlos sin decirlo es la misma
- * afirmación «bate al SPY» en moneda distinta que ProPicks ya evita.
- * Este módulo decide qué se puede afirmar y qué no, sin inventar datos:
- * símbolo o divisa desconocidos dan «unknown», nunca una divisa supuesta.
+ * La conversión de la referencia y la moneda efectiva de los retornos de
+ * cartera son independientes. No se infiere la segunda de la preferencia
+ * actual: una estimación con pesos en EUR puede usar cierres en USD.
  */
 
+import type { components } from '../research/openapi.generated';
 import { isTradingHorizon, type TradingHorizon } from '../profile/horizon';
 import { BENCHMARK_COMPONENTS } from './benchmark-catalog';
 
@@ -83,4 +78,18 @@ export function benchmarkContext(input: {
     const horizonFit: BenchmarkHorizonFit =
         horizon === null ? 'unknown' : horizon === 'intradia' || horizon === 'corto' ? 'short' : 'long';
     return { symbol, benchmarkCurrency, benchmarkCurrencies, baseCurrency, currencyRelation, horizon, horizonFit };
+}
+
+/** Los payloads anteriores sin moneda de cartera no prueban una base común. */
+export function benchmarkComparison(
+    ctx: BenchmarkContext,
+    data: Pick<components['schemas']['PortfolioBenchmarkOut'],
+        'portfolio_currency' | 'base_currency' | 'currency_converted' | 'missing_fx_currencies'>,
+) {
+    const portfolioCurrency = normalizeCurrency(data.portfolio_currency);
+    const portfolioInBase = ctx.baseCurrency !== null && portfolioCurrency === ctx.baseCurrency;
+    const baseMatches = ctx.baseCurrency !== null && normalizeCurrency(data.base_currency) === ctx.baseCurrency;
+    const benchmarkConverted = baseMatches && data.currency_converted === true && !data.missing_fx_currencies?.length;
+    const comparable = portfolioInBase && benchmarkConverted;
+    return { portfolioCurrency, portfolioInBase, benchmarkConverted, comparable };
 }

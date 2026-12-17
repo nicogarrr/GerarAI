@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from itertools import pairwise
 from operator import itemgetter, mul
 from statistics import fmean, mean
 from types import SimpleNamespace
@@ -52,13 +53,14 @@ from app.services.portfolio_reconstruction_service import (
 )
 from app.services.portfolio_xray import portfolio_xray
 from app.services.position_value import position_base_value
+from app.services.price_units import price_unit_factor
 from app.services.tax_report_service import (
     cash_amount,
     cash_quantity_is_canonical,
     is_cash_action,
     withholding_cost,
 )
-from app.valuation.currency import normalize_currency
+from app.valuation.currency import is_currency_code, normalize_currency
 
 # Intervalo de búsqueda del XIRR (sin cambios desde la bisección original):
 # por debajo de -99,99 % el descuento explota y por encima de +1.000 % anual
@@ -475,6 +477,78 @@ def _company_lots(rows: list[tuple[Position, Company]]) -> dict[int, tuple[Compa
     return groups
 
 
+def _snapshot_return_currency(snapshots: list[Any], dates: set[date]) -> str | None:
+    """La base de cada foto es histórica; la preferencia actual no la cambia."""
+    currencies: set[str] = set()
+    for i, current in enumerate(snapshots):
+        if current.snapshot_date not in dates:
+            continue
+        # Un retorno une dos fotos: la primera puede preceder al solape.
+        for point in snapshots[max(0, i - 1) : i + 1]:
+            if not is_currency_code(point.base_currency, allow_subunits=False):
+                return None
+            currencies.add(point.base_currency.strip().upper())
+    return next(iter(currencies)) if len(currencies) == 1 else None
+
+
+def _static_return_currency(
+    rows: list[tuple[Position, Company]],
+    weights: dict[int, float],
+    raw_series: dict[int, list[Any]],
+    returns: dict[int, dict[date, float]],
+    dates: set[date],
+) -> str | None:
+    """Moneda de los retornos indicativos, no del valor usado para los pesos.
+
+    Se usan solo los pares que aportan al solape. La serie cruda conserva
+    quote_currency incluso cuando se usó el cierre spot de la cola.
+    """
+    currencies: set[str] = set()
+    for cid, (company, lots) in _company_lots(rows).items():
+        if not weights.get(cid):
+            continue
+        active = returns[cid].keys() & dates
+        if not active:
+            continue
+        # Filas de CLOSES_COLUMNS: fecha (1) y unidad del precio (5).
+        quotes = {
+            point[5]
+            for previous, current in pairwise(raw_series[cid])
+            if current[1] in active
+            for point in (previous, current)
+        }
+        if None in quotes:
+            # La misma regla legacy que en la reconstrucción: listado y
+            # posición de acuerdo, sin inferir subunidades.
+            quotes.remove(None)
+            for lot in lots:
+                if price_unit_factor(
+                    quote_currency=None, target_currency=lot.currency, company=company
+                ) is None:
+                    return None
+                quotes.add(lot.currency)
+        if not quotes or not all(is_currency_code(unit) for unit in quotes):
+            return None
+        units = {normalize_currency(unit) for unit in quotes}
+        if len(units) != 1:  # Tampoco se pueden dividir GBp entre GBP.
+            return None
+        currency, _ = units.pop()
+        if currency is None:
+            return None
+        currencies.add(currency)
+        if len(currencies) > 1:
+            return None
+    return next(iter(currencies), None)
+
+
+def _same_return_base(comparison: dict[str, Any]) -> bool:
+    return bool(
+        comparison["currency_converted"]
+        and comparison["base_currency"]
+        and comparison["portfolio_currency"] == comparison["base_currency"]
+    )
+
+
 def _weights_by_ticker(
     rows: list[tuple[Position, Company]], weights: dict[int, float]
 ) -> dict[str, float]:
@@ -655,7 +729,7 @@ class PortfolioIntelligenceService:
         # endpoint llegaban solo las 20 sesiones mas antiguas y el TWR de la
         # ventana era el de un mes, marcado ademas como exacto.
         # Ventana completa SIN entidades ORM: solo se leen snapshot_date,
-        # daily_return, pricing_coverage y metadata_ (ver
+        # daily_return, base_currency, pricing_coverage y metadata_ (ver
         # _snapshot_history_is_exact, _partial_trading_day y el dict de
         # retornos). history() sigue intacto para el endpoint paginado;
         # hidratar ~1250 snapshots enteros eran ~40 de ~190 ms del build
@@ -668,6 +742,7 @@ class PortfolioIntelligenceService:
                     select(
                         PortfolioDailySnapshot.snapshot_date,
                         PortfolioDailySnapshot.daily_return,
+                        PortfolioDailySnapshot.base_currency,
                         PortfolioDailySnapshot.pricing_coverage,
                         PortfolioDailySnapshot.metadata_,
                     )
@@ -748,7 +823,16 @@ class PortfolioIntelligenceService:
                 db, cutoff, benchmark_spec, base_currency=base_currency
             )
         )
-        beta, beta_trace = self._beta(portfolio_returns, benchmark_spec, benchmark_returns)
+        # La conversión de la referencia no dice en qué moneda están los
+        # retornos de la cartera. La reconstrucción sí convierte cada día.
+        overlap = portfolio_returns.keys() & (benchmark_returns or {}).keys()
+        if snapshot_exact:
+            portfolio_currency = _snapshot_return_currency(snapshots, overlap)
+        elif use_reconstruction:
+            portfolio_currency = base_currency
+        else:
+            portfolio_currency = _static_return_currency(rows, weights, raw_series, returns, overlap)
+        benchmark_conversion["portfolio_currency"] = portfolio_currency
         comparison = self._benchmark_comparison(
             portfolio_returns,
             benchmark_spec,
@@ -756,6 +840,14 @@ class PortfolioIntelligenceService:
             missing_components,
             conversion=benchmark_conversion,
         )
+        if comparison["status"] == "calculated" and not _same_return_base(comparison):
+            beta, beta_trace = None, {
+                "status": "currency_mismatch",
+                "benchmark": benchmark_spec.display_symbol,
+                "observations": comparison["observations"],
+            }
+        else:
+            beta, beta_trace = self._beta(portfolio_returns, benchmark_spec, benchmark_returns)
         exposures = self._exposures(rows, total_value, base_values)
         attribution = self._attribution(db, rows, weights, price_series, cutoff, base_currency=base_currency)
         ledger_contribution = self._ledger_contribution(db, rows, cutoff, base_currency=base_currency)
@@ -1815,6 +1907,8 @@ class PortfolioIntelligenceService:
                     db, cutoff, resolved_spec, base_currency=base_currency
                 )
             )
+            # La firma anterior recibe directamente retornos ya en base.
+            conversion["portfolio_currency"] = base_currency
         spec, benchmark_returns = resolved_spec, resolved_returns
         base: dict[str, Any] = {
             "symbol": spec.display_symbol,
@@ -1827,6 +1921,7 @@ class PortfolioIntelligenceService:
             # nativas y si los retornos de la referencia están convertidos
             # a la base. Sin conversión no hay alfa comparable.
             "base_currency": (conversion or {}).get("base_currency"),
+            "portfolio_currency": (conversion or {}).get("portfolio_currency"),
             "native_currencies": (conversion or {}).get("native_currencies", []),
             "currency_converted": bool((conversion or {}).get("currency_converted")),
             "missing_fx_currencies": (conversion or {}).get("missing_fx_currencies", []),
@@ -1863,7 +1958,7 @@ class PortfolioIntelligenceService:
         # base o nativa igual a la base. Sin FX, los anualizados se
         # muestran cada uno en su divisa y la comparativa queda a null,
         # también para consumidores que no pasan por la UI.
-        comparable = bool((conversion or {}).get("currency_converted"))
+        comparable = _same_return_base(base)
         # Misma volatilidad canónica muestral que la de cartera/tearsheet.
         tracking_error = annualized_volatility(active) if comparable else None
         alpha = (

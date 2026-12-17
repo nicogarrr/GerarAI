@@ -1785,6 +1785,9 @@ class PortfolioBenchmarkOut(BaseModel):
     #: convertidos a la base (FX point-in-time por precio). Sin conversión
     #: alpha/tracking_error/information_ratio viajan a null.
     base_currency: str | None = None
+    #: Divisa efectiva del retorno de cartera en el solape. Null si no
+    #: consta o las observaciones no comparten una única divisa.
+    portfolio_currency: str | None = None
     native_currencies: list[str] = Field(default_factory=list)
     currency_converted: bool = False
     missing_fx_currencies: list[str] = Field(default_factory=list)
