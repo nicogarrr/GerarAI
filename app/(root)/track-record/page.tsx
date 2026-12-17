@@ -33,11 +33,14 @@ export default async function TrackRecordPage() {
     return true;
   }).map((item) => ({ ...item, ticker: item.ticker.trim().toUpperCase() }));
   const data = rawData ? { ...rawData, tickers } : rawData;
-  const saneStats = (stats: { samples: number; hits: number; hit_rate: number | null } | undefined) => {
+  type HorizonInput = { samples: number; hits: number; hit_rate?: number | null };
+  const saneStats = (
+    stats: HorizonInput | undefined,
+  ): stats is HorizonInput & { hit_rate: number } => {
     if (!stats) return false;
     if (!Number.isInteger(stats.samples) || stats.samples <= 0) return false;
     if (!Number.isInteger(stats.hits) || stats.hits < 0 || stats.hits > stats.samples) return false;
-    if (stats.hit_rate === null || !Number.isFinite(stats.hit_rate)) return false;
+    if (stats.hit_rate == null || !Number.isFinite(stats.hit_rate)) return false;
     if (stats.hit_rate < 0 || stats.hit_rate > 1) return false;
     // La tasa debe poder salir de hits/denominador con denominador entero
     // <= samples (el motor excluye muestras sin dirección): «90 % (1/10)»
@@ -48,6 +51,10 @@ export default async function TrackRecordPage() {
     return denominator <= stats.samples + 0.02 &&
       Math.abs(denominator - Math.round(denominator)) <= 0.02;
   };
+  const horizonRow = (stats: HorizonInput | undefined) =>
+    saneStats(stats)
+      ? { hits: stats.hits, samples: stats.samples, hit_rate: stats.hit_rate }
+      : null;
 
   return (
     <TrackRecordMain>
@@ -64,12 +71,8 @@ export default async function TrackRecordPage() {
               rows={data.tickers.map((item) => ({
                 ticker: item.ticker,
                 horizons: {
-                  '6M': saneStats(item.horizons?.['6M']) && item.horizons?.['6M']
-                    ? { hits: item.horizons['6M'].hits, samples: item.horizons['6M'].samples, hit_rate: item.horizons['6M'].hit_rate as number }
-                    : null,
-                  '12M': saneStats(item.horizons?.['12M']) && item.horizons?.['12M']
-                    ? { hits: item.horizons['12M'].hits, samples: item.horizons['12M'].samples, hit_rate: item.horizons['12M'].hit_rate as number }
-                    : null,
+                  '6M': horizonRow(item.horizons?.['6M']),
+                  '12M': horizonRow(item.horizons?.['12M']),
                 },
               }))}
             />

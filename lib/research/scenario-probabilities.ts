@@ -16,10 +16,20 @@ const KEYS = ['bear', 'base', 'bull'] as const;
 const PROBABILITY_SUM_TOLERANCE = 0.05; // Igual que valuation/guardrails.py.
 
 export type ScenarioValues = {
-  bear?: number | null;
-  base?: number | null;
-  bull?: number | null;
+  bear?: number | string | null;
+  base?: number | string | null;
+  bull?: number | string | null;
 };
+
+/** Valor de escenario como número: los persistidos en la tesis llegan
+ *  como cadena numérica («160.54») y los listados por ADR como número.
+ *  Cadena vacía o no numérica = sin valor, nunca 0. */
+function numericValue(value: number | string | null | undefined): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 
 /**
  * True si Σ p·valor reproduce el esperado publicado (tolerancia 1 %, la
@@ -32,25 +42,26 @@ export type ScenarioValues = {
 export function probabilitiesFootToExpected(
   probabilities: ScenarioProbabilities | null | undefined,
   values: ScenarioValues | null | undefined,
-  expected: number | null | undefined,
+  expected: number | string | null | undefined,
 ): boolean {
   if (!probabilities || !values) return false;
-  if (typeof expected !== 'number' || !Number.isFinite(expected)) return false;
+  const expectedValue = numericValue(expected);
+  if (expectedValue === null) return false;
   let weighted = 0;
   let total = 0;
   for (const key of KEYS) {
     const probability = probabilities[key];
-    const value = values[key];
+    const value = numericValue(values[key]);
     if (typeof probability !== 'number' || !Number.isFinite(probability)
       || probability < 0 || probability > 1) return false;
-    if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+    if (value === null) return false;
     weighted += probability * value;
     total += probability;
   }
   // Solo normaliza el redondeo admitido por el backend. Fuera de la
   // tolerancia, no se usa un reparto de otro modelo o incompleto.
   if (Math.abs(total - 1) > PROBABILITY_SUM_TOLERANCE) return false;
-  return Math.abs(weighted / total - expected) <= Math.max(Math.abs(expected) * 0.01, 0.05);
+  return Math.abs(weighted / total - expectedValue) <= Math.max(Math.abs(expectedValue) * 0.01, 0.05);
 }
 
 export function displayProbabilitiesPercent(

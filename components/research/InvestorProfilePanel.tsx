@@ -307,7 +307,7 @@ export function InvestorDiscoverPanel() {
             {t('common.actions.retry')}
           </button>
         ) : null}
-        {discover === null ? (
+        {discoverRows === null ? (
           <p className="mt-2 text-sm text-gray-400" role="status">
             {t('research.investorProfile.unavailable')}
           </p>

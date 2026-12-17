@@ -146,9 +146,11 @@ function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; form
             : holding.costUnverifiedBasis === 'stored_snapshot'
                 ? ti('portfolio.holdings.snapshotShort')
                 : ti('portfolio.holdings.unverifiedShort');
-        const quantityNote = ledgerQuantityDiffers(holding.costUnverifiedTradesQuantity, holding.quantity)
+        const tradesQuantity = holding.costUnverifiedTradesQuantity;
+        const quantityNote = tradesQuantity != null && Number.isFinite(tradesQuantity)
+            && ledgerQuantityDiffers(tradesQuantity, holding.quantity)
             ? ti('portfolio.holdings.costQuantityMismatch', {
-                trades: holding.costUnverifiedTradesQuantity,
+                trades: tradesQuantity,
                 position: holding.quantity,
             })
             : null;

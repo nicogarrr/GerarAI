@@ -56,6 +56,20 @@ describe('probabilitiesFootToExpected', () => {
     expect(probabilitiesFootToExpected(scaled, values, 160.54)).toBe(false);
   });
 
+  it('valores persistidos como cadena numérica cuadran igual que números', () => {
+    const stored = { bear: '40.08', base: '132.25', bull: '330.73' };
+    expect(probabilitiesFootToExpected(
+      { bear: 0.23, base: 0.52, bull: 0.25 }, stored, '160.54',
+    )).toBe(true);
+    // Cadena vacía o no numérica es ausencia de valor, nunca 0.
+    expect(probabilitiesFootToExpected(
+      { bear: 0.23, base: 0.52, bull: 0.25 }, { ...stored, base: '' }, '160.54',
+    )).toBe(false);
+    expect(probabilitiesFootToExpected(
+      { bear: 0.23, base: 0.52, bull: 0.25 }, stored, 'N/D',
+    )).toBe(false);
+  });
+
   it('incompletas o sin esperado no cuadran', () => {
     expect(probabilitiesFootToExpected({ bear: 0.5, bull: 0.5 }, values, 160.54)).toBe(false);
     expect(probabilitiesFootToExpected(

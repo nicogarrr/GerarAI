@@ -1,7 +1,8 @@
 import type { TelegramStatus, TelegramSubscription } from '@/lib/actions/telegram.actions';
 
 export type TelegramPanelData = {
-    status: TelegramStatus | null;
+    /** Nunca null al resolver: sin estado la lectura lanza (ver abajo). */
+    status: TelegramStatus;
     subscriptions: TelegramSubscription[] | null;
 };
 

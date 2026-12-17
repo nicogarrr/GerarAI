@@ -391,7 +391,7 @@ function SettingsForm({
                 cushion: 'plan.personalFinance.settings.errorCushion',
                 date: 'plan.personalFinance.settings.errorDate',
                 currency: 'plan.personalFinance.settings.error',
-            }[field] ?? 'plan.personalFinance.settings.error';
+            }[field];
             setError(t(key));
             requestAnimationFrame(() => firstErrorRef.current?.focus());
             return;
@@ -658,10 +658,11 @@ function EntryForm({
         const field = validateEntry(input);
         if (field) {
             const key = {
+                kind: 'plan.personalFinance.entries.error',
                 category: 'plan.personalFinance.entries.errorCategory',
                 date: 'plan.personalFinance.entries.errorDate',
                 amount: 'plan.personalFinance.entries.errorAmount',
-            }[field] ?? 'plan.personalFinance.entries.error';
+            }[field];
             setError(t(key));
             requestAnimationFrame(() => errorRef.current?.focus());
             return;
