@@ -530,6 +530,8 @@
     "netWorthWithDebt": "Patrimonio neto: RV {equity} + caja {cash} − deuda de margen {debt}",
     "reconciliation": "Posiciones {equity} + efectivo {cash} = patrimonio {total}",
     "reconciliationWithDebt": "Posiciones {equity} + efectivo {cash} − deuda {debt} = patrimonio {total}",
+    "unreconciledInputs": "Partidas informadas: posiciones {equity} · efectivo {cash}",
+    "unreconciledInputsWithDebt": "Partidas informadas: posiciones {equity} · efectivo {cash} · deuda {debt}",
     "reconciliationMismatch": "Ojo: posiciones + efectivo − deuda no reproduce el patrimonio; diferencia de {diff} sin explicar.",
     "costTitle": "Coste de las posiciones",
     "costNote": "Se compara con el valor bruto de las posiciones ({value}), no con el neto.",

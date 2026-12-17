@@ -530,6 +530,8 @@
     "netWorthWithDebt": "Net worth: EQ {equity} + cash {cash} − margin debt {debt}",
     "reconciliation": "Positions {equity} + cash {cash} = net worth {total}",
     "reconciliationWithDebt": "Positions {equity} + cash {cash} − debt {debt} = net worth {total}",
+    "unreconciledInputs": "Reported components: positions {equity} · cash {cash}",
+    "unreconciledInputsWithDebt": "Reported components: positions {equity} · cash {cash} · debt {debt}",
     "reconciliationMismatch": "Warning: positions + cash − debt does not reproduce net worth; an unexplained difference of {diff} remains.",
     "costTitle": "Cost of positions",
     "costNote": "Compared with the gross value of the positions ({value}), not the net value.",

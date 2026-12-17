@@ -20,7 +20,7 @@ function holding(overrides: Partial<PortfolioHolding> = {}): PortfolioHolding {
 function summary(overrides: Partial<PortfolioSummary> = {}): PortfolioSummary {
     return {
         // Cifra neta verificada 14-dic-2026: 9.392,73 + 200,85 − 3.870,81.
-        totalValue: 5722.77, equityValue: 9392.73, cash: 200.85, marginDebt: 3870.81,
+        totalValue: 5722.77, equityValue: 9392.73, cash: -3669.96, cashAssets: 200.85, marginDebt: 3870.81,
         totalCost: null, totalGain: null, totalGainPercent: null,
         holdings: [
             holding(),
@@ -112,10 +112,31 @@ describe('PortfolioAllocation compacta (barras, sin donut ni huecos)', () => {
     });
 });
 
-describe('cifra neta Inicio=Cartera intacta y sin N/D en primer plano', () => {
-    it('AtAGlance pinta 5.722,77 € y hueco discreto en rentabilidad', async () => {
-        render(<PortfolioAtAGlance summary={summary()} tearsheet={Promise.resolve({ value: null, error: null })} />);
-        expect(await screen.findByText(/5\.722,77\s€/)).toBeInTheDocument();
+describe('titular de patrimonio en Cartera', () => {
+    it.each([
+        [true, true, true],
+        [true, false, false],
+        [false, true, true],
+        [false, false, false],
+    ] as const)('separa el total original de las partidas (margen=%s, cuadre=%s)', async (withDebt, reconciles, equality) => {
+        const floatingTotal = reconciles ? 5722.77 : 5600;
+        const input = withDebt
+            ? summary({ totalValue: floatingTotal })
+            : summary({ totalValue: floatingTotal, equityValue: 5521.92, cash: 200.85, cashAssets: 200.85, marginDebt: 0 });
+        render(<PortfolioAtAGlance summary={input} tearsheet={Promise.resolve({ value: null, error: null })} />);
+        const total = reconciles ? /^5\.722,77\s€$/ : /^5\.600,00\s€$/;
+        expect(await screen.findByText(total)).toBeVisible();
+        const parts = screen.getByTestId('portfolio-net-worth-breakdown');
+        expect(parts).toHaveTextContent(/200,85\s?€/);
+        if (withDebt) expect(parts).toHaveTextContent(/3\.870,81\s?€/);
+        else expect(parts).not.toHaveTextContent(/deuda|3\.870,81/);
+        expect(parts.textContent?.includes('=')).toBe(equality);
+        if (reconciles) {
+            expect(screen.queryByTestId('portfolio-reconciliation-mismatch')).not.toBeInTheDocument();
+        } else {
+            expect(parts).not.toHaveTextContent(/5\.600,00/);
+            expect(screen.getByTestId('portfolio-reconciliation-mismatch')).toHaveTextContent(/diferencia de .*122,77/);
+        }
         expect(document.body.textContent).not.toContain('N/D');
     });
 });
