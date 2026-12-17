@@ -107,6 +107,7 @@ def perf_db():
         companies.append(company)
     db.flush()
     for i, company in enumerate(companies):
+        fx_rate = Decimal("0.92") if company.currency == "USD" else Decimal("1.17")
         db.add(
             Position(
                 portfolio_id=port.id,
@@ -120,12 +121,13 @@ def perf_db():
                 currency=company.currency,
                 base_currency="EUR",
                 market_value_native=Decimal((10 + i) * (110 + i)),
-                market_value_base=Decimal((10 + i) * (110 + i)) * Decimal("0.92"),
+                market_value_base=Decimal((10 + i) * (110 + i)) * fx_rate,
                 cost_basis_native=Decimal((10 + i) * 100),
-                cost_basis_base=Decimal((10 + i) * 100) * Decimal("0.92"),
-                unrealized_pnl_base=Decimal(10 * (10 + i)),
-                realized_pnl_base=Decimal(10 * (10 + i)),
-                fx_rate=Decimal("0.92"),
+                cost_basis_base=Decimal((10 + i) * 100) * fx_rate,
+                unrealized_pnl_base=Decimal(10 * (10 + i)) * fx_rate,
+                realized_pnl_base=Decimal(10 * (10 + i)) * fx_rate,
+                # Riesgo exige que el tipo guardado coincida con el tipo canónico.
+                fx_rate=fx_rate,
                 source="seed",
                 as_of=today,
             )

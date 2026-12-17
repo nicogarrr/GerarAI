@@ -149,9 +149,16 @@ def world():
             ]
         )
 
-        # Bottleneck evidence on T1: 2 public news + 1 fund letter + 1 private own_thesis doc
-        n1 = NewsEvent(tenant_id=1, title="Grid shortages", url="https://news.example/grid", date=now)
-        n2 = NewsEvent(tenant_id=1, title="Transformer queue", url="https://news.example/trafo", date=now)
+        # T1: noticia con permiso explícito, noticia sin permiso, carta
+        # pública con licencia y tesis propia privada.
+        n1 = NewsEvent(
+            tenant_id=1, title="Grid shortages", url="https://news.example/grid",
+            date=now, source="press", metadata_={"public": True},
+        )
+        n2 = NewsEvent(
+            tenant_id=1, title="Transformer queue", url="https://news.example/trafo",
+            date=now, source="press",
+        )
         kdoc_pub = KnowledgeDocument(
             tenant_id=1,
             title="Public Letter",
@@ -181,6 +188,7 @@ def world():
                 theme="Semiconductores",
                 evidence_ids=[
                     f"news_event:{n1.id}",
+                    f"news_event:{n2.id}",
                     f"knowledge_chunk:{kc_pub.id}",
                     f"knowledge_chunk:{kc_priv.id}",
                 ],
@@ -316,6 +324,7 @@ def test_shared_bottlenecks_excludes_private_own_thesis_evidence(world: Session)
     urls = {item.url for item in semi.evidence if item.url}
     assert "https://news.example/grid" in urls
     assert "https://letter.example/q3" in urls
+    assert "https://news.example/trafo" not in urls
     assert "https://private.example/secret" not in urls
 
     # Own detected signal restores scope="tenant"

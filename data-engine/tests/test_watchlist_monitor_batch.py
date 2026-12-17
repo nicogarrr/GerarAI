@@ -19,7 +19,8 @@ def test_monitor_twenty_companies_has_constant_query_count():
         db.add(company)
         db.flush()
         db.add(ThesisVersion(company_id=company.id, version=1, status="published",
-                             expected_value=150, thesis_markdown="t", executive_summary="s"))
+                             expected_value=150, thesis_markdown="t", executive_summary="s",
+                             valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"}))
         db.add(ThesisVersion(company_id=company.id, version=2, status="draft",
                              expected_value=900, thesis_markdown="t", executive_summary="s"))
         db.add(FundamentalModelVersion(

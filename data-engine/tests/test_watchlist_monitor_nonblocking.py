@@ -38,6 +38,7 @@ def monitor_app(tmp_path):
             ))
             db.add(ThesisVersion(tenant_id=tenant_id, company_id=company.id, version=tenant_id,
                                  status="published", expected_value=value,
+                                 valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"},
                                  thesis_markdown="synthetic", executive_summary="synthetic"))
         db.commit()
 
