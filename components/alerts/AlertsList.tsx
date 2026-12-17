@@ -517,9 +517,9 @@ export function AlertsList(props: Props) {
     // (p. ej. «10 reglas · 3 tuyas · 5 automáticas»), y pintar un 0 del
     // origen excluido por el propio chip era ruido incoherente.
     const originParts = visibleCount > 1 ? [
-        visibleOrigins.mine > 0 ? ti('alerts.view.originMine', { mine: visibleOrigins.mine }) : null,
-        visibleOrigins.automatic > 0 ? ti('alerts.view.originAutomatic', { automatic: visibleOrigins.automatic }) : null,
-        visibleOrigins.unknown > 0 ? ti('alerts.view.originUnknown', { unknown: visibleOrigins.unknown }) : null,
+        visibleOrigins.mine > 0 ? ti(visibleOrigins.mine === 1 ? 'alerts.view.originMineOne' : 'alerts.view.originMine', { mine: visibleOrigins.mine }) : null,
+        visibleOrigins.automatic > 0 ? ti(visibleOrigins.automatic === 1 ? 'alerts.view.originAutomaticOne' : 'alerts.view.originAutomatic', { automatic: visibleOrigins.automatic }) : null,
+        visibleOrigins.unknown > 0 ? ti(visibleOrigins.unknown === 1 ? 'alerts.view.originUnknownOne' : 'alerts.view.originUnknown', { unknown: visibleOrigins.unknown }) : null,
     ].filter(Boolean) : [];
     const originSummary = originParts.length > 0 ? ` · ${originParts.join(' · ')}` : '';
     const chip = (value: AlertListFilter, text: string) => (
