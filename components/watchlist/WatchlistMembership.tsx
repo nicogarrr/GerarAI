@@ -16,8 +16,20 @@ export function useConfirmWatchlistRemoval() {
     return useContext(Membership).confirmRemoval;
 }
 
+// Identifica la acción por su destino o su etiqueta, no por su posición.
+// El orden de opciones puede variar entre el fallback y la fila resuelta.
+function focusKey(target: Element): string | null {
+    if (target.matches('a[href]')) return `link:${target.getAttribute('href')}`;
+    if (target.matches('summary')) return 'summary';
+    if (target.matches('button')) {
+        const label = (target.getAttribute('aria-label') ?? target.textContent ?? '').replace(/\s+/g, ' ').trim();
+        return label ? `button:${label}` : null;
+    }
+    return null;
+}
+
 // Al resolver un Suspense de cotización, React sustituye la fila completa.
-// Recuperar solo el enlace o el menú de la MISMA empresa en la misma tabla;
+// Recuperar solo el mismo control de la MISMA empresa en la misma tabla;
 // nunca mover el foco en una baja, al paginar o si el usuario ya lo cambió.
 function keepRowFocus(row: HTMLElement | null) {
     if (!row) return;
@@ -27,15 +39,15 @@ function keepRowFocus(row: HTMLElement | null) {
         if (!parent || !active || !row.contains(active)) return;
         const details = active.closest('details');
         const open = details?.open;
-        const selector = details
-            ? (active.matches('a') ? 'details a' : 'details summary')
-            : (active.matches('a') ? 'a' : null);
-        if (!selector) return;
+        const key = focusKey(active);
+        if (!key || (!details && !active.matches('a[href]'))) return;
         queueMicrotask(() => {
             if (row.isConnected || !parent.isConnected || row.ownerDocument.activeElement !== row.ownerDocument.body) return;
             const next = Array.from(parent.children).find(child => child.getAttribute('data-watch-symbol') === row.dataset.watchSymbol);
-            const target = next?.querySelector<HTMLElement>(selector);
-            if (!target || target.getAttribute('href') !== active.getAttribute('href')) return;
+            const matches = Array.from(next?.querySelectorAll<HTMLElement>('a[href], summary, button:not(:disabled)') ?? [])
+                .filter(target => Boolean(target.closest('details')) === Boolean(details) && focusKey(target) === key);
+            if (matches.length !== 1) return;
+            const target = matches[0];
             const menu = target.closest('details');
             if (menu && open) menu.open = true;
             target.focus({ preventScroll: true });

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { WatchlistEntry, WatchlistMembership } from '@/components/watchlist/WatchlistMembership';
 
-function View({ symbol = 'AAA', phase }: { symbol?: string; phase: string }) {
+function View({ symbol = 'AAA', phase, canRemove = true }: { symbol?: string; phase: string; canRemove?: boolean }) {
     return <WatchlistMembership>
         <a href="/watchlist?page=2">Siguiente</a>
         <table><tbody>{symbol &&
@@ -12,6 +12,10 @@ function View({ symbol = 'AAA', phase }: { symbol?: string; phase: string }) {
                     <details>
                         <summary>Opciones</summary>
                         <a href={`/research/${symbol}`}>Análisis</a>
+                        <a href={`/research/${symbol}?view=financials`}>Finanzas</a>
+                        <button type="button" aria-label={`Crear alerta para ${symbol}`}>Alerta</button>
+                        <button type="button">Registrar compra</button>
+                        {canRemove && <button type="button" aria-label={`Quitar ${symbol} de la watchlist`}>Quitar</button>}
                     </details>
                 </td>
             </WatchlistEntry>
@@ -20,7 +24,7 @@ function View({ symbol = 'AAA', phase }: { symbol?: string; phase: string }) {
 }
 
 describe('foco de Seguimiento al sustituir la fila por streaming', () => {
-    it.each(['AAA', 'Opciones', 'Análisis'])('mantiene %s y el estado del menú al resolver la cotización', async name => {
+    it.each(['AAA', 'Opciones', 'Análisis', 'Finanzas', 'Alerta', 'Registrar compra', 'Quitar'])('mantiene %s y el estado del menú al resolver la cotización', async name => {
         const view = render(<View phase="inicial" />);
         if (name !== 'AAA') screen.getByText('Opciones').click();
         const original = screen.getByText(name);
@@ -39,6 +43,15 @@ describe('foco de Seguimiento al sustituir la fila por streaming', () => {
         const view = render(<View phase="inicial" />);
         screen.getByText('AAA').focus();
         view.rerender(<View phase="cambio" symbol={symbol} />);
+        await Promise.resolve();
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    it('no sustituye una acción ausente por otra acción de la misma fila', async () => {
+        const view = render(<View phase="inicial" />);
+        screen.getByText('Opciones').click();
+        screen.getByRole('button', { name: 'Quitar AAA de la watchlist' }).focus();
+        view.rerender(<View phase="vivo" canRemove={false} />);
         await Promise.resolve();
         expect(document.activeElement).toBe(document.body);
     });
