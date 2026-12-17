@@ -246,6 +246,71 @@ def test_buscar_en_el_feed_por_titulo_ticker_y_autor(db):
     assert service.feed(db, query="%")["items"] == []
 
 
+def test_busqueda_ticker_exacto_precede_coincidencia_textual_y_autor_seguido(db):
+    from app.models import ThesisInvestorFollow
+
+    doc = KnowledgeDocument(
+        tenant_id=3, title="Tesis de saneamiento", author="nora", document_type="own_thesis",
+        ticker="OTHER", language="es", status="ready", metadata_={},
+    )
+    db.add(doc)
+    db.flush()
+    candidate = CommunityThesisPublication(
+        tenant_id=3, user_id="nora", author_username="nora", document_id=doc.id,
+        title=doc.title, ticker=doc.ticker, summary="", visibility="public", version=1,
+    )
+    db.add(candidate)
+    db.add(ThesisInvestorFollow(
+        tenant_id=2, user_id="reader", followed_tenant_id=3, followed_user_id="nora",
+    ))
+    db.commit()
+    as_user(db, 2, "reader", "marco")
+    # Sin consulta, la coincidencia textual gana por follow; con consulta
+    # caseless tiene que bajar una posición, no desaparecer del resultado.
+    assert service.feed(db)["items"][0]["id"] == candidate.id
+    assert [r["id"] for r in service.feed(db, query="san")["items"]] == [db.info["public_id"], candidate.id]
+
+
+def test_subida_rechaza_ticker_malformado_antes_de_ingesta(db, monkeypatch):
+    as_user(db, 2, "reader", "marco")
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("un ticker malformado no puede llegar a la ingesta")
+
+    monkeypatch.setattr(service.KnowledgeLibraryService, "ingest_bytes", forbidden)
+    publications = select(sa.func.count()).select_from(CommunityThesisPublication).execution_options(
+        include_all_tenants=True,
+    )
+    before = db.scalar(publications)
+    with pytest.raises(service.CommunityThesisError, match="no parece un símbolo") as upload:
+        service.publish_upload(
+            db, title="Tesis de prueba", summary="", ticker="ZZZZNOPE", visibility="public",
+            price_cents=None, language="es", content=b"contenido de prueba", filename="sample.md",
+            content_type="text/markdown",
+        )
+    assert upload.value.status == 422
+    assert not db.new
+    assert db.scalar(publications) == before
+
+
+def test_lista_rechaza_ticker_malformado_antes_de_crear_token(db, monkeypatch):
+    from app.models import SharedList
+    from app.services import shared_lists
+
+    as_user(db, 2, "reader", "marco")
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("un ticker malformado no puede llegar a crear un token")
+
+    monkeypatch.setattr(shared_lists.secrets, "token_urlsafe", forbidden)
+    monkeypatch.setattr(shared_lists, "_watchlist_items", lambda _db: [{"symbol": "ZZZZNOPE"}])
+    with pytest.raises(shared_lists.CommentError, match="ZZZZNOPE") as share:
+        shared_lists.create(db, "watchlist", "Lista de prueba", "", "community")
+    assert share.value.status_code == 422
+    assert not db.new
+    assert db.scalar(select(sa.func.count()).select_from(SharedList)) == 0
+
+
 def test_nueva_version_retira_la_anterior_de_biblioteca(db):
     from app.models import KnowledgeDocument as _Doc
     from app.services.knowledge_library_service import (
