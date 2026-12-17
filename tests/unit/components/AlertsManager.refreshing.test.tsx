@@ -1,0 +1,96 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+
+import AlertsManager from '@/components/alerts/AlertsManager';
+import type { Alert, TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
+import type { AlertsInboxArrival } from '@/lib/alerts/alerts-overview-fetch';
+import type { AlertInboxMeta } from '@/lib/alerts/inbox';
+
+const mocks = vi.hoisted(() => ({ overview: vi.fn(), mutate: vi.fn(), channels: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/actions/alerts.actions', () => ({
+    createAlertResult: mocks.mutate, setAlertSnooze: mocks.mutate, updateAlert: mocks.mutate,
+    deleteAlert: mocks.mutate, actOnTriggeredAlert: mocks.mutate, getAlertBacklogSummary: vi.fn(async () => null),
+}));
+vi.mock('@/lib/alerts/alerts-overview-fetch', () => ({ fetchAlertsOverview: mocks.overview }));
+vi.mock('@/lib/alerts/delivery-channels-fetch', () => ({ fetchDeliveryChannels: mocks.channels }));
+vi.mock('@/components/search/TickerSearchInput', () => ({ TickerSearchInput: () => <input aria-label="Símbolo" /> }));
+
+const rule: Alert = {
+    _id: '1', symbol: 'AAPL', type: 'price_below', condition: { operator: '<', value: 120 },
+    isActive: true, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+    channels: ['in_app'], triggerCount: 1,
+};
+const delivery = (id: number, ticker: string, severity: string): TriggeredAlertDelivery => ({
+    id, title: `Aviso ${ticker}`, message: '', severity, status: 'open', alert_type: 'price_below',
+    channels: [], deliveries: {}, ticker, triggeredAt: null, sourceUrl: null, companyName: null,
+    eventDate: null, eventDateSource: null, eventForm: null, createdAt: rule.createdAt,
+});
+const pageMeta = (critical: number, high: number): AlertInboxMeta => ({
+    total: critical + high, offset: 0, limit: 15, priorityOnly: true,
+    openCount: { open: critical + high, critical, high, medium: 0, low: 0, info: 0 },
+    asOf: null, stale: false,
+});
+const exact = [delivery(1, 'AAPL', 'critical'), delivery(2, 'NVDA', 'high')];
+const sample = [delivery(3, 'MSFT', 'critical')];
+
+// Regresión 2026-12-17: en cada refresco de fondo, si el overview
+// (ligero) llegaba antes que la bandeja exacta (pesada), la vista se
+// degradaba a la muestra: contadores fuera, «Muestra de avisos
+// recientes. Calculando el total…» y tarjetas de la muestra, hasta que
+// la exacta volvía. Y si la bandeja fallaba, los contadores conocidos
+// se perdían hasta reintentar.
+it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que llega la nueva', async () => {
+    mocks.channels.mockResolvedValue({ telegramSubs: null, emailStatus: null, pushStatus: null });
+    mocks.overview.mockResolvedValueOnce({
+        result: { ok: true, alerts: [rule] }, telegramStatus: null, recent: exact, page: pageMeta(1, 1),
+    });
+    render(<AlertsManager userId="test-user-refresh" deliveryChannels={<button>Canales</button>} />);
+    expect(await screen.findByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
+    expect(screen.getByText(/NVDA/)).toBeVisible();
+
+    let arrive!: (arrival: AlertsInboxArrival) => void;
+    mocks.overview.mockImplementationOnce(async (
+        _preview: unknown, onInbox: (arrival: AlertsInboxArrival) => void,
+    ) => {
+        arrive = onInbox;
+        return {
+            result: { ok: true, alerts: [rule] }, telegramStatus: null,
+            recent: sample, page: null, inboxPending: true,
+        };
+    });
+    await act(async () => {
+        window.dispatchEvent(new Event('gerarai:alert-rules-refresh'));
+    });
+    await waitFor(() => expect(mocks.overview).toHaveBeenCalledTimes(2));
+    // Overview ya resolvió y la exacta sigue en vuelo: nada de muestra.
+    expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
+    expect(screen.getByText(/NVDA/)).toBeVisible();
+    expect(screen.queryByText(/MSFT/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Muestra de avisos recientes/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Calculando el total de la bandeja/)).not.toBeInTheDocument();
+
+    await act(async () => arrive({ recent: [exact[0]], page: pageMeta(1, 0) }));
+    expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 1');
+    expect(screen.queryByText(/NVDA/)).not.toBeInTheDocument();
+
+    // Si la bandeja nueva falla, el contador conocido se queda con su
+    // aviso de error, en vez de desaparecer.
+    mocks.overview.mockImplementationOnce(async (
+        _preview: unknown, onInbox: (arrival: AlertsInboxArrival) => void,
+    ) => {
+        arrive = onInbox;
+        return {
+            result: { ok: true, alerts: [rule] }, telegramStatus: null,
+            recent: sample, page: null, inboxPending: true,
+        };
+    });
+    await act(async () => {
+        window.dispatchEvent(new Event('gerarai:alert-rules-refresh'));
+    });
+    await waitFor(() => expect(mocks.overview).toHaveBeenCalledTimes(3));
+    await act(async () => arrive({ inboxError: true }));
+    expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 1');
+    expect(screen.getByText(/No se ha podido actualizar la bandeja/)).toBeVisible();
+    expect(screen.queryByText(/MSFT/)).not.toBeInTheDocument();
+});
