@@ -8,6 +8,7 @@ import type { NextRequest } from 'next/server';
 const EMPTY_EVENTS: ChartEvents = {
     events: [],
     averageCost: null,
+    averageCostCurrency: null,
     firstBuyDate: null,
     holdingNotice: null,
     eventsNotice: null,

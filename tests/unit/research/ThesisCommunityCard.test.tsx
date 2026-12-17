@@ -140,7 +140,7 @@ describe('Comunidad de la tesis', () => {
     // No es un error: se abre el formulario guiado con el aviso de privacidad.
     await waitFor(() => expect(screen.getByTestId('thesis-username-form')).toBeInTheDocument());
     expect(screen.queryByTestId('thesis-community-error')).not.toBeInTheDocument();
-    expect(screen.getByTestId('thesis-username-hint').textContent).toContain('No uses tu nombre real');
+    expect(screen.getByTestId('thesis-username-hint').textContent).toContain('sin usar tu nombre real');
 
     fireEvent.change(screen.getByTestId('thesis-username-input'), { target: { value: 'Inversor_1' } });
     fireEvent.click(screen.getByTestId('thesis-username-save'));

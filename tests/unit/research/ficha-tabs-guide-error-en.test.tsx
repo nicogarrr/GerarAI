@@ -38,7 +38,7 @@ describe('Pestañas de la ficha, guía y pantalla de error en inglés', () => {
         expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([links[1]]);
         expect(nav).toHaveClass('flex-wrap');
         expect(nav).not.toHaveClass('overflow-x-auto');
-        for (const link of links) expect(link).toHaveClass('min-h-[44px]');
+        for (const link of links) expect(link).toHaveClass('min-h-12');
     });
 
     it('guía de investigación en inglés', () => {

@@ -121,7 +121,7 @@ describe('ExpectationsList / DocumentsList', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Página 1 de 3')).toBeVisible();
+    expect(screen.getByText(/Página 1 de 3/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
     expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(10);
     // Auditorías 9/10/11: «Siguiente» no avanzaba en Documentos (46 docs,
@@ -140,7 +140,7 @@ describe('ExpectationsList / DocumentsList', () => {
     expect(screen.getByText('Informe 10-K especial')).toBeVisible();
     expect(screen.queryByRole('navigation')).toBeNull();
     fireEvent.change(search, { target: { value: '' } });
-    expect(screen.getByText('Página 1 de 3')).toBeVisible();
+    expect(screen.getByText(/Página 1 de 3/)).toBeVisible();
     expect(screen.getAllByText(/^(Doc|Informe)/)).toHaveLength(10);
   });
 
