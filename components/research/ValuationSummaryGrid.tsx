@@ -7,7 +7,7 @@ import { isUnofficialSource } from '@/lib/research/source-quality';
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { InfoTip } from '@/components/ui/info-tip';
-import { baseRateReach, baseRateText, boundedSafetyMargin, reverseBaseRateMissing, piotroskiSignalText, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
+import { baseRateReach, baseRateText, boundedSafetyMargin, reverseBaseRateMissing, safetyMarginPercentDigits, piotroskiSignalText, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { intlLocale } from '@/lib/i18n/locale';
@@ -192,7 +192,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   return <article className="surface-card min-w-0 rounded-lg border border-gray-800 bg-surface-1 p-3">
     <div className="flex min-w-0 items-center justify-between gap-2">
       <h3 className="min-w-0 text-base font-bold text-gray-100"><Link className="inline-flex min-h-11 min-w-11 items-center underline decoration-gray-700 underline-offset-4" href={`/research/${encodeURIComponent(item.ticker)}`}>{item.ticker}</Link></h3>
-      <p className="shrink-0 text-right" data-testid="valuation-margin"><span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</span><span className={`text-base font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value)}`}</span></p>
+      <p className="shrink-0 text-right" data-testid="valuation-margin"><span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</span><span className={`text-base font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value, { digits: safetyMarginPercentDigits(boundedSafetyMargin(margin).value) })}`}</span></p>
     </div>
     <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
       <div className="col-span-2"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}{(fair.value == null || margin === null) ? <InfoTip label={t('researchShared.valuationSummary.fairValue')}>{fair.value == null && fair.reason ? <p>{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p> : null}{fair.value == null ? <p>{t('researchShared.valuationSummary.inferencePending')}</p> : null}{marginMissingKey ? <p>{t(marginMissingKey)}</p> : null}</InfoTip> : null}</dt><dd className="mt-0.5">{extremeSide && fair.value != null ? <span data-testid="valuation-fair-value-capped" className="font-normal text-gray-400" title={fair.currency ? formatPrice(fair.value, fair.currency) : formatNumber(fair.value)}>{extremeSide === 'above' ? `>${formatNumber(5, { maximumFractionDigits: 0 })}×` : `<${formatNumber(0.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`}</span> : <CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} />}</dd>
@@ -209,11 +209,11 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
         {margin !== null && fair.value != null && majorPrice !== null && fair.currency ? (
           <dd className="mt-1 text-sm font-medium leading-snug text-gray-100" data-testid="valuation-verdict">
             {margin > 0
-              ? t('researchShared.valuationSummary.verdictBelow', { pct: formatPercent(margin), price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+              ? t('researchShared.valuationSummary.verdictBelow', { pct: formatPercent(margin, { digits: safetyMarginPercentDigits(margin) }), price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
               : margin < -1
                 ? t('researchShared.valuationSummary.verdictAboveDouble', { price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
                 : margin < 0
-                  ? t('researchShared.valuationSummary.verdictAbove', { pct: formatPercent(-margin), price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+                  ? t('researchShared.valuationSummary.verdictAbove', { pct: formatPercent(-margin, { digits: safetyMarginPercentDigits(margin) }), price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
                   : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
             {/* Sesión del precio del veredicto: las tarjetas mezclan mercados
                 y el margen contra un cierre de otra sesión debe decirlo. */}
