@@ -35,11 +35,11 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import redact_secrets
-from app.models.entities import Company, ConnectorState, InstrumentReference
+from app.models.entities import Company, ConnectorState
 from app.models.public_market_data import PublicFinancialFact, PublicSourceDocument
 from app.services.connectors import form13f_dataset as ds
 from app.services.data_source_health import get_data_source_registry
-from app.services.investor_overlap import _cusip
+from app.services.investor_overlap import cusip_for_company, cusips_for_companies
 
 _REGISTRY_KEY = "form13f_dataset"
 
@@ -277,8 +277,10 @@ def linked_cusip_snapshot(db: Session, ticker: str, *, provider: str) -> LinkedS
     company = db.scalar(select(Company).where(Company.ticker == normalized))
     if company is None:
         return None
-    reference = db.scalar(select(InstrumentReference).where(InstrumentReference.ticker_normalized == normalized))
-    cusip, identity = _cusip(company, reference)
+    # Identidad por el resolver comun: la referencia de la misma clase
+    # puede venir con guion (BRK-B) para la Company BRK.B, y un CUSIP
+    # compartido con la clase hermana es conflicto, no tenencias.
+    cusip, identity = cusip_for_company(db, company)
     if cusip is None:
         return LinkedSnapshot(company=company, cusip=cusip, identity=identity, doc=None, status="sin_identificador")
     listing = PublicSourceDocument.listing_key
@@ -395,14 +397,11 @@ def institutional_holders_many(db: Session, tickers: list[str]) -> dict[str, dic
     companies = {c.ticker: c for c in db.scalars(select(Company).where(Company.ticker.in_(unique)))}
     if not companies:
         return dict.fromkeys(unique)
-    refs = {
-        r.ticker_normalized: r
-        for r in db.scalars(select(InstrumentReference).where(InstrumentReference.ticker_normalized.in_(list(companies))))
-    }
+    cusips = cusips_for_companies(db, list(companies.values()))
     snaps: dict[str, LinkedSnapshot] = {}
     with_cusip: list[tuple[str, Company, str, str | None]] = []
     for ticker, company in companies.items():
-        cusip, identity = _cusip(company, refs.get(ticker))
+        cusip, identity = cusips[company.ticker.strip().upper()]
         if cusip is None:
             snaps[ticker] = LinkedSnapshot(company=company, cusip=None, identity=identity, doc=None, status="sin_identificador")
         else:
@@ -478,11 +477,18 @@ def institutional_holders_many(db: Session, tickers: list[str]) -> dict[str, dic
 
 
 def universe_cusips(db: Session) -> dict[str, Company]:
-    """CUSIP verificado -> empresa, para todo el universo (general, nunca por ticker)."""
-    refs = {r.ticker_normalized: r for r in db.scalars(select(InstrumentReference))}
+    """CUSIP verificado -> empresa, para todo el universo (general, nunca por ticker).
+
+    Pasa por el resolver comun de clases: BRK.B encuentra su referencia
+    BRK-B y un CUSIP compartido entre clases hermanas no entra (antes el
+    setdefault se lo quedaba la primera y la otra clase heredaba o
+    perdia las tenencias en silencio).
+    """
+    companies = list(db.scalars(select(Company).order_by(Company.id)).all())
+    cusips = cusips_for_companies(db, companies)
     out: dict[str, Company] = {}
-    for company in db.scalars(select(Company).order_by(Company.id)):
-        cusip, _ = _cusip(company, refs.get(company.ticker.strip().upper()))
+    for company in companies:
+        cusip, _ = cusips[company.ticker.strip().upper()]
         if cusip:
             out.setdefault(cusip, company)
     return out
