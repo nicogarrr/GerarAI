@@ -70,7 +70,7 @@ function renderIcon(icon: PanelProps['icon']) {
     if (!icon) return null;
     if (typeof icon === 'function' || (typeof icon === 'object' && '$$typeof' in icon)) {
         const Icon = icon as LucideIcon;
-        return <Icon aria-hidden className="mt-1 h-5 w-5 shrink-0 text-teal-300" />;
+        return <Icon aria-hidden className="mt-1 h-5 w-5 shrink-0 text-accent-ink" />;
     }
     return icon;
 }
@@ -121,7 +121,7 @@ export function Panel({
 
     return (
         <section
-            className={cn('surface-card rounded-xl border border-gray-700/60 bg-surface-1', spacing.container, className)}
+            className={cn('surface-card rounded-xl border border-theme-separator/60 bg-surface-1', spacing.container, className)}
             {...props}
         >
             {title || icon || description || actions ? (
@@ -129,16 +129,16 @@ export function Panel({
                 {renderIcon(icon)}
                 <div className="min-w-0">
                     <div className="flex items-center gap-1">
-                        {title ? React.createElement(titleAs, { className: 'text-lg font-semibold tracking-tight text-gray-100' }, title) : null}
+                        {title ? React.createElement(titleAs, { className: 'text-lg font-semibold tracking-tight text-ink-heading' }, title) : null}
                         {description && descriptionMode === 'info' ? <InfoTip label={title}>{description}</InfoTip> : null}
                     </div>
-                    {description && descriptionMode === 'inline' ? <p className="mt-1.5 text-base leading-relaxed text-gray-400">{description}</p> : null}
+                    {description && descriptionMode === 'inline' ? <p className="mt-1.5 text-base leading-relaxed text-foreground">{description}</p> : null}
                 </div>
                 {actions ? (
                     <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>
                 ) : null}
                 {toggleable && !hydrated ? (
-                    <p className={cn('text-sm leading-6 text-gray-400', mobileOnly && 'md:hidden')} id={`${contentId}-hydrate`}>
+                    <p className={cn('text-sm leading-6 text-foreground', mobileOnly && 'md:hidden')} id={`${contentId}-hydrate`}>
                         {t('ui.panel.expandWait')}
                     </p>
                 ) : null}
@@ -150,7 +150,7 @@ export function Panel({
                         aria-controls={contentId}
                         aria-expanded={effectiveOpen}
                         className={cn(
-                            '-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-surface-2 hover:text-gray-200',
+                            '-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-2 hover:text-ink-emphasis',
                             mobileOnly && 'md:hidden',
                         )}
                         onClick={() => setOpen((value) => !value)}
