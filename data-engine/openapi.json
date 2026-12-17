@@ -229,6 +229,17 @@
             ],
             "title": "As Of"
           },
+          "filtered_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filtered Total"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ResearchAlertOut"
@@ -250,6 +261,17 @@
           "priority_only": {
             "title": "Priority Only",
             "type": "boolean"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
           },
           "stale": {
             "default": false,
@@ -40845,7 +40867,7 @@
     },
     "/api/alerts/inbox": {
       "get": {
-        "description": "Bandeja de alertas con totales anteriores al corte y a la vista de prioridad.",
+        "description": "Bandeja de alertas con totales anteriores al corte y a la vista de prioridad.\n\n`q` busca por subcadena de ticker en toda la bandeja (mismo\ncriterio que el buscador de reglas de la UI), antes de paginar:\nfiltrar solo la página ya cargada escondía avisos del valor que\nvivían en otra página y el «sin coincidencias» era falso.",
         "operationId": "alert_inbox_api_alerts_inbox_get",
         "parameters": [
           {
@@ -40879,6 +40901,23 @@
               "default": true,
               "title": "Priority Only",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
             }
           },
           {
