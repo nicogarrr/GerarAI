@@ -11,9 +11,14 @@ import { readFileSync } from 'node:fs';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const page = read('app/(root)/research/[ticker]/page.tsx');
-assert.ok(page.includes('data-testid="valuation-canonical-fair-value"'), 'banner canónico en Valoración');
-assert.ok(page.includes('getCanonicalFairValue(ticker)'), 'misma lectura canónica que Resumen');
-assert.ok((page.match(/canonicalBanner\(\)/g) ?? []).length >= 2, 'banner en bloqueada y no publicable');
+const view = page.slice(page.indexOf('async function ValuationView'), page.indexOf('async function MarketOpportunityView'));
+const banner = read('components/research/ValuationCanonicalBanner.tsx');
+assert.ok(banner.includes('data-testid="valuation-canonical-fair-value"'), 'banner canónico renderiza un bloque identificable');
+assert.match(view, /if \(!valuation\) \{\s*(?:\/\/[^\n]*\n\s*)*const canonical = await getCanonicalFairValue\(ticker\);[\s\S]*?<ValuationCanonicalBanner canonical=\{canonical\}/, 'sin corrida usa la lectura canónica');
+assert.match(view, /const canonicalBanner = async \(\) => \{\s*const canonical = await getCanonicalFairValue\(ticker\);[\s\S]*?return <ValuationCanonicalBanner canonical=\{canonical\}/, 'el helper usa la lectura canónica y renderiza el banner real');
+assert.match(view, /if \(blocked\) \{\s*const banner = await canonicalBanner\(\);\s*return banner \? <div[^>]*>\{banner\}\{blocked\}/, 'motor bloqueado muestra reconciliación antes del motivo');
+assert.match(view, /if \(notPublishable\) \{\s*const banner = await canonicalBanner\(\);[\s\S]*?\{banner\}/, 'motor no publicable conserva la reconciliación');
+assert.match(view, /const showCanonicalBanner = canonicalBannerNeeded\(\{[\s\S]*?\{showCanonicalBanner && canonical \? \(\s*<ValuationCanonicalBanner/, 'motor publicable solo muestra reconciliación cuando corresponde');
 
 const es = JSON.parse(read('lib/i18n/messages/es/research.json'));
 const en = JSON.parse(read('lib/i18n/messages/en/research.json'));
