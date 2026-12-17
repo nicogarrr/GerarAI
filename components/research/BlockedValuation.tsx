@@ -4,13 +4,22 @@ import { termLabel } from '@/components/research/FundamentalModelPanels';
 import { sourceDisplay } from '@/lib/research/source-display';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
+import { blockerLabel, valuationBlockerReasons } from '@/lib/research/valuation-display';
 
 /** Solo presenta el bloqueo persistido. No sustituye datos ni ajusta márgenes. */
 export default function BlockedValuation({ valuation, ticker, locale = 'es' }: { valuation: ResearchValuation; ticker: string; locale?: Locale }) {
     const t = createTranslator(locale);
     const term = (raw: string) => termLabel(raw, locale);
-    const missing = valuation.missing_inputs ?? [];
+    // Motivos de todas las copias (nivel superior y traza): antes solo se
+    // leía missing_inputs superior y salía «el motor no especifica» habiendo
+    // bloqueos/notas registrados en la corrida.
+    const reasons = valuationBlockerReasons(valuation);
+    const missing = reasons.missingInputs;
     const negativeFcf = missing.includes('non_negative_fcf_margin');
+    const reasonParts = [
+        ...reasons.blockers.map((id) => blockerLabel(id, locale)),
+        ...reasons.notes,
+    ];
     const periods = Object.entries(valuation.trace?.periods ?? {}).filter(([, period]) => period);
     const source = valuation.trace?.input_source;
     const href = (view: string) => `/research/${encodeURIComponent(ticker)}?view=${view}`;
@@ -19,7 +28,7 @@ export default function BlockedValuation({ valuation, ticker, locale = 'es' }: {
             <h2 className="font-semibold text-gray-100">{t('research.blockedValuation.title', { model: term(valuation.model_type) })}</h2>
             <p>{negativeFcf
                 ? t('research.blockedValuation.negativeFcf')
-                : t('research.blockedValuation.missingInputs', { inputs: missing.map((item) => term(item)).join(', ') || t('research.blockedValuation.missingUnspecified') })}</p>
+                : t('research.blockedValuation.missingInputs', { inputs: [...missing.map((item) => term(item)), ...reasonParts].join(', ') || t('research.blockedValuation.missingUnspecified') })}</p>
             {/* Procedencia y periodos a un toque; los ids internos de hechos
                 no se pintan: no dicen nada a quien decide. */}
             <details>
