@@ -137,17 +137,19 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
 // Mientras el total se calcula, Reconocer/Descartar no quedan en gris:
 // actúan sobre la muestra y la bandeja exacta se relee ya triada.
 it('con el total calculando, descartar sobre la muestra funciona y relee la exacta', async () => {
+    const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const freshSample = [{ ...sample[0], createdAt: recent, triggeredAt: recent }];
     mocks.channels.mockResolvedValue({ telegramSubs: null, emailStatus: null, pushStatus: null });
     mocks.overview.mockImplementationOnce(async (preview: (data: unknown) => void) => {
         preview({
-            result: { ok: true, alerts: [rule] }, telegramStatus: null, recent: sample,
+            result: { ok: true, alerts: [rule] }, telegramStatus: null, recent: freshSample,
         });
         return {
             result: { ok: true, alerts: [rule] }, telegramStatus: null,
-            recent: sample, page: null, inboxPending: true,
+            recent: freshSample, page: null, inboxPending: true,
         };
     });
-    mocks.mutate.mockResolvedValue({ ...sample[0], status: 'resolved' });
+    mocks.mutate.mockResolvedValue({ ...freshSample[0], status: 'resolved' });
     mocks.inbox.mockResolvedValue({ recent: [], page: pageMeta(0, 0) });
     render(<AlertsManager userId="test-user-preview" deliveryChannels={<button>Canales</button>} />);
     expect(await screen.findByRole('heading', { name: /^MSFT\b/ })).toBeVisible();

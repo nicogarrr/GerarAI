@@ -147,6 +147,9 @@ beforeEach(() => {
 });
 
 describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () => {
+    // La lectura recibe offset, alcance, señal opcional y consulta de ticker.
+    // Los casos de este bloque no buscan: exigen la consulta vacía, no omitirla.
+    const unfilteredPage = (offset: number, priorityOnly: boolean) => [offset, priorityOnly, undefined, ''];
     const metadata = (high: number, offset = 0, priorityOnly = true): AlertInboxMeta => ({
         openCount: { open: high + 1, high, critical: 0, medium: 1, low: 0, info: 0 },
         offset, limit: 15, total: high + 3, priorityOnly, asOf: null, stale: false,
@@ -202,7 +205,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(summary.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(bell).toHaveAccessibleName(name);
         expect(filter).toHaveAttribute('aria-pressed', 'false');
-        expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [0, false]]);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(15, true), unfilteredPage(0, false)]);
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
     });
 
@@ -240,7 +243,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         fireEvent.click(screen.getByRole('button', { name: back }));
         expect(await screen.findByText(empty)).toBeVisible();
         expect(screen.queryByText(all)).toBeNull();
-        expect(api.fetchAlertInbox.mock.calls).toEqual([[0, false], [0, false], [0, true]]);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, false), unfilteredPage(0, false), unfilteredPage(0, true)]);
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
     });
 
@@ -262,7 +265,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(await screen.findByText('No hay alertas por revisar.')).toBeVisible();
         expect(screen.queryByTestId('alerts-badge')).toBeNull();
         expect(screen.getByRole('button', { name: 'Ver historial' })).toBeVisible();
-        expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true), unfilteredPage(0, true)]);
     });
 
     it('la muestra de seguimiento no aparece como tarea mientras llega el total', async () => {
@@ -290,12 +293,11 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         })));
         render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
 
-        expect(await screen.findByText('Muestra de avisos recientes. Calculando el total de la bandeja…')).toBeVisible();
+        expect(await screen.findByText('Muestra de avisos recientes. Calculando el total de la bandeja… Puedes reconocer o descartar ya.')).toBeVisible();
         expect(screen.getByRole('heading', { name: 'FIX10· Precio' })).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Reconocer' })).toBeDisabled();
-        // Deshabilitado con motivo visible, no solo en gris.
-        expect(screen.getByText(/Reconocer y descartar se activan cuando la bandeja exacta/)).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Reconocer' })).toHaveAttribute('aria-describedby', 'alerts-triage-blocked-reason');
+        expect(screen.getByRole('button', { name: 'Reconocer' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Descartar' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Reconocer' })).not.toHaveAttribute('aria-describedby');
         expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
         expect(screen.queryByTestId('triggered-severity-summary')).not.toBeInTheDocument();
         expect(screen.queryByText(/1 por revisar/)).not.toBeInTheDocument();
@@ -309,6 +311,33 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(screen.getAllByRole('button', { name: 'Reconocer' })[0]).toBeEnabled();
         expect(screen.queryByText(/Calculando el total/)).not.toBeInTheDocument();
         expect(api.getTelegramStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('reconocer en la muestra pide el total exacto y una llegada anterior no resucita el aviso', async () => {
+        let finishOld!: () => void;
+        let finishNew!: (result: { page: AlertInboxMeta; recent: TriggeredAlertDelivery[] }) => void;
+        state.pending = new Promise<void>((resolve) => { finishOld = resolve; });
+        state.page = metadata(2);
+        const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        const rows = batch(10, 2).map((item) => ({ ...item, createdAt: recent, triggeredAt: recent }));
+        api.getRecentTriggeredAlerts.mockResolvedValue(rows);
+        api.fetchAlertInbox.mockReturnValueOnce(new Promise((resolve) => { finishNew = resolve; }));
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Reconocer' }));
+        await waitFor(() => expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true)]));
+        expect(api.actOnTriggeredAlert.mock.calls).toEqual([[10, 'acknowledge']]);
+        expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'FIX10· Precio' })).not.toBeInTheDocument();
+        try {
+            await act(async () => { finishOld(); });
+            expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+            expect(screen.queryByRole('heading', { name: 'FIX10· Precio' })).not.toBeInTheDocument();
+        } finally {
+            await act(async () => { finishNew({ page: metadata(1), recent: [rows[1]] }); });
+        }
+        expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
+        expect(screen.getByRole('heading', { name: 'FIX11· Precio' })).toBeVisible();
     });
 
     it('al volver a la pestaña combina focus y visibilitychange sin ocultar la siguiente visita', async () => {
@@ -333,7 +362,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
             fireEvent(document, new Event('visibilitychange'));
             fireEvent(window, new Event('focus'));
             await waitFor(() => expect(screen.getByTestId('alerts-badge')).toHaveTextContent('3'));
-            expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
+            expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true), unfilteredPage(0, true)]);
             expect(api.getTelegramStatus).toHaveBeenCalledTimes(1);
         } finally {
             clock.mockRestore();
@@ -364,7 +393,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         fireEvent.click(screen.getByRole('button', { name: 'Ver historial' }));
         expect(await screen.findByText('1–15 de 36')).toBeVisible();
         expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 33 (Alta ×33)');
-        expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [30, true], [0, false]]);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(15, true), unfilteredPage(30, true), unfilteredPage(0, false)]);
         expect(api.getTelegramStatus).toHaveBeenCalledTimes(1);
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
     });
@@ -387,7 +416,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(screen.getByText('No hay alertas por revisar.')).toBeVisible();
         expect(screen.getByRole('button', { name: 'Ver historial' })).toBeVisible();
         expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge'], [101, 'resolve']]);
-        expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true), unfilteredPage(0, true)]);
     });
 
     it('un fallo de paginación conserva el último dato y permite reintentar sin accionar', async () => {
@@ -403,7 +432,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         fireEvent.click(within(notice).getByRole('button', { name: 'Reintentar' }));
         await waitFor(() => expect(notice).not.toBeInTheDocument());
         expect(screen.getByText('16–16 de 16')).toBeVisible();
-        expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [15, true]]);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(15, true), unfilteredPage(15, true)]);
         expect(api.actOnTriggeredAlert).not.toHaveBeenCalled();
     });
 
@@ -428,7 +457,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(screen.queryByRole('button', { name: 'Descartar' })).toBeNull();
         fireEvent(window, new Event('online'));
         expect(await screen.findByText('No hay alertas por revisar.')).toBeVisible();
-        expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true), unfilteredPage(0, true)]);
         expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge']]);
     });
 
@@ -453,9 +482,9 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
             render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
             expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^2$/);
             fireEvent.click(within(screen.getByRole('region', { name: 'AAPL' })).getByRole('button', { name: 'Reconocer' }));
-            await waitFor(() => expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true]]));
+            await waitFor(() => expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true)]));
             fireEvent.click(screen.getByRole('button', { name: 'Ver historial' }));
-            expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, false]]);
+            expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true), unfilteredPage(0, false)]);
             // Recalculando: la campana conserva el valor descontado.
             expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
 
@@ -482,7 +511,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
                     await act(async () => vi.advanceTimersByTimeAsync(ALERTS_RATE_RETRY_MS - 1));
                     expect(api.fetchAlertInbox).toHaveBeenCalledTimes(2);
                     await act(async () => vi.advanceTimersByTimeAsync(1));
-                    expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, false], [0, false]]);
+                    expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true), unfilteredPage(0, false), unfilteredPage(0, false)]);
                     // La copia fechada no sustituye el conteo, pero la
                     // campana tampoco desaparece mientras se verifica.
                     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
@@ -492,7 +521,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
                 }
                 fireEvent.click(within(screen.getByText('No se ha podido actualizar la bandeja.')).getByRole('button', { name: 'Reintentar' }));
                 expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^1$/);
-                expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, false], [0, false], [0, false]]);
+                expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, true), unfilteredPage(0, false), unfilteredPage(0, false), unfilteredPage(0, false)]);
             }
             expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge']]);
         },
