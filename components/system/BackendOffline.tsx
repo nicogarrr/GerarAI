@@ -15,6 +15,7 @@ type Props = {
    * landmark anidaría dos `<main>`.
    */
   as?: 'main' | 'section';
+  headingLevel?: 1 | 2;
   scopedRetry?: boolean;
 };
 
@@ -23,7 +24,7 @@ type Props = {
  * consulta falla. Sustituye al crash de Server Components (error #441) por una
  * explicación accionable. Mismo patrón que el empty state de /screener.
  */
-export default async function BackendOffline({ feature, retryHref, as = 'main', scopedRetry = false }: Props) {
+export default async function BackendOffline({ feature, retryHref, as = 'main', headingLevel = 1, scopedRetry = false }: Props) {
   const t = await getT();
   const locale = await getLocale();
   // Hora del fallo: el estado de error la muestra
@@ -38,6 +39,7 @@ export default async function BackendOffline({ feature, retryHref, as = 'main', 
     timeZoneName: 'short',
   }).format(new Date());
   const Tag = as;
+  const Heading = headingLevel === 2 ? 'h2' : 'h1';
   return (
     <Tag
       {...(as === 'main' ? { id: 'content', tabIndex: -1 } : {})}
@@ -49,9 +51,9 @@ export default async function BackendOffline({ feature, retryHref, as = 'main', 
       <span className="rounded-full border border-gray-700/60 bg-gray-800/40 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
         {t('ui.system.badge')}
       </span>
-      <h1 className="text-2xl font-bold text-gray-100">
+      <Heading className="text-2xl font-bold text-gray-100">
         {t('ui.system.unavailable', { feature })}
-      </h1>
+      </Heading>
       <p className="max-w-md text-sm leading-6 text-gray-400">
         {t('ui.system.needsServer')}
       </p>

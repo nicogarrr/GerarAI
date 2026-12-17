@@ -19,10 +19,15 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/components/calendar/CompanyLogo', () => ({
     CompanyLogo: ({ ticker }: { ticker: string }) => <span data-testid="logo">{ticker}</span>,
 }));
-vi.mock('@/components/system/BackendOffline', () => ({ default: ({ feature }: { feature: string }) => <p>caído: {feature}</p> }));
+vi.mock('@/components/system/BackendOfflineAutoRetry', () => ({
+    BackendOfflineAutoRetry: () => null,
+    ScopedBackendOfflineRetry: () => null,
+}));
 const isBackendUnavailableError = vi.fn();
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: (e: unknown) => isBackendUnavailableError(e) }));
 
+import { isValidElement, type ComponentProps } from 'react';
+import BackendOffline from '@/components/system/BackendOffline';
 import { CalendarEvents } from '@/components/calendar/CalendarEvents';
 import { AppError } from '@/lib/types/errors';
 import type { CatalystCalendar, CatalystEvent } from '@/lib/actions/catalysts.actions';
@@ -85,7 +90,7 @@ describe('CalendarEvents', () => {
     it('estado partial: aviso de lista posiblemente incompleta', async () => {
         await show(calendar({ status: 'partial' }));
         openInfoTips();
-        expect(await screen.findByRole('status')).toHaveTextContent('puede estar incompleta');
+        expect((await screen.findAllByRole('status')).filter((notice) => notice.textContent?.includes('puede estar incompleta'))).toHaveLength(1);
     });
 
     it('copia caducada: declara los días servidos desde la copia guardada', async () => {
@@ -110,10 +115,21 @@ describe('CalendarEvents', () => {
         expect(screen.queryByText(/Sin eventos en este rango/)).not.toBeInTheDocument();
     });
 
-    it('backend caído: pantalla de reintento', async () => {
+    it('backend caído: la recuperación en la lista conserva un único destino para saltar al contenido', async () => {
         isBackendUnavailableError.mockReturnValueOnce(true);
-        render(await CalendarEvents({ calendarPromise: Promise.reject(new Error('connection refused')) }));
-        expect(await screen.findByText(/caído: /)).toBeInTheDocument();
+        const state = await CalendarEvents({ calendarPromise: Promise.reject(new Error('connection refused')) });
+        if (!isValidElement<ComponentProps<typeof BackendOffline>>(state) || state.type !== BackendOffline) {
+            throw new Error('La caída debe conservar el aviso de reintento');
+        }
+        const { container } = render(<main id="content" tabIndex={-1}>
+            <h1>Catalizadores</h1>
+            {await BackendOffline(state.props)}
+        </main>);
+        expect(container.querySelectorAll('#content')).toHaveLength(1);
+        expect(screen.getAllByRole('main')).toHaveLength(1);
+        expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+        expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/no está disponible/);
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/calendar');
     });
 
     it('429: aviso de reintento en la lista, no pantalla de error', async () => {
@@ -122,7 +138,7 @@ describe('CalendarEvents', () => {
         render(await CalendarEvents({ calendarPromise: Promise.reject(throttled) }));
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent('Demasiadas peticiones');
-        expect(screen.queryByText(/caído: /)).not.toBeInTheDocument();
+        expect(screen.queryByText(/motor de análisis desconectado/i)).not.toBeInTheDocument();
 
         // La cuenta atrás prometida por el texto existe y bloquea el
         // reintento hasta que acaba: nada de enlace inmediato que vuelva
