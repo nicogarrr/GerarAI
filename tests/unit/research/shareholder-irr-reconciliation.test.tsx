@@ -73,4 +73,22 @@ describe('ShareholderIrrPanel reconciliación entre motores', () => {
     render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 140, currency: 'EUR', share_basis: 'ordinary_share' }} />);
     expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
   });
+  it('TIR con entrada y terminal visibles; sin base, TIR N/D', () => {
+    const withBasis: ShareholderIrrResponse = {
+      ...irrData,
+      base_irr_10: 0.209,
+      starting_point: { price: 100, currency: 'USD', share_basis: 'ordinary_share' },
+      scenarios: { base: { horizons: { '10': { exit_price: 663.4, irr: 0.209 } } } },
+    };
+    const { unmount } = render(<ShareholderIrrPanel data={withBasis} />);
+    const basis = screen.getByTestId('irr-basis');
+    expect(basis.textContent).toContain('entrada 100,00');
+    expect(basis.textContent).toContain('terminal 663,40');
+    expect(basis.textContent).toContain('20,90');
+    unmount();
+    // Misma TIR en el payload pero sin entrada/terminal: no se pinta huérfana.
+    render(<ShareholderIrrPanel data={{ ...irrData, base_irr_10: 0.209 }} />);
+    expect(screen.getByTestId('irr-basis').textContent).not.toContain('20,90');
+    expect(screen.getByTestId('irr-basis').textContent).toContain('N/D');
+  });
 });
