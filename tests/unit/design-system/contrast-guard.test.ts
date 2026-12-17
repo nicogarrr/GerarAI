@@ -54,7 +54,7 @@ describe('contraste de tokens del sistema', () => {
         for (const ink of ['--foreground', '--muted-foreground', '--color-ink-heading', '--color-ink-emphasis', '--color-ink-maximum', '--color-accent-ink']) {
             expect(ratio(token(ink, light), bg), `${ink} sobre ${surface}`).toBeGreaterThanOrEqual(4.5);
         }
-        for (const role of ['--color-border-strong', '--ring']) {
+        for (const role of ['--color-border-strong', '--ring', '--color-nav-active']) {
             expect(ratio(token(role, light), bg), `${role} sobre ${surface}`).toBeGreaterThanOrEqual(3);
         }
     });

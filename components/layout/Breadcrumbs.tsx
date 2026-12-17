@@ -29,14 +29,14 @@ export default function Breadcrumbs() {
 
   return (
     <nav aria-label={t('shell.breadcrumbs.aria')} className="mb-4 hidden md:block">
-      <ol className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-gray-500">
+      <ol className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {crumbs.map((crumb, index) => {
           const text = crumb.labelKey ? t(crumb.labelKey) : crumb.rawLabel;
           return (
             <li className="flex items-center gap-1.5" key={`${text}-${index}`}>
-              {index > 0 && <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-gray-500" />}
+              {index > 0 && <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
               {crumb.href ? (
-                <IntentLink href={crumb.href} className="inline-flex min-w-0 max-w-[24ch] items-center transition-colors hover:text-teal-300"><span className="truncate">{text}</span></IntentLink>
+                <IntentLink href={crumb.href} className="inline-flex min-w-0 max-w-[24ch] items-center transition-colors hover:text-accent-ink"><span className="truncate">{text}</span></IntentLink>
               ) : (
                 <span className="max-w-[24ch] truncate">{text}</span>
               )}

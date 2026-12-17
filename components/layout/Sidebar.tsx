@@ -89,7 +89,7 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
     return (
         <aside
             data-collapsed={collapsed || undefined}
-            className="sticky top-[var(--shell-top)] z-10 hidden h-[calc(100dvh-var(--shell-top))] shrink-0 flex-col border-r border-gray-700/50 bg-surface-0/95 pl-[env(safe-area-inset-left)] transition-[width] duration-200 md:flex data-[collapsed]:w-[var(--sidebar-w-collapsed)] w-[var(--sidebar-w)]"
+            className="sticky top-[var(--shell-top)] z-10 hidden h-[calc(100dvh-var(--shell-top))] shrink-0 flex-col border-r border-theme-separator/50 bg-surface-0/95 pl-[env(safe-area-inset-left)] transition-[width] duration-200 md:flex data-[collapsed]:w-[var(--sidebar-w-collapsed)] w-[var(--sidebar-w)]"
         >
             <div className={narrow ? 'hidden' : 'flex items-center px-2 pt-2 pb-1'}>
                 <button
@@ -98,7 +98,7 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                     aria-label={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
                     aria-expanded={!collapsed}
                     aria-keyshortcuts="Control+B"
-                    className={`flex min-h-12 min-w-12 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300 ${collapsed ? 'mx-auto' : 'ml-auto'}`}
+                    className={`flex min-h-12 min-w-12 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-surface-2 hover:text-accent-ink ${collapsed ? 'mx-auto' : 'ml-auto'}`}
                 >
                     {collapsed ? <ChevronsRight aria-hidden="true" className="h-5 w-5" /> : <ChevronsLeft aria-hidden="true" className="h-5 w-5" />}
                 </button>
@@ -115,9 +115,9 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                             <li key={section.titleKey ?? section.items[0]?.href}>
                                 {showTitle && (
                                     collapsed ? (
-                                        <div className="mx-2 my-3 border-t border-gray-700/50" aria-hidden="true" />
+                                        <div className="mx-2 my-3 border-t border-theme-separator/50" aria-hidden="true" />
                                     ) : (
-                                        <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                        <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                             {section.titleKey ? t(section.titleKey) : null}
                                         </p>
                                     )
@@ -145,7 +145,7 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
             {/* Ayuda en la esquina inferior izquierda, separada de la
                 lista principal. El pie ocupa su propio espacio (shrink-0)
                 y la navegación desplaza por encima: no tapa destinos. */}
-            <div data-sidebar-footer className="mt-auto shrink-0 border-t border-gray-700/50 px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <div data-sidebar-footer className="mt-auto shrink-0 border-t border-theme-separator/50 px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                 <IntentLink
                     href="/help"
                     aria-label={t('nav.items.ayudaStart')}
@@ -153,7 +153,7 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                     aria-current={pathname === '/help' ? 'page' : undefined}
                     className={linkClasses(pathname === '/help', collapsed, 'text-base font-medium')}
                 >
-                    <CircleHelp aria-hidden="true" className={`h-6 w-6 shrink-0 ${pathname === '/help' ? 'text-teal-400' : ''}`} />
+                    <CircleHelp aria-hidden="true" className={`h-6 w-6 shrink-0 ${pathname === '/help' ? 'text-nav-active' : ''}`} />
                     {!collapsed && <span>{t('nav.items.ayudaStart')}</span>}
                 </IntentLink>
             </div>
@@ -193,7 +193,7 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
                     aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href, search))}
                     className={`${linkClasses(active, collapsed, 'text-sm', branchActive)} min-w-0 flex-1`}
                 >
-                    {item.icon && <item.icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${active ? 'text-teal-400' : ''}`} />}
+                    {item.icon && <item.icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${active ? 'text-nav-active' : ''}`} />}
                     {!collapsed && <span className="truncate">{label}</span>}
                 </IntentLink>
                 {!collapsed && item.children && (
@@ -203,14 +203,14 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
                         aria-expanded={open}
                         aria-controls={childrenId}
                         aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', { name: label })}
-                        className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300"
+                        className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-surface-2 hover:text-accent-ink"
                     >
                         <ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`} />
                     </button>
                 )}
             </div>
             {open && item.children && (
-                <ul id={childrenId} className="mt-1 flex flex-col gap-1 border-l border-gray-700/50 pl-3">
+                <ul id={childrenId} className="mt-1 flex flex-col gap-1 border-l border-theme-separator/50 pl-3">
                     {item.children.map((child) => {
                         const childActive = isNavItemActive(pathname, child.href, search);
                         return (
@@ -243,12 +243,12 @@ function linkClasses(active: boolean, collapsed: boolean, extra = 'text-sm', bra
         extra,
         collapsed ? 'justify-center' : '',
         active
-            ? 'bg-surface-2/90 font-medium text-gray-50 ring-1 ring-inset ring-gray-700/60 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-400'
+            ? 'bg-surface-2/90 font-medium text-ink-maximum ring-1 ring-inset ring-theme-separator/60 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-nav-active'
             : branch
               // La rama contiene la pagina actual, pero el padre NO es la
               // pagina: texto claro sin fondo ni barra, para que no parezca
               // un segundo destino activo (F283).
-              ? 'text-gray-100 hover:bg-gray-800 hover:text-teal-300'
-              : 'text-gray-400 hover:bg-surface-2/60 hover:text-teal-300',
+              ? 'text-ink-heading hover:bg-surface-2 hover:text-accent-ink'
+              : 'text-foreground hover:bg-surface-2/60 hover:text-accent-ink',
     ].join(' ');
 }

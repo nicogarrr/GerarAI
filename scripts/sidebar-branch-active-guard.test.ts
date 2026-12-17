@@ -17,10 +17,12 @@ test('F283: el padre con la página actual en un hijo ya no recibe el estilo act
 });
 
 test('F283: el estado rama es texto claro sin fondo ni barra', () => {
-    for (const src of [sidebar, navItems]) {
-        assert.match(src, /: branch\n/);
-        assert.match(src, /\? 'text-gray-100 hover:bg-gray-800/);
-    }
+    const sidebarBranch = /: branch\n[^?]*\? '([^']+)'/.exec(sidebar)?.[1] ?? '';
+    assert.match(sidebarBranch, /\btext-ink-heading hover:bg-surface-2\b/);
+    assert.doesNotMatch(sidebarBranch, /(?:^|\s)(?:bg-|ring-|before:)/);
+
+    assert.match(navItems, /: branch\n/);
+    assert.match(navItems, /\? 'text-gray-100 hover:bg-gray-800/);
 });
 
 test('F283: aria-current solo es «page» en el destino exacto; el hub es «true»', () => {
