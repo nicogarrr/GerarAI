@@ -22,6 +22,23 @@ from app.models import FXRate
 from app.models.entities import Base
 from app.services import brain_fx_tools
 
+
+def _freeze_today(monkeypatch: pytest.MonkeyPatch, frozen: date) -> None:
+    """Congela date.today() en el servicio y en este módulo de test.
+
+    Mecanismo sin dependencias (el repo no usa freezegun): sustituye el
+    símbolo ``date`` por una subclase cuya classmethod today() devuelve la
+    fecha fijada. Cubre seed_rate, las aserciones del test y el servicio.
+    """
+
+    class FrozenDate(date):
+        @classmethod
+        def today(cls) -> date:
+            return frozen
+
+    monkeypatch.setattr(brain_fx_tools, "date", FrozenDate)
+    monkeypatch.setitem(globals(), "date", FrozenDate)
+
 _MONTH_NAME_ES = {
     1: "enero",
     2: "febrero",
@@ -402,12 +419,15 @@ def test_referencia_no_resuelta_fail_closed(db, live_ok):
     assert asyncio.run(answer_fx_question(db, "¿a cómo estaba el dólar en noviembre?")) is None
 
 
-def test_fecha_sin_anno_ya_pasada_sin_pasado_verbal(db, live_ok):
+def test_fecha_sin_anno_ya_pasada_sin_pasado_verbal(db, live_ok, monkeypatch):
     # «el 3 de enero» dicho en diciembre SIN pasado verbal es el próximo
     # 3 de enero (futuro) → fail-closed. Con «estaba» es el de este año:
     # lo cubre test_historico_usa_tipo_guardado_no_el_vivo. El tipo sembrado
     # tiene más de un año: si el mutante NO rola el año, la fecha cae en
     # 2026-01-03 y respondería con ese tipo viejo (el mutante moriría aquí).
+    # Reloj congelado al 10-dic-2026: sin congelar, el propio 3 de enero la
+    # fecha literal es HOY (ni pasada ni futura) y el stub vivo responde.
+    _freeze_today(monkeypatch, date(2026, 12, 10))
     seed_rate(db, rate="0.85", days_ago=400)
     assert asyncio.run(answer_fx_question(db, "¿a cómo está el dólar el 3 de enero?")) is None
 
@@ -436,10 +456,14 @@ def test_historico_exige_ultimo_tipo_a_la_fecha_pedida(db):
 # --- Residuales del FAV de #7412 (2026-12-10) --------------------------------
 
 
-def test_fecha_sin_de_antes_del_anno(db):
-    # «el 3 de enero 2026» sin «de» también lee el año. Pin con dos tipos:
+def test_fecha_sin_de_antes_del_anno(db, monkeypatch):
+    # «el 3 de enero 2025» sin «de» también lee el año. Pin con dos tipos:
     # si el año no se leyera, «estaba» anclaría la fecha a enero de ESTE
     # año y respondería el tipo de jun-2025 en vez del de dic-2024.
+    # Reloj congelado al 10-dic-2026 (las fechas del comentario son exactas):
+    # sin congelar, desde el 4-ene-2027 la semilla hoy−730 cruza el
+    # 3-ene-2025 y ya no queda ningún tipo a la fecha pedida.
+    _freeze_today(monkeypatch, date(2026, 12, 10))
     seed_rate(db, rate="0.95", days_ago=730)  # 2024-12-10: único ≤ 2025-01-03
     seed_rate(db, rate="0.90", days_ago=548)  # 2025-06-10
     answer = asyncio.run(answer_fx_question(db, "¿a cómo estaba el euro-dólar el 3 de enero 2025?"))
