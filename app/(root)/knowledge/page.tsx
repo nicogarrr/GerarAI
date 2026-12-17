@@ -280,6 +280,23 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     collection,
     count: library.collectionCounts[String(collection.id)] ?? 0,
   })));
+  // Reconciliación de contadores (auditoría 2026-12-17: 2.211 frente a
+  // 2.212 documentos y 56 frente a 57 colecciones): la cifra principal
+  // cuenta solo colecciones con documentos y la suma por colección deja
+  // fuera los documentos sin colección, así que dos cifras correctas
+  // parecían contradecirse. El pie de la cifra y la fila «Sin colección»
+  // cierran ambas sumas contra el total anunciado. En el catálogo
+  // compartido no hay recuento por colección: no se inventa la fila.
+  const assignedDocuments = collectionsWithCount.nonEmpty.reduce((sum, entry) => sum + entry.count, 0);
+  const unassignedDocuments = library.scope === 'shared' ? 0 : Math.max(library.documentTotal - assignedDocuments, 0);
+  const collectionsCaption = library.scope === 'shared'
+    ? t('knowledge.stats.ownScopeCaption')
+    : collectionsWithCount.empty.length
+      ? t(collectionsWithCount.empty.length === 1 ? 'knowledge.stats.collectionsCaptionOne' : 'knowledge.stats.collectionsCaptionOther', {
+          total: formatNumber(collections.length, { maximumFractionDigits: 0 }, undefined, locale),
+          empty: formatNumber(collectionsWithCount.empty.length, { maximumFractionDigits: 0 }, undefined, locale),
+        })
+      : null;
   // «Añadir documento» de una colección vacía llega con ?collection=<id> y
   // la pestaña Subir la trae preseleccionada; un id ajeno o caducado cae a
   // «Sin colección», nunca a una colección que no es del tenant.
@@ -460,13 +477,11 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         {[
           {
             label: t('knowledge.stats.collections'),
-            // Solo cuentan las que tienen documentos; las vacías (9 de 14
-            // en la auditoría) van plegadas abajo, no como cifra principal
-            // que compite con lo útil.
+            // Solo cuentan las que tienen documentos; las vacías van
+            // plegadas abajo. El pie reconcilia con el total de
+            // colecciones para que 56 y 57 no parezcan dos verdades.
             value: collectionsWithCount.nonEmpty.length,
-            // Sin pie con las vacías: ese conteo ya titula el desplegable
-            // de colecciones de abajo; repetirlo en la cifra era ruido.
-            caption: library.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null,
+            caption: collectionsCaption,
             href: '#colecciones',
           },
           {
@@ -684,14 +699,24 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               <ul className="grid gap-2 sm:grid-cols-2">
                 {collectionsWithCount.nonEmpty.map(({ collection, count }) => (
                   <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
-                    <span>
+                    <span className="min-w-0 break-words">
                       <span className="font-medium text-gray-200">{collection.name}</span>
-                      <span className="ml-2 text-sm text-gray-400">· {count === 1 ? t('knowledge.documentsCount.one', { count }) : t('knowledge.documentsCount.other', { count })}</span>
+                      <span className="ml-2 whitespace-nowrap text-sm tabular-nums text-gray-400">· {count === 1 ? t('knowledge.documentsCount.one', { count: formatNumber(count, { maximumFractionDigits: 0 }, undefined, locale) }) : t('knowledge.documentsCount.other', { count: formatNumber(count, { maximumFractionDigits: 0 }, undefined, locale) })}</span>
                     </span>
                   </li>
                 ))}
               </ul>
             ) : collectionsWithCount.empty.length ? null : <p className="text-sm text-gray-500">{t('knowledge.noCollections')}</p>}
+            {unassignedDocuments ? (
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm">
+                  <span className="min-w-0 break-words">
+                    <span className="font-medium text-gray-200">{t('knowledge.noCollection')}</span>
+                    <span className="ml-2 whitespace-nowrap text-sm tabular-nums text-gray-400">· {unassignedDocuments === 1 ? t('knowledge.documentsCount.one', { count: formatNumber(unassignedDocuments, { maximumFractionDigits: 0 }, undefined, locale) }) : t('knowledge.documentsCount.other', { count: formatNumber(unassignedDocuments, { maximumFractionDigits: 0 }, undefined, locale) })}</span>
+                  </span>
+                </li>
+              </ul>
+            ) : null}
             {collectionsWithCount.empty.length ? (
               <details className="mt-3">
                 <summary className="inline-flex min-h-12 cursor-pointer items-center break-words py-2 text-base text-gray-400">
@@ -701,7 +726,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {collectionsWithCount.empty.map(({ collection }) => (
                     <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
-                      <span className="font-medium text-gray-200">{collection.name}</span>
+                      <span className="min-w-0 break-words font-medium text-gray-200">{collection.name}</span>
                       <span className="flex flex-wrap items-center gap-2">
                         <Link
                           className="inline-flex min-h-11 items-center rounded-md border border-teal-800 px-3 py-2 text-sm font-medium text-teal-300 hover:border-teal-600 hover:text-teal-200"
