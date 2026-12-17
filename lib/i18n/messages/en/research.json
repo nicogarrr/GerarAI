@@ -1809,7 +1809,7 @@
   "blockedValuation": {
     "ariaLabel": "Valuation blocked",
     "title": "Valuation blocked: {model}",
-    "negativeFcf": "The recorded free cash flow margin is negative. This DCF model cannot value the company without misrepresenting its cash burn. Look at a financing and dilution model instead; do not force a positive margin.",
+    "negativeFcf": "The recorded free cash flow margin is negative. This model cannot value the company without misrepresenting its cash burn. Look at a financing and dilution model instead; do not force a positive margin.",
     "missingInputs": "This model cannot publish a valuation with the inputs available: {inputs}.",
     "missingUnspecified": "the engine does not say which inputs are missing",
     "inputSource": "Input source: {source}.",
@@ -2749,7 +2749,7 @@
       "review": "Cross-engine reconciliation: IRR weighted {weighted} versus canonical fair value {canonical} (gap {gap}); a difference to review: the canonical figure governs and joint confidence is lower.",
       "conflict": "Cross-engine conflict: IRR weighted {weighted} versus canonical fair value {canonical} (gap {gap}). They are not the same valuation: the canonical figure governs, this weighted value stays a scenario reading, and joint confidence is low until assumptions are reconciled."
     },
-    "irr10": "10-year IRR (base)",
+    "irr10": "10-year IRR (base) · entry {entry} → terminal {terminal}",
     "discountRate": "Required rate (CAPM) {rate}",
     "sensitivity": "5-year IRR sensitivity",
     "growth": "Growth",
@@ -2976,7 +2976,7 @@
       "bank": "price/book justified by return on equity (bank)",
       "insurer": "price/book justified by return on equity (insurer)",
       "reit": "its properties' NOI capitalised at a cap rate",
-      "preRevenue": "pre-revenue scenarios, with the dilution its funding needs",
+      "preRevenue": "scenarios for a company with still-incipient revenue or cash burn, with the dilution its funding needs",
       "relative": "multiples against its peers",
       "ddm": "a dividend discount model (DDM)",
       "fcfe": "free cash flow to equity (FCFE)",
