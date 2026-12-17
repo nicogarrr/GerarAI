@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeUsername, validateUsername, USERNAME_MAX, USERNAME_MIN } from '@/lib/auth/username-policy';
+import { normalizeUsername, validateUsername, validateUsernameForClaim, USERNAME_MAX, USERNAME_MIN } from '@/lib/auth/username-policy';
 
 describe('política de nombre de usuario', () => {
   it('acepta letras minúsculas, números y guion bajo, y normaliza', () => {
@@ -35,5 +35,15 @@ describe('política de nombre de usuario', () => {
     // Sin falso positivo por subcadena: el filtro es de palabra exacta.
     expect(validateUsername('supporteam')).toMatchObject({ ok: true });
     expect(validateUsername('moderador2')).toMatchObject({ ok: true });
+  });
+
+  it('demo_* es del seed de Comunidad: no se reclama, pero se puede buscar', () => {
+    // Reclamarlo marcaría a una cuenta real como Demo y la excluiría de
+    // los conteos públicos; ver el perfil demo existente sigue valiendo.
+    expect(validateUsernameForClaim('demo_lucia')).toMatchObject({ ok: false, reason: 'reserved' });
+    expect(validateUsernameForClaim('Demo_Nuevo')).toMatchObject({ ok: false, reason: 'reserved' });
+    expect(validateUsername('demo_lucia')).toMatchObject({ ok: true });
+    expect(validateUsernameForClaim('democracia')).toMatchObject({ ok: true });
+    expect(validateUsernameForClaim('inversor_2026')).toMatchObject({ ok: true });
   });
 });

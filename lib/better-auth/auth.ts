@@ -4,7 +4,7 @@ import {connectToDatabase} from "@/database/mongoose";
 import {nextCookies} from "better-auth/next-js";
 import {twoFactor, username} from "better-auth/plugins";
 import {normalizeSignInEmail, signInEmailLimited} from "@/lib/auth/sign-in-attempt-limit";
-import {normalizeUsername, validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
+import {normalizeUsername, validateUsernameForClaim, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
 import {usernameUpdateBefore} from "@/lib/auth/username-update-hook";
 import {withUsernameDuplicateKey} from "@/lib/auth/username-duplicate-key";
 import {env} from "@/lib/env";
@@ -503,7 +503,7 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
         username({
             minUsernameLength: USERNAME_MIN,
             maxUsernameLength: USERNAME_MAX,
-            usernameValidator: (value) => validateUsername(value).ok,
+            usernameValidator: (value) => validateUsernameForClaim(value).ok,
         }),
         nextCookies(),
     ],

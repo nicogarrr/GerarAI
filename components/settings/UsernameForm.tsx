@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { useT } from '@/lib/i18n/client';
 import { checkUsernameAvailability, updateUsername, type UsernameAvailability } from '@/lib/actions/username.actions';
-import { USERNAME_MAX, validateUsername } from '@/lib/auth/username-policy';
+import { USERNAME_MAX, validateUsernameForClaim } from '@/lib/auth/username-policy';
 
 /**
  * Nombre de usuario público (fase 3): se ve en los comentarios y enlaza tus
@@ -29,7 +29,7 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
 
   // Disponibilidad en vivo (solo lectura, no asigna): saber si está libre
   // antes de guardar, no por el error al guardar.
-  const availabilityCheckable = Boolean(trimmed) && !isUnchanged && validateUsername(trimmed).ok
+  const availabilityCheckable = Boolean(trimmed) && !isUnchanged && validateUsernameForClaim(trimmed).ok
     && typeof checkUsernameAvailability === 'function';
   const availability: UsernameAvailability | 'checking' | null = !availabilityCheckable
     ? null
@@ -55,7 +55,7 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
 
   const submit = async () => {
     if (pending) return;
-    const check = validateUsername(value);
+    const check = validateUsernameForClaim(value);
     if (!check.ok) {
       setMessage({ kind: 'error', text: t('auth.endpointErrors.usernameInvalid') });
       return;

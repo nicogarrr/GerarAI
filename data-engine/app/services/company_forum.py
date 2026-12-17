@@ -613,9 +613,12 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
     since = datetime.now(UTC) - timedelta(days=30)
     visible = CompanyPost.status == "visible"
 
+    # Recientes: el debate real antes que el demo etiquetado, para que
+    # re-sembrar no empuje fuera de la ventana comentarios de personas.
+    demo_last = case((_not_demo(CompanyPost.author_username), 0), else_=1)
     recent_rows = db.execute(
         select(CompanyPost, Company.ticker).join(Company, Company.id == CompanyPost.company_id)
-        .where(visible).order_by(CompanyPost.id.desc()).limit(HUB_RECENT)
+        .where(visible).order_by(demo_last, CompanyPost.id.desc()).limit(HUB_RECENT)
         .execution_options(include_all_tenants=True)
     ).all()
     # Seguimiento: los últimos comentarios visibles en tus seguidas, aunque
@@ -623,7 +626,7 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
     followed_recent_rows = db.execute(
         select(CompanyPost, Company.ticker).join(Company, Company.id == CompanyPost.company_id)
         .where(visible, Company.ticker.in_(tickers))
-        .order_by(CompanyPost.id.desc()).limit(HUB_FOLLOWED_RECENT)
+        .order_by(demo_last, CompanyPost.id.desc()).limit(HUB_FOLLOWED_RECENT)
         .execution_options(include_all_tenants=True)
     ).all() if tickers else []
     context_rows = {row.id: row for row, _ticker in recent_rows + followed_recent_rows}

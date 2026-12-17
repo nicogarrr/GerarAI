@@ -49,6 +49,23 @@ export function normalizeUsername(value: string): string {
   return value.trim().toLowerCase();
 }
 
+/**
+ * Prefijo del seed demo de Comunidad (demo_lucia, demo_marco…): sus
+ * perfiles y tesis se ven etiquetados Demo y fuera de los conteos
+ * públicos. Una cuenta real que reclamara demo_* saldría marcada como
+ * demo y excluida de esos conteos, así que el prefijo queda reservado
+ * al reclamar nombre. `validateUsername` sigue aceptándolo: es la
+ * comprobación de formato al buscar/ver un perfil demo existente.
+ */
+export const DEMO_USERNAME_PREFIX = 'demo_';
+
+export function validateUsernameForClaim(raw: string): { ok: true; username: string } | { ok: false; reason: UsernameInvalid } {
+  const checked = validateUsername(raw);
+  if (!checked.ok) return checked;
+  if (checked.username.startsWith(DEMO_USERNAME_PREFIX)) return { ok: false, reason: 'reserved' };
+  return checked;
+}
+
 export function validateUsername(raw: string): { ok: true; username: string } | { ok: false; reason: UsernameInvalid } {
   const username = normalizeUsername(raw);
   if (EMAIL_LIKE_RE.test(username)) return { ok: false, reason: 'email' };
