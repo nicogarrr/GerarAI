@@ -8,6 +8,11 @@ import type { PriceEvent } from '@/lib/market/price-events';
 export type ChartEvents = {
     events: PriceEvent[];
     averageCost: number | null;
+    /** Divisa/unidad del coste medio (la de la empresa: puede ser subunidad
+     *  GBp/ZAc/ILa); sin ella el gráfico lo pintaba tal cual sobre velas ya
+     *  normalizadas a la unidad mayor (línea ×100 en Londres/Johannesburgo/
+     *  Tel Aviv). Null solo si el timeline no la declara. */
+    averageCostCurrency: string | null;
     firstBuyDate: string | null;
     holdingNotice: string | null;
     eventsNotice: string | null;
@@ -19,6 +24,7 @@ export type ChartEvents = {
 };
 
 type TimelineOut = {
+    currency?: string | null;
     events?: PriceEvent[];
     holding?: { average_cost?: number | null; first_buy_date?: string | null; notice?: string | null } | null;
     // #6009: el timeline viene acotado (500 eventos); el backend informa del
@@ -77,6 +83,7 @@ export async function getChartEvents(ticker: string, desde: string, hasta: strin
     return {
         events,
         averageCost: timeline?.holding?.average_cost ?? null,
+        averageCostCurrency: typeof timeline?.currency === 'string' && timeline.currency.trim() ? timeline.currency.trim() : null,
         firstBuyDate: timeline?.holding?.first_buy_date ?? null,
         holdingNotice: notice === BACKEND_HOLDING_NOTICE ? t('research.chart.holdingNotice') : notice,
         eventsNotice,
