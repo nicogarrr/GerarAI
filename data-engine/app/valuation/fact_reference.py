@@ -368,6 +368,18 @@ def detect_share_scale(
     value = split_scaled_value(db, company_id, row, cutoff=cutoff)
     ref_value = split_scaled_value(db, company_id, reference, cutoff=cutoff)
     factor = share_scale_factor(value, ref_value)
+    if (
+        factor == 1.0
+        and reference.metric == "shares_outstanding"
+        and row.metric != "shares_outstanding"
+    ):
+        # Sentido contrario: el recuento viene MULTIPLICADO por mil/un
+        # millon frente a la portada (dei), que es la referencia fiable.
+        # Solo con portada de referencia: si la referencia menor es otro
+        # recuento diluido, el erroneo podria ser ella y no se toca.
+        inverse = share_scale_factor(ref_value, value)
+        if inverse != 1.0:
+            factor = 1.0 / inverse
     if factor == 1.0:
         return None
     return ShareScale(
@@ -393,6 +405,30 @@ def _scale_adjusted(
     if scale is None:
         return sourced
     return replace(sourced, value=sourced.value * scale.factor, share_scale=scale)
+
+
+def share_count_value(
+    db: Session,
+    company_id: int,
+    row: FinancialFact,
+    *,
+    cutoff: date | None = None,
+    filed_not_after: date | None = None,
+) -> float:
+    """Valor de un hecho en la base del precio Y con escala corregida.
+
+    ``split_scaled_value`` solo pone la base de splits: los motores que
+    leen acciones por su cuenta (sector, SOTP) valoraban con el recuento
+    en miles tal cual (valor/accion x1.000) mientras el snapshot y
+    ``latest_facts`` ya corregian. Esta es la lectura unica para un
+    recuento suelto; para magnitudes por accion o totales es
+    ``split_scaled_value`` (detect no aplica fuera de recuentos).
+    """
+    value = split_scaled_value(db, company_id, row, cutoff=cutoff)
+    scale = detect_share_scale(
+        db, company_id, row, cutoff=cutoff, filed_not_after=filed_not_after
+    )
+    return value * scale.factor if scale is not None else value
 
 
 def per_share_fact_scale_is_wrong(
