@@ -15,6 +15,10 @@ export type ValuationHistoryPoint = {
   fcf_per_share: number | null;
   revenue_per_share: number | null;
   pe: number | null;
+  ev_to_ebitda: number | null;
+  price_to_fcf: number | null;
+  price_to_revenue: number | null;
+  price_to_book: number | null;
   ev_to_fcf: number | null;
   ev_to_revenue: number | null;
   source_ids: Record<string, number | null>;
@@ -36,6 +40,10 @@ export type ValuationHistoryResponse = {
   series: ValuationHistoryPoint[];
   statistics: {
     pe: ValuationHistoryStats;
+    ev_to_ebitda: ValuationHistoryStats;
+    price_to_fcf: ValuationHistoryStats;
+    price_to_revenue: ValuationHistoryStats;
+    price_to_book: ValuationHistoryStats;
     ev_to_fcf: ValuationHistoryStats;
     ev_to_revenue: ValuationHistoryStats;
   };
@@ -61,6 +69,10 @@ export type ValuationHistoryResponse = {
     fcf_per_share: string;
     revenue_per_share: string;
     pe: string;
+    ev_to_ebitda: string;
+    price_to_fcf: string;
+    price_to_revenue: string;
+    price_to_book: string;
     ev_to_fcf: string;
     ev_to_revenue: string;
   };

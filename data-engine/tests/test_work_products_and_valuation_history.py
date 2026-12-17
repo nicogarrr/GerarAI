@@ -62,6 +62,8 @@ def test_work_product_manifest_and_historical_valuation_series():
                 ("shares_diluted", shares, "shares"),
                 ("total_debt", "5", "USD"),
                 ("cash_and_equivalents", "2", "USD"),
+                ("ebitda", "10", "USD"),
+                ("total_equity", "50", "USD"),
             ):
                 db.add(
                     FinancialFact(

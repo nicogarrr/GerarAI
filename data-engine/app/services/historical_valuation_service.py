@@ -14,7 +14,9 @@ from app.services.price_units import price_in_currency
 from app.services.split_adjustment import fact_split_factor, split_events_by_company
 from app.valuation.currency import fact_currency, listing_currency, normalize_currency
 from app.valuation.engines.base import ADR_TAG_PREFIX, adr_ratio
+from app.valuation.fact_reference import detect_share_scale, usable_fact
 from app.valuation.period_bounds import parse_period_bounds, to_date
+from app.valuation.share_scale import share_scale_factor
 
 # Retraso conservador entre el cierre de un periodo y la publicacion de su
 # filing cuando la fila no trae `filed` (filas previas a la migracion 0082,
@@ -38,12 +40,33 @@ class HistoricalValuationService:
     METRICS = {
         "eps",
         "eps_diluted",
+        "net_income",
         "free_cash_flow",
         "revenue",
+        "ebitda",
+        "total_equity",
         "shares_diluted",
+        "shares_basic",
+        "shares_outstanding",
         "total_debt",
         "cash_and_equivalents",
     }
+    # Multiplos de la serie: cada uno se calcula con SUS entradas, sin que la
+    # ausencia de deuda/caja (solo necesaria para EV) anule PER, P/FCF,
+    # P/ventas o P/VL cuando precio y fundamental existen.
+    MULTIPLE_KEYS = (
+        "pe",
+        "ev_to_ebitda",
+        "price_to_fcf",
+        "price_to_revenue",
+        "price_to_book",
+        "ev_to_fcf",
+        "ev_to_revenue",
+    )
+    # Denominador por accion: diluidas primero; basicas/en circulacion como
+    # respaldo declarado en source_ids cuando el emisor no etiqueta diluidas
+    # ese ejercicio (antes: FCF/accion y todo multiplo con acciones en N/D).
+    SHARE_METRICS = ("shares_diluted", "shares_basic", "shares_outstanding")
 
     def build(
         self, db: Session, company: Company, *, years: int = 10, as_of: date | None = None
@@ -94,10 +117,18 @@ class HistoricalValuationService:
         annual_prices: dict[int, MarketPrice] = {}
         for row in prices:
             annual_prices[row.date.year] = row
-        annual_facts: dict[int, dict[str, FinancialFact]] = {}
+        currency = normalize_currency(company.currency)[0] or listing_currency(
+            company.ticker, company.currency
+        )
+        # Candidatos por (ejercicio, metrica): la fila usable manda, no la
+        # ultima insertada. Una fila en cuarentena, trimestral disfrazada,
+        # en otra divisa o derivada no puede tapar el hecho anual reportado
+        # del mismo ejercicio (eso dejaba ejercicios enteros en N/D pese a
+        # existir precio y BPA, y otros con la escala de otra clase).
+        candidates: dict[int, dict[str, list[FinancialFact]]] = {}
         excluded_not_public: list[dict[str, Any]] = []
         for row in facts:
-            if row.fiscal_year is None or (row.fiscal_quarter or "").upper().startswith("Q"):
+            if row.fiscal_year is None or not self._is_annual(row):
                 continue
             known_on = self._known_on(row)
             if known_on is None or known_on > as_of:
@@ -110,11 +141,17 @@ class HistoricalValuationService:
                     }
                 )
                 continue
-            annual_facts.setdefault(row.fiscal_year, {}).setdefault(row.metric, row)
-
-        currency = normalize_currency(company.currency)[0] or listing_currency(
-            company.ticker, company.currency
-        )
+            if row.value is None or not usable_fact(row):
+                continue
+            candidates.setdefault(row.fiscal_year, {}).setdefault(row.metric, []).append(row)
+        annual_facts: dict[int, dict[str, FinancialFact]] = {
+            year: {
+                metric: chosen
+                for metric, rows in by_metric.items()
+                if (chosen := self._choose(rows, currency)) is not None
+            }
+            for year, by_metric in candidates.items()
+        }
         # Los hechos (EPS, FCF, acciones) son por accion ORDINARIA y el precio
         # de un ADR es por ADR (N ordinarias): los multiplos usan el precio por
         # ordinaria (precio / N), como los motores. Sin eso un ADR 2:1 salia
@@ -145,6 +182,18 @@ class HistoricalValuationService:
             factor = fact_split_factor(splits, period=row.period, filed=row.filed)
             return factor if factor > 0 else Decimal(1)
 
+        raw_shares_by_year: dict[int, Decimal | None] = {}
+        for raw_year, raw_facts in annual_facts.items():
+            raw_row = next(
+                (raw_facts[m] for m in self.SHARE_METRICS if raw_facts.get(m) is not None),
+                None,
+            )
+            raw_shares_by_year[raw_year] = (
+                raw_row.value * fact_factor(raw_row)
+                if raw_row is not None and raw_row.value is not None
+                else None
+            )
+
         series = []
         for year in sorted(annual_prices.keys() | annual_facts.keys()):
             price_row = annual_prices.get(year)
@@ -168,9 +217,44 @@ class HistoricalValuationService:
                     price = None
                 else:
                     price = price / divisor
-            shares = self._value(year_facts, "shares_diluted")
-            if shares is not None:
-                shares = shares * fact_factor(year_facts.get("shares_diluted"))
+            shares_row = next(
+                (year_facts[m] for m in self.SHARE_METRICS if year_facts.get(m) is not None),
+                None,
+            )
+            shares = shares_row.value if shares_row is not None else None
+            share_scale = None
+            if shares is not None and shares_row is not None:
+                shares = shares * fact_factor(shares_row)
+                # Recuento etiquetado en miles/millones (decimals -3/-6 sin
+                # multiplicar, p. ej. equivalentes de clase B en miles):
+                # contraste general con el recuento de cierre cercano, el
+                # mismo que ya aplican snapshot y motores. Sin esto el
+                # FCF/accion salia x1.000 y la capitalizacion x1/1.000.
+                detected = detect_share_scale(
+                    db, company.id, shares_row, filed_not_after=as_of
+                )
+                if detected is not None:
+                    share_scale = detected.factor
+                    shares = shares * Decimal(str(detected.factor))
+                elif shares > 0:
+                    # Sin referencia de portada usable, la propia serie: un
+                    # ejercicio ~1.000x menor que la mediana de los demas
+                    # ejercicios es escala, no historia (ningun emisor pasa
+                    # de miles de millones a millones y vuelve al ano
+                    # siguiente). Solo con >=2 ejercicios de contraste.
+                    others = [
+                        value
+                        for other_year, value in raw_shares_by_year.items()
+                        if other_year != year and value is not None and value > 0
+                    ]
+                    if len(others) >= 2:
+                        reference = sorted(others)[len(others) // 2]
+                        factor = share_scale_factor(float(shares), float(reference))
+                        if factor != 1.0:
+                            share_scale = factor
+                            shares = shares * Decimal(str(factor))
+            if shares is not None and shares <= 0:
+                shares = None
             # Ingestion writes eps_diluted; "eps" is only a legacy alias (F376).
             eps = self._monetary_value(year_facts, "eps_diluted", currency)
             eps_row = year_facts.get("eps_diluted")
@@ -179,8 +263,25 @@ class HistoricalValuationService:
                 eps_row = year_facts.get("eps")
             if eps is not None:
                 eps = eps / fact_factor(eps_row)
+            net_income = self._monetary_value(year_facts, "net_income", currency)
+            eps_basis = "reported" if eps is not None else None
+            if shares is not None and net_income is not None:
+                # BPA de otra clase/escala (clase A frente a precio de clase
+                # B: ~1.500x) o BPA ausente: el BPA de la clase cotizada es
+                # beneficio neto / acciones del mismo ejercicio. Un BPA cuyo
+                # beneficio implicito es cientos de veces el declarado (o
+                # cientos de veces menor) no entra en el PER tal cual.
+                derived_eps = net_income / shares
+                if eps is None:
+                    eps, eps_basis = derived_eps, "net_income/shares"
+                elif net_income != 0 and eps != 0:
+                    implied_ratio = abs(eps * shares / net_income)
+                    if implied_ratio >= 100 or implied_ratio <= Decimal("0.01"):
+                        eps, eps_basis = derived_eps, "net_income/shares (escala/clase)"
             fcf = self._monetary_value(year_facts, "free_cash_flow", currency)
             revenue = self._monetary_value(year_facts, "revenue", currency)
+            ebitda = self._monetary_value(year_facts, "ebitda", currency)
+            equity = self._monetary_value(year_facts, "total_equity", currency)
             # A missing debt/cash fact is unknown, not zero: only a reported
             # value (including a reported 0) may enter enterprise value.
             debt = self._monetary_value(year_facts, "total_debt", currency)
@@ -197,14 +298,23 @@ class HistoricalValuationService:
                 if market_cap is not None and debt is not None and cash is not None
                 else None
             )
+            book_per_share = self._divide(equity, shares)
             series.append(
                 {
                     "year": year,
                     "price": price,
                     "eps": eps,
+                    "eps_basis": eps_basis,
+                    "shares": shares,
+                    "share_scale_factor": share_scale,
                     "fcf_per_share": self._divide(fcf, shares),
                     "revenue_per_share": self._divide(revenue, shares),
+                    "book_value_per_share": book_per_share,
                     "pe": self._multiple(comparable_price, eps),
+                    "ev_to_ebitda": self._multiple(enterprise_value, ebitda),
+                    "price_to_fcf": self._multiple(market_cap, fcf),
+                    "price_to_revenue": self._multiple(market_cap, revenue),
+                    "price_to_book": self._multiple(comparable_price, book_per_share),
                     "ev_to_fcf": self._multiple(enterprise_value, fcf),
                     "ev_to_revenue": self._multiple(enterprise_value, revenue),
                     "source_ids": {
@@ -214,7 +324,7 @@ class HistoricalValuationService:
                 }
             )
 
-        multiple_keys = ("pe", "ev_to_fcf", "ev_to_revenue")
+        multiple_keys = self.MULTIPLE_KEYS
         statistics = {
             key: self._statistics([point[key] for point in series if point[key] is not None])
             for key in multiple_keys
@@ -238,8 +348,15 @@ class HistoricalValuationService:
             "statistics": statistics,
             "coverage": {
                 "points": len(series),
+                # "Completo" = precio, BPA y FCF/accion presentes Y todos
+                # los multiplos mostrados calculados; un ejercicio con
+                # algun multiplo en N/D no cuenta como completo.
                 "complete_valuation_points": sum(
-                    all(point[key] is not None for key in multiple_keys) for point in series
+                    point["price"] is not None
+                    and point["eps"] is not None
+                    and point["fcf_per_share"] is not None
+                    and all(point[key] is not None for key in multiple_keys)
+                    for point in series
                 ),
                 "missing_by_metric": missing,
             },
@@ -273,13 +390,51 @@ class HistoricalValuationService:
                     "Last stored close on or before as_of in each calendar year, "
                     "split-adjusted to the current share basis"
                 ),
-                "fcf_per_share": "Annual free cash flow / diluted shares",
-                "revenue_per_share": "Annual revenue / diluted shares",
-                "pe": "Price / EPS",
-                "ev_to_fcf": "(price * diluted shares + debt - cash) / FCF",
-                "ev_to_revenue": "(price * diluted shares + debt - cash) / revenue",
+                "fcf_per_share": "Annual free cash flow / shares (scale-corrected)",
+                "revenue_per_share": "Annual revenue / shares (scale-corrected)",
+                "pe": (
+                    "Price / EPS (EPS of the listed class; net income / shares "
+                    "when the reported EPS is another class/scale or missing)"
+                ),
+                "ev_to_ebitda": "(price * shares + debt - cash) / EBITDA",
+                "price_to_fcf": "(price * shares) / FCF",
+                "price_to_revenue": "(price * shares) / revenue",
+                "price_to_book": "Price / (total equity / shares)",
+                "ev_to_fcf": "(price * shares + debt - cash) / FCF",
+                "ev_to_revenue": "(price * shares + debt - cash) / revenue",
             },
         }
+
+    @staticmethod
+    def _is_annual(row: FinancialFact) -> bool:
+        """Ejercicio completo: ni trimestre declarado ni periodo trimestral/TTM."""
+        quarter = (row.fiscal_quarter or "").strip().upper()
+        if quarter.startswith("Q") or quarter in {"TTM", "H1", "H2"}:
+            return False
+        period = str(row.period or "").strip().upper()
+        suffix = period.rsplit(":", 1)[-1] if ":" in period else ""
+        return not (suffix.startswith("Q") or suffix in {"TTM", "H1", "H2", "DEI"})
+
+    @staticmethod
+    def _choose(
+        rows: list[FinancialFact], currency: str
+    ) -> FinancialFact | None:
+        """Mejor fila anual de una metrica: divisa de la serie, reportada,
+        sin ajustar y filing mas reciente; la derivada solo si no hay otra."""
+
+        def key(row: FinancialFact) -> tuple[int, int, int, int, int]:
+            monetary = fact_currency(row.unit)
+            return (
+                0 if monetary is None or monetary == currency else 1,
+                0 if row.is_reported else 1,
+                1 if row.is_adjusted else 0,
+                # filed mas reciente primero (restated conocida a as_of)
+                -(row.filed.toordinal() if row.filed else 0),
+                -(row.id or 0),
+            )
+
+        usable = [row for row in rows if row.value is not None]
+        return min(usable, key=key) if usable else None
 
     @staticmethod
     def _price_split_divisors(

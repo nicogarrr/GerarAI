@@ -18,7 +18,7 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
   return (
     <div>
       <div className="scroll-affordance-x overflow-x-auto" role="region" aria-label={t('research.valuationHistory.title')} tabIndex={0}>
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <table className="w-full min-w-[1080px] text-left text-sm">
           <thead>
             <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-500">
               <th className="sticky left-0 bg-gray-900 py-2 pr-4" scope="col">{t('research.valuationHistory.year')}</th>
@@ -26,6 +26,10 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
               <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.eps')}</th>
               <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.fcfPerShare')}</th>
               <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.pe')}</th>
+              <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.evEbitda')}</th>
+              <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.pFcf')}</th>
+              <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.pRevenue')}</th>
+              <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.pBook')}</th>
               <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.evFcf')}</th>
               <th className="whitespace-nowrap px-3 py-2 text-right" scope="col">{t('research.valuationHistory.evRevenue')}</th>
             </tr>
@@ -43,14 +47,26 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
                     <span className="block text-xs text-gray-500">{t('research.valuationHistory.eps')} ≤ 0</span>
                   ) : null}
                 </td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.ev_to_ebitda ?? null, locale)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.price_to_fcf ?? null, locale)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.price_to_revenue ?? null, locale)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.price_to_book ?? null, locale)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.ev_to_fcf, locale)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.ev_to_revenue, locale)}</td>
               </tr>
             ))}
             <tr className="border-t border-gray-700">
               <th className="sticky left-0 bg-gray-900 py-2 pr-4 text-left font-normal text-gray-200" scope="row">{t('research.valuationHistory.median')}</th>
-              <td className="px-3 py-2" colSpan={3} />
+              {/* Una celda por columna, como las filas de ejercicio: con un
+                  colSpan la mediana quedaba desalineada de sus multiplos. */}
+              <td className="px-3 py-2" />
+              <td className="px-3 py-2" />
+              <td className="px-3 py-2" />
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.pe.median, locale)}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.ev_to_ebitda?.median, locale)}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.price_to_fcf?.median, locale)}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.price_to_revenue?.median, locale)}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.price_to_book?.median, locale)}</td>
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.ev_to_fcf.median, locale)}</td>
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-100">{formatPlain(data.statistics.ev_to_revenue.median, locale)}</td>
             </tr>
@@ -62,7 +78,7 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
         {data.split_basis.splits.length > 0 ? ` · ${t('research.valuationHistory.splitNote', { count: data.split_basis.splits.length })}` : ''}
       </p>
       <p className="mt-3 text-xs leading-5 text-gray-400">
-        {t('research.valuationHistory.definitions')}: {data.definitions.pe} · {data.definitions.ev_to_fcf} · {data.definitions.ev_to_revenue}
+        {t('research.valuationHistory.definitions')}: {data.definitions.pe} · {data.definitions.ev_to_ebitda} · {data.definitions.price_to_fcf} · {data.definitions.price_to_revenue} · {data.definitions.price_to_book} · {data.definitions.ev_to_fcf} · {data.definitions.ev_to_revenue}
       </p>
     </div>
   );
