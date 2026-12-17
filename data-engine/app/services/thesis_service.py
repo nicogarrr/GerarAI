@@ -1511,22 +1511,44 @@ class ThesisService:
         # Coherencia de precio: si la valoración trae valor justo pero
         # perdió el precio (p. ej. divisa no probada en su camino), se
         # resuelve el precio de mercado fechado y se deja constancia;
-        # la tesis no puede decir «falta precio» habiendo cierre.
-        if valuation.get("current_price") is None and isinstance(
-            valuation.get("expected_value"), (int, float)
+        # la tesis no puede decir «falta precio» habiendo cierre. La
+        # misma doctrina aplica a los estados sin valoración
+        # (insufficient_data, quema_de_caja): sin valor justo la tesis
+        # sigue citando el cierre fechado (decisión declarada).
+        if valuation.get("current_price") is None and (
+            isinstance(valuation.get("expected_value"), (int, float))
+            or valuation.get("status") in _NON_VALUATION_STATUSES
         ):
             try:
                 from app.services.valuation_service import resolve_model_price
 
                 resolved = resolve_model_price(db, company.id)
-                if resolved is not None and resolved.currency_origin == "declared":
+                if (
+                    resolved is not None
+                    and resolved.currency_origin == "declared"
+                    # El filtro de cierre oficial SOLO aplica a la extension
+                    # (estados sin valoracion): el backfill preexistente de
+                    # tesis valoradas ya admitia un intradia declarado.
+                    and (
+                        resolved.source == "market_close"
+                        or valuation.get("status") not in _NON_VALUATION_STATUSES
+                    )
+                ):
                     valuation["current_price"] = resolved.value
-                    valuation.setdefault("trace", {})["price_backfilled_for_thesis"] = {
+                    trace = valuation.setdefault("trace", {})
+                    # Contrato de cierre completo: numero, fecha, divisa y
+                    # procedencia viajan al artefacto (valuation_basis), no
+                    # solo la cifra.
+                    trace["price_backfilled_for_thesis"] = {
                         "value": resolved.value,
                         "currency": resolved.currency,
                         "as_of": resolved.as_of.isoformat() if resolved.as_of else None,
                         "source": resolved.source,
                     }
+                    trace["price_as_of"] = (
+                        resolved.as_of.isoformat() if resolved.as_of else None
+                    )
+                    trace["price_currency"] = resolved.currency
             except Exception as exc:  # noqa: BLE001 - el precio no rompe la tesis
                 logger.warning(
                     "precio de tesis no resuelto para %s: %s",
@@ -2791,6 +2813,8 @@ class ThesisService:
         # como "precio del modelo al <fecha>". None honesto si el motor no la
         # informó: la fecha no se inventa (auditoría v1.0, 2026-10-27).
         price_as_of = (valuation.get("trace") or {}).get("price_as_of")
+        price_currency = (valuation.get("trace") or {}).get("price_currency")
+        price_backfilled = (valuation.get("trace") or {}).get("price_backfilled_for_thesis")
         engine_version = (valuation.get("trace") or {}).get("model_version")
         if not basis and not used and not convention and price_as_of is None:
             return None
@@ -2814,6 +2838,10 @@ class ThesisService:
             # motor la informo: la clave ausente es «desconocido», no None.
             **({"engine_version": engine_version} if engine_version else {}),
             "price_as_of": price_as_of,
+            # Divisa y procedencia de la cotizacion citada: la doctrina es
+            # cierre fechado con divisa declarada, no una cifra suelta.
+            **({"price_currency": price_currency} if price_currency else {}),
+            **({"price_backfilled_for_thesis": price_backfilled} if price_backfilled else {}),
             "value_per_share_basis": str(basis) if basis else None,
             "adr_ratio": valuation.get("adr_ratio"),
             "listed_share_values": (

@@ -23,6 +23,7 @@ from sqlalchemy import select
 import main
 from app.core.database import SessionLocal, init_db
 from app.models import (
+    CorporateAction,
     Company,
     Document,
     FinancialFact,
@@ -33,6 +34,8 @@ from app.models import (
     Transcript,
 )
 from app.seed import seed
+from app.services.thesis_service import ThesisService
+from app.services.valuation_service import resolve_model_price
 from app.services.connectors.base import ConnectorItem, ConnectorResult
 from app.services.red_team_service import RedTeamService
 from app.services.thesis_evidence_service import ThesisEvidenceService
@@ -284,6 +287,28 @@ def test_generate_with_mocked_sources_persists_facts_and_blocks_range_on_cash_bu
     _clean_asts_evidence()
     _mock_all_sources(monkeypatch)
     _seed_evidence_rows()
+    # La tesis sin valor cita el cierre FECHADO con divisa declarada
+    # (backfill de coherencia extendido a _NON_VALUATION_STATUSES). El motor
+    # pierde el precio AUN declarado cuando hay un split posterior al cierre
+    # (base de acciones desconocida: MOS/DCF N/D, pero el cierre es citable).
+    # La fila del mock de Finnhub queda "inferred" (USD de proveedor sin
+    # declarar) y NO es citable. Sin el backfill este test falla: la tesis
+    # salia con current_price None.
+    db = SessionLocal()
+    try:
+        company = db.scalar(select(Company).where(Company.ticker == "ASTS"))
+        db.add(MarketPrice(
+            company_id=company.id, date=date(2023, 11, 15), open=25.35, high=25.55,
+            low=25.20, close=25.45, adj_close=None, quote_currency="USD",
+            source="yfinance",
+        ))
+        db.add(CorporateAction(
+            company_id=company.id, action_type="split",
+            effective_date=date(2023, 11, 16), ratio=2,
+        ))
+        db.commit()
+    finally:
+        db.close()
     client = csrf_client(main.app)
 
     response = client.post("/api/thesis/generate", json={"ticker": "ASTS", "force_new_version": True})
@@ -294,7 +319,28 @@ def test_generate_with_mocked_sources_persists_facts_and_blocks_range_on_cash_bu
     assert thesis["base_value"] is None
     assert thesis["bull_value"] is None
     assert thesis["expected_value"] is None
-    assert thesis["current_price"] is not None and float(thesis["current_price"]) == 25.50
+    # El numero citado es el del cierre declarado (25.45), NO el del mock de
+    # Finnhub (25.50, origen inferred): asi el pin distingue la procedencia.
+    assert thesis["current_price"] is not None and float(thesis["current_price"]) == 25.45
+    # Contrato de cierre completo en el artefacto: fecha, divisa y
+    # procedencia (marca de backfill), no solo el numero.
+    basis = thesis["valuation_basis"] or {}
+    assert basis.get("price_as_of") == "2023-11-15"
+    assert basis.get("price_currency") == "USD"
+    assert (basis.get("price_backfilled_for_thesis") or {}).get("source") == "market_close"
+    assert (basis.get("price_backfilled_for_thesis") or {}).get("currency") == "USD"
+    db_price = SessionLocal()
+    try:
+        company = db_price.scalar(select(Company).where(Company.ticker == "ASTS"))
+        cited = resolve_model_price(db_price, company.id)
+    finally:
+        db_price.close()
+    assert cited is not None
+    assert float(cited.value) == 25.45
+    assert cited.source == "market_close"
+    assert cited.currency == "USD"
+    assert cited.currency_origin == "declared"
+
     assert "no publicable" in thesis["executive_summary"]
     assert "FCF normalizado o margen FCF" in thesis["executive_summary"]
 
@@ -326,9 +372,11 @@ def test_generate_with_mocked_sources_persists_facts_and_blocks_range_on_cash_bu
             )
         )
         assert revenue.source_type == "SEC" and revenue.source_id is not None
+        # La auto-ingesta persiste la quote de Finnhub (la fila yfinance del
+        # setup, mas reciente, es la que la tesis cita como cierre declarado).
         price = db.scalar(
             select(MarketPrice)
-            .where(MarketPrice.company_id == company.id)
+            .where(MarketPrice.company_id == company.id, MarketPrice.source == "Finnhub")
             .order_by(MarketPrice.date.desc())
             .limit(1)
         )
@@ -338,6 +386,79 @@ def test_generate_with_mocked_sources_persists_facts_and_blocks_range_on_cash_bu
         assert "FCF normalizado o margen FCF" in missing
     finally:
         db.close()
+
+
+def test_backfill_no_cita_cierre_con_origen_inferred(monkeypatch):
+    """Negativo: el cierre cuyo USD no declara el proveedor (fila Finnhub del
+    mock) queda "inferred" y la tesis sin valor NO lo cita; la puerta de
+    veracidad del backfill no se relaja."""
+    init_db()
+    seed()
+    _clean_asts_evidence()
+    _mock_all_sources(monkeypatch)
+    _seed_evidence_rows()
+    client = csrf_client(main.app)
+    response = client.post("/api/thesis/generate", json={"ticker": "ASTS", "force_new_version": True})
+    assert response.status_code == 200
+    thesis = response.json()
+    assert thesis["status"] == "insufficient_data"
+    # La puerta: origen "inferred" -> sin cifra citada (el motor ya la
+    # descarta por divisa no probada y el backfill no la repone).
+    assert thesis["current_price"] is None
+
+
+def _patch_valuation_fields(monkeypatch, **fields):
+    """Fuerza campos del dict de valoracion del motor (caso de borde del
+    backfill: el motor pierde el precio pero el valor existe)."""
+    orig = ThesisService.__init__
+
+    def init(self, *a, **k):
+        orig(self, *a, **k)
+        vs = self.valuation_service
+        real = vs.value_company
+
+        def patched(db, company):
+            out = real(db, company)
+            out.update(fields)
+            return out
+
+        vs.value_company = patched
+
+    monkeypatch.setattr(ThesisService, "__init__", init)
+
+
+def test_backfill_valorada_admite_intradia_declarado(monkeypatch):
+    """Pin de alcance: el filtro cierre-oficial SOLO aplica a estados sin
+    valoracion; una tesis VALORADA mantiene el backfill preexistente, que
+    admite un intradia declarado. El motor pierde el precio por el split
+    posterior al cierre (base de acciones desconocida)."""
+    init_db()
+    seed()
+    _clean_asts_evidence()
+    _mock_all_sources(monkeypatch)
+    _seed_evidence_rows()
+    db = SessionLocal()
+    try:
+        company = db.scalar(select(Company).where(Company.ticker == "ASTS"))
+        db.add(MarketPrice(
+            company_id=company.id, date=date(2023, 11, 15), open=25.35, high=25.55,
+            low=25.20, close=25.45, adj_close=None, quote_currency="USD",
+            source="yfinance_intraday",
+        ))
+        db.add(CorporateAction(
+            company_id=company.id, action_type="split",
+            effective_date=date(2023, 11, 16), ratio=2,
+        ))
+        db.commit()
+    finally:
+        db.close()
+    _patch_valuation_fields(monkeypatch, current_price=None, expected_value=42.0, status="partial")
+    client = csrf_client(main.app)
+    response = client.post("/api/thesis/generate", json={"ticker": "ASTS", "force_new_version": True})
+    assert response.status_code == 200
+    thesis = response.json()
+    assert thesis["status"] != "insufficient_data"
+    assert thesis["current_price"] is not None and float(thesis["current_price"]) == 25.45
 
 
 def test_generate_without_network_degrades_to_honest_skeleton(monkeypatch):
