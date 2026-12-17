@@ -1,16 +1,19 @@
 import type { Metadata } from 'next';
+import { randomUUID } from 'node:crypto';
 import { ArrowDown, Receipt } from 'lucide-react';
 import FiscalNotice from '@/components/taxes/FiscalNotice';
 import TaxAssistant from '@/components/taxes/TaxAssistant';
 import TaxesView from '@/components/taxes/TaxesView';
 import BackendOffline from '@/components/system/BackendOffline';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { getModelo720File, getTaxAssistant, getModelo720Thresholds, getTaxHoldings, getTaxReport, type TaxAssistant as TaxAssistantData, type TaxRecord } from '@/lib/actions/taxes.actions';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { USER_TZ } from '@/lib/format';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
-import { isAppError, isAuthError } from '@/lib/types/errors';
+import { isAuthError } from '@/lib/types/errors';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { asTaxTab } from '@/lib/taxes/tabs';
 
 export const dynamic = 'force-dynamic';
@@ -38,17 +41,6 @@ function read<T>(promise: Promise<T>, fallback: T): Promise<Read<T>> {
     return promise
         .then((value) => ({ value, error: null }))
         .catch((error: unknown) => ({ value: fallback, error }));
-}
-
-/**
- * Un 4xx NO es el motor caído: es "este recurso no existe todavía" (por
- * ejemplo, no hay reporte fiscal para el ejercicio pedido). Se traduce al
- * estado vacío de la vista; el 5xx y el fetch fallido sí son BackendOffline.
- * Excepción: 401/403 no es "sin datos", es sesión caducada o acceso
- * denegado - se propaga (isAuthError), nunca se pinta como vacío.
- */
-function isNotGeneratedYet(error: unknown): boolean {
-    return isAppError(error) && error.statusCode >= 400 && error.statusCode < 500 && !isAuthError(error);
 }
 
 function asFiscalYear(raw: string | undefined): number {
@@ -96,6 +88,15 @@ export default async function TaxesPage({ searchParams }: PageProps) {
     const file720 = fileRead.error ? null : fileRead.value;
     const thresholds720Unavailable = thresholdsRead.error !== null;
 
+    // Los GET distinguen un ejercicio sin informe con una respuesta válida
+    // (`not_generated`); un rechazo no acredita que falten datos. Si ambos
+    // recursos limitan la lectura, respetar la ventana más larga.
+    const waitSeconds = Math.max(
+        researchRateLimitWaitSeconds(holdingsError) ?? 0,
+        researchRateLimitWaitSeconds(reportError) ?? 0,
+    );
+    if (waitSeconds > 0) return <ResearchRateLimited key={randomUUID()} waitSeconds={waitSeconds} />;
+
     if (
         (holdingsError && isBackendUnavailableError(holdingsError)) ||
         (reportError && isBackendUnavailableError(reportError))
@@ -103,13 +104,11 @@ export default async function TaxesPage({ searchParams }: PageProps) {
         const tab = initialTab === 'resumen' ? '' : `&tab=${initialTab}`;
         return <BackendOffline feature={t('taxes.meta.backendFeature')} retryHref={`/taxes?year=${fiscalYear}${tab}`} />;
     }
-    if (holdingsError && !isNotGeneratedYet(holdingsError)) throw holdingsError;
-    if (reportError && !isNotGeneratedYet(reportError)) throw reportError;
+    if (holdingsError) throw holdingsError;
+    if (reportError) throw reportError;
 
-    // Cualquier otro fallo es un 4xx: el ejercicio no está generado todavía y
-    // la vista ofrece su propio estado vacío con «Regenerar».
-    const holdings = holdingsError ? [] : holdingsRead.value;
-    const report = reportError ? null : reportRead.value;
+    const holdings = holdingsRead.value;
+    const report = reportRead.value;
 
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
