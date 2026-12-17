@@ -148,6 +148,14 @@ def mentioned_companies(
                 found.setdefault(company.id, company)
     words = _WORD.findall(_fold(text or ""))
     max_n = 4
+    # Coincidencias por nombre con su tramo: manda el nombre mas largo.
+    # Sin esto, «Acciona Energia» enlazaba tambien a la matriz ANA por el
+    # alias verificado «acciona» (el caso Prosegur Cash se tapo exigiendo
+    # sufijo legal, pero un alias verificado salta esa guarda): la primera
+    # palabra de una filial cotizada no es una mencion de la matriz. Un
+    # tramo contenido en otro mas largo de OTRA empresa se descarta; una
+    # mencion suelta en otra parte del texto sigue contando.
+    spans: list[tuple[int, int, CompanyRef | Company]] = []
     for size in range(1, max_n + 1):
         for i in range(len(words) - size + 1):
             company = by_name.get(" ".join(words[i : i + size]))
@@ -156,7 +164,15 @@ def mentioned_companies(
                 if nxt not in _LEGAL_ADJ:
                     company = None
             if company is not None:
-                found.setdefault(company.id, company)
+                spans.append((i, i + size, company))
+    for start, end, company in spans:
+        contained = any(
+            other.id != company.id and o_start <= start and end <= o_end
+            and (o_end - o_start) > (end - start)
+            for o_start, o_end, other in spans
+        )
+        if not contained:
+            found.setdefault(company.id, company)
     return [c for c in found.values() if spcx_matches_listing(c, text, published_at)]
 
 
