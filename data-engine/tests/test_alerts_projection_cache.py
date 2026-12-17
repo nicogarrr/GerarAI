@@ -10,7 +10,7 @@ en la siguiente lectura, y las lecturas concurrentes comparten un cálculo.
 from __future__ import annotations
 
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -318,7 +318,14 @@ def test_failed_projection_refresh_keeps_dated_copy_and_backs_off(db, monkeypatc
     # Si el refresco sigue fallando y la copia supera la ventana de
     # frescura, se declara fechada (stale) y el backoff impide
     # relanzar el triaje en cada lectura.
-    _age_projection(db, routes._PROJECTION_FRESH_S + 60)
+    class Later(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + timedelta(seconds=routes._PROJECTION_FRESH_S + 60)
+
+    # Advance the reader's wall clock, not the timestamp of the cached copy.
+    # Leave the monotonic retry clock alone: no retry has yet become due.
+    monkeypatch.setattr(routes, "datetime", Later)
     aged = alert_inbox(db=db)
     assert aged.stale is True
     assert aged.as_of == first.as_of
