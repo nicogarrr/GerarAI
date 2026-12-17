@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CompanyTechnicalChart from '@/components/research/CompanyTechnicalChart';
+import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 import { LocaleProvider } from '@/lib/i18n/client';
 
@@ -72,5 +73,19 @@ describe('CompanyTechnicalChart: aviso de recorte del timeline', () => {
         render(<CompanyTechnicalChart snapshot={snapshot} />);
         await waitFor(() => expect(screen.getByRole('button', { name: '1M' })).toBeInTheDocument());
         expect(screen.queryByTestId('chart-events-notice')).toBeNull();
+    });
+
+    it('al cambiar de rango el aviso del tramo anterior no se queda pegado si la nueva lectura falla', async () => {
+        captured.events.eventsNotice = NOTICE_ES;
+        captured.events.holdingNotice = HOLDING_ES;
+        render(<CompanyTechnicalChart snapshot={snapshot} />);
+        await waitFor(() => expect(screen.getByTestId('chart-events-notice')).toHaveTextContent(NOTICE_ES));
+        // La lectura del nuevo tramo (6M abre el primer día visible) falla:
+        // sin clave coincidente no hay aviso de recorte que declarar, y el
+        // holdingNotice —que no depende del tramo— se conserva.
+        vi.mocked(fetchChartEvents).mockImplementationOnce(async () => { throw new Error('chart_events_http_503'); });
+        fireEvent.click(screen.getByRole('button', { name: '6M' }));
+        await waitFor(() => expect(screen.queryByTestId('chart-events-notice')).toBeNull());
+        expect(screen.getByTestId('chart-holding-notice')).toHaveTextContent(HOLDING_ES);
     });
 });
