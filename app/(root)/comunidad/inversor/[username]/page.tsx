@@ -269,6 +269,9 @@ export default async function InvestorProfilePage({
                   <p className="mt-1 text-sm text-gray-400 [overflow-wrap:anywhere]">{list.description}</p>
                 )}
                 <p className="mt-2 text-sm text-gray-300 [overflow-wrap:anywhere]">
+                  {/* Ocho a la vista, pero con el total declarado: sin
+                      él una lista de 40 parecía de 8 (el backend ya
+                      manda items_total y aquí se descartaba). */}
                   {list.items.slice(0, 8).map((item) => item.weight_pct !== null
                     && item.weight_pct !== undefined
                     ? `${item.symbol} ${t('research.investorProfile.weight', {
@@ -277,6 +280,14 @@ export default async function InvestorProfilePage({
                       }),
                     })}`
                     : item.symbol).join(' · ')}
+                  {Math.max(list.items_total ?? list.items.length, list.items.length) > 8 ? (
+                    <span className="text-gray-400">
+                      {' · '}{t('research.investorProfile.listItemsShown', {
+                        shown: fmt.formatNumber(Math.min(8, list.items.length)),
+                        total: fmt.formatNumber(Math.max(list.items_total ?? list.items.length, list.items.length)),
+                      })}
+                    </span>
+                  ) : null}
                 </p>
               </li>
             ))}
