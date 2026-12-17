@@ -54,9 +54,21 @@ export function sma(bars: readonly TechnicalBar[], period: number): number | nul
     return bars.slice(-period).reduce((sum, bar) => sum + bar.close, 0) / period;
 }
 
-/** Wilder ADX: seed TR/DM with n transitions, then seed ADX with n DX values. */
-export function adx(bars: readonly TechnicalBar[], period = 14): number | null {
-    if (!Number.isInteger(period) || period < 2 || bars.length < 2 * period || !bars.every(hasOHLC)) return null;
+/** Tramo contiguo más reciente con OHLC real, terminando en la última barra.
+ *  Historiales mixtos (ASTS: cierres antiguos sin OHLC y velas recientes
+ *  completas) no deben anular la lectura técnica si el tramo reciente basta;
+ *  un hueco en la última barra sí la anula (nunca un tramo caducado). */
+export function contiguousOhlcSuffix(bars: readonly TechnicalBar[]): TechnicalBar[] {
+    let start = bars.length;
+    while (start > 0 && hasOHLC(bars[start - 1])) start -= 1;
+    return bars.slice(start);
+}
+
+/** Wilder ADX: seed TR/DM with n transitions, then seed ADX with n DX values.
+ *  Solo exige OHLC en el tramo contiguo reciente que realmente usa. */
+export function adx(input: readonly TechnicalBar[], period = 14): number | null {
+    const bars = contiguousOhlcSuffix(input);
+    if (!Number.isInteger(period) || period < 2 || bars.length < 2 * period) return null;
     let tr = 0, plus = 0, minus = 0;
     const dx: number[] = [];
     for (let i = 1; i < bars.length; i++) {
@@ -90,9 +102,12 @@ export function structure(bars: readonly TechnicalBar[]): 'Alcista' | 'Bajista' 
     return 'Mixta';
 }
 
-/** Retracements from the observed visible low/high, no claimed swing direction. */
-export function fibonacci(bars: readonly TechnicalBar[]) {
-    if (bars.length < 2 || !bars.every(hasOHLC)) return [];
+/** Retracements from the observed low/high of the latest contiguous OHLC
+ *  segment, no claimed swing direction. Barras antiguas solo-cierre fuera
+ *  del tramo no lo anulan; sin OHLC en la última barra no hay niveles. */
+export function fibonacci(input: readonly TechnicalBar[]) {
+    const bars = contiguousOhlcSuffix(input);
+    if (bars.length < 2) return [];
     const low = Math.min(...bars.map((bar) => bar.low!));
     const high = Math.max(...bars.map((bar) => bar.high!));
     if (high <= low) return [];

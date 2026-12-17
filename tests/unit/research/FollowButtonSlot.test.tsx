@@ -83,7 +83,7 @@ describe('seguimiento en la ficha', () => {
         m.read.mockResolvedValueOnce({ items: [], unavailable: true })
             .mockResolvedValueOnce({ items: [{ symbol: 'MSFT' }], unavailable: false });
         await show();
-        const retry = await screen.findByRole('button', { name: /no disponible.*Reintentar/i });
+        const retry = await screen.findByRole('button', { name: /Seguir.*Reintentar/i });
         expect(retry).not.toHaveAttribute('aria-pressed');
         expect(m.read).toHaveBeenCalledTimes(1);
         fireEvent.click(retry);

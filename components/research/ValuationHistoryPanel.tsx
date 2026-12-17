@@ -37,7 +37,12 @@ export function ValuationHistoryPanel({ data, locale = DEFAULT_LOCALE }: { data:
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatResearchMetric(point.price, currency, locale)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatResearchMetric(point.eps, currency, locale)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatResearchMetric(point.fcf_per_share, currency, locale)}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.pe, locale)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">
+                  {formatPlain(point.pe, locale)}
+                  {(point.pe === null || !Number.isFinite(point.pe) || point.pe <= 0) && point.eps !== null && Number.isFinite(point.eps) && point.eps <= 0 ? (
+                    <span className="block text-xs text-gray-500">{t('research.valuationHistory.eps')} ≤ 0</span>
+                  ) : null}
+                </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.ev_to_fcf, locale)}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-300">{formatPlain(point.ev_to_revenue, locale)}</td>
               </tr>
