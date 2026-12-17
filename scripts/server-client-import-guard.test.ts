@@ -61,6 +61,15 @@ function localImports(src: string) {
 
 const rel = (file: string) => (isAbsolute(file) ? relative(process.cwd(), file) : file).replaceAll('\\', '/');
 
+// El Sankey usa el contexto i18n cliente, pero no es una frontera propia.
+const financeView = 'components/plan/PersonalFinanceView.tsx';
+const financeSankey = 'components/plan/PersonalFinanceSankey.tsx';
+function assertFinanceSankeyBoundary(files: ReadonlyMap<string, string>, importers: ReadonlyMap<string, ReadonlySet<string>>) {
+    assert.ok(isClient(files.get(financeView) ?? ''), 'PersonalFinanceView mantiene su frontera cliente');
+    assert.deepEqual([...importers.get(financeSankey) ?? []].sort(), [financeView],
+        'PersonalFinanceSankey solo se importa desde PersonalFinanceView');
+}
+
 describe('server components no importan funciones de módulos use client', () => {
     it('solo hereda cliente si todos los caminos tienen un límite cliente', () => {
         const client = 'components/Client.tsx';
@@ -88,6 +97,7 @@ describe('server components no importan funciones de módulos use client', () =>
                 importers.get(key)!.add(file);
             }
         }
+        assertFinanceSankeyBoundary(files, importers);
         const clients = clientOnly(files, importers);
         const violations: string[] = [];
         for (const [file, src] of files) {
