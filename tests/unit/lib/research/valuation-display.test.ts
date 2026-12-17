@@ -138,8 +138,12 @@ describe('DCF reconciliation on the producer wire contract', () => {
   it('reads only converted, verified display fields, not raw numbers or old range shapes', () => {
     expect(dcfReconciliationView(wire)).toEqual({ official: 137.14, currency: 'USD', shareBasis: 'adr', range: [80,190], baseRelation: 'different', verifiedBase: null, weights: null });
   });
-  it('rejects partial, missing or ambiguous valuation units and other engines', () => {
-    for (const data of [null, {}, { ...wire, display: null }, { ...wire, engine: 'shareholder_irr' },
+  it('accepts sector engines: official expected reconciles against base (268 vs 238)', () => {
+    const insurer = { engine: 'insurer', display: { official_fair_value: 238, base_value: 268, difference_from_base: -30, scenario_range: [150, 320], currency: 'USD', share_basis: 'ordinary_share' } };
+    expect(dcfReconciliationView(insurer)).toMatchObject({ official: 238, verifiedBase: 268, baseRelation: 'different' });
+  });
+  it('rejects partial, missing or ambiguous valuation units and the thesis TIR engine', () => {
+    for (const data of [null, {}, { ...wire, display: null }, { ...wire, engine: 'shareholder_irr' }, { ...wire, engine: '' },
       ...[null, 0, -1, '137.14', NaN].map(value => ({ ...wire, display: { ...display, official_fair_value: value } })),
       { ...wire, display: { ...display, currency: null } }, { ...wire, display: { ...display, share_basis: null } }]) {
       expect(dcfReconciliationView(data)).toBeNull();
