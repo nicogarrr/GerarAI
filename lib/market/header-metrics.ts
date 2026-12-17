@@ -20,7 +20,13 @@
  *    tira salía entera en N/D junto a un gráfico con velas. Se pinta
  *    esa vela completa con SU sesión, nunca como si fuera la de hoy.
  * 3. Cierre anterior: el fechado de la cotización manda; si no hay, el
- *    cierre de la vela anterior a la usada, también fechado.
+ *    cierre de la vela anterior a la usada, también fechado. La etiqueta
+ *    sale de las fechas, no de la sesión a secas: en premercado el
+ *    `previous_close` del backend ES el último cierre regular (la misma
+ *    cifra que la cabecera pinta como «vs cierre regular»), así que la
+ *    tira lo rotula «Cierre regular»; llamarlo «anterior» junto al OHLC
+ *    de esa misma sesión era confuso e incorrecto. Solo es «anterior»
+ *    si su fecha es anterior a la sesión del OHLC pintado.
  * 4. Si la serie va por detrás de lo que la sesión de la cabecera exige
  *    (premercado del miércoles con serie hasta el lunes: falta el
  *    martes), se declara el desfase con ambas fechas. El desfase normal
@@ -72,6 +78,13 @@ export type HeaderMetrics = {
     previousDate: string | null;
     /** true si el cierre anterior es el fechado de la cotización. */
     previousFromQuote: boolean;
+    /**
+     * Cómo rotular ese cierre: 'regular' si es el cierre de la sesión del
+     * OHLC (o posterior, p. ej. premercado con la serie por detrás),
+     * 'series-previous' si es la vela previa de la serie diaria y
+     * 'previous' en el resto (anterior de verdad a la sesión del OHLC).
+     */
+    previousCloseLabel: 'previous' | 'regular' | 'series-previous';
     /** Desfase serie/cabecera que hay que declarar, o null si es el normal. */
     chartLag: { chartDate: string; quoteDate: string } | null;
 };
@@ -130,6 +143,22 @@ function chartLagOf(input: HeaderMetricsInput, lastBar: HeaderMetricBar | null):
         return chartDate < previousWeekday(tradingDate) ? { chartDate, quoteDate: tradingDate } : null;
     }
     return null;
+}
+
+function previousCloseLabelOf(
+    previous: { date: string | null; fromQuote: boolean },
+    sessionDate: string | null,
+    priceSession: string | null | undefined,
+): HeaderMetrics['previousCloseLabel'] {
+    if (!previous.fromQuote && previous.date !== null) return 'series-previous';
+    // Fechas manda: un cierre de la sesión del OHLC (o posterior a ella)
+    // no es «anterior» a esa sesión; es su cierre regular.
+    if (previous.date !== null && sessionDate !== null && previous.date >= sessionDate) return 'regular';
+    // Sin fecha del cierre pero en premercado: por contrato del backend
+    // el previous_close de la cotización es el último cierre regular
+    // completado, el mismo de la base «vs cierre regular» de la cabecera.
+    if (previous.fromQuote && priceSession === 'pre') return 'regular';
+    return 'previous';
 }
 
 export function reconcileHeaderMetrics(input: HeaderMetricsInput): HeaderMetrics {
@@ -200,6 +229,7 @@ export function reconcileHeaderMetrics(input: HeaderMetricsInput): HeaderMetrics
                 sessionDate: metricsSession ?? validDay(quote.tradingDate),
                 previousDate: previous.date,
                 previousFromQuote: previous.fromQuote,
+                previousCloseLabel: previousCloseLabelOf(previous, metricsSession ?? validDay(quote.tradingDate), quote.priceSession),
                 chartLag,
             };
         }
@@ -217,6 +247,7 @@ export function reconcileHeaderMetrics(input: HeaderMetricsInput): HeaderMetrics
                 sessionDate: validDay(chartBar.date),
                 previousDate: chartPrevious.date,
                 previousFromQuote: chartPrevious.fromQuote,
+                previousCloseLabel: previousCloseLabelOf(chartPrevious, validDay(chartBar.date), quote?.priceSession),
                 chartLag,
             };
         }
@@ -232,6 +263,7 @@ export function reconcileHeaderMetrics(input: HeaderMetricsInput): HeaderMetrics
         sessionDate: null,
         previousDate: previous.date,
         previousFromQuote: previous.fromQuote,
+        previousCloseLabel: previousCloseLabelOf(previous, null, quote?.priceSession),
         chartLag,
     };
 }

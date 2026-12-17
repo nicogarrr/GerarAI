@@ -31,6 +31,9 @@ void test('UBER: premercado 16-dic sin métricas fechadas usa el OHLC de la vela
     // El cierre anterior fechado de la cotización (15-dic) manda sobre el del gráfico.
     assert.equal(metrics.previousClose, 89.5);
     assert.equal(metrics.previousDate, '2026-12-15');
+    // Ese cierre es posterior a la vela del OHLC (14-dic): es el cierre
+    // regular, no un «cierre anterior» a esa sesión.
+    assert.equal(metrics.previousCloseLabel, 'regular');
     assert.deepEqual(metrics.chartLag, { chartDate: '2026-12-14', quoteDate: '2026-12-16' });
 });
 
@@ -44,6 +47,7 @@ void test('ASTS: premercado normal con serie hasta ayer no genera línea de desf
     assert.equal(metrics.sessionDate, '2026-12-15');
     assert.equal(metrics.previousClose, 70);
     assert.equal(metrics.previousDate, '2026-12-14');
+    assert.equal(metrics.previousCloseLabel, 'series-previous');
     assert.equal(metrics.chartLag, null);
 });
 
@@ -163,4 +167,49 @@ void test('historial desordenado o duplicado: misma limpieza que el gráfico', (
     assert.equal(metrics.source, 'chart');
     assert.equal(metrics.sessionDate, '2026-12-14');
     assert.deepEqual([metrics.open, metrics.high, metrics.low], [85, 88, 84]);
+});
+
+void test('premercado: el previous_close es el cierre regular de la sesión del OHLC, no «anterior»', () => {
+    // Backend en pre: previous_close := último cierre regular completado,
+    // la misma cifra que la cabecera pinta como «vs cierre regular». La
+    // tira (OHLC de esa sesión) debe rotularlo «Cierre regular».
+    const metrics = reconcileHeaderMetrics({
+        quote: {
+            open: 500, high: 512, low: 498,
+            metricsSession: '2026-12-15', metricsTimestamp: 1765833600,
+            previousClose: 505, previousCloseDate: '2026-12-15',
+            tradingDate: '2026-12-16', priceSession: 'pre', currency: 'USD',
+        },
+        history: [bar('2026-12-14', 490), bar('2026-12-15', 505)],
+        chartCurrency: 'USD',
+    });
+    assert.equal(metrics.previousClose, 505);
+    assert.equal(metrics.previousCloseLabel, 'regular');
+    // Sin fecha del cierre, el contrato de premercado basta para el rótulo.
+    const undated = reconcileHeaderMetrics({
+        quote: {
+            previousClose: 505, previousCloseTimestamp: 1765833600,
+            tradingDate: '2026-12-16', priceSession: 'pre', currency: 'USD',
+        },
+        history: [bar('2026-12-15', 505)],
+        chartCurrency: 'USD',
+    });
+    assert.equal(undated.previousCloseLabel, 'regular');
+});
+
+void test('sesión regular y postmercado: el cierre de ayer sí es «anterior»', () => {
+    for (const priceSession of ['regular', 'post']) {
+        const metrics = reconcileHeaderMetrics({
+            quote: {
+                open: 510, high: 515, low: 508,
+                metricsSession: '2026-12-16', metricsTimestamp: 1765916400,
+                previousClose: 505, previousCloseDate: '2026-12-15',
+                tradingDate: '2026-12-16', priceSession, currency: 'USD',
+            },
+            history: [bar('2026-12-15', 505)],
+            chartCurrency: 'USD',
+        });
+        assert.equal(metrics.previousClose, 505, priceSession);
+        assert.equal(metrics.previousCloseLabel, 'previous', priceSession);
+    }
 });
