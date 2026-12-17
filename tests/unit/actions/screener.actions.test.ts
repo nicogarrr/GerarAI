@@ -10,6 +10,7 @@ vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges }));
 
 import { formatNumber } from '@/lib/format';
+import { AppError } from '@/lib/types/errors';
 import {
     exportScreenerResults,
     getScreenerStocksReal,
@@ -139,6 +140,19 @@ describe('getScreenerStocksRealWithStatus', () => {
         const cached = await getScreenerStocksRealWithStatus(filters);
         expect(cached.rows).toEqual([baseRow]);
         expect(cached.staleAsOf).toEqual(expect.any(String));
+    });
+
+    it('el 429 no pierde la espera al servir la última lectura buena', async () => {
+        const filters = { limit: 19 };
+        fetchDatedChanges.mockResolvedValue({});
+        researchRequest.mockResolvedValueOnce({ screener: [baseRow] }).mockRejectedValueOnce(
+            new AppError('Rate limited', 'RESEARCH_API_ERROR', 429, { retryAfter: '7', retryAfterSeconds: 60 }),
+        );
+        await getScreenerStocksRealWithStatus(filters);
+        const result = await getScreenerStocksRealWithStatus(filters, { rateLimitMode: 'surface' });
+        expect(result).toMatchObject({ rows: [baseRow], staleAsOf: expect.any(String), rateLimitSeconds: 7 });
+        expect(researchRequest).toHaveBeenLastCalledWith('/api/screeners/real?limit=19', expect.objectContaining({ retryOnRateLimit: false, retryOnBusy503: true }));
+        expect(researchRequest).toHaveBeenCalledTimes(2);
     });
 
     it('vacío con refresh en vuelo -> refreshing, no unavailable', async () => {

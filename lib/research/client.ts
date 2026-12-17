@@ -176,6 +176,8 @@ export type ResearchRequestInit = RequestInit & {
   retryOnTimeout?: boolean;
   /** false = no automatic retry after a rate-limit response. */
   retryOnRateLimit?: boolean;
+  /** Override only the retry for a short 503 Retry-After, not for 429. */
+  retryOnBusy503?: boolean;
 };
 
 const SCREENER_RUN_PATH = /^\/api\/screeners\/(run|screens\/\d+\/run)$/;
@@ -373,7 +375,7 @@ export async function researchRequest<T>(
   path: string,
   init: ResearchRequestInit = {},
 ): Promise<T> {
-  const { timeoutMs: _timeoutMs, fast: _fast, retryOnTimeout: _retryOnTimeout, retryOnRateLimit: _retryOnRateLimit, ...requestInit } = init;
+  const { timeoutMs: _timeoutMs, fast: _fast, retryOnTimeout: _retryOnTimeout, retryOnRateLimit: _retryOnRateLimit, retryOnBusy503: _retryOnBusy503, ...requestInit } = init;
   const method = (requestInit.method ?? 'GET').toUpperCase();
   const timeoutMs = researchTimeoutFor(path, method, init);
   const normalized = await normalizeResearchBody(requestInit.body ?? null);
@@ -461,7 +463,9 @@ export async function researchRequest<T>(
     const shortBusy503 = response.status === 503 && retryAfterHeader !== null
       && Number.isFinite(Number(retryAfterHeader)) && Number(retryAfterHeader) > 0
       && Number(retryAfterHeader) <= 5;
-    if ((response.status === 429 || shortBusy503) && init.retryOnRateLimit !== false && (method === 'GET' || method === 'HEAD')) {
+    const retryRateLimit = response.status === 429 && init.retryOnRateLimit !== false;
+    const retryBusy = shortBusy503 && (init.retryOnBusy503 ?? init.retryOnRateLimit) !== false;
+    if ((retryRateLimit || retryBusy) && (method === 'GET' || method === 'HEAD')) {
       const raw = retryAfterHeader;
       const numeric = raw?.trim() ? Number(raw) : NaN;
       const seconds = Number.isFinite(numeric) ? numeric : raw ? (Date.parse(raw) - Date.now()) / 1000 : NaN;

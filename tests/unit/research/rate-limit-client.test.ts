@@ -6,6 +6,7 @@ vi.mock('@/lib/auth/research-identity', () => ({
 import { readSnapshotBatches, recoverVisibleSnapshots } from '@/lib/research/load-snapshots';
 import { fetchInBatches } from '@/lib/research/snapshots';
 import { getResearchCompanySnapshots } from '@/lib/actions/research.actions';
+import { getHomeOpportunities } from '@/lib/actions/home-overview.actions';
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn() }));
 import { requestSignal, researchRequest } from '@/lib/research/client';
@@ -27,6 +28,38 @@ it('adds safe cooldown metadata when a non-retried request returns 429 without a
     vi.stubGlobal('fetch', fetcher);
     await expect(researchRequest('/api/test', { method: 'POST' })).rejects.toMatchObject({ statusCode: 429, cause: { retryAfterSeconds: 60 } });
     expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it('can hand 429 straight to the page and still retry a short 503', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn()
+        .mockResolvedValueOnce(new Response('{"detail":"Rate limit exceeded"}', { status: 429, headers: { 'Retry-After': '7' } }))
+        .mockResolvedValueOnce(new Response('{"detail":"Busy"}', { status: 503, headers: { 'Retry-After': '1' } }))
+        .mockResolvedValueOnce(new Response('{"screener":[]}'));
+    vi.stubGlobal('fetch', fetcher);
+    const options = { retryOnRateLimit: false, retryOnBusy503: true };
+    await expect(researchRequest('/api/screeners/real', options)).rejects.toMatchObject({ statusCode: 429, cause: { retryAfter: '7' } });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const result = researchRequest('/api/screeners/real', options);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(result).resolves.toEqual({ screener: [] });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it('Inicio still retries a short 429 once and uses the successful cold response', async () => {
+    vi.useFakeTimers();
+    const throttled = new Response('{"detail":"Rate limit exceeded"}', { status: 429, headers: { 'Retry-After': '1' } });
+    const success = new Response('{"screener":[]}');
+    const fetcher = vi.fn().mockResolvedValueOnce(throttled).mockResolvedValueOnce(success);
+    vi.stubGlobal('fetch', fetcher);
+    // Real Inicio action → real screener wrapper → real research client.
+    const result = getHomeOpportunities({ marketCapMoreThan: 5e9, limit: 22, candidateLimit: 4 }).catch(error => error);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await result).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual(['/api/screeners/real', '/api/screeners/real']);
 });
 
 it('fallback signal composition still aborts while the caller waits to retry', () => {

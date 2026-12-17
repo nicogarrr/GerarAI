@@ -12,6 +12,8 @@ import { marketIndexName } from '@/lib/market/index-name';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { MoversTable } from '@/components/market/MoversTable';
 import BackendOffline from '@/components/system/BackendOffline';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
+import { explicitResearchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { getSavedScreenerEngines, getScreenerStocksRealWithStatus } from '@/lib/actions/screener.actions';
 import { changeToneClass, formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, formatUserDateTime, isValidCurrencyCode, naFor } from '@/lib/format';
 import { etiquetaSector } from '@/lib/labels';
@@ -336,7 +338,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
   // en vez de en serie. El flag distingue "backend caído" (reintentar) de
   // "filtro sin resultados" (cambiar de sector).
   const [screenerResult, indicesResult, engineScreens, watchlist] = await Promise.all([
-    getScreenerStocksRealWithStatus({ sector, limit: 25 }).then(
+    getScreenerStocksRealWithStatus({ sector, limit: 25 }, { rateLimitMode: 'surface' }).then(
       (result) => ({ ...result, error: null as unknown }),
       (error: unknown) => ({
         rows: [] as Awaited<ReturnType<typeof getScreenerStocksRealWithStatus>>['rows'],
@@ -344,6 +346,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
         unavailable: false,
         universeSize: null as number | null,
         staleAsOf: null as string | null,
+        rateLimitSeconds: undefined,
         error,
       }),
     ),
@@ -370,6 +373,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
     staleAsOf: screenerStaleAsOf,
     error: screenerError,
   } = screenerResult;
+  const rateLimitSeconds = screenerResult.rateLimitSeconds ?? explicitResearchRateLimitWaitSeconds(screenerError);
   const backendDown = screenerError !== null || screenerUnavailable;
   // Orden por columna (A21 escritorio): sin ?orden= manda el backend; con
   // él se reordenan solo las filas mostradas y la tarjeta lo declara.
@@ -550,7 +554,8 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
             ) : null}
           </CardHeader>
           <CardContent className="min-w-0 px-3 sm:px-6">
-            {rows.length > 0 && visibleRows.length === 0 ? (
+            {rateLimitSeconds !== null ? <ResearchRateLimited key={randomUUID()} waitSeconds={rateLimitSeconds} inline /> : null}
+            {rateLimitSeconds !== null && rows.length === 0 ? null : rows.length > 0 && visibleRows.length === 0 ? (
               <DataState
                 locale={locale}
                 kind="empty"
@@ -750,12 +755,14 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
                 <p className="mt-4 text-sm text-gray-400">
                   {t('ui.system.failedDetail')}
                 </p>
-                <Button asChild variant="outline" size="sm" className="mt-4 min-h-[44px]">
-                  <Link href={retryHref}>
-                    <RefreshCcw aria-hidden="true" className="h-4 w-4" />
-                    {t('common.actions.retry')}
-                  </Link>
-                </Button>
+                {rateLimitSeconds === null ? (
+                  <Button asChild variant="outline" size="sm" className="mt-4 min-h-[44px]">
+                    <Link href={retryHref}>
+                      <RefreshCcw aria-hidden="true" className="h-4 w-4" />
+                      {t('common.actions.retry')}
+                    </Link>
+                  </Button>
+                ) : null}
               </div>
             ) : (
               <>

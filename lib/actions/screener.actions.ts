@@ -6,6 +6,7 @@ import { isQuarantinedFairValue } from '@/lib/research/valuation-calibration';
 import { cache } from 'react';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { jsonBody, researchRequest } from '@/lib/research/client';
+import { explicitResearchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { formatNumber } from '@/lib/format';
 import { toCsvTable } from '@/lib/export/download-csv';
 import { classifyQuoteKind, selectDatedClose, sessionDateEt } from '@/lib/market/quote-freshness';
@@ -110,13 +111,18 @@ const screenerLastGood = new Map<string, ScreenerLastGood>();
  *  con refresco en vuelo, distinto de «filtro sin resultados») y el tamaño
  *  del universo seguido, para que la pantalla declare su alcance real. */
 export const getScreenerStocksRealWithStatus = cache(
-  async (filters: RealScreenerFilters = {}): Promise<{
+  async (
+    filters: RealScreenerFilters = {},
+    options?: { rateLimitMode: 'surface' },
+  ): Promise<{
     rows: RealScreenerRow[];
     refreshing: boolean;
     unavailable: boolean;
     universeSize: number | null;
     /** Fecha (ISO) si rows es la última lectura buena, no una vigente. */
     staleAsOf?: string | null;
+    /** 429 while retaining a dated last-good response. */
+    rateLimitSeconds?: number;
   }> => {
     await requireAuthenticatedUser();
     const params = new URLSearchParams();
@@ -134,16 +140,25 @@ export const getScreenerStocksRealWithStatus = cache(
       if (Date.now() - hit.at > SCREENER_LAST_GOOD_TTL_MS) { screenerLastGood.delete(qs); return null; }
       return hit;
     };
+    const surfaceRateLimit = options?.rateLimitMode === 'surface';
     let data: RealScreenerResponse;
     try {
       data = await researchRequest<RealScreenerResponse>(
         `/api/screeners/real${qs ? `?${qs}` : ''}`,
-        { cache: 'no-store', timeoutMs: SCREENER_READ_TIMEOUT_MS, retryOnTimeout: false },
+        {
+          cache: 'no-store', timeoutMs: SCREENER_READ_TIMEOUT_MS, retryOnTimeout: false,
+          ...(surfaceRateLimit ? { retryOnRateLimit: false, retryOnBusy503: true } : {}),
+        },
       );
     } catch (error) {
       const hit = lastGood();
       if (!hit) throw error;
-      return { rows: hit.rows, refreshing: false, unavailable: false, universeSize: hit.universeSize, staleAsOf: new Date(hit.at).toISOString() };
+      const rateLimitSeconds = surfaceRateLimit ? explicitResearchRateLimitWaitSeconds(error) : null;
+      return {
+        rows: hit.rows, refreshing: false, unavailable: false, universeSize: hit.universeSize,
+        staleAsOf: new Date(hit.at).toISOString(),
+        ...(rateLimitSeconds === null ? {} : { rateLimitSeconds }),
+      };
     }
     const rows = data?.screener ?? [];
     const refreshing = data?.refreshing === true;
