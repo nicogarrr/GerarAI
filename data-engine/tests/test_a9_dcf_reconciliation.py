@@ -288,3 +288,57 @@ def test_detail_uses_same_units_and_only_explains_reconciled_weights(weights, ex
     assert bool(display["weighted_scenarios"]) == breakdown
     if breakdown:
         assert display["weighted_scenarios"]["bull"] == {"value": 160, "weight": 0.25}
+
+
+def test_insurer_engine_reconciliation_official_is_expected_not_base():
+    """BRK.B: base 268 frente a esperado 238 — la cifra oficial que
+    Inicio/ficha sirven es el esperado; Valoración debe reconciliarla
+    también en motores sectoriales, no solo en standard_dcf."""
+    from types import SimpleNamespace
+
+    from app.services.valuation_service import (
+        _attach_engine_reconciliation,
+        _attach_reconciliation_display,
+        _reconcile_margin_of_safety,
+    )
+
+    result = {
+        "status": "ok", "publishable": True, "value_currency": "USD",
+        "value_per_share_basis": "ordinary_share",
+        "current_price": 237.05,
+        "bear_value": 150.0, "base_value": 268.0, "bull_value": 320.0,
+        "expected_value": 238.0,
+        # Margen heredado del escenario base: debe recalcularse contra
+        # el oficial y conservarse entero, no truncarse a 0.
+        "margin_of_safety": (268.0 - 237.05) / 268.0,
+        "trace": {
+            "engine": "insurer",
+            "probabilities": {"bear": 0.36, "base": 0.40, "bull": 0.24},
+        },
+    }
+    _attach_engine_reconciliation(result)
+    _reconcile_margin_of_safety(result)
+    _attach_reconciliation_display(
+        result, SimpleNamespace(ticker="BRK.B", factor_tags=[])
+    )
+    reconciliation = result["trace"]["reconciliation"]
+    assert reconciliation["engine"] == "insurer"
+    assert reconciliation["official_fair_value"] == pytest.approx(238.0)
+    assert reconciliation["base_value"] == pytest.approx(268.0)
+    assert reconciliation["display"]["official_fair_value"] == pytest.approx(238.0)
+    assert reconciliation["display"]["base_value"] == pytest.approx(268.0)
+    assert reconciliation["display"]["difference_from_base"] == pytest.approx(-30.0)
+    # (238 - 237,05) / 238 = 0,399 %: pequeño, no nulo, nunca 0.
+    assert result["margin_of_safety"] == pytest.approx((238.0 - 237.05) / 238.0)
+    assert result["margin_of_safety"] != 0
+
+
+def test_small_nonzero_margin_is_never_truncated_to_zero():
+    from app.services.valuation_service import _reconcile_margin_of_safety
+
+    result = {
+        "current_price": 99.96, "expected_value": 100.0,
+        "margin_of_safety": 0, "trace": {"engine": "insurer"},
+    }
+    _reconcile_margin_of_safety(result)
+    assert result["margin_of_safety"] == pytest.approx(0.0004)
