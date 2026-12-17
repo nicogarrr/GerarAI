@@ -344,7 +344,8 @@
     "stale": "last close {date}; it will be evaluated with today's close",
     "staleNoDate": "the stored last close is old; it will be evaluated with today's close",
     "sessionGap": "a trading session is missing: it is not compared until two consecutive closes are available",
-    "splitBasisUnknown": "A split took effect after the last stored close: not compared until there is a close after the split."
+    "splitBasisUnknown": "A split took effect after the last stored close: not compared until there is a close after the split.",
+    "awaitingSessionPrice": "session in progress with no price stored for today yet; it will be evaluated as soon as it arrives"
   },
   "deliveryChannels": {
     "title": "Delivery channels",
