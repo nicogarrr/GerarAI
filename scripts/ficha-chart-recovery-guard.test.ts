@@ -36,7 +36,7 @@ test('las barras se sanean antes de setData y el fallo queda en el gráfico', ()
     assert.match(chart, /\} catch \{\n\s+\/\/ Un fallo del motor al pintar degrada/);
 });
 
-test('la apertura fechada acota los extremos de la vela reconciliada', () => {
+test('la apertura y el precio fechados no fabrican extremos reconciliados', () => {
     const bars = [{ date: '2026-12-16', open: 103, high: 106, low: 101, close: 105, volume: 12 }];
     const quote = {
         price: 108.5, currency: 'USD', timestamp: Date.parse('2026-12-17T18:39:00Z') / 1000,
@@ -44,6 +44,13 @@ test('la apertura fechada acota los extremos de la vela reconciliada', () => {
         open: 112, high: 109, low: 105.5, metricsSession: '2026-12-17',
     };
     const out = reconcileChartWithHeader(bars, quote, 'USD');
-    assert.equal(out.bars.at(-1)?.high, 112);
+    assert.equal(out.bars.at(-1)?.high, null);
     assert.equal(out.bars.at(-1)?.low, 105.5);
+    for (const series of [bars, [...bars, { date: '2026-12-17', open: 106, high: null, low: null, close: 107, volume: 1 }]]) {
+        const partial = reconcileChartWithHeader(series, { ...quote, open: 106, high: null, low: null }, 'USD');
+        assert.equal(partial.bars.at(-1)?.close, 108.5);
+        assert.equal(partial.bars.at(-1)?.open, 106);
+        assert.equal(partial.bars.at(-1)?.high, null);
+        assert.equal(partial.bars.at(-1)?.low, null);
+    }
 });

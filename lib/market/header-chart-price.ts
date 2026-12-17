@@ -16,7 +16,7 @@
  *    Si la última vela es de esa sesión se actualiza su cierre (y sus
  *    extremos solo con métricas fechadas de la misma sesión); si la
  *    serie va por detrás se añade la vela de la sesión con ese cierre,
- *    sin inventar OHLC que la cotización no fecha. Cabecera y gráfico
+ *    solo con extremos declarados y compatibles con apertura y precio. Cabecera y gráfico
  *    enseñan así la misma cifra, con la etiqueta de sesión y la hora
  *    de la cotización y ambas fuentes declaradas si difieren.
  * 2. Premercado/post-cierre/nocturna: ese precio NO es el cierre diario
@@ -100,6 +100,16 @@ export function headerPriceInChartUnit(
     return rawPrice / quoteUnit.divisor;
 }
 
+/** Only declared extremes qualify. Open and close establish bounds, not extremes. */
+function declaredExtrema(open: number | null, close: number, high: number | null, low: number | null, previous?: HeaderChartBar) {
+    const ceiling = Math.max(high ?? -Infinity, positive(previous?.high) ?? -Infinity);
+    const floor = Math.min(low ?? Infinity, positive(previous?.low) ?? Infinity);
+    return {
+        high: Number.isFinite(ceiling) && ceiling >= Math.max(open ?? close, close) ? ceiling : null,
+        low: Number.isFinite(floor) && floor <= Math.min(open ?? close, close) ? floor : null,
+    };
+}
+
 export function reconcileChartWithHeader<T extends HeaderChartBar>(
     bars: readonly T[],
     quote: HeaderChartQuote | null | undefined,
@@ -142,33 +152,22 @@ export function reconcileChartWithHeader<T extends HeaderChartBar>(
 
     if (lastDate === tradingDate) {
         const open = positive(last.open) ?? quoteOpen;
-        // La apertura es un precio negociado de la sesión: el extremo real
-        // es al menos ese precio. Sin incluirla, una apertura fuera del
-        // [low, high] servido dejaba la vela incoherente (hasOHLC falso),
-        // las velas de todo el tramo caían a línea y la tira OHLC salía N/D.
-        const highCandidates = [positive(last.high), quoteHigh, price, open].filter((v): v is number => v !== null);
-        const lowCandidates = [positive(last.low), quoteLow, price, open].filter((v): v is number => v !== null);
         const synced = {
             ...last,
             close: price,
             open,
-            high: highCandidates.length ? Math.max(...highCandidates) : null,
-            low: lowCandidates.length ? Math.min(...lowCandidates) : null,
+            ...declaredExtrema(open, price, quoteHigh, quoteLow, last),
         };
         return { bars: [...bars.slice(0, -1), synced], mode: 'synced', headerPrice: price };
     }
 
     // La serie va por detrás de la sesión regular de cabecera: se añade
     // su vela con el cierre de cabecera. Sin métricas fechadas no se
-    // inventa OHLC (la línea pinta el punto; las velas lo omiten).
+    // inventa OHLC (la línea pinta el punto; velas requieren OHLC completo).
     const appended = {
         date: tradingDate,
         open: quoteOpen,
-        // Igual que al actualizar: apertura y cierre fechados acotan los
-        // extremos aunque falte high o low; sin ninguna métrica fechada
-        // quedan null (no se inventa OHLC).
-        high: quoteHigh === null && quoteOpen === null ? null : Math.max(quoteHigh ?? price, quoteOpen ?? price, price),
-        low: quoteLow === null && quoteOpen === null ? null : Math.min(quoteLow ?? price, quoteOpen ?? price, price),
+        ...declaredExtrema(quoteOpen, price, quoteHigh, quoteLow),
         close: price,
         volume: null,
     } as T;

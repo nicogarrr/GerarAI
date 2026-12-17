@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import CompanyTechnicalChart from '@/components/research/CompanyTechnicalChart';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
+import { LocaleProvider } from '@/lib/i18n/client';
+import { createTranslator } from '@/lib/i18n/translate';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 
 vi.mock('@/lib/actions/company-chart.actions', () => ({ getCompanyChartHistory: vi.fn() }));
@@ -44,6 +46,16 @@ describe('precio del gráfico reconciliado con la cabecera', () => {
         expect(label).toHaveTextContent('Yahoo Finance');
         expect(label).toHaveTextContent('serie de velas Finnhub');
         expect(screen.queryByTestId('chart-header-print')).not.toBeInTheDocument();
+    });
+
+    it.each(['es', 'en'] as const)('mantiene la línea pero no habilita velas con apertura y sin extremos (%s)', (locale) => {
+        const t = createTranslator(locale);
+        render(<LocaleProvider locale={locale}><CompanyTechnicalChart snapshot={snapshot} defaultChartType="candles"
+            headerQuote={{ ...headerQuote, high: null, low: null }} /></LocaleProvider>);
+        expect(screen.getByTestId('company-technical-chart')).toHaveTextContent(locale === 'es' ? '108,50' : '108.50');
+        expect(screen.getByRole('button', { name: t('research.chart.candlesMode') })).toBeDisabled();
+        expect(screen.getByRole('button', { name: t('research.chart.lineMode') })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByText(t('research.chart.candlesUnavailable'))).toBeVisible();
     });
 
     it('en premercado no pisa el cierre diario y declara las dos cifras con su sesión', () => {
