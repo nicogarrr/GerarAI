@@ -33,7 +33,9 @@ test('formulas cannot invent USD and per-share figures retain cents', () => {
  assert.equal(formatResearchMetric(250.75, 'USD/share'), '250,75\u00a0US$/acción');
  assert.equal(formatResearchMetric(343.46, 'USD'), '343,46\u00a0US$');
  assert.equal(formatResearchMetric(250.75, 'EUR/share'), '250,75\u00a0€/acción');
- assert.equal(formatResearchMetric(148.4, 'USD_millions'), '148,4');
+ // #10203: an explicit valid scale stays visible; only unknown scales are omitted.
+ assert.equal(formatResearchMetric(148.4, 'USD_millions'), '148,4 M US$');
+ assert.equal(formatResearchMetric(148.4, 'XYZ_millions'), '148,4');
  const src=readFileSync('app/(root)/research/[ticker]/page.tsx','utf8');
  assert.ok(src.includes("metricValue(formula.value, formula.unit ?? '', t, locale)"));
  assert.ok(!src.includes("metricValue(formula.value, 'USD')"));

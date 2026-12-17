@@ -1,3 +1,5 @@
+import { RESEARCH_BPS_UNITS, RESEARCH_FRACTION_UNITS, RESEARCH_PERCENT_UNITS, hasUnverifiedResearchMoneyUnit, researchMoneyUnit } from './monetary-unit';
+
 /**
  * Resumen determinista de la serie anual de una métrica del Terminal (sin
  * modelo): años cubiertos, media, mínimo y máximo y, para importes y acciones,
@@ -27,7 +29,7 @@ export interface AnnualSummary {
   cagrReason: 'ratio' | 'sign' | 'single_year' | null;
 }
 
-const RATIO_OR_PERCENT = new Set(['decimal', 'ratio', 'fraction', 'fraccion', '%', 'pct', 'percent', 'percentage', 'porcentaje', 'x', 'times', 'pure']);
+const OTHER_NON_CAGR_UNITS = new Set(['x', 'times', 'pure']);
 const STATUS_RANK: Record<string, number> = { reported: 0, normalized: 1, calculated: 2 };
 
 /** Año fiscal de un periodo anual («2024-12-31:FY», «FY2024», «2024»); null si no es anual. */
@@ -56,6 +58,7 @@ export function annualSummary(series: TerminalPoint[]): AnnualSummary | null {
   // Una sola unidad: la del ejercicio más reciente (nunca se mezclan USD y EUR).
   const years = [...byYear.keys()].sort((a, b) => a - b);
   const unit = byYear.get(years[years.length - 1])!.unit;
+  if (!unit || hasUnverifiedResearchMoneyUnit(unit)) return null;
   const rows = years.map((year) => ({ year, ...byYear.get(year)! })).filter((row) => row.unit === unit);
   const first = rows[0];
   const last = rows[rows.length - 1];
@@ -69,7 +72,9 @@ export function annualSummary(series: TerminalPoint[]): AnnualSummary | null {
   const span = last.year - first.year;
   let cagr: number | null = null;
   let cagrReason: AnnualSummary['cagrReason'] = null;
-  if (RATIO_OR_PERCENT.has(unit.toLowerCase())) cagrReason = 'ratio';
+  const lower = unit.toLowerCase();
+  if (RESEARCH_FRACTION_UNITS.has(lower) || RESEARCH_PERCENT_UNITS.has(lower)
+    || RESEARCH_BPS_UNITS.has(lower) || OTHER_NON_CAGR_UNITS.has(lower)) cagrReason = 'ratio';
   else if (span < 1) cagrReason = 'single_year';
   else if (first.value <= 0 || last.value <= 0) cagrReason = 'sign';
   else cagr = ((last.value / first.value) ** (1 / span) - 1) * 100;
@@ -96,7 +101,7 @@ export function precedingThreeAnnualCloses(series: ReadonlyArray<ComparableTermi
   const latestYear = latest.fiscal_year;
   if (latestYear === null) return null;
   const unit = latest.unit;
-  if (!/^[A-Z]{3}$/.test(unit)) return null;
+  if (!/^[A-Z]{3}$/.test(unit) || researchMoneyUnit(unit)?.kind !== 'major') return null;
   const points: { end: number; value: number }[] = [];
   for (const [offset, point] of ordered.slice(0, 4).entries()) {
     if (point.fiscal_year !== latestYear - offset || point.fiscal_quarter !== 'FY'

@@ -12,6 +12,7 @@
  *   en márgenes (porcentajes) se da el cambio en puntos porcentuales.
  */
 import { fiscalYear, type TerminalPoint } from './terminal-summary';
+import { RESEARCH_BPS_UNITS, RESEARCH_FRACTION_UNITS, RESEARCH_PERCENT_UNITS, hasUnverifiedResearchMoneyUnit } from './monetary-unit';
 
 export type OverlaySeriesId = 'price' | 'revenue' | 'fcf' | 'margin';
 
@@ -54,6 +55,7 @@ export function annualPoints(series: ReadonlyArray<TerminalPoint>): Array<{ year
     if (years.length === 0) return [];
     // Una sola unidad: la del ejercicio más reciente (nunca mezclar divisas).
     const unit = byYear.get(years[years.length - 1])!.unit;
+    if (!unit || hasUnverifiedResearchMoneyUnit(unit)) return [];
     return years
         .map((year) => ({ year, ...byYear.get(year)! }))
         .filter((row) => row.unit === unit)
@@ -140,11 +142,15 @@ export function buildFundamentalOverlay(
     for (const name of MARGIN_METRICS) {
         const rows = annual(name);
         if (rows.length < 2) continue;
-        // Márgenes guardados como fracción (0,25) o porcentaje (25): se
-        // normaliza a puntos porcentuales para el cambio en pp.
-        const asPct = rows.map((row) => ({
-            year: row.year,
-            value: row.unit === '%' || row.unit.toLowerCase() === 'percent' || Math.abs(row.value) > 1.5 ? row.value : row.value * 100,
+        // Explicit rate units take priority over the legacy size heuristic.
+        const unit = rows[0].unit.toLowerCase();
+        // In a declared margin series only, the backend's pure is a fraction.
+        const isFraction = unit === 'pure' || RESEARCH_FRACTION_UNITS.has(unit);
+        const asPct = rows.map(({ year, value }) => ({
+            year,
+            value: RESEARCH_PERCENT_UNITS.has(unit) ? value
+                : RESEARCH_BPS_UNITS.has(unit) ? value / 100
+                    : isFraction || Math.abs(value) <= 1.5 ? value * 100 : value,
         }));
         const margin = toOverlay('margin', name, asPct, 'margin');
         if (margin) { out.push(margin); break; }
