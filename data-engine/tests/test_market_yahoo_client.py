@@ -73,6 +73,7 @@ def test_requests_send_connect_timeout(monkeypatch):
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     assert market._fetch_yahoo_quote(client, "AAA") is None
-    assert market._fetch_yahoo_candles(client, "AAA", 0, 9999, "1d") is None
+    with pytest.raises(market._YahooCandlesUnavailable):
+        market._fetch_yahoo_candles(client, "AAA", 0, 9999, "1d")
     assert [t["connect"] for t in timeouts] == [5.0, 5.0]
     assert [t["read"] for t in timeouts] == [15.0, 20.0]
