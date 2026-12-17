@@ -4,6 +4,16 @@ import { ipoMonthsLabel } from '@/lib/calendar/ipo-months';
 // Meses del backend IPO: el backend los nombra en castellano
 // (ipo_calendar.py) y en inglés la página los traduce por índice con Intl.
 describe('ipoMonthsLabel', () => {
+    it('localiza los meses ISO y conserva el cambio de año', () => {
+        expect(ipoMonthsLabel(['2026-12', '2027-01'], 'es')).toBe('diciembre de 2026, enero de 2027');
+        expect(ipoMonthsLabel(['2026-12', '2027-01'], 'en')).toBe('December 2026, January 2027');
+    });
+
+    it('conserva valores desconocidos sin confundir meses inválidos con fechas', () => {
+        expect(ipoMonthsLabel(['2026-00', '2026-13', '2026-1', '0000-01'], 'en')).toBe('2026-00, 2026-13, 2026-1, 0000-01');
+        expect(ipoMonthsLabel(['diciembre', '2027-01'], 'en')).toBe('December, January 2027');
+    });
+
     it('en español pasa los meses tal como los manda el backend', () => {
         expect(ipoMonthsLabel(['noviembre', 'diciembre'], 'es')).toBe('noviembre, diciembre');
     });
