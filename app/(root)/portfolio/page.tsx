@@ -165,7 +165,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
       partialMessage={tolerant.partialMessage}
       hubIndex={<HubChildren hubHref="/portfolio" compact />}
     />
-    <ValuationSummaryGrid quotes={summary.holdings.map(h => ({ symbol: h.symbol, price: h.currentPrice, currency: h.nativeCurrency, quantity: h.quantity }))} />
+    <ValuationSummaryGrid quotes={summary.holdings.map(h => ({ symbol: h.symbol, price: h.currentPrice, currency: h.nativeCurrency, quantity: h.quantity, priceAsOf: h.asOf ?? null }))} />
     </>
   );
 }
