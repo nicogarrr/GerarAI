@@ -22,8 +22,10 @@ class StubProvider:
     def __init__(self, payload: dict | None = None, error: Exception | None = None):
         self.payload = payload
         self.error = error
+        self.requests = []
 
     async def complete(self, request):
+        self.requests.append(request)
         if self.error is not None:
             raise self.error
         return LLMResponse(
@@ -206,6 +208,25 @@ def test_prompt_states_the_per_section_citation_contract():
 
     text = get_prompt("chat_source_synthesis", allow_remote=False).text
     assert "ONLY the IDs listed in that same section of deterministic_sections" in text
+    # Salida compacta en el prompt base: antes solo la pedia el adaptador de
+    # Go y los respaldos generaban secciones sin limite (latencia del chat).
+    assert "each section `body` at most 220 characters" in text
+    assert "under 700 characters" in text
+
+
+def test_synthesis_output_ceiling_follows_reasoning_effort():
+    # Consulta (low): techo 2600, el suelo medido completo para Go.
+    provider = StubProvider(payload=_llm_payload())
+    asyncio.run(ChatSynthesisService(provider).synthesize(
+        question="¿Cómo va AAA?", ticker="AAA", baseline=_baseline()
+    ))
+    assert provider.requests[0].max_tokens == 2600
+    # Analisis de cartera (high): conserva 4000, que es lo que usa medido.
+    provider = StubProvider(payload=_llm_payload())
+    asyncio.run(ChatSynthesisService(provider).synthesize(
+        question="¿Cómo va mi cartera?", ticker=None, baseline=_baseline()
+    ))
+    assert provider.requests[0].max_tokens == 4000
 
 
 def test_declared_confidence_cannot_inflate_derived():
