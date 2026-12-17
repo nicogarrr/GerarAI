@@ -272,5 +272,31 @@ describe('ServiceStatusBanner', () => {
         expect(screen.getByRole('status')).toHaveTextContent(t('ui.system.maintenanceBanner'));
         expect(screen.queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument();
     });
+    it('cerrar un degradado no esconde el siguiente incidente del mismo tipo', async () => {
+        // Cierre del incidente de las 10:00, recuperación y un degradado
+        // nuevo a las 18:00: con la firma solo por tipo, el segundo
+        // nacía ya cerrado en sessionStorage y no avisaba en la sesión.
+        probe.mockResolvedValueOnce(Response.json(
+                { status: 'degraded', since: '2026-12-17T09:00:00.000Z' }))
+            .mockResolvedValueOnce(Response.json(
+                { status: 'degraded', since: '2026-12-17T09:00:00.000Z' }))
+            .mockResolvedValueOnce(Response.json({ status: 'ok' }))
+            .mockResolvedValueOnce(Response.json(
+                { status: 'degraded', since: '2026-12-17T17:00:00.000Z' }));
+        await show();
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cerrar' })); });
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        // El mismo incidente (mismo since) no resucita al sondear.
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        // Recuperación: retira el cierre guardado.
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        expect(window.sessionStorage.getItem('gerarai:service-banner-dismissed')).toBeNull();
+        // Incidente nuevo del mismo tipo: vuelve a avisar.
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+    });
 
 });
