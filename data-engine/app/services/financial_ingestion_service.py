@@ -14,7 +14,11 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import redact_secrets
 from app.models import Company, Document, FinancialFact, FinancialStatement, MarketPrice
-from app.services.canonical_close import spot_preserves_official_identity
+from app.services.canonical_close import (
+    bare_ticker_spot_allowed,
+    spot_preserves_official_identity,
+    spot_symbol_matches,
+)
 from app.services.company_identity_verification import names_compatible, sec_identity_mismatch
 from app.services.connectors import esef as esef_connector
 from app.services.connectors import fred as fred_connector
@@ -4960,6 +4964,13 @@ class FinancialIngestionService:
         # un refresh financiero en fin de semana fabricaba una barra del
         # sabado/domingo con el ultimo cierre conocido. Sin timestamp del
         # proveedor no hay fecha honesta, asi que no se escribe nada.
+        # Misma guarda de identidad que el refresco de mercado: FMP resuelve
+        # el ticker pelado en bolsas americanas y para un listado no-US
+        # devuelve el gemelo o el ADR en USD. Sin guarda, esa foto entraba
+        # en market_prices y la alerta evaluaba otra serie (74 del ADR)
+        # mientras la ficha mostraba el cierre oficial del listado (25).
+        if not bare_ticker_spot_allowed(ticker, company.exchange, company.currency):
+            return
         try:
             payload = await fmp.quote(ticker)
         except Exception:  # noqa: BLE001 - best-effort: la quote no bloquea la ingesta financiera
@@ -4967,14 +4978,21 @@ class FinancialIngestionService:
         item = payload[0] if isinstance(payload, list) and payload else None
         if not isinstance(item, dict):
             return
+        if not spot_symbol_matches(item.get("symbol"), ticker):
+            return
         price = _decimal(item.get("price"))
         if price is None or price <= 0:
             return
         # Fallar cerrado ante payload malformado: un timestamp o volumen
         # invalidos no deben tumbar el refresh financiero tras importar facts.
+        # Fecha de sesion regular US, como en el refresco de mercado: la
+        # fecha UTC fechaba manana toda foto posterior a las 19:00 ET y
+        # aceptaba premarket/overnight como precio de la sesion del dia.
+        from app.services.us_market_session import regular_session_date
+
         try:
             timestamp = int(item.get("timestamp") or 0)
-            quote_date = datetime.fromtimestamp(timestamp, tz=UTC).date() if timestamp > 0 else None
+            quote_date = regular_session_date(timestamp) if timestamp > 0 else None
         except (TypeError, ValueError, OverflowError, OSError):
             quote_date = None
         if quote_date is None or quote_date > datetime.now(UTC).date():
