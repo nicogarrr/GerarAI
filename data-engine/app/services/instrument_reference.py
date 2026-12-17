@@ -22,6 +22,7 @@ cada lado) para revision; el dato canonico guardado no se toca.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any
 
@@ -43,9 +44,61 @@ IDENTITY_FIELDS: tuple[str, ...] = (
 )
 
 
+# Clase de accion US: el master/Finnhub la nombra con punto (BRK.B, BF.B),
+# FinanceDatabase/Yahoo/EDGAR con guion (BRK-B) y NYSE/prensa con barra
+# (BRK/B). Son la MISMA seguridad; la letra es la identidad, el separador
+# no. Sin canonicalizar, la fila de referencia BRK-B nunca casaba con la
+# Company BRK.B y el cruce 13F por CUSIP quedaba sin identificador (o, si
+# alguien «arreglaba» quitando el sufijo, casaba con la clase contraria).
+# Solo A/B, como company_resolver: un sufijo de una letra tras punto puede
+# ser bolsa (ABC.L Londres) y no debe reescribirse.
+_SHARE_CLASS_TICKER = re.compile(r"^([A-Z0-9]{1,5})[-./]([AB])$")
+
+
+def share_class_key(ticker: str | None) -> tuple[str, str] | None:
+    """(base, letra) si el ticker nombra una clase A/B con separador, o None."""
+    match = _SHARE_CLASS_TICKER.fullmatch((ticker or "").strip().upper())
+    return (match.group(1), match.group(2)) if match else None
+
+
 def normalize_ticker(ticker: str) -> str:
-    """Normaliza un ticker pedido: strip + upper. Cadena vacia si no hay nada."""
-    return ticker.strip().upper()
+    """Normaliza un ticker: strip + upper y clase US a la forma del master.
+
+    BRK-B y BRK/B -> BRK.B (misma clase, otro separador). BRK.A sigue
+    siendo otra seguridad: la letra nunca se toca ni se descarta.
+    """
+    normalized = ticker.strip().upper()
+    key = share_class_key(normalized)
+    return f"{key[0]}.{key[1]}" if key else normalized
+
+
+def reference_ticker_candidates(ticker: str) -> list[str]:
+    """Formas con las que una fila de referencia puede nombrar este ticker.
+
+    Exacta/canonical primero y despues las variantes de separador de la
+    MISMA clase (filas ya ingeridas con guion antes de canonicalizar).
+    Nunca incluye la clase contraria: BRK.B no prueba BRK-A.
+    """
+    raw = (ticker or "").strip().upper()
+    if not raw:
+        return []
+    candidates = [normalize_ticker(raw)]
+    key = share_class_key(raw)
+    if key:
+        for separator in (".", "-", "/"):
+            form = f"{key[0]}{separator}{key[1]}"
+            if form not in candidates:
+                candidates.append(form)
+    if raw not in candidates:
+        candidates.append(raw)
+    return candidates
+
+
+def same_share_class_ticker(left: str | None, right: str | None) -> bool:
+    """True si ambos tickers nombran la misma seguridad (separador aparte)."""
+    if not left or not right:
+        return False
+    return normalize_ticker(left) == normalize_ticker(right)
 
 
 def normalize_text(value: object) -> str | None:
@@ -135,15 +188,24 @@ def names_by_cusip(db: Session, cusips: list[str]) -> dict[str, str]:
 
 def get_by_ticker(db: Session, ticker: str) -> InstrumentReference | None:
     """Fila de referencia por ticker normalizado, o None si es desconocido."""
-    normalized = normalize_ticker(ticker)
-    if not normalized:
+    candidates = reference_ticker_candidates(ticker)
+    if not candidates:
         return None
     try:
-        return db.scalar(
-            select(InstrumentReference).where(
-                InstrumentReference.ticker_normalized == normalized
-            )
-        )
+        rows = {
+            row.ticker_normalized: row
+            for row in db.scalars(
+                select(InstrumentReference).where(
+                    InstrumentReference.ticker_normalized.in_(candidates)
+                )
+            ).all()
+        }
+        # La forma canonica/exacta manda; la variante con guion es la fila
+        # ya ingerida de la misma clase, nunca la clase contraria.
+        for candidate in candidates:
+            if candidate in rows:
+                return rows[candidate]
+        return None
     except Exception:
         # Tabla aun sin migrar (DB anterior a 0047): el seam degrada a
         # "sin referencia" y el resolver sigue con el fallback intacto.
@@ -293,6 +355,10 @@ def upsert_rows(
         if not ticker:
             skipped += 1
             continue
+        # Filas que entran por otra via que normalize_row (BRK-B) se guardan
+        # en la forma del master (BRK.B) para que el cruce exacto case.
+        ticker = normalize_ticker(str(ticker))
+        payload["ticker_normalized"] = ticker
         existing = db.scalar(
             select(InstrumentReference).where(
                 InstrumentReference.ticker_normalized == ticker

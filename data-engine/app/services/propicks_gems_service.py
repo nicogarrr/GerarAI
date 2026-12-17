@@ -26,6 +26,7 @@ from app.models import (
 from app.models.entities import InstrumentReference, ManagerHolding
 from app.services.display_es import fecha_es
 from app.services.financial_ingestion_service import _annual_fiscal_year
+from app.services.instrument_reference import reference_ticker_candidates
 from app.services.propicks_funnel_service import FunnelResult
 
 MIN_MARKET_CAP = 3e8        # below this liquidity/quality of data is poor
@@ -207,12 +208,37 @@ def _smart_money(
     if len(dates) < 2:
         return {}, None
     latest, prior = dates[0], dates[1]
+    # La referencia puede nombrar la clase con guion (BRK-B) y la empresa
+    # con punto (BRK.B): se prueba la misma clase con otro separador,
+    # nunca la contraria. Un CUSIP reclamado por dos tickers pedidos (o
+    # dos CUSIP para el mismo ticker) no es unico: se descarta, no se
+    # sobrescribe en silencio como hacia el dict anterior.
+    candidates_by_ticker = {ticker: reference_ticker_candidates(ticker) for ticker in tickers}
+    ref_forms = sorted({form for forms in candidates_by_ticker.values() for form in forms})
+    refs_by_ticker = {
+        ref.ticker_normalized: ref
+        for ref in db.scalars(
+            select(InstrumentReference).where(
+                InstrumentReference.ticker_normalized.in_(ref_forms))
+        ).all()
+    }
     cusip_ticker: dict[str, str] = {}
-    for ref in db.scalars(
-        select(InstrumentReference).where(InstrumentReference.ticker_normalized.in_(tickers))
-    ).all():
-        if ref.cusip:
-            cusip_ticker[ref.cusip[:9]] = ref.ticker_normalized
+    contested: set[str] = set()
+    for ticker, forms in candidates_by_ticker.items():
+        cusips = {
+            refs_by_ticker[form].cusip[:9].strip().upper()
+            for form in forms
+            if form in refs_by_ticker and refs_by_ticker[form].cusip
+        }
+        if len(cusips) != 1:
+            continue
+        cusip = next(iter(cusips))
+        if cusip in cusip_ticker and cusip_ticker[cusip] != ticker:
+            contested.add(cusip)
+        else:
+            cusip_ticker[cusip] = ticker
+    for cusip in contested:
+        cusip_ticker.pop(cusip, None)
     if not cusip_ticker:
         return {}, latest
     shares: dict[tuple[date | None, str, int], float] = {}

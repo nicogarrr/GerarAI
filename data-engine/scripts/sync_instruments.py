@@ -6,8 +6,9 @@ Fecha del snapshot: la de descarga (se guarda en `as_of` y se reporta);
   el dump vive en data-engine/data/ (ignorado por .gitignore, viaja como
   volumen, nunca se commitea).
 
-Normalizacion: symbol -> ticker_normalized (strip+upper, con punto intacto:
-"BRK.B" nunca se toca); celdas vacias o placeholders ("nan", "Unknown") ->
+Normalizacion: symbol -> ticker_normalized (strip+upper; la clase US con
+guion del seed, BRK-B, se canonicaliza a la forma del master, BRK.B, sin
+tocar la letra de clase); celdas vacias o placeholders ("nan", "Unknown") ->
 NULL (fuente sin dato, nunca un default inventado). Opcionalmente
 --enrich-openfigi rellena FIGI via OpenFIGI (25 req/min sin key, key gratis
 opcional en OPENFIGI_API_KEY) solo para filas sin FIGI.
