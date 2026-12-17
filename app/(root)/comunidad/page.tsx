@@ -74,7 +74,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
     return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 1_000_000_000 ? parsed : 0;
   };
   const { id: userId, username } = await requireAuthenticatedUser();
-  const [t, fmt, watchlist, alerts, communityTheses, socialOverview] = await Promise.all([
+  const [t, fmt, watchlist, alerts, communityThesesPage, socialOverview] = await Promise.all([
     getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(), getThesisSocialOverview(),
   ]);
   // Si el motor no responde, items puede ser la última copia conocida.
@@ -84,6 +84,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
     .filter(symbol => looksLikeTicker(symbol)));
   const followedTickers = [...followedSymbols];
   const tickers = followedTickers.slice(0, MAX_FOLLOWED);
+  const communityTheses = communityThesesPage?.items ?? null;
   const hub = await getCommunityHub(tickers);
   const publicUsername = username && validateUsername(username).ok ? username : null;
 
@@ -343,6 +344,14 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
             {communityTheses === null ? t('ui.sectionError.generic') : t('knowledge.communityThesesEmpty')}
           </p>
         )}
+        {communityThesesPage && communityThesesPage.total > communityThesesPage.items.length ? (
+          <p className="mt-3 text-sm text-gray-400 [overflow-wrap:anywhere]" role="status">
+            {t('knowledge.communityThesesTruncated', {
+              shown: fmt.formatNumber(communityThesesPage.items.length),
+              total: fmt.formatNumber(communityThesesPage.total),
+            })}
+          </p>
+        ) : null}
         {communityTheses === null ? (
           <ResearchRetryButton className={`${ACTION_CHIP} shrink-0`} label={t('common.actions.retry')} />
         ) : null}
