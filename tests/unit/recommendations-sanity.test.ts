@@ -221,7 +221,7 @@ describe('extremos r63: cobertura, histórico y veredicto desconocido', () => {
       confidence_blocks_present: ['fair_value', 'price', 'thesis', 'news'],
       confidence_blocks_total: 2,
     })).toEqual({ present: 4, total: 4 });
-    expect(coverageBlocks({ confidence_blocks_present: undefined })).toBeNull();
+    expect(coverageBlocks({ confidence_blocks_present: undefined, confidence_blocks_total: undefined })).toBeNull();
   });
 
   const horizon = (over: Partial<RecommendationHorizonSummary> = {}): RecommendationHorizonSummary => ({
