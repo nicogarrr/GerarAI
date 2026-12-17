@@ -1252,6 +1252,7 @@ class ChatSynthesisService:
                 budget = BudgetController()
                 if db is not None and not budget.can_spend(db, 0.02):
                     raise BudgetExceededError("LLM budget exhausted")
+                effort = chat_reasoning_effort(question)
                 request = LLMRequest(
                     messages=[
                         Message(
@@ -1285,10 +1286,15 @@ class ChatSynthesisService:
                     task="main_financial_analysis",
                     temperature=0.1,
                     # El analisis de cartera en high usa hasta ~3,9k tokens con
-                    # el razonamiento (medido 2026-10-27): 1800 lo truncaba.
-                    max_tokens=4000,
+                    # el razonamiento (medido 2026-10-27): 1800 lo truncaba y
+                    # conserva 4000. La consulta en low, con la salida compacta
+                    # del prompt (8x220 + answer 700 caracteres), no necesita
+                    # ese techo: 2600 es el suelo ya medido completo para Go
+                    # (chat_go_min_output_tokens) y recorta la cola de
+                    # generacion que el usuario espera en cada pregunta.
+                    max_tokens=4000 if effort in {"high", "max"} else 2600,
                     # Consulta rapida = low, analisis de cartera = high (tabla por seccion).
-                    reasoning_effort=chat_reasoning_effort(question),
+                    reasoning_effort=effort,
                     response_format=ResponseFormat.json_schema(
                         RESPONSE_SCHEMA,
                         name="source_aware_chat",
