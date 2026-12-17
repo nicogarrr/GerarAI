@@ -92,6 +92,22 @@ describe('/search con respuestas del backend', () => {
         spy.mockRestore();
     });
 
+    it('ticker inexistente (status not_found): explica que la empresa no está, nunca «sin evidencia» genérico', async () => {
+        mocks.researchRequest.mockResolvedValue({
+            query: 'caja libre',
+            status: 'not_found',
+            items: [],
+            page_info: { total_items: 0 },
+            filters: { ticker: 'ZZZ' },
+        });
+        render(await UniversalSearchPage({ searchParams: Promise.resolve({ q: 'caja libre', ticker: 'zzz' }) } as never));
+        const box = screen.getByTestId('search-no-results');
+        expect(box).toHaveTextContent('«ZZZ» no está en el universo de empresas.');
+        expect(box).not.toHaveTextContent('Ninguna evidencia coincide con la consulta y los filtros.');
+        expect(screen.getByRole('link', { name: 'Quitar filtros' })).toHaveAttribute('href', '/search?q=caja%20libre');
+        expect(offline()).not.toBeInTheDocument();
+    });
+
     it('ítem sin métricas: se pinta con N/D explícito (nunca 0 inventado) y sin lanzar', async () => {
         mocks.researchRequest.mockResolvedValue({
             query: 'test',

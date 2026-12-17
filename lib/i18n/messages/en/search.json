@@ -50,5 +50,7 @@
       "tesis": "Thesis",
       "alert": "Alerts"
     }
-  }
+  },
+  "tickerNotFound": "{ticker} is not in the company universe.",
+  "tickerNotFoundHint": "Check the symbol or remove the company filter to search all the evidence."
 }

@@ -184,10 +184,16 @@ export default async function UniversalSearchPage({ searchParams }: PageProps) {
               action={hasActiveFilters ? (
                 <Button asChild className="h-11" variant="outline"><Link href={`/search?q=${encodeURIComponent(query.q ?? '')}`}>{t('search.clearFilters')}</Link></Button>
               ) : undefined}
-              description={<>{t('search.noEvidenceHint')}<br />{t('search.emptyExamples')}</>}
+              description={response.status === 'not_found' && query.ticker
+                ? t('search.tickerNotFoundHint')
+                : <>{t('search.noEvidenceHint')}<br />{t('search.emptyExamples')}</>}
               icon={SearchIcon}
               testId="search-no-results"
-              title={t('search.noEvidence')}
+              title={response.status === 'not_found' && query.ticker
+                // «Sin evidencia» sería falso: el motor respondió not_found,
+                // la empresa pedida no está en el universo.
+                ? t('search.tickerNotFound', { ticker: query.ticker.trim().toUpperCase() })
+                : t('search.noEvidence')}
             />
           ) : null}
         </section>
