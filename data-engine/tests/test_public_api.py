@@ -286,6 +286,7 @@ def test_error_estandar_y_envoltorio():
 @pytest.mark.parametrize("query, raw", [("", False), ("?format=other", False), ("?format=raw", True)])
 def test_openapi_http_formats_keep_compatibility_and_limits(monkeypatch, query, raw):
     from fastapi.testclient import TestClient
+    from jsonschema import Draft202012Validator
 
     import main
     from app.core import rate_limit
@@ -304,6 +305,12 @@ def test_openapi_http_formats_keep_compatibility_and_limits(monkeypatch, query, 
     assert response.headers["x-ratelimit-remaining"] == str(service.OPENAPI_IP_RATE_LIMIT - 1)
     assert len(buckets) == 1 and buckets[0].startswith("ip:")
     body = response.json()
+    document = body if raw else body["data"]
+    operation = document["paths"]["/api/v1/openapi.json"]["get"]
+    schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+    validator = Draft202012Validator({"components": document["components"], **schema})
+    validator.validate(body)
+    assert not validator.is_valid({"openapi": "3.1.0"})
     if raw:
         assert body["openapi"] == "3.1.0"
         assert body["paths"] and "data" not in body and "meta" not in body
@@ -424,7 +431,10 @@ def test_v1_sin_contador_no_inventa_cuota(monkeypatch):
     import main
     from app.core import rate_limit
 
-    async def unavailable(_bucket):
+    attempts = []
+
+    async def unavailable(bucket, *, limit):
+        attempts.append((bucket, limit))
         raise ConnectionError("contador no disponible")
 
     monkeypatch.setattr(rate_limit, "record_public_api_hit", unavailable)
@@ -433,7 +443,12 @@ def test_v1_sin_contador_no_inventa_cuota(monkeypatch):
     error = response.json()["error"]
     assert error["code"] == "rate_limit_unavailable"
     assert error["request_id"] == response.headers["x-request-id"]
-    assert "x-ratelimit-remaining" not in response.headers
+    relevant = {name for name in response.headers if name.startswith("x-ratelimit-") or name in {"retry-after", "x-request-id"}}
+    assert relevant == {"x-request-id"}
+    assert len(attempts) == 1 and attempts[0][1] == service.OPENAPI_IP_RATE_LIMIT
+    advertised = service.openapi_document()["paths"]["/api/v1/openapi.json"]["get"]["responses"]["503"]
+    assert {name.lower() for name in advertised["headers"]} == relevant
+    assert advertised["content"]["application/json"]["example"]["error"]["code"] == error["code"]
 
 
 def test_v1_validation_y_404_usan_envoltorio_estandar(monkeypatch):
