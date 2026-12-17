@@ -44,7 +44,7 @@ const cases = [
  // Terminal, directiva y drivers son secciones de la ficha desde el
  // 29-oct-2026 («Una fila, no tres menús»): se renderizan con sus datos.
  ['terminal', async () => <FinancialTerminalSection locale={localeState.value} metrics={undefined} periodicity="annual" terminal={await getFinancialTerminal('DEMO')} years={10} />, {'Métricas':'metrics','Años de historial (1-20)':'years','Periodicidad':'periodicity'}],
- ['management', async () => <ManagementCredibilitySection locale={localeState.value} dashboard={await getManagementCredibility('DEMO')} ticker="DEMO" />, {'Promesa de la directiva':'promise','Fecha de la promesa':'promise_date','Periodo esperado':'expected_period','Métrica canónica (opcional)':'metric','Comparación con el objetivo':'operator','Valor objetivo (opcional)':'target_value','Unidad (opcional)':'unit','ID del documento fuente (opcional)':'source_document_id','Explicación de la directiva o contexto del analista':'explanation'}],
+ ['management', async () => <ManagementCredibilitySection locale={localeState.value} dashboard={await getManagementCredibility('DEMO')} ticker="DEMO" />, {'Promesa de la directiva':'promise','Fecha de la promesa (selector de fecha)':'promise_date','Periodo esperado':'expected_period','Métrica canónica (opcional)':'metric','Comparación con el objetivo':'operator','Valor objetivo (opcional)':'target_value','Unidad (opcional)':'unit','ID del documento fuente (opcional)':'source_document_id','Explicación de la directiva o contexto del analista':'explanation'}],
  ['drivers', async () => <DriverAssumptionsSection locale={localeState.value} assumptions={await getDriverAssumptions('DEMO')} ticker="DEMO" />, {'Clave del driver':'driver_key','Año fiscal':'fiscal_year','Escenario':'scenario','Valor':'value','Confianza (0-1)':'confidence','Fuente o ajuste del analista':'source','Justificación':'rationale'}],
  // «Nueva colección» vive en la pestaña Subir desde #3080.
  ['knowledge', () => Knowledge({searchParams: Promise.resolve({tab: 'subir'})}), {'Nombre de la colección':'name','Tipo de colección':'collection_type','Descripción (opcional)':'description'}],
@@ -56,7 +56,7 @@ const englishLabels: Record<string, string> = {
  q: 'Search research', entity_types: 'Entity types', source_types: 'Source types', statuses: 'Statuses',
  collection_id: 'Collection ID', date_from: 'Date from', date_to: 'Date to', vector: 'Search type',
  metrics: 'Metrics', years: 'Years of history (1-20)', periodicity: 'Periodicity',
- promise: 'Management promise', promise_date: 'Promise date', expected_period: 'Expected period',
+ promise: 'Management promise', promise_date: 'Promise date (date picker)', expected_period: 'Expected period',
  metric: 'Canonical metric (optional)', operator: 'Comparison with the target', target_value: 'Target value (optional)',
  unit: 'Unit (optional)', source_document_id: 'Source document ID (optional)', explanation: 'Management explanation or analyst context',
  driver_key: 'Driver key', fiscal_year: 'Fiscal year', scenario: 'Scenario', value: 'Value', confidence: 'Confidence (0-1)',
