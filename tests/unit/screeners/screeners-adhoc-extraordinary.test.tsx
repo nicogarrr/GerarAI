@@ -132,7 +132,7 @@ describe('universo y fechas junto al resultado', () => {
   it.each([
     ['es', 'Último dato conocido entre las coincidencias', 'Rango incompleto'],
     ['en', 'Latest known data date among matches', 'Incomplete range'],
-  ] as const)('con solo fecha reciente no inventa el extremo antiguo (%s)', async (locale, onlyLatest) => {
+  ] as const)('con solo fecha reciente no inventa el extremo antiguo (%s)', async (locale, onlyLatest, incomplete) => {
     mocks.locale = locale;
     mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
       universe: 'all', company_count: 2139, match_count: 2, results: [
@@ -147,6 +147,10 @@ describe('universo y fechas junto al resultado', () => {
     expect(introduction?.textContent).toMatch(/29 nov 2026|Nov 29, 2026/);
     // No «del 29 nov 2026 al 29 nov 2026»: un solo extremo conocido no es un rango.
     expect(introduction?.textContent).not.toMatch(/del .+ al |from .+ to /);
+    // Ninguna fila declara el extremo antiguo: lo dice la propia frase
+    // «solo reciente», sin el aviso de rango incompleto (ese es para
+    // cuando solo parte de las filas carece de una fecha).
+    expect(introduction?.textContent).not.toContain(incomplete);
   });
 
   it.each([
