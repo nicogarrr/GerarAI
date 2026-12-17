@@ -28,6 +28,9 @@ void test('el destino principal prioriza la investigación del ticker', () => {
         { href: 'https://sec.gov/x', external: true },
     );
     assert.equal(alertCardDestination({ ticker: null, sourceUrl: null }), null);
+    for (const sourceUrl of ['/filing', '//example.test/filing', 'mailto:filings@example.test', 'not a URL']) {
+        assert.equal(alertCardDestination({ ticker: null, sourceUrl }), null, sourceUrl);
+    }
     assert.equal(alertCardDestination({}), null);
 });
 
@@ -61,6 +64,9 @@ void test('varias clases de acciones ("LEN, LEN.B") enlazan a la primera ficha, 
     assert.equal(alertThesisHref('BRK.B'), '/research/BRK.B?view=fuentes#cambios');
     // Con id de alerta el ancla salta a su suceso en «Qué ha cambiado» (#8300).
     assert.equal(alertThesisHref('AAPL', 42), '/research/AAPL?view=fuentes#thesis-alert-42');
+    for (const ticker of ['BRK/B', 'BRK%2FB', 'BRK%252FB']) {
+        assert.equal(alertThesisHref(ticker, 42), '/research/BRK%2FB?view=fuentes#thesis-alert-42', ticker);
+    }
     assert.deepEqual(
         alertCardDestination({ ticker: 'LEN, LEN.B', sourceUrl: null }),
         { href: '/research/LEN?view=fuentes#cambios', external: false },
