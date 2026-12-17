@@ -57,8 +57,10 @@ from app.valuation.engines.base import (
     ValuationContext,
     ValuationEngine,
     apply_publication_blockers,
+    expected_value_or_nd,
     margin_of_safety,
     scenario_definition_trace,
+    scenario_value_or_nd,
 )
 from app.valuation.engines.standard_dcf import StandardDCFEngine, _run_scenario
 from app.valuation.normalized_fcf import plausibility_warning
@@ -377,6 +379,20 @@ class ScenarioValuationEngine(ValuationEngine):
         bear = shown(by_value[0]["value_per_share"])
         bull = shown(by_value[-1]["value_per_share"])
         base_value = shown(base_item["value_per_share"])
+        # La ficha solo lee notas bear/base/bull/expected: las notas por
+        # nombre declarado («core», «robotaxi»…) se quedaban invisibles y
+        # el N/D salía sin explicación (o con el código interno si se
+        # pintaba). Se añade la nota con la etiqueta visible que ocupa
+        # cada extremo/central, y la del esperado retenido, que faltaba.
+        for label, item in (
+            ("bear", by_value[0]), ("base", base_item), ("bull", by_value[-1]),
+        ):
+            if item["value_per_share"] <= 0 and label not in scenario_notes:
+                scenario_notes[label] = scenario_value_or_nd(
+                    label, float(item["value_per_share"])
+                )[1] or ""
+        if expected is None and "expected" not in scenario_notes:
+            scenario_notes["expected"] = expected_value_or_nd(expected_raw)[1] or ""
 
         comparable_price = trace.get("comparable_price")
         ratio = result.get("adr_ratio")
