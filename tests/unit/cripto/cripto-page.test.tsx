@@ -164,7 +164,7 @@ describe('/cripto con senales e informe (paper trading)', () => {
         getCriptoSenales.mockResolvedValue({
             senales: [{
                 simbolo: 'BTC', tipo: 'rsi_sobreventa', estado: 'vigente',
-                valor: '29,995', umbral: '30', fuente: 'kraken',
+                valor: '29.995', umbral: '30', fuente: 'kraken',
                 ts_dato_utc: '2026-12-10T14:00:00', leido_utc: '2026-12-10T14:00:05',
             }],
             limite: 50, devueltas: 1,
@@ -195,7 +195,7 @@ describe('/cripto con senales e informe (paper trading)', () => {
         getCriptoSenales.mockResolvedValue({
             senales: [{
                 simbolo: 'BTC', tipo: 'rsi_sobreventa', estado: 'desfasado',
-                valor: '29,995', umbral: '30', fuente: 'kraken',
+                valor: '29.995', umbral: '30', fuente: 'kraken',
                 ts_dato_utc: '2026-12-10T08:00:00', leido_utc: '2026-12-10T08:00:05',
             }],
             limite: 50, devueltas: 1,
@@ -220,12 +220,13 @@ describe('/cripto con senales e informe (paper trading)', () => {
 
     it('informe con cerrados: PnL medio y aciertos visibles', async () => {
         getCriptoInforme.mockResolvedValue({
-            abiertos: 1, cerrados: 2, pnl_total_pct: '-1,608', pnl_medio_pct: '-0,804',
-            win_rate_pct: '50', por_tipo: [],
+            // Forma real del backend: Decimal con punto y 6 decimales.
+            abiertos: 1, cerrados: 2, pnl_total_pct: '-1.608000', pnl_medio_pct: '-0.804000',
+            win_rate_pct: '50.000000', por_tipo: [],
         });
         render(await CriptoPage());
-        expect(screen.getByText('-0,804 %')).toBeInTheDocument();
-        expect(screen.getByText('50 %')).toBeInTheDocument();
+        expect(screen.getByText('-0,80 %')).toBeInTheDocument();
+        expect(screen.getByText('50,00 %')).toBeInTheDocument();
     });
 
     it('informe con muestra insuficiente: aviso visible y rendimientos N/D', async () => {
@@ -236,8 +237,8 @@ describe('/cripto con senales e informe (paper trading)', () => {
         });
         const { container } = render(await CriptoPage());
         expect(screen.getByText(/Muestra insuficiente: 2 trades cerrados/)).toBeInTheDocument();
-        expect(container.textContent).not.toContain('-0,804 %');
-        expect(container.textContent).not.toContain('50 %');
+        expect(container.textContent).not.toContain('-0,80 %');
+        expect(container.textContent).not.toContain('50,00 %');
     });
 
     it('las acciones fallan (backend caido): las secciones avisan sin cifra', async () => {

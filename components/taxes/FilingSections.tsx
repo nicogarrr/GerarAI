@@ -439,7 +439,7 @@ export function FilingSection({ filing, year, dividends = [], realized = [], onP
             </div>
             <DoubleTaxationByCountry countries={Array.isArray(dt.countries) ? dt.countries as DataRecord[] : []} />
             {dt.partial === true && <p className="mt-2 text-xs text-gray-400">{t('taxes.filing.partialNote')}</p>}
-            {typeof filing.tme_percent_manual === 'number' && <Row label={t('taxes.filing.tmeManual')} value={String(filing.tme_percent_manual)} />}
+            {typeof filing.tme_percent_manual === 'number' && <Row label={t('taxes.filing.tmeManual')} value={f.formatPercent(filing.tme_percent_manual, { fromRatio: false, digits: 2 })} />}
             <TmePreviewForm key={filingSectionKey('tme-preview', year)} year={year} onPreview={onPreview} onReset={onReset} />
             <CollapsibleBreakdownTables
                 key={filingSectionKey('breakdown-tables', year)}

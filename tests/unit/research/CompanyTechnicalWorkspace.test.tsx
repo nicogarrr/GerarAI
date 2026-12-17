@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { LocaleProvider } from '@/lib/i18n/client';
@@ -29,7 +29,7 @@ describe('technical chart module loading', () => {
         expect(screen.queryByRole('button', { name: 'Recargar la página' })).not.toBeInTheDocument();
     });
 
-    it('times out at 15s, ignores late imports, and reloads the document on request', async () => {
+    it('times out at 15s with a reload option, but still paints a late import', async () => {
         vi.useFakeTimers();
         try {
             let finish!: (module: { default: typeof Chart }) => void;
@@ -40,10 +40,12 @@ describe('technical chart module loading', () => {
             await act(() => vi.advanceTimersByTimeAsync(1));
             const reload = screen.getByRole('button', { name: 'Recargar la página' });
             expect(reload).toBeVisible();
+            // Primera visita lenta: el módulo llega tras el límite y el
+            // gráfico se pinta sin obligar a recargar la página.
             await act(async () => finish({ default: Chart }));
-            expect(screen.queryByText('fixture chart')).not.toBeInTheDocument();
-            fireEvent.click(reload);
-            expect(reloadPage).toHaveBeenCalledOnce();
+            expect(screen.getByText('fixture chart')).toBeVisible();
+            expect(screen.queryByRole('button', { name: 'Recargar la página' })).not.toBeInTheDocument();
+            expect(reloadPage).not.toHaveBeenCalled();
             expect(loadTechnicalChart).toHaveBeenCalledOnce();
         } finally { vi.useRealTimers(); }
     });

@@ -49,6 +49,13 @@ export default async function CriptoPage() {
     // pintada depende de dónde corra el servidor. Se declara UTC y se
     // pinta en la hora del usuario, como el resto de la app.
     const asUtc = (iso: string) => (/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`);
+    // Cifras Decimal del backend como texto con punto («-0.804000»,
+    // «29.995»): se parsean y se pintan con el formateador del locale,
+    // nunca en crudo. Si no parsea, N/D: no se inventa la cifra.
+    const decimalText = (value: string): number | null => {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : f.parseLocalizedNumber(value);
+    };
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('markets.cripto.title')}<InfoTip label={t('markets.cripto.title')}><p>{t('markets.cripto.intro')}</p></InfoTip></h1>
@@ -82,9 +89,16 @@ export default async function CriptoPage() {
                             day: 'numeric', month: 'short', year: 'numeric',
                             hour: '2-digit', minute: '2-digit',
                         }),
+                        number: (value) => f.formatNumber(decimalText(value), { maximumFractionDigits: 3 }),
                     }}
                 />
-                <InformeSection data={informe} ti={t} />
+                <InformeSection
+                    data={informe}
+                    ti={t}
+                    fmt={{
+                        percent: (pct) => f.formatPercent(decimalText(pct), { fromRatio: false, digits: 2 }),
+                    }}
+                />
             </div>
         </main>
     );

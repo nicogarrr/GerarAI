@@ -5,7 +5,7 @@ import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 const esT: TiFn = t;
 
-type Fmt = { dateTime: (iso: string) => string };
+type Fmt = { dateTime: (iso: string) => string; number: (value: string) => string };
 
 function SenalRow({ item, ti, fmt }: { item: CriptoSenalItem; ti: TiFn; fmt: Fmt }) {
     const vigente = item.estado === 'vigente' && item.valor !== null;
@@ -16,13 +16,14 @@ function SenalRow({ item, ti, fmt }: { item: CriptoSenalItem; ti: TiFn; fmt: Fmt
                     {item.simbolo}: {item.tipo}
                 </span>
                 {vigente ? (
-                    <span className="text-lg font-semibold text-gray-100">{item.valor}</span>
+                    {/* Decimal del backend con punto («29.995»): coma es-ES al pintar. */}
+                    <span className="text-lg font-semibold text-gray-100">{fmt.number(item.valor)}</span>
                 ) : (
                     <span className="text-sm text-gray-400">{ti('markets.cripto.signalStale')}</span>
                 )}
             </div>
             {vigente && item.umbral !== null ? (
-                <p className="text-xs text-gray-400">{ti('markets.cripto.signalThreshold', { value: item.umbral })}</p>
+                <p className="text-xs text-gray-400">{ti('markets.cripto.signalThreshold', { value: fmt.number(item.umbral) })}</p>
             ) : null}
             <p className="text-xs text-gray-400">
                 {item.fuente} · {ti('markets.cripto.signalDataAt', { date: fmt.dateTime(item.ts_dato_utc) })}
