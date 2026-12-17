@@ -57,10 +57,39 @@ describe('fetchAllBackendPages', () => {
         await expect(fetchAllBackendPages(fetchPage, key)).rejects.toThrow(/sin envoltura paginada/);
     });
 
-    it('página repetida (mismo primer elemento) -> error inmediato, sin consumir el tope', async () => {
-        const fetchPage = vi.fn(async () => ({ items: fullPage('a'), page_info: pageInfo({ has_next: true, total_pages: 99 }) }));
+    it('página repetida (mismo primer elemento) -> error, sin consumir el tope', async () => {
+        const fetchPage = vi.fn(async () => ({ items: fullPage('a'), page_info: pageInfo({ has_next: true, total_pages: 3 }) }));
         await expect(fetchAllBackendPages(fetchPage, key)).rejects.toThrow(/repite el primer elemento/);
-        expect(fetchPage).toHaveBeenCalledTimes(2);
+        // Primera + oleada con las páginas 2 y 3; nunca más allá del total.
+        expect(fetchPage).toHaveBeenCalledTimes(3);
+    });
+
+    it('con total_pages conocido pide el resto en oleada paralela, no en serie', async () => {
+        const resolvers = new Map<number, (value: unknown) => void>();
+        const fetchPage = vi.fn((page: number) => {
+            if (page === 1) {
+                return Promise.resolve({
+                    items: fullPage('a'),
+                    page_info: pageInfo({ has_next: true, total_pages: 5, total_items: 801 }),
+                });
+            }
+            return new Promise((resolve) => { resolvers.set(page, resolve as (value: unknown) => void); });
+        });
+        const pending = fetchAllBackendPages(fetchPage as never, key);
+        // Sin resolver ninguna, las páginas 2-5 ya están pedidas a la vez.
+        await vi.waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(5));
+        expect([...resolvers.keys()].sort()).toEqual([2, 3, 4, 5]);
+        for (const page of [5, 4, 3, 2]) {
+            resolvers.get(page)?.({
+                items: page === 5 ? [{ id: 'last' }] : fullPage(`p${page}-`),
+                page_info: pageInfo({ page, has_next: page < 5, total_pages: 5, total_items: 801 }),
+            });
+        }
+        const result = await pending;
+        expect(result).toHaveLength(801);
+        expect(result.at(-1)).toEqual({ id: 'last' });
+        // Orden de página aunque resuelvan al revés.
+        expect(result[BACKEND_PAGE_SIZE]).toEqual({ id: 'p2-0' });
     });
 
     it('null/undefined intermedio -> error, nunca lista parcial entregada como completa', async () => {
@@ -77,9 +106,16 @@ describe('fetchAllBackendPages', () => {
         await expect(fetchAllBackendPages(async () => ({ page_info: pageInfo() }) as never, key)).rejects.toThrow(/sin items/);
     });
 
-    it('tope de seguridad: 25 páginas con has_next=true -> error explícito', async () => {
+    it('tope de seguridad: total_pages sobre el tope -> error sin pedir el resto', async () => {
         let n = 0;
         const fetchPage = vi.fn(async () => ({ items: fullPage(`p${n++}-`), page_info: pageInfo({ has_next: true, total_pages: 999 }) }));
+        await expect(fetchAllBackendPages(fetchPage, key)).rejects.toThrow(/no se entrega una lista parcial/);
+        expect(fetchPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin total_pages válido, la serie sigue parando en el tope de 25', async () => {
+        let n = 0;
+        const fetchPage = vi.fn(async () => ({ items: fullPage(`p${n++}-`), page_info: pageInfo({ has_next: true, total_pages: 1 }) }));
         await expect(fetchAllBackendPages(fetchPage, key)).rejects.toThrow(/no se entrega una lista parcial/);
         expect(fetchPage).toHaveBeenCalledTimes(25);
     });
