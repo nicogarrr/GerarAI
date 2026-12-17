@@ -40,7 +40,7 @@ import { FairValueHistoryPanel } from '@/components/research/FairValueHistoryPan
 import { ListingStaleBanner } from '@/components/research/ListingStaleBanner';
 import { formatPeerValue, peerMedianText } from '@/lib/research/peer-format';
 import { groupClaimsByVersion } from '@/lib/research/claim-groups';
-import { asView, tabHref, tabOfView, type View } from '@/lib/research/research-views';
+import { asView, type View } from '@/lib/research/research-views';
 import { FinancialTerminalSection } from '@/components/research/sections/FinancialTerminalSection';
 import { ShareCapitalSection } from '@/components/research/sections/ShareCapitalSection';
 import { DriverAssumptionsSection } from '@/components/research/sections/DriverAssumptionsSection';
@@ -2576,7 +2576,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const optionalSection = async (id: string, title: string, build: () => Promise<React.ReactNode>): Promise<TabSection> => {
     const onError = (error: unknown) => {
       console.warn(`[research] ${ticker} · sección ${id} falló: ${error instanceof Error ? error.message : String(error)}`);
-      return <SectionLoadError locale={locale} retryHref={`${tabHref(ticker, tabOfView(activeView))}#${id}`} title={title} />;
+      // Sin retryHref-ancla: un enlace a la misma URL con #id no re-ejecuta
+      // la lectura en servidor; ResearchRetryButton hace router.refresh().
+      return <SectionLoadError locale={locale} title={title} />;
     };
     return { id, title, node: <DeferredResearchSection build={build} onError={onError} /> };
   };
