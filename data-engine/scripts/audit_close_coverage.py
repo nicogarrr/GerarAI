@@ -57,12 +57,12 @@ from app.models.entities import Company, MarketPrice  # noqa: E402
 from app.services.market_change import OFFICIAL_CLOSE_SOURCES, common_sessions  # noqa: E402
 from app.services.propicks_price_service import (  # noqa: E402
     _EXCHANGE_YAHOO_SUFFIX,
-    _US_EXCHANGE_TOKENS,
     PriceBar,
     _symbol_suffix,
     bar_unit_is_known,
     yahoo_symbol,
 )
+from app.services.trading_sessions import is_us_exchange_label  # noqa: E402
 
 MIN_PEERS = 3  # pares minimos de una bolsa para inferir festivo/cierre
 PEER_CLOSED_MAX_SHARE = 0.10  # <=10 % de la bolsa con barra en S -> bolsa cerrada
@@ -91,7 +91,9 @@ def out_of_universe_cause(company: Company) -> str:
     if not (company.ticker or "").strip():
         return "sin_ticker"
     exchange = (company.exchange or "").strip().upper()
-    us_exchange = not exchange or exchange == "UNKNOWN" or any(t in exchange for t in _US_EXCHANGE_TOKENS)
+    # Misma rama que yahoo_symbol: vacia/UNKNOWN o plaza US segun la
+    # clasificacion compartida de trading_sessions.
+    us_exchange = not exchange or exchange == "UNKNOWN" or is_us_exchange_label(exchange)
     if exchange and not us_exchange and exchange not in _EXCHANGE_YAHOO_SUFFIX:
         return "bolsa_sin_sufijo_mapeado"
     return "divisa_no_usd_sin_bolsa"
