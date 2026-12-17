@@ -35,6 +35,6 @@ describe('cableado en /research', () => {
     it('la clasificacion diferida espera a los snapshots visibles y la puerta se abre siempre', () => {
         expect(page).toMatch(/const classifyGate = blocking \? null : afterGate\(runClassification\);/);
         expect(page).toMatch(/classifyGate \? classifyGate\.promise : runClassification\(\)/);
-        expect(page).toMatch(/try \{\s*visible = snapshotsToRead\.length[\s\S]*?\} finally \{[\s\S]*?classifyGate\?\.open\(\);\s*\}/);
+        expect(page).toMatch(/try \{\s*visible = classification\.pressure[\s\S]*?snapshotsToRead\.length[\s\S]*?\} finally \{[\s\S]*?classifyGate\?\.open\(\);\s*\}/);
     });
 });
