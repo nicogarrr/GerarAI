@@ -21,6 +21,10 @@ test('overview independent reads launch before workspace/market waits and builde
 test('overview and optional sections stream, while DCA mounting stays untouched', () => {
     assert.match(page, /node: <DeferredResearchSection build=\{buildOverviewContent\}/);
     assert.doesNotMatch(page, /node: await buildOverviewContent/);
+    // Valoración igual: diferida con esqueleto, nunca esperada al construir
+    // la página (navegar a ?view=valoracion dejaba la ficha sin esqueleto).
+    assert.match(page, /node: <DeferredResearchSection build=\{buildValuationContent\}/);
+    assert.doesNotMatch(page, /node: await buildValuationContent/);
     assert.match(page, /node: <DeferredResearchSection build=\{build\} onError=\{onError\}/);
     assert.match(page, /MobileCollapse deferMount[^\n]+DeferredAnalystHistory/);
     assert.match(page, /MobileCollapse deferMount[^\n]+DeferredAnalystTargets symbol=/);
