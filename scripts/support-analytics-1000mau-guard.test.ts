@@ -64,17 +64,24 @@ test('feedback: validación, anti-inyección de cabeceras y flag', () => {
     assert.equal(feedback.parseFeedback({ category: 'bug', message: 'corto' }), null);
     assert.equal(feedback.parseFeedback({ category: 'bug', message: 'x'.repeat(2001) }), null);
     const mail = feedback.buildFeedbackEmail({
-        input: { category: 'bug', message: 'Hola\r\nBcc: evil@example.com', page: '/help\r\nX-Injected: 1' },
+        input: { category: 'bug', message: 'Hola\r\nBcc: evil@example.com', page: '/help\r\nX-Injected: 1', email: null, spam: false },
         userEmail: 'user@example.com\r\nBcc: evil@example.com',
     });
     assert.doesNotMatch(mail.subject, /[\r\n]/);
     assert.match(mail.subject, /\[GerarAI support\] bug/);
     // Contacto público sin sesión: correo de respuesta validado y honeypot.
     const pub = feedback.parseFeedback({ category: 'account', message: 'No puedo entrar en mi cuenta', page: '/help', email: ' Persona@Example.com ' });
-    assert.equal(pub.email, 'persona@example.com');
-    assert.equal(feedback.parseFeedback({ category: 'bug', message: 'La cartera no cuadra hoy', email: 'no-es-correo' }).email, null);
-    assert.equal(feedback.parseFeedback({ category: 'bug', message: 'La cartera no cuadra hoy', website: 'http://spam' }).spam, true);
-    const anon = feedback.buildFeedbackEmail({ input: pub, userEmail: pub.email, authenticated: false });
+    assert.ok(pub);
+    const pubEmail = pub.email;
+    assert.equal(pubEmail, 'persona@example.com');
+    assert.ok(pubEmail);
+    const invalidEmail = feedback.parseFeedback({ category: 'bug', message: 'La cartera no cuadra hoy', email: 'no-es-correo' });
+    assert.ok(invalidEmail);
+    assert.equal(invalidEmail.email, null);
+    const honeypot = feedback.parseFeedback({ category: 'bug', message: 'La cartera no cuadra hoy', website: 'http://spam' });
+    assert.ok(honeypot);
+    assert.equal(honeypot.spam, true);
+    const anon = feedback.buildFeedbackEmail({ input: pub, userEmail: pubEmail, authenticated: false });
     assert.match(anon.text, /no session/);
     // La página de estado y el contacto son públicos; la sesión, si la hay,
     // manda sobre el correo declarado y el límite sin sesión va por IP hasheada.

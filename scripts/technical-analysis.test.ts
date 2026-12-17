@@ -90,18 +90,28 @@ test('una vela con cierre fuera de [low, high] no anula lectura ni OHLC', () => 
         l: bars.map((b) => b.low),
         v: bars.map(() => 1000),
     };
-    const normalized = normalizeChartCandles(payload, { from: t[0] - 1, to: t.at(-1) + 1, resolution: 'D' });
+    const firstT = t[0];
+    const lastT = t.at(-1);
+    assert.ok(firstT !== undefined);
+    assert.ok(lastT !== undefined);
+    const normalized = normalizeChartCandles(payload, { from: firstT - 1, to: lastT + 1, resolution: 'D' });
     assert.equal(normalized.length, bars.length);
-    assert.equal(normalized.at(-1).high, bars.at(-1).close);
+    const normalizedLast = normalized.at(-1);
+    const barsLast = bars.at(-1);
+    assert.ok(normalizedLast);
+    assert.ok(barsLast);
+    assert.equal(normalizedLast.high, barsLast.close);
     assert.equal(structure(normalized), 'Alcista');
     assert.equal(adx(normalized), 100);
     assert.equal(fibonacci(normalized).length, 5);
     // Sin reparación posible (falta una pata o high < low) sigue sin OHLC.
     const broken = normalizeChartCandles(
         { ...payload, h: payload.h.map((v, i) => (i === bars.length - 1 ? null : v)) },
-        { from: t[0] - 1, to: t.at(-1) + 1, resolution: 'D' },
+        { from: firstT - 1, to: lastT + 1, resolution: 'D' },
     );
-    assert.equal(broken.at(-1).open, null);
+    const brokenLast = broken.at(-1);
+    assert.ok(brokenLast);
+    assert.equal(brokenLast.open, null);
     assert.equal(structure(broken), 'Sin datos');
 });
 
