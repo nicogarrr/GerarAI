@@ -47,7 +47,7 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
     });
     render(<AlertsManager userId="test-user-refresh" deliveryChannels={<button>Canales</button>} />);
     expect(await screen.findByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
-    expect(screen.getByText(/NVDA/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
 
     let arrive!: (arrival: AlertsInboxArrival) => void;
     mocks.overview.mockImplementationOnce(async (
@@ -65,14 +65,14 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
     await waitFor(() => expect(mocks.overview).toHaveBeenCalledTimes(2));
     // Overview ya resolvió y la exacta sigue en vuelo: nada de muestra.
     expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
-    expect(screen.getByText(/NVDA/)).toBeVisible();
-    expect(screen.queryByText(/MSFT/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: /^MSFT\b/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Muestra de avisos recientes/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Calculando el total de la bandeja/)).not.toBeInTheDocument();
 
     await act(async () => arrive({ recent: [exact[0]], page: pageMeta(1, 0) }));
     expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 1');
-    expect(screen.queryByText(/NVDA/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^NVDA\b/ })).not.toBeInTheDocument();
 
     // Si la bandeja nueva falla, el contador conocido se queda con su
     // aviso de error, en vez de desaparecer.
@@ -92,5 +92,5 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
     await act(async () => arrive({ inboxError: true }));
     expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 1');
     expect(screen.getByText(/No se ha podido actualizar la bandeja/)).toBeVisible();
-    expect(screen.queryByText(/MSFT/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^MSFT\b/ })).not.toBeInTheDocument();
 });

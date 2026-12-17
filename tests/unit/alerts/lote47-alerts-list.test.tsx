@@ -95,10 +95,10 @@ describe('AlertsList (lote 47)', () => {
         // Al filtrar por origen no se pinta el 0 del origen excluido.
         fireEvent.click(screen.getByRole('button', { name: 'Creadas por ti' }));
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('1 regla · 0 han disparado alguna vez');
+            .toBe('1 de 4 reglas (con el filtro aplicado) · 0 han disparado alguna vez');
         fireEvent.click(screen.getByRole('button', { name: 'Automáticas' }));
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('1 regla · 0 han disparado alguna vez');
+            .toBe('1 de 4 reglas (con el filtro aplicado) · 0 han disparado alguna vez');
     });
 
     it('chip de disparadas filtra y queda marcado; chip de silenciadas muestra las silenciadas', () => {
