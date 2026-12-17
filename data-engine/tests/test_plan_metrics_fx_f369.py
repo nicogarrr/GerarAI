@@ -61,3 +61,25 @@ def test_more_than_500_contributions_are_all_counted(db):
             db, date_=date(2026, 2, 1), amount=Decimal("1"), currency="EUR", external_id=f"c{i}"
         )
     assert service.plan_metrics(db)["actual_contributions_base"] == pytest.approx(520.0)
+
+
+def test_movements_outside_plan_window_do_not_cover_expected(db):
+    """Solo [start_date, hoy]: lo anterior al inicio o futuro no tapa cuotas.
+
+    Antes la suma real no filtraba fechas: una aportación anterior al
+    inicio del plan (p. ej. tras mover start_date al editarlo) dejaba el
+    gap en negativo y on_track en True para siempre, y una en otra divisa
+    sin FX de antes del inicio anulaba el total entero.
+    """
+    service = _setup(db)  # start_date 2026-01-01, cuota 300 EUR
+    service.add_contribution(db, date_=date(2025, 12, 15), amount=Decimal("10000"), currency="EUR")
+    service.add_contribution(db, date_=date(2025, 12, 20), amount=Decimal("5000"), currency="USD")
+    service.add_contribution(db, date_=date(2026, 2, 1), amount=Decimal("300"), currency="EUR")
+    service.add_contribution(db, date_=date(2026, 3, 2), amount=Decimal("10000"), currency="EUR")
+    metrics = service.plan_metrics(db, today=date(2026, 3, 1))
+    assert metrics["actual_contributions_base"] == pytest.approx(300.0)
+    assert metrics["contributions_complete"] is True
+    assert metrics["contributions_missing_fx"] == []
+    assert metrics["expected_contributions_base"] == pytest.approx(600.0)
+    assert metrics["gap_base"] == pytest.approx(300.0)
+    assert metrics["on_track"] is False
