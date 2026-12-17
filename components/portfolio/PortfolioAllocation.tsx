@@ -70,7 +70,9 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
     const missingCount = holdings.filter((holding) => holding.quantity !== 0).length - knownHoldings.length;
     const slices = buildAllocationSlices(knownHoldings);
     const topSlice = slices[0] ?? null;
-    const concentrationSlice = topSlice && topSlice.symbol !== CASH_SLICE_SYMBOL && Math.abs(topSlice.percentage) >= 50 ? topSlice : null;
+    // Las barras se normalizan sobre lo conocido, no sobre toda la cartera.
+    const concentrationSlice = missingCount === 0 && topSlice && topSlice.symbol !== CASH_SLICE_SYMBOL
+        && Math.abs(topSlice.percentage) >= 50 ? topSlice : null;
     // Riesgo sobre el neto: solo se pinta cuando hay deuda (sin deuda el
     // peso entre posiciones y el peso sobre el neto casi coinciden y la
     // segunda columna sería ruido) y el neto es positivo.
@@ -104,12 +106,12 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                                     }}
                                 />
                             </span>
-                            <span className="w-14 shrink-0 text-right text-sm text-gray-300 tabular-nums">
+                            <span className="min-w-14 shrink-0 whitespace-nowrap text-right text-sm text-gray-300 tabular-nums">
                                 {f.formatPercent(item.percentage, { fromRatio: false, digits: 1 })}
                             </span>
                             {showNetRisk && weightOnNet(item.value, netValue) !== null ? (
                                 <span
-                                    className="w-20 shrink-0 text-right text-sm font-semibold text-gray-200 tabular-nums"
+                                    className="min-w-20 shrink-0 whitespace-nowrap text-right text-sm font-semibold text-gray-200 tabular-nums"
                                     data-testid={`allocation-net-weight-${item.symbol}`}
                                     title={ti('portfolio.allocation.netWeightTitle')}
                                 >
@@ -131,7 +133,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                             pct: f.formatPercent(Math.abs(concentrationSlice.percentage), { fromRatio: false, digits: 1 }),
                             netPct: f.formatPercent(Math.abs(topWeightNet), { fromRatio: true, digits: 1 }),
                         })
-                        : ti('portfolio.allocation.concentration', { symbol: concentrationSlice.symbol, pct: f.formatPercent(Math.abs(concentrationSlice.percentage), { fromRatio: false, digits: 1 }), tenths: Math.round(Math.abs(concentrationSlice.percentage) / 10) })}
+                        : ti('portfolio.allocation.concentration', { symbol: concentrationSlice.symbol, pct: f.formatPercent(Math.abs(concentrationSlice.percentage), { fromRatio: false, digits: 1 }) })}
                 </p>
             ) : null}
 

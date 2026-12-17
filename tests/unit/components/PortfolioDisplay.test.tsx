@@ -9,6 +9,7 @@ vi.mock('next/dynamic', () => ({
 }));
 import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
+import { LocaleProvider } from '@/lib/i18n/client';
 import { DcaLevelChip, FairValueLine, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
 
 beforeEach(() => vi.clearAllMocks());
@@ -101,12 +102,32 @@ describe('PortfolioAllocation', () => {
         expect(legend.textContent).toMatch(/BBB.*25,0\s?%/);
         expect(screen.queryByText(/Distribución N\/D/)).not.toBeInTheDocument();
         expect(screen.queryByText(/sin valor/)).not.toBeInTheDocument();
-        expect(screen.getByText('Peso entre posiciones, sin caja')).toBeInTheDocument();
+        expect(screen.getByText('Peso entre posiciones valoradas, sin caja')).toBeInTheDocument();
     });
 
     it('una sola sin valor: singular', () => {
         render(<PortfolioAllocation holdings={[holding('AAA', 10), holding('CCC', 0, { valueMissing: true })]} />);
         expect(screen.getByText(/1 posición sin valor/)).toBeInTheDocument();
+    });
+
+    it.each([
+        ['es', /100,0\s?%/, 'Peso entre posiciones valoradas, sin caja', /Reparto incompleto: 1 posición sin valor/, /AAA tiene un peso del 100,0\s?% entre las posiciones valoradas, sin contar la caja/, /de tu cartera/],
+        ['en', /100\.0\s?%/, 'Weight across valued positions, excluding cash', /Incomplete allocation: 1 position without value/, /AAA accounts for 100\.0\s?% of the valued positions, excluding cash/, /of your portfolio/],
+    ] as const)('el 100 %% del reparto no implica el 100 %% de la cartera (%s)', (locale, pct, basis, warning, summary, wholePortfolio) => {
+        const view = (quantity: number) => <LocaleProvider locale={locale}><PortfolioAllocation cash={5} holdings={[
+            holding('AAA', 10, { quantity: 1 }), holding('CCC', 0, { quantity, valueMissing: true }),
+        ]} /></LocaleProvider>;
+        const { rerender } = render(view(1));
+        expect(document.getElementById('portfolio-allocation-legend')?.textContent).toMatch(pct);
+        expect(screen.getByText(basis)).toBeVisible();
+        expect(screen.getByText(warning)).toBeVisible();
+        expect(screen.queryByText(summary)).not.toBeInTheDocument();
+        expect(screen.queryByText(wholePortfolio)).not.toBeInTheDocument();
+        // Una posición cerrada obsoleta no cuenta como falta de cobertura.
+        rerender(view(0));
+        expect(screen.getByText(summary)).toBeVisible();
+        expect(screen.queryByText(wholePortfolio)).not.toBeInTheDocument();
+        expect(screen.queryByText(warning)).not.toBeInTheDocument();
     });
 
     it('ninguna valorada: hueco discreto, sin donut ni contador falso', () => {
