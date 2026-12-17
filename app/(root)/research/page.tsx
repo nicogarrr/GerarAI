@@ -562,7 +562,7 @@ function ScopePartialNote({
                 que no re-ejecuta limpio las lecturas del servidor (mismo
                 motivo que el reintento de BackendOffline); la carga completa
                 sí re-lee la clasificación degradada, que no se cachea. */}
-            <a className="font-medium text-teal-300 hover:text-teal-200" href={retryHref}>
+            <a className="font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200" href={retryHref}>
                 {t('research.scopePartialRetry')}
             </a>
         </p>
