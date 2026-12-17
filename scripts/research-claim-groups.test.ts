@@ -29,6 +29,7 @@ test('missing forecast or actual value cannot render a successful review status'
 });
 
 test('repeated claim text dedupes within a version, never across versions', async () => {
+  // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
   const { dedupeClaims } = await import('../lib/research/claim-groups.ts');
   const claims = [
     { id: 1, thesis_version_id: 40, claim_text: 'El margen crece.', evidence: [] },
