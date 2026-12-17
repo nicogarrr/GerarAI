@@ -65,12 +65,12 @@ test('ruta pública con límite propio, antes del router privado', () => {
 
 test('descubrimiento: nav pública, landing y normas del hub enlazan', () => {
   const layout = source('app/(public)/layout.tsx');
-  assert.match(layout, /\{ href: '\/comunidad-de-tesis', label: t\('landing\.nav\.community'\) \}/);
+  assert.match(layout, /\{ href: publicNavHref\('\/comunidad-de-tesis', locale\), label: t\('landing\.nav\.community'\) \}/);
   const landing = source('components/landing/PublicLanding.tsx');
-  assert.match(landing, /href: '\/comunidad-de-tesis', cta: t\('landing\.whatsNew\.features\.community\.cta'\)/);
+  assert.match(landing, /href: publicNavHref\('\/comunidad-de-tesis', locale\), cta: t\('landing\.whatsNew\.features\.community\.cta'\)/);
+  assert.match(landing, /<LocaleBoundaryLink\b[^>]*\bhref=\{href\}[^>]*>\s*\{cta\}/);
   const hub = source('app/(root)/comunidad/page.tsx');
-  assert.match(hub, /href="\/comunidad-de-tesis"/);
-  assert.match(hub, /research\.forum\.hubRulesPublicLink/);
+  assert.match(hub, /<Link\b[^>]*href="\/comunidad-de-tesis"[^>]*>\s*\{t\('research\.forum\.hubRulesPublicLink'\)\}\s*<\/Link>/);
 });
 
 test('copy es/en completa: normas, moderación, privacidad y pago sin cobro', () => {

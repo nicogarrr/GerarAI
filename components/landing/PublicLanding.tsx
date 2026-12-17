@@ -13,7 +13,7 @@ import { LandingGlassButton, LandingGlassCard } from '@/components/landing/Landi
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { publicEditorialItalic } from '@/lib/public-fonts-editorial-italic';
-import { publicDemoPath } from '@/lib/public/public-pages';
+import { publicDemoPath, publicNavHref } from '@/lib/public/public-pages';
 
 /**
  * Metadatos de la landing.
@@ -83,7 +83,7 @@ export default async function PublicLanding() {
         { icon: Library, title: t('landing.product.features.library.title'), body: t('landing.product.features.library.body') },
     ];
     const newFeatures: Array<{ icon: LucideIcon; title: string; body: string; href?: string; cta?: string }> = [
-        { icon: Users, title: t('landing.whatsNew.features.community.title'), body: t('landing.whatsNew.features.community.body'), href: '/comunidad-de-tesis', cta: t('landing.whatsNew.features.community.cta') },
+        { icon: Users, title: t('landing.whatsNew.features.community.title'), body: t('landing.whatsNew.features.community.body'), href: publicNavHref('/comunidad-de-tesis', locale), cta: t('landing.whatsNew.features.community.cta') },
         { icon: Wallet, title: t('landing.whatsNew.features.publicPortfolio.title'), body: t('landing.whatsNew.features.publicPortfolio.body') },
         { icon: SlidersHorizontal, title: t('landing.whatsNew.features.levels.title'), body: t('landing.whatsNew.features.levels.body') },
         { icon: Brain, title: t('landing.whatsNew.features.brain.title'), body: t('landing.whatsNew.features.brain.body') },
