@@ -179,12 +179,25 @@ def build_reconciliation(
             f"({base:.2f}) con estas probabilidades."
         )
     else:
-        parts = ", ".join(
-            f"{_SCENARIO_LABEL_ES[name]} {display_percent[name]} % ({clean[name]:.2f})"
-            if display_percent is not None and clean[name] is not None
-            else f"{_SCENARIO_LABEL_ES[name]} N/D"
-            for name in _SCENARIO_ORDER
-        )
+        # Cada escenario nombra lo que tiene: un valor presente no es
+        # «N/D» solo porque la traza no traiga probabilidades utilizables
+        # (valuation_service devuelve las tres a None cuando el motor no
+        # las dejó en ningún sitio conocido, con valores y esperado
+        # presentes: el texto decía «bajista N/D, base N/D, alcista N/D»
+        # justo después de citar el base). N/D solo si falta el valor.
+        def _part(name: str) -> str:
+            label = _SCENARIO_LABEL_ES[name]
+            value = clean[name]
+            percent = display_percent[name] if display_percent is not None else None
+            if value is not None and percent is not None:
+                return f"{label} {percent} % ({value:.2f})"
+            if value is not None:
+                return f"{label} ({value:.2f})"
+            if percent is not None:
+                return f"{label} {percent} % (N/D)"
+            return f"{label} N/D"
+
+        parts = ", ".join(_part(name) for name in _SCENARIO_ORDER)
         why = (
             f"El ponderado ({official:.2f}) difiere del escenario base "
             f"({base:.2f}) en {official - base:+.2f} porque pondera los "

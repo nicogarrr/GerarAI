@@ -60,6 +60,18 @@ def test_why_base_differs_names_probabilities_and_gap():
     assert "366.88" in why and "332.07" in why
 
 
+def test_why_base_differs_without_probabilities_still_names_values():
+    # Sin probabilidades utilizables en la traza (las tres a None, como
+    # devuelve valuation_service._scenario_probabilities cuando el motor
+    # no las dejó en ningún sitio conocido) los valores presentes no son
+    # «N/D»: el texto citaba el base y luego decía «base N/D».
+    rec = _rec(probabilities={"bear": None, "base": None, "bull": None})
+    why = rec["why_base_differs"]
+    assert why is not None
+    assert "165.44" in why and "332.07" in why and "420.10" in why
+    assert "N/D" not in why
+
+
 def test_reverse_dcf_is_single_growth_with_method():
     rec = _rec()
     assert rec["reverse_dcf"]["required_revenue_growth"] == pytest.approx(0.237)  # noqa: E501
