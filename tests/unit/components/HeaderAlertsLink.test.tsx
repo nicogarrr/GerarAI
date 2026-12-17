@@ -178,7 +178,13 @@ it('en el mismo header, una identidad nueva no pinta ni anuncia el conteo anteri
     expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^31$/);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     rerender(<SameHeader userId="b" />);
-    expect(committed).toEqual([{ badge: null, label: 'Alertas' }]);
+    // Primer commit de b, antes de sus efectos: su propia copia (2) ya
+    // se pinta síncrona desde sessionStorage; el 31 de a no cruza de
+    // cuenta ni en el badge ni en el nombre accesible.
+    expect(committed).toEqual([{
+        badge: '2',
+        label: 'Alertas: 2 eventos por revisar (crítica o alta) de 2 eventos abiertos en la bandeja. No son reglas activas.',
+    }]);
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
     expect(screen.getByRole('link')).toHaveAccessibleName(/^Alertas: 2 eventos por revisar/);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
