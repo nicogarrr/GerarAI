@@ -1610,11 +1610,34 @@
             "title": "Actualizado En"
           },
           "posiciones": {
+            "description": "Primeras 200 posiciones con cantidad distinta de cero como m\u00e1ximo, en orden estable.",
             "items": {
               "$ref": "#/components/schemas/AsistentaPosicionOut"
             },
             "title": "Posiciones",
             "type": "array"
+          },
+          "posiciones_totales": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posiciones Totales"
+          },
+          "posiciones_truncadas": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posiciones Truncadas"
           },
           "valor_total_eur": {
             "anyOf": [

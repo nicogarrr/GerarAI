@@ -156,3 +156,57 @@ def test_cartera_sin_valor_eur_no_inventa_total(db, monkeypatch):
     assert "valor_total_eur" not in cartera
     san = next(p for p in cartera["posiciones"] if p["ticker"] == "SAN")
     assert "valor_eur" not in san and "peso_pct" not in san
+
+
+def test_public_and_asistenta_omit_eur_totals_for_real_ledger_blank(db, monkeypatch):
+    from contextlib import nullcontext
+    from decimal import Decimal
+
+    from app.api.routes import public_api as public_routes
+    from app.core import rate_limit
+    from app.services import public_api as public_service
+    from app.services.portfolio_ledger_service import PortfolioLedgerService
+
+    seed(db)
+    rows = db.query(Position).order_by(Position.id).all()
+    rows[0].market_value_base = Decimal("90")
+    rows[1].market_value_base = Decimal("45")
+    company = Company(ticker="MISSING", name="Sin cotización", exchange="BME", company_type="operating", valuation_model="dcf")
+    db.add(company)
+    db.flush()
+    blank = Position(tenant_id=1, company_id=company.id, quantity=Decimal("1"), currency="EUR")
+    PortfolioLedgerService._blank_valuation(blank)
+    db.add(blank)
+    db.commit()
+
+    async def record(_bucket, **_kwargs):
+        return 1, 12, False
+
+    _, key = public_service.create_key(db, tenant_id=1, user_id="owner", name="Fixture", scopes=["portfolio:read"])
+    monkeypatch.setattr(public_routes, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    app = FastAPI()
+    app.include_router(public_routes.public_router)
+    public_client = TestClient(app)
+    auth = {"Authorization": f"Bearer {key}"}
+
+    response = public_client.get("/api/v1/portfolio", headers=auth)
+    assert response.status_code == 200
+    public_data = response.json()["data"]
+    asistenta = client(db, monkeypatch).get(
+        "/api/asistenta/cartera", headers=sign(SECRET, "/api/asistenta/cartera"),
+    )
+    assert asistenta.status_code == 200
+    for payload in (public_data, asistenta.json()):
+        assert "valor_total_eur" not in payload
+        positions = {item["ticker"]: item for item in payload["posiciones"]}
+        assert positions["SAN"]["valor_eur"] == 90 and positions["ITX"]["valor_eur"] == 45
+        assert "valor_eur" not in positions["MISSING"]
+        assert all("peso_pct" not in item for item in positions.values())
+
+    # A real zero from the modern ledger must not be mistaken for no data.
+    blank.market_value_native = Decimal("0")
+    db.commit()
+    public_data = public_client.get("/api/v1/portfolio", headers=auth).json()["data"]
+    assert public_data["valor_total_eur"] == 135
+    assert next(item for item in public_data["posiciones"] if item["ticker"] == "MISSING")["valor_eur"] == 0

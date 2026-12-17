@@ -8,7 +8,7 @@ secreto propio (lectura o resumen segun la ruta); ver
 app/services/asistenta_lectura.py. Solo lectura: ningun metodo mutante.
 """
 from fastapi import APIRouter, Header, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
@@ -50,7 +50,9 @@ class AsistentaPosicionOut(_AsistentaItem):
 
 class AsistentaCarteraOut(_AsistentaItem):
     version: int
-    posiciones: list[AsistentaPosicionOut]
+    posiciones: list[AsistentaPosicionOut] = Field(description="Primeras 200 posiciones con cantidad distinta de cero como máximo, en orden estable.")
+    posiciones_truncadas: bool | None = None
+    posiciones_totales: int | None = None
     valor_total_eur: float | None = None
     actualizado_en: str | None = None
 

@@ -23,6 +23,7 @@ son la contraparte. Reglas, todas fail-closed:
 import hashlib
 import hmac
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -35,6 +36,8 @@ from app.models.entities import (
     TelegramChatBinding,
     ThesisVersion,
 )
+
+from app.services.position_value import position_base_value, weight_pct_from_gross
 
 WINDOW_SECONDS = 120
 MAX_TESIS = 50
@@ -112,51 +115,54 @@ def tesis_payload(db: Session, tenant: int) -> dict:
 
 
 def cartera_payload(db: Session, tenant: int) -> dict:
-    rows = db.execute(
-        select(Position, Company)
+    # Una sola lectura por tandas para calcular EUR sobre todas las posiciones;
+    # el tope del cliente limita el detalle, no el saldo ni el denominador.
+    statement = (
+        select(Position, Company.ticker, Company.name)
         .join(Company, Company.id == Position.company_id)
         .where(Position.tenant_id == tenant, Position.quantity != 0)
         .order_by(Position.id)
-        .limit(MAX_POSICIONES)
-    ).all()
+        .execution_options(yield_per=MAX_POSICIONES)
+    )
+    detalle: list[tuple[dict, Decimal | None]] = []
+    total = bruto = Decimal(0)
+    completo = True
+    count = 0
+    actualizado: datetime | None = None
     thesis_id = {
         company.id: str(thesis.id)
         for thesis, company in _latest_published(db, tenant)
     }
-    # Canonico en EUR (la etiqueta es valor_eur): el ledger en otra divisa
-    # no se rotula euros, la suspendida es desconocida y la derivable
-    # eur/EUR sin ledger entra con su valor.
-    from app.services.position_value import gross_weight_pct, position_base_value
-
-    valores = [
-        float(v) if (v := position_base_value(pos, "EUR")) is not None else None
-        for pos, _ in rows
-    ]
-    # Total y pesos solo si TODAS las posiciones tienen valor en EUR: un
-    # total parcial presentado como total seria una cifra falsa.
-    completo = bool(rows) and all(v is not None for v in valores)
-    total = sum(v for v in valores if v is not None) if completo else None
-    posiciones = []
-    for (pos, company), valor in zip(rows, valores, strict=True):
-        item: dict = {
-            "ticker": company.ticker,
-            "nombre": company.name,
-            "cantidad": float(pos.quantity),
-        }
+    for pos, ticker, nombre in db.execute(statement):
+        count += 1
+        valor = position_base_value(pos, "EUR")
+        if valor is None:
+            completo = False
+        else:
+            total += valor
+            bruto += abs(valor)
+        if pos.updated_at and (actualizado is None or pos.updated_at > actualizado):
+            actualizado = pos.updated_at
+        if count > MAX_POSICIONES:
+            continue
+        item: dict = {"ticker": ticker, "nombre": nombre, "cantidad": float(pos.quantity)}
         if valor is not None:
-            item["valor_eur"] = round(valor, 2)
-            # Peso en base bruta canonica de Cartera; valor_total_eur
-            # sigue siendo el neto firmado, que es otra cifra.
-            peso = gross_weight_pct(valor, valores) if completo else None
-            if peso is not None:
+            item["valor_eur"] = float(round(valor, 2))
+        if pos.company_id in thesis_id:
+            item["tesis_id"] = thesis_id[pos.company_id]
+        detalle.append((item, valor))
+
+    # Aunque el valor desconocido no se muestre, no se publica un total ni
+    # pesos parciales. El total es neto firmado; los pesos usan el bruto.
+    if completo:
+        for item, valor in detalle:
+            if valor is not None and (peso := weight_pct_from_gross(valor, bruto)) is not None:
                 item["peso_pct"] = peso
-        if company.id in thesis_id:
-            item["tesis_id"] = thesis_id[company.id]
-        posiciones.append(item)
-    payload: dict = {"version": 1, "posiciones": posiciones}
-    if total is not None:
-        payload["valor_total_eur"] = round(total, 2)
-    actualizado = max((pos.updated_at for pos, _ in rows if pos.updated_at), default=None)
+    payload: dict = {"version": 1, "posiciones": [item for item, _ in detalle]}
+    if completo and count:
+        payload["valor_total_eur"] = float(round(total, 2))
+    if count > MAX_POSICIONES:
+        payload.update({"posiciones_truncadas": True, "posiciones_totales": count})
     if actualizado is not None:
         payload["actualizado_en"] = _iso(actualizado)
     return payload

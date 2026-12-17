@@ -11669,8 +11669,15 @@ export interface components {
         AsistentaCarteraOut: {
             /** Actualizado En */
             actualizado_en?: string | null;
-            /** Posiciones */
+            /**
+             * Posiciones
+             * @description Primeras 200 posiciones con cantidad distinta de cero como máximo, en orden estable.
+             */
             posiciones: components["schemas"]["AsistentaPosicionOut"][];
+            /** Posiciones Totales */
+            posiciones_totales?: number | null;
+            /** Posiciones Truncadas */
+            posiciones_truncadas?: boolean | null;
             /** Valor Total Eur */
             valor_total_eur?: number | null;
             /** Version */
