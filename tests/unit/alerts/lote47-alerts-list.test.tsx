@@ -72,14 +72,14 @@ describe('AlertsList (lote 47)', () => {
         ]);
         // Sin filtrar: el desglose suma el total (1 tuya + 3 automaticas = 4).
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('4 reglas en 3 valores · 0 han disparado alguna vez · 1 tuyas · 3 automáticas');
+            .toBe('4 reglas en 3 valores · 0 han disparado alguna vez · 1 tuya · 3 automáticas');
         // Buscando SAN quedan 2: el desglose baja con el filtro en vez de
         // seguir sumando las 4 de partida, y la cabecera declara el
         // filtrado Y el total global etiquetados (antes el 2 sustituía
         // al 4 y parecía que las demás reglas habían desaparecido).
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'SAN' } });
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('2 de 4 reglas en 1 valor (con el filtro aplicado) · 0 han disparado alguna vez · 1 tuyas · 1 automáticas');
+            .toBe('2 de 4 reglas en 1 valor (con el filtro aplicado) · 0 han disparado alguna vez · 1 tuya · 1 automática');
     });
 
     it('el desglose por origen suma el total filtrado también con reglas sin origen', () => {
@@ -91,7 +91,7 @@ describe('AlertsList (lote 47)', () => {
         ]);
         // 1 tuya + 1 automática + 2 sin origen = 4, el total de cabecera.
         expect(screen.getByTestId('alerts-summary').textContent)
-            .toBe('4 reglas · 0 han disparado alguna vez · 1 tuyas · 1 automáticas · 2 sin origen');
+            .toBe('4 reglas · 0 han disparado alguna vez · 1 tuya · 1 automática · 2 sin origen');
         // Al filtrar por origen no se pinta el 0 del origen excluido.
         fireEvent.click(screen.getByRole('button', { name: 'Creadas por ti' }));
         expect(screen.getByTestId('alerts-summary').textContent)
