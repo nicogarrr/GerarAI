@@ -78,9 +78,9 @@ it('BackendOffline retries in the ficha keep the requested view (vivo 2026-12-11
     const { readFileSync } = await import('node:fs');
     const source = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
     // Snapshot failure AND view-read failure both retry to the active view.
-    expect(source.match(/retryHref=\{viewRetryHref\(ticker, activeView\)\}/g)?.length).toBe(2);
+    expect(source.match(/retryHref=\{viewRetryHref\(ticker, activeView, query\)\}/g)?.length).toBe(2);
     // The identity «Reintentar» link keeps the view too.
-    expect(source).toMatch(/href=\{viewRetryHref\(ticker, activeView\)\}/);
+    expect(source).toMatch(/href=\{viewRetryHref\(ticker, activeView, query\)\}/);
 });
 
 it('shows the cooldown in English too', async () => {

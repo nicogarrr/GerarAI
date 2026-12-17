@@ -21,8 +21,13 @@ const { isBackendUnavailableError } = await import(pathToFileURL(boFile).href);
 // view-outage importa research-views por alias: se reescribe a URL de archivo
 // para poder ejecutarlo con node --experimental-strip-types.
 const viewsUrl = pathToFileURL(join(root, 'lib/research/research-views.ts')).href;
+const canonicalFile = join(dir, 'canonical-ticker.ts');
+writeFileSync(canonicalFile, readFileSync(join(root, 'lib/research/canonical-ticker.ts'), 'utf8')
+    .replace("'@/lib/research/research-views'", `'${viewsUrl}'`));
 const voFile = join(dir, 'view-outage.ts');
-writeFileSync(voFile, readFileSync(join(root, 'lib/research/view-outage.ts'), 'utf8').replace("'@/lib/research/research-views'", `'${viewsUrl}'`));
+writeFileSync(voFile, readFileSync(join(root, 'lib/research/view-outage.ts'), 'utf8')
+    .replace("'@/lib/research/research-views'", `'${viewsUrl}'`)
+    .replace("'@/lib/research/canonical-ticker'", `'${pathToFileURL(canonicalFile).href}'`));
 const { findUnavailableViewFailure, viewRetryHref } = await import(pathToFileURL(voFile).href);
 const { AppError, ExternalAPIError } = await import(errorsUrl);
 
@@ -64,6 +69,19 @@ test('retryHref conserva la vista y codifica el ticker', () => {
     assert.equal(viewRetryHref('ASTS', 'thesis'), '/research/ASTS#tesis-actual');
     assert.equal(viewRetryHref('BRK.B', 'financials'), '/research/BRK.B?view=valoracion#financieros');
     assert.equal(viewRetryHref('A B', 'model'), '/research/A%20B?view=valoracion#modelo');
+});
+
+test('conserva la navegación admitida de Terminal sin reactivar una vista heredada', () => {
+    assert.equal(
+        viewRetryHref('SAN', 'valuation', {
+            view: 'finanzas', metrics: 'revenue,net_income', years: '20', periodicity: 'quarterly', ignored: 'drop',
+        }),
+        '/research/SAN?view=valoracion&metrics=revenue%2Cnet_income&years=20&periodicity=quarterly#terminal',
+    );
+    assert.equal(
+        viewRetryHref('BRK/B', 'holders', { view: 'invalid', docPage: '3', years: ['1', '2'] }),
+        '/research/BRK%2FB?view=fuentes&docPage=3#superinversores',
+    );
 });
 
 test('la pagina usa el helper antes de viewData y viewData sigue relanzando', () => {

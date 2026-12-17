@@ -983,7 +983,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       // volvía a la ficha desnuda (Resumen) y el usuario perdía la
       // valoración que estaba intentando cargar (vivo 2026-12-11, NVDA
       // 17:50). `viewRetryHref` ya lo hacía en la lectura de la vista (abajo).
-      return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={viewRetryHref(ticker, activeView)} />;
+      return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={viewRetryHref(ticker, activeView, query)} />;
     }
     throw error;
   }
@@ -1038,7 +1038,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     }
     if (verification?.verified && verification.already_in_master) {
       // Carrera: la ficha se creó entre el snapshot y esta comprobación.
-      redirect(`/research/${encodeURIComponent(ticker)}`);
+      redirect(canonicalResearchCompanyHref(ticker, query));
     }
     const identity = resolveUnknownListingIdentity(await getProfile(ticker), ticker);
     const doubleCheckNote = verification
@@ -1077,7 +1077,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                 </EmptyLink>
                 <a
                   className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-4 py-2 text-sm font-medium text-gray-300 transition hover:border-gray-500 hover:text-gray-100"
-                  href={viewRetryHref(ticker, activeView)}
+                  href={viewRetryHref(ticker, activeView, query)}
                 >
                   Reintentar
                 </a>
@@ -1112,7 +1112,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const unavailableView = findUnavailableViewFailure(entrySettled, isBackendUnavailableError);
   if (unavailableView) {
     console.warn(`[research] ${ticker} · ${activeView} motor no disponible: ${unavailableView.key}=${unavailableView.reason}`);
-    return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={viewRetryHref(ticker, activeView)} />;
+    return <BackendOffline feature={t('research.identity.feature', { ticker })} retryHref={viewRetryHref(ticker, activeView, query)} />;
   }
   /**
    * Dato del workspace de esta vista. Si la lectura degradó sale el estado

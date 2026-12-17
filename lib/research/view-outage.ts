@@ -41,8 +41,18 @@ export function findUnavailableViewFailure(
 // El reintento apunta a la URL canónica de la pestaña (una fila de seis,
 // 29-oct-2026), no al ?view= de módulo histórico.
 import { MODULES, moduleHref } from '@/lib/research/research-views';
+import { canonicalResearchCompanyHref } from '@/lib/research/canonical-ticker';
 
-export function viewRetryHref(ticker: string, activeView: string): string {
+export function viewRetryHref(ticker: string, activeView: string, query: Record<string, unknown> = {}): string {
   const mod = MODULES.find((m) => m.key === activeView);
-  return mod ? moduleHref(ticker, mod) : `/research/${encodeURIComponent(ticker)}`;
+  const href = mod ? moduleHref(ticker, mod) : `/research/${encodeURIComponent(ticker)}`;
+  const [target, anchor] = href.split('#', 2);
+  const view = new URLSearchParams(target.split('?', 2)[1]).get('view') ?? undefined;
+  // La pestaña canónica gana al parámetro histórico; la lista común sólo
+  // reenvía selectores de lectura admitidos y descarta parámetros repetidos.
+  const retry = canonicalResearchCompanyHref(ticker, { ...query, view });
+  const hasTerminalFilters = view === 'valoracion' && ['metrics', 'years', 'periodicity'].some((key) =>
+    typeof query[key] === 'string' && query[key].trim() !== '');
+  const targetAnchor = anchor ?? (hasTerminalFilters ? 'terminal' : null);
+  return `${retry}${targetAnchor ? `#${targetAnchor}` : ''}`;
 }
