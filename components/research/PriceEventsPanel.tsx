@@ -65,7 +65,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
             {onSelectDay && markerDays.length ? (
                 <div className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label={t('research.chart.eventsTitle')} data-testid="chart-day-chips">
                     {markerDays.map(({ date, count }) => (
-                        <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={t('research.chart.dayChipAria', { date: formatMarketDate(date), count })} onClick={() => { onFocus(date); onSelectDay(selectedDay === date ? null : date); }} className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs tabular-nums ${selectedDay === date ? 'border-teal-400 bg-teal-400/10 font-semibold text-teal-200' : 'border-gray-700 text-gray-300'}`}>
+                        <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={t(count === 1 ? 'research.chart.dayChipAriaOne' : 'research.chart.dayChipAria', { date: formatMarketDate(date), count })} onClick={() => { onFocus(date); onSelectDay(selectedDay === date ? null : date); }} className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs tabular-nums ${selectedDay === date ? 'border-teal-400 bg-teal-400/10 font-semibold text-teal-200' : 'border-gray-700 text-gray-300'}`}>
                             {formatMarketDate(date)}<span aria-hidden="true" className="rounded-full bg-gray-800 px-1 text-xs text-gray-300">{count}</span>
                         </button>
                     ))}
@@ -123,7 +123,7 @@ export function PriceEventsPanel({ events, hiddenKinds, onToggleKind, showMarker
                         </li>
                     ))}
                 </ol>
-                <p className="text-xs text-gray-500" role="status">{t('research.chart.eventsShowing', { shown: page.length, total: shown.length })}</p>
+                <p className="text-xs text-gray-500" role="status">{t(shown.length === 1 ? 'research.chart.eventsShowingOne' : 'research.chart.eventsShowing', { shown: page.length, total: shown.length })}</p>
                 {shown.length > limit ? <button type="button" onClick={() => setLimit((current) => current + PRICE_EVENTS_PAGE)} className="inline-flex min-h-11 items-center text-xs text-gray-300 underline sm:min-h-9">{t('research.chart.eventsShowMore')}</button> : null}
                 </>
             )}
