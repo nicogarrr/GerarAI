@@ -152,7 +152,7 @@
     "providerReasonRateLimited": "{name} (request limit)",
     "providerReasonCircuitOpen": "{name} (failing, paused)",
     "providerReasonProbing": "{name} (recovering)",
-    "degradedSince": "Notice since {time} in this visit."
+    "degradedSince": "Notice since {time}."
   },
   "pwa": {
     "title": "Install GerarAI",
