@@ -238,7 +238,7 @@ describe('paridad MCP', () => {
         }
     });
 
-    it('docs/MCP_SOLO_LECTURA.md lista cada herramienta y los niveles suman', () => {
+    it('docs/MCP_SOLO_LECTURA.md lista cada herramienta y los grupos suman', () => {
         const names = mcpToolNames();
         const doc = read('docs/MCP_SOLO_LECTURA.md');
         const section = doc.split('## Herramientas')[1]?.split('\n## ')[0] ?? '';
@@ -247,11 +247,20 @@ describe('paridad MCP', () => {
         }
         const levels = [...doc.matchAll(/^\| (?:Maestro|Cuenta|Cartera) \| (\d+) \|/gm)]
             .map((m) => Number(m[1]));
-        assert.equal(levels.length, 3, 'tabla de niveles MCP incompleta');
+        assert.equal(levels.length, 3, 'tabla de grupos MCP incompleta');
         assert.equal(
             levels.reduce((a, b) => a + b, 0), names.length,
-            'los niveles MCP (maestro+cuenta+cartera) no suman el registro',
+            'los grupos MCP (maestro+cuenta+cartera) no suman el registro',
         );
+        // La ruta ya no concede cuenta/cartera por tenant declarado en
+        // servidor: la doc no puede seguir pidiendo esas variables.
+        for (const stale of ['MCP_SOLO_LECTURA_CUENTA_TENANT_ID',
+            'MCP_SOLO_LECTURA_CARTERA_TENANT_ID',
+            'MCP_SOLO_LECTURA_CUENTA_ENABLED',
+            'MCP_SOLO_LECTURA_CARTERA_ENABLED']) {
+            assert.ok(!doc.includes(stale),
+                `docs/MCP_SOLO_LECTURA.md sigue anunciando ${stale}`);
+        }
     });
 });
 
@@ -306,6 +315,29 @@ describe('paridad API pública v1', () => {
             agentTools.links?.openapi,
             'https://gerarai.es/api/v1/openapi.json?format=raw',
         );
+    });
+
+    it('/developers anuncia los códigos y cabeceras reales del contrato', () => {
+        // La página prometía X-RateLimit en «cada respuesta» (la raíz 404,
+        // el 405 y el 502 del relay no pasan por el contador) y listaba
+        // cinco códigos de los diez estables; la comunidad faltaba entre
+        // los bloques que una clave puede leer.
+        const codes = ['unauthorized', 'forbidden_scope', 'not_found',
+            'method_not_allowed', 'invalid_path', 'validation_error',
+            'rate_limited', 'internal_error', 'engine_unavailable',
+            'rate_limit_unavailable'];
+        for (const surface of ['lib/i18n/messages/es/settings.json',
+            'lib/i18n/messages/en/settings.json', 'docs/api-publica.md']) {
+            const content = read(surface);
+            for (const code of codes) {
+                assert.ok(content.includes(code),
+                    `${surface} no anuncia el código ${code}`);
+            }
+        }
+        assert.ok(!read('lib/i18n/messages/es/settings.json')
+            .includes('Cada respuesta lleva X-RateLimit'));
+        assert.ok(!read('lib/i18n/messages/en/settings.json')
+            .includes('Every response carries X-RateLimit'));
     });
 });
 
