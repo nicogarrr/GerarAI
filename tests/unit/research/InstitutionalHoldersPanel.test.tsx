@@ -59,7 +59,7 @@ describe('InstitutionalHoldersPanel', () => {
       top_holders: [], buyers: [], sellers: [],
     };
     render(<InstitutionalHoldersPanel data={zero} locale="es" />);
-    expect(screen.getByRole('status')).toHaveTextContent(/no aparece en los 13F de 30 jun 2026/);
+    expect(screen.getByRole('status')).toHaveTextContent(/no aparece en los 13F de 30\/06\/2026: ningún gestor la declara ni este trimestre ni el anterior/);
     expect(screen.queryByText(/0 gestores declaran/)).not.toBeInTheDocument();
   });
 
@@ -70,7 +70,7 @@ describe('InstitutionalHoldersPanel', () => {
       top_holders: [], buyers: [], sellers: [],
     };
     render(<InstitutionalHoldersPanel data={zero} locale="en" />);
-    expect(screen.getByRole('status')).toHaveTextContent(/does not appear in the Jun 30, 2026 13F filings/);
+    expect(screen.getByRole('status')).toHaveTextContent(/does not appear in the 06\/30\/2026 13F filings: no manager reports it this quarter or the prior one/);
   });
   it('distinguishes unlinked identity and missing percentages without inventing deltas', () => {
     const { rerender } = render(<InstitutionalHoldersPanel data={{ ...data, status: 'sin_snapshot_vinculado' }} />);
