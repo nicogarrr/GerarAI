@@ -981,7 +981,7 @@
     "methodWarning": "Aviso: {text}",
     "methodRange": "Rango de contraste {low}–{high}:",
     "methodPriceImplies": "Qué descuenta el precio: {text}",
-    "dcfReconciliationTitle": "Valor justo de este modelo DCF",
+    "dcfReconciliationTitle": "Valor justo oficial de este modelo",
     "dcfReconciliationRange": "Rango de escenarios: {low}–{high}",
     "dcfReconciliationPerAdr": "Por ADR",
     "dcfReconciliationPerShare": "Por acción ordinaria",
