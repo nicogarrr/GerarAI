@@ -53,12 +53,12 @@ describe('TaxHarvestView: moneda con el idioma activo', () => {
         // Glosario latente/bloqueada/computable junto a las cifras.
         expect(text).toContain('Qué significan estas cifras');
         expect(text).toContain('aún no es real porque no has vendido');
-        expect(text).toContain('2 meses anteriores o posteriores');
+        expect(text).toContain('dos meses antes o después');
         // Tarjeta móvil (sm:hidden) con el candidato; la tabla queda para >=sm.
         const cards = container.querySelector('div.sm\\:hidden');
         expect(cards?.textContent).toContain('ACS');
         expect(cards?.textContent).toContain('Computable');
-        expect(cards?.textContent).toContain('No recomprar hasta');
+        expect(cards?.textContent).toContain('Fin estimado de la ventana');
         const tableWrap = container.querySelector('table')?.parentElement;
         expect(tableWrap?.className).toContain('hidden');
         expect(tableWrap?.className).toContain('sm:block');
@@ -89,5 +89,25 @@ describe('TaxHarvestView: día de corte del escaneo', () => {
     it.each([undefined, '2026-02-30', 'invalid'])('sin corte válido (%s), conserva sólo el ejercicio', (asOf) => {
         render(<LocaleProvider locale="es"><TaxHarvestView harvest={{ ...HARVEST, as_of: asOf }} year={2026} force={false} /></LocaleProvider>);
         expect(screen.getByText('Datos a 2026')).toBeVisible();
+    });
+});
+
+
+describe('TaxHarvestView: guía orientativa, no orden de operar', () => {
+    it.each([
+        ['es', /dos meses antes o después/, /un año antes o después/, /Cosecha sólo simula la ventana de dos meses/, /no garantiza el ahorro/i, /Fin estimado de la ventana/],
+        ['en', /two months before or after/, /one year before or after/, /Harvesting only models the two-month window/, /does not guarantee any tax savings/, /Estimated end of the window/],
+    ] as const)('distingue las dos ventanas del IRPF y el alcance de Cosecha (%s)', (locale, short, long, scope, noPromise, deadline) => {
+        const [candidate] = HARVEST.candidates as [{ [key: string]: unknown }];
+        const harvest = { ...HARVEST, candidates: [{ ...candidate, repurchase_deadline: '2027-02-10', fully_blocked: true, note: 'No recompres valores homogéneos hasta 2027-02-10: una recompra dentro de los dos meses posteriores a la venta bloquearía la pérdida (art. 33.5.f LIRPF).' }] };
+        const { container } = render(<LocaleProvider locale={locale}><TaxHarvestView harvest={harvest} year={2026} force={false} /></LocaleProvider>);
+        expect(screen.getByText(short)).toBeVisible();
+        expect(screen.getByText(long)).toBeVisible();
+        expect(screen.getByText(scope)).toBeVisible();
+        expect(screen.getByText(noPromise)).toBeVisible();
+        expect(screen.getAllByText(deadline)).toHaveLength(2);
+        expect(screen.getAllByText(locale === 'es' ? /simulación difiere toda la pérdida/ : /simulation defers the full loss/)).toHaveLength(2);
+        expect(screen.getAllByText(locale === 'es' ? '10 feb 2027' : 'Feb 10, 2027')).toHaveLength(2);
+        expect(container).not.toHaveTextContent(/No recompres valores homogéneos hasta|No recomprar hasta|Do not repurchase before/i);
     });
 });

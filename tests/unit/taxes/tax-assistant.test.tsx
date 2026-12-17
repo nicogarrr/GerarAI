@@ -172,6 +172,18 @@ describe('TaxAssistant', () => {
       });
     });
 
+    it.each([
+      ['es', /20\.000 EUR.*última declaración del bloque/i, /baja de un bien o derecho ya declarado/i, /comprobación orientativa/i, /tercero en el extranjero/i],
+      ['en', /EUR 20,000.*last filing for that group/i, /disposal or closure.*previously reported/i, /preliminary check/i, /third-party custody abroad/i],
+    ] as const)('explica el aumento y otros supuestos del 720 sin determinar obligación (%s)', (locale, increase, closing, provisional, crypto) => {
+      render(<TaxAssistant assistant={{ ...DATA, guide_720: guide() } as Data} t={createTranslator(locale)} />);
+      const box = screen.getByTestId('guide-720');
+      expect(within(box).getByText(provisional)).toBeVisible();
+      expect(within(box).getByText(increase)).toHaveTextContent(closing);
+      expect(within(box).getByText(crypto)).toBeVisible();
+      expect(box).not.toHaveTextContent(/solo repites|you only file again/i);
+    });
+
     it('desconocido: dice que no es un "no" y no afirma obligacion', () => {
       view(guide({ status: 'desconocido', categories: [] }));
       const box = screen.getByTestId('guide-720');
