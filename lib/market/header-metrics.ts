@@ -161,17 +161,26 @@ function previousCloseLabelOf(
     return 'previous';
 }
 
+/**
+ * Misma limpieza que el gráfico (cleanBars en lib/market/technical):
+ * fecha válida, cierre finito y positivo, orden por fecha y, ante
+ * fechas duplicadas, gana la última aparición. Sin el cierre válido la
+ * tira y el precio fallback de cabecera leían una barra (cierre 0 o
+ * corrupto, o la última sin ordenar) que el gráfico ya había
+ * descartado: cabecera y gráfico enseñaban sesiones distintas.
+ */
+export function cleanHeaderHistory(history: readonly HeaderMetricBar[]): HeaderMetricBar[] {
+    const byDate = new Map<string, HeaderMetricBar>();
+    for (const bar of history) {
+        const day = validDay(bar.date);
+        if (day !== null && positive(bar.close) !== null) byDate.set(day, bar);
+    }
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export function reconcileHeaderMetrics(input: HeaderMetricsInput): HeaderMetrics {
     const quote = input.quote;
-    // Misma limpieza que el gráfico (cleanBars): orden por fecha y, ante
-    // fechas duplicadas, gana la última aparición. Sin esto la tira podía
-    // leer una barra vieja o duplicada que el gráfico ya había descartado.
-    const byDate = new Map<string, HeaderMetricBar>();
-    for (const bar of input.history) {
-        const day = validDay(bar.date);
-        if (day !== null) byDate.set(day, bar);
-    }
-    const history = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+    const history = cleanHeaderHistory(input.history);
     const lastBar = history.at(-1) ?? null;
     const chartLag = chartLagOf(input, lastBar);
     // Última vela con OHLC completo y coherente; si ninguna lo trae, la
