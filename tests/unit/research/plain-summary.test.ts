@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { plainSummary, plainSummaryWorthShowing } from '@/lib/research/plain-summary';
+import { plainSummary, plainSummaryPrice, plainSummaryWorthShowing } from '@/lib/research/plain-summary';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import es from '@/lib/i18n/messages/es/research.json';
 import en from '@/lib/i18n/messages/en/research.json';
 
@@ -50,6 +51,19 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
         expect(plainSummaryWorthShowing(summary)).toBe(true);
     });
 
+    it('el extracto no trunca un token ni deja la frase colgando de una preposición', () => {
+        const longToken = plainSummary({
+            executive_summary: `${'x'.repeat(400)} con clientes en Europa y América y producto consolidado en su mercado principal.`,
+        });
+        // Sin frontera de palabra dentro del tope no se pinta medio token.
+        expect(longToken.what).toBeNull();
+        const summary = plainSummary({
+            executive_summary: `${'palabra '.repeat(36)}cotiza a 82,40 dólares por acción y sigue el texto de la tesis con más detalle para el lector.`,
+        });
+        expect(summary.what).toMatch(/dólares…$/);
+        expect(summary.what).not.toMatch(/\bpor…$/);
+    });
+
     it('las claves del panel y del índice existen en es y en', () => {
         for (const messages of [es, en]) {
             expect(messages.fichaSecResumen).toBeTruthy();
@@ -59,5 +73,41 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
             expect(messages.plainSummary.risks).toBeTruthy();
             expect(messages.fichaSecIntro.resumen).toBeTruthy();
         }
+    });
+});
+
+describe('precio de «En llano»: misma cotización canónica de la cabecera, fechada y sin truncar', () => {
+    // Miércoles 2026-10-28 14:30 UTC = 15:30 en Madrid, sesión regular.
+    const TS = Date.UTC(2026, 9, 28, 14, 30) / 1000;
+    const NOW = Date.UTC(2026, 9, 28, 15, 0);
+    const quote = (over: Record<string, unknown> = {}) => ({
+        price: 1234.56, currency: 'USD', status: 'en_vivo', source: 'Finnhub',
+        timestamp: TS, session: 'regular', price_session: 'regular', ...over,
+    }) as unknown as ExtendedQuote;
+
+    it('pinta el precio completo (sin compactar) con sesión, día y hora', () => {
+        const price = plainSummaryPrice(quote(), 'es', NOW);
+        expect(price?.priceText).toContain('1.234,56');
+        expect(price?.observation).toContain('Mercado abierto');
+        expect(price?.observation).toMatch(/28 oct/);
+        expect(price?.observation).toContain('15:30');
+    });
+
+    it('una cotización de otra sesión no es el precio de hoy: no se pinta desfasada', () => {
+        const old = quote({ timestamp: Date.UTC(2026, 9, 20, 14, 30) / 1000, trading_date: '2026-10-20' });
+        expect(plainSummaryPrice(old, 'es', NOW)).toBeNull();
+    });
+
+    it('sin fecha de cotización no hay línea: nunca un precio sin fechar', () => {
+        expect(plainSummaryPrice(quote({ timestamp: null }), 'es', NOW)).toBeNull();
+        expect(plainSummaryPrice(quote({ source: null }), 'es', NOW)).toBeNull();
+        expect(plainSummaryPrice(quote({ price_session: null }), 'es', NOW)).toBeNull();
+    });
+
+    it('sin cotización utilizable no inventa precio', () => {
+        expect(plainSummaryPrice(null, 'es', NOW)).toBeNull();
+        expect(plainSummaryPrice(quote({ status: 'unavailable' }), 'es', NOW)).toBeNull();
+        expect(plainSummaryPrice(quote({ price: null }), 'es', NOW)).toBeNull();
+        expect(plainSummaryPrice(quote({ currency: null }), 'es', NOW)).toBeNull();
     });
 });

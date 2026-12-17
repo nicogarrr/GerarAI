@@ -1339,11 +1339,15 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // confirma: si el workspace dice que no hay tesis, el Resumen muestra
     // solo la línea honesta, aunque el snapshot trajera una versión.
     const overviewThesis = await overviewThesisPromise;
+    // «En llano» pinta el precio de la MISMA cotización canónica de la
+    // cabecera (ya esperada arriba por el PER canónico: no añade espera),
+    // fechado y sin truncar; la prosa de la tesis cita su instantánea.
+    const headerQuote = await headerQuotePromise;
     const mobileDecisionFirst = overviewThesis.state === 'ok';
     return (
       <div className="space-y-6">
         {overviewThesis.state === 'ok' ? (
-          <CompanyPlainSummary thesis={overviewThesis.thesis} model={snapshot.model_summary} locale={locale} />
+          <CompanyPlainSummary thesis={overviewThesis.thesis} model={snapshot.model_summary} quote={headerQuote} locale={locale} />
         ) : null}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>

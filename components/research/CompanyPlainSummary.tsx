@@ -1,7 +1,8 @@
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
-import { plainSummary, plainSummaryWorthShowing, type PlainSummaryThesis } from '@/lib/research/plain-summary';
+import { plainSummary, plainSummaryPrice, plainSummaryWorthShowing, type PlainSummaryThesis } from '@/lib/research/plain-summary';
 import { canShowThesisText, type ThesisTextVersion } from '@/components/research/ThesisSummary';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
 
 type ThesisModel = { publishable: boolean; status?: string | null } | null | undefined;
 
@@ -11,16 +12,24 @@ type ThesisModel = { publishable: boolean; status?: string | null } | null | und
  * La ficha era larguísima y empezaba por cifras; esto orienta antes de
  * bajar. Misma puerta de lectura que ThesisSummary: si el texto de la
  * tesis se retiene, este resumen tampoco se pinta.
+ *
+ * La prosa puede citar el precio de cuando se escribió la tesis; junto al
+ * título va el precio vigente de la misma cotización canónica de la
+ * cabecera, fechado y sin truncar, para que la cifra que manda sea la de
+ * hoy y no la instantánea del texto. Sin cotización fresca y fechada no
+ * se pinta línea de precio (nunca uno viejo ni sin fecha).
  */
-export function CompanyPlainSummary({ thesis, model, locale = DEFAULT_LOCALE }: {
+export function CompanyPlainSummary({ thesis, model, quote, locale = DEFAULT_LOCALE }: {
     thesis: ThesisTextVersion & PlainSummaryThesis;
     model: ThesisModel;
+    quote?: ExtendedQuote | null;
     locale?: Locale;
 }) {
     if (!canShowThesisText(thesis, model)) return null;
     const summary = plainSummary(thesis);
     if (!plainSummaryWorthShowing(summary)) return null;
     const t = createTranslator(locale);
+    const price = plainSummaryPrice(quote, locale);
     const answers = [
         { key: 'what', question: t('research.plainSummary.what'), answer: summary.what },
         { key: 'how', question: t('research.plainSummary.how'), answer: summary.how },
@@ -28,7 +37,16 @@ export function CompanyPlainSummary({ thesis, model, locale = DEFAULT_LOCALE }: 
     ].filter((row) => row.answer);
     return (
         <section aria-label={t('research.plainSummary.title')} className="rounded-xl border border-gray-700/60 bg-surface-1 p-4 sm:p-5" data-testid="company-plain-summary">
-            <h3 className="text-base font-semibold text-gray-100">{t('research.plainSummary.title')}</h3>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h3 className="text-base font-semibold text-gray-100">{t('research.plainSummary.title')}</h3>
+                {price ? (
+                    <p className="text-sm text-gray-400" data-testid="company-plain-summary-price">
+                        {t('research.thesisDecision.price')}{' '}
+                        <span className="font-medium tabular-nums text-gray-100">{price.priceText}</span>
+                        {' · '}{price.observation}
+                    </p>
+                ) : null}
+            </div>
             <dl className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
                 {answers.map((row) => (
                     <div key={row.key}>
