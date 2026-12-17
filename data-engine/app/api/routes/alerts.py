@@ -956,8 +956,15 @@ _PROJECTION_TTL_S = 120.0
 # de fondo la refresca con sesión propia. Las proyecciones baratas
 # conservan la semántica exacta por huella: recalcularlas no rompe el
 # presupuesto y no hay motivo para servir una copia.
-_PROJECTION_SWR_MIN_COMPUTE_S = 1.5
-_PROJECTION_SWR_MIN_ROWS = 5000
+# Umbrales bajos a propósito: Inicio lee el resumen de backlog con un
+# presupuesto auxiliar de 2 s, y una proyección de ~2.211 hechos que en
+# caliente tria en <1,5 s se quedaba «barata», así que cada churn la
+# re-triaba en la request y bajo contención pasaba de 2 s: Inicio
+# recibía backlog=null y la tarjeta se leía como «sin alertas» con
+# miles de eventos en la bandeja. Con copia cara, Inicio recibe los
+# conteos fechados al instante y el refresco va en fondo.
+_PROJECTION_SWR_MIN_COMPUTE_S = 0.5
+_PROJECTION_SWR_MIN_ROWS = 2000
 _PROJECTION_RETRY_S = 30.0
 # Entrada: (huella, computed_at_ts, representantes, compute_s, generación)
 _projection_cache: dict = {}
