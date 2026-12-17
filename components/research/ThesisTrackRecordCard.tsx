@@ -48,7 +48,7 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
       if (scored === 0 ? stats.hit_rate !== null :
         stats.hit_rate == null || !Number.isFinite(stats.hit_rate) || stats.hit_rate < 0 || stats.hit_rate > 1 ||
         Math.abs(stats.hit_rate - stats.hits / scored) > 0.00005 + Number.EPSILON) return false;
-    } else if (stats.hit_rate !== null) {
+    } else if (stats.hit_rate != null) {
       // Payload anterior: validación conocida, sin publicar un denominador.
       if (!Number.isFinite(stats.hit_rate) || stats.hit_rate < 0 || stats.hit_rate > 1) return false;
       if (stats.hits === 0 && stats.hit_rate !== 0) return false;
@@ -82,10 +82,12 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
   const otherStats = declaredBest
     ? data.horizons?.[declaredBest === '6M' ? '12M' : '6M']
     : undefined;
-  const bestHorizon = declaredBest && minSamples > 0 && sane(bestStats) && bestStats.hit_rate !== null &&
+  const bestRate = bestStats?.hit_rate;
+  const otherRate = otherStats?.hit_rate;
+  const bestHorizon = declaredBest && minSamples > 0 && sane(bestStats) && bestRate != null &&
     bestStats.samples >= minSamples &&
-    !(sane(otherStats) && otherStats.hit_rate !== null &&
-      otherStats.samples >= minSamples && otherStats.hit_rate > bestStats.hit_rate)
+    !(sane(otherStats) && otherRate != null &&
+      otherStats.samples >= minSamples && otherRate > bestRate)
     ? declaredBest
     : null;
   return (
