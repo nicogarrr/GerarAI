@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-// Suite E2E de flujos (28-oct-2026): símbolo con formato válido pero
-// inexistente. El rechazo del backend llega como resultado y se muestra tal
-// cual; el diálogo sigue abierto y no hay «Alerta creada».
+// Símbolo con formato válido pero inexistente: no hay precio actual que
+// evaluar, así que el alta de precio ni se intenta — botón deshabilitado
+// con el motivo a la vista, sin «Alerta creada» ni llamada al backend.
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('symbol=ZZZQX&type=price_above&value=250') }));
 const createAlertResult = vi.fn(async () => ({ ok: false, cause: 'validation', message: 'Símbolo no reconocido: ZZZQX. Comprueba que exista en bolsa.' }));
 vi.mock('@/lib/actions/alerts.actions', () => ({
@@ -12,6 +12,7 @@ vi.mock('@/lib/actions/alerts.actions', () => ({
     deleteAlert: vi.fn(),
     getUserAlertsResult: vi.fn(async () => ({ ok: true, alerts: [] })),
     getRecentTriggeredAlerts: vi.fn(async () => []),
+    getAlertTickerQuote: vi.fn(async () => null),
 }));
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: vi.fn(async () => ({ configured: true })) }));
 vi.mock('@/lib/alerts/delivery-channels-fetch', () => import('./alerts-price-channel'));
@@ -35,15 +36,16 @@ vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastError(...a)
 import AlertsManager from '@/components/alerts/AlertsManager';
 
 describe('alta de alerta con un símbolo que no existe', () => {
-    it('muestra el mensaje del backend, sin «motor caído» ni alta', async () => {
+    it('sin precio actual no permite crear la alerta de precio', async () => {
         render(<AlertsManager />);
         const crear = await screen.findByRole('button', { name: 'Crear alerta' });
-        await waitFor(() => expect(crear).toBeEnabled());
+        expect(await screen.findByText('Precio actual: N/D')).toBeInTheDocument();
+        await waitFor(() => expect(crear).toBeDisabled());
+        expect(screen.getByText(/Sin precio actual no se puede crear una alerta de precio/)).toBeInTheDocument();
         fireEvent.click(crear);
-        await waitFor(() => expect(toastError).toHaveBeenCalled());
-        expect(String(toastError.mock.calls[0][0])).toBe('Símbolo no reconocido: ZZZQX. Comprueba que exista en bolsa.');
+        expect(createAlertResult).not.toHaveBeenCalled();
+        expect(toastError).not.toHaveBeenCalled();
         expect(toastSuccess).not.toHaveBeenCalled();
-        expect(screen.queryByText(/motor de análisis no responde/)).toBeNull();
         expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 });
