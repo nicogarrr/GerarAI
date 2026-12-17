@@ -330,8 +330,8 @@ export function normalizeFlows(rawSankey: unknown, summary: PersonalFinanceSumma
             { id: 'remainder', label: 'remainder', value: remainder },
         ].filter((f) => f.value > 0)),
         withdrawals: Math.max(0, -summary.netContributions),
-        // Resto negativo: el exceso salió del saldo previo, no de los
-        // ingresos del periodo; sin esta fuente los destinos superan el 100 %.
+        // El resto negativo cuadra el diagrama; no identifica cómo se
+        // financió el déficit del periodo.
         deficit: Math.max(0, -summary.remainder),
     };
 }

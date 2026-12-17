@@ -163,10 +163,10 @@ def test_overview_cushion_sankey_and_no_double_counting(engine):
     db.close()
 
 
-def test_sankey_deficit_enters_as_prior_balance_source(engine):
-    # Gastos (1300) por encima de ingresos (1000): el exceso salió del
-    # saldo previo. Sin esa fuente los destinos sumaban 1300 sobre una
-    # fuente de 1000 y los % del Sankey pasaban del 100 %.
+def test_sankey_deficit_balances_without_claiming_its_source(engine):
+    # Gastos (1300) por encima de ingresos (1000): hay un déficit de 300,
+    # pero los movimientos no dicen cómo se financió. El diagrama cuadra
+    # sin atribuir el importe a un saldo de apertura.
     db, _ = _tenant_session(engine, "pf-deficit")
     pf = PersonalFinanceService()
     pf.create_entry(
@@ -186,6 +186,8 @@ def test_sankey_deficit_enters_as_prior_balance_source(engine):
         today=date(2026, 4, 15),
     )
     assert out["summary"]["remainder"] == -300.0
+    deficit_node = next(node for node in out["sankey"]["nodes"] if node["id"] == "deficit")
+    assert deficit_node == {"id": "deficit", "label": "Déficit del periodo (origen no identificado)", "kind": "deficit"}
     links = {(link["source"], link["target"]): link["value"]
              for link in out["sankey"]["links"]}
     assert links == {
@@ -200,8 +202,8 @@ def test_sankey_deficit_enters_as_prior_balance_source(engine):
     assert sources == destinations == 1300.0
     db.close()
 
-    # Sin ingresos en el periodo el diagrama tampoco se esconde: todo el
-    # gasto viene del saldo previo.
+    # Sin ingresos en el periodo el diagrama tampoco se esconde: el gasto
+    # no tiene un origen identificado por estos datos.
     db, _ = _tenant_session(engine, "pf-deficit-zero")
     pf.create_entry(
         db, kind="expense", category="Alquiler", essential=True,
