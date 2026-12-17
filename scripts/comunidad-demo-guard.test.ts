@@ -38,10 +38,29 @@ test('el seed es idempotente, limpiable y no cuenta en público', () => {
   assert.match(seed, /portfolio_public=False/);
 
   const service = source('data-engine/app/services/community_thesis_service.py');
-  assert.match(service, /def not_demo\(column\)/);
-  assert.match(service, /not_demo\(CommunityThesisPublication\.author_username\)/);
-  assert.match(service, /not_demo\(CommunityThesisComment\.author_username\)/);
+  assert.match(service, /def _not_demo\(column\)/);
+  assert.match(service, /_not_demo\(CommunityThesisPublication\.author_username\)/);
+  assert.match(service, /_not_demo\(CommunityThesisComment\.author_username\)/);
   assert.match(service, /not_demo\(CommunityProfile\.username\)/);
+  // Ni dentro: me gusta/comentarios/forks sembrados no suman contadores.
+  assert.match(service, /_not_demo\(CommunityThesisLike\.author_username\)/);
+  assert.match(service, /demo_last/);
+
+  const profiles = source('data-engine/app/services/community_profiles.py');
+  assert.match(profiles, /_not_demo_follower/);
+  assert.match(profiles, /demo-user-/);
+
+  // El prefijo demo_* no se puede reclamar como nombre real.
+  const policy = source('lib/auth/username-policy.ts');
+  assert.match(policy, /validateUsernameForClaim/);
+  assert.match(policy, /DEMO_USERNAME_PREFIX = 'demo_'/);
+  for (const claim of [
+    'lib/actions/username.actions.ts',
+    'lib/actions/auth.actions.ts',
+    'lib/better-auth/auth.ts',
+  ]) {
+    assert.match(source(claim), /validateUsernameForClaim/, claim);
+  }
 
   const cli = source('data-engine/scripts/seed_community_demo.py');
   assert.match(cli, /--cleanup/);
@@ -70,7 +89,7 @@ test('el debate demo se ve etiquetado y no cuenta como actividad', () => {
   // referentes la excluyen (nunca debate real en los conteos).
   const forum = source('data-engine/app/services/company_forum.py');
   assert.match(forum, /def _not_demo\(column\)/);
-  assert.equal((forum.match(/_not_demo\(CompanyPost\.author_username\)/g) ?? []).length, 3);
+  assert.equal((forum.match(/_not_demo\(CompanyPost\.author_username\)/g) ?? []).length, 4);
 
   const page = source('app/(root)/comunidad/page.tsx');
   assert.match(page, /post\.author\.startsWith\('demo_'\)/);
