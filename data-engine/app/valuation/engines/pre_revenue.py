@@ -214,7 +214,12 @@ class PreRevenueScenarioEngine(ValuationEngine):
             "base": {"revenue_growth": growth, "wacc": wacc},
             "bull": {
                 "revenue_growth": min(growth + 0.08, 0.60),
-                "wacc": max(wacc - 0.01, terminal + 0.01),
+                # El suelo terminal + 1pp protege la perpetuidad, pero con
+                # spread base < 1pp subia el WACC del bull POR ENCIMA del
+                # base: el alcista descontaba mas y valia menos (mismo
+                # defecto ya corregido en mechanical/speculative). Nunca
+                # sobre el base; el base ya es > terminal.
+                "wacc": min(wacc, max(wacc - 0.01, terminal + 0.01)),
             },
         }
         scenario_values: dict[str, float | None] = {}
