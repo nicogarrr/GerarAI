@@ -22,6 +22,11 @@ describe('Biblioteca: formulario de búsqueda', () => {
     render(<LibrarySearchForm query="buffett" total={5} />);
     expect(screen.getByLabelText('Buscar en la biblioteca')).toHaveValue('buffett');
     expect(screen.getByRole('link', { name: 'Quitar búsqueda' })).toHaveAttribute('href', '/knowledge#documentos');
+    const clear = screen.getByRole('link', { name: 'Quitar búsqueda' });
+    expect(clear.parentElement).toHaveClass('flex-wrap');
+    for (const action of [clear, screen.getByRole('button', { name: 'Buscar' })]) {
+      expect(action).toHaveClass('min-h-11', 'min-w-0', 'whitespace-normal', 'h-auto');
+    }
   });
 
   it('recuento en singular y plural, con formato español de miles', () => {

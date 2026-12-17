@@ -34,9 +34,9 @@ export function LibrarySearchForm({ query, total, t = esT, locale = 'es' }: { qu
             type="search"
           />
         </div>
-        <div className="flex gap-2">
-          <Button className="h-11 flex-1 sm:flex-none" type="submit"><Search aria-hidden="true" className="h-4 w-4" />{t('knowledge.search.submit')}</Button>
-          {searching ? <Button asChild className="h-11 flex-1 sm:flex-none" variant="outline"><Link href="/knowledge#documentos">{t('knowledge.search.clear')}</Link></Button> : null}
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button className="h-auto min-h-11 min-w-0 flex-[1_1_8rem] whitespace-normal break-words sm:h-11 sm:flex-none sm:whitespace-nowrap" type="submit"><Search aria-hidden="true" className="h-4 w-4" />{t('knowledge.search.submit')}</Button>
+          {searching ? <Button asChild className="h-auto min-h-11 min-w-0 flex-[1_1_8rem] whitespace-normal break-words sm:h-11 sm:flex-none sm:whitespace-nowrap" variant="outline"><Link href="/knowledge#documentos">{t('knowledge.search.clear')}</Link></Button> : null}
         </div>
       </form>
       {searching && total !== null ? (
