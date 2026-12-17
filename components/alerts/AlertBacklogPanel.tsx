@@ -122,6 +122,21 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
         }
     };
 
+    // Concordancia por cifra: con 1 salía «1 copias…», «hay 1 hechos» y
+    // «Quedan 1 hechos». Cada nota elige su singular/plural (patrón
+    // One/Other de #10387) y se comparte entre la rama con conteo de
+    // bandeja y la que solo pinta copias/reconocidas.
+    const groupedNote = summary.groupedCopies > 0
+        ? ti(summary.groupedCopies === 1 ? 'alerts.backlog.groupedOne' : 'alerts.backlog.groupedOther', {
+            count: summary.groupedCopies,
+        })
+        : '';
+    const acknowledgedNote = summary.acknowledgedFacts > 0
+        ? ti(summary.acknowledgedFacts === 1 ? 'alerts.backlog.acknowledgedOne' : 'alerts.backlog.acknowledgedOther', {
+            count: summary.acknowledgedFacts,
+        })
+        : '';
+
     // Plegado por defecto: tres párrafos y hasta tres botones empujaban
     // las disparadas fuera de la primera pantalla en móvil. La línea
     // resumen ya NO repite el «N por revisar»: ese titular accionable
@@ -146,15 +161,11 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
                         high: openCount.high,
                     })
                     : ti('alerts.backlog.noAction')}
-                {summary.groupedCopies > 0
-                    ? ` ${ti('alerts.backlog.grouped', { count: summary.groupedCopies })}`
-                    : ''}
-                {summary.acknowledgedFacts > 0
-                    ? ` ${ti('alerts.backlog.acknowledged', { count: summary.acknowledgedFacts })}`
-                    : ''}
+                {groupedNote ? ` ${groupedNote}` : ''}
+                {acknowledgedNote ? ` ${acknowledgedNote}` : ''}
             </p>
             <p className="mt-1 text-sm text-gray-400">
-                {ti('alerts.backlog.severityBreakdown', {
+                {ti(openCount.open === 1 ? 'alerts.backlog.severityBreakdownOne' : 'alerts.backlog.severityBreakdownOther', {
                     total: openCount.open,
                     critical: openCount.critical,
                     high: openCount.high,
@@ -166,13 +177,9 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
             </>
             ) : summary.groupedCopies > 0 || summary.acknowledgedFacts > 0 ? (
             <p className="text-sm text-gray-200">
-                {summary.groupedCopies > 0
-                    ? ti('alerts.backlog.grouped', { count: summary.groupedCopies })
-                    : ''}
-                {summary.groupedCopies > 0 && summary.acknowledgedFacts > 0 ? ' ' : ''}
-                {summary.acknowledgedFacts > 0
-                    ? ti('alerts.backlog.acknowledged', { count: summary.acknowledgedFacts })
-                    : ''}
+                {groupedNote}
+                {groupedNote && acknowledgedNote ? ' ' : ''}
+                {acknowledgedNote}
             </p>
             ) : null}
             <p className="mt-1 text-sm text-gray-400">
