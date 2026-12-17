@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Sequence
+from types import SimpleNamespace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -56,6 +57,7 @@ from app.services.split_adjustment import (
     split_events_by_company,
 )
 from app.valuation.currency import listing_quote_unit
+from app.valuation.fact_reference import detect_share_scale
 from app.valuation.engines.base import ADR_TAG_PREFIX, adr_ratio
 
 METRIC_VERSION = "valuation-v1"
@@ -185,6 +187,7 @@ def _book_value_per_share(
     min_fy = as_of.year - MAX_FY_AGE_YEARS
     rows = db.execute(
         select(
+            FinancialFact.id,
             FinancialFact.metric,
             FinancialFact.fiscal_year,
             FinancialFact.value,
@@ -203,17 +206,18 @@ def _book_value_per_share(
         )
         .order_by(FinancialFact.fiscal_year.desc(), FinancialFact.created_at.desc())
     ).all()
-    by_metric: dict[str, tuple[int, Decimal, str, str, str | None, date | None]] = {}
-    for metric, fy, value, unit, source_type, period, filed in rows:
+    by_metric: dict[str, tuple[int, Decimal, str, str, str | None, date | None, int]] = {}
+    for fact_id, metric, fy, value, unit, source_type, period, filed in rows:
         if fy is None:
             continue
         by_metric.setdefault(
-            metric, (fy, Decimal(str(value)), unit or "", source_type or "", period, filed)
+            metric,
+            (fy, Decimal(str(value)), unit or "", source_type or "", period, filed, fact_id),
         )
     if "total_equity" not in by_metric or "shares_diluted" not in by_metric:
         return None
-    eq_fy, equity, eq_unit, eq_src, _eq_period, _eq_filed = by_metric["total_equity"]
-    sh_fy, shares, sh_unit, sh_src, sh_period, sh_filed = by_metric["shares_diluted"]
+    eq_fy, equity, eq_unit, eq_src, _eq_period, _eq_filed, _eq_id = by_metric["total_equity"]
+    sh_fy, shares, sh_unit, sh_src, sh_period, sh_filed, sh_id = by_metric["shares_diluted"]
     if eq_fy != sh_fy:
         return None  # equity y acciones de ejercicios distintos: no se mezclan
     if equity <= 0 or shares <= 0:
@@ -253,6 +257,20 @@ def _book_value_per_share(
         filed=sh_filed,
         cutoff=price_date or as_of,
     )
+    # Recuento declarado en miles/millones (o multiplicado) frente a la
+    # portada: misma correccion que el snapshot/latest_facts. Sin ella el
+    # P/B salia x1.000 o /1.000 aunque la valoracion ya lo corrigiera.
+    scale = detect_share_scale(
+        db,
+        company.id,
+        SimpleNamespace(
+            id=sh_id, metric="shares_diluted",
+            value=float(shares), period=sh_period, filed=sh_filed,
+        ),
+        cutoff=price_date or as_of,
+    )
+    share_scale_factor = Decimal(str(scale.factor)) if scale is not None else Decimal(1)
+    shares = shares * share_scale_factor
     bvps = equity / (shares * split_factor) * (Decimal(str(ratio)) if ratio else Decimal(1))
     return {
         "bvps": bvps,
@@ -266,6 +284,7 @@ def _book_value_per_share(
         "shares_source": sh_src,
         "shares_period": sh_period,
         "shares_filed": sh_filed.isoformat() if sh_filed else None,
+        "share_scale_factor": share_scale_factor,
     }
 
 
@@ -500,6 +519,9 @@ def compute_valuation_metrics(
                     "shares_period": book["shares_period"],
                     "shares_filed": book["shares_filed"],
                     "split_basis": "fact_split_factor_filed_aware",
+                    "share_scale_factor": format(
+                        book["share_scale_factor"].normalize(), "f"
+                    ),
                 },
             )
             stats[METRIC_PB] += 1
