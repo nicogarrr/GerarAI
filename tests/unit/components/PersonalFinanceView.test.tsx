@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { fireEvent, render as renderDom, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render as renderDom, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('@/lib/actions/personal-finance.actions', () => ({
     getPersonalFinance: vi.fn(async () => ({ ok: false })),
@@ -11,8 +11,9 @@ vi.mock('@/lib/actions/personal-finance.actions', () => ({
     deletePersonalFinanceEntry: vi.fn(async () => ({ ok: true })),
 }));
 
-import { savePersonalFinanceSettings, createPersonalFinanceEntry } from '@/lib/actions/personal-finance.actions';
+import { savePersonalFinanceSettings, createPersonalFinanceEntry, getPersonalFinance } from '@/lib/actions/personal-finance.actions';
 import PersonalFinanceView from '@/components/plan/PersonalFinanceView';
+import { LocaleProvider } from '@/lib/i18n/client';
 import {
     entryPayload,
     groupFlows,
@@ -239,6 +240,89 @@ describe('PersonalFinanceView', () => {
         expect(out.match(/Sin datos suficientes/g)).toHaveLength(2);
         expect(out).not.toContain('123.456');
         expect(out).not.toContain('por debajo');
+    });
+
+    it.each([
+        ['es', 'Rango', 'Desde', 'Hasta', 'Aplicar', 'Cargando', 'Reintentar', 'A dónde va tu ingreso'],
+        ['en', 'Range', 'From', 'To', 'Apply', 'Loading', 'Retry', 'Where your income goes'],
+    ] as const)('un rango nuevo no presenta movimientos del anterior mientras carga ni si falla (%s)', async (locale, rangeLabel, fromLabel, toLabel, apply, loading, retryLabel, flows) => {
+        const last = normalizePersonalFinance(RAW);
+        const next = normalizePersonalFinance({ ...RAW, monthly: RAW.monthly.slice(1), entries: [{ ...RAW.entries[0], category: 'Movimiento del rango nuevo' }] });
+        const request = Promise.withResolvers<Awaited<ReturnType<typeof getPersonalFinance>>>();
+        vi.mocked(getPersonalFinance).mockReturnValueOnce(request.promise).mockResolvedValueOnce({ ok: true, data: next });
+        renderDom(<LocaleProvider locale={locale}><PersonalFinanceView initialData={last} initialRange={{ from: '2026-07-01', to: '2026-12-17' }} /></LocaleProvider>);
+        expect(screen.getByText('Nómina')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: rangeLabel, exact: true }));
+        fireEvent.change(screen.getByLabelText(fromLabel), { target: { value: '2026-12-01' } });
+        fireEvent.change(screen.getByLabelText(toLabel), { target: { value: '2026-12-03' } });
+        fireEvent.click(screen.getByRole('button', { name: apply, exact: true }));
+        expect(screen.getByRole('status')).toHaveTextContent(loading);
+        expect.soft(screen.queryByText('Nómina')).not.toBeInTheDocument();
+        await act(async () => { request.resolve({ ok: false }); });
+        const retry = await screen.findByRole('button', { name: retryLabel, exact: true });
+        expect(retry).toBeEnabled();
+        expect.soft(screen.queryByText('Nómina')).not.toBeInTheDocument();
+        expect.soft(screen.queryByRole('heading', { name: flows })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: rangeLabel, exact: true })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByLabelText(fromLabel)).toHaveValue('2026-12-01');
+        expect(screen.getByLabelText(toLabel)).toHaveValue('2026-12-03');
+        fireEvent.click(retry);
+        expect(await screen.findByText('Movimiento del rango nuevo')).toBeVisible();
+        await waitFor(() => expect(screen.queryByText(loading, { exact: false })).not.toBeInTheDocument());
+        expect(screen.queryByText('Nómina')).not.toBeInTheDocument();
+        expect(vi.mocked(getPersonalFinance)).toHaveBeenLastCalledWith('2026-12-01', '2026-12-03');
+    });
+
+    it.each(['save-after-range', 'older-response-first', 'late-success', 'late-failure'] as const)('guardar y cambiar rango no vuelve al periodo anterior (%s)', async (ordering) => {
+        const rangeA = { from: '2026-07-01', to: '2026-12-17' };
+        const rangeB = { from: '2026-12-01', to: '2026-12-03' };
+        const save = Promise.withResolvers<Awaited<ReturnType<typeof savePersonalFinanceSettings>>>();
+        const first = Promise.withResolvers<Awaited<ReturnType<typeof getPersonalFinance>>>();
+        const refresh = Promise.withResolvers<Awaited<ReturnType<typeof getPersonalFinance>>>();
+        const get = vi.mocked(getPersonalFinance);
+        get.mockClear();
+        get.mockReturnValueOnce(first.promise).mockReturnValueOnce(refresh.promise);
+        vi.mocked(savePersonalFinanceSettings).mockReturnValueOnce(save.promise);
+        const data = (category: string) => normalizePersonalFinance({
+            ...RAW,
+            monthly: category === 'Movimiento de A' ? RAW.monthly : RAW.monthly.slice(1),
+            entries: [{ ...RAW.entries[0], category }],
+        });
+        renderDom(<PersonalFinanceView initialData={data('Movimiento de A')} initialRange={rangeA} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar', exact: true }));
+        expect(savePersonalFinanceSettings).toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Rango', exact: true }));
+        fireEvent.change(screen.getByLabelText('Desde'), { target: { value: rangeB.from } });
+        fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: rangeB.to } });
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar', exact: true }));
+        expect(get).toHaveBeenNthCalledWith(1, rangeB.from, rangeB.to);
+        if (ordering === 'save-after-range') {
+            await act(async () => { first.resolve({ ok: true, data: data('Movimiento de B antes de guardar') }); });
+            expect(screen.getByText('Movimiento de B antes de guardar')).toBeVisible();
+        }
+        await act(async () => { save.resolve({ ok: true }); });
+        expect.soft(get).toHaveBeenNthCalledWith(2, rangeB.from, rangeB.to);
+        if (ordering === 'older-response-first') {
+            await act(async () => { first.resolve({ ok: true, data: data('Movimiento de una respuesta anterior') }); });
+            expect(screen.getByText('Cargando…', { exact: true })).toHaveAttribute('role', 'status');
+            expect(screen.queryByText('Movimiento de una respuesta anterior')).not.toBeInTheDocument();
+        }
+        await act(async () => { refresh.resolve({ ok: true, data: data('Movimiento de B actualizado') }); });
+        expect.soft(screen.queryByText('Movimiento de B actualizado')).toBeVisible();
+        expect.soft(screen.queryByText('Cargando…')).not.toBeInTheDocument();
+        if (ordering === 'late-success' || ordering === 'late-failure') {
+            await act(async () => {
+                first.resolve(ordering === 'late-success'
+                    ? { ok: true, data: data('Movimiento de una respuesta anterior') }
+                    : { ok: false });
+            });
+        }
+        expect(screen.getByText('Movimiento de B actualizado')).toBeVisible();
+        expect(screen.queryByText('Movimiento de una respuesta anterior')).not.toBeInTheDocument();
+        expect(screen.queryByText(/No se pudieron cargar tus gastos/)).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Desde')).toHaveValue(rangeB.from);
+        expect(screen.getByLabelText('Hasta')).toHaveValue(rangeB.to);
+        expect(get).toHaveBeenCalledTimes(2);
     });
 
     it('sin datos del backend enseña error con reintento, no una pantalla vacía', () => {

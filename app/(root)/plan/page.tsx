@@ -58,7 +58,7 @@ export default async function PlanPage({
                     <PlanTabs tab={tab} planLabel={t('plan.personalFinance.tabPlan')} gastosLabel={t('plan.personalFinance.tab')} />
                     <PortfolioMovementsLink />
                 </div>
-                <PersonalFinanceView initialData={result.ok ? result.data : null} initialWindow="6m" />
+                <PersonalFinanceView initialData={result.ok ? result.data : null} initialWindow="6m" initialRange={range} />
             </main>
         );
     }
