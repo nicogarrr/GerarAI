@@ -633,7 +633,14 @@ def _sector_fallback(
     )
     if not isinstance(cross, dict) or cross.get("status") == "insufficient_data":
         return insufficient
-    if not any(cross.get(key) is not None for key in ("expected_value", "base_value")):
+    if not any(
+        isinstance(cross.get(key), (int, float)) and not isinstance(cross.get(key), bool)
+        and math.isfinite(cross[key]) and cross[key] > 0
+        for key in ("expected_value", "base_value")
+    ):
+        # Un respaldo con esperado/base no positivo es un escenario negativo
+        # disfrazado de valor justo (pre-ingresos/quema): N/D original con su
+        # motivo, nunca cifra negativa ni margen sobre ella.
         return insufficient
     sector_engine = (insufficient.get("trace") or {}).get("engine") or resolve_engine_key(company)
     headline = cross.get("headline_multiple")
@@ -676,7 +683,20 @@ def _sector_fallback(
         withheld["trace"] = withheld_trace
         return withheld
     ratio = _indicative_value_to_price_ratio(cross.get("margin_of_safety"))
-    if ratio is not None and ratio > INDICATIVE_MAX_PRICE_RATIO:
+    if ratio is None:
+        # Sin margen (precio no comparable en la corrida del contraste) el
+        # cociente se calcula valor/precio en la misma base cotizada; sin
+        # esto un respaldo bloqueado publicaba cualquier escala (holding con
+        # valor FCF 30x el precio) porque el unico freno era el margen.
+        price = listing_price if listing_price is not None else getattr(context, "current_price", None)
+        value = cross.get("expected_value") or cross.get("base_value")
+        if (
+            not cross.get("adr_ratio")
+            and isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0
+            and isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+        ):
+            ratio = float(value) / float(price)
+    if ratio is not None and not (0.2 <= ratio <= INDICATIVE_MAX_PRICE_RATIO):
         withheld = dict(insufficient)
         withheld_trace = dict(insufficient.get("trace") or {})
         withheld_trace["sector_engine_fallback_withheld"] = {
@@ -687,7 +707,7 @@ def _sector_fallback(
             "peer_set_fallback_only": cross.get("peer_set_fallback_only"),
             "reason": (
                 f"Valor orientativo por múltiplos retenido: {ratio:.1f}x el precio "
-                f"(máximo {INDICATIVE_MAX_PRICE_RATIO:g}x). Un respaldo por comparables "
+                f"(banda 0,2x-{INDICATIVE_MAX_PRICE_RATIO:g}x). Un respaldo por comparables "
                 "tan lejos del precio es un fallo de los pares, no una valoración."
             ),
         }
@@ -1053,6 +1073,20 @@ def _fair_value_range(result: dict, cross: dict) -> dict | None:
         )
     if len(components) < 2:
         return None
+    # Escala: un componente fuera de la banda 0,2x-5x del ancla (DCF si
+    # existe; si no, la mediana de componentes) es un error de escala/base
+    # de acciones, no un contraste: una pantalla P/FCF con denominador de
+    # otra clase daba un extremo 30x el resto y el rango lo publicaba como
+    # si fuera un metodo mas. Se excluye y queda declarado.
+    anchor = dcf_value if isinstance(dcf_value, (int, float)) and dcf_value > 0 else None
+    if anchor is None:
+        ordered = sorted(item["value"] for item in components)
+        anchor = ordered[len(ordered) // 2]
+    kept = [item for item in components if 0.2 * anchor <= item["value"] <= 5.0 * anchor]
+    excluded = [item for item in components if item not in kept]
+    if len(kept) < 2:
+        return None
+    components = kept
     # Coherencia de cifra: sin divisa verificada no hay rango publicable.
     # Con la puerta de divisa bloqueada, cross.value_currency es None y los
     # componentes quedan en la divisa de las cuentas sin escalar: pintar
@@ -1078,6 +1112,7 @@ def _fair_value_range(result: dict, cross: dict) -> dict | None:
         "high_method": high_item["label"],
         "scenario_range": scenario_range,
         "components": components,
+        **({"excluded_components": excluded} if excluded else {}),
         "currency": cross.get("value_currency"),
         "method": "dcf_plus_peer_multiples",
         "note_es": (
