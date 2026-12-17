@@ -30,9 +30,12 @@ def _seed(ticker: str, close: float, quote: str | None, currency: str, fair: flo
             db.add(MarketPrice(company_id=company.id, date=today - timedelta(days=i), open=close,
                                high=close, low=close, close=close, adj_close=None, quote_currency=quote))
         if db.query(ThesisVersion).filter(ThesisVersion.company_id == company.id).first() is None:
+            # La lectura canonica (A21) solo sirve el valor justo con divisa y
+            # base por accion verificadas; sin ellas lo retiene con motivo.
             db.add(ThesisVersion(
                 tenant_id=tenant.id if tenant else 1, company_id=company.id, version=1,
                 status="published", thesis_markdown="t", executive_summary="s", expected_value=fair,
+                valuation_basis={"value_currency": "GBP", "value_per_share_basis": "ordinary_share"},
             ))
         if db.query(FundamentalModelVersion).filter(FundamentalModelVersion.company_id == company.id).first() is None:
             db.add(FundamentalModelVersion(
