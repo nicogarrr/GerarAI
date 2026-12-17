@@ -254,3 +254,130 @@ describe('orderedDedupedNewsEvents (composición de portada y ficha)', () => {
         ]);
     });
 });
+
+describe('dedupe general: titular, URL y contenido (FirstNet ASTS)', () => {
+    const firstNetSummary =
+        'AST SpaceMobile and AT&T announced that FirstNet first responders will gain satellite coverage ' +
+        'through the AST SpaceMobile constellation, extending broadband connectivity to remote areas ' +
+        'where terrestrial networks do not reach during emergencies and natural disasters nationwide.';
+
+    it('agrupa la republicación del mismo medio días después con titular truncado y sin ticker en una copia', () => {
+        const reciente = {
+            title: 'AST SpaceMobile and AT&T bring FirstNet satellite coverage to first responders',
+            ticker: 'ASTS', source: 'GlobeNewswire', url: 'https://a.example/firstnet-1',
+            date: '2026-12-17T10:00:00Z',
+        };
+        const republicada = {
+            title: 'AST SpaceMobile and AT&T bring FirstNet satellite coverage…',
+            ticker: null, source: 'GlobeNewswire', url: 'https://a.example/firstnet-2',
+            date: '2026-12-14T10:00:00Z',
+        };
+        const otra = {
+            title: 'AST SpaceMobile launches BlueBird satellite from Cape Canaveral',
+            ticker: 'ASTS', source: 'GlobeNewswire', url: 'https://a.example/bluebird',
+            date: '2026-12-16T10:00:00Z',
+        };
+        const out = orderedDedupedNewsEvents([republicada, otra, reciente]);
+        // Cronológico estricto y sobrevive la copia más reciente.
+        expect(out.map((e) => e.url)).toEqual(['https://a.example/firstnet-1', 'https://a.example/bluebird']);
+    });
+
+    it('agrupa por contenido idéntico aunque el titular venga reescrito y la URL sea otra', () => {
+        const a = {
+            title: 'FirstNet responders get satellite backup via AST SpaceMobile',
+            ticker: 'ASTS', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T09:00:00Z', summary: firstNetSummary,
+        };
+        const b = {
+            title: 'AT&T taps AST SpaceMobile constellation for emergency network',
+            ticker: 'ASTS', source: 'MarketWatch', url: 'https://b.example/2',
+            date: '2026-12-17T08:00:00Z', summary: firstNetSummary,
+        };
+        expect(dedupeNewsEvents([a, b])).toEqual([a]);
+    });
+
+    it('agrupa por contenido truncado (contención) aunque cambien titular y fuente', () => {
+        const a = {
+            title: 'FirstNet satellite coverage announced for responders',
+            ticker: 'ASTS', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T09:00:00Z', summary: firstNetSummary,
+        };
+        const b = {
+            title: 'Emergency network gains space-based broadband link',
+            ticker: null, source: 'EFE', url: 'https://b.example/2',
+            date: '2026-12-16T09:00:00Z',
+            summary: firstNetSummary.split(' ').slice(0, 30).join(' '),
+        };
+        expect(dedupeNewsEvents([a, b])).toEqual([a]);
+    });
+
+    it('envoltorio de sindicación: prefijo ticker sin declarar y sufijo fuente con variante de dominio', () => {
+        const a = {
+            title: 'ASTS: AST SpaceMobile expands FirstNet coverage - GlobeNewswire',
+            ticker: null, source: 'Yahoo Finance', url: 'https://a.example/1',
+        };
+        const b = {
+            title: 'AST SpaceMobile expands FirstNet coverage',
+            ticker: 'ASTS', source: 'globenewswire.com', url: 'https://b.example/2',
+        };
+        expect(dedupeNewsEvents([a, b])).toEqual([a]);
+    });
+
+    it('la URL amp y la canónica son la misma noticia', () => {
+        const a = { title: 'Titular uno distinto', url: 'https://www.example.com/noticia/123/amp?utm_source=x' };
+        const b = { title: 'Titular dos distinto', url: 'https://example.com/noticia/123/' };
+        expect(dedupeNewsEvents([a, b])).toEqual([a]);
+        expect(newsDedupeKeys(a)).toContain('u:example.com/noticia/123');
+    });
+
+    it('no junta notas distintas del mismo medio con boilerplate compartido', () => {
+        const boilerplate =
+            'AST SpaceMobile Inc the company building the first and only space based cellular broadband ' +
+            'network accessible directly by everyday smartphones today announced ';
+        const a = {
+            title: 'AST SpaceMobile announces FirstNet agreement with AT&T',
+            ticker: 'ASTS', source: 'GlobeNewswire', url: 'https://a.example/1',
+            date: '2026-12-17T09:00:00Z',
+            summary: `${boilerplate}an agreement to provide FirstNet satellite coverage for first responders across rural counties and disaster zones.`,
+        };
+        const b = {
+            title: 'AST SpaceMobile announces quarterly revenue and satellite launch schedule',
+            ticker: 'ASTS', source: 'GlobeNewswire', url: 'https://a.example/2',
+            date: '2026-12-17T08:00:00Z',
+            summary: `${boilerplate}quarterly revenue results and an updated launch schedule for the next BlueBird satellites from Cape Canaveral spaceport.`,
+        };
+        expect(dedupeNewsEvents([a, b])).toHaveLength(2);
+    });
+
+    it('un resumen genérico corto idéntico no es identidad', () => {
+        const a = { title: 'AST SpaceMobile sube tras el acuerdo FirstNet', summary: 'La acción sube con fuerza hoy.' };
+        const b = { title: 'AST SpaceMobile sube tras lanzar un satélite', summary: 'La acción sube con fuerza hoy.' };
+        expect(dedupeNewsEvents([a, b])).toHaveLength(2);
+    });
+
+    it('la guía no repite lo del flujo ni se repite consigo misma', () => {
+        const shown = [{
+            title: 'AST SpaceMobile expands FirstNet coverage nationwide',
+            ticker: 'ASTS', source: 'GlobeNewswire', url: 'https://a.example/1',
+            date: '2026-12-17T09:00:00Z', summary: firstNetSummary,
+        }];
+        const guide = [
+            { id: 1, title: 'ASTS: AST SpaceMobile expands FirstNet coverage nationwide - GlobeNewswire', source_url: 'https://b.example/9', source: 'GlobeNewswire', date: '2026-12-17T09:05:00Z' },
+            { id: 2, title: 'AST SpaceMobile firma un acuerdo comercial en Europa', source_url: 'https://b.example/10', source: 'EFE', date: '2026-12-17T08:00:00Z' },
+            { id: 3, title: 'AST SpaceMobile firma un acuerdo comercial en Europa', source_url: 'https://b.example/11', source: 'EFE', date: '2026-12-17T07:00:00Z' },
+        ];
+        expect(excludeShownGuideNews(guide, shown).map((g) => g.id)).toEqual([2]);
+    });
+
+    it('dedupeArticles usa resumen y fuente de Finnhub', () => {
+        const a = {
+            headline: 'FirstNet responders get satellite backup', url: 'https://a.example/1',
+            summary: firstNetSummary, source: 'Reuters', datetime: 1765962000,
+        };
+        const b = {
+            headline: 'AT&T taps constellation for emergency network', url: 'https://b.example/2',
+            summary: firstNetSummary, source: 'MarketWatch', datetime: 1765958400,
+        };
+        expect(dedupeArticles([a, b])).toEqual([a]);
+    });
+});
