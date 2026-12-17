@@ -178,7 +178,7 @@ describe('ServiceStatusBanner', () => {
         await act(async () => { pending.resolve(Response.json({ status: 'down' }, { status: 503 })); });
         expect(button).toHaveAttribute('aria-busy', 'false');
         expect(button).toHaveFocus();
-        expect(screen.getByRole('status')).toHaveTextContent('Fallo detectado');
+        expect(screen.getByRole('status')).toHaveTextContent(t('ui.system.maintenanceBanner'));
     });
 
     it('solo la IA degradada (cuota) no pinta la banda global; el aviso va donde se usa la IA', async () => {
@@ -236,15 +236,24 @@ describe('ServiceStatusBanner', () => {
         const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
         probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }));
         await act(async () => { render(<><OnlineBanner /><ServiceStatusBanner {...labels} /></>); });
-        expect(screen.getByRole('status')).toHaveTextContent('Sin conexión');
+        // Sin red solo existe la región de OnlineBanner: la banda de
+        // estado ni se monta, así que no compiten dos avisos.
+        expect(screen.getAllByRole('status').map((region) => region.textContent))
+            .toEqual([expect.stringContaining('Sin conexión')]);
         expect(probe).not.toHaveBeenCalled();
         online.mockReturnValue(true);
         await act(async () => { window.dispatchEvent(new Event('online')); });
         expect(probe).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+        // Con red conviven las dos regiones vivas permanentes, pero solo
+        // una anuncia: la de conexión queda vacía (sr-only) y la de
+        // estado lleva el degradado. Pedir «el» role=status a secas
+        // era ambiguo y no comprobaba cuál de las dos hablaba.
+        expect(screen.getAllByRole('status').map((region) => region.textContent))
+            .toEqual(['', labels.degraded]);
         online.mockReturnValue(false);
         await act(async () => { window.dispatchEvent(new Event('offline')); });
-        expect(screen.getByRole('status')).toHaveTextContent('Sin conexión');
+        expect(screen.getAllByRole('status').map((region) => region.textContent))
+            .toEqual([expect.stringContaining('Sin conexión')]);
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
     it('el aviso de limitaciones se puede cerrar por sesión y una caída lo reabre', async () => {
