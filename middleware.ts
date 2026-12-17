@@ -80,7 +80,7 @@ export function middleware(request: NextRequest) {
     // que Next responde antes del middleware y sin cabeceras de seguridad
     // (sin HSTS ni CSP, medido en producción 2026-12-13). Ver
     // lib/routing/legacy-redirects.ts.
-    const legacyTarget = legacyRedirect(request.nextUrl.pathname, request.nextUrl.search);
+    const legacyTarget = legacyRedirect(request.nextUrl.pathname, request.nextUrl.search, request.method);
     if (legacyTarget) {
         const redirect = NextResponse.redirect(new URL(legacyTarget, request.url), 308);
         redirect.headers.set('Content-Security-Policy', csp);
