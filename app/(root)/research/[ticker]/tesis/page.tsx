@@ -756,7 +756,7 @@ async function readAuditThesis(ticker: string, query: ThesisQuery) {
     : markdown.replace(/^# /, '## ');
   const heading = t('research.thesisDoc.eyebrow');
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">
+    <main className="mx-auto w-full max-w-3xl space-y-4 px-4">
       <Link href={`/research/${encoded}?view=fuentes#fuentes`} prefetch={false}
         className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
         <ArrowLeft aria-hidden="true" size={16} />{t('research.fichaNextSources')}
