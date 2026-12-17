@@ -335,6 +335,8 @@
         "paperClosed": "Cerradas",
         "paperAvgPnl": "PnL medio",
         "paperWinRate": "Aciertos",
+        "paperInsufficientSample": "Muestra insuficiente: {closed} operaciones cerradas. Los rendimientos se muestran a partir de {minimum}.",
+        "paperInsufficientSampleUnknown": "Muestra insuficiente. Todavía no se pueden mostrar los rendimientos.",
         "paperNoData": "N/D",
         "marketCounts": "{withData} de {total} monedas con dato de Kraken{without}",
         "marketCountsWithout": " · {count} sin dato",

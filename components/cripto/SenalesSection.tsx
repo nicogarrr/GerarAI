@@ -44,8 +44,8 @@ function SenalRow({ item, value, threshold, ti, fmt }: {
     );
 }
 
-export function SenalesSection({ data, ti, fmt }: {
-    data: CriptoSenalesResult | null; ti: TiFn; fmt: Fmt;
+export function SenalesSection({ data, ti, fmt, retryAllowed = true }: {
+    data: CriptoSenalesResult | null; ti: TiFn; fmt: Fmt; retryAllowed?: boolean;
 }) {
     const senales = (data?.senales ?? []).map((item) => ({
         item,
@@ -80,7 +80,7 @@ export function SenalesSection({ data, ti, fmt }: {
                             ? ti('markets.cripto.signalsRestricted')
                             : ti('markets.cripto.signalsUnavailable')}
                     </p>
-                    {data === null ? (
+                    {retryAllowed && data === null ? (
                         <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
                             {ti('common.actions.retry')}
                         </Link>

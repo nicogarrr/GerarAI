@@ -12,7 +12,7 @@ import { dedupeByIdentity } from '@/lib/calendar/macro-series';
  * en la sección y el reintento es del usuario, no una segunda ejecución
  * automática sobre un motor ya lento.
  */
-const CRIPTO_REQUEST = { timeoutMs: 8_000, retryOnTimeout: false } as const;
+const CRIPTO_REQUEST = { timeoutMs: 8_000, retryOnTimeout: false, retryOnRateLimit: false } as const;
 
 export type CriptoSentimentIndicator = {
     id: 'fng_cripto';
