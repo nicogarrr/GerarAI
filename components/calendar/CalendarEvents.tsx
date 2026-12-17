@@ -55,7 +55,7 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
             return <ResearchRateLimited key={randomUUID()} waitSeconds={waitSeconds} inline />;
         }
         if (isBackendUnavailableError(error)) {
-            return <BackendOffline feature={ti('calendar.catalysts.offlineFeature')} retryHref="/calendar" />;
+            return <BackendOffline as="section" headingLevel={2} feature={ti('calendar.catalysts.offlineFeature')} retryHref="/calendar" />;
         }
         // Nunca relanzar: un error inesperado de datos tumbaba la ruta
         // entera (pantalla en blanco al recargar). La cabecera y las
