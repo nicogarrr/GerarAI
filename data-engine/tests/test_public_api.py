@@ -292,7 +292,7 @@ def test_openapi_http_formats_keep_compatibility_and_limits(monkeypatch, query, 
 
     buckets = []
 
-    async def record(bucket):
+    async def record(bucket, **_kwargs):
         buckets.append(bucket)
         return 1, 12, False
 
@@ -324,7 +324,7 @@ def test_enforce_limits_degraded_aplica_divisor_de_workers(monkeypatch):
 
     monkeypatch.setenv("UVICORN_WORKERS", "2")
 
-    async def record(_bucket):
+    async def record(_bucket, **_kwargs):
         # Con Redis caído (degraded) y 2 workers, el límite efectivo es 30.
         return 31, 12, True
 
@@ -344,7 +344,7 @@ def test_raw_openapi_http_is_rate_limited_with_standard_error(monkeypatch):
     import main
     from app.core import rate_limit
 
-    async def record(_bucket):
+    async def record(_bucket, **_kwargs):
         return service.OPENAPI_IP_RATE_LIMIT + 1, 12, False
 
     monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
@@ -380,7 +380,7 @@ def test_v1_fallo_en_lectura_conserva_contrato_y_cupo(monkeypatch, fault, status
     counts = []
     reported = []
 
-    async def record(bucket):
+    async def record(bucket, **_kwargs):
         counts.append(bucket)
         return 2, 15, False
 
@@ -443,7 +443,7 @@ def test_v1_validation_y_404_usan_envoltorio_estandar(monkeypatch):
     import main
     from app.core import rate_limit
 
-    async def record(_bucket):
+    async def record(_bucket, **_kwargs):
         return 1, 12, False
 
     monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
@@ -473,7 +473,7 @@ def test_v1_401_cuenta_ip_y_lleva_cabeceras_rate_limit(monkeypatch):
 
     buckets = []
 
-    async def record(bucket):
+    async def record(bucket, **_kwargs):
         buckets.append(bucket)
         return 1, 12, False
 
