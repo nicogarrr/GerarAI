@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { safetyMarginFromUpside } from '@/lib/research/fair-value-gap';
+import { researchHref } from '@/lib/research/research-href';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { HomeOpportunity } from '@/lib/actions/home-overview.actions';
 import { InlineSectionError, SectionSkeleton } from './home-section-states';
@@ -81,7 +82,7 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
                             ? (op.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(op.priceAsOf) }) : t('home.watchlist.closeNoDate'))
                             : op.priceAsOf ? t('research.sessionDate', { date: formatMarketDate(op.priceAsOf) }) : null;
                         return (
-                            <IntentLink key={op.symbol} href={`/research/${op.symbol}?view=valoracion`}>
+                            <IntentLink key={op.symbol} href={researchHref(op.symbol, '?view=valoracion')}>
                                 <div className="surface-card p-4 bg-surface-1 rounded-xl border border-gray-700/30 hover:border-purple-500/50 hover:bg-surface-2 transition-colors group">
                                     <div className="flex justify-between items-start mb-2">
                                         <div>
