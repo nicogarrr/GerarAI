@@ -156,6 +156,18 @@ describe('ServiceStatusBanner', () => {
         expect(screen.getByRole('status')).toHaveTextContent(/Aviso desde las/);
     });
 
+    it('con detalle real nombra el proveedor y el motivo, no «con limitaciones» a secas', async () => {
+        probe.mockResolvedValue(Response.json({
+            status: 'degraded',
+            components: { web: 'ok', engine: 'ok', providers: 'degraded', llm: 'ok' },
+            providerIssues: [{ key: 'yahoo_finance', name: 'Yahoo Finance', reason: 'rate_limited' }],
+        }));
+        await show();
+        expect(screen.getByRole('status')).toHaveTextContent(/Yahoo Finance \(límite de peticiones\) con limitaciones/);
+        expect(screen.getByRole('status')).toHaveTextContent(/última copia guardada/);
+        expect(screen.getByRole('link', { name: labels.details })).toHaveAttribute('href', '/estado');
+    });
+
     it('sin red solo avisa OnlineBanner; al reconectar revalida sin esperar un minuto', async () => {
         const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
         probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }));
