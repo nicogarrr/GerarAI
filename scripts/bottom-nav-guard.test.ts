@@ -40,14 +40,14 @@ describe('barra inferior móvil', () => {
         // con borde gray-800 la barra parecia una caja negra vacia.
         assert.ok(!nav.includes('bg-gray-950'));
         assert.ok(nav.includes('bg-surface-1'));
-        assert.ok(nav.includes('border-gray-700/60'));
+        assert.ok(nav.includes('border-theme-separator/60'));
     });
     it('activo inconfundible e inactivo legible, como el Sidebar', () => {
         const nav = readFileSync('components/layout/BottomNav.tsx', 'utf8');
-        assert.ok(nav.includes('bg-teal-400/10'));
-        assert.ok(nav.includes('text-teal-300'));
+        assert.ok(nav.includes('bg-nav-active/10'));
+        assert.ok(nav.includes('text-accent-ink'));
         assert.ok(nav.includes('aria-current'));
-        assert.ok(nav.includes('text-gray-400'));
+        assert.ok(nav.includes('text-foreground'));
         assert.ok(!nav.includes('text-gray-500'));
     });
     it('safe-area en los tres lados y alto del token compartido', () => {

@@ -41,7 +41,7 @@ export default function BottomNav() {
             aria-label={t('shell.nav.bottomAria')}
             data-bottom-nav
             data-experience-mode={mode}
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-700/60 bg-surface-1 shadow-[0_-8px_24px_rgba(0,0,0,0.35)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-theme-separator/60 bg-surface-1 shadow-[var(--bottom-nav-shadow)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:hidden"
         >
             <ul className="mx-auto grid h-[var(--bottom-nav-h)] max-w-md grid-cols-5">
                 {MOBILE_TAB_ITEMS.map((item) => {
@@ -51,10 +51,10 @@ export default function BottomNav() {
                             <IntentLink
                                 href={item.href}
                                 aria-current={active ? (isNavItemExact(pathname, item.href) ? 'page' : 'true') : undefined}
-                                className={`relative flex h-full min-h-14 flex-col items-center justify-center gap-1 px-0.5 font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 active:bg-surface-2 ${
+                                className={`relative flex h-full min-h-14 flex-col items-center justify-center gap-1 px-0.5 font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink active:bg-surface-2 ${
                                     active
-                                        ? 'bg-teal-400/10 font-semibold text-teal-300 before:absolute before:top-0 before:h-[3px] before:w-8 before:rounded-full before:bg-teal-400'
-                                        : 'text-gray-400 hover:bg-surface-2 hover:text-gray-100'
+                                        ? 'bg-nav-active/10 font-semibold text-accent-ink before:absolute before:top-0 before:h-[3px] before:w-8 before:rounded-full before:bg-nav-active'
+                                        : 'text-foreground hover:bg-surface-2 hover:text-ink-heading'
                                 }`}
                             >
                                 <item.icon aria-hidden="true" className="h-6 w-6" />

@@ -114,6 +114,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * el final de la página y el control enfocado.
      */
     --bottom-nav-h: 3.5rem;
+    --bottom-nav-shadow: 0 -8px 24px rgb(0 0 0 / 0.35);
     /* Margen lateral del shell: UNA escala para contenedor, cabecera,
        contenido autenticado y banner PWA. En movil baja a 0.75rem (bloque
        final): a 360 px, 1rem por lado dejaba 328 px utiles y cada tarjeta
@@ -298,6 +299,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-ink-emphasis: #f4f4f5;
     --color-ink-maximum: #ffffff;
     --color-accent-ink: var(--color-teal-300);
+    --color-nav-active: var(--color-teal-400);
 
     /* Estados semanticos. El acento teal se reserva a acciones y datos
      * positivos; el rojo nunca es decoracion. El amarillo salio de la app
@@ -399,6 +401,8 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-ink-emphasis: #283641;
     --color-ink-maximum: #141c23;
     --color-accent-ink: #0f766e;
+    --color-nav-active: #0f766e;
+    --bottom-nav-shadow: 0 -8px 24px rgb(32 39 46 / 0.12);
     --panel-shadow: 0 1px 2px 0 rgb(32 39 46 / 0.13);
 }
 
@@ -427,7 +431,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * WCAG 2.2 SC 2.4.11 (3:1) con teal-400 sobre cualquier superficie.
      */
     :focus-visible {
-        outline: 2px solid var(--color-teal-400);
+        outline: 2px solid var(--ring, var(--color-teal-400));
         outline-offset: 2px;
     }
 
