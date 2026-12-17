@@ -29,12 +29,17 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
         title: t('landing.hero.metaTitle'),
         description: t('landing.hero.metaDescription'),
-        alternates: { canonical: '/' },
+        // La portada en inglés (?lang=en o cookie) es la misma página que
+        // /en: canónico a /en y hreflang cruzado, no canónico español.
+        alternates: {
+            canonical: locale === 'en' ? '/en' : '/',
+            languages: { es: '/', en: '/en', 'x-default': '/' },
+        },
         openGraph: {
             type: 'website',
             locale: locale === 'en' ? 'en_US' : 'es_ES',
             siteName: 'GerarAI',
-            url: '/',
+            url: locale === 'en' ? '/en' : '/',
             title: t('landing.hero.ogTitle'),
             description: t('landing.hero.ogDescription'),
             images: [{ url: '/assets/og/cover.png', width: 1200, height: 630, alt: 'GerarAI' }],
