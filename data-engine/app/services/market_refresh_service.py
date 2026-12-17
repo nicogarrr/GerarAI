@@ -22,6 +22,7 @@ from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact, MarketPrice, Position, SavedScreen
 from app.services.alert_rule_service import AlertRuleService
 from app.services.canonical_close import (
+    NON_US_TICKER_SUFFIXES,
     bare_ticker_spot_allowed,
     spot_preserves_official_identity,
     spot_symbol_matches,
@@ -41,6 +42,9 @@ from app.services.screener_alerts import notify_new_matches
 from app.services.screener_service import ScreenerService
 from app.services.us_market_session import regular_session_date
 from app.valuation.currency import normalize_currency, reporting_currencies
+
+# Alias historico: la definicion vive en canonical_close.
+_NON_US_TICKER_SUFFIXES = NON_US_TICKER_SUFFIXES
 
 # Circuit breaker por proveedor de mercado (FMP/Finnhub), mismo patron que el
 # sec_breaker de F359: una racha de 429s dentro de la ventana abre el breaker
