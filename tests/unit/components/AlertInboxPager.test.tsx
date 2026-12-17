@@ -86,17 +86,22 @@ describe('AlertInboxPager', () => {
     });
 
     it('la frescura se declara por edad, no solo por hora', () => {
+        const onChange = vi.fn();
         render(
             <LocaleProvider locale="es">
                 <AlertInboxPager
-                    page={{ ...page, stale: true, asOf: new Date(Date.now() - 12 * 60_000).toISOString() }}
-                    busy={true} stale={false} onChange={vi.fn()}
+                    page={{ ...page, priorityOnly: true, stale: true, asOf: new Date(Date.now() - 12 * 60_000).toISOString() }}
+                    busy={true} stale={false} onChange={onChange}
                 />
             </LocaleProvider>,
         );
         expect(screen.getByText(/hace 12 minutos.*actualizando/)).toBeVisible();
         // Y actualizar no bloquea: historial y paginación siguen vivos.
-        expect(screen.getByRole('button', { name: 'Ver historial' })).not.toBeDisabled();
+        const history = screen.getByRole('button', { name: 'Ver historial' });
+        expect(history).toHaveAttribute('aria-busy', 'true');
+        expect(history).not.toBeDisabled();
+        fireEvent.click(history);
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(0, false);
     });
 
     it('agotado el sondeo ya no promete «actualizando…»: fecha a secas y reintento de la misma página', () => {
