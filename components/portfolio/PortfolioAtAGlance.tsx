@@ -9,6 +9,7 @@ import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verified
 import Link from 'next/link';
 import { CASH_STALE_THRESHOLD_DAYS, cashFreshness } from './PortfolioDataNotice';
 import { netWorthBreakdown, portfolioAsOfWithQuality, portfolioSnapshotLag } from '@/lib/portfolio/cartera-canonical';
+import { headlineReturnUnavailableText } from '@/lib/portfolio/headline-return-reason';
 import PortfolioBeginnerRamp from './PortfolioBeginnerRamp';
 import { InfoTip } from '@/components/ui/info-tip';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
@@ -87,7 +88,7 @@ function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryTyp
                 </p>
             ) : !isEmpty ? (
                 <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-headline-return-unavailable">
-                    {error ? ti('portfolio.tearsheetExtra.loadError') : ti('portfolio.summary.headlineReturnUnavailable')}
+                    {error ? ti('portfolio.tearsheetExtra.loadError') : headlineReturnUnavailableText(ti, performance?.reason, performance?.days)}
                 </p>
             ) : null}
             {gainLine ? (
