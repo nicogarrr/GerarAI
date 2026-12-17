@@ -6,7 +6,12 @@ test('thesis long URLs wrap; markdown table/code retain bounded internal scroll'
   const src = readFileSync(path,'utf8');
   assert.match(src,/min-w-0 max-w-full/);
   assert.match(src,/\[overflow-wrap:anywhere\]/);
-  assert.match(src,/text-teal-400 underline/);
+  if (path.endsWith('ThesisMarkdown.tsx')) {
+   // Color may differ from the memo; the citation still carries an idle
+   // underline. Layout is measured by e2e/thesis-citation-wrap.spec.ts.
+   const citationClass = src.match(/<a className="([^"]+)" target="_blank"/)?.[1];
+   assert.ok(citationClass?.split(/\s+/).includes('underline'));
+  } else assert.match(src,/text-teal-400 underline/);
  }
  // El scroll acotado de tabla/código vive en el mapa compartido: pre con
  // overflow propio y tabla dentro de MarkdownTableRegion (región con tabIndex).

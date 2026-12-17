@@ -42,8 +42,10 @@ export default function ThesisMarkdown({ content, locale = 'es' }: { content: st
           <td className="border-b border-gray-800/60 px-3 py-2 align-top text-gray-300" {...props} />
         ),
         a: ({ node: _node, children, ...props }) => (
-          <a className="mx-0.5 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-teal-900 bg-teal-950/30 px-2.5 align-middle text-sm font-medium break-words text-teal-300 underline decoration-teal-800 underline-offset-2" target="_blank" rel="noopener noreferrer" {...props}>
-            {typeof children === 'string' && /^https?:\/\//.test(children) ? translateMessage(locale, 'researchShared.memoText.source') : children}
+          <a className="mx-0.5 inline-flex min-h-11 min-w-11 max-w-[calc(100%_-_0.25rem)] items-center justify-center rounded-lg border border-teal-900 bg-teal-950/30 px-2.5 py-2 align-middle text-sm font-medium text-teal-300 underline decoration-teal-800 underline-offset-2" target="_blank" rel="noopener noreferrer" {...props}>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {typeof children === 'string' && /^https?:\/\//.test(children) ? translateMessage(locale, 'researchShared.memoText.source') : children}
+            </span>
           </a>
         ),
         code: ({ node: _node, className, children, ...props }) => (
