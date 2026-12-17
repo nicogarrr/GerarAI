@@ -50,6 +50,7 @@
     "invalidTicker": "Introduce un ticker válido.",
     "invalidAlertId": "Identificador de alerta no válido.",
     "rateLimit": "Demasiadas peticiones. Espera un momento y reintenta.",
+    "rateLimitWait": "Demasiadas peticiones. Espera {seconds} segundos antes de reintentar.",
     "unexpected": "Ha ocurrido un error inesperado.",
     "unknown": "No se pudo completar la operación. Inténtalo de nuevo.",
     "reload": "Recargar"

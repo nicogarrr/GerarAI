@@ -8,6 +8,7 @@ import { PublicShareRetry } from '@/components/research/PublicShareRetry';
 import { SharedListCopyButton } from '@/components/research/SharedListCopyButton';
 import { Badge } from '@/components/ui/badge';
 import { getFormat, getT } from '@/lib/i18n/server';
+import { isPublicShareLimited } from '@/lib/research/public-share-fetch';
 import { getPublicSharedList } from '@/lib/research/public-shared-list';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { token } = await params;
   const [list, t] = await Promise.all([readList(token), getT()]);
   return {
-    title: list && typeof list !== 'string' ? list.title : t('research.sharedLists.publicTitle'),
+    title: list && list !== 'offline' && !isPublicShareLimited(list) ? list.title : t('research.sharedLists.publicTitle'),
     robots: { index: false, follow: false },
     referrer: 'no-referrer',
   };
@@ -36,7 +37,8 @@ export default async function PublicSharedListPage({ params }: PageProps) {
   const { token } = await params;
   const [list, t, f] = await Promise.all([readList(token), getT(), getFormat()]);
   if (list === null) notFound();
-  if (typeof list === 'string') return <PublicShareRetry limited={list === 'limited'} />;
+  if (list === 'offline') return <PublicShareRetry limited={false} />;
+  if (isPublicShareLimited(list)) return <PublicShareRetry limited retryAfterSeconds={list.retryAfterSeconds} />;
   return (
     <main className="container max-w-3xl py-8 sm:py-12" id="content">
       <div className="flex flex-wrap items-center gap-2">

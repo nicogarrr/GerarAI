@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -69,7 +69,7 @@ describe('/l/[token]', () => {
         ['limited', 'errors.friendly.rateLimit'],
         ['offline', 'errors.friendly.offline'],
     ])('%s no se anuncia como revocación y reintenta solo al pulsar', async (state, key) => {
-        mocks.getPublicSharedList.mockResolvedValue(state);
+        mocks.getPublicSharedList.mockResolvedValue(state === 'limited' ? { kind: 'limited', retryAfterSeconds: null } : state);
         render(await PublicSharedListPage({ params: params('gls_local') }));
         expect(mocks.getPublicSharedList).toHaveBeenCalledWith('gls_local', '203.0.113.7');
         expect(screen.getByRole('status')).toHaveTextContent(key);
@@ -78,6 +78,28 @@ describe('/l/[token]', () => {
         expect(mocks.reload).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'common.actions.retry' }));
         expect(mocks.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('con Retry-After no recarga antes del plazo ni automáticamente después', async () => {
+        vi.useFakeTimers();
+        try {
+            mocks.getPublicSharedList.mockResolvedValue({ kind: 'limited', retryAfterSeconds: 30 });
+            render(await PublicSharedListPage({ params: params('gls_local') }));
+            expect(screen.getByRole('status')).toHaveTextContent('errors.friendly.rateLimitWait');
+            const button = screen.getByRole('button', { name: 'common.actions.retry' });
+            expect(button).toBeDisabled();
+            fireEvent.click(button);
+            act(() => vi.advanceTimersByTime(29_999));
+            expect(button).toBeDisabled();
+            expect(mocks.reload).not.toHaveBeenCalled();
+            act(() => vi.advanceTimersByTime(1));
+            expect(button).toBeEnabled();
+            expect(mocks.reload).not.toHaveBeenCalled();
+            fireEvent.click(button);
+            expect(mocks.reload).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('lista vigente: título, autor, tipo y símbolos con su ficha; peso solo si existe', async () => {
