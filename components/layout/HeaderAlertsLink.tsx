@@ -69,7 +69,16 @@ function writeStoredCount(userId: string | undefined, count: OpenAlertsCount | n
  * La fuente es única: el mismo desglose que publica la bandeja en
  * /alerts es el que se guarda y se repinta fuera de ella.
  */
-export default function HeaderAlertsLink({ label, userId }: { label: string; userId?: string }) {
+type HeaderAlertsLinkProps = { label: string; userId?: string };
+
+export default function HeaderAlertsLink(props: HeaderAlertsLinkProps) {
+    // El layout puede seguir montado al cambiar de sesión. La identidad
+    // delimita el estado, las lecturas en vuelo y el presupuesto de reintentos:
+    // ni el número visible ni el nombre accesible pasan a la otra cuenta.
+    return <AccountAlertsLink key={props.userId === undefined ? 'anonymous' : `account:${props.userId}`} {...props} />;
+}
+
+function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
     const t = useT();
     const { formatNumber } = useFormat();
     const current = usePathname() === '/alerts';
