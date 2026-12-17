@@ -18,12 +18,14 @@ function amount(value: string | null | undefined, currency: string | null, local
     if (value === null || value === undefined || String(value).trim() === '') return null;
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return null;
-    // Importe canónico: miles siempre agrupados y símbolo con espacio
-    // («+1.234,50 GBP»); el código crudo pegado mezclaba separadores.
     const fmt = createFormatters(locale);
-    const signDisplay = parsed > 0 ? 'always' as const : 'auto' as const;
-    const number = fmt.formatNumber(parsed, { maximumFractionDigits: 2, signDisplay });
-    return currency ? `${number} ${currency}` : number;
+    const options: Intl.NumberFormatOptions = {
+        minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero',
+    };
+    // Pérdidas y ganancias conservan su unidad; sin divisa no inventamos USD.
+    return currency?.trim()
+        ? fmt.formatMoney(parsed, currency, options)
+        : fmt.formatNumber(parsed, options);
 }
 
 function day(value: string | null | undefined, locale: Locale) {
