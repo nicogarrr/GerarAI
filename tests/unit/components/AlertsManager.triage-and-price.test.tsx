@@ -561,6 +561,27 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(api.createAlertResult).toHaveBeenCalledWith(expect.objectContaining({ type: 'price_below', condition: { operator: '<', value: 135 } }));
     });
 
+    it('sin precio actual no se crea la alerta de precio; al reintentar la cotización sí', async () => {
+        api.getAlertTickerQuote.mockResolvedValueOnce(null)
+            .mockResolvedValue({ symbol: 'AAPL', price: 150, currency: 'USD', tradingDate: '2026-12-01' });
+        api.createAlertResult.mockResolvedValue({ ok: true, alert: { id: 1 } });
+        render(<AlertsManager />);
+        const trigger = await screen.findByRole('button', { name: 'Nueva alerta' });
+        await waitFor(() => expect(trigger).toBeEnabled());
+        fireEvent.click(trigger);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Elegir AAPL' }));
+        expect(await within(dialog).findByText('Precio actual: N/D')).toBeInTheDocument();
+        const crear = within(dialog).getByRole('button', { name: 'Crear alerta' });
+        await waitFor(() => expect(crear).toBeDisabled());
+        expect(within(dialog).getByText(/Sin precio actual no se puede crear/)).toBeInTheDocument();
+        fireEvent.click(crear);
+        expect(api.createAlertResult).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Reintentar cotización' }));
+        expect(await within(dialog).findByText('Precio actual: 150 USD')).toBeInTheDocument();
+        await waitFor(() => expect(crear).toBeEnabled());
+    });
+
     it('el atajo +5% tras un -10% vuelve a «por encima de»', async () => {
         const dialog = await openWithQuote();
         fireEvent.click(within(dialog).getByRole('button', { name: 'Fijar umbral -10% respecto al precio actual' }));
