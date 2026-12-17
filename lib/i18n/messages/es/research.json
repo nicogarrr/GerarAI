@@ -3545,7 +3545,7 @@
     "archive": "Ver el archivo de noticias",
     "title": "Novedades de las últimas 2 semanas",
     "unavailable": "Novedades no disponibles ahora. Eso no significa que no las haya.",
-    "none": "N/D: no hay noticias guardadas en los últimos {days} días. Eso no confirma que no haya pasado nada.",
+    "none": "N/D: no hay novedades verificadas de esta empresa en los últimos {days} días. Eso no confirma que no haya pasado nada.",
     "evidenceConfirmed": "fuente regulatoria",
     "evidenceReported": "reportado (2 o más identificadores de medio)",
     "evidenceUnknown": "fuente no determinada",
