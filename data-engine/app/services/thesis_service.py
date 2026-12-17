@@ -1904,7 +1904,17 @@ class ThesisService:
         # no ve (precio que se mueve sin cambiar resumen/valores/rating,
         # re-ingestas con otra procedencia). El force explícito sí versiona:
         # es una decisión humana registrada, no ruido automático.
-        if previous is not None and not force_new_version:
+        # Excepción QA-6 (decisión declarada): en estados sin valoración
+        # (insufficient_data, quema_de_caja) el dedupe lo gobierna la firma
+        # estructurada (motivo/motor/método/entradas/evidencia). Reusar por
+        # contenido idéntico escondería que el motor cambió su razón de
+        # insuficiencia, y la firma ya evita el spam en re-ejecuciones
+        # idénticas, así que esta puerta no aplica ahí.
+        if (
+            previous is not None
+            and not force_new_version
+            and valuation.get("status") not in _NON_VALUATION_STATUSES
+        ):
             previous_claims = sorted(
                 set(
                     db.scalars(
