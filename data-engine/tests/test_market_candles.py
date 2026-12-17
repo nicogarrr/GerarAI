@@ -82,8 +82,9 @@ def test_candles_all_null_returns_none():
     assert market._fetch_yahoo_candles(_Client(resp=_Resp(200, payload)), "X", 0, 9999, "1d") is None
 
 
-def test_candles_http_error_returns_none():
-    assert market._fetch_yahoo_candles(_Client(exc=httpx.ConnectError("down")), "X", 0, 9999, "1d") is None
+def test_candles_http_error_is_not_an_empty_series():
+    with pytest.raises(market._YahooCandlesUnavailable):
+        market._fetch_yahoo_candles(_Client(exc=httpx.ConnectError("down")), "X", 0, 9999, "1d")
 
 
 def test_route_404_when_no_data(monkeypatch):
@@ -250,3 +251,101 @@ def test_candle_route_404_when_bucket_has_no_bars_in_exact_window(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         market.market_candles("AAA", from_ts=0, to_ts=4000)
     assert exc.value.status_code == 404
+
+
+@pytest.mark.parametrize("mode,expected,retry_after", [
+    ("limited", 503, "60"), ("limited_date", 503, "Wed, 01 Jan 2031 00:00:00 GMT"),
+    ("limited_invalid", 503, None), ("bad_gateway", 502, None), ("connection_error", 502, None),
+    ("empty", 404, None), ("malformed", 502, None),
+    ("reverse", 422, None), ("equal", 422, None),
+])
+def test_candle_http_distinguishes_provider_failure_from_empty_and_bad_range(monkeypatch, mode, expected, retry_after):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    calls = []
+
+    def yahoo(request):
+        calls.append(request)
+        match mode:
+            case "limited":
+                return httpx.Response(429, headers={"Retry-After": "60"})
+            case "limited_date":
+                return httpx.Response(429, headers={"Retry-After": "Wed, 01 Jan 2031 00:00:00 GMT"})
+            case "limited_invalid":
+                return httpx.Response(429, headers={"Retry-After": "not an HTTP date"})
+            case "bad_gateway":
+                return httpx.Response(502, text="internal upstream body")
+            case "connection_error":
+                raise httpx.ConnectError("internal upstream address")
+            case "empty":
+                return httpx.Response(200, json={"chart": {"result": [], "error": None}})
+            case "malformed":
+                return httpx.Response(200, json={"unexpected": "internal upstream body"})
+            case _:
+                pytest.fail("an invalid range never reaches the upstream")
+
+    params = {"from": 3000 if mode == "reverse" else 1000, "to": 1000 if mode == "equal" else 2000}
+    app = FastAPI()
+    app.include_router(market.router, prefix="/api/market")
+    monkeypatch.setattr(market, "_candles_cache", {})
+    with httpx.Client(transport=httpx.MockTransport(yahoo)) as provider:
+        monkeypatch.setattr(market, "_shared_yahoo_client", lambda: provider)
+        response = TestClient(app).get("/api/market/candles/ACME.L", params=params)
+    assert response.status_code == expected
+    assert response.headers.get("retry-after") == retry_after
+    assert "internal upstream" not in response.text
+    assert len(calls) == (0 if expected == 422 else 1)
+    assert not market._candles_cache
+
+
+@pytest.mark.parametrize("mode,status", [
+    ("close_string", 502), ("timestamp_string", 502), ("close_mapping", 502),
+    ("empty_arrays", 404), ("metadata_only", 404), ("empty_quote_list", 404),
+    ("close_only_gbp", 200), ("corrupt_optional_arrays", 200),
+])
+def test_candle_http_validates_containers_before_iterating(monkeypatch, mode, status):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    result = {"timestamp": [1000, 2000, 3000], "meta": {"currency": "GBp"},
+              "indicators": {"quote": [{"close": [10, None, 12]}]}}
+    match mode:
+        case "close_string":
+            result["indicators"]["quote"][0]["close"] = "123"
+        case "close_mapping":
+            result["indicators"]["quote"][0]["close"] = {"0": 1, "1": 2, "2": 3}
+        case "timestamp_string":
+            result["timestamp"] = "123"
+        case "empty_arrays":
+            result["timestamp"] = []
+            result["indicators"]["quote"][0]["close"] = []
+        case "metadata_only":
+            result = {"meta": {"currency": "GBp"}}
+        case "empty_quote_list":
+            result["timestamp"] = None
+            result["indicators"]["quote"] = []
+        case "corrupt_optional_arrays":
+            result["indicators"]["quote"][0].update(open="123", high="456", low="789", volume="123")
+    calls = []
+
+    def yahoo(request):
+        calls.append(request)
+        return httpx.Response(200, json={"chart": {"result": [result], "error": None}})
+
+    app = FastAPI()
+    app.include_router(market.router, prefix="/api/market")
+    monkeypatch.setattr(market, "_candles_cache", {})
+    with httpx.Client(transport=httpx.MockTransport(yahoo)) as provider:
+        monkeypatch.setattr(market, "_shared_yahoo_client", lambda: provider)
+        client = TestClient(app)
+        for _ in range(2):
+            res = client.get("/api/market/candles/ACME.L", params={"from": 0, "to": 4000})
+            assert res.status_code == status
+            if status == 200:
+                data = res.json()
+                assert data["t"] == [1000, 3000] and data["c"] == [10, 12]
+                assert data["currency"] == "GBp"
+                assert all(data[key] == [None, None] for key in ("o", "h", "l", "v"))
+    assert len(calls) == (1 if status == 200 else 2)
+    assert bool(market._candles_cache) is (status == 200)

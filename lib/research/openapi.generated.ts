@@ -5505,7 +5505,8 @@ export interface paths {
          *     cubre (IBEX .MC y otros). Caché en memoria de 15 min por (símbolo,
          *     resolución y ventana agrupada); la respuesta se filtra siempre a los
          *     límites exactos pedidos, así dos rangos distintos nunca comparten
-         *     velas fuera de su ventana.
+         *     velas fuera de su ventana. El final (`to`) debe ser posterior al
+         *     inicio (`from`), o la petición se rechaza con 422.
          */
         get: operations["market_candles_api_market_candles__symbol__get"];
         put?: never;
@@ -37650,6 +37651,13 @@ export interface operations {
                     };
                 };
             };
+            /** @description No hay velas para el símbolo o en el intervalo solicitado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -37658,6 +37666,22 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description El proveedor de velas no responde correctamente */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description El proveedor de velas está limitando las consultas temporalmente */
+            503: {
+                headers: {
+                    /** @description Espera indicada por el proveedor, si es conocida (segundos o fecha HTTP) */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

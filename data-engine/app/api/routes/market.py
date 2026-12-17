@@ -13,6 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from typing import Literal
 
 import httpx
@@ -644,6 +645,29 @@ def _candles_fetch_lock(key: tuple):
                 del _candles_fetch_locks[key]
 
 
+class _YahooCandlesUnavailable(RuntimeError):
+    def __init__(self, *, limited: bool = False, retry_after: str | None = None) -> None:
+        super().__init__("Yahoo candles unavailable")
+        self.limited = limited
+        self.retry_after = retry_after
+
+
+def _candle_retry_after(value: str | None) -> str | None:
+    """Solo reenviar delay-seconds o una fecha HTTP válida, nunca texto crudo."""
+    if not value:
+        return None
+    raw = value.strip()
+    if raw.isascii() and raw.isdecimal():
+        return raw if len(raw) <= 10 else None
+    try:
+        when = parsedate_to_datetime(raw)
+        if when.tzinfo is not None:
+            return format_datetime(when.astimezone(UTC), usegmt=True)
+    except (TypeError, ValueError, OverflowError):
+        pass
+    return None
+
+
 def _fetch_yahoo_candles(
     client: httpx.Client, symbol: str, from_ts: int, to_ts: int, interval: str
 ) -> dict | None:
@@ -660,19 +684,52 @@ def _fetch_yahoo_candles(
             params={"period1": from_ts, "period2": to_ts, "interval": interval},
             timeout=_YAHOO_CANDLES_TIMEOUT,
         )
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
+        raise _YahooCandlesUnavailable() from exc
+    if resp.status_code == 429:
+        raise _YahooCandlesUnavailable(limited=True, retry_after=_candle_retry_after(resp.headers.get("Retry-After")))
+    if resp.status_code == 404:
         return None
     if resp.status_code != 200:
-        return None
+        raise _YahooCandlesUnavailable()
     try:
-        result = resp.json()["chart"]["result"][0]
-        timestamps = result.get("timestamp") or []
-        quote = result["indicators"]["quote"][0]
-        closes_raw = quote["close"]
-        opens_raw = quote.get("open") or []
-        highs_raw = quote.get("high") or []
-        lows_raw = quote.get("low") or []
-        volumes_raw = quote.get("volume") or []
+        chart = resp.json()["chart"]
+        if chart.get("error"):
+            raise _YahooCandlesUnavailable()
+        results = chart["result"]
+        if results is None or results == []:
+            return None
+        if not isinstance(results, list):
+            raise _YahooCandlesUnavailable()
+        result = results[0]
+        timestamps = result.get("timestamp")
+        indicators = result.get("indicators")
+        if (timestamps is not None and not isinstance(timestamps, list)) or (
+            indicators is not None and not isinstance(indicators, dict)
+        ):
+            raise _YahooCandlesUnavailable()
+        quotes = (indicators or {}).get("quote")
+        if quotes is not None and not isinstance(quotes, list):
+            raise _YahooCandlesUnavailable()
+        quote = quotes[0] if quotes else {}
+        closes_raw = quote.get("close")
+        # No iterar caracteres, claves ni escalares como si fueran observaciones.
+        # Un resultado vacío puede no traer ninguna de las dos series.
+        if closes_raw is not None and not isinstance(closes_raw, list):
+            raise _YahooCandlesUnavailable()
+        if (timestamps is None and closes_raw) or (closes_raw is None and timestamps):
+            raise _YahooCandlesUnavailable()
+        if not timestamps or not closes_raw:
+            return None
+
+        def optional_array(key: str) -> list:
+            values = quote.get(key)
+            return values if isinstance(values, list) else []
+
+        opens_raw = optional_array("open")
+        highs_raw = optional_array("high")
+        lows_raw = optional_array("low")
+        volumes_raw = optional_array("volume")
         t: list[int] = []
         c: list[float] = []
         o: list[float | None] = []
@@ -716,11 +773,21 @@ def _fetch_yahoo_candles(
         if isinstance(meta_currency, str) and meta_currency.strip():
             payload["currency"] = meta_currency.strip()
         return payload
-    except (KeyError, IndexError, TypeError, ValueError):
-        return None
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError) as exc:
+        raise _YahooCandlesUnavailable() from exc
 
 
-@router.get("/candles/{symbol}")
+@router.get("/candles/{symbol}", responses={
+    404: {"description": "No hay velas para el símbolo o en el intervalo solicitado"},
+    502: {"description": "El proveedor de velas no responde correctamente"},
+    503: {
+        "description": "El proveedor de velas está limitando las consultas temporalmente",
+        "headers": {"Retry-After": {
+            "description": "Espera indicada por el proveedor, si es conocida (segundos o fecha HTTP)",
+            "schema": {"type": "string"},
+        }},
+    },
+})
 def market_candles(
     symbol: str,
     from_ts: int = Query(alias="from", ge=0),
@@ -733,10 +800,13 @@ def market_candles(
     cubre (IBEX .MC y otros). Caché en memoria de 15 min por (símbolo,
     resolución y ventana agrupada); la respuesta se filtra siempre a los
     límites exactos pedidos, así dos rangos distintos nunca comparten
-    velas fuera de su ventana.
+    velas fuera de su ventana. El final (`to`) debe ser posterior al
+    inicio (`from`), o la petición se rechaza con 422.
     """
     normalized = symbol.strip().upper()
-    if not normalized or not normalized.isprintable() or len(normalized) > 32 or to_ts <= from_ts:
+    if to_ts <= from_ts:
+        raise ui_error(422, "invalid_candle_window")
+    if not normalized or not normalized.isprintable() or len(normalized) > 32:
         raise HTTPException(status_code=404, detail=ui_error(404, "no_candles_available").detail)
     interval = _YAHOO_INTERVAL_BY_RESOLUTION[resolution]
     fetch_from, fetch_to = _candles_fetch_window(from_ts, to_ts, interval)
@@ -758,9 +828,17 @@ def market_candles(
         with _candles_fetch_lock(cache_key):
             data = cached_payload()
             if data is None:
-                data = _fetch_yahoo_candles(
-                    _shared_yahoo_client(), normalized, fetch_from, fetch_to, interval
-                )
+                try:
+                    data = _fetch_yahoo_candles(
+                        _shared_yahoo_client(), normalized, fetch_from, fetch_to, interval,
+                    )
+                except _YahooCandlesUnavailable as exc:
+                    if exc.limited:
+                        error = ui_error(503, "candle_provider_limited")
+                        if exc.retry_after is not None:
+                            error.headers = {"Retry-After": exc.retry_after}
+                        raise error from None
+                    raise ui_error(502, "candle_provider_unavailable") from None
                 if data:
                     with _candles_cache_lock:
                         if len(_candles_cache) >= _CANDLES_CACHE_MAX:

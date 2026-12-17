@@ -98,6 +98,18 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "es": "No se pudo procesar la solicitud de borrado.",
         "en": "The deletion request could not be processed.",
     },
+    "invalid_candle_window": {
+        "es": "El final del intervalo debe ser posterior al inicio",
+        "en": "The end of the time range must be after the start",
+    },
+    "candle_provider_limited": {
+        "es": "El proveedor de velas está limitando las consultas temporalmente",
+        "en": "The candle data provider is temporarily limiting requests",
+    },
+    "candle_provider_unavailable": {
+        "es": "No se pudo obtener la serie del proveedor de velas",
+        "en": "Could not retrieve the series from the candle data provider",
+    },
     "no_candles_available": {
         "es": "Sin velas disponibles",
         "en": "No candles available",

@@ -109708,7 +109708,7 @@
     },
     "/api/market/candles/{symbol}": {
       "get": {
-        "description": "Velas hist\u00f3ricas con shape Finnhub, fuente Yahoo Finance chart API.\n\nFallback del frontend (getCandles) para mercados que Finnhub free no\ncubre (IBEX .MC y otros). Cach\u00e9 en memoria de 15 min por (s\u00edmbolo,\nresoluci\u00f3n y ventana agrupada); la respuesta se filtra siempre a los\nl\u00edmites exactos pedidos, as\u00ed dos rangos distintos nunca comparten\nvelas fuera de su ventana.",
+        "description": "Velas hist\u00f3ricas con shape Finnhub, fuente Yahoo Finance chart API.\n\nFallback del frontend (getCandles) para mercados que Finnhub free no\ncubre (IBEX .MC y otros). Cach\u00e9 en memoria de 15 min por (s\u00edmbolo,\nresoluci\u00f3n y ventana agrupada); la respuesta se filtra siempre a los\nl\u00edmites exactos pedidos, as\u00ed dos rangos distintos nunca comparten\nvelas fuera de su ventana. El final (`to`) debe ser posterior al\ninicio (`from`), o la petici\u00f3n se rechaza con 422.",
         "operationId": "market_candles_api_market_candles__symbol__get",
         "parameters": [
           {
@@ -109962,6 +109962,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "No hay velas para el s\u00edmbolo o en el intervalo solicitado"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -109971,6 +109974,20 @@
               }
             },
             "description": "Validation Error"
+          },
+          "502": {
+            "description": "El proveedor de velas no responde correctamente"
+          },
+          "503": {
+            "description": "El proveedor de velas est\u00e1 limitando las consultas temporalmente",
+            "headers": {
+              "Retry-After": {
+                "description": "Espera indicada por el proveedor, si es conocida (segundos o fecha HTTP)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "Market Candles",
