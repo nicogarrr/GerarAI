@@ -20,7 +20,7 @@ type HarvestCandidate = {
     computable_loss_eur: number;
     blocked_quantity: number;
     repurchase_deadline: string;
-    note: string;
+    fully_blocked?: boolean;
 };
 
 type HarvestSinDatos = { ticker: string; reason: string };
@@ -158,7 +158,7 @@ export default function TaxHarvestView({
     return (
         <div className="flex flex-col gap-6">
             <section aria-label={t('taxes.harvest.realizedTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
-                <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{t('taxes.harvest.realizedTitle')}{asString(harvest.disclaimer) ? <InfoTip label={t('taxes.harvest.disclaimerTitle')}><p className="font-semibold text-gray-100">{t('taxes.harvest.disclaimerTitle')}</p><p>{asString(harvest.disclaimer)}</p></InfoTip> : null}</h2>
+                <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{t('taxes.harvest.realizedTitle')}<InfoTip label={t('taxes.harvest.disclaimerTitle')}><p className="font-semibold text-gray-100">{t('taxes.harvest.disclaimerTitle')}</p><p>{t('taxes.harvest.guideDisclaimer')}</p></InfoTip></h2>
                 <p className="mt-0.5 text-xs text-gray-500">
                     {t('taxes.harvest.asOf', { date: cutoff })}
                     {force ? ` · ${t('taxes.harvest.forcedNote')}` : ''}
@@ -238,8 +238,7 @@ export default function TaxHarvestView({
                     <p className="mt-2 text-sm text-gray-300">{savingBand.label}</p>
                 ) : null}
                 <p className="mt-1 text-xs text-gray-500">{t('taxes.harvest.savingNote')}</p>
-                {/* Glosario en pantalla: latente/bloqueada/computable sin
-                    salir a buscar la regla de los 2 meses. */}
+                {/* Glosario y alcance de las cifras junto al escenario. */}
                 <div className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-3">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t('taxes.harvest.glossaryTitle')}</h3>
                     <dl className="mt-2 space-y-1.5 text-sm leading-6 text-gray-300">
@@ -247,6 +246,11 @@ export default function TaxHarvestView({
                         <div><dt className="inline font-medium text-gray-100">{t('taxes.harvest.glossaryBlockedTerm')}: </dt><dd className="inline">{t('taxes.harvest.glossaryBlockedDef')}</dd></div>
                         <div><dt className="inline font-medium text-gray-100">{t('taxes.harvest.glossaryComputableTerm')}: </dt><dd className="inline">{t('taxes.harvest.glossaryComputableDef')}</dd></div>
                     </dl>
+                    <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-gray-300">
+                        <li>{t('taxes.harvest.guideTwoMonths')}</li>
+                        <li>{t('taxes.harvest.guideOneYear')}</li>
+                    </ul>
+                    <p className="mt-2 text-sm text-gray-300">{t('taxes.harvest.guideScope')}</p>
                 </div>
 
                 {optimizer?.available === true && optimizerSelected.length > 0 ? (
@@ -285,7 +289,7 @@ export default function TaxHarvestView({
                                     </p>
                                 </div>
                                 <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm text-gray-300">
-                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colDeadline')}</dt><dd>{candidate.repurchase_deadline || '—'}</dd></div>
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colDeadline')}</dt><dd>{f.formatUserDate(candidate.repurchase_deadline, undefined, '—')}</dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colLatentLoss')}</dt><dd>{eur(candidate.latent_loss_eur)}</dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colBlocked')}</dt><dd>{eur(candidate.blocked_loss_eur)}</dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colQuantity')}</dt><dd>{f.formatNumber(candidate.quantity, { maximumFractionDigits: 6 })}</dd></div>
@@ -293,7 +297,7 @@ export default function TaxHarvestView({
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colProceeds')}</dt><dd>{eur(candidate.proceeds_eur)}</dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colCost')}</dt><dd>{eur(candidate.cost_eur)}</dd></div>
                                 </dl>
-                                {candidate.note ? <p className="mt-2 text-xs text-gray-500">{candidate.note}</p> : null}
+                                {candidate.fully_blocked === true ? <p className="mt-2 text-xs text-gray-500">{t('taxes.harvest.blockedCandidateNote')}</p> : null}
                             </article>
                         ))}
                     </div>
@@ -332,8 +336,8 @@ export default function TaxHarvestView({
                                         <td className="py-2 pr-3">{eur(candidate.blocked_loss_eur)}</td>
                                         <td className="py-2 pr-3 font-semibold">{eur(candidate.computable_loss_eur)}</td>
                                         <td className="py-2">
-                                            {candidate.repurchase_deadline}
-                                            <span className="block text-xs text-gray-500">{candidate.note}</span>
+                                            {f.formatUserDate(candidate.repurchase_deadline, undefined, '—')}
+                                            {candidate.fully_blocked === true ? <span className="block text-xs text-gray-500">{t('taxes.harvest.blockedCandidateNote')}</span> : null}
                                         </td>
                                     </tr>
                                 ))}

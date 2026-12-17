@@ -61,11 +61,12 @@ describe('TaxHarvestView (lote 43)', () => {
         expect(screen.getByText('FIFO según art. 94 LIRPF')).toBeTruthy();
     });
 
-    it('el disclaimer no es bloque amarillo: tras la (i) del titulo, integro', () => {
+    it('el aviso localizado no depende del texto libre de la respuesta y queda tras la (i) del título', () => {
         render(<TaxHarvestView harvest={baseHarvest()} year={2026} force={false} />);
         expect(screen.queryByText('Simulación.')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Más información: Borrador, no asesoramiento fiscal' }));
-        expect(screen.getByText('Simulación.')).toBeTruthy();
+        expect(screen.getByText(/Simulación orientativa, no asesoramiento fiscal/)).toBeTruthy();
+        expect(screen.queryByText('Simulación.')).toBeNull();
     });
 
     it('fuentes del metodo: etiqueta conocida para claves LIRPF y la clave en crudo para desconocidas', () => {
@@ -79,7 +80,7 @@ describe('TaxHarvestView (lote 43)', () => {
 });
 
 describe('TaxHarvestView: optimizador fiscal (P9)', () => {
-    it('pinta la combinación que cubre, el exceso y lo que no hace falta vender', () => {
+    it('presenta la combinación y el exceso como simulación, sin recomendar operaciones', () => {
         render(<TaxHarvestView harvest={baseHarvest({
             optimizer: {
                 available: true,
@@ -91,8 +92,9 @@ describe('TaxHarvestView: optimizador fiscal (P9)', () => {
         })} year={2026} force={false} />);
         expect(screen.getByTestId('harvest-optimizer')).toBeTruthy();
         expect(screen.getByText(/ACS.*IBE/)).toBeTruthy();
-        expect(screen.getByText(/No hace falta vender este año: FER/)).toBeTruthy();
-        expect(screen.getByText(/queda como pérdida pendiente/)).toBeTruthy();
+        expect(screen.getByText(/Fuera de la combinación simulada: FER/)).toBeTruthy();
+        expect(screen.getByText(/podría quedar pendiente/)).toBeTruthy();
+        expect(screen.queryByText(/No hace falta vender/)).toBeNull();
     });
 
     it('sin optimizador disponible no pinta la sección (el motivo ya va arriba)', () => {
