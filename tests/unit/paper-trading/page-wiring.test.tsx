@@ -67,7 +67,7 @@ describe('paper-trading page wiring (server actions + data path)', () => {
         expect(props.valuation).toEqual(VALUATION);
         expect(props.valuationAsOf).toBe(123);
         expect(props.fetchOptionChain).toBe(mocks.chain);
-        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: [ORDER] });
+        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: null, demoHistoryIncomplete: true });
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
     it('degrades valuation and history failures honestly: empty ledger, visible loadError, null valuation', async () => {
@@ -83,12 +83,19 @@ describe('paper-trading page wiring (server actions + data path)', () => {
         expect(screen.getByRole('alert')).not.toHaveTextContent('No se pudo cargar la cuenta demo');
         expect(screen.getByRole('button', { name: 'Actualizar historial' })).toBeEnabled();
         expect(screen.getByRole('region', { name: /saldo/i })).toBeVisible();
-        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: null });
+        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: null, demoHistoryIncomplete: false });
     });
+    it('hands off a complete nonempty comparison sample without extra history reads', async () => {
+        mocks.history.mockResolvedValue({ ok: true, orders: [ORDER], hasMore: false, nextBefore: null });
+        await renderPage();
+        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: [ORDER], demoHistoryIncomplete: false });
+        expect(mocks.history).toHaveBeenCalledTimes(1);
+    });
+
     it('hands off an empty comparison sample only when the history read succeeded', async () => {
         mocks.history.mockResolvedValue({ ok: true, orders: [], hasMore: false, nextBefore: null });
         await renderPage();
-        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: [] });
+        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: [], demoHistoryIncomplete: false });
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
     it('submitFill maps outcomes and revalidates the ledger only on a persisted rejection', async () => {

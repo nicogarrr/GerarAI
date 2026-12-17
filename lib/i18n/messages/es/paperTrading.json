@@ -283,6 +283,7 @@
     "pattern": "Patrón",
     "observed": "observado en tu historial.",
     "insufficient": "sin datos suficientes todavía.",
+    "incompleteHistory": "No se muestran las comparaciones porque solo se cargó una parte del historial de la cuenta demo.",
     "cohort": "{name}: {paired} emparejadas de {simulated} simuladas frente a {real} reales."
   },
   "equityCurve": {

@@ -221,6 +221,7 @@ export default async function PaperTradingPage() {
     // de DEV_DATA prometia etiqueta en pantalla y no existia; sin ella la QA
     // visual leia saldos ficticios como si fueran una cuenta real.
     const usingFixtures = process.env.NODE_ENV !== 'production' && !process.env.MONGODB_URI;
+    const demoHistoryIncomplete = !usingFixtures && historyHasMore;
 
     // Cableado real: la acción valida TODO en servidor dentro de la
     // transacción (saldo, posición, idempotencia); el cliente solo manda el
@@ -304,9 +305,12 @@ export default async function PaperTradingPage() {
                 refreshSeconds={horizonDefaults(horizon).paperRefreshSeconds}
             />
             {equityCurve ? <EquityCurveCard curve={equityCurve} /> : null}
-            {/* El [] de reserva al fallar el historial no demuestra que la muestra
-                simulada esté vacía. No se debe comparar contra esa sustitución. */}
-            <BehaviorSimPanel demoRows={loadError !== null ? null : usingFixtures ? [] : ledger} />
+            {/* El [] de reserva no demuestra un historial vacío. La primera
+                página tampoco representa la muestra si quedan más filas. */}
+            <BehaviorSimPanel
+                demoRows={loadError !== null || demoHistoryIncomplete ? null : usingFixtures ? [] : ledger}
+                demoHistoryIncomplete={demoHistoryIncomplete}
+            />
         </main>
     );
 }
