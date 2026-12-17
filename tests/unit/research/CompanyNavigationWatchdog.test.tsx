@@ -47,6 +47,15 @@ describe('research tab watchdog with Next Link', () => {
     expect(within(screen.getByRole('status')).getByRole('link')).toHaveAttribute('href', href);
   });
 
+  it('clicking the active tab cancels a pending attempt instead of reporting it stalled', () => {
+    const { link, router } = mount();
+    fireEvent.click(link);
+    expect(router.push).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('link', { name: 'Resumen' }));
+    advance(10_100);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('does not show failure once the target URL commits', () => {
     const { link } = mount();
     fireEvent.click(link);
