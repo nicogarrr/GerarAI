@@ -17,7 +17,8 @@ describe('ficha en inglés: resumen retenido de la tesis y panel TTM', () => {
   });
   it('unpublished and unverified reasons in English', () => {
     render(<ThesisSummary thesis={{ ...thesis, status: 'draft', created_at: null }} model={{ publishable: true }} locale="en" />);
-    expect(screen.getByRole('note')).toHaveTextContent('with no verified generation date: summary and figures withheld because the thesis is not published');
+    expect(screen.getByRole('note')).toHaveTextContent('thesis v11 is an unpublished draft');
+    expect(screen.getByRole('note').textContent).not.toMatch(/borrador|publicable/);
   });
   it('Spanish stays the same', () => {
     render(<ThesisSummary thesis={thesis} model={null} />);
@@ -32,9 +33,9 @@ describe('ficha en inglés: resumen retenido de la tesis y panel TTM', () => {
       { metric: 'net_income', value: null, unit: 'USD', basis: 'FY', label: 'x', provenance: 'SIN_DATOS', period_end: null },
       { metric: 'total_debt', value: 3, unit: 'USD', basis: 'FY', label: 'x', provenance: 'OFICIAL', period_end: '2025-12-31' },
     ])} />);
-    expect(screen.getByText('INFERRED')).toBeInTheDocument();
-    expect(screen.getByText('OFFICIAL')).toBeInTheDocument();
-    expect(screen.getByText('No data')).toBeInTheDocument();
+    expect(screen.getByText('estimated')).toBeInTheDocument();
+    expect(screen.queryByText('OFICIAL')).toBeNull(); // lo oficial no lleva insignia: solo se marca lo estimado
+    expect(screen.queryByText('SIN_DATOS')).toBeNull(); // sin insignia cruda: la cifra ausente es N/A
     expect(screen.getByText('N/A')).toBeInTheDocument();
     expect(screen.getByText('TTM (last 4 quarters) · through 2026-06-30')).toBeInTheDocument();
     expect(screen.getByText('FY (latest fiscal year) · period ended 2025-12-31')).toBeInTheDocument();
