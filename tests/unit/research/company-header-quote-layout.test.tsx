@@ -36,7 +36,7 @@ it('reserves price and variation rows while loading and when a quote arrives', a
     const price = screen.getByTestId('company-header-price-block');
     expect(price.querySelector('[aria-busy="true"]')).toHaveClass('min-h-10', 'sm:min-h-12');
     expect(price.querySelector('[aria-hidden="true"]')).toHaveClass('block', 'h-10', 'sm:h-12');
-    expect(screen.getByTestId('company-header-quote-status')).toHaveClass('flow-root', 'min-h-9');
+    expect(screen.getByTestId('company-header-quote-status')).toHaveClass('flow-root', 'min-h-17', 'sm:min-h-9');
     expect(screen.queryByText(/0,70/)).not.toBeInTheDocument();
     await respond(live);
     expect(price).toHaveTextContent('336,56');
@@ -53,7 +53,7 @@ it.each([
 ])('keeps the same reserved status slot for %s quotes', async (_name, overrides, text) => {
     render(<CompanyHeaderQuote snapshot={snapshot} compact />);
     await respond({ ...live, ...overrides });
-    expect(screen.getByTestId('company-header-quote-status')).toHaveClass('flow-root', 'min-h-9');
+    expect(screen.getByTestId('company-header-quote-status')).toHaveClass('flow-root', 'min-h-17', 'sm:min-h-9');
     expect(screen.getByTestId('company-header-price-block')).toHaveTextContent(text);
 });
 
