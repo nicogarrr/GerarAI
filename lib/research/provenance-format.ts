@@ -131,10 +131,12 @@ export function formatProvenanceValue(
             maximumFractionDigits: 1,
         }).format(ratio));
     }
-    if (isCurrencyCode(rawUnit)) return formatMoneyShort(parsed, rawUnit);
-    if (/^[A-Za-z]{3}$/.test(rawUnit) && isCurrencyCode(rawUnit.toUpperCase())) return formatMoneyShort(parsed, rawUnit.toUpperCase());
+    // Las subunidades conservan su magnitud. GBp no se convierte a GBP
+    // ni USC entra como si fuera un código de moneda principal de Intl.
     if (PENCE_UNITS.has(rawUnit)) return formatMoney(parsed, 'GBp', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (lower === 'usc') return `${plainNumber(parsed)} ¢`;
+    if (isCurrencyCode(rawUnit)) return formatMoneyShort(parsed, rawUnit);
+    if (/^[A-Za-z]{3}$/.test(rawUnit) && isCurrencyCode(rawUnit.toUpperCase())) return formatMoneyShort(parsed, rawUnit.toUpperCase());
     const scaled = scaledUnitText(parsed, rawUnit, 'es');
     if (scaled) return scaled;
     if (['pure', 'unitless', 'dimensionless', 'count', 'number', 'units', 'unit'].includes(lower)) return plainNumber(parsed);
@@ -159,6 +161,8 @@ function formatProvenanceValueEn(parsed: number, rawUnit: string, lower: string)
         const ratio = PERCENT_UNITS.has(lower) ? parsed / 100 : parsed;
         return new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(ratio);
     }
+    if (PENCE_UNITS.has(rawUnit)) return formatMoney(parsed, 'GBp', { minimumFractionDigits: 2, maximumFractionDigits: 2 }, undefined, 'en');
+    if (lower === 'usc') return `${plain(parsed)} ¢`;
     if (isCurrencyCode(rawUnit)) {
         const abs = Math.abs(parsed);
         return new Intl.NumberFormat("en-US", abs >= 1e6
@@ -171,8 +175,6 @@ function formatProvenanceValueEn(parsed: number, rawUnit: string, lower: string)
             ? { style: "currency", currency: rawUnit.toUpperCase(), notation: "compact", minimumFractionDigits: 2, maximumFractionDigits: 2 }
             : { style: "currency", currency: rawUnit.toUpperCase(), maximumFractionDigits: abs >= 100 ? 0 : 2, minimumFractionDigits: abs >= 100 ? 0 : 2 }).format(parsed);
     }
-    if (PENCE_UNITS.has(rawUnit)) return formatMoney(parsed, 'GBp', { minimumFractionDigits: 2, maximumFractionDigits: 2 }, undefined, 'en');
-    if (lower === 'usc') return `${plain(parsed)} ¢`;
     const scaled = scaledUnitText(parsed, rawUnit, 'en');
     if (scaled) return scaled;
     if (['pure', 'unitless', 'dimensionless', 'count', 'number', 'units', 'unit'].includes(lower)) return plain(parsed);

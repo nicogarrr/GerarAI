@@ -53,3 +53,14 @@ describe('memorando de tesis en inglés: cifras y bases', () => {
     expect(thesisScenarioDisplay({ bear: 1, base: 2, bull: 3, expected: 2 }, { adr_ratio: 8, listed_share_values: null } as never, 'en').label).toBe(' (per-share basis not verified)');
   });
 });
+
+it.each([['es', '118,25 p'], ['en', 'p118.25']] as const)(
+  'muestra el valor de procedencia de la tesis en peniques y locale %s', (locale, amount) => {
+    const thesis = { ...fixture, inputs_provenance: [{
+      key: 'synthetic_cash', value: 118.25, unit: 'GBp', label: 'supuesto',
+    }] } as ResearchThesis;
+    render(<ThesisMemo thesis={thesis} currency="GBP" ticker="TEST" model={{ publishable: true }} locale={locale} />);
+    expect(screen.getByText(amount)).toBeInTheDocument();
+    expect(screen.queryByText(/^(118 GBP|£118)$/)).not.toBeInTheDocument();
+  },
+);

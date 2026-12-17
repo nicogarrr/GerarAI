@@ -127,3 +127,20 @@ describe('FinancialTerminalSection procedencia', () => {
     expect(screen.getByTestId('terminal-history-preset-10')).toHaveAttribute('aria-current', 'true');
   });
 });
+
+it.each([['es', '250,75 ¢', 'N/D'], ['en', '250.75 ¢', 'N/A']] as const)(
+  'respeta los centavos declarados y el dato nulo en Terminal (%s)', (locale, amount, missing) => {
+    const terminal = {
+      coverage: { percent: 100, available: 1, requested: 1 }, periodicity: 'annual',
+      metrics: [{ metric: 'revenue', status: 'available', definition: 'Revenue', canonical_formula: null,
+        periods: 2, segments: [], series: [
+          { id: 1, ...point({ value: 250.75, unit: 'USC' }) },
+          { id: 2, ...point({ period: 'FY2024', fiscal_year: 2024, value: null, unit: 'USC' }) },
+        ],
+      }],
+    } as unknown as FinancialTerminalData;
+    render(<FinancialTerminalSection locale={locale} metrics="revenue" periodicity="annual" terminal={terminal} years={10} />);
+    expect(screen.getByRole('cell', { name: amount })).toBeInTheDocument();
+    expect(screen.getAllByRole('cell', { name: missing }).length).toBeGreaterThan(0);
+  },
+);

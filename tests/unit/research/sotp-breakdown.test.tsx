@@ -306,3 +306,13 @@ describe('SotpBreakdownSection · vacía', () => {
     expect(await SotpBreakdownSection({ ticker: 'ASTS' })).toBeNull();
   });
 });
+
+it.each([['es', '118,25 p'], ['en', 'p118.25']] as const)(
+  'respeta GBX en las cuentas enlazadas en SOTP (%s)', (locale, amount) => {
+    const withFigure: SotpResponse = { ...data, companies_house: [{
+      company_name: 'Fixture', figures: [{ metric: 'cash', label: 'Cash', value: 118.25, unit: 'GBX', currency: 'GBP' }],
+    }] };
+    render(<SotpBreakdownView data={withFigure} t={createTranslator(locale)} fmt={createFormatters(locale)} locale={locale} ticker="TEST" editable={false} />);
+    expect(screen.getByTestId('sotp-companies-house').textContent).toContain(amount);
+  },
+);
