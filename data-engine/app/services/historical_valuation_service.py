@@ -392,7 +392,10 @@ class HistoricalValuationService:
                 ),
                 "fcf_per_share": "Annual free cash flow / shares (scale-corrected)",
                 "revenue_per_share": "Annual revenue / shares (scale-corrected)",
-                "pe": "Price / EPS (EPS of the listed class; net income / shares when the reported EPS is another class/scale or missing)",
+                "pe": (
+                    "Price / EPS (EPS of the listed class; net income / shares "
+                    "when the reported EPS is another class/scale or missing)"
+                ),
                 "ev_to_ebitda": "(price * shares + debt - cash) / EBITDA",
                 "price_to_fcf": "(price * shares) / FCF",
                 "price_to_revenue": "(price * shares) / revenue",
