@@ -747,3 +747,48 @@ def test_no_lookahead_on_filed_date_without_linked_document(db):
     db.commit()
     with pytest.raises(LookaheadError, match='filed'):
         project(db)
+
+
+def test_eps_no_empeora_al_crecer_con_fcf_positivo(db, valued):
+    # Forma rampa/quema (sin ticker): ingresos 100, FCF +20 (margen +20 %)
+    # pero resultado neto -500 (margen neto -500 %). Congelar ese margen
+    # hacía el BPA cada vez más negativo al crecer los ingresos.
+    fact = db.scalar(
+        select(FinancialFact).where(
+            FinancialFact.company_id == 1,
+            FinancialFact.metric == "net_income",
+        )
+    )
+    fact.value = Decimal("-500")
+    db.commit()
+    payload = project(db)
+    base = payload["escenarios"]["base"]["proyecciones"]
+    bps = [row["bps"] for row in base]
+    assert all(value is not None for value in bps)
+    # Mejora monótona y termina en el margen FCF del escenario (+20 %).
+    assert bps == sorted(bps)
+    assert bps[-1] == pytest.approx(100.0 * 1.25**5 * 0.20 / 10.0)
+    assert bps[-1] > 0
+    assert "converge" in payload["base"]["margen_neto_politica"]
+
+
+def test_bloqueos_recoge_motivos_fuera_de_publication_blockers(db, monkeypatch):
+    def blocked(self, db, company, *, as_of=None):  # noqa: ARG001
+        return {
+            "bear_value": None,
+            "base_value": None,
+            "bull_value": None,
+            "publishable": False,
+            "status": "insufficient_data",
+            "publication_blockers": [],
+            "missing_inputs": ["traceable_wacc"],
+            "reason": "sin WACC trazable",
+        }
+
+    monkeypatch.setattr(ValuationService, "value_company", blocked)
+    payload = project(db)
+    target = payload["escenarios"]["base"]["precio_objetivo_5y"]
+    assert target["valor"] is None
+    assert "traceable_wacc" in target["bloqueos"]
+    assert "sin razones declaradas" not in target["base"]
+    assert "traceable_wacc" in target["base"]
