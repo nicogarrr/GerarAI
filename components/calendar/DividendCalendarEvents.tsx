@@ -61,9 +61,10 @@ export async function DividendCalendarEvents({ calendar }: { calendar: DividendC
             {notices.length > 0
               ? notices.map((notice) => <p key={notice}>{notice}</p>)
               : <p>{ti('calendar.dividends.degradedPartial')}</p>}
-            <Link href={retryHref} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+            {/* Una navegación Next a la misma URL puede ser un no-op. */}
+            <a href={retryHref} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
               {ti('common.actions.retry')}
-            </Link>
+            </a>
           </div>
         ) : <p className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">{ti('calendar.dividends.emptyRange')}</p>
       ) : (
