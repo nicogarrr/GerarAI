@@ -24,11 +24,11 @@ function renderWithMode(mode: ExperienceMode, node: React.ReactNode) {
 }
 
 describe('BottomNav por nivel', () => {
-    it('la etiqueta corta cabe entera y el nombre completo va en el aria-label', () => {
+    it('la etiqueta corta cabe entera y da nombre al enlace para lector de pantalla', () => {
         renderWithMode('principiante', <BottomNav />);
         expect(screen.getByText('Investigar')).toBeVisible();
         expect(screen.queryByText('Investigación')).toBeNull();
-        expect(screen.getByRole('link', { name: 'Investigación' })).toHaveAttribute('href', '/research');
+        expect(screen.getByRole('link', { name: 'Investigar' })).toHaveAttribute('href', '/research');
     });
 
     it('Simple: iconos de 24 px y etiqueta semibold; Experto: 20 px', () => {
