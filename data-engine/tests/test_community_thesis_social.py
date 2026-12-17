@@ -840,7 +840,8 @@ def test_notification_queries_scope_by_join_without_loading_all_publications(db)
 
     pub_id = db.info["public_id"]
     as_user(db, 2, "reader", "marco")
-    service.create_comment(db, pub_id, "Comentario de prueba")
+    for i in range(4):
+        service.create_comment(db, pub_id, f"Comentario de prueba {i}")
     as_user(db, 1, "author", "luz")
     statements = []
 
@@ -850,13 +851,24 @@ def test_notification_queries_scope_by_join_without_loading_all_publications(db)
     engine = db.get_bind()
     event.listen(engine, "before_cursor_execute", record)
     try:
-        items = service.notifications(db, limit=1)["items"]
+        # One visible result or four: the activity query budget must not grow.
+        for limit, expected in ((1, 1), (10, 4)):
+            statements.clear()
+            items = service.notifications(db, limit=limit)["items"]
+            assert [(item["kind"], item["publication_id"]) for item in items] == [("comment", pub_id)] * expected
+            activity = [sql for sql in statements if "community_thesis_publications" in sql]
+            # Comments, likes, forks and corrections on adopted theses. No
+            # per-result reads or separate query for a list of publication IDs.
+            assert len(activity) == 4
+            assert all("join community_thesis_publications" in sql and "limit" in sql for sql in activity)
+            correction, = [sql for sql in activity if "from community_thesis_corrections" in sql]
+            assert "join community_thesis_adoptions" in correction
+            where = correction.split("where", 1)[1]
+            assert "community_thesis_adoptions.tenant_id" in where
+            assert "community_thesis_adoptions.user_id" in where
+            assert "community_thesis_adoptions.updates_enabled" in where
     finally:
         event.remove(engine, "before_cursor_execute", record)
-    assert [item["publication_id"] for item in items] == [pub_id]
-    activity = [sql for sql in statements if "community_thesis_publications" in sql]
-    assert len(activity) == 3
-    assert all("join community_thesis_publications" in sql and "limit" in sql for sql in activity)
 
 
 def test_correction_reader_preview_does_not_take_writer_lock_or_commit(db, monkeypatch):
