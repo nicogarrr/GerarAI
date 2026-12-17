@@ -1,7 +1,7 @@
 // La página es un server component traducido con getT(): lib/i18n/server lee
 // la cookie de locale vía next/headers; sin cookie el locale es «es».
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getCriptoSentiment = vi.fn();
@@ -251,5 +251,30 @@ describe('/cripto con senales e informe (paper trading)', () => {
         expect(screen.getByText(/No se pudo cargar el paper trading/)).toBeInTheDocument();
         expect(screen.queryByText('Todavía no hay señales registradas.')).not.toBeInTheDocument();
         expect(screen.getAllByRole('link', { name: 'Reintentar' }).length).toBeGreaterThanOrEqual(2);
+    });
+});
+
+
+describe('/cripto no convierte texto vacío ni otros formatos en cifras', () => {
+    it.each(['', '  ', '0x10', '1,25'])('sirve N/D para un decimal inválido (%j) sin reinterpretarlo', async (input) => {
+        getCriptoInforme.mockResolvedValue({ abiertos: 1, cerrados: 30, pnl_medio_pct: input, win_rate_pct: '0' });
+        render(await CriptoPage());
+        const paper = within(screen.getByRole('region', { name: 'Paper trading (simulado)' }));
+        expect(paper.getByText(t('markets.cripto.paperAvgPnl')).nextElementSibling).toHaveTextContent(/^N\/D$/);
+        expect(paper.getByText(t('markets.cripto.paperWinRate')).nextElementSibling).toHaveTextContent(/^0,00\s*%$/);
+    });
+
+    it('no muestra 0 en el escáner con valor vacío; conserva un valor cero explícito', async () => {
+        const signal = { tipo: 'rsi_sobreventa', estado: 'vigente', umbral: '30', fuente: 'kraken',
+            ts_dato_utc: '2026-12-10T14:00:00', leido_utc: '2026-12-10T14:00:05' };
+        getCriptoSenales.mockResolvedValue({ senales: [
+            { ...signal, simbolo: 'BTC', valor: ' ' },
+            { ...signal, simbolo: 'ETH', valor: '0' },
+        ] });
+        render(await CriptoPage());
+        const signals = within(screen.getByRole('region', { name: 'Señales del escáner' }));
+        expect(within(signals.getByText('BTC: rsi_sobreventa').closest('li')!).getByText(t('common.na'))).toBeVisible();
+        expect(signals.getByText(t('markets.cripto.signalsCounts', { vigentes: 1, total: 2 }))).toBeVisible();
+        expect(within(signals.getByText('ETH: rsi_sobreventa').closest('li')!).getByText('0')).toBeInTheDocument();
     });
 });
