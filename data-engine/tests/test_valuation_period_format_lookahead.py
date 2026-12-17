@@ -64,7 +64,9 @@ class _EngineReturning:
 
 def _value_company(monkeypatch, result: dict, **kwargs) -> dict:
     engine = _EngineReturning(result)
-    company = SimpleNamespace(id=1, ticker="PIT")
+    # Stub de Company: los engines acceden directo a factor_tags /
+    # company_type / special_risks (columnas del modelo), sin getattr.
+    company = SimpleNamespace(id=1, ticker="PIT", factor_tags=None, company_type=None, special_risks=None)
     monkeypatch.setattr(valuation_service, "resolve", lambda _company: engine)
     monkeypatch.setattr(valuation_service, "resolve_engine_key", lambda _company: "test")
     monkeypatch.setattr(valuation_service, "_position_price", lambda _db, _company_id, _as_of=None: 100.0)
