@@ -29,6 +29,7 @@ from app.services.news_relevance import (
     headline_cites_company,
     headline_place_only,
     headline_sibling_class_only,
+    headline_subsidiary_brand_only,
     is_generic_market_headline,
     is_promotional_noise,
     nonfinancial_noise_reason,
@@ -42,6 +43,7 @@ from app.services.news_service import (
 )
 from app.services.news_story_cluster import (
     StoryClusterIndex,
+    canonical_url_key,
     StoryGroup,
     absorb,
     event_signature,
@@ -221,6 +223,15 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     # «sobre» por alias del emisor no convierte la noticia de la otra
     # cotización en noticia de esta ficha.
     if headline_sibling_class_only(company.ticker, company.name, headline):
+        return True
+    # Marca filial/franquicia tangencial (BRK.B, auditoría 2026-12-17):
+    # «Berkshire Hathaway HomeServices …» solo cita a la matriz como
+    # prefijo de otra entidad y sin señal material es ruido local de la
+    # franquicia, aunque el vínculo de ingesta sea «sobre» por ese alias.
+    if headline_subsidiary_brand_only(
+        company.ticker, company.name, headline, event.summary,
+        aliases=_verified_aliases(company),
+    ):
         return True
     # Vínculo «sobre» por alias: solo salta el gate si el término que
     # vinculó en ingesta se cita en el TITULAR. Si solo aparecía de
@@ -520,6 +531,7 @@ def news_events(
                             company=company,
                             signature=sig,
                             text_key=exact_key(original_headline(event)),
+                            url_key=canonical_url_key(event.url),
                         )
                     ))
                 if item is None:
