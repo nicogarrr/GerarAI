@@ -8,7 +8,7 @@ import {CountrySelectField} from "@/components/forms/CountrySelectField";
 import FooterLink from "@/components/forms/FooterLink";
 import {signUpWithEmail} from "@/lib/actions/auth.actions";
 import {emailFieldValidation} from "@/lib/validation/email";
-import {validateUsername} from "@/lib/auth/username-policy";
+import {validateUsernameForClaim} from "@/lib/auth/username-policy";
 import AccessRequestForm from "@/components/forms/AccessRequestForm";
 import AccountStatusNotice from "@/components/auth/AccountStatusNotice";
 import {afterSignUpRoute, cuentaPendienteHref, type PendingAccountState} from "@/lib/auth/pending-account";
@@ -209,7 +209,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         autoComplete="username"
                         validation={{
                             required: t('auth.signUp.usernameRequired'),
-                            validate: (value: string) => validateUsername(value).ok || t('auth.signUp.usernameInvalid'),
+                            validate: (value: string) => validateUsernameForClaim(value).ok || t('auth.signUp.usernameInvalid'),
                         }}
                     />
                     <p className="mt-1.5 text-base leading-6 text-gray-400">{t('auth.signUp.usernameHint')}</p>
