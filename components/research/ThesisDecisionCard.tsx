@@ -41,6 +41,44 @@ function catalystText(value: unknown, estimatedLabel: string, formatDate: (value
 }
 
 /**
+ * Reserva honesta mientras la tarjeta espera la cotización viva y el valor
+ * canónico (LiveThesisDecisionCard). Antes el fallback del Suspense pintaba
+ * la tarjeta SIN precio vivo: precio/margen salían «N/D» o fechados de la
+ * tesis durante un instante y luego saltaban a las cifras vivas (destello
+ * N/D al cargar la ficha). Un esqueleto dice «cargando» sin declarar una
+ * ausencia que aún no se sabe si existe; el N/D solo aparece cuando la
+ * lectura ya resolvió y de verdad no hay cifra.
+ */
+export function ThesisDecisionCardSkeleton({ locale = DEFAULT_LOCALE }: { locale?: Locale }) {
+  const t = createTranslator(locale);
+  return (
+    <div
+      aria-busy="true"
+      className="surface-card rounded-xl border border-teal-500/30 bg-surface-1 p-4 sm:p-5"
+      data-testid="thesis-decision-card-skeleton"
+      role="status"
+    >
+      <span className="sr-only">{t('common.states.loading')}</span>
+      <div aria-hidden="true" className="animate-pulse">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="h-4 w-40 rounded bg-gray-800" />
+          <div className="h-5 w-24 rounded-full bg-gray-800" />
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {[0, 1, 2].map((i) => (
+            <div className="rounded-lg border border-gray-700/50 bg-surface-2/50 px-2.5 py-2" key={i}>
+              <div className="h-3 w-3/4 rounded bg-gray-800" />
+              <div className="mt-2 h-4 w-1/2 rounded bg-gray-800" />
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 h-3 w-2/3 rounded bg-gray-800" />
+      </div>
+    </div>
+  );
+}
+
+/**
  * Tarjeta decisional de la tesis: veredicto, valor esperado, margen,
  * catalizadores y regla de invalidación en una sola vista. Solo usa lo que ya
  * está persistido; si una cifra no es publicable, no la inventa.

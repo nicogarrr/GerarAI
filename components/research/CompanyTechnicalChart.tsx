@@ -417,12 +417,17 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         latest.current = { bars, levels, currency, fmt };
     });
     const [narrow, setNarrow] = useState(false);
+    // Ancho en cubos de 80 px: el tamaño del marcador depende del espaciado
+    // entre barras (ver markerSize) y debe reajustarse al redimensionar sin
+    // re-renderizar por cada píxel del arrastre.
+    const [widthBucket, setWidthBucket] = useState(0);
     const syncRef = useRef<() => void>(() => {});
     useEffect(() => {
         const element = container.current;
         if (!element) return;
         const observer = new ResizeObserver(([entry]) => {
             setNarrow(entry.contentRect.width < 480);
+            setWidthBucket(Math.round(entry.contentRect.width / 80));
             // El cambio de ancho (autoSize) tambien realinea el punto
             // seleccionado: un solo observer para no depender del orden de
             // suscripcion entre efectos. rAF: autoSize y el re-render por
@@ -593,7 +598,8 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // barra ('aboveBar') los círculos numerados tapaban la línea de
         // precio; debajo quedan dentro del área sin cubrirla. El toggle del
         // panel las oculta del todo (markers=[]).
-        const seriesMarkers: SeriesMarker<Time>[] = hourly ? [] : markersForBars(markers, bars.length).filter((marker) => known.has(marker.date)).map((marker) => ({ time: marker.date as Time, position: 'belowBar', shape: 'circle', color: canvasColors[marker.colorKey], text: marker.text, size: markerSize(marker.count, wide) }));
+        const barSpacingPx = bars.length > 1 && container.current ? container.current.clientWidth / bars.length : undefined;
+        const seriesMarkers: SeriesMarker<Time>[] = hourly ? [] : markersForBars(markers, bars.length).filter((marker) => known.has(marker.date)).map((marker) => ({ time: marker.date as Time, position: 'belowBar', shape: 'circle', color: canvasColors[marker.colorKey], text: marker.text, size: markerSize(marker.count, wide, barSpacingPx) }));
         current.markers.setMarkers(candleMode ? [] : seriesMarkers);
         current.candleMarkers.setMarkers(candleMode ? seriesMarkers : []);
         // Etiquetas del eje sin solaparse (auditoría 8, hallazgo 4): la escala
@@ -625,7 +631,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // terceras partes vacías (auditoría 8, hallazgo 4). Media barra de
         // aire a cada lado para que el primer y el último punto no toquen el borde.
         if (bars.length > 1) current.chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 });
-    }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow, simple, canvasColors, forcedColors]);
+    }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow, widthBucket, simple, canvasColors, forcedColors]);
     // Reajuste del punto seleccionado (tambien al cambiar el ancho: autoSize
     // mueve el rango visible y el crosshair quedaba anclado a otro dia, con el
     // aria-live anunciando el enfocado). Si el dia enfocado sale del rango,
@@ -690,11 +696,16 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     const readout = hoverBar ?? lastBar;
     const readoutIndex = readout ? bars.indexOf(readout) : -1;
     const readoutChange = readout && readoutIndex > 0 && bars[readoutIndex - 1].close ? ((readout.close - bars[readoutIndex - 1].close) / bars[readoutIndex - 1].close) * 100 : null;
+    // Día bajo el cursor (hover) o enfocado (teclado/toque): si tiene
+    // eventos, la lectura lo anuncia con un botón que abre el detalle.
+    // El punto del lienzo es pequeño a propósito; la interacción vive en
+    // el día entero (clic/toque en el gráfico) y en este botón.
+    const readoutMarker = readout && !hourly ? markers.find((marker) => marker.date === readout.date.slice(0, 10)) : undefined;
     return <div className="relative">
         {/* min-h, no h fija con overflow-hidden: al envolver a dos líneas
             (panel estrecho, OHLC/volumen) la segunda quedaba recortada. */}
         <p className="mb-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm tabular-nums text-gray-400" data-testid="chart-readout">
-            {readout ? <><span className="font-medium text-gray-200">{fmt.formatMarketDate(readout.date)}</span><span className="font-semibold text-gray-50">{price(readout.close, currency, fmt)}</span>{readoutChange != null ? <span className={readoutChange >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{fmt.formatPercent(readoutChange, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}{candleMode && readout.open != null ? <span className="hidden sm:inline">O {price(readout.open, currency, fmt)} · H {price(readout.high ?? readout.close, currency, fmt)} · L {price(readout.low ?? readout.close, currency, fmt)}</span> : null}{!simple && typeof readout.volume === 'number' ? <span className="hidden md:inline">Vol {fmt.formatNumber(readout.volume, { notation: 'compact', maximumFractionDigits: 1 })}</span> : null}</> : null}
+            {readout ? <><span className="font-medium text-gray-200">{fmt.formatMarketDate(readout.date)}</span><span className="font-semibold text-gray-50">{price(readout.close, currency, fmt)}</span>{readoutChange != null ? <span className={readoutChange >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{fmt.formatPercent(readoutChange, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}{candleMode && readout.open != null ? <span className="hidden sm:inline">O {price(readout.open, currency, fmt)} · H {price(readout.high ?? readout.close, currency, fmt)} · L {price(readout.low ?? readout.close, currency, fmt)}</span> : null}{!simple && typeof readout.volume === 'number' ? <span className="hidden md:inline">Vol {fmt.formatNumber(readout.volume, { notation: 'compact', maximumFractionDigits: 1 })}</span> : null}{readoutMarker && onSelectDay ? <button type="button" className="inline-flex min-h-6 items-center gap-1 rounded-full border border-gray-700 px-2 text-xs text-teal-300 hover:bg-gray-800" data-testid="chart-readout-events" onClick={() => onSelectDay(readoutMarker.date)}>{t('research.chart.dayChipAria', { date: fmt.formatMarketDate(readoutMarker.date), count: readoutMarker.count })}</button> : null}</> : null}
         </p>
         <div ref={container} className="h-[340px] w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 sm:h-[440px] xl:h-[520px]" role="figure" tabIndex={keyboardDay ? 0 : undefined} onKeyDown={onCanvasKeyDown} aria-label={keyboardDay ? `${canvasLabel}. ${t('research.chart.canvasKeyboardHint')}` : canvasLabel} data-testid="technical-price-canvas" />
         {focusedBar ? <p className="sr-only" role="status">{fmt.formatMarketDate(focusedBar.date)} · {t('research.chart.dayClose', { close: price(focusedBar.close, currency, fmt) })}</p> : null}

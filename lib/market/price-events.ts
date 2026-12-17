@@ -146,15 +146,23 @@ export function markersByDay(events: PriceEvent[], hidden: ReadonlySet<PriceEven
 }
 
 /**
- * Tamaño del marcador de un día según el ancho de pantalla: en pantallas
- * estrechas (móvil, <640 px) los círculos de tamaño fijo se solapaban hasta
- * ser ilegibles (24 sesiones en 390 px), así que el marcador se encoge
- * manteniendo color y texto; el detalle del día sigue en la lista
- * «Eventos del periodo». En escritorio se conservan los tamaños previos.
+ * Tamaño del marcador de un día. En lightweight-charts `size` es un
+ * multiplicador del espaciado entre barras, no un radio en píxeles: con el
+ * rango por defecto (1M, ~22 sesiones en ~900 px) un multiplicador de 1-1,4
+ * dibujaba círculos de varias decenas de píxeles que tapaban la línea
+ * (puntos gigantes, auditoría ficha 17-dic). Por eso el multiplicador se
+ * acota dos veces: un techo absoluto menor que el histórico y, cuando se
+ * conoce el espaciado real entre barras, el que deja el punto en ~10 px
+ * (13 px si el día junta varios eventos; algo menos en móvil). El punto
+ * sigue siendo localizable por color y letra/cuenta, y el detalle se abre
+ * tocando el día entero en el lienzo o desde la lista «Eventos del
+ * periodo»: el área táctil no depende del radio del círculo.
  */
-export function markerSize(count: number, wide: boolean): number {
-    if (count > 1) return wide ? 1.4 : 0.9;
-    return wide ? 1 : 0.6;
+export function markerSize(count: number, wide: boolean, barSpacingPx?: number): number {
+    const cap = count > 1 ? (wide ? 0.85 : 0.65) : (wide ? 0.65 : 0.5);
+    if (typeof barSpacingPx !== 'number' || !Number.isFinite(barSpacingPx) || barSpacingPx <= 0) return cap;
+    const targetPx = count > 1 ? (wide ? 13 : 11) : (wide ? 10 : 8);
+    return Math.min(cap, Math.max(0.2, targetPx / barSpacingPx));
 }
 
 /**
