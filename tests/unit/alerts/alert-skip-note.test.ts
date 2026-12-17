@@ -31,6 +31,13 @@ describe('alertSkipNote', () => {
         expect(alertSkipNote('skipped_session_gap', enT)).toMatch(/trading session is missing/);
     });
 
+    it('explains a rule waiting for the current session price', () => {
+        expect(alertSkipNote('skipped_awaiting_session_price')).toMatch(/sesión en curso/);
+        const enT = (key: Parameters<typeof translateMessage>[1], vars?: Parameters<typeof translateMessage>[2]) =>
+            translateMessage('en', key, vars);
+        expect(alertSkipNote('skipped_awaiting_session_price', enT)).toMatch(/session in progress/);
+    });
+
     it('adds nothing for a normal evaluation', () => {
         expect(alertSkipNote('ok')).toBeNull();
         expect(alertSkipNote(undefined)).toBeNull();

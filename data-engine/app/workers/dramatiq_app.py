@@ -2959,12 +2959,17 @@ def refresh_portfolio_prices_intraday(
     tenant_id: int | None = None,
     user_id: str | None = None,
 ) -> dict[str, Any]:
-    """Refresco intradia (15 min, Yahoo): cartera + watchlist del tenant.
+    """Refresco intradia (15 min, Yahoo): cartera + watchlist + alertas.
 
     Antes solo posiciones: la watchlist de Inicio quedaba al cierre
     oficial de la sesion anterior (datos del dia anterior en sesion).
-    Una sola descarga por lote; las reglas de alerta (cientos) siguen
-    en el carril horario tracked, no en este de 15 minutos.
+    Las empresas con reglas de alerta activas entran tambien
+    (_price_tracked_companies, el mismo alcance del carril horario):
+    fuera de cartera/watchlist su spot de hoy dependia solo del
+    refresco horario FMP/Finnhub, y si ese proveedor no daba precio
+    (cuota, breaker) la regla de variacion evaluaba el cierre de ayer
+    durante toda la sesion sin disparar con el movimiento intradia.
+    Una sola descarga por lote (Yahoo agrupa y trocea de 100 en 100).
     """
     from app.services.market_refresh_service import (
         MarketRefreshService,
@@ -2995,7 +3000,7 @@ def refresh_portfolio_prices_intraday(
             "reason": "lease_held",
         }
     try:
-        companies = _tracked_companies(db)
+        companies = _price_tracked_companies(db)
         if not companies:
             return {
                 "actor": "refresh_portfolio_prices_intraday",

@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 import app.services.market_refresh_service as mrs
-from app.models.entities import Base, Company, Position, WatchItem
+from app.models.entities import AlertRule, Base, Company, Position, WatchItem
 from app.workers import dramatiq_app as worker
 
 
@@ -106,3 +106,20 @@ def test_error_del_servicio_rollback_y_lease_liberado(env):
     assert out["status"] == "error"
     assert out["actor"] == "refresh_portfolio_prices_intraday"
     assert env.released
+
+
+def test_refresca_empresa_solo_con_alerta_activa(env):
+    # Sin cartera ni watchlist: antes su spot de hoy dependia solo del
+    # refresco horario FMP/Finnhub y la regla evaluaba el cierre de ayer
+    # durante toda la sesion. Entra en el carril intradia de 15 min.
+    a = _company(env.db, "ALRT")
+    _company(env.db, "FUERA")
+    env.db.add(AlertRule(
+        tenant_id=1, company_id=a.id, name="ALRT: price_change > 5",
+        rule_type="price_change", condition={"operator": ">", "value": 5},
+        target={"kind": "price_change_percent"}, active=True,
+    ))
+    env.db.commit()
+    out = worker.refresh_portfolio_prices_intraday.fn(tenant_id=1, user_id="u")
+    assert out["status"] == "ok"
+    assert env.refreshed == ["ALRT"]

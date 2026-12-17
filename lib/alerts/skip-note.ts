@@ -23,6 +23,9 @@ const NOTAS: Record<string, TranslationKey> = {
     // Split efectivo tras el último cierre guardado: su base (vieja o ya
     // ajustada) no se puede saber; no se compara hasta un cierre posterior.
     skipped_split_basis_unknown: 'alerts.skipNote.splitBasisUnknown',
+    // Sesión en curso sin precio guardado de hoy: la variación de ayer no
+    // se presenta como vigente; se espera al precio de la sesión.
+    skipped_awaiting_session_price: 'alerts.skipNote.awaitingSessionPrice',
 };
 
 export function alertSkipNote(
