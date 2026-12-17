@@ -17,7 +17,10 @@ const METRICS = [
     { key: 'dividend_yield_ttm', direction: 'desc' as const, operator: '>=' as const, threshold: 0.02 },
 ];
 
-/** Decimal sin separadores de miles: 1.234 podría ser 1,234 o 1234. */
+// BacktestRequest admite hasta 1.000 pb por componente. Dos tercios del
+// coste se envían como deslizamiento, por eso el máximo del total es 1.500 pb.
+const MAX_COST_PER_SIDE_BPS = 1500;
+
 /** Entero de recuento dentro de rango; texto o fuera de rango = inválido. */
 function parseBacktestCount(input: string, min: number, max: number): number | null {
     const value = input.trim();
@@ -26,6 +29,7 @@ function parseBacktestCount(input: string, min: number, max: number): number | n
     return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
 }
 
+/** Decimal sin separadores de miles: 1.234 podría ser 1,234 o 1234. */
 function parseBacktestDecimal(input: string, locale: string): number | null {
     const value = input.trim();
     if (!/^-?(?:\d+|\d*[.,]\d+)$/.test(value) || /^-?[1-9]\d*[.,]\d{3}$/.test(value)) return null;
@@ -129,7 +133,7 @@ export default function ScreenerBacktestPanel() {
             thresholdInput.current?.focus();
             return;
         }
-        if (cost === null || cost < 0) {
+        if (cost === null || cost < 0 || cost > MAX_COST_PER_SIDE_BPS) {
             setInvalidInput('cost');
             costInput.current?.focus();
             return;
@@ -269,8 +273,8 @@ export default function ScreenerBacktestPanel() {
                 <div className="space-y-4">
                     <p className="text-sm text-gray-300">
                         {t('screener.backtest.summary', {
-                            from: result.inicio ?? '—',
-                            to: result.fin ?? '—',
+                            from: formatUserDate(result.inicio, undefined, '—'),
+                            to: formatUserDate(result.fin, undefined, '—'),
                             excess: pct(result.exceso_cagr),
                             wins: result.periodos_ganados,
                             periods: result.periodos_comparados,

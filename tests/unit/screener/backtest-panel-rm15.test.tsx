@@ -36,6 +36,18 @@ describe('RM-15: signos por tipo de métrica y números con locale', () => {
         expect(screen.queryByText(volConMas)).not.toBeInTheDocument();
     });
 
+    it.each([
+        ['es', 'Ejecutar backtest', 'Del 1 ene 2020 al 1 ene 2022'],
+        ['en', 'Run backtest', 'From Jan 1, 2020 to Jan 1, 2022'],
+    ] as const)('no deja fechas ISO en el resumen de resultados (%s)', async (locale, button, period) => {
+        run.mockResolvedValueOnce(base);
+        renderPanel(locale);
+        fireEvent.click(screen.getByRole('button', { name: button }));
+        await screen.findByRole('table');
+        expect(screen.getByText((text) => text.startsWith(period))).toBeVisible();
+        expect(screen.queryByText(/2020-01-01|2022-01-01/)).not.toBeInTheDocument();
+    });
+
     it('datos nulos se leen como ausencia, no como cifra inventada', async () => {
         run.mockResolvedValueOnce({
             ...base,
@@ -49,6 +61,25 @@ describe('RM-15: signos por tipo de métrica y números con locale', () => {
 });
 
 describe('RM-15: entradas sin validar', () => {
+    it.each([
+        ['es', '1500,01', /Coste por lado/, 'Ejecutar backtest'],
+        ['en', '1500.01', /Cost per side/, 'Run backtest'],
+    ] as const)('no envía un deslizamiento fuera del límite de la API (%s)', async (locale, cost, label, button) => {
+        run.mockResolvedValueOnce(base);
+        renderPanel(locale);
+        const input = screen.getByRole('textbox', { name: label });
+        fireEvent.change(input, { target: { value: cost } });
+        fireEvent.click(screen.getByRole('button', { name: button }));
+        expect(run).not.toHaveBeenCalled();
+        expect(input).toHaveFocus();
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+
+        fireEvent.change(input, { target: { value: '1500' } });
+        fireEvent.click(screen.getByRole('button', { name: button }));
+        expect(run).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ commissionBps: 500, slippageBps: 1000 }));
+        expect(await screen.findByRole('table')).toBeVisible();
+    });
+
     it('topN o años inválidos no lanzan el cálculo y lo explican', async () => {
         renderPanel();
         fireEvent.change(screen.getByRole('textbox', { name: /Empresas en cartera|Holdings/ }), { target: { value: 'abc' } });
