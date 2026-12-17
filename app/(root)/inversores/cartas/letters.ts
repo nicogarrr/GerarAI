@@ -16,7 +16,7 @@ export type AuthorGroup = {
     /** Nombres de autor tal como están guardados en los documentos del
      *  grupo (variantes fusionadas incluidas): el chat de biblioteca
      *  filtra por el nombre guardado, no por el canónico que se pinta. */
-    aliases?: string[];
+    aliases: string[];
     letters: LetterDoc[];
 };
 
