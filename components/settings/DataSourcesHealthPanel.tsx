@@ -20,11 +20,16 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
     return (
         <div data-testid="data-sources-health">
             <p className="text-base text-gray-200">
-                {health.overall === 'healthy'
-                    ? t('settings.sourcesHealth.overallHealthy')
-                    : health.overall === 'degraded'
-                        ? t('settings.sourcesHealth.overallDegraded')
-                        : t('settings.sourcesHealth.overallUnknown')}
+                {/* Sin comprobar no es verde: el titular lo nombra y va en
+                    ámbar, igual que con problemas. Solo «Todo en orden»
+                    cuando todas constan sanas (ver data-sources-health). */}
+                <span className={health.overall === 'healthy' ? undefined : 'font-medium text-amber-300'}>
+                    {health.overall === 'healthy'
+                        ? t('settings.sourcesHealth.overallHealthy')
+                        : health.overall === 'degraded'
+                            ? t('settings.sourcesHealth.overallDegraded')
+                            : t('settings.sourcesHealth.overallUnknown', { unchecked: counts.unknown })}
+                </span>
                 {' · '}
                 {t('settings.sourcesHealth.summary', {
                     healthy: counts.healthy,
