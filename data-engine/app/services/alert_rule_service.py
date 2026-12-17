@@ -32,7 +32,11 @@ from app.services.alert_conditions import (
     required_sessions,
 )
 from app.services.canonical_close import close_basis
-from app.services.market_calendar import ticker_market_closed
+from app.services.market_calendar import (
+    exchange_for_ticker,
+    session_bounds,
+    ticker_market_closed,
+)
 from app.services.notification_service import NotificationService
 from app.services.number_format import format_number_es
 from app.services.portfolio_ledger_service import trade_price_fallbacks
@@ -193,6 +197,42 @@ def evidence_identity_for_observation(observation: dict, condition: dict | None)
         return f"earnings:{observation['earnings_run_id']}"
     elif kind == "financial_metric" and observation.get("financial_fact_id") is not None:
         return f"fact:{observation['financial_fact_id']}:{cond_key}"
+    return None
+
+
+def awaiting_session_price(
+    ticker: str | None, latest_date: date, now: datetime
+) -> date | None:
+    """Sesión ya abierta sin precio guardado de esa sesión, o None.
+
+    La frescura de pantalla (24 h desde el cierre) marca «fresh» el cierre
+    de ayer durante toda la sesión de hoy. Para una regla de variación eso
+    evaluaba en silencio el movimiento de AYER (ayer contra anteayer)
+    mientras el de hoy —p. ej. +11 % intradía— no existía aún en
+    ``market_prices`` porque el spot de hoy no había llegado: la tarjeta
+    decía «evaluada» y no había aviso ni motivo visible.
+
+    Si la sesión más reciente ya abrió (o cerró) y la última fila es de una
+    sesión anterior, se devuelve esa sesión: no se compara hasta que llegue
+    su precio (spot intradía o cierre oficial). Antes de la apertura, el
+    último cierre completado sí es la variación vigente y se evalúa.
+    Bolsa desconocida: None (comportamiento anterior, sin adivinar).
+    """
+    exchange = exchange_for_ticker(ticker)
+    if exchange is None:
+        return None
+    moment = now.astimezone(UTC)
+    for offset in range(-1, 8):
+        day = moment.date() - timedelta(days=offset)
+        try:
+            bounds = session_bounds(exchange, day)
+        except ValueError:
+            return None
+        if bounds is None:
+            continue
+        opened, _closed = bounds
+        if opened <= moment:
+            return day if latest_date < day else None
     return None
 
 
@@ -506,7 +546,8 @@ class AlertRuleService:
         session_gap = observation.get("status") == "session_gap"
         insufficient_observation = observation.get("status") == "insufficient_history"
         split_basis_unknown = observation.get("status") == "split_basis_unknown"
-        matched = False if stale_observation or session_gap or insufficient_observation or split_basis_unknown else self._matches(
+        awaiting_observation = observation.get("status") == "awaiting_session_price"
+        matched = False if stale_observation or session_gap or insufficient_observation or split_basis_unknown or awaiting_observation else self._matches(
             observed,
             str((rule.condition or {}).get("operator") or "=="),
             (rule.condition or {}).get("value"),
@@ -750,6 +791,8 @@ class AlertRuleService:
                 if insufficient_observation
                 else "skipped_split_basis_unknown"
                 if split_basis_unknown
+                else "skipped_awaiting_session_price"
+                if awaiting_observation
                 else "evaluated"
             ),
             "matched": bool(matched),
@@ -977,6 +1020,34 @@ class AlertRuleService:
                 current_value, previous_value = current_listed[0], previous_listed[0]
                 if previous_value == 0:
                     return None, {"kind": kind, "status": "missing_two_prices"}
+            # Sesión de hoy ya abierta y sin fila suya: el cociente sería el
+            # movimiento de la sesión anterior presentado como vigente. Se
+            # declara la espera (visible en la tarjeta) en vez de evaluar
+            # ayer como «fresh» por la ventana de 24 h. Un cierre realmente
+            # antiguo sigue siendo stale, que manda sobre la espera.
+            stale = close_is_stale(
+                prices[0].date,
+                company.exchange if company is not None else None,
+                get_settings().market_price_max_age_days,
+                ticker=company.ticker if company is not None else None,
+            )
+            if not stale:
+                session_day = awaiting_session_price(
+                    company.ticker if company is not None else None,
+                    prices[0].date,
+                    datetime.now(UTC),
+                )
+                if session_day is not None:
+                    return None, {
+                        "kind": kind,
+                        "status": "awaiting_session_price",
+                        "latest_date": prices[0].date.isoformat(),
+                        "previous_date": prices[1].date.isoformat(),
+                        "session_date": session_day.isoformat(),
+                        "basis": basis,
+                        "sources": [prices[0].source or "", prices[1].source or ""],
+                        "series_basis": close_basis(prices[0].source),
+                    }
             change = (Decimal(current_value) / Decimal(previous_value) - 1) * 100
             age_days = (date.today() - prices[0].date).days
             return change, {
@@ -987,16 +1058,7 @@ class AlertRuleService:
                 "sources": [prices[0].source or "", prices[1].source or ""],
                 "series_basis": close_basis(prices[0].source),
                 "age_days": age_days,
-                "status": (
-                    "stale"
-                    if close_is_stale(
-                        prices[0].date,
-                        company.exchange if company is not None else None,
-                        get_settings().market_price_max_age_days,
-                        ticker=company.ticker if company is not None else None,
-                    )
-                    else "fresh"
-                ),
+                "status": "stale" if stale else "fresh",
             }
         # Los eventos usan un cursor propio: avanzar last_evaluated_at durante el
         # cooldown consumia el evento sin avisar de el.
