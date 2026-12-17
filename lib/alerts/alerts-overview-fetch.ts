@@ -67,9 +67,15 @@ export async function fetchAlertsOverview(
     // Holder y no `let`: la asignación ocurre en el .then de la bandeja y
     // TS estrechaba la variable a null (nunca ve la asignación del closure),
     // dejando `delivered` en never al leer accessStatus.
-    const inboxState: { delivered: AlertsInboxArrival | null } = { delivered: null };
+    const inboxState: { delivered: AlertsInboxArrival | null; deniedStatus: 401 | 403 | null } = { delivered: null, deniedStatus: null };
     const inbox = fetchAlertInbox(0, true, undefined, search)
-        .then((value) => ({ value }), (error: unknown) => ({ error }))
+        .then((value) => ({ value }), (error: unknown) => {
+            const arrival = arrivalOf({ error });
+            if ('accessStatus' in arrival && (arrival.accessStatus === 401 || arrival.accessStatus === 403)) {
+                inboxState.deniedStatus = arrival.accessStatus;
+            }
+            return { error };
+        })
         .finally(() => { pending = false; });
     if (onInbox) {
         void inbox.then((read) => {
@@ -92,6 +98,8 @@ export async function fetchAlertsOverview(
             throw new Error(body.error ?? 'alerts overview: resultado ausente');
         }
         const { result, recent, telegramStatus } = data;
+        // Un overview degradado en HTTP 200 no confirma acceso a la bandeja.
+        if (inboxState.deniedStatus) throw new Error(`alerts overview http ${inboxState.deniedStatus}`);
         if (!result.ok) {
             // La bandeja puede seguir en vuelo y llegar por onInbox: se
             // declara pendiente para que la vista no dé el total por
@@ -132,6 +140,14 @@ export async function fetchAlertsOverview(
             return { result, telegramStatus, recent, page: null, inboxError: true };
         }
         return { result, telegramStatus, ...read.value };
+    } catch (error) {
+        // Si ya llegó una denegación de esta misma lectura, una caída o
+        // timeout tardío del overview no la borra. Su propio 401/403 sí
+        // es evidencia de acceso más reciente. No esperamos la bandeja
+        // si aún sigue en vuelo, ni cambiamos el 429 por sí solo.
+        const overviewDenied = error instanceof Error && /^alerts overview http (401|403)$/.test(error.message);
+        if (inboxState.deniedStatus && !overviewDenied) throw new Error(`alerts overview http ${inboxState.deniedStatus}`);
+        throw error;
     } finally {
         clearTimeout(timeout);
     }

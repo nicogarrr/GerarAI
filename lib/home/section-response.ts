@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { sectionErrorKey } from '@/lib/section-error';
+import { AppError } from '@/lib/types/errors';
 import type { ServerTimer } from '@/lib/home/server-timing';
 
 /**
@@ -18,18 +19,22 @@ export async function sectionResponse<T>(
     read: () => Promise<T>,
     fallback: T,
     timer?: ServerTimer,
+    options?: { preserveForbiddenStatus?: boolean },
 ): Promise<NextResponse> {
     // Con `timer` la lectura se mide como `data` y la cabecera Server-Timing se
     // añade al final (solo observabilidad: cuerpo y estado no cambian).
     const timed = timer ? () => timer.measure('data', read) : read;
-    const build = (body: { data: T; error: string | null }) => {
+    const build = (body: { data: T; error: string | null }, status = 200) => {
         const headers: Record<string, string> = { 'Cache-Control': 'no-store' };
         if (timer) headers['Server-Timing'] = timer.header();
-        return NextResponse.json(body, { headers });
+        return NextResponse.json(body, { headers, status });
     };
     try {
         return build({ data: await timed(), error: null });
     } catch (error) {
+        if (options?.preserveForbiddenStatus && error instanceof AppError && error.statusCode === 403) {
+            return build({ data: fallback, error: 'ui.sectionError.session' }, error.statusCode);
+        }
         return build({ data: fallback, error: sectionErrorKey(error) });
     }
 }

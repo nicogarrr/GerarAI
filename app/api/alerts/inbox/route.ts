@@ -14,7 +14,10 @@ async function getHandler(request: Request) {
         || search.length > 20) {
         return Response.json({ error: 'invalid-page' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
     }
-    return sectionResponse(() => getAlertInbox(Number(raw), priority === 'true', search), null);
+    // Un 403 del motor acredita denegación de permiso. Un 401 del motor
+    // también puede ser un fallo de firma y no acredita una sesión caducada;
+    // el 401 local lo sigue produciendo withAuthErrors.
+    return sectionResponse(() => getAlertInbox(Number(raw), priority === 'true', search), null, undefined, { preserveForbiddenStatus: true });
 }
 
 export const GET = withAuthErrors(getHandler);
