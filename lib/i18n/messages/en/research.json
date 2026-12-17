@@ -624,6 +624,8 @@
   "scopeValuableUnavailableTitle": "It was not possible to determine which companies are valuable.",
   "scopeValuableUnavailableDescription": "The thesis list is not available right now; the full index remains available.",
   "sortLabel": "Sort by",
+  "sortUnavailableTitle": "This sort order is unavailable.",
+  "sortUnavailableDescription": "The thesis list is unavailable. Try again or view the index by relevance.",
   "sortAria": "Index order",
   "sort": {
     "relevance": "Relevance",

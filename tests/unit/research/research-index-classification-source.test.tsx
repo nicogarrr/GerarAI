@@ -20,7 +20,7 @@ vi.mock('@/lib/actions/research.actions', () => ({
     getResearchCompanySnapshotsLean: mocks.lean,
     getResearchPortfolioPositions: mocks.positions,
 }));
-vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: mocks.watchlist }));
+vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: mocks.watchlist, getExtendedQuotes: async () => ({}) }));
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges: mocks.dated }));
 
 import ResearchPage from '@/app/(root)/research/page';
@@ -72,6 +72,30 @@ describe('/research: clasificación lean y visibles completos', () => {
         expect(html).toContain('<main');
         const fullTickers = mocks.snapshots.mock.calls.flatMap((call) => call[0] as string[]);
         expect(fullTickers.slice().sort()).toEqual(['AAA', 'BBB']);
+    });
+
+    it('no muestra ni pagina un ranking que depende de una lista de tesis no disponible', async () => {
+        mocks.dashboard.mockResolvedValue({
+            companies: Array.from({ length: 90 }, (_, i) => company(`FIX${i}`)),
+            thesisTickers: null,
+        });
+        const doc = new DOMParser().parseFromString(
+            await render({ scope: 'all', sort: 'margin', page: '2', q: 'FIX' }), 'text/html',
+        );
+        expect(doc.body.textContent).toContain('No se pudo ordenar por este criterio');
+        expect(doc.querySelector('a[href="/research?q=FIX&scope=all&sort=margin&page=2"]')?.textContent).toContain('Reintentar');
+        expect(doc.querySelector('a[href="/research?q=FIX&scope=all"]')?.textContent).toContain('Relevancia');
+        expect(doc.querySelector('a[href^="/research/FIX"]')).toBeNull();
+        expect(doc.querySelector('nav[aria-label="Paginación de empresas"]')).toBeNull();
+        expect(mocks.dated).not.toHaveBeenCalled();
+    });
+
+    it('no confunde falta de lista de tesis con cero resultados al buscar dentro de Valorables', async () => {
+        mocks.dashboard.mockResolvedValue({ companies: [company('AAA')], thesisTickers: null });
+        const html = await render({ scope: 'valuable', q: 'AAA' });
+        expect(html).toContain('No se pudo calcular qué empresas son valorables');
+        expect(html).not.toContain('sin coincidencias');
+        expect(mocks.dated).not.toHaveBeenCalled();
     });
 
     it('la clasificación se cachea por usuario Y modo: lean cacheado no sirve al orden por cobertura', async () => {
