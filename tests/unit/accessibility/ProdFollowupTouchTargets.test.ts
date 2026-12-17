@@ -142,8 +142,8 @@ describe('production mobile follow-up touch controls', () => {
         // w=78 h=14), «ver sus 3 escenarios» (valoracion, w=123 h=14) y la
         // accion de panel «Anadir a la biblioteca» (w=148 h=20) quedaban <44px.
         const audit = src('components/research/SourceAuditDetail.tsx');
-        // El destino de tesis es ahora el ancla #tesis-actual de la ficha.
-        const thesisLinks = (audit.match(/#tesis-actual|view=thesis/g) || []).length;
+        // Solo las publicaciones identificables tienen enlace, fijado por versión.
+        const thesisLinks = (audit.match(/\/tesis\?versionId=/g) || []).length;
         const thesisTactile = (audit.match(/before:-inset-x-2 before:-inset-y-4/g) || []).length;
         expect(thesisLinks).toBeGreaterThan(0);
         expect(thesisTactile).toBe(thesisLinks);

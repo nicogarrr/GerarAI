@@ -84,15 +84,22 @@ describe('ShareCapitalPanel', () => {
 });
 
 const audit = (over: Record<string, unknown> = {}) => ({
-    passed: false, created_at: '2026-10-01T10:00:00Z', thesis_version: 3, required_fixes: [], unsupported_claims: [], data_conflicts: [], weak_claims: [], ...over,
+    passed: false, created_at: '2026-10-01T10:00:00Z', thesis_version: 3, thesis_version_id: 703, thesis_published: true, required_fixes: [], unsupported_claims: [], data_conflicts: [], weak_claims: [], ...over,
 }) as never;
 
 describe('SourceAuditDetail', () => {
     it('enlace a la tesis con versión y ticker codificado', () => {
         render(<SourceAuditDetail audit={audit()} ticker="BRK/B" />);
-        expect(screen.getByRole('link', { name: 'Ver tesis v3' })).toHaveAttribute('href', '/research/BRK%2FB#tesis-actual');
-        render(<SourceAuditDetail audit={audit({ thesis_version: null })} ticker="X" />);
-        expect(screen.getByRole('link', { name: 'Ver tesis' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Ver tesis v3' })).toHaveAttribute('href', '/research/BRK%2FB/tesis?versionId=703&version=3');
+    });
+    it.each([
+        { thesis_version: null }, { thesis_version_id: null }, { thesis_published: false },
+        { thesis_published: undefined }, { thesis_version: 0 }, { thesis_version_id: 0 },
+        { thesis_version_id: 2147483648 }, { thesis_version: 1.5 },
+    ])('sin publicación identificable no apunta a la actual: %j', (fields) => {
+        render(<SourceAuditDetail audit={audit(fields)} ticker="X" />);
+        expect(screen.queryByRole('link')).toBeNull();
+        expect(screen.getByText(/no está disponible/i)).toBeInTheDocument();
     });
     it('auditoría bloqueada sin ningún motivo: lo dice en vez de callar', () => {
         render(<SourceAuditDetail audit={audit()} ticker="X" />);

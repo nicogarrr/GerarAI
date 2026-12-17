@@ -780,20 +780,37 @@ def thesis_versions(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
     db: Session = Depends(get_db),
+    published_version_id: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
 ) -> list[dict]:
     company = resolve_company(db, ticker)
     if not company:
+        if published_version_id is not None:
+            return []
         raise HTTPException(status_code=404, detail="Company not found")
+    statement = select(ThesisVersion).where(ThesisVersion.company_id == company.id)
+    if published_version_id is not None:
+        # Lectura fijada desde Fuentes. Antes de paginar y sin fallback a la
+        # última, la compartida ni un borrador de igual número de versión.
+        tenant_id = session_tenant_id(db)
+        if tenant_id is None:
+            return []
+        statement = statement.where(
+            ThesisVersion.id == published_version_id,
+            ThesisVersion.tenant_id == tenant_id,
+            ThesisVersion.status == "published",
+        )
     versions = list(
         db.scalars(
-            select(ThesisVersion)
-            .where(ThesisVersion.company_id == company.id)
-            .order_by(desc(ThesisVersion.version))
+            statement.order_by(desc(ThesisVersion.version))
             .offset((page - 1) * page_size)
             .limit(page_size)
         ).all()
     )
     reasons = thesis_withheld_reasons(db, versions)
+    if published_version_id is not None and any(reasons.values()):
+        # Misma respuesta que si no existiera; ni siquiera los metadatos
+        # archivados son necesarios para leer una tesis retenida.
+        return []
     return [withhold_thesis_payload(ThesisOut.model_validate(row).model_dump(), row, reasons[row.id])
             for row in versions]
 

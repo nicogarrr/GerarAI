@@ -51,6 +51,8 @@ import { ThesisSocialPanel } from '@/components/research/ThesisSocialPanel';
 import { getThesisComments, getThesisVotes } from '@/lib/actions/thesis-community.actions';
 import { getThesisSocialState } from '@/lib/actions/thesis-social.actions';
 import { redirect } from 'next/navigation';
+import ThesisMarkdown from '@/components/research/ThesisMarkdown';
+import type { components } from '@/lib/research/openapi.generated';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,9 +61,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('research.thesisDoc.metaTitle'), description: t('research.thesisDoc.metaDescription') };
 }
 
+type ThesisQuery = {
+  expertRun?: string | string[];
+  versionId?: string | string[];
+  version?: string | string[];
+};
+
 type PageProps = {
   params: Promise<{ ticker: string }>;
-  searchParams?: Promise<{ expertRun?: string | string[] }>;
+  searchParams?: Promise<ThesisQuery>;
 };
 
 /** `?expertRun=N` abre entera una corrida anterior del equipo de expertos. */
@@ -227,10 +235,12 @@ function tocFor(thesis: ThesisLike, extra: { provenance: boolean; fromMarkdown?:
  * un borrador mas reciente se anuncia sin cifras ni margen (regla vigente).
  */
 export default async function ThesisReadingPage({ params, searchParams }: PageProps) {
-  // Una sola URL de lectura en producción: la tesis de la ficha. La ruta
-  // histórica se conserva renderizable para los tests de estados (NODE_ENV
-  // test) y redirige a la sección de tesis de la ficha en el
-  // servidor de producción.
+  const query = await searchParams;
+  if (query?.versionId !== undefined || query?.version !== undefined) {
+    // Nunca seguir a la ficha cuando se pidió una versión, ni con un enlace incompleto.
+    return readAuditThesis((await params).ticker.toUpperCase(), query);
+  }
+  // Sin selección histórica se conserva la lectura canónica de la ficha.
   if (process.env.NODE_ENV === 'production') {
     const { ticker } = await params;
     redirect(`/research/${encodeURIComponent(ticker)}?section=tesis-actual`);
@@ -239,7 +249,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   const { formatGeneratedDate, formatPercent, formatUserDate } = createFormatters(locale);
   const { ticker: rawTicker } = await params;
   const ticker = rawTicker.toUpperCase();
-  const expertRun = parseExpertRun((await searchParams)?.expertRun);
+  const expertRun = parseExpertRun(query?.expertRun);
 
   // «Nuestro acierto» en paralelo; null si falla, sin tumbar la tesis.
   const trackRecordRead = getThesisTrackRecord(ticker);
@@ -698,6 +708,78 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
           </div>
         ) : null}
       </div>
+    </main>
+  );
+}
+
+function auditNumber(raw: string | string[] | undefined): number | null {
+  if (typeof raw !== 'string' || !/^[1-9]\d{0,9}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n <= 2_147_483_647 ? n : null;
+}
+
+/** Solo el documento archivado: compartir, exportar o consultar /latest operaría sobre otra versión. */
+async function readAuditThesis(ticker: string, query: ThesisQuery) {
+  const [t, locale] = await Promise.all([getT(), getLocale()]);
+  const encoded = encodeURIComponent(ticker);
+  const id = auditNumber(query.versionId);
+  const version = auditNumber(query.version);
+  type Thesis = components['schemas']['ThesisOut'];
+  let archived: Thesis | null = null;
+  let failed = false;
+  if (id && version && query.expertRun === undefined) {
+    const { researchRequest } = await import('@/lib/research/client');
+    try {
+      const rows = await researchRequest<Thesis[]>(
+        `/api/thesis/${encoded}/versions?published_version_id=${id}&page_size=1`,
+        { cache: 'no-store', timeoutMs: 12_000 },
+      );
+      // También frente a un backend antiguo que ignore el filtro.
+      const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+      if (row?.id === id && row.version === version && row.status === 'published'
+          && row.shared === false && !row.stale && !row.valuation_withheld_reason
+          && row.margin_of_safety_status !== 'withheld'
+          && typeof row.thesis_markdown === 'string' && row.thesis_markdown.trim()) {
+        archived = row;
+      }
+    } catch (error) {
+      failed = !(error instanceof AppError && [401, 403, 404].includes(error.statusCode));
+    }
+  }
+
+  const date = archived && createFormatters(locale).formatGeneratedDate(archived.created_at);
+  // El generador ya incluye el título de la tesis en el Markdown.
+  const markdown = archived?.thesis_markdown ?? '';
+  const firstLine = markdown.split('\n', 1)[0].trimEnd();
+  const body = firstLine.startsWith('# ') && firstLine.endsWith(` ${ticker} — v${version}`)
+    ? markdown.slice(firstLine.length).trimStart()
+    : markdown.replace(/^# /, '## ');
+  const heading = t('research.thesisDoc.eyebrow');
+  return (
+    <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">
+      <Link href={`/research/${encoded}?view=fuentes#fuentes`} prefetch={false}
+        className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
+        <ArrowLeft aria-hidden="true" size={16} />{t('research.fichaNextSources')}
+      </Link>
+      {archived ? (
+        <article className="space-y-4">
+          <header>
+            <p className="text-sm text-gray-400">{t('research.fichaVersionHistory')}</p>
+            <h1 className="text-2xl font-semibold">
+              {heading}{' '}<span className="block [overflow-wrap:anywhere] sm:inline">{ticker} · v{archived.version}</span>
+            </h1>
+            {date && <p className="text-sm text-gray-400">{t('research.thesisDoc.generatedOn', { date })}</p>}
+          </header>
+          <ThesisMarkdown locale={locale} content={body} />
+          <footer className="text-xs leading-6 text-gray-400">{t('research.thesisDoc.disclaimer')}</footer>
+        </article>
+      ) : failed ? (
+        <div role="alert">
+          <p>{t('research.thesisDoc.loadFailedTitle', { ticker })}</p>
+          <a className="inline-flex min-h-11 items-center text-teal-300 underline"
+            href={`/research/${encoded}/tesis?versionId=${id}&version=${version}`}>{t('research.thesisDoc.retry')}</a>
+        </div>
+      ) : <p role="status">{t('ui.system.unavailable', { feature: heading })}</p>}
     </main>
   );
 }
