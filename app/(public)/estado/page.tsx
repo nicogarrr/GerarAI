@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic';
  * Página pública de estado: sin sesión, operativo/degradado/caído por
  * componente (web, motor, BD, caché, buscador, almacenamiento, pool,
  * trabajos, índice e IA), cruzando health + readiness del backend.
- * La sonda se espera en el servidor (misma caché de 5 s que
+ * La sonda se espera en el servidor (misma caché de 15 s que
  * /api/backend-status) para que el HTML inicial ya diga el estado real:
  * antes el SSR solo pintaba «Comprobando…» y sin JS —o con JS lento—
  * la página que informa de una caída no informaba de nada (r33), y el
