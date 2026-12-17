@@ -20,7 +20,10 @@ def probability_weighted_value(scenarios: list[Scenario]) -> dict:
     renormalizarla a tercios cambiaba el valor justo sin aviso
     (re-auditoría 2026-12-14, P0-3), así que es ``ValueError`` y quien
     llama decide el respaldo declarado. Probabilidades negativas, > 1 o
-    no finitas también.
+    no finitas también, y valores por acción no finitos: un escenario
+    NaN/inf (p. ej. un múltiplo implícito desbordado) producía un
+    esperado NaN/inf con apariencia de resultado, en vez de N/D
+    declarado por quien llama.
     """
     if not scenarios:
         raise ValueError("at least one scenario is required")
@@ -41,6 +44,16 @@ def probability_weighted_value(scenarios: list[Scenario]) -> dict:
             raise ValueError(
                 f"scenario {scenario.name!r} probability {probability!r} "
                 "is outside [0, 1]"
+            )
+        value = scenario.value_per_share
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not isfinite(value)
+        ):
+            raise ValueError(
+                f"scenario {scenario.name!r} value_per_share {value!r} "
+                "is not a finite number"
             )
     probability_sum = sum(s.probability for s in scenarios)
     if probability_sum_issue(s.probability for s in scenarios) is not None:
