@@ -272,11 +272,18 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     # ahora su evento, titular y URL; la empresa es la relación
     # compartida y los eventos se cargan en un solo IN por lote
     # (sin N+1), que es lo que este test vigila.
+    # La dirección va declarada adversa a propósito: sin declararla,
+    # NewsEvent nace «neutral» (default del modelo) y el triaje capa
+    # toda noticia neutra a medium antes del tope por empresa
+    # (alert_triage._direction_cap: neutra como mucho medium, solo
+    # el lado adverso no capa). Con el default, las 2.100 filas
+    # «high» salían 0 high / 2.100 medium y el tope de tres
+    # accionables por empresa que este test vigila ni se ejercía.
     events = [
         NewsEvent(
             company_id=company.id, title=f"Ficticia publica su informe {i}",
             source="SEC", url=f"https://example.test/filing-{i}",
-            date=now, metadata_={},
+            date=now, metadata_={}, impact_direction="negative",
         )
         for i in range(2100)
     ]
