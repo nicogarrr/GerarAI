@@ -9,6 +9,7 @@ import { useChartColors } from '@/lib/charts/chart-colors';
 import { COLOR_KEYS } from './allocation-colors';
 import { buildAllocationSlices, CASH_SLICE_SYMBOL, valuedOpenHoldings } from '@/lib/portfolio-allocation';
 import { netRisk, weightOnNet } from '@/lib/portfolio/net-risk';
+import { formatWipeoutShock } from '@/lib/portfolio/wipeout-display';
 
 type Props = {
     holdings: PortfolioHolding[];
@@ -79,6 +80,8 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
     const risk = netRisk({ equityValue, grossExposureValue, cash, marginDebt, totalValue: netValue });
     const showNetRisk = risk !== null && risk.leveraged && risk.grossExposurePctNet !== null;
     const topWeightNet = concentrationSlice ? weightOnNet(concentrationSlice.value, netValue) : null;
+
+    const wipeout = risk?.wipeoutShockPct == null ? null : formatWipeoutShock(f, Math.abs(risk.wipeoutShockPct), 0);
 
     return (
         <div className="@container surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5">
@@ -153,8 +156,10 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                             netAfter: f.formatMoney(scenario.netAfter, baseCurrency ?? 'EUR'),
                         })).join(' · ')}
                     </p>
-                    {risk.wipeoutShockPct !== null ? (
-                        <p>{ti('portfolio.allocation.netWipeout', { shock: f.formatPercent(Math.abs(risk.wipeoutShockPct), { fromRatio: true, digits: 0 }) })}</p>
+                    {wipeout !== null ? (
+                        <p>{wipeout.kind === 'interval'
+                            ? ti('portfolio.allocation.netWipeoutBelowPrecision', { limit: wipeout.upper })
+                            : ti('portfolio.allocation.netWipeout', { shock: wipeout.value })}</p>
                     ) : null}
                     {/* Un solo N/D honesto: sin requisito de mantenimiento ni
                         tipo del bróker no hay distancia a margin call, buffer

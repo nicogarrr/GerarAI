@@ -103,7 +103,9 @@
     "exposure": "Your positions are worth {grossPct} of your net worth.",
     "debt": "margin debt {debt} ({debtPct} of net)",
     "scenario": "If positions fall {shock}, your net worth moves {netChange} to {netAfter}.",
-    "wipeout": "A uniform {shock} fall in positions would wipe out your net worth (a margin call would come first).",
+    "wipeout": "A uniform {shock} fall in positions would wipe out your net worth.",
+    "wipeoutBelowPrecision": "The theoretical threshold for a uniform fall that would wipe out your net worth is below {limit}.",
+    "wipeoutInterval": "Above {lower} and below {upper}",
     "marginUnknown": "Distance to a margin call, buffer and annual margin cost: N/A, your broker does not share its maintenance requirement or interest rate with GerarAI."
   },
   "alertText": {

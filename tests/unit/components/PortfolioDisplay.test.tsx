@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({ getSignals: vi.fn() }));
 vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({ fetchHoldingSignals: h.getSignals }));
@@ -167,6 +167,23 @@ describe('PortfolioAllocation', () => {
         expect(risk).not.toHaveTextContent(/caen -20/);
         expect(risk).toHaveTextContent(/caída uniforme del 50\s?%/);
         expect(risk).not.toHaveTextContent(/del -50/);
+    });
+
+    it.each([
+        ['es', /^El umbral teórico de caída uniforme que anularía tu patrimonio neto es inferior al 0,01\s?%\.$/, /^Distancia a la llamada de margen.*N\/D/],
+        ['en', /^The theoretical threshold for a uniform fall that would wipe out your net worth is below 0\.01%\.$/, /^Distance to a margin call.*N\/A/],
+    ] as const)('umbral positivo diminuto no se pinta como cero en Cartera (%s)', (locale, sentence, margin) => {
+        render(<LocaleProvider locale={locale}><PortfolioAllocation holdings={[holding('AAA', 100_000, { quantity: 1 })]}
+            cash={-99_999} netValue={1} equityValue={100_000} grossExposureValue={100_000} marginDebt={99_999} /></LocaleProvider>);
+        const card = within(screen.getByTestId('allocation-net-risk'));
+        expect(card.getByText(sentence)).toBeVisible();
+        expect(card.getByText(margin)).toBeVisible();
+    });
+
+    it('sin patrimonio positivo no presenta un umbral de anulación', () => {
+        render(<PortfolioAllocation holdings={[holding('AAA', 100_000, { quantity: 1 })]}
+            cash={-100_000} netValue={0} equityValue={100_000} grossExposureValue={100_000} marginDebt={100_000} />);
+        expect(screen.queryByText(/anularía tu patrimonio/)).not.toBeInTheDocument();
     });
 
     it('caja positiva y caja 0', () => {
