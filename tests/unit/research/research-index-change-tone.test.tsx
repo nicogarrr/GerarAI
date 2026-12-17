@@ -9,14 +9,17 @@ const mocks = vi.hoisted(() => ({
     positions: vi.fn(),
     watchlist: vi.fn(),
     dated: vi.fn(),
+    extended: vi.fn(),
+    snapshotsLean: vi.fn(),
 }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('@/lib/actions/research.actions', () => ({
     getResearchDashboard: mocks.dashboard,
     getResearchCompanySnapshots: mocks.snapshots,
+    getResearchCompanySnapshotsLean: mocks.snapshotsLean,
     getResearchPortfolioPositions: mocks.positions,
 }));
-vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: mocks.watchlist }));
+vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: mocks.watchlist, getExtendedQuotes: mocks.extended }));
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges: mocks.dated }));
 
 import ResearchPage from '@/app/(root)/research/page';
@@ -30,7 +33,9 @@ const dated = (changePercent: number) => ({
 });
 
 beforeEach(() => {
-    for (const key of ['dashboard', 'snapshots', 'positions', 'watchlist', 'dated'] as const) mocks[key].mockReset();
+    for (const key of ['dashboard', 'snapshots', 'positions', 'watchlist', 'dated', 'extended', 'snapshotsLean'] as const) mocks[key].mockReset();
+    mocks.extended.mockResolvedValue({});
+    mocks.snapshotsLean.mockResolvedValue({ snapshots: {}, missing: [] });
     mocks.positions.mockResolvedValue([]);
     mocks.watchlist.mockResolvedValue({ items: [], unavailable: false });
     mocks.snapshots.mockResolvedValue({ snapshots: {}, missing: [] });
@@ -51,9 +56,12 @@ describe('/research: tono de la variación en las tarjetas', () => {
         const { prelude } = await prerender(page);
         const html = await new Response(prelude).text();
         // El espacio antes de % es NBSP en es-ES: \s* lo cubre.
-        expect(html).toMatch(/font-mono text-xs text-gray-500">0,00\s*%/);
-        expect(html).toMatch(/font-mono text-xs text-good">\+0,01\s*%/);
-        expect(html).toMatch(/font-mono text-xs text-bad">-0,01\s*%/);
-        expect(html).toMatch(/font-mono text-xs text-gray-500">Variación N\/D/);
+        expect(html).toMatch(/font-mono[^"]*text-gray-500">0,00\s*%/);
+        expect(html).toMatch(/font-mono[^"]*text-good">\+0,01\s*%/);
+        expect(html).toMatch(/font-mono[^"]*text-bad">-0,01\s*%/);
+        // Sin cierre datado no hay variación que tonar: precio no disponible
+        // con su motivo, en neutro.
+        expect(html).toContain('Precio N/D');
+        expect(html).toContain('Sin cierre registrado');
     });
 });
