@@ -6,7 +6,7 @@ import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { isHoyPulsoEnabled } from '@/lib/config/hoy-resumenes';
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 import { conPlazo, RESUMENES_PULSO_PLAZO_MS } from '@/lib/market/resumenes-sesion';
-import { pulsoHoy } from '@/lib/market/pulso-hoy';
+import { pulsoHoy, textoBases } from '@/lib/market/pulso-hoy';
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 import { changeToneClass } from '@/lib/format';
 import { PageHeader } from '@/components/ui/page-header';
@@ -83,6 +83,10 @@ export default async function HoyPage() {
                 <>
                     <section aria-label={t('markets.hoy.metaTitle')} className="mt-6 rounded-xl border border-gray-800 bg-surface-1 p-4">
                         <p className="text-lg font-semibold text-gray-100">{t(`markets.hoy.tono.${pulso.tono}`)}</p>
+                        <p className="mt-1 text-sm leading-relaxed text-gray-300">
+                            {t('markets.hoy.sesion', { date: fmt.formatMarketDate(pulso.fechaSesion) })}
+                            {' · '}{textoBases(pulso, t, fmt.formatMarketDate)}
+                        </p>
                         <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
                             <div>
                                 <dt className="text-sm text-gray-400">{t('markets.hoy.amplitud')}</dt>
@@ -124,19 +128,11 @@ export default async function HoyPage() {
                                 planos: pulso.planos, medidos: pulso.medidos,
                             })}
                         </p>
-                        {/* As-of único: sesión y dato más reciente en un solo
-                            bloque, no dos párrafos de fecha seguidos. */}
-                        {pulso.fechaSesion !== null || pulso.actualizadoEn !== null ? (
+                        {pulso.excluidosOtraSesion > 0 || pulso.actualizadoEn !== null ? (
                             <p className="mt-4 text-sm text-gray-400">
-                                {pulso.fechaSesion !== null ? (
-                                    <>
-                                        {t('markets.hoy.sesion', { date: fmt.formatMarketDate(pulso.fechaSesion) })}
-                                        {pulso.excluidosOtraSesion > 0
-                                            ? <> · {t('markets.hoy.otraSesion', { count: pulso.excluidosOtraSesion })}</>
-                                            : null}
-                                    </>
-                                ) : null}
-                                {pulso.fechaSesion !== null && pulso.actualizadoEn !== null ? '. ' : null}
+                                {pulso.excluidosOtraSesion > 0
+                                    ? <>{t('markets.hoy.otraSesion', { count: pulso.excluidosOtraSesion })}. </>
+                                    : null}
                                 {pulso.actualizadoEn !== null
                                     ? t('markets.hoy.actualizado', {
                                         time: fmt.formatUserDateTime(pulso.actualizadoEn * 1000, {
@@ -183,6 +179,11 @@ export default async function HoyPage() {
                                     {' · '}
                                     {/* VIX en positivo = más volatilidad: tono de riesgo, no verde. */}
                                     <span className={changeToneClass(pulso.vix.changePercent, true)}>{pct(pulso.vix.changePercent)}</span>
+                                    {pulso.vix.changeReferenceDate ? (
+                                        <span className="block text-sm text-gray-400">
+                                            {t('markets.live.changeBase', { date: fmt.formatMarketDate(pulso.vix.changeReferenceDate) })}
+                                        </span>
+                                    ) : null}
                                 </p>
                             </div>
                         </section>

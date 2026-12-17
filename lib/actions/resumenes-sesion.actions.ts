@@ -5,7 +5,8 @@ import { isResumenesSesionEnabled } from '@/lib/config/hoy-resumenes';
 import { getAiAvailability } from '@/lib/actions/ai-availability.actions';
 import { chatWithPortfolio } from '@/lib/actions/brain.actions';
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
-import { pulsoHoy } from '@/lib/market/pulso-hoy';
+import { pulsoHoy, textoBases } from '@/lib/market/pulso-hoy';
+import { createTranslator } from '@/lib/i18n/translate';
 import {
     RESUMENES_DISPONIBILIDAD_PLAZO_MS,
     RESUMENES_PULSO_PLAZO_MS,
@@ -63,8 +64,10 @@ export async function generarResumenIA(slot: ResumenSlot): Promise<GenerarResume
     const pulso = pulsoHoy(snapshot?.groups[0]?.quotes ?? []);
     const cifras = pulso.tono === 'sin_datos'
         ? 'Ahora mismo no hay índices con cambio medible en el panel de mercados.'
-        : `Pulso de índices ahora mismo: ${pulso.suben} suben y ${pulso.bajan} bajan de ${pulso.medidos} medidos; `
-            + `mediana de la sesión ${pulso.medianaPct?.toFixed(2)} %; tono ${pulso.tono}.`;
+        : `Pulso de índices del ${pulso.fechaSesion} (Madrid): ${pulso.suben} suben y ${pulso.bajan} bajan de ${pulso.medidos} medidos; `
+            + `variación mediana ${pulso.medianaPct?.toFixed(2)} %; tono ${pulso.tono}. `
+            + textoBases(pulso, createTranslator('es'), day => day)
+            + (pulso.sesionVerificada ? '.' : '. Cita las bases y no presentes estos cambios como diarios.');
     try {
         const respuesta = await chatWithPortfolio(
             `Redacta el resumen de mercado ${ENFOQUE[slot]}. ${cifras} `

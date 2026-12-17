@@ -27,6 +27,7 @@
  * Modulo PURO: sin imports de servidor, para probarlo con node --test.
  */
 
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { IBEX_35_PRICE_SESSION_CALENDAR, isIbexPriceSession, previousIbexPriceSession } from './ibex-session-calendar.ts';
 import type { LiveQuoteInstrumentKey } from './live-quote-instrument-keys.generated.ts';
 
@@ -75,6 +76,9 @@ export interface LiveQuote extends LiveQuoteSpec {
      *  La base del % se declara junto a la cifra: un premercado del 15-dic
      *  contra el cierre del 11-dic no puede leerse como «hoy». */
     changeReferenceDate?: string | null;
+    /** Solo una sesión regular contra un cierre acreditado por el calendario
+     *  de su plaza. Un hueco limpio entre barras no basta para afirmarlo. */
+    previousSessionVerified?: boolean;
     /** Epoch segundos, segun Yahoo. */
     timestamp: number | null;
     /** Divisa que informa Yahoo (informativa; no fija la unidad). */
@@ -238,6 +242,7 @@ export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null
         ? postReferenceFromBars(bars, best.time, timezone)
         : referenceFromBars(bars, best.time, timezone);
     let reference = candidateReference;
+    let previousSessionVerified = false;
     if (spec.kind === 'indice' && spec.symbol === IBEX_35_PRICE_SESSION_CALENDAR.symbol) {
         // El calendario SIBE acredita la fecha esperada, no sustituye el precio de Yahoo.
         // Si la barra falta entera o llega sin cierre, no se puede retroceder otra sesión.
@@ -248,6 +253,7 @@ export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null
             ? (isIbexPriceSession(day) ? day : null)
             : previousIbexPriceSession(day);
         if (expected === null || reference?.date !== expected) reference = null;
+        else previousSessionVerified = best.session === 'regular';
     }
     const prevClose = reference?.close ?? null;
     const change = prevClose === null ? null : best.price - prevClose;
@@ -258,6 +264,7 @@ export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null
         change,
         changePercent,
         changeReferenceDate: reference?.date ?? null,
+        previousSessionVerified,
         timestamp: best.time,
         currency: typeof meta.currency === 'string' ? meta.currency : null,
         session: best.session,

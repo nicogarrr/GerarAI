@@ -5,7 +5,7 @@ import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { isResumenesSesionEnabled } from '@/lib/config/hoy-resumenes';
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
-import { pulsoHoy } from '@/lib/market/pulso-hoy';
+import { pulsoHoy, textoBases } from '@/lib/market/pulso-hoy';
 import {
     RESUMENES_DISPONIBILIDAD_PLAZO_MS,
     RESUMENES_HORARIO,
@@ -72,7 +72,7 @@ export default async function ResumenesPage() {
         cookieStore.get(EXPERIENCE_MODE_COOKIE)?.value,
     ));
 
-    const detalleDatos = (
+    const detalleDatos = pulso.tono === 'sin_datos' ? null : (
         <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-gray-200">
             <p>
                 {t(`markets.hoy.tono.${pulso.tono}`)}
@@ -135,6 +135,9 @@ export default async function ResumenesPage() {
                         <span className={changeToneClass(pulso.vix.changePercent, true)}>
                             {fmt.formatPercent(pulso.vix.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                         </span>
+                        {pulso.vix.changeReferenceDate
+                            ? <> {t('markets.live.changeBase', { date: fmt.formatMarketDate(pulso.vix.changeReferenceDate) })}</>
+                            : null}
                     </span>
                 </p>
             ) : null}
@@ -143,15 +146,9 @@ export default async function ResumenesPage() {
                 cuándo se tomó la foto (fetchedAt). */}
             {fotoEnMs !== null ? (
                 <p className="text-gray-400">
-                    {nivel.fullAsOf && pulso.fechaSesion !== null ? (
-                        <>
-                            {t('markets.resumenes.sesion', { date: fmt.formatMarketDate(pulso.fechaSesion) })}
-                            {pulso.excluidosOtraSesion > 0
-                                ? <> · {t('markets.resumenes.otraSesion', { count: pulso.excluidosOtraSesion })}</>
-                                : null}
-                            {' · '}
-                        </>
-                    ) : null}
+                    {nivel.fullAsOf && pulso.excluidosOtraSesion > 0
+                        ? <>{t('markets.resumenes.otraSesion', { count: pulso.excluidosOtraSesion })} · </>
+                        : null}
                     {t('markets.hoy.actualizado', {
                         time: fmt.formatUserDateTime(fotoEnMs),
                     })}
@@ -213,6 +210,10 @@ export default async function ResumenesPage() {
                     </div>
                 ) : (
                     <>
+                        <p className="mt-2 text-sm leading-relaxed text-gray-300">
+                            {t('markets.resumenes.sesion', { date: fmt.formatMarketDate(pulso.fechaSesion) })}
+                            {' · '}{textoBases(pulso, t, fmt.formatMarketDate)}
+                        </p>
                         {nivel.plain ? (
                             <p className="mt-3 text-base leading-relaxed text-gray-200">
                                 {t('markets.resumenes.llano', {

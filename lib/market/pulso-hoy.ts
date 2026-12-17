@@ -21,13 +21,18 @@
  *   «hoy» que no existió en ninguna plaza. Solo entran los índices cuya
  *   hora del proveedor cae en la fecha (Madrid) más reciente entre los
  *   medibles; los de otra sesión —o sin hora, sesión no demostrable— se
- *   cuentan aparte y la página lo declara. En fin de semana la fecha
- *   ancla es la del último cierre, común a todas las plazas.
+ *   cuentan aparte y la página lo declara. La fecha común de la foto no
+ *   garantiza que las variaciones partan del mismo cierre.
  *
  * Módulo puro, sin imports de servidor: se prueba con vitest.
  */
 
 import type { LiveQuote } from './live-quotes.ts';
+import type { TranslateFn } from '../i18n/translate.ts';
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { isValidDateOnly } from '../format.ts';
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { summarizeAsOf, type AsOfSummary } from './mercado-lectura.ts';
 
 export type PulsoTono = 'positivo' | 'negativo' | 'mixto' | 'sin_datos';
 
@@ -40,8 +45,13 @@ export interface PulsoHoy {
     planos: number;
     /** Fracción 0-1 de índices que suben sobre los medidos; null sin datos. */
     amplitud: number | null;
-    /** Mediana del cambio % de la sesión; null sin datos. */
+    /** Mediana de los cambios publicados; null sin datos. */
     medianaPct: number | null;
+    /** Referencias SOLO de los índices incluidos, no del VIX ni de las filas descartadas. */
+    bases: AsOfSummary;
+    sinBaseFechada: number;
+    sesionVerificada: boolean;
+    fases: LiveQuote['session'][];
     /** Hasta tres mayores subidas, de mayor a menor. */
     lideres: LiveQuote[];
     /** Hasta tres mayores bajadas, de menor a mayor. */
@@ -59,6 +69,26 @@ export interface PulsoHoy {
 const VIX_SYMBOL = '^VIX';
 /** |cambio| por debajo de esto se lee plano: se pinta 0,00 %. */
 const PLANO_PCT = 0.005;
+
+/** La misma cautela en Hoy, Resúmenes y los datos que recibe la IA.
+ *  No se deducen sesiones perdidas por la distancia entre dos fechas. */
+export function textoBases(pulso: PulsoHoy, t: TranslateFn, fecha: (day: string) => string): string {
+    const { bases, sinBaseFechada, sesionVerificada, fases } = pulso;
+    const partes: string[] = [];
+    if (bases.kind === 'mixed') {
+        partes.push(t('markets.hoy.basesMixtas', { dates: bases.dates.map(day => fecha(day)).join(' · ') }));
+    } else if (bases.kind === 'single') {
+        const date = fecha(bases.date);
+        if (sesionVerificada) partes.push(t('markets.hoy.baseSesion', { date }));
+        else if (sinBaseFechada || (fases.length === 1 && fases[0] === 'post')) {
+            partes.push(t('markets.live.changeBase', { date }));
+        } else partes.push(t('markets.hoy.baseIntervalo', { date }));
+    }
+    if (sinBaseFechada) partes.push(t('markets.hoy.sinBase', { count: sinBaseFechada }));
+    if (fases.includes('pre')) partes.push(t('markets.live.premarket'));
+    if (fases.includes('post')) partes.push(t('markets.live.postmarket'));
+    return partes.join(' · ');
+}
 
 function mediana(valores: number[]): number {
     const ordenados = [...valores].sort((a, b) => a - b);
@@ -115,6 +145,15 @@ export function pulsoHoy(quotes: readonly (LiveQuote | null)[]): PulsoHoy {
         ? []
         : medibles.filter((q) => fechaSesionDe(q) === fechaSesion);
     const excluidosOtraSesion = medibles.length - medidos.length;
+    const referencias = medidos.map(q => q.changeReferenceDate).filter(isValidDateOnly);
+    const bases = summarizeAsOf(referencias);
+    const comparacion = {
+        bases,
+        sinBaseFechada: medidos.length - referencias.length,
+        sesionVerificada: bases.kind === 'single' && referencias.length === medidos.length
+            && medidos.every(q => q.session === 'regular' && q.previousSessionVerified === true),
+        fases: [...new Set(medidos.map(q => q.session))],
+    };
     // El VIX solo acompaña si es de la misma sesión que el pulso.
     const vix = vixBruto !== null && fechaSesion !== null && fechaSesionDe(vixBruto) === fechaSesion
         ? vixBruto
@@ -128,6 +167,7 @@ export function pulsoHoy(quotes: readonly (LiveQuote | null)[]): PulsoHoy {
             planos: 0,
             amplitud: null,
             medianaPct: null,
+            ...comparacion,
             lideres: [],
             rezagados: [],
             vix,
@@ -161,6 +201,7 @@ export function pulsoHoy(quotes: readonly (LiveQuote | null)[]): PulsoHoy {
         planos: medidos.length - suben - bajan,
         amplitud,
         medianaPct,
+        ...comparacion,
         lideres: porCambio.filter((q) => (q.changePercent as number) >= PLANO_PCT).slice(0, 3),
         rezagados: porCambio
             .filter((q) => (q.changePercent as number) <= -PLANO_PCT)

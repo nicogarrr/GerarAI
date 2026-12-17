@@ -434,16 +434,20 @@
     },
     "hoy": {
         "metaTitle": "Hoy",
-        "metaDescription": "Pulso del mercado de hoy: amplitud de los índices, mediana de la sesión y valores extremos.",
-        "description": "Lectura agregada de los índices de Mercados: cuántos suben y bajan, la mediana del cambio de la sesión y los extremos. El VIX se muestra aparte porque sube con la volatilidad, al contrario que un índice de precios. Las horas son las del proveedor; cada plaza puede llevar su propio retraso.",
+        "metaDescription": "Pulso del mercado de hoy: amplitud de los índices, variación mediana y valores extremos.",
+        "description": "Cuántos índices suben o bajan, su variación mediana y los extremos. El VIX se muestra aparte porque mide volatilidad. Las horas son las del proveedor; el retraso puede variar según la plaza.",
         "tono": {
-            "positivo": "Sesión en positivo",
-            "negativo": "Sesión en negativo",
-            "mixto": "Sesión mixta"
+            "positivo": "Pulso en positivo",
+            "negativo": "Pulso en negativo",
+            "mixto": "Pulso mixto"
         },
         "amplitud": "Amplitud",
         "amplitudDetalle": "{suben} de {medidos} índices en positivo",
-        "mediana": "Mediana de la sesión",
+        "mediana": "Variación mediana",
+        "baseSesion": "Cierre de la sesión anterior: {date}",
+        "baseIntervalo": "Desde el cierre del {date}. No se ha confirmado que sea el cierre anterior",
+        "basesMixtas": "La mediana y los recuentos combinan cierres distintos: {dates}",
+        "sinBase": "Sin fecha de referencia: {count}",
         "suben": "Suben",
         "bajan": "Bajan",
         "planos": "Sin cambio",
@@ -453,8 +457,8 @@
         "volatilidad": "Volatilidad (VIX)",
         "vixRiesgo": "sube cuando crece la volatilidad",
         "actualizado": "Dato más reciente del proveedor: {time} (hora de Madrid)",
-        "sesion": "Sesión del {date} (hora de Madrid): solo entran los índices de esa sesión",
-        "otraSesion": "{count} índices de otra sesión quedan fuera de la mediana",
+        "sesion": "Cotizaciones del {date} (hora de Madrid)",
+        "otraSesion": "Fuera de la mediana por otra fecha o por falta de hora: {count}",
         "sinDatos": "Todavía no hay índices con cambio medible en esta sesión. La lectura aparecerá en cuanto el proveedor publique cotizaciones con cierre de referencia.",
         "errorCarga": "No se han podido cargar las cotizaciones de los índices. Inténtalo de nuevo: la lectura aparecerá en cuanto responda el proveedor.",
         "verMercados": "Ver todos los mercados",
@@ -497,10 +501,10 @@
         "iaError": "No se ha podido generar la redacción. Inténtalo de nuevo más tarde.",
         "iaFuentes": "Fuentes citadas: {count}",
         "verHoy": "Ver el pulso de hoy",
-        "llano": "En llano: {tono}. {suben} de {medidos} índices suben y la mediana de la sesión es {mediana}. El detalle completo está justo debajo, a un toque.",
+        "llano": "{tono}. Suben {suben} de {medidos} índices. La variación mediana es {mediana}.",
         "verDetalle": "Ver detalle completo",
-        "sesion": "Sesión del {date} (hora de Madrid)",
-        "otraSesion": "{count} índices de otra sesión quedan fuera"
+        "sesion": "Cotizaciones del {date} (hora de Madrid)",
+        "otraSesion": "Excluidos por otra fecha o por falta de hora: {count}"
     },
     "provenance": {
         "label": "Hora y fuente del precio",
