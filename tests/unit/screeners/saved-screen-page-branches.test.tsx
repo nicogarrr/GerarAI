@@ -130,6 +130,7 @@ describe('/screeners/[screenId]: cobertura de ramas', () => {
     const html = await renderPage('1');
     expect(html).toContain('Filtro guardado');
     expect(html).toContain('Sin coincidencias por falta de dato');
+    expect(html).not.toContain('Ninguna empresa cumple este filtro');
   });
 
   it('sin resultados y sin datos ausentes no pinta ningún aviso', async () => {
@@ -176,6 +177,25 @@ describe('/screeners/[screenId]: cobertura de ramas', () => {
     const html = await renderPage('1');
     expect(html.match(/valor extraordinario/g)).toHaveLength(1);
     expect(html.match(/CUMPLE/g)).toHaveLength(2);
+  });
+
+  it('usa el símbolo y el umbral de porcentaje con el locale del filtro guardado', async () => {
+    mocks.locale = 'en';
+    mocks.runSavedScreen.mockResolvedValueOnce(resultOf({ results: [
+      rowOf({ criteria: [{ left: 'net_margin', operator: '>=', right: '0.125', left_value: '0.25', passed: true }] }),
+    ] }));
+    const html = await renderPage('1');
+    const text = new DOMParser().parseFromString(html, 'text/html').body.textContent;
+    expect(text?.replace(/\s+/g, ' ')).toContain('Net margin 25.00% ≥ 12.50%');
+  });
+
+  it('explica el cero real y enlaza a volver a los filtros sin anunciar un error', async () => {
+    mocks.runSavedScreen.mockResolvedValueOnce(resultOf({ match_count: 0 }));
+    const html = await renderPage('1');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.body.textContent).toContain('Ninguna empresa cumple este filtro');
+    expect([...doc.querySelectorAll('a[href="/screener?tab=filtros"]')].map((link) => link.textContent?.trim())).toContain('Limpiar el filtro');
+    expect(doc.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('generateMetadata usa el título propio de filtro guardado', async () => {

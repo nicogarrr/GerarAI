@@ -96,7 +96,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/screener/backtest": [...BASE_AREAS, "screener"],
   "/screener/fosos": [...BASE_AREAS, "research", "screener"],
   "/screeners": [...BASE_AREAS],
-  "/screeners/[screenId]": [...BASE_AREAS],
+  "/screeners/[screenId]": [...BASE_AREAS, "screener"],
   "/search": [...BASE_AREAS],
   "/security": [...BASE_AREAS, "security"],
   "/settings": [...BASE_AREAS, "settings"],
