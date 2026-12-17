@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -77,6 +78,42 @@ def _footing_probabilities(thesis: ThesisVersion) -> dict:
     return probs if probabilities_foot_to_expected(
         probs, values, thesis.expected_value
     ) else {}
+
+
+def _download_valuation_review(thesis: ThesisVersion, probs: dict) -> str | None:
+    """No avalar en portada lo que no se puede reproducir en las tablas.
+
+    El control usa solo los pesos de esta versión, sin renormalizarlos ni
+    buscar otra corrida. En ADR debe cuadrar también la unidad impresa.
+    """
+    from app.valuation.guardrails import probability_sum_issue
+    from app.valuation.scenario_model import probabilities_foot_to_expected
+
+    keys = ("bear", "base", "bull")
+    stored = thesis.scenario_probabilities
+    if not isinstance(stored, dict) or any(stored.get(k) is None for k in keys):
+        return "missing_weights"
+    # _footing_probabilities ya valida los tres valores ordinarios y el esperado.
+    if not probs or probability_sum_issue((probs[k] for k in keys), tolerance=1e-12):
+        return "unreconciled"
+    bear, base, bull = thesis.bear_value, thesis.base_value, thesis.bull_value
+    if bear is None or base is None or bull is None or not bear <= base <= bull:
+        return "unreconciled"
+    basis = thesis.valuation_basis or {}
+    listed = basis.get("listed_share_values")
+    if listed is not None and (
+        not isinstance(listed, dict)
+        or not probabilities_foot_to_expected(probs, listed, listed.get("expected"))
+        or not listed["bear"] <= listed["base"] <= listed["bull"]
+    ):
+        return "unreconciled"
+    return None
+
+
+def _probability_label(value: float, pct) -> str:
+    # 19,5 + 61 + 19,5 suma 100; redondeando cada peso a enteros se leía 101.
+    fraction = f"{value * 100:.4f}".rstrip("0").partition(".")[2]
+    return pct(value, decimals=len(fraction))
 
 
 def _fecha_hora_utc(value: datetime, *, en: bool = False) -> str:
@@ -620,7 +657,7 @@ def _sensitivity_lines(values: dict, probs: dict, *, money, pct, tr, currency=No
             contributions.append(contribution)
         rows.append(
             f"| {label} | {money(value)} | "
-            f"{pct(prob, decimals=0) if prob is not None else tr('pendiente', 'pending')} | "
+            f"{_probability_label(prob, pct) if prob is not None else tr('pendiente', 'pending')} | "
             f"{vs_price} | "
             f"{money(contribution) if contribution is not None else tr('pendiente', 'pending')} |"
         )
@@ -1091,6 +1128,7 @@ def _sources_lines(rows: list, total: int, *, day, tr) -> list[str]:
 
 def _pdf_metadata_comment(
     company: Company, thesis: ThesisVersion, *, en: bool, draft: bool,
+    probs: dict, valuation_review: str | None,
     completeness: dict | None = None,
     readability: dict | None = None,
 ) -> str:
@@ -1103,7 +1141,6 @@ def _pdf_metadata_comment(
     def num(value):
         return float(value) if value is not None else None
 
-    probs = _footing_probabilities(thesis)
     # Misma base que la tabla de valoración del cuerpo: valores por unidad
     # cotizada (listed_share_values, p. ej. por ADR) y divisa declarada; la
     # portada no puede dar un esperado distinto al de la ficha.
@@ -1124,7 +1161,7 @@ def _pdf_metadata_comment(
         "currency": value_ccy,
         "version": thesis.version,
         "status": _english_label(thesis.status) if en else label_es(STATUS_ES, thesis.status),
-        "rating": None if draft else (
+        "rating": None if draft or valuation_review else (
             _english_label(thesis.rating) if en else label_es(RATING_ES, thesis.rating)
         ),
         "draft": draft,
@@ -1136,7 +1173,7 @@ def _pdf_metadata_comment(
         "base": None if draft else scenario_num("base", thesis.base_value),
         "bull": None if draft else scenario_num("bull", thesis.bull_value),
         "expected": None if draft else scenario_num("expected", thesis.expected_value),
-        "margin_of_safety": None if draft else num(thesis.margin_of_safety),
+        "margin_of_safety": None if draft or valuation_review else num(thesis.margin_of_safety),
         "probabilities": {
             key: (float(probs[key]) if isinstance(probs.get(key), (int, float)) else None)
             for key in ("bear", "base", "bull")
@@ -1149,6 +1186,8 @@ def _pdf_metadata_comment(
         },
         "fingerprint": thesis.input_fingerprint,
     }
+    if valuation_review:
+        payload["valuation_review"] = valuation_review
     # Puerta de completitud (tras flag): solo viaja si se evaluó; con el
     # flag apagado los metadatos son idénticos a los de antes.
     if completeness is not None:
@@ -1276,6 +1315,11 @@ def build_memo_markdown(
     ) or len(evidence_rows)
 
     probs = _footing_probabilities(thesis)
+    valuation_review = None
+    if not draft and thesis.status == "published" and (include_position or pdf_metadata):
+        valuation_review = _download_valuation_review(thesis, probs)
+        if valuation_review:
+            probs = {}
     # Ingles (Ajustes): solo el andamiaje fijo del memo; el contenido persistido
     # (hipotesis, secciones, catalizadores...) sale en el idioma en que se genero.
     en = language == "en"
@@ -1309,7 +1353,9 @@ def build_memo_markdown(
 
     def _prob(key: str) -> str:
         value = probs.get(key)
-        return pct(float(value), decimals=0) if isinstance(value, (int, float)) else tr("pendiente", "pending")
+        if isinstance(value, (int, float)):
+            return _probability_label(float(value), pct)
+        return tr("pendiente", "pending")
 
     completeness = None
     standard = professional_standard_enabled()
@@ -1326,26 +1372,37 @@ def build_memo_markdown(
             include_position=include_position, quality=standard,
             discovery=discovery,
         )
+        if valuation_review:
+            # La puerta básica comprueba la presencia de campos. Que existan no
+            # basta para dar por completo el veredicto retirado de esta descarga.
+            completeness = replace(completeness, blocks=tuple(
+                replace(
+                    block, present=False,
+                    detail_es="pendiente de conciliar los pesos, escenarios y valor esperado",
+                    detail_en="stored weights, scenarios and expected value need reconciliation",
+                ) if block.key == "verdict_scenarios" and block.present else block
+                for block in completeness.blocks
+            ))
 
     lines: list[str] = []
     lines.append(f"# {tr('Memo de tesis', 'Thesis memo')} — {company.ticker} ({company.name or company.ticker})")
     lines.append("")
     if pdf_metadata:
         lines.append(_pdf_metadata_comment(
-            company, thesis, en=en, draft=draft,
+            company, thesis, en=en, draft=draft, probs=probs, valuation_review=valuation_review,
             completeness=completeness.to_metadata() if completeness else None,
             readability=readability_metadata() if readability_enabled() else None,
         ))
         lines.append("")
     if en:
-        rating_part = "" if draft else f"rating {_english_label(thesis.rating)} · "
+        rating_part = "" if draft or valuation_review else f"rating {_english_label(thesis.rating)} · "
         lines.append(
             f"Version {thesis.version} · status {_english_label(thesis.status)} · {rating_part}"
             f"generated {_fecha_hora_utc(thesis.created_at, en=True)} · "
             f"updated {_fecha_hora_utc(thesis.updated_at, en=True)}"
         )
     else:
-        rating_part = "" if draft else f"rating {label_es(RATING_ES, thesis.rating)} · "
+        rating_part = "" if draft or valuation_review else f"rating {label_es(RATING_ES, thesis.rating)} · "
         lines.append(
             f"Versión {thesis.version} · estado {label_es(STATUS_ES, thesis.status)} · "
             f"{rating_part}"
@@ -1359,6 +1416,19 @@ def build_memo_markdown(
         lines.append(tr("\n> AVISO: el motor de valoracion cambio desde que se genero esta version; los numeros pueden no coincidir con la ficha actual. Regenera la tesis para recalcularla.",
                         "\n> WARNING: the valuation engine changed after this version was generated; figures may not match the current company page. Regenerate the thesis to recompute."))
     lines.append("")
+
+    if valuation_review:
+        detail = (
+            tr("Faltan pesos de escenario en esta versión.", "Missing weights for this version's scenarios.")
+            if valuation_review == "missing_weights"
+            else tr("Los pesos, escenarios y valor esperado de esta versión no cuadran.",
+                    "The stored weights, scenarios and expected value do not reconcile.")
+        )
+        lines.append(tr(
+            f"> Valoración en revisión. {detail} Las cifras históricas no son un veredicto.",
+            f"> Valuation under review. {detail} Historical figures are not a verdict.",
+        ))
+        lines.append("")
 
     if not draft and thesis.margin_of_safety is not None:
         convention = (thesis.valuation_basis or {}).get("margin_of_safety_convention")
@@ -1506,9 +1576,15 @@ def build_memo_markdown(
             else _money_en(thesis.current_price, price_ccy) if en
             else _money(thesis.current_price, price_ccy)
         )
+        if valuation_review:
+            expected_label = tr("Valor esperado histórico", "Historical expected value")
+            margin_label = tr("Margen histórico", "Historical margin")
+        else:
+            expected_label = tr("Valor esperado", "Expected value")
+            margin_label = tr("Margen de seguridad", "Margin of safety")
         lines.append(
-            f"\n{price_label}: {price_text} · {tr('Valor esperado', 'Expected value')}{basis_label}: "
-            f"{scenario_money('expected', thesis.expected_value)} · {tr('Margen de seguridad', 'Margin of safety')}: "
+            f"\n{price_label}: {price_text} · {expected_label}{basis_label}: "
+            f"{scenario_money('expected', thesis.expected_value)} · {margin_label}: "
             + _margin_text(thesis.margin_of_safety)
         )
         lines.append("")
@@ -1521,6 +1597,9 @@ def build_memo_markdown(
                 ("bull", thesis.bull_value), ("expected", thesis.expected_value),
             )
         }
+        if valuation_review:
+            # La cifra sigue arriba como histórica, no como proyección sobre la cartera.
+            resolved_values["expected"] = None
         scenario_values_resolved.update(resolved_values)
         scenario_currency_resolved[0] = value_ccy
         lines.extend(_sensitivity_lines(

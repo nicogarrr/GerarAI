@@ -4,6 +4,7 @@ import path from 'node:path';
 import PDFDocument from 'pdfkit';
 
 import { naFor } from '@/lib/format';
+import { probabilitiesFootToExpected } from '@/lib/research/scenario-probabilities';
 
 /**
  * PDF de lectura de la tesis a partir del memo Markdown canonico del backend
@@ -251,6 +252,7 @@ export type ThesisPdfMetadata = {
   bull: number | null;
   expected: number | null;
   margin_of_safety: number | null;
+  valuation_review?: 'missing_weights' | 'unreconciled';
   probabilities: { bear: number | null; base: number | null; bull: number | null };
   scores: {
     data_confidence: number;
@@ -721,6 +723,20 @@ const fmtDate = (iso: string | null, locale: 'es' | 'en') => {
   }).format(date);
 };
 
+// Durante despliegues escalonados el memo puede venir sin motivo explícito.
+// Los pesos nulos antiguos podrían estar ausentes O descartados por descuadre.
+function coverReview(meta: ThesisPdfMetadata) {
+  if (meta.draft) return null;
+  if (meta.valuation_review) return meta.valuation_review;
+  const p = meta.probabilities;
+  if (p?.bear == null || p.base == null || p.bull == null) return 'unverified';
+  if (!probabilitiesFootToExpected(p, meta, meta.expected)
+      || Math.abs(p.bear + p.base + p.bull - 1) > 1e-12
+      || meta.bear == null || meta.base == null || meta.bull == null
+      || meta.bear > meta.base || meta.base > meta.bull) return 'unreconciled';
+  return null;
+}
+
 /** Portada: marca, empresa, veredicto, KPIs, escenarios y aviso legal. */
 function renderCover(
   doc: PDFKit.PDFDocument,
@@ -733,7 +749,9 @@ function renderCover(
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
   const en = locale === 'en';
-  doc.y = 72;
+  // Reserva sitio para la huella al coincidir avisos de legibilidad y completitud.
+  const compact = meta?.completeness?.complete === false && readability?.ok === false;
+  doc.y = compact ? layout.marginY : 72;
   doc.font('Helvetica-Bold').fontSize(11).fillColor(ACCENT).text('GERARAI', left, doc.y, {
     characterSpacing: 3,
   });
@@ -743,14 +761,14 @@ function renderCover(
     .fontSize(layout.readable ? 11 : 10)
     .fillColor(MUTED)
     .text(en ? 'Investment thesis memo' : 'Memo de tesis de inversión', left, doc.y);
-  doc.moveDown(1.6);
+  doc.moveDown(compact ? 0.4 : 1.6);
   if (meta) {
-    doc.font('Display').fontSize(34).fillColor(INK).text(meta.ticker, left, doc.y, {
+    doc.font('Display').fontSize(compact ? 28 : 34).fillColor(INK).text(meta.ticker, left, doc.y, {
       lineGap: 2,
       ...SIN_LIGADURAS,
     });
     doc.moveDown(0.15);
-    doc.font('Display').fontSize(19).fillColor(MUTED).text(meta.name, left, doc.y, {
+    doc.font('Display').fontSize(compact ? 16 : 19).fillColor(MUTED).text(meta.name, left, doc.y, {
       lineGap: 2,
       ...SIN_LIGADURAS,
     });
@@ -762,7 +780,7 @@ function renderCover(
   }
   doc.moveDown(0.5);
   doc.moveTo(left, doc.y).lineTo(left + width, doc.y).lineWidth(1.4).strokeColor(ACCENT).stroke();
-  doc.moveDown(0.9);
+  doc.moveDown(compact ? 0.4 : 0.9);
 
   if (meta) {
     // Puerta de completitud: incompleto se rotula en portada, antes que el
@@ -770,13 +788,14 @@ function renderCover(
     // pero el documento no se presenta como informe profesional completo.
     const incomplete = meta.completeness !== undefined && !meta.completeness.complete;
     const unreadable = readability !== null && !readability.ok;
+    const review = coverReview(meta);
     const chips = [
-      incomplete ? (en ? 'Incomplete draft' : 'Borrador incompleto') : null,
-      unreadable ? (en ? 'Readability not verified' : 'Legibilidad no verificada') : null,
-      meta.draft ? (en ? 'Draft' : 'Borrador') : meta.rating,
+      incomplete ? (en ? 'Incomplete report' : 'Informe incompleto') : null,
+      meta.draft ? (en ? 'Draft' : 'Borrador') : review ? null : meta.rating,
       meta.status,
       `${en ? 'Version' : 'Versión'} ${meta.version}`,
       fmtDate(meta.generated_at, locale),
+      unreadable ? (en ? 'Readability not verified' : 'Legibilidad no verificada') : null,
     ].filter(Boolean) as string[];
     let cx = left;
     const cy = doc.y;
@@ -791,28 +810,47 @@ function renderCover(
     doc.y = cy + 34;
 
     if (incomplete) {
-      const missing = (meta.completeness?.missing ?? [])
-        .map((key) => COMPLETENESS_LABELS[key]?.[en ? 'en' : 'es'] ?? key)
-        .join(', ');
+      // El listado completo ya va en el cuerpo. No desbordar la portada con
+      // claves técnicas ni relegar el aviso legal a otra página.
+      const missing = meta.completeness?.missing ?? [];
+      const examples = missing.map((key) => COMPLETENESS_LABELS[key]?.[en ? 'en' : 'es'])
+        .filter(Boolean).slice(0, 3).join(', ');
+      const detail = !unreadable && examples ? ` (${examples}${missing.length > 3 ? '…' : ''})` : '';
       const warning = en
-        ? `Incomplete draft: core blocks are missing (${missing}). This is not a complete professional report; the body lists what is missing and where it was looked for.`
-        : `Borrador incompleto: faltan bloques núcleo (${missing}). No es un informe profesional completo; el cuerpo lista los faltantes y dónde se buscaron.`;
+        ? `Pending checks: ${missing.length}${detail}. See details in the report.`
+        : `Controles pendientes: ${missing.length}${detail}. Ver detalle en el informe.`;
       doc.font('Helvetica-Bold').fontSize(layout.readable ? 10.5 : 9.5).fillColor(INK)
         .text(warning, left, doc.y, { width, lineGap: 2 });
       doc.moveDown(0.8);
     }
     if (unreadable) {
       const warning = en
-        ? `Readability not verified (${readability.issues.join('; ')}). ` +
-          'This is not presented as a complete professional report.'
-        : `Legibilidad no verificada (${readability.issues.join('; ')}). ` +
-          'No se presenta como informe profesional completo.';
+        ? `Readability not verified (${readability.issues.join('; ')}).`
+        : `Legibilidad no verificada (${readability.issues.join('; ')}).`;
       doc.font('Helvetica-Bold').fontSize(layout.readable ? 10.5 : 9.5).fillColor(INK)
         .text(warning, left, doc.y, { width, lineGap: layout.readable ? 4 : 2 });
       doc.moveDown(0.8);
     }
 
-    if (!meta.draft) {
+    if (review) {
+      const reason = review === 'missing_weights'
+        ? en ? 'Missing weights for this version’s scenarios.' : 'Faltan pesos de escenario en esta versión.'
+        : review === 'unreconciled'
+          ? en ? 'The stored weights, scenarios and expected value do not reconcile.'
+            : 'Los pesos, escenarios y valor esperado de esta versión no cuadran.'
+          : en ? 'The original weights cannot be verified.' : 'Los pesos originales no se pueden verificar.';
+      doc.font('Helvetica-Bold').fontSize(14).fillColor(WARN_INK)
+        .text(en ? 'Valuation under review' : 'Valoración en revisión', left, doc.y, { width });
+      doc.moveDown(0.35);
+      doc.font('Helvetica').fontSize(11).fillColor(INK).text(reason, left, doc.y, { width });
+      if (Number.isFinite(meta.expected)) {
+        const label = en ? 'Historical expected value' : 'Valor esperado histórico';
+        doc.moveDown(0.35);
+        doc.font('Helvetica-Bold').fontSize(11)
+          .text(`${label}: ${fmtMoney(meta.expected, meta.currency, locale)}`, left, doc.y, { width });
+      }
+      doc.moveDown(0.8);
+    } else if (!meta.draft) {
       // Caja de veredicto: rating + esperado frente a precio + margen.
       const vsPrice =
         meta.expected !== null && meta.price !== null && meta.price !== 0
@@ -830,7 +868,7 @@ function renderCover(
         `${en ? 'Expected' : 'Esperado'} ${fmtMoney(meta.expected, meta.currency, locale)}` +
           ` ${en ? 'vs price' : 'frente a precio'} ${fmtMoney(meta.price, meta.currency, locale)}` +
           (vsPrice !== null && vsPrice >= -0.8 * (1 + 1e-9) && vsPrice <= 4 * (1 + 1e-9) ? ` (${fmtPct(vsPrice, locale)})` : ''),
-        `${en ? 'Margin of safety' : 'Margen de seguridad'} ${fmtMargin(meta.margin_of_safety, locale)} (V − P) / V`,
+        `${en ? 'Margin of safety' : 'Margen de seguridad'} ${fmtMargin(meta.margin_of_safety, locale)} (V - P) / V`,
       ];
       verdictLines.forEach((line, i) => {
         doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(10).fillColor('#ffffff')
@@ -841,8 +879,11 @@ function renderCover(
       // KPIs ampliados: precio/esperado/margen + bajista/base/alcista con
       // su probabilidad. Sin cifras (borrador) no se llega aquí.
       const priceDate = fmtDate(meta.price_as_of, locale);
+      const weight = new Intl.NumberFormat(en ? 'en-US' : 'es-ES', {
+        style: 'percent', maximumFractionDigits: 4,
+      });
       const probNote = (prob: number | null) =>
-        prob !== null ? `${fmtPct(prob, locale, 0)} ${en ? 'probability' : 'de probabilidad'}` : en ? 'probability not stored' : 'probabilidad no persistida';
+        prob !== null ? `${weight.format(prob)} ${en ? 'probability' : 'de probabilidad'}` : '';
       const kpis: Array<[string, string, string]> = [
         [
           en ? 'Model price' : 'Precio del modelo',
@@ -857,7 +898,7 @@ function renderCover(
         [
           en ? 'Margin of safety' : 'Margen de seguridad',
           fmtMargin(meta.margin_of_safety, locale),
-          '(V − P) / V',
+          '(V - P) / V',
         ],
         [en ? 'Bear' : 'Bajista', fmtMoney(meta.bear, meta.currency, locale), probNote(meta.probabilities.bear)],
         ['Base', fmtMoney(meta.base, meta.currency, locale), probNote(meta.probabilities.base)],
@@ -924,7 +965,9 @@ function renderCover(
         }
         doc.y = barY + 52;
       }
+    }
 
+    if (!meta.draft) {
       // Puntuaciones de calidad de la evidencia.
       const scores: Array<[string, number]> = [
         [en ? 'Data confidence' : 'Confianza de datos', meta.scores.data_confidence],
