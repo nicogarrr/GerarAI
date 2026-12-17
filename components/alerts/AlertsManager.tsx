@@ -207,6 +207,9 @@ function AlertFormFields({
                             {ti('alerts.form.currentPriceLabel', {
                                 price: f.formatNumber(currentQuote.price, { maximumFractionDigits: 4 }) + (currentQuote.currency ? ` ${currentQuote.currency}` : ''),
                             })}
+                            {currentQuote.tradingDate ? (
+                                <span className="text-sm text-gray-400"> · {ti('research.sessionDate', { date: f.formatMarketDate(currentQuote.tradingDate) })}</span>
+                            ) : null}
                         </p>
                     ) : quoteChecked ? (
                         <p className="mt-1.5 text-sm text-gray-400">{ti('alerts.form.currentPriceUnavailable')}</p>
