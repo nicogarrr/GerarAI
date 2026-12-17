@@ -6,6 +6,7 @@ import {
     reconcileChartWithHeader,
     type HeaderChartQuote,
 } from '@/lib/market/header-chart-price';
+import { dailyPivots, hasOHLC, preferCandlesticks } from '@/lib/market/technical';
 
 // Serie diaria del snapshot (puede ir por detrás y venir de otra fuente
 // que la cotización de cabecera: ese era el bug ASTS/BRK.B).
@@ -41,14 +42,54 @@ describe('reconcileChartWithHeader: sesión regular', () => {
         expect(out.bars.at(-1)).toMatchObject({ date: '2026-12-17', close: 108.5, high: 109, low: 105.5 });
     });
 
-    it('la apertura fechada acota high/low aunque caiga fuera del rango servido', () => {
-        // Apertura por encima del high servido: sin incluirla la vela era
-        // incoherente, las velas caían a línea y la tira OHLC salía N/D.
+    it.each([
+        ['sesión nueva', bars],
+        ['barra del mismo día', [...bars, { date: '2026-12-17', open: 106, high: null, low: null, close: 107, volume: 3 }]],
+    ] as const)('solo apertura fechada en %s no crea extremos ni velas', (_name, series) => {
+        const out = reconcileChartWithHeader(series, { ...regular, high: null, low: null }, 'USD');
+        expect(out.mode).toBe('synced');
+        expect(out.bars.at(-1)).toMatchObject({ open: 106, high: null, low: null, close: 108.5 });
+        expect(hasOHLC(out.bars.at(-1)!)).toBe(false);
+        expect(preferCandlesticks(out.bars, false)).toBe(false);
+        expect(dailyPivots(out.bars)).toEqual([]);
+    });
+
+    it.each([
+        { high: 109, low: null, expected: { high: 109, low: null } },
+        { high: null, low: 105.5, expected: { high: null, low: 105.5 } },
+        { high: null, low: null, expected: { high: null, low: null } },
+    ])('conserva solo el lado declarado: $expected', ({ high, low, expected }) => {
+        const quote = { ...regular, high, low };
+        const partial = [...bars, { date: '2026-12-17', open: null, high: null, low: null, close: 107, volume: null }];
+        for (const series of [bars, partial]) {
+            const out = reconcileChartWithHeader(series, quote, 'USD');
+            expect(out.bars.at(-1)).toMatchObject({ ...expected, close: 108.5 });
+        }
+    });
+
+    it('rechaza el extremo declarado que contradice una negociación observada, sin inventar un reemplazo', () => {
         const out = reconcileChartWithHeader(bars, { ...regular, open: 112 }, 'USD');
-        expect(out.bars.at(-1)).toMatchObject({ open: 112, high: 112, low: 105.5, close: 108.5 });
+        expect(out.bars.at(-1)).toMatchObject({ open: 112, high: null, low: 105.5, close: 108.5 });
         const stale = [...bars, { date: '2026-12-17', open: 104, high: 107, low: 105.5, close: 106.25, volume: 3 }];
         const synced = reconcileChartWithHeader(stale, regular, 'USD');
-        expect(synced.bars.at(-1)).toMatchObject({ open: 104, high: 109, low: 104, close: 108.5 });
+        expect(synced.bars.at(-1)).toMatchObject({ open: 104, high: 109, low: null, close: 108.5 });
+        const onlySaved = reconcileChartWithHeader(stale, { ...regular, high: null, low: null }, 'USD');
+        expect(onlySaved.bars.at(-1)).toMatchObject({ high: null, low: null, close: 108.5 });
+    });
+
+    it('actualiza precio sin inventar ningún extremo si la barra y la cotización solo tienen cierre', () => {
+        const partial = [...bars, { date: '2026-12-17', open: null, high: null, low: null, close: 107, volume: null }];
+        const quote = { ...regular, open: null, high: null, low: null };
+        expect(reconcileChartWithHeader(partial, quote, 'USD').bars.at(-1)).toMatchObject({
+            open: null, high: null, low: null, close: 108.5,
+        });
+    });
+
+    it('una vela ya declarada conserva sus extremos compatibles aunque la cotización no los repita', () => {
+        const sameDay = [...bars, { date: '2026-12-17', open: 106, high: 109, low: 105.5, close: 107, volume: 3 }];
+        const out = reconcileChartWithHeader(sameDay, { ...regular, high: null, low: null }, 'USD');
+        expect(out.bars.at(-1)).toMatchObject({ open: 106, high: 109, low: 105.5, close: 108.5, volume: 3 });
+        expect(preferCandlesticks(out.bars, false)).toBe(true);
     });
 
     it('sin métricas fechadas no inventa OHLC al añadir la sesión', () => {
@@ -59,10 +100,10 @@ describe('reconcileChartWithHeader: sesión regular', () => {
     });
 
     it('convierte la subunidad declarada (GBX) a la unidad del gráfico (GBP)', () => {
-        const out = reconcileChartWithHeader(bars, { ...regular, price: 10850, currency: 'GBX' }, 'GBP');
+        const out = reconcileChartWithHeader(bars, { ...regular, price: 10850, open: 10600, high: 10900, low: 10550, currency: 'GBX' }, 'GBP');
         expect(out.mode).toBe('synced');
         expect(out.headerPrice).toBe(108.5);
-        expect(out.bars.at(-1)?.close).toBe(108.5);
+        expect(out.bars.at(-1)).toMatchObject({ open: 106, high: 109, low: 105.5, close: 108.5 });
     });
 });
 
