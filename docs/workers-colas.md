@@ -25,7 +25,7 @@ Clases (definicion completa en el docstring de `queue_taxonomy.py`):
 | `yahoo` | ingesta 6 | `worker-yahoo` | `${YAHOO_THREADS:-2}` |
 | `gdelt` | ingesta 2 | `worker-gdelt` | 2 |
 | `documents` | interactiva 2, ingesta 1 | `worker-documents` | `${DOCUMENTS_THREADS:-1}` |
-| `knowledge` | interactiva 1 | `worker-knowledge` | 1 |
+| `knowledge` | interactiva 1 | `worker-knowledge` | 1 hilo x 2 réplicas (codificadas en compose; al desplegar, retirar la réplica manual) |
 | `official-closes` | ingesta 1 | `worker-official-closes` | 1 |
 | `dca-manual` | interactiva 1, calculo 1 | `worker-dca-manual` | 1 |
 | `kpis` | calculo 2 | `worker-kpis` | 1 |
