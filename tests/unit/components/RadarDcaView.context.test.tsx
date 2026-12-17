@@ -93,6 +93,23 @@ describe('oportunidades DCA: contexto de consulta', () => {
         expect(read.mock.calls[1][0]).toMatchObject({ page: 2, level: 3, sector: 'Energy' });
     });
 
+    it('al acotar una página fuera de rango, Anterior parte de la página servida', async () => {
+        window.history.replaceState(null, '', '/propicks?tab=oportunidades&dcaPage=99');
+        read.mockImplementation(async query => result({ ...query, page: Math.min(query?.page ?? 1, 2) }));
+        render(<RadarDcaView />);
+        expect(await screen.findByText('FIRST2')).toBeInTheDocument();
+        expect(read).toHaveBeenLastCalledWith({ page: 99, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(screen.getByText('Página 2 · 2 por página · 4 en total')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+        const previous = screen.getByRole('button', { name: 'Anterior' });
+        expect(previous).toBeEnabled();
+        fireEvent.click(previous);
+        expect(await screen.findByText('FIRST1')).toBeInTheDocument();
+        expect(screen.queryByText('FIRST2')).not.toBeInTheDocument();
+        expect(read).toHaveBeenLastCalledWith({ page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(location.search).not.toContain('dcaPage');
+    });
+
     it('rechaza números inválidos y no interpreta cualquier bandera como verdadera', async () => {
         window.history.replaceState(null, '', '/propicks?tab=oportunidades&dcaLevel=0&dcaPage=1e6&dcaQuality=0&dcaOutside=no&dcaSector=%20');
         render(<RadarDcaView />);
