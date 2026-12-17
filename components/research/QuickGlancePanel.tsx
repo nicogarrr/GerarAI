@@ -110,9 +110,8 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // Escenario base del modelo propio: etiquetado como escenario con su
   // periodo de datos, nunca como el valor justo canónico ni como consenso
   // de mercado (regla de la ficha: el valor justo vive en FairValueCard).
-  const baseValuation = modelIsPublishable(model)
-    ? model.scenarios?.base?.valuation ?? null
-    : null;
+  const publishableModel = model && modelIsPublishable(model) ? model : null;
+  const baseValuation = publishableModel?.scenarios?.base?.valuation ?? null;
   if (baseValuation && Number.isFinite(baseValuation.value_per_share) && isModelCurrency(baseValuation.currency)) {
     reconciliationRows.push(
       <Row
@@ -131,9 +130,8 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // etiqueta: sin «proyectado», un ROIC >100 % parece un error de cálculo
   // (A13 H-3: NVDA 142,9 %, AAPL 104,7 %). El ROIC realizado vive en el
   // historial de la tesis, con su propio rótulo «ROIC (realizado)».
-  const modelPublishable = modelIsPublishable(model);
-  const terminalRoic = modelPublishable ? model.scenarios?.base?.terminal_year?.roic ?? null : null;
-  const modelWacc = modelPublishable ? model.assumptions?.wacc?.value ?? null : null;
+  const terminalRoic = publishableModel?.scenarios?.base?.terminal_year?.roic ?? null;
+  const modelWacc = publishableModel?.assumptions?.wacc?.value ?? null;
   if (terminalRoic !== null && Number.isFinite(terminalRoic)) {
     rows.push(
       <Row
