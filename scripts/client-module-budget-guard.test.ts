@@ -87,7 +87,9 @@ function ceiling(pinned: number): number {
 // preferencias de lectura heredadas (#9996, 7033f26e) y la señal de 404
 // del banner PWA (#10037, efc0eeda). /screeners cuenta el mismo shell.
 // Remedir el pin no aumenta el techo anterior (134 + margen = 155).
-const shellBudget = { pinned: 136, max: 155 };
+// #10140 añade lib/search-query.ts para normalizar consultas; sólo cambia
+// la medición del shell y /screeners, no el techo aprobado.
+const shellBudget = { pinned: 137, max: 155 };
 
 const CEILINGS: Array<{ name: string; entries: string[]; pinned: number; max?: number }> = [
     // 90 -> 93 (2026-12-07, medido con el propio caminante): +3 módulos cliente legítimos
