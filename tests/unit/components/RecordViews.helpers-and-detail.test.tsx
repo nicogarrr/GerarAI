@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     RecordDetail,
@@ -8,6 +8,9 @@ import {
     researchHrefFor,
     toRecords,
 } from '@/components/data/RecordViews';
+
+import { normalizeVisibleFormat } from '@/lib/format';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const toast = vi.hoisted(() => ({ showErrorToast: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: toast.showErrorToast }));
@@ -275,5 +278,38 @@ describe('RecordDetail', () => {
         rerender(<RecordDetail record={{ a: 'v2' }} title="D" />);
         expect(screen.getByText('v2')).toBeInTheDocument();
         expect(screen.queryByText('v1')).not.toBeInTheDocument();
+    });
+});
+
+
+describe('RecordList and RecordDetail numeric provenance', () => {
+    it('keeps the legacy helper used by identity keys independent of record presentation', () => {
+        const identityText = 'ID:1.23e-7; https://example.test/?amount=1.23e-7';
+        expect(formatRecordValue(identityText)).toBe(normalizeVisibleFormat(identityText));
+    });
+
+    it.each([
+        ['es', '0,000000123 USD', '-0,000000025', '1.234,57 €', /13 oct 2026.*16:30/i],
+        ['en', '0.000000123 USD', '-0.000000025', '1,234.57 €', /Oct 13, 2026.*16:30/i],
+    ] as const)('preserves tiny nonzero strings and numbers in %s across list and detail', (locale, cash, signed, total, when) => {
+        const scalar = Object.freeze({ cash: '1.23e-7 USD', signal: -2.5e-8, total: '1,234.57 €', at: '2026-10-13T14:30:45.123456Z', zero: 0 });
+        const record = Object.freeze({ ...scalar, nested: { signal: '-2.5e-8', issueId: '1.23e-7' }, source_url: 'https://example.test/?n=1.23e-7',
+            accession_id: '1.23e-7', description: 'Note 1.23e-7 GBP', pence: '1.23e-7 GBp', pound: '1.23e-7 GBP' });
+        render(<LocaleProvider locale={locale}>
+            <section aria-label="Records listing"><RecordList title="List" columns={Object.keys(scalar)} records={[scalar]} /></section>
+            <section aria-label="Record detail"><RecordDetail title="Detail" record={record} /></section>
+        </LocaleProvider>);
+        for (const name of ['Records listing', 'Record detail']) {
+            const surface = within(screen.getByRole('region', { name }));
+            for (const text of [cash, signed, total, when, '0']) {
+                expect(surface.getAllByText(text).length).toBeGreaterThan(0);
+            }
+            expect(surface.queryByText('0 USD')).not.toBeInTheDocument();
+        }
+        const magnitude = locale === 'es' ? '0,000000123' : '0.000000123';
+        expect(screen.getByText(`signal: ${signed} · issueId: 1.23e-7`)).toBeVisible();
+        for (const text of ['1.23e-7', record.source_url, record.description, `${magnitude} GBp`, `${magnitude} GBP`]) expect(screen.getByText(text)).toBeVisible();
+        expect(record.cash).toBe('1.23e-7 USD');
+        expect(record.signal).toBe(-2.5e-8);
     });
 });

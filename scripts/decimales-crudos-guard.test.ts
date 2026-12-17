@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-import { normalizeVisibleFormat } from '../lib/format.ts';
+import { formatRecordCellNumber, formatRecordCellText, normalizeVisibleFormat } from '../lib/format.ts';
 
 describe('normalizeVisibleFormat acota decimales crudos', () => {
   it('porcentaje Decimal de 6 decimales a 2, con coma es-ES', () => {
@@ -33,9 +33,48 @@ describe('normalizeVisibleFormat acota decimales crudos', () => {
     assert.equal(normalizeVisibleFormat('factor 1.234,56789'), 'factor 1.234,5679');
   });
 
-  it('notación científica de flotante a cifra legible', () => {
-    assert.equal(normalizeVisibleFormat('error 1.23e-7'), 'error 0,000000123');
-    assert.equal(normalizeVisibleFormat('capitalización 2.5e9'), 'capitalización 2.500.000.000');
+  it('notación científica de una celda numérica a cifra legible en el locale activo', () => {
+    assert.equal(formatRecordCellText('1.23e-7', 'es'), '0,000000123');
+    assert.equal(formatRecordCellText('2.5e9', 'es'), '2.500.000.000');
+    assert.equal(formatRecordCellText('1.23e-7', 'en'), '0.000000123');
+    assert.equal(formatRecordCellText('2.5e9', 'en'), '2,500,000,000');
+  });
+
+  it('keeps signed values and case-sensitive currency and is stable on a second pass', () => {
+    for (const [input, es, en] of [
+      ['-2.5e-8', '-0,000000025', '-0.000000025'],
+      ['+1.23e-7 GBp', '+0,000000123 GBp', '+0.000000123 GBp'],
+      ['1.23e-7 GBP', '0,000000123 GBP', '0.000000123 GBP'],
+      ['GBp 1.23e-7', 'GBp 0,000000123', 'GBp 0.000000123'],
+      ['GBP 1.23e-7', 'GBP 0,000000123', 'GBP 0.000000123'],
+      ['1.23e-7 %', '0,000000123 %', '0.000000123 %'],
+      ['1.23e-7USD', '0,000000123USD', '0.000000123USD'],
+      ['1.2e-20', '1,2E-20', '1.2E-20'],
+      ['GBP 1.23e-3', 'GBP 0,0012', 'GBP 0.0012'],
+      ['2.5e9 USD', '2.500.000.000 USD', '2,500,000,000 USD'],
+      ['0e-7', '0', '0'],
+    ]) {
+      assert.equal(formatRecordCellText(input, 'es'), es, input);
+      assert.equal(formatRecordCellText(input, 'en'), en, input);
+      assert.equal(formatRecordCellText(es, 'es'), es, input);
+      assert.equal(formatRecordCellText(en, 'en'), en, input);
+    }
+    assert.equal(formatRecordCellNumber(-2.5e-8, 'es'), '-0,000000025');
+    assert.equal(formatRecordCellNumber(-2.5e-8, 'en'), '-0.000000025');
+    assert.equal(formatRecordCellNumber(0), '0');
+    assert.equal(formatRecordCellNumber(Infinity), '—');
+  });
+
+  it('leaves opaque source text, URL, code, clocks and prepared quantities alone', () => {
+    const opaque = ['1.23e-700', '1.23e700', 'ABC-1.23e-7', '1.23456.7', '14:30:45.123456', 'modelo 1e5',
+      'https://example.test/?amount=1.23e-7', 'https://example.test/releases/1.23e-7?lang=en',
+      'error 1.23e-7, informe 2026-10-13', 'ABC 1.23e-7 GBp', '2026-10-13T14:30:45.123456Z'];
+    for (const locale of ['es', 'en'] as const) {
+      for (const raw of opaque) assert.equal(formatRecordCellText(raw, locale), raw);
+    }
+    assert.equal(formatRecordCellText('1,1734 USD', 'es'), '1,1734 USD');
+    assert.equal(formatRecordCellText('1.1734 USD', 'en'), '1.1734 USD');
+    assert.equal(formatRecordCellText('9,125 GBp', 'es'), '9,125 GBp');
   });
 
   it('no reinterpreta lo ambiguo ni lo ya legible', () => {
