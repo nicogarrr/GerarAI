@@ -70,11 +70,11 @@ def test_open_count_sin_alertas_es_cero(db):
 
 
 def test_open_count_no_hereda_cache_de_otra_bd_con_mismo_tenant(db):
-    # La cache de la campana iba solo por tenant: con el mismo
+    # La caché de la campana iba solo por tenant: con el mismo
     # «tenant-test» y una BD efimera por test, el conteo fresco del
     # test anterior (open=6) se servia al siguiente con la BD vacia
     # (gate 2026-12-17: 21 fallos). La clave incluye el bind, como
-    # la de la proyeccion, y cada BD cuenta lo suyo sin pisarse.
+    # la de la proyección, y cada BD cuenta lo suyo sin pisarse.
     _alert(db, "una", severity="high")
     db.commit()
     assert open_alerts_count(db=db).open == 1
@@ -261,19 +261,35 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     )
     db.add(company)
     db.flush()
-    news = NewsEvent(
-        company_id=company.id, title="Ficticia publica su informe", source="SEC",
-        url="https://example.test/filing", date=now, metadata_={},
-    )
-    db.add(news)
+    # 2.100 hechos DISTINTOS de la misma empresa. Compartir
+    # news_event_id (o titular-día) ya no son hechos distintos: la
+    # identidad de noticia es multi-clave (evento, titular-día y URL,
+    # ver alert_triage.dedup_keys) y varias reglas sobre el mismo
+    # evento se pliegan en un representante aunque cada copia guarde
+    # su source_url. El fixture anterior enlazaba las 2.100 filas al
+    # mismo evento y titular esperando 2.100 representantes: la
+    # muestra devolvía 1, que es el dedup correcto. Cada hecho trae
+    # ahora su evento, titular y URL; la empresa es la relación
+    # compartida y los eventos se cargan en un solo IN por lote
+    # (sin N+1), que es lo que este test vigila.
+    events = [
+        NewsEvent(
+            company_id=company.id, title=f"Ficticia publica su informe {i}",
+            source="SEC", url=f"https://example.test/filing-{i}",
+            date=now, metadata_={},
+        )
+        for i in range(2100)
+    ]
+    db.add_all(events)
     db.flush()
-    # Tres lotes con las mismas dos relaciones. Cada documento es distinto.
     db.execute(insert(ResearchAlert), [
         {
             "tenant_id": "tenant-test", "company_id": company.id, "alert_type": "tracked_news",
-            "severity": "high", "status": "open", "title": "Ficticia publica su informe", "message": "m",
+            "severity": "high", "status": "open",
+            "title": f"Ficticia publica su informe {i}", "message": "m",
             "fingerprint": f"fact-{i}", "channels": ["in_app"], "last_triggered_at": now,
-            "metadata_": {"news_event_id": news.id, "source_url": f"https://example.test/{i}"},
+            "metadata_": {"news_event_id": events[i].id,
+                          "source_url": f"https://example.test/{i}"},
         }
         for i in range(2100)
     ])
@@ -297,7 +313,9 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     sample = list_alerts(db=db, limit=3)
     assert len(sample) == 3
     assert sizes == [200]
-    assert len(statements) == 4  # muestra, empresa, noticia y entregas
+    # Peso en cartera (ranking previo al corte), muestra, empresa,
+    # noticias (un IN), peso para ordenar la página y entregas.
+    assert len(statements) == 6
 
     statements.clear()
     badge = open_alerts_count(db=db)
@@ -305,7 +323,8 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     # sigue abierto como medium (no se oculta ni se resuelve).
     assert badge.open == 2100
     assert (badge.high, badge.medium) == (3, 2097)
-    assert len(statements) == 3  # proyección, empresa y noticia
+    # Huella de la proyección, proyección, empresa y noticias (un IN).
+    assert len(statements) == 4
 
     statements.clear()
     # Tras el tope, la segunda página de prioritarias vuelve a la única disponible.
@@ -314,17 +333,23 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     assert priority.priority_only and priority.offset == 0
     assert priority.total == 2100 and len(priority.items) == 3
     assert all(item.severity == "high" for item in priority.items)
-    assert len(statements) == 5
+    # Huella (copia de la campana), peso, hidratación de la página,
+    # empresa, noticias de la página y entregas.
+    assert len(statements) == 6
 
     statements.clear()
-    # En el historial sí se puede paginar, sin perder los hechos reclasificados.
+    # En el historial sí se puede páginar, sin perder los hechos reclasificados.
     page = alert_inbox(db=db, offset=15, limit=15, priority_only=False)
     assert page.open_count == badge
     assert not page.priority_only and page.offset == 15
     assert page.total == 2100
     assert len(page.items) == 15
     assert all(item.severity == "medium" for item in page.items)
-    assert len(statements) == 5  # las tres anteriores, hidratación de la página y entregas
+    # Proyeccion exacta (filas, empresa y noticias en un IN), peso,
+    # hidratación de la página, noticias de la página (la caché de
+    # relaciónes se acota a 2.000 y no retiene los 2.100 eventos) y
+    # entregas. La empresa sí se reutiliza de la proyección.
+    assert len(statements) == 7
 
 
 def test_home_sample_ranks_actual_alerts_ahead_of_automatic_opportunities(db, monkeypatch):
@@ -491,19 +516,26 @@ def test_inbox_search_filters_whole_inbox_without_shrinking_badge(db):
     # Buscar un ticker filtraba solo la página ya cargada: un aviso
     # del valor en otra página no aparecía y el «sin coincidencias»
     # era falso. La búsqueda en servidor recorre toda la bandeja
-    # antes de paginar, sin encoger total ni campana globales.
+    # antes de páginar, sin encoger total ni campana globales.
     companies = [Company(ticker=t, name=t, exchange="NASDAQ", currency="USD",
                          company_type="holding", valuation_model="unassigned")
                  for t in ("AAPL", "NVDA")]
     db.add_all(companies)
     db.flush()
     aapl, nvda = [company.id for company in companies]
-    for i in range(3):
-        _alert(db, f"aapl-{i}", severity="high", company_id=aapl)
+    # Orden vigente de la bandeja: severidad, peso en cartera y
+    # recencia (id descendente como desempate). Sin posiciones, a
+    # igual severidad manda lo más reciente: NVDA se crea ANTES que
+    # las AAPL para que su accionable viva de verdad fuera de la
+    # primera página. Creándolo después encabezaba la página
+    # ([NVDA, AAPL]) y la búsqueda ya no probaba que recorre toda
+    # la bandeja, solo la página cargada.
     _alert(db, "nvda-alta", severity="high", company_id=nvda)
     _alert(db, "nvda-media", severity="medium", company_id=nvda)
     _alert(db, "nvda-reconocida", severity="high", status="acknowledged",
            company_id=nvda)
+    for i in range(3):
+        _alert(db, f"aapl-{i}", severity="high", company_id=aapl)
     db.commit()
 
     # Primera página sin buscar: solo AAPL (el NVDA accionable vive
@@ -532,10 +564,10 @@ def test_inbox_search_filters_whole_inbox_without_shrinking_badge(db):
 
 def test_inbox_stale_projection_backfills_page_and_totals_cohere(db, monkeypatch):
     # Bandeja KO: totales de la copia SWR fechada y filas hidratadas de la
-    # BD viva. Si un representante se resolvio tras la copia, la pagina
+    # BD viva. Si un representante se resolvio tras la copia, la página
     # llegaba corta frente a su total y el cliente rechazaba la bandeja
     # entera. Ahora se rellena con el siguiente y los totales descuentan
-    # el desaparecido: pagina, total y campana cuadran en la misma lectura.
+    # el desaparecido: página, total y campana cuadran en la misma lectura.
     import app.api.routes.alerts as alerts_routes
 
     company = Company(ticker="GENX", name="GENX", exchange="NASDAQ",
@@ -555,7 +587,7 @@ def test_inbox_stale_projection_backfills_page_and_totals_cohere(db, monkeypatch
         representatives, companies, events = real_projection(session, statement, now)
         if not resolved_once:
             # Tras la copia, la primera accionable se resuelve en la BD viva.
-            # La que encabeza la bandeja (misma severidad, la mas reciente).
+            # La que encabeza la bandeja (misma severidad, la más reciente).
             first = max(representatives, key=lambda row: row.id)
             row = session.get(ResearchAlert, first.id)
             row.status = "resolved"
