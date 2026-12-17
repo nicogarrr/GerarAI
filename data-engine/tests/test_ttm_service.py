@@ -307,3 +307,26 @@ def test_capex_certification_preserves_ttm_and_checks_derived_quarter_sign(db, c
         assert q4["origin"] == "FY-9M" and not q4["reported"]
         assert Decimal(q4["value"]) == (70 if case == "derived_positive" else -90)
         assert Decimal(capex["value"]) == {"derived_positive": -200, "stored_positive": -260}.get(case, -360)
+
+
+def test_deuda_fechada_en_el_futuro_no_es_el_ultimo_balance(db):
+    """Un hecho de deuda/caja con cierre (o presentación) posterior a hoy es
+    ingesta incoherente: no desplaza al último balance real ni fecha la
+    deuda neta en el futuro."""
+    from datetime import date, timedelta
+
+    company = _company(db, "FUTD")
+    today = date.today()
+    past = today - timedelta(days=90)
+    future = today + timedelta(days=365)
+    for metric, value in (("total_debt", 100), ("cash_and_equivalents", 40)):
+        _fact(db, company, metric, f"{past.isoformat()}:Q3", value, "Q3")
+        _fact(db, company, metric, f"{future.isoformat()}:FY", value * 10, "FY")
+    db.commit()
+    payload = build_company_ttm(db, company)
+    debt = _metric(payload, "total_debt")
+    assert debt["value"] == Decimal("100")
+    assert debt["period_end"] == past
+    net = _metric(payload, "net_debt")
+    assert net["value"] == Decimal("60") and net["period_end"] == past
+    assert payload["as_of"] is None or payload["as_of"] <= today

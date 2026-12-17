@@ -120,6 +120,15 @@ def _best_by_period(
         end = _period_end(fact)
         if end is None or _is_segment(fact):
             continue
+        # Cierre o presentación en el futuro respecto al corte: ingesta
+        # incoherente (p. ej. una deuda fechada el ejercicio siguiente por
+        # un parseo de periodo), no evidencia hoy. Sin este filtro ese
+        # hecho ganaba como «último balance» y la deuda salía fechada en
+        # el futuro sin explicación (el panel oficial ya lo descartaba).
+        if cutoff is not None and (
+            end > cutoff or (fact.filed is not None and fact.filed > cutoff)
+        ):
+            continue
         kind = "FY" if quarter == "FY" else "Q"
         rank = (
             float(SOURCE_PRIORITY.get(fact.source_type or "", 50)),
@@ -158,8 +167,10 @@ def compute_company_ttm(
     """TTM por métrica para una lista de hechos de UNA empresa.
 
     ``split_events`` (fecha, ratio) lleva BPA y acciones a la base actual.
+    Sin ``cutoff`` el corte es hoy: son fundamentales «actuales» y un hecho
+    fechado en el futuro nunca es el último balance.
     """
-    grouped = _best_by_period(facts, split_events, cutoff)
+    grouped = _best_by_period(facts, split_events, cutoff or date.today())
     results: dict[str, TtmValue] = {}
     for metric in FLOW_METRICS:
         quarters, annuals = grouped.get(metric, ([], []))

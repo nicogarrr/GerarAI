@@ -46,6 +46,7 @@ from app.services.analyst_targets_service import (
     non_equity_label,
 )
 from app.services.analyst_yahoo import fetch_upgrades_downgrades_records
+from app.services.connectors.yahoo import yahoo_chart_symbol
 from app.valuation.margin_convention import guarded_upside
 
 SOURCE = "Yahoo Finance (no oficial): histórico de recomendaciones y cierres diarios"
@@ -65,6 +66,12 @@ MIN_PEERS = 2
 CONSENSUS_WINDOW_DAYS = 365  # objetivo vigente = último de cada firma en 12 meses
 RATING_CHANGE_WINDOW_DAYS = 90
 TOP_N = 5
+# Objetivo/precio al emitir fuera de [1/20, 20] no es una opinión extrema:
+# es otra escala (la otra clase de acción, p. ej. un objetivo de clase A
+# en la tabla de la clase B, ~1500x; peniques sin convertir, 100x; o un
+# split no registrado). Puntuarlo daba errores medianos de miles por
+# ciento y envenenaba ranking y consenso; se descarta como dato erróneo.
+MAX_TARGET_PRICE_RATIO = 20.0
 
 # Mismas firmas con nombres distintos según la época en Yahoo (fusiones o
 # cambios de marca). Es normalización de NOMBRE de firma, no de tickers.
@@ -209,6 +216,34 @@ def normalize_targets(
             "target": target / split_factor_after(day, splits),
         }
     return sorted(by_key.values(), key=lambda r: (r["date"], r["firm"]))
+
+
+def filter_targets_by_scale(
+    targets: list[dict[str, Any]], closes: list[tuple[date, float]]
+) -> list[dict[str, Any]]:
+    """Descarta objetivos en otra escala que el cierre de su fecha.
+
+    La referencia es el último cierre en o antes de la emisión (o el primero
+    posterior si la serie empieza justo después, a <=10 días: sin cierre
+    cercano no hay escala contra la que juzgar y el objetivo se conserva).
+    """
+    prices = _Prices(closes)
+    if not prices.days:
+        return targets
+    kept: list[dict[str, Any]] = []
+    for target in targets:
+        day = target["date"]
+        reference = prices.last_on_or_before(day)
+        if reference is None:
+            i = bisect_left(prices.days, day)
+            if i < len(prices.days) and (prices.days[i] - day).days <= 10:
+                reference = prices.closes[i]
+        if reference is not None:
+            ratio = target["target"] / reference
+            if not 1.0 / MAX_TARGET_PRICE_RATIO <= ratio <= MAX_TARGET_PRICE_RATIO:
+                continue
+        kept.append(target)
+    return kept
 
 
 # ---------------------------------------------------------------------------
@@ -393,6 +428,10 @@ def simple_consensus(
     latest: dict[str, float] = {}
     for t in targets:  # ordenados por fecha: el último pisa
         if since <= t["date"] <= today:
+            if reference_price and not (
+                1.0 / MAX_TARGET_PRICE_RATIO <= t["target"] / reference_price <= MAX_TARGET_PRICE_RATIO
+            ):
+                continue  # otra clase/subunidad: no es el objetivo de esta acción
             latest[t["firm"]] = t["target"]
     if not latest:
         return None
@@ -435,10 +474,10 @@ def build_history(
     currency: str | None = None,
     first_trade: date | None = None,
 ) -> AnalystHistory:
-    targets = normalize_targets(records, splits, first_trade)
+    targets = filter_targets_by_scale(normalize_targets(records, splits, first_trade), closes)
     base = {
         "symbol": symbol,
-        "source_url": SOURCE_URL.format(symbol=symbol),
+        "source_url": SOURCE_URL.format(symbol=yahoo_chart_symbol(symbol)),
         "fetched_at": fetched_at,
         "currency": currency,
     }
@@ -485,14 +524,14 @@ def _fetch_history_records(symbol: str) -> list[dict[str, Any]]:
             "grade_action": record["action"],
             "price_target": record["price_target"],
         }
-        for record in fetch_upgrades_downgrades_records(yf.Ticker(symbol))
+        for record in fetch_upgrades_downgrades_records(yf.Ticker(yahoo_chart_symbol(symbol)))
     ]
 
 
 def _fetch_prices(symbol: str) -> dict[str, list[tuple[date, float]]]:
     import yfinance as yf
 
-    frame: Any = yf.Ticker(symbol).history(period="max", auto_adjust=False, actions=True)
+    frame: Any = yf.Ticker(yahoo_chart_symbol(symbol)).history(period="max", auto_adjust=False, actions=True)
     closes: list[tuple[date, float]] = []
     splits: list[tuple[date, float]] = []
     if frame is not None and len(frame) > 0:
@@ -572,7 +611,7 @@ class AnalystHistoryService:
             result = AnalystHistory(
                 symbol=key,
                 status="empty",
-                source_url=SOURCE_URL.format(symbol=key),
+                source_url=SOURCE_URL.format(symbol=yahoo_chart_symbol(key)),
                 fetched_at=fetched_at,
                 currency=data.get("currency"),
                 note=f"Sin datos: {key} está identificado como {label}, no como una acción.",

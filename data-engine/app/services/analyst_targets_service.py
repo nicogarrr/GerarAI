@@ -20,6 +20,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from app.core.redis_client import redis_client_with_backoff, redis_down
+from app.services.connectors.yahoo import yahoo_chart_symbol
 
 SOURCE = "Yahoo Finance (no oficial), agregado de analistas"
 SOURCE_URL = "https://finance.yahoo.com/quote/{symbol}/analysis/"
@@ -202,7 +203,7 @@ def _fetch_records(symbol: str) -> list[dict[str, Any]]:
             "price_target": record["price_target"],
             "prior_target": record["prior_target"],
         }
-        for record in fetch_upgrades_downgrades_records(yf.Ticker(symbol))
+        for record in fetch_upgrades_downgrades_records(yf.Ticker(yahoo_chart_symbol(symbol)))
     ]
 
 
@@ -210,7 +211,7 @@ def _fetch_consensus(symbol: str) -> dict[str, Any]:
     import yfinance as yf
 
     try:
-        return dict(yf.Ticker(symbol).analyst_price_targets or {})
+        return dict(yf.Ticker(yahoo_chart_symbol(symbol)).analyst_price_targets or {})
     except Exception:  # noqa: BLE001 - el consenso es accesorio
         return {}
 
@@ -253,7 +254,7 @@ def _fetch_currency_and_type(symbol: str) -> dict[str, str | None]:
     quote_type: str | None = None
     # nosemgrep: gerarai-broad-except-pass -- sin metadatos de yfinance ambos quedan None
     try:
-        fast_info = yf.Ticker(symbol).fast_info
+        fast_info = yf.Ticker(yahoo_chart_symbol(symbol)).fast_info
     except Exception:  # noqa: BLE001 - ambos son declarativos; sin ellos, None
         return {"currency": None, "quote_type": None}
     # nosemgrep: gerarai-broad-except-pass -- divisa declarativa: sin ella queda None
@@ -321,7 +322,7 @@ def _fetch_first_trade_date(symbol: str) -> date | None:
     import yfinance as yf
 
     try:
-        metadata = yf.Ticker(symbol).get_history_metadata() or {}
+        metadata = yf.Ticker(yahoo_chart_symbol(symbol)).get_history_metadata() or {}
     except Exception:  # noqa: BLE001 - metadato accesorio; sin él no se filtra
         return None
     if not isinstance(metadata, dict):
@@ -566,7 +567,7 @@ class AnalystTargetsService:
             result = AnalystTargets(
                 symbol=key,
                 status="empty",
-                source_url=SOURCE_URL.format(symbol=key),
+                source_url=SOURCE_URL.format(symbol=yahoo_chart_symbol(key)),
                 fetched_at=fetched_at,
                 currency=data.get("currency"),
                 note=(
@@ -642,7 +643,7 @@ class AnalystTargetsService:
         result = AnalystTargets(
             symbol=key,
             status="available" if rows or has_consensus else "empty",
-            source_url=SOURCE_URL.format(symbol=key),
+            source_url=SOURCE_URL.format(symbol=yahoo_chart_symbol(key)),
             fetched_at=fetched_at,
             currency=data.get("currency"),
             reference_price=reference,
