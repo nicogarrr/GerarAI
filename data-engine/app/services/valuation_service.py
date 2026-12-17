@@ -1171,7 +1171,7 @@ def _scenario_probabilities(trace: dict) -> dict:
             for item in declared if isinstance(item, dict)
         }
         return {name: probabilities.get(name) for name in ("bear", "base", "bull")}
-    return {name: None for name in ("bear", "base", "bull")}
+    return dict.fromkeys(("bear", "base", "bull"))
 
 
 def _attach_engine_reconciliation(result: dict) -> None:

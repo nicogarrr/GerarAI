@@ -43,9 +43,9 @@ from app.services.news_service import (
 )
 from app.services.news_story_cluster import (
     StoryClusterIndex,
-    canonical_url_key,
     StoryGroup,
     absorb,
+    canonical_url_key,
     event_signature,
     exact_key,
 )
