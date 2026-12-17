@@ -509,6 +509,16 @@ class ScreenerService:
                     last_matched_at=now,
                 )
                 db.add(match)
+            _first = match.first_matched_at
+            if _first is not None and _first.tzinfo is None:
+                _first = _first.replace(tzinfo=UTC)  # SQLite devuelve naive
+            if is_new and (_first is None or _first < now):
+                # Re-entrada tras salir: es una entrada nueva (alerta y badge
+                # «nuevas hoy» la cuentan como tal), pero first_matched_at
+                # quedaba en la primera entrada historica y el badge de hoy
+                # (first_matched_at >= medianoche de Madrid) nunca la veia.
+                # Pasa a ser el inicio de la racha actual.
+                match.first_matched_at = now
             match.active = True
             match.last_matched_at = now
             match.result = by_company[company_id]
