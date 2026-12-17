@@ -126690,6 +126690,13 @@
             "application/json": {
               "schema": {
                 "additionalProperties": true,
+                "properties": {
+                  "document": {
+                    "additionalProperties": true,
+                    "description": "Documento portable de actividades. Tambi\u00e9n se admite el documento sin envolver.",
+                    "type": "object"
+                  }
+                },
                 "title": "Payload",
                 "type": "object"
               }

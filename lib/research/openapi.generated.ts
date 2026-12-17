@@ -40778,6 +40778,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Documento portable de actividades. También se admite el documento sin envolver. */
+                    document?: {
+                        [key: string]: unknown;
+                    };
+                } & {
                     [key: string]: unknown;
                 };
             };
