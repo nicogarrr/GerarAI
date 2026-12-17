@@ -401,7 +401,7 @@
     "title": "Salud de las fuentes de datos",
     "overallHealthy": "Todo en orden",
     "overallDegraded": "Hay fuentes con problemas",
-    "overallUnknown": "Aún no se ha comprobado ninguna fuente",
+    "overallUnknown": "Quedan {unchecked} fuentes sin comprobar",
     "summary": "{healthy} sanas · {problems} con problemas · {unchecked} sin comprobar",
     "failing": "fallando ({failures} fallos seguidos)",
     "degraded": "degradada, probando recuperación",
