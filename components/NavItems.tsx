@@ -36,7 +36,7 @@ const NavItems = () => {
                 <IntentLink
                     href="/help"
                     aria-current={pathname === '/help' ? 'page' : undefined}
-                    className={`${classes(pathname === '/help', 'text-base', false, simple)} border border-teal-500/40 bg-teal-400/10 font-semibold text-teal-100`}
+                    className={`${classes(pathname === '/help', 'text-base', false, simple)} border border-teal-500/40 bg-nav-active/10 font-semibold text-overlay-help-ink`}
                 >
                     <CircleHelp aria-hidden="true" className="h-6 w-6 shrink-0" />
                     <span>{t('nav.items.ayudaStart')}</span>
@@ -45,7 +45,7 @@ const NavItems = () => {
             {NAV_SECTIONS.map((section) => (
                 <li key={section.titleKey ?? section.items[0]?.href}>
                     {showsNavSectionTitle(section) && (
-                        <p className="px-1 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-400">
+                        <p className="px-1 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-foreground">
                             {section.titleKey ? t(section.titleKey) : null}
                         </p>
                     )}
@@ -106,14 +106,14 @@ function ItemLink({item, pathname, search, open, onToggle}: {
                         aria-expanded={open}
                         aria-controls={childrenId}
                         aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', {name: label})}
-                        className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800/70 hover:text-teal-300"
+                        className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-surface-2/70 hover:text-accent-ink"
                     >
                         <ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`} />
                     </button>
                 )}
             </div>
             {open && item.children && (
-                <ul id={childrenId} className="mt-1 flex flex-col gap-1 border-l border-gray-700/50 pl-3">
+                <ul id={childrenId} className="mt-1 flex flex-col gap-1 border-l border-theme-separator/50 pl-3">
                     {item.children.map((child) => {
                         const childActive = isNavItemActive(pathname, child.href, search)
                         return (
@@ -142,12 +142,12 @@ function classes(active: boolean, size = 'text-base', branch = false, simple = f
         `relative flex min-h-12 items-center gap-3 rounded-lg px-3 ${simple ? 'py-2.5' : 'py-2'} transition-colors`,
         size,
         active
-            ? 'bg-gray-800/70 text-gray-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-400'
+            ? 'bg-surface-2/70 text-ink-heading before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-nav-active'
             : branch
               // Rama con la pagina actual debajo: texto claro sin fondo ni
               // barra; el padre no es un segundo destino activo (F283).
-              ? 'text-gray-100 hover:bg-gray-800/70 hover:text-teal-300'
-              : 'text-gray-400 hover:bg-gray-800/70 hover:text-teal-300',
+              ? 'text-ink-heading hover:bg-surface-2/70 hover:text-accent-ink'
+              : 'text-foreground hover:bg-surface-2/70 hover:text-accent-ink',
     ].join(' ')
 }
 

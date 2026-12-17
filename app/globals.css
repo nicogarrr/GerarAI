@@ -306,6 +306,8 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-chrome-avatar-ink: var(--color-surface-0);
     --color-chrome-level: var(--color-teal-200);
     --color-chrome-level-border: var(--color-teal-700);
+    --color-overlay-help-ink: var(--color-teal-100);
+    --color-overlay-warning-ink: var(--color-warn);
 
     /* Estados semanticos. El acento teal se reserva a acciones y datos
      * positivos; el rojo nunca es decoracion. El amarillo salio de la app
@@ -414,6 +416,8 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-chrome-avatar-ink: #ffffff;
     --color-chrome-level: #0f766e;
     --color-chrome-level-border: #0f766e;
+    --color-overlay-help-ink: #164e49;
+    --color-overlay-warning-ink: #475569;
     --bottom-nav-shadow: 0 -8px 24px rgb(32 39 46 / 0.12);
     --panel-shadow: 0 1px 2px 0 rgb(32 39 46 / 0.13);
 }
@@ -714,62 +718,62 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * dvh para que el conjunto nunca supere el viewport.
      */
     .search-dialog {
-        @apply !bg-surface-1/95 backdrop-blur-sm sm:min-w-[560px] lg:min-w-[720px] border-gray-700/70 fixed top-[calc(8dvh+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 translate-y-0;
+        @apply !bg-surface-1/95 backdrop-blur-sm sm:min-w-[560px] lg:min-w-[720px] border-theme-separator/70 fixed top-[calc(8dvh+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 translate-y-0;
     }
     /* Solo la paleta global. Campo y cierre tienen zonas independientes:
        el botón ya no flota sobre el texto o su anillo de foco. */
     .search-dialog [data-slot="dialog-close"] {
-        @apply top-1 right-1 grid size-11 place-items-center rounded-lg text-gray-400 opacity-100 before:hidden hover:bg-surface-2 hover:text-gray-100;
+        @apply top-1 right-1 grid size-11 place-items-center rounded-lg text-foreground opacity-100 before:hidden hover:bg-surface-2 hover:text-ink-heading;
     }
     .search-field {
-        @apply relative border-b border-gray-700 bg-surface-1 pr-14;
+        @apply relative border-b border-theme-separator bg-surface-1 pr-14;
     }
     .search-field [data-slot="command-input-wrapper"] {
         @apply h-[52px] border-0 pr-0;
     }
     .search-field:focus-within {
-        box-shadow: inset 0 -2px var(--color-teal-400);
+        box-shadow: inset 0 -2px var(--color-nav-active);
     }
     .search-field [data-slot="command-input-wrapper"] svg {
-        @apply text-teal-300 opacity-100;
+        @apply text-accent-ink opacity-100;
     }
     .search-list {
         @apply !bg-surface-1 max-h-[min(400px,55dvh)];
     }
     .search-list [cmdk-group-heading] {
-        @apply pt-3 pb-1 text-xs font-semibold tracking-wide text-gray-500;
+        @apply pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground;
     }
     .search-list [cmdk-item] {
         @apply rounded-lg py-2;
     }
     .search-list [cmdk-item][aria-selected="true"] {
-        @apply bg-teal-400/10 outline-2 -outline-offset-2 outline-teal-400;
+        @apply bg-nav-active/10 outline-2 -outline-offset-2 outline-nav-active;
         outline-style: solid;
     }
     .search-list-indicator {
-        @apply mx-2 my-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-gray-300;
+        @apply mx-2 my-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-chrome-ink;
     }
     .search-list-indicator[role="alert"] {
-        @apply border-l-2 border-warn text-warn;
+        @apply border-l-2 border-overlay-warning-ink text-overlay-warning-ink;
     }
     .search-list-empty {
-        @apply py-6 !bg-transparent text-center text-gray-500;
+        @apply py-6 !bg-transparent text-center text-muted-foreground;
     }
     .search-field .search-input {
-        @apply min-w-0 border-0 pl-2 pr-6 text-base text-gray-100 placeholder:text-gray-500 max-sm:placeholder:text-transparent;
+        @apply min-w-0 border-0 pl-2 pr-6 text-base text-ink-heading placeholder:text-muted-foreground max-sm:placeholder:text-transparent;
     }
     /* El subrayado de focus-within indica el foco en el campo completo. */
     .search-field .search-input:focus-visible {
         @apply ring-0;
     }
     .search-loader {
-        @apply absolute right-16 top-1/2 size-4 -translate-y-1/2 animate-spin text-teal-300;
+        @apply absolute right-16 top-1/2 size-4 -translate-y-1/2 animate-spin text-accent-ink;
     }
     .search-item-link {
         @apply flex w-full cursor-pointer items-center gap-3 px-2 py-2 transition-colors;
     }
     .search-item-name {
-        @apply text-sm font-medium leading-5 text-gray-300;
+        @apply text-sm font-medium leading-5 text-chrome-ink;
     }
 
     /*

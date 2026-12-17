@@ -59,18 +59,18 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
             ref={setDialogRef}
             id="mobile-nav-drawer"
             aria-labelledby="mobile-nav-title"
-            className="fixed left-0 top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-r border-gray-700/50 bg-gray-900 p-0 pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-gray-300 shadow-2xl md:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
+            className="fixed left-0 top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-r border-theme-separator/50 bg-surface-0 p-0 pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-chrome-ink shadow-2xl md:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
         >
             <DialogPortalContainerProvider value={portalContainer}>
                 <h2 id="mobile-nav-title" className="sr-only">{t('shell.nav.menuTitle')}</h2>
-                <div className="flex min-h-16 items-center justify-between gap-2 border-b border-gray-700/50 px-4 py-3">
+                <div className="flex min-h-16 items-center justify-between gap-2 border-b border-theme-separator/50 px-4 py-3">
                     <GerarAIWordmark />
                     <button
                         type="button"
                         ref={closeButtonRef}
                         onClick={closeDrawer}
                         aria-label={t('shell.nav.closeMenu')}
-                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-chrome-ink transition-colors hover:bg-theme-separator/50 hover:text-ink-maximum"
                     >
                         <X className="h-6 w-6" aria-hidden="true" />
                     </button>
@@ -86,7 +86,7 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
                         if ((event.target as HTMLElement).closest('a[href]')) closeDrawer();
                     }}
                 >
-                    <button type="button" className="mb-3 flex min-h-11 w-full shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-teal-300 hover:bg-gray-800" onClick={() => { closeDrawer(); openBrain(); }}>
+                    <button type="button" className="mb-3 flex min-h-11 w-full shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-accent-ink hover:bg-surface-2" onClick={() => { closeDrawer(); openBrain(); }}>
                         <BrainGlassesIcon className="h-5 w-5" />{t('brain.name')}
                     </button>
                     {/* Zona desplazable con alto definido: NavItems usa
@@ -99,11 +99,11 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
                         caben sin sacar la cuenta (HeaderExperienceLevel va
                         oculto bajo sm) y enterrados en Perfil no se
                         encontraban. Mismo selector marcado de Perfil. */}
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-700/50 px-3 py-3">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-theme-separator/50 px-3 py-3">
                         <ExperienceLevelLink />
                         <Link
                             href="/settings/perfil#letra"
-                            className="inline-flex min-h-11 items-center rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200"
+                            className="inline-flex min-h-11 items-center rounded-lg border border-theme-separator/60 px-3 text-sm text-chrome-ink transition-colors hover:border-chrome-level-border/60 hover:text-chrome-level"
                         >
                             {t('settings.textSize.title')}
                         </Link>

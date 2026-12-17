@@ -73,29 +73,29 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                 que se corregia a mano la alineacion del menu. El tope de ancho
                 evita que un nombre o email largo desborde la pantalla en
                 movil (390px): el texto se trunca, el menu no empuja el layout. */}
-            <DropdownMenuContent align="end" sideOffset={8} className="surface-elevated max-w-[calc(100vw-1rem)] border-gray-700/70 bg-surface-1/95 text-gray-300 backdrop-blur-xl">
+            <DropdownMenuContent align="end" sideOffset={8} className="surface-elevated max-w-[calc(100vw-1rem)] border-theme-separator/70 bg-surface-1/95 text-chrome-ink backdrop-blur-xl">
                 <DropdownMenuLabel>
                     <div className="flex items-center gap-3 py-2">
                         <Avatar className="h-10 w-10 shrink-0">
-                            <AvatarFallback className="bg-teal-500 text-gray-900 text-sm font-bold">
+                            <AvatarFallback className="bg-chrome-avatar text-chrome-avatar-ink text-sm font-bold">
                                 {user.name[0]}
                             </AvatarFallback>
                         </Avatar>
                         <div className="flex min-w-0 flex-col">
-                            <span className='truncate text-base font-medium text-gray-400'>
+                            <span className='truncate text-base font-medium text-foreground'>
                                 {user.name}
                             </span>
-                            <span className="truncate text-sm text-gray-500">{user.email}</span>
+                            <span className="truncate text-sm text-muted-foreground">{user.email}</span>
                         </div>
                     </div>
                 </DropdownMenuLabel>
                 {/* Sin «Ayuda» aquí: ya va en el pie del lateral (escritorio)
                     y lo primero del cajón (móvil); en el menú de usuario era
                     el tercer enlace al mismo sitio. */}
-                <DropdownMenuSeparator className="bg-gray-700/50" />
+                <DropdownMenuSeparator className="bg-theme-separator/50" />
                 <DropdownMenuItem
                     asChild
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
                 >
                     <IntentLink href="/settings/ia">
                         <BrainCircuit aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
@@ -104,27 +104,27 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                 </DropdownMenuItem>
                 <DropdownMenuItem
                     asChild
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
                 >
                     <IntentLink href="/export">
                         <Download aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
                         {t('nav.items.export')}
                     </IntentLink>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-gray-700/50" />
+                <DropdownMenuSeparator className="bg-theme-separator/50" />
                 <DropdownMenuItem
                     asChild
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
                 >
                     <IntentLink href="/paper-trading">
                         <FlaskConical aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
                         {t('nav.items.cuentaDemo')}
                     </IntentLink>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-gray-700/50" />
+                <DropdownMenuSeparator className="bg-theme-separator/50" />
                 <DropdownMenuItem
                     asChild
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
                 >
                     <IntentLink href="/settings">
                         <Settings aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
@@ -133,7 +133,7 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                 </DropdownMenuItem>
                 <DropdownMenuItem
                     asChild
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
                 >
                     <IntentLink href="/security">
                         <ShieldCheck aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
@@ -147,7 +147,7 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                         setPrivacyMode(next);
                         applyPrivacyMode(next);
                     }}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
                 >
                     {privacyMode
                         ? <EyeOff aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
@@ -156,7 +156,7 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuItem
                     onClick={handleSignOut}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-gray-100 transition-colors focus:text-teal-300"
+                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
                 >
                     <LogOut aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
                     {t('shell.user.signOut')}
