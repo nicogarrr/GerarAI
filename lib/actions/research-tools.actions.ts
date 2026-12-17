@@ -676,11 +676,22 @@ export async function setKnowledgeDocumentVisibility(documentId: number, formDat
   revalidatePath('/comunidad');
 }
 
-/** Tesis propias publicas de la comunidad (ultima version de cada autor). */
-export async function getCommunityTheses(): Promise<KnowledgeDocument[] | null> {
+/** Tesis propias publicas de la comunidad (ultima version de cada autor).
+ * Con total: la lista corta a 50 y sin declararlo parecía completa. */
+export async function getCommunityTheses(): Promise<{
+  items: KnowledgeDocument[]; total: number;
+} | null> {
   try {
-    const theses = await researchRequest<KnowledgeDocument[]>('/api/knowledge/community/theses?limit=50');
-    return Array.isArray(theses) ? theses : null;
+    const data = await researchRequest<
+      { items?: KnowledgeDocument[]; total?: number } | KnowledgeDocument[]
+    >('/api/knowledge/community/theses?limit=50');
+    // Backend anterior devolvía solo la lista: total = lo recibido,
+    // sin afirmar que no hubiera más allá del corte.
+    if (Array.isArray(data)) return { items: data, total: data.length };
+    if (!Array.isArray(data?.items)) return null;
+    const total = Number.isSafeInteger(data.total) && (data.total as number) >= data.items.length
+      ? data.total as number : data.items.length;
+    return { items: data.items, total };
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     console.error('getCommunityTheses error:', error);
