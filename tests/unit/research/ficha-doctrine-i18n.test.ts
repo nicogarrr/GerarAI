@@ -24,7 +24,10 @@ describe('Fuentes: títulos de doctrina con el ticker sustituido', () => {
         const en = createTranslator('en');
         expect(es('research.fichaSecDocumentos')).toBe('Documentos y biblioteca');
         expect(en('research.fichaSecDocumentos')).toBe('Documents and library');
-        expect(es('research.fichaSecDocumentos')).not.toBe(es('research.fichaDocuments'));
+        // La clave antigua «research.fichaDocuments» ya no existe en la unión i18n:
+        // el encabezado vigente no puede volver al literal duplicado.
+        expect(es('research.fichaSecDocumentos')).not.toBe('Documentos');
+        expect(en('research.fichaSecDocumentos')).not.toBe('Documents');
     });
 
 });
