@@ -67,8 +67,11 @@ function rec(value: unknown): Record<string, unknown> | null {
 }
 
 export function finiteOrNull(value: unknown): number | null {
-    if (typeof value === 'boolean' || value === null || value === undefined || value === '') return null;
-    const parsed = typeof value === 'number' ? value : Number(value);
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    // Solo texto decimal: Number('  '), Number([]) y Number('0x10') daban
+    // 0/16, y una métrica ausente se pintaba como cifra real.
+    if (typeof value !== 'string' || !/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(value.trim())) return null;
+    const parsed = Number(value.trim());
     return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -129,7 +132,7 @@ function parseChecks(raw: unknown): AuditCheck[] {
 
 export function parseStrategyAudit(row: unknown): StrategyAudit | null {
     const r = rec(row);
-    if (!r || typeof r.estrategia !== 'string' || typeof r.run_key !== 'string') return null;
+    if (!r || typeof r.estrategia !== 'string' || r.estrategia.trim() === '' || typeof r.run_key !== 'string' || r.run_key.trim() === '') return null;
     const lote = rec(r.lote) ?? {};
     const m = rec(lote.metricas) ?? {};
     const aud = rec(lote.auditoria);
