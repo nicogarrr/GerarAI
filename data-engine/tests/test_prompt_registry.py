@@ -77,7 +77,7 @@ def test_migrated_services_use_registry_text():
         kpi_extraction_service,
     )
 
-    assert chat_synthesis_service.PROMPT_VERSION == "source-aware-synthesis-v8"
+    assert chat_synthesis_service.PROMPT_VERSION == "source-aware-synthesis-v9"
     assert kpi_extraction_service.PROMPT_VERSION == "company-kpi-extraction-v1"
     assert (
         knowledge_library_service.PRINCIPLE_PROMPT_VERSION
@@ -320,7 +320,7 @@ def test_chat_prompts_carry_clean_format_contract():
 
     synthesis = prompt_registry.get_prompt(
         "chat_source_synthesis", allow_remote=False)
-    assert synthesis.version == "source-aware-synthesis-v8"
+    assert synthesis.version == "source-aware-synthesis-v9"
     for needle in ("FIRST sentence answers", "es-ES", "no markdown tables",
                    "Do not add a disclaimer", "closing line is MANDATORY",
                    "falsifiable fact", "never average conflicting figures"):
