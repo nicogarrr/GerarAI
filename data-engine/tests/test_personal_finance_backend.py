@@ -163,6 +163,65 @@ def test_overview_cushion_sankey_and_no_double_counting(engine):
     db.close()
 
 
+def test_sankey_deficit_enters_as_prior_balance_source(engine):
+    # Gastos (1300) por encima de ingresos (1000): el exceso salió del
+    # saldo previo. Sin esa fuente los destinos sumaban 1300 sobre una
+    # fuente de 1000 y los % del Sankey pasaban del 100 %.
+    db, _ = _tenant_session(engine, "pf-deficit")
+    pf = PersonalFinanceService()
+    pf.create_entry(
+        db, kind="income", category="Nómina", essential=False,
+        amount=Decimal("1000"), currency="EUR", date_=date(2026, 2, 1), note="",
+    )
+    pf.create_entry(
+        db, kind="expense", category="Alquiler", essential=True,
+        amount=Decimal("900"), currency="EUR", date_=date(2026, 2, 2), note="",
+    )
+    pf.create_entry(
+        db, kind="expense", category="Ocio", essential=False,
+        amount=Decimal("400"), currency="EUR", date_=date(2026, 2, 5), note="",
+    )
+    out = pf.overview(
+        db, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28),
+        today=date(2026, 4, 15),
+    )
+    assert out["summary"]["remainder"] == -300.0
+    links = {(link["source"], link["target"]): link["value"]
+             for link in out["sankey"]["links"]}
+    assert links == {
+        ("deficit", "income"): 300.0,
+        ("income", "essential"): 900.0,
+        ("income", "nonessential"): 400.0,
+    }
+    sources = out["summary"]["income"] + links[("deficit", "income")]
+    destinations = sum(
+        value for (source, _), value in links.items() if source == "income"
+    )
+    assert sources == destinations == 1300.0
+    db.close()
+
+    # Sin ingresos en el periodo el diagrama tampoco se esconde: todo el
+    # gasto viene del saldo previo.
+    db, _ = _tenant_session(engine, "pf-deficit-zero")
+    pf.create_entry(
+        db, kind="expense", category="Alquiler", essential=True,
+        amount=Decimal("500"), currency="EUR", date_=date(2026, 2, 2), note="",
+    )
+    out = pf.overview(
+        db, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28),
+        today=date(2026, 4, 15),
+    )
+    assert out["summary"]["income"] == 0.0
+    assert out["summary"]["remainder"] == -500.0
+    links = {(link["source"], link["target"]): link["value"]
+             for link in out["sankey"]["links"]}
+    assert links == {
+        ("deficit", "income"): 500.0,
+        ("income", "essential"): 500.0,
+    }
+    db.close()
+
+
 def test_pending_is_current_period_not_accumulated_gap(engine):
     db, _ = _tenant_session(engine, "pf-pending")
     _seed_plan_and_finance(db)
