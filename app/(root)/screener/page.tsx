@@ -4,7 +4,7 @@ import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { quoteObserved } from '@/lib/market/quote-observed';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
 import { priceSourceLabel } from '@/lib/market/price-provenance';
-import { isLatestSessionClose } from '@/lib/market/quote-freshness';
+import { isLatestSessionClose, sessionDateEt } from '@/lib/market/quote-freshness';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { getMarketIndicesResult, getMarketMoversResult } from '@/lib/actions/market.actions';
@@ -813,7 +813,13 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
       </Card>
 
 
-      <ValuationSummaryGrid quotes={visibleRows.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency ?? null }))} />
+      <ValuationSummaryGrid quotes={visibleRows.map(s => ({
+        symbol: s.symbol,
+        price: s.price,
+        currency: s.currency ?? null,
+        // Misma sesión que declara la fila de la tabla, también en la tarjeta.
+        priceAsOf: s.priceDate ?? (s.priceTimestampKind === 'quote' && s.priceAsOf ? sessionDateEt(s.priceAsOf) : null),
+      }))} />
     </div>
   );
 }

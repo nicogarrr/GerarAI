@@ -7,6 +7,7 @@ describe('probeQuoteFromBackend', () => {
         expect(probeQuoteFromBackend({ c: 102.5, pc: 100, currency: 'EUR' })).toEqual({
             price: 102.5,
             currency: 'EUR',
+            priceAsOf: null,
         });
     });
 
@@ -14,6 +15,16 @@ describe('probeQuoteFromBackend', () => {
         expect(probeQuoteFromBackend({ c: 118.25, pc: 117, currency: 'GBp' })).toEqual({
             price: 1.1825,
             currency: 'GBP',
+            priceAsOf: null,
+        });
+    });
+
+    it('conserva la sesión del cierre (cd) para etiquetar el precio', () => {
+        const today = new Date().toISOString().slice(0, 10);
+        expect(probeQuoteFromBackend({ c: 102.5, pc: 100, currency: 'EUR', cd: today })).toEqual({
+            price: 102.5,
+            currency: 'EUR',
+            priceAsOf: today,
         });
     });
 

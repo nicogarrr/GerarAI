@@ -6,7 +6,7 @@ import { Loader2, Scale, Search, Star, X } from "lucide-react";
 import { useFormat, useLocale, useT } from "@/lib/i18n/client";
 import { changeToneClass } from "@/lib/format";
 import { fetchExtendedQuotes } from "@/lib/market/extended-quotes-fetch";
-import type { ExtendedQuote } from "@/lib/market/extended-quote";
+import { quoteChangeBasis, quoteObservationLabel, type ExtendedQuote } from "@/lib/market/extended-quote";
 import { boundedSafetyMargin, safetyMargin, type ValuationSummary } from "@/lib/research/valuation-summary";
 import { extremeRatioSide, fairValueReading } from "@/lib/watchlist/list-overview";
 import { loadRecentStocks } from "@/lib/search/recent-stocks";
@@ -150,22 +150,55 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
         const summary = summaries.data?.[stock.symbol] ?? null;
         const fair = summary?.fair_value ?? null;
         switch (row) {
-            case "price":
-                return quote?.price != null
-                    ? formatPrice(quote.price, quote.currency ?? undefined)
-                    : noData;
+            case "price": {
+                if (quote?.price == null) return noData;
+                // Sesión de cada precio: el comparador mezcla mercados y un
+                // post-cierre de ayer junto a un precio en vivo de hoy se
+                // leían como la misma foto. Misma etiqueta que la ficha.
+                const session = quoteObservationLabel(quote, locale === 'en' ? 'en' : 'es')
+                    ?? (quote.trading_date
+                        ? t("research.sessionDate", { date: formatMarketDate(quote.trading_date) })
+                        : t("research.dateMissing"));
+                return (
+                    <>
+                        {formatPrice(quote.price, quote.currency ?? undefined)}
+                        <span className="block text-xs font-normal text-gray-500">{session}</span>
+                    </>
+                );
+            }
             case "change": {
                 const pct = quote?.change_percent ?? quote?.close_change_percent ?? null;
-                return pct == null ? noData : (
-                    <span className={changeToneClass(pct)}>
-                        {formatPercent(pct / 100, { digits: 2, signDisplay: "always" })}
-                    </span>
+                if (pct == null || !quote) return noData;
+                // Base de la variación con su sesión: un % contra el cierre
+                // del viernes no es el % de hoy.
+                const basis = quote.change_percent != null
+                    ? quoteChangeBasis(quote)
+                    : null;
+                const basisLabel = basis
+                    ? t("markets.live.changeBase", { date: formatMarketDate(basis.day) })
+                    : quote.close_change_date && quote.close_change_previous_date
+                        ? t("research.sessionDateVs", { date: formatMarketDate(quote.close_change_date), previous: formatMarketDate(quote.close_change_previous_date) })
+                        : null;
+                return (
+                    <>
+                        <span className={changeToneClass(pct)}>
+                            {formatPercent(pct / 100, { digits: 2, signDisplay: "always" })}
+                        </span>
+                        {basisLabel ? <span className="block text-xs font-normal text-gray-500">{basisLabel}</span> : null}
+                    </>
                 );
             }
             case "previousClose":
-                return quote?.previous_close != null
-                    ? formatPrice(quote.previous_close, quote.currency ?? undefined)
-                    : noData;
+                return quote?.previous_close != null ? (
+                    <>
+                        {formatPrice(quote.previous_close, quote.currency ?? undefined)}
+                        <span className="block text-xs font-normal text-gray-500">
+                            {quote.previous_close_date
+                                ? t("research.sessionDate", { date: formatMarketDate(quote.previous_close_date) })
+                                : t("research.dateMissing")}
+                        </span>
+                    </>
+                ) : noData;
             case "fairValue": {
                 if (!fair) return noData;
                 // Cuarentena general: extremo no publicable sin cifra, con motivo.

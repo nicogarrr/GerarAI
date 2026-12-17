@@ -33,7 +33,15 @@ export type SummaryFairValue = {
   /** Valor/precio ya resuelto por la superficie de origen (watchlist). */
   ratio?: number | null;
 };
-export type SummaryQuote = { symbol: string; price: number | null; currency: string | null; quantity?: number; fairValue?: SummaryFairValue };
+export type SummaryQuote = {
+  symbol: string;
+  price: number | null;
+  currency: string | null;
+  quantity?: number;
+  fairValue?: SummaryFairValue;
+  /** Día de sesión del precio (YYYY-MM-DD); null/ausente = la fuente no lo fecha. */
+  priceAsOf?: string | null;
+};
 
 /** Posiciones cerradas/residuales (0 acciones, p. ej. BABA) no ocupan
  *  tarjeta de valoración en Cartera: su valor justo vive en su ficha.
@@ -207,6 +215,13 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
                 : margin < 0
                   ? t('researchShared.valuationSummary.verdictAbove', { pct: formatPercent(-margin), price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
                   : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
+            {/* Sesión del precio del veredicto: las tarjetas mezclan mercados
+                y el margen contra un cierre de otra sesión debe decirlo. */}
+            <span className="block text-xs font-normal text-gray-400">
+              {quote.priceAsOf
+                ? t('research.sessionDate', { date: formatMarketDate(quote.priceAsOf) })
+                : t('research.dateMissing')}
+            </span>
           </dd>
         ) : null}</div>
       <div className="min-w-0"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}{(r.as_of || reach || reachMissing || (r.status !== 'ok' && r.reason)) ? <InfoTip label={t('researchShared.valuationSummary.reverseDcf')}>{r.as_of ? <p>{t('researchShared.valuationSummary.scenarioNote')}</p> : null}{r.status === 'ok' && reach ? <><p data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</p>{r.base_rate_check?.formula ? <p>{r.base_rate_check.formula}</p> : null}</> : null}{r.status !== 'ok' && r.reason ? <p>{readableMissingReason(valuationSummaryText(r.reason, locale), locale)}</p> : null}{reachMissing ? <p data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</p> : null}</InfoTip> : null}</dt><dd className="text-base font-semibold text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>

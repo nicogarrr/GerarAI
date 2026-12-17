@@ -64,7 +64,9 @@ const dealListRow = z.object({
     cash_price: z.number().nullable(),
     currency: currencyCode,
     announced_on: z.iso.date().nullable(),
-    current_price: z.object({ price: z.number(), currency: currencyCode }).nullable(),
+    // as_of/source se conservan: sin ellos la lista pintaba el precio actual
+    // sin fecha de sesión, a diferencia del detalle que sí lo fecha.
+    current_price: z.object({ price: z.number(), as_of: z.iso.date(), currency: currencyCode, source: z.string() }).nullable(),
     math: z.object({
         spread_gross_pct: z.number().nullable(),
         spread_annualized_pct: z.number().nullable(),

@@ -1,7 +1,12 @@
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { mapBackendYahooQuote, type ProviderQuotePayload } from '@/lib/market/quote-freshness';
 
-export type ProbeQuote = { price: number; currency: string | null };
+export type ProbeQuote = {
+    price: number;
+    currency: string | null;
+    /** Sesión del cierre (vela diaria del backend); null si la fuente no la fecha. */
+    priceAsOf: string | null;
+};
 
 /** Precio + divisa de una candidata del sondeo de oportunidades desde el
  * lote del backend (POST /api/market/quotes/batch, Yahoo con cache Redis de
@@ -13,5 +18,5 @@ export function probeQuoteFromBackend(payload: ProviderQuotePayload | null | und
     if (!quote || quote.c === null || !(quote.c > 0)) return null;
     const unit = chartPriceUnit(quote.currency ?? null);
     if (!unit) return null;
-    return { price: quote.c / unit.divisor, currency: unit.currency };
+    return { price: quote.c / unit.divisor, currency: unit.currency, priceAsOf: quote.closeDate ?? null };
 }

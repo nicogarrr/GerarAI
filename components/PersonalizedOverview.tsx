@@ -1167,7 +1167,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             quantity: formatNumber(h.quantity, { maximumFractionDigits: 4 }),
             price: hasPrice ? formatPrice(h.currentPrice, h.nativeCurrency) : NA,
         });
-        return lastTrade && h.markDate ? `${caption} · ${formatMarketDate(h.markDate)}` : caption;
+        // Sesión del precio por acción, como en Cartera: Inicio mezcla
+        // posiciones de mercados distintos y la fecha de la foto del total
+        // no fecha cada precio.
+        if (lastTrade && h.markDate) return `${caption} · ${formatMarketDate(h.markDate)}`;
+        return hasPrice
+            ? `${caption} · ${h.asOf ? t('research.sessionDate', { date: formatMarketDate(h.asOf) }) : t('portfolio.holdings.priceUndated')}`
+            : caption;
     }
 
     // Mismo recorte que pinta HomeOpportunitiesSection (OPPORTUNITY_TILE_LIMIT=3,

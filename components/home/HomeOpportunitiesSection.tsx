@@ -50,7 +50,7 @@ interface HomeOpportunitiesSectionProps {
 
 export default function HomeOpportunitiesSection({ opportunities, dcfScope, loading, error, minMarketCap, onRetry, retrying = false }: HomeOpportunitiesSectionProps) {
     const t = useT();
-    const { formatCompact, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
+    const { formatCompact, formatMarketDate, formatNumber, formatPercent, formatPrice, na: NA } = useFormat();
     const locale = useLocale();
     const [expanded, setExpanded] = useState(false);
     const visibleOpportunities = expanded ? opportunities : opportunities.slice(0, OPPORTUNITY_TILE_LIMIT);
@@ -75,6 +75,11 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {visibleOpportunities.map((op) => {
                         const priceLabel = isValidCurrencyCode(op.currency) ? t('home.opportunities.price') : t('home.opportunities.priceUnknownCurrency', { na: NA });
+                        // Sesión del precio junto a él: las tarjetas mezclan mercados
+                        // y un cierre de ayer no puede leerse como precio de hoy.
+                        const priceSession = op.priceKind === 'close'
+                            ? (op.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(op.priceAsOf) }) : t('home.watchlist.closeNoDate'))
+                            : op.priceAsOf ? t('research.sessionDate', { date: formatMarketDate(op.priceAsOf) }) : null;
                         return (
                             <IntentLink key={op.symbol} href={`/research/${op.symbol}?view=valoracion`}>
                                 <div className="surface-card p-4 bg-surface-1 rounded-xl border border-gray-700/30 hover:border-purple-500/50 hover:bg-surface-2 transition-colors group">
@@ -82,7 +87,7 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
                                         <div>
                                             <h3 className="font-bold text-white group-hover:text-purple-400 transition-colors">{op.symbol}</h3>
                                             <p className="text-xs text-gray-400 tabular-nums">
-                                                {priceLabel}: {isValidCurrencyCode(op.currency) ? formatPrice(op.price, op.currency) : formatNumber(op.price)}
+                                                {priceLabel}: {isValidCurrencyCode(op.currency) ? formatPrice(op.price, op.currency) : formatNumber(op.price)}{priceSession ? ` · ${priceSession}` : ''}
                                             </p>
                                         </div>
                                         {/* Potencial solo con valor publicable: una respuesta
