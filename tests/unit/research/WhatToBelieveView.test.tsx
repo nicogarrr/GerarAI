@@ -70,4 +70,11 @@ describe('WhatToBelieveView', () => {
     es(<WhatToBelieveSkeleton />);
     expect(screen.getByTestId('what-to-believe-loading')).toHaveAttribute('aria-busy', 'true');
   });
+  it('pre-revenue no se rotula «sin ingresos» si el método es por quema/ingresos incipientes', () => {
+    const na = { ticker: 'SYN', status: 'not_applicable', reason_code: 'engine_not_dcf', engine: 'pre_revenue' } as WhatToBelieve;
+    es(<WhatToBelieveView data={na} />);
+    const method = screen.getByTestId('what-to-believe-method');
+    expect(method.textContent).toContain('ingresos aún incipientes');
+    expect(method.textContent).not.toContain('empresa sin ingresos');
+  });
 });
