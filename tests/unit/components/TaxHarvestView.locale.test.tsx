@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LocaleProvider } from '@/lib/i18n/client';
 import TaxHarvestView from '@/components/taxes/TaxHarvestView';
@@ -73,5 +73,21 @@ describe('TaxHarvestView: moneda con el idioma activo', () => {
         const text = container.textContent ?? '';
         expect(text).toContain('1,234.56');
         expect(text).not.toContain('1.234,56');
+    });
+});
+
+describe('TaxHarvestView: día de corte del escaneo', () => {
+    it.each([
+        ['es', 'Datos a 1 ene 2027', 'Calculado bajo demanda (fuera de temporada)'],
+        ['en', 'Data as of Jan 1, 2027', 'Computed on demand (out of season)'],
+    ] as const)('localiza la fecha de calendario en %s sin desplazar el día', (locale, cutoff, note) => {
+        render(<LocaleProvider locale={locale}><TaxHarvestView harvest={{ ...HARVEST, as_of: '2027-01-01' }} year={2027} force /></LocaleProvider>);
+        expect(screen.getByText(`${cutoff} · ${note}`)).toBeVisible();
+        expect(screen.queryByText(/2027-01-01/)).not.toBeInTheDocument();
+    });
+
+    it.each([undefined, '2026-02-30', 'invalid'])('sin corte válido (%s), conserva sólo el ejercicio', (asOf) => {
+        render(<LocaleProvider locale="es"><TaxHarvestView harvest={{ ...HARVEST, as_of: asOf }} year={2026} force={false} /></LocaleProvider>);
+        expect(screen.getByText('Datos a 2026')).toBeVisible();
     });
 });
