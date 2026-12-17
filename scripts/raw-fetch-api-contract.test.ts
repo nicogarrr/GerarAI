@@ -198,6 +198,13 @@ function rawFetchCalls(file: string) {
     return extractFetchCalls(relative(ROOT, file), readFileSync(file, 'utf8'));
 }
 
+// Contrato externo auditado, no un prefijo que exima otros hosts o rutas.
+function isExternalOpenRouterExchange(call: Call): boolean {
+    return call.file === 'lib/settings/openrouter-oauth.ts'
+        && call.raw === 'https://openrouter.ai/api/v1/auth/keys'
+        && call.method === 'POST';
+}
+
 function matchesDelegatedContract(call: Call, back: ReturnType<typeof backendRoutes>): boolean | undefined {
     const src = (file: string) => readFileSync(join(ROOT, file), 'utf8');
     if (call.raw === '/api/auth/sign-in/social' && call.method === 'POST') {
@@ -292,10 +299,15 @@ test('contrato: todo fetch() crudo a /api/ apunta a una ruta que existe', () => 
     const misses: string[] = [];
     const dynamics = new Map<string, number>();
     let checked = 0;
+    let externalOpenRouterExchanges = 0;
     for (const f of files) {
         const { calls, dynamic } = rawFetchCalls(f);
         if (dynamic) dynamics.set(relative(ROOT, f), dynamic);
         for (const c of calls) {
+            if (isExternalOpenRouterExchange(c)) {
+                externalOpenRouterExchanges++;
+                continue;
+            }
             const parsed = toCallSegs(c.raw);
             if (!parsed) continue;
             checked++;
@@ -308,6 +320,7 @@ test('contrato: todo fetch() crudo a /api/ apunta a una ruta que existe', () => 
     // 2026-11-01: las dos descargas del memo (.md y .pdf) comparten ahora un
     // unico fetch auditado en lib/thesis/fetch-memo.ts; eran 2 llamadas.
     assert.ok(checked >= 9, `solo ${checked} fetch crudos auditados (habia 9+ en 2026-11): fallo cerrado`);
+    assert.equal(externalOpenRouterExchanges, 1, 'el intercambio externo auditado debe existir exactamente una vez');
     assert.deepEqual(misses, [], `fetch() a rutas inexistentes:\n${misses.join('\n')}`);
 });
 
@@ -387,4 +400,22 @@ test('matcher: ruta Next dinamica real casa con llamada estatica', () => {
     // casar solo con el es precisamente lo que el guard tiene que pillar.
     assert.equal(matchRoute(toCallSegs('/api/cualquier/cosa/larga')!.segs, next), null);
     assert.equal(matchRoute(toCallSegs('/api/companies/${ticker}/inventado-largo/profundo')!.segs, next), null);
+});
+
+
+test('el OAuth externo no exime rutas internas ni otros orígenes absolutos', () => {
+    const file = 'lib/settings/openrouter-oauth.ts';
+    const parse = (literal: string, method: string, source = file) =>
+        extractFetchCalls(source, `fetch('${literal}', { method: '${method}' });`).calls[0];
+    const url = 'https://openrouter.ai/api/v1/auth/keys';
+    assert.equal(isExternalOpenRouterExchange(parse(url, 'POST')), true);
+    assert.equal(isExternalOpenRouterExchange(parse(url, 'GET')), false);
+    assert.equal(isExternalOpenRouterExchange(parse(url, 'POST', 'app/api/other/route.ts')), false);
+    assert.equal(isExternalOpenRouterExchange(parse('https://other.example/api/v1/auth/keys', 'POST')), false);
+    assert.equal(isExternalOpenRouterExchange(parse('https://openrouter.ai/api/v1/auth/not-keys', 'POST')), false);
+    const relative = parse('/api/v1/auth/not-keys', 'POST');
+    assert.equal(isExternalOpenRouterExchange(relative), false);
+    const parsed = toCallSegs(relative.raw);
+    assert.ok(parsed && !parsed.backend);
+    assert.equal(matchRoute(parsed.segs, nextRoutes()), null);
 });
