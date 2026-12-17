@@ -18,6 +18,41 @@ const irrData: ShareholderIrrResponse = {
 };
 
 describe('ShareholderIrrPanel reconciliación entre motores', () => {
+  it.each([
+    ['es', 'USD', 'ordinary_share', /Importes del motor TIR: USD · Por acción ordinaria/],
+    ['en', 'GBP', 'adr', /IRR engine amounts: GBP · Per ADR/],
+    ['es', 'GBp', 'ordinary_share', /Importes del motor TIR: GBp · Por acción ordinaria/],
+    ['en', null, 'adr', /currency unverified · Per ADR/],
+    ['es', 'EUR', null, /EUR · tipo de acción sin confirmar/],
+    ['en', 'XXX', null, /currency unverified · share type unverified/],
+    ['en', 'ZZZ', null, /currency unverified · share type unverified/],
+    ['en', 'CNH', 'ordinary_share', /CNH · Per ordinary share/],
+    ['es', 'ZAc', 'adr', /ZAc · Por ADR/],
+  ] as const)('declara las unidades sin inferirlas (%s, %s, %s)', (locale, currency, share_basis, expected) => {
+    render(<ShareholderIrrPanel data={{ ...irrData, starting_point: { currency, share_basis } }} locale={locale} />);
+    expect(screen.getByTestId('irr-amount-units')).toHaveTextContent(expected);
+    const title = screen.getByTestId('irr-weighted-title');
+    if (share_basis === 'adr') expect(title).toHaveTextContent(locale === 'es' ? 'por ADR' : 'per ADR');
+    else if (share_basis === 'ordinary_share') expect(title).toHaveTextContent(locale === 'es' ? 'por acción' : 'per share');
+    else {
+      expect(title).toHaveTextContent(locale === 'es' ? 'por acción (motor TIR; tipo de acción sin confirmar)' : 'per share (IRR engine; share type unverified)');
+      expect(title).not.toHaveTextContent(/ordinary share|acción ordinaria|per ADR|por ADR/i);
+    }
+  });
+
+  it('no compara dos cifras de la misma divisa no reconocida', () => {
+    render(<ShareholderIrrPanel
+      data={{ ...irrData, starting_point: { currency: 'ZZZ', share_basis: 'ordinary_share' } }}
+      canonicalFairValue={{ value: 55, currency: 'ZZZ', share_basis: 'ordinary_share' }}
+    />);
+    expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
+  });
+
+  it('no introduce una unidad en una lectura que no muestra importes', () => {
+    render(<ShareholderIrrPanel data={{ status: 'ok', ticker: 'SYN' }} />);
+    expect(screen.queryByTestId('irr-amount-units')).not.toBeInTheDocument();
+  });
+
   it('declara conflicto frente al canónico y que manda el canónico', () => {
     render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 160.54, currency: 'USD', share_basis: 'ordinary_share' }} />);
     const note = screen.getByTestId('irr-cross-engine-reconciliation');

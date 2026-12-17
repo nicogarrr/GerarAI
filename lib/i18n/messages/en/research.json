@@ -2759,6 +2759,11 @@
     "noData": "No IRR valuation for this company.",
     "notAvailable": "N/A",
     "weighted": "Probability-weighted value per share (IRR engine)",
+    "weightedAdr": "Probability-weighted value per ADR (IRR engine)",
+    "weightedBasisUnverified": "Probability-weighted value per share (IRR engine; share type unverified)",
+    "amountUnits": "IRR engine amounts: {currency} · {basis}",
+    "currencyUnverified": "currency unverified",
+    "shareBasisUnverified": "share type unverified",
     "weightedNote": "This engine's figure: scenarios discounted at the required rate. The official fair value on the company page, Home and portfolio is the canonical one; if they differ, the gap is declared below and they are never averaged.",
     "crossEngine": {
       "aligned": "Cross-engine reconciliation: IRR weighted {weighted} versus canonical fair value {canonical} (gap {gap}); both engines land in the same zone.",

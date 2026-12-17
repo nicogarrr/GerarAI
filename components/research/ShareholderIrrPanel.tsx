@@ -1,4 +1,5 @@
 import { formatPercent } from '@/lib/format';
+import { isIrrCurrencyUnit } from '@/lib/research/irr-currency-contract';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import {
@@ -100,18 +101,33 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
       && typeof data.weighted_value_per_share === 'number'
       && Math.abs(reconciliationOfficial - data.weighted_value_per_share) <= 1e-6 * Math.max(1, Math.abs(reconciliationOfficial)));
   const shownWeighted = weightedVerified ? data.weighted_value_per_share : null;
+  const showsMoney = shownWeighted != null || hasIrrBasis ||
+    IRR_SCENARIOS.some((key) => Number.isFinite(data.value_per_share?.[key]));
+  const hasIrrCurrency = isIrrCurrencyUnit(irrCurrency);
+  const amountCurrency = hasIrrCurrency ? irrCurrency : t('research.shareholderIrr.currencyUnverified');
+  const amountBasis = irrBasis === 'adr' ? t('research.ficha.dcfReconciliationPerAdr')
+    : irrBasis === 'ordinary_share' ? t('research.ficha.dcfReconciliationPerShare')
+      : t('research.shareholderIrr.shareBasisUnverified');
+  const weightedTitle = irrBasis === 'adr' ? t('research.shareholderIrr.weightedAdr')
+    : irrBasis === 'ordinary_share' ? t('research.shareholderIrr.weighted')
+      : t('research.shareholderIrr.weightedBasisUnverified');
   const canonicalPublishable = Boolean(canonicalFairValue?.value && canonicalFairValue.publishable && !canonicalFairValue.stale);
   const crossEngine = crossEngineReconciliation({
     canonicalValue: canonicalFairValue?.value,
     secondaryValue: shownWeighted,
-    sameCurrencyAndBasis: sameBasis && Boolean(irrCurrency && canonicalCurrency && irrCurrency === canonicalCurrency),
+    sameCurrencyAndBasis: sameBasis && hasIrrCurrency && irrCurrency === canonicalCurrency,
   });
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-sm text-gray-200">{t('research.shareholderIrr.weighted')}</span>
+        <span className="text-sm text-gray-200" data-testid="irr-weighted-title">{weightedTitle}</span>
         <span className="text-xl tabular-nums text-teal-300">{formatPlain(shownWeighted, locale)}</span>
       </div>
+      {showsMoney ? (
+        <p className="text-sm leading-5 text-gray-300" data-testid="irr-amount-units">
+          {t('research.shareholderIrr.amountUnits', { currency: amountCurrency, basis: amountBasis })}
+        </p>
+      ) : null}
       <p className="text-xs leading-5 text-gray-500" data-testid="irr-weighted-note">
         {t('research.shareholderIrr.weightedNote')}
       </p>
