@@ -317,6 +317,14 @@
         "signalsUnavailable": "No se pudieron cargar las señales ahora mismo. No significa que no haya ninguna.",
         "signalsRestricted": "Las señales cripto son de uso personal por los términos de sus fuentes y no están disponibles para tu cuenta. No se muestra ninguna cifra.",
         "signalStale": "Desfasado: no se muestra ninguna cifra.",
+        "signalTypes": {
+          "rsiOversold": "RSI en sobreventa",
+          "rsiOverbought": "RSI en sobrecompra",
+          "unusualVolume": "Volumen inusual",
+          "extremeFunding": "Tasa de financiación extrema",
+          "openInterestJump": "Cambio brusco del interés abierto",
+          "unknown": "Tipo de señal no reconocido"
+        },
         "signalThreshold": "Umbral declarado: {value}",
         "signalDataAt": "dato de {date}",
         "paperTitle": "Paper trading (simulado)",
