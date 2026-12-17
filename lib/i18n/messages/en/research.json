@@ -963,6 +963,7 @@
     "base": "Base",
     "bull": "Bull",
     "persistedHead": "Stored valuation ({model}{engine}{method} · status {status}).",
+    "persistedHeadNoModel": "Stored valuation (status {status}).",
     "engineSuffix": " · engine {engine}",
     "persistedNoteGuidance": "The long-term model \"value per share\" is a different calculation (other version/date/engine).",
     "persistedNote": "Not directly comparable with the long-term model \"value per share\": that is an internal scenario calculation (other version/date/engine). Before relying on it, check version and date in both views.",
@@ -1816,6 +1817,7 @@
   "blockedValuation": {
     "ariaLabel": "Valuation blocked",
     "title": "Valuation blocked: {model}",
+    "titleNoModel": "Valuation blocked",
     "negativeFcf": "The recorded free cash flow margin is negative. This model cannot value the company without misrepresenting its cash burn. Look at a financing and dilution model instead; do not force a positive margin.",
     "missingInputs": "This model cannot publish a valuation with the inputs available: {inputs}.",
     "missingUnspecified": "the engine does not say which inputs are missing",

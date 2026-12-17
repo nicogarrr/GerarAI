@@ -13,6 +13,7 @@ from app.models import Company, FinancialFact, MarketPrice
 from app.services.price_units import price_in_currency
 from app.services.split_adjustment import fact_split_factor, split_events_by_company
 from app.valuation.currency import fact_currency, listing_currency, normalize_currency
+from app.valuation.ebitda_components import ebitda_from_components, pretax_income
 from app.valuation.engines.base import ADR_TAG_PREFIX, adr_ratio
 from app.valuation.fact_reference import detect_share_scale, usable_fact
 from app.valuation.period_bounds import parse_period_bounds, to_date
@@ -50,6 +51,24 @@ class HistoricalValuationService:
         "shares_outstanding",
         "total_debt",
         "cash_and_equivalents",
+        # Componentes de los que el resto del motor deriva el multiplo cuando
+        # el emisor no etiqueta el agregado (EBITDA, FCF, deuda neta): sin
+        # ellos el historico salia N/D pese a ser calculable con la misma
+        # formula que la valoracion y el informe (ebitda_components,
+        # financial_snapshot._derive_fcf_from_pair/_derive_net_debt).
+        "operating_income",
+        "depreciation_amortization",
+        "income_before_tax",
+        "net_income_total",
+        "income_tax_expense",
+        "finance_income_cost",
+        "interest_expense",
+        "operating_cash_flow",
+        "capital_expenditure",
+        "short_term_debt",
+        "long_term_debt",
+        "net_debt",
+        "short_term_investments",
     }
     # Multiplos de la serie: cada uno se calcula con SUS entradas, sin que la
     # ausencia de deuda/caja (solo necesaria para EV) anule PER, P/FCF,
@@ -279,13 +298,26 @@ class HistoricalValuationService:
                     if implied_ratio >= 100 or implied_ratio <= Decimal("0.01"):
                         eps, eps_basis = derived_eps, "net_income/shares (escala/clase)"
             fcf = self._monetary_value(year_facts, "free_cash_flow", currency)
+            if fcf is None:
+                # FCF del ejercicio = flujo operativo - |capex| del MISMO
+                # ejercicio y divisa (financial_snapshot._derive_fcf_from_pair):
+                # muchos emisores no etiquetan free_cash_flow y P/FCF y
+                # EV/FCF salian N/D con OCF y capex publicados.
+                ocf = self._monetary_value(year_facts, "operating_cash_flow", currency)
+                capex = self._monetary_value(year_facts, "capital_expenditure", currency)
+                if ocf is not None and capex is not None:
+                    fcf = ocf - abs(capex)
             revenue = self._monetary_value(year_facts, "revenue", currency)
-            ebitda = self._monetary_value(year_facts, "ebitda", currency)
+            ebitda = self._derived_ebitda(year_facts, currency)
             equity = self._monetary_value(year_facts, "total_equity", currency)
             # A missing debt/cash fact is unknown, not zero: only a reported
-            # value (including a reported 0) may enter enterprise value.
-            debt = self._monetary_value(year_facts, "total_debt", currency)
-            cash = self._monetary_value(year_facts, "cash_and_equivalents", currency)
+            # value (including a reported 0) may enter enterprise value. La
+            # deuda neta etiquetada, o deuda corta+larga, o total menos caja
+            # e inversiones a corto son la misma magnitud que usa el puente
+            # EV del motor (financial_snapshot._derive_net_debt y
+            # _net_of_short_term_investments): sin esas rutas EV/EBITDA,
+            # EV/FCF y EV/ventas salian N/D con la deuda neta publicada.
+            net_debt = self._derived_net_debt(year_facts, currency)
             if price is None or (ratio is None and tagged_adr):
                 comparable_price = None
             else:
@@ -294,8 +326,8 @@ class HistoricalValuationService:
                 comparable_price * shares if comparable_price is not None and shares is not None else None
             )
             enterprise_value = (
-                market_cap + debt - cash
-                if market_cap is not None and debt is not None and cash is not None
+                market_cap + net_debt
+                if market_cap is not None and net_debt is not None
                 else None
             )
             book_per_share = self._divide(equity, shares)
@@ -396,14 +428,81 @@ class HistoricalValuationService:
                     "Price / EPS (EPS of the listed class; net income / shares "
                     "when the reported EPS is another class/scale or missing)"
                 ),
-                "ev_to_ebitda": "(price * shares + debt - cash) / EBITDA",
+                "ev_to_ebitda": "(price * shares + net debt) / EBITDA (derived from components when not tagged)",
                 "price_to_fcf": "(price * shares) / FCF",
                 "price_to_revenue": "(price * shares) / revenue",
                 "price_to_book": "Price / (total equity / shares)",
-                "ev_to_fcf": "(price * shares + debt - cash) / FCF",
-                "ev_to_revenue": "(price * shares + debt - cash) / revenue",
+                "ev_to_fcf": "(price * shares + net debt) / FCF (operating cash flow - capex when FCF is not tagged)",
+                "ev_to_revenue": "(price * shares + net debt) / revenue",
             },
         }
+
+    @classmethod
+    def _derived_ebitda(
+        cls, rows: dict[str, FinancialFact], currency: str
+    ) -> Decimal | None:
+        """EBITDA del ejercicio con la formula unica del motor
+        (ebitda_components): operativo + D&A, el etiquetado, o antes de
+        impuestos - resultado financiero neto + D&A. Solo componentes del
+        mismo ejercicio y divisa; el resultado financiero neto etiquetado
+        manda sobre gastos financieros sueltos, como en el informe."""
+        def val(metric: str) -> float | None:
+            amount = cls._monetary_value(rows, metric, currency)
+            return float(amount) if amount is not None else None
+
+        pretax = pretax_income(
+            income_before_tax=val("income_before_tax"),
+            profit_loss=val("net_income_total"),
+            income_tax_expense=val("income_tax_expense"),
+        )
+        value, _basis = ebitda_from_components(
+            operating_income=val("operating_income"),
+            depreciation_amortization=val("depreciation_amortization"),
+            ebitda_reported=val("ebitda"),
+            income_before_tax=pretax,
+            interest_expense=(
+                None
+                if val("finance_income_cost") is not None
+                else val("interest_expense")
+            ),
+            net_finance_result=val("finance_income_cost"),
+        )
+        return Decimal(str(value)) if value is not None else None
+
+    @classmethod
+    def _derived_net_debt(
+        cls, rows: dict[str, FinancialFact], currency: str
+    ) -> Decimal | None:
+        """Deuda neta del ejercicio: la etiquetada; si no, deuda total (o
+        corta + larga del mismo ejercicio) menos caja e inversiones a corto
+        etiquetadas. Una pieza ausente es desconocida, no cero: sin deuda ni
+        deuda neta no hay EV, y sin caja tampoco se supone caja cero."""
+        net_debt = cls._monetary_value(rows, "net_debt", currency)
+        if net_debt is not None:
+            # Inversiones a corto solo se restan si la deuda neta etiquetada
+            # es exactamente deuda - caja del ejercicio (definicion solo-caja
+            # de FMP/Yahoo/derivada local): si la fuente ya las incluye, no
+            # se restan dos veces (financial_snapshot._net_of_short_term_investments).
+            sti = cls._monetary_value(rows, "short_term_investments", currency)
+            debt = cls._monetary_value(rows, "total_debt", currency)
+            cash = cls._monetary_value(rows, "cash_and_equivalents", currency)
+            if sti is not None and sti > 0 and cash is not None:
+                gross = debt if debt is not None else Decimal(0)
+                tolerance = max(Decimal(1), Decimal("0.005") * max(abs(gross), abs(cash)))
+                if abs(net_debt - (gross - cash)) <= tolerance:
+                    return net_debt - sti
+            return net_debt
+        debt = cls._monetary_value(rows, "total_debt", currency)
+        if debt is None:
+            short = cls._monetary_value(rows, "short_term_debt", currency)
+            long = cls._monetary_value(rows, "long_term_debt", currency)
+            if short is not None and long is not None:
+                debt = short + long
+        cash = cls._monetary_value(rows, "cash_and_equivalents", currency)
+        if debt is None or cash is None:
+            return None
+        sti = cls._monetary_value(rows, "short_term_investments", currency)
+        return debt - cash - (sti if sti is not None else Decimal(0))
 
     @staticmethod
     def _is_annual(row: FinancialFact) -> bool:

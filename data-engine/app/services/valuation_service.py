@@ -444,6 +444,22 @@ def _scenario_engine_fallback(result: dict) -> dict | None:
     return None
 
 
+def _resolved_model_type(result: dict, company: Company) -> str:
+    """Modelo que se presenta/persiste: el motor que corrio, no el declarado.
+
+    Con ``valuation_model="unassigned"`` (stub sin clasificar) el resultado
+    salia con model_type «unassigned» y la ficha pintaba «Valoracion
+    bloqueada: sin asignar» aunque un motor concreto (holding, DCF...) habia
+    corrido y su clave viajaba en la traza. El declarado queda en
+    trace.declared_model; model_type nombra el motor resuelto."""
+    declared = str(result.get("model_type") or "").strip()
+    if declared and declared.lower() != "unassigned":
+        return declared
+    trace = result.get("trace") if isinstance(result.get("trace"), dict) else {}
+    resolved = trace.get("resolved_engine") or trace.get("engine")
+    return str(resolved) if resolved else _engine_that_ran(result, company)
+
+
 def _engine_that_ran(result: dict, company: Company) -> str:
     """Motor que de verdad corrió: el resuelto, o el respaldo del de escenarios."""
     fallback = _scenario_engine_fallback(result)
@@ -1578,6 +1594,7 @@ class ValuationService:
             result["trace"]["margin_of_safety_unavailable_reason"] = margin_reason
         scenario_fallback = _scenario_engine_fallback(result)
         result["trace"]["resolved_engine"] = _engine_that_ran(result, company)
+        result["model_type"] = _resolved_model_type(result, company)
         # El método declarado viaja con el motor que corrió: si no coinciden,
         # el motivo queda en la traza (y en el modelo guardado) en vez de
         # presentar el declarado como si hubiera corrido (TSLA, KRKNF). Si el
@@ -1679,7 +1696,7 @@ class ValuationService:
         version = (latest.version + 1) if latest else 1
         model = ValuationModel(
             company_id=company.id,
-            model_type=valuation.get("model_type") or company.valuation_model,
+            model_type=_resolved_model_type(valuation, company),
             version=version,
             status=status,
             calculation_trace=valuation.get("trace") or {},

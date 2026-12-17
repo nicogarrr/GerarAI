@@ -7,7 +7,7 @@ import { ValuationCanonicalBanner } from '@/components/research/ValuationCanonic
 import type { ResearchValuation } from '@/lib/actions/research.actions';
 import type { CanonicalFairValue } from '@/lib/research/fair-value';
 import type { ShareholderIrrResponse } from '@/lib/research/shareholder-irr';
-import { canonicalFairValueQuarantined, valuationBlockerReasons } from '@/lib/research/valuation-display';
+import { canonicalBannerNeeded, canonicalFairValueQuarantined, isUnassignedModel, valuationBlockerReasons } from '@/lib/research/valuation-display';
 
 // Forma BRK.B (auditoría 17-dic-2026), cifras sintéticas: Resumen con valor
 // justo/base/margen y Valoración bloqueada con TIR huérfana. Sin ticker real.
@@ -120,5 +120,49 @@ describe('ShareholderIrrPanel: TIR y ponderado sin huérfanos', () => {
     }} />);
     expect(screen.queryByTestId('irr-sensitivity-no-basis')).toBeNull();
     expect(document.body.textContent).toContain('Sensibilidad de la TIR');
+  });
+});
+
+
+describe('banner canónico también con motor publicable o sin modelo', () => {
+  it('escenarios N/D (sin unidades verificadas): la canónica se reconcilia', () => {
+    expect(canonicalBannerNeeded({ canonical, scenarioBase: null, scenarioExpected: null })).toBe(true);
+  });
+
+  it('base del motor distinta de la canónica del Resumen: se reconcilia', () => {
+    expect(canonicalBannerNeeded({ canonical, scenarioBase: 300, scenarioExpected: 238 })).toBe(true);
+    expect(canonicalBannerNeeded({ canonical, scenarioBase: 268, scenarioExpected: 260 })).toBe(true);
+  });
+
+  it('misma corrida del motor (base y esperado canónicos): sin banner duplicado', () => {
+    expect(canonicalBannerNeeded({ canonical, scenarioBase: 268, scenarioExpected: 238 })).toBe(false);
+  });
+
+  it('cifra de la tesis con la misma base: se nombra la fuente', () => {
+    expect(canonicalBannerNeeded({
+      canonical: { ...canonical, source: 'tesis' }, scenarioBase: 268, scenarioExpected: 238,
+    })).toBe(true);
+  });
+
+  it('sin cifra canónica no hay banner que reconciliar', () => {
+    expect(canonicalBannerNeeded({
+      canonical: { ...canonical, value: null }, scenarioBase: null, scenarioExpected: null,
+    })).toBe(false);
+    expect(canonicalBannerNeeded({ canonical: null, scenarioBase: null, scenarioExpected: null })).toBe(false);
+  });
+
+  it('«sin asignar» no se pinta como modelo en el bloqueo', () => {
+    expect(isUnassignedModel('unassigned')).toBe(true);
+    expect(isUnassignedModel('')).toBe(true);
+    expect(isUnassignedModel('insurer')).toBe(false);
+    const valuation: ResearchValuation = {
+      ticker: 'SYN', model_type: 'unassigned', status: 'insufficient_data',
+      current_price: null, bear_value: null, base_value: null, bull_value: null,
+      expected_value: null, margin_of_safety: null, reverse_dcf: {}, sensitivity: {},
+      missing_inputs: ['net_debt'], trace: {},
+    };
+    render(<BlockedValuation valuation={valuation} ticker="SYN" />);
+    expect(document.body.textContent).toContain('Valoración bloqueada');
+    expect(document.body.textContent).not.toContain('sin asignar');
   });
 });
