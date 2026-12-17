@@ -19,7 +19,7 @@ import hashlib
 import hmac
 import secrets
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import Request
@@ -27,6 +27,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.local_date import as_date, local_today
 from app.models.api_key import ApiKey
 from app.models.entities import (
     Company,
@@ -42,6 +43,7 @@ from app.models.entities import (
 )
 from app.schemas.public_v1 import PUBLIC_V1_RESPONSES
 from app.services.audit_service import record_audit_event
+from app.services.decision_valuation_units import value_currency as verified_value_currency
 
 SCOPES = (
     "research:read",
@@ -398,6 +400,18 @@ def _latest_published_thesis(db: Session, tenant_id: int, company_id: int) -> Th
     )
 
 
+def _thesis_price_as_of(raw: object, thesis: ThesisVersion) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    try:
+        day = date.fromisoformat(raw)
+    except ValueError:
+        return None
+    created = as_date(thesis.created_at)
+    # No tomar la fecha de edición de la tesis ni la de una cotización actual.
+    return day.isoformat() if created and day <= min(created, local_today()) else None
+
+
 def valuation_payload(db: Session, tenant_id: int, company: Company) -> dict:
     thesis = _latest_published_thesis(db, tenant_id, company.id)
     outputs = db.execute(
@@ -418,15 +432,23 @@ def valuation_payload(db: Session, tenant_id: int, company: Company) -> dict:
     data: dict = {
         "ticker": company.ticker,
         "name": company.name,
-        "currency": company.currency,
+        "currency": None,
+        "company_currency": company.currency,
         "source": "GerarAI",
         "api_path": f"/api/v1/companies/{company.ticker}/valuation",
     }
     if thesis is not None:
+        basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
+        thesis_currency = verified_value_currency(basis.get("value_currency"))
+        price = _num(thesis.current_price)
+        data["currency"] = thesis_currency
         data["thesis"] = {
             "version": thesis.version,
             "rating": thesis.rating,
-            "current_price": _num(thesis.current_price),
+            "current_price": price,
+            "price_currency": verified_value_currency(basis.get("price_currency")) if price else None,
+            "price_as_of": _thesis_price_as_of(basis.get("price_as_of"), thesis) if price else None,
+            "value_currency": thesis_currency,
             "bear_value": _num(thesis.bear_value),
             "base_value": _num(thesis.base_value),
             "bull_value": _num(thesis.bull_value),
@@ -442,15 +464,21 @@ def valuation_payload(db: Session, tenant_id: int, company: Company) -> dict:
             if output.scenario in seen:
                 continue
             seen.add(output.scenario)
+            payload = output.output_payload if isinstance(output.output_payload, dict) else {}
             scenarios.append({
                 "scenario": output.scenario,
                 "model_type": model.model_type,
                 "value_per_share": _num(output.value_per_share),
+                "value_currency": verified_value_currency(payload.get("value_currency")),
                 "equity_value": _num(output.equity_value),
                 "margin_of_safety": _num(output.margin_of_safety),
                 "updated_at": _iso(output.created_at),
             })
         data["model_outputs"] = scenarios
+        if thesis is None:
+            currencies = {scenario["value_currency"] for scenario in scenarios}
+            if len(currencies) == 1:
+                data["currency"] = currencies.pop()
     return data
 
 
