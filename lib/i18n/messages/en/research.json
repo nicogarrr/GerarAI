@@ -1005,6 +1005,9 @@
     "somHint": "Share of SAM the model sees as obtainable; inferred estimate, not current share."
   },
   "identity": {
+    "forbiddenTitle": "Access denied",
+    "forbiddenDesc": "You do not have permission to view research on {ticker}.",
+    "forbiddenBack": "Back to research",
     "metaDescription": "Research on {subject}: versioned thesis, canonical financials, long-term model, valuation and evidence with traceable sources.",
     "feature": "Research on {ticker}",
     "verifiedTitle": "Identity verified by two sources",

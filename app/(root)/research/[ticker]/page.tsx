@@ -3,6 +3,7 @@ import { getManagementAlignment } from '@/lib/actions/management-alignment.actio
 import { ManagementAlignmentSection } from '@/components/research/sections/ManagementAlignmentSection';
 import { thesisIsPublic } from '@/lib/research/thesis-publication';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { AppError } from '@/lib/types/errors';
 import { engineNoticeText } from '@/lib/research/engine-notice';
 import { FICHA_STATUS_KEYS } from '@/lib/research/ficha-enum-keys';
 import { RATING_KEYS } from '@/lib/research/rating-keys';
@@ -1038,6 +1039,19 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   try {
     snapshot = await ssr.measure('snapshot', () => snapshotPromise);
   } catch (error) {
+    if (error instanceof AppError && error.statusCode === 403) {
+      return (
+        <main id="content" tabIndex={-1} className="min-h-screen bg-surface-0 text-gray-100">
+          <EmptyState
+            icon={ShieldAlert}
+            title={t('research.identity.forbiddenTitle')}
+            titleAs="h1"
+            description={t('research.identity.forbiddenDesc', { ticker })}
+            action={<EmptyLink href="/research">{t('research.identity.forbiddenBack')}</EmptyLink>}
+          />
+        </main>
+      );
+    }
     if (isBackendUnavailableError(error)) {
       // El reintento conserva la pestaña pedida (?view=valoracion): antes
       // volvía a la ficha desnuda (Resumen) y el usuario perdía la
