@@ -155,8 +155,15 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
           ))),
       })
     : null;
+  // La causa conocida no se tira: si hay detalle de proveedor se nombra
+  // siempre. Antes solo salía cuando proveedores era lo único degradado
+  // (con prueba completa de components); en cualquier otro degradado el
+  // banner quedaba genérico sin decir qué proveedor fallaba ni por qué.
+  // Si además hay otro componente degradado, el genérico se conserva y el
+  // detalle se añade, para no minimizar el resto.
   const message = signature !== null && dismissed === signature ? null
     : status === 'degraded' && providersOnly ? (providersDetail ?? t('ui.system.providersDegraded'))
+    : status === 'degraded' && providersDetail ? `${degraded} ${providersDetail}`
     : status === 'degraded' ? degraded
     : status === 'unknown' ? unknown
       : status === 'down' ? t('ui.system.maintenanceBanner') : null;
