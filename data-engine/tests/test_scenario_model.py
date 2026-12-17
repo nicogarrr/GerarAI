@@ -111,3 +111,14 @@ def test_cuadre_no_renormaliza_un_reparto_que_no_suma_uno():
     assert not probabilities_foot_to_expected(
         {"bear": 0.1, "base": 0.1, "bull": 0.1}, valores, 20.0
     )
+
+
+@pytest.mark.parametrize("valor", [math.nan, math.inf, -math.inf, True])
+def test_valor_de_escenario_no_finito_no_produce_esperado(valor):
+    # La probabilidad ya se validaba finita; el valor no: un escenario
+    # NaN/inf devolvía un esperado NaN/inf en silencio en vez de que
+    # quien llama declare el N/D.
+    with pytest.raises(ValueError, match="value_per_share"):
+        probability_weighted_value(
+            [Scenario("bear", 0.5, valor), Scenario("base", 0.5, 20.0)]
+        )
