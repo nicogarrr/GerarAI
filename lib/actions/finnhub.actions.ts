@@ -116,7 +116,8 @@ async function fetchBackendCandles(backendUrl: string, path: string, query: stri
 export async function getCandles(symbol: string, from: number, to: number, resolution: 'D' | 'W' | 'M' | '60' = 'D', revalidateSeconds = 1800): Promise<FinnhubCandles> {
     await requireAuthenticatedUser();
     const cacheKey = candlesCacheKey(symbol, from, to, resolution);
-    const freshMs = Math.min(Math.max(revalidateSeconds, 0) * 1000, CANDLES_FRESH_MAX_MS);
+    // Horarias (1D/5D) en fresco solo 5 min: la vela en curso se mueve.
+    const freshMs = Math.min(Math.max(revalidateSeconds, 0) * 1000, resolution === '60' ? 300_000 : CANDLES_FRESH_MAX_MS);
     const cached = staleCandlesCache.get(cacheKey);
     if (cached && freshMs > 0 && Date.now() - cached.at <= freshMs) {
         const filtered = filterCandlesToWindow(cached.payload, from, to);
