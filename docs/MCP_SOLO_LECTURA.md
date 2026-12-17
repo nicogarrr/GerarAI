@@ -90,17 +90,21 @@ MCP_SOLO_LECTURA_TOKEN=<clave de al menos 32 caracteres>
 Con el flag encendido y sin clave válida, el endpoint responde 401: nunca
 queda abierto por una configuración a medias.
 
-Tres niveles de herramientas, cada uno con su permiso:
+Tres grupos de herramientas, cada uno con su permiso. Con clave de usuario
+manda el scope de la clave (ver Autoservicio arriba); las variables
+`*_TENANT_ID` de versiones anteriores ya no se usan en esta ruta y ningún
+tenant fijo declarado en servidor concede cuenta ni cartera. El token de
+operador solo anuncia el grupo Maestro.
 
-| Nivel | Herramientas | Permiso extra |
+| Grupo | Herramientas | Permiso |
 | --- | --- | --- |
-| Maestro | 11 | ninguno |
-| Cuenta | 26 | `MCP_SOLO_LECTURA_CUENTA_ENABLED=true` + `MCP_SOLO_LECTURA_CUENTA_TENANT_ID=<id>` |
-| Cartera | 2 | `MCP_SOLO_LECTURA_CARTERA_ENABLED=true` + `MCP_SOLO_LECTURA_CARTERA_TENANT_ID=<id>` |
+| Maestro | 11 | cualquier clave válida (o token de operador) |
+| Cuenta | 26 | scopes de la clave (`research/valuation/thesis/watchlist/screener/community:read`) |
+| Cartera | 2 | `portfolio:read` en la clave |
 
-Sin el permiso de un nivel, sus herramientas ni se anuncian en `tools/list`
+Sin el scope de un grupo, sus herramientas ni se anuncian en `tools/list`
 ni responden. El cliente nunca elige cuenta: el tenant no es un argumento
-de ninguna herramienta y cada consulta filtra por el declarado en servidor.
+de ninguna herramienta y cada consulta filtra por el dueño de la clave.
 
 ## Discovery
 
@@ -121,10 +125,14 @@ sandbox anónimo ni clave de demostración compartida.
 - Máximo de 300 peticiones por minuto por IP. Además, por IP y credencial
   se aplica el límite de la clave API o, para el token de operador,
   `MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE` (por defecto 60, rango 1–600).
-  Al agotar un límite, la respuesta es 429 con `Retry-After`. Cada
-  respuesta (éxito, error o 202 de notificación) lleva `X-RateLimit-Limit`,
-  `X-RateLimit-Remaining` y `X-RateLimit-Reset` del último cubo medido
-  (IP antes de autenticar; clave después), como la API pública v1.
+  Al agotar un límite, la respuesta es 429 con `Retry-After`. Las
+  respuestas que pasan por el contador (éxito, error tras contar o 202 de
+  notificación) llevan `X-RateLimit-Limit`, `X-RateLimit-Remaining` y
+  `X-RateLimit-Reset` del último cubo medido (IP antes de autenticar;
+  clave después), como la API pública v1. No las llevan los rechazos
+  previos al contador (404 con el flag apagado, 403 por origen) ni los
+  del relay (405 por método, 413 por cuerpo, 502 si el motor no responde):
+  ahí no se ha medido ninguna cuota y no se inventa una.
 - En producción los procesos comparten las ventanas de 60 segundos en
   Redis. Si el contador no está disponible, se devuelve 503 con
   `Retry-After`. En desarrollo y pruebas se usa un contador local acotado.
@@ -163,7 +171,7 @@ sandbox anónimo ni clave de demostración compartida.
 | `consultar_bolsas` | — | Bolsas/divisas con nº de empresas |
 | `consultar_resultados_proximos` | `ticker?`, `days`, `limit` | Próximas fechas de resultados |
 
-### Cuenta (26, con permiso de cuenta)
+### Cuenta (26, con scopes de cuenta)
 
 | Herramienta | Argumentos |
 | --- | --- |
@@ -188,7 +196,7 @@ sandbox anónimo ni clave de demostración compartida.
 | `consultar_comunidad` | `query?`, `limit?` (1–100, por defecto 20) y `offset?` (por defecto 0) (scope `community:read`) — feed visible para tu cuenta; si `has_more`, continúa con `next_offset` |
 | `consultar_tesis_comunidad` | `publication_id`, `include_content?` (scope `community:read`) |
 
-### Cartera (2, con permiso de cartera)
+### Cartera (2, con `portfolio:read`)
 
 | Herramienta | Devuelve |
 | --- | --- |
