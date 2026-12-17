@@ -588,7 +588,7 @@ def test_pdf_export_supports_shared_published_thesis_and_decision_summary(world)
         assert "Lanzamiento arquitectura Rubin" in full_text
         assert "Margen bruto por debajo del 65 %" in full_text
         assert "Ventaja competitiva" in full_text
-        assert "FUENTES OFICIALES" in full_text
+        assert "FUENTES OFICIALES" in " ".join(full_text.split())
 
 
 @pytest.mark.parametrize(
