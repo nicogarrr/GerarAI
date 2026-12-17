@@ -7,9 +7,11 @@ portada solo viajan cuando la ruta pide la variante PDF. Sin esas opciones
 (conocimiento/audio) nada de eso aparece: la cartera es privada.
 """
 
+import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -389,3 +391,80 @@ def test_v2_impacto_en_cartera_por_escenario():
     # Base/esperado: importe 5.000; peso 5.000/9.500=52,63 %.
     assert "| Base | 50,00 EUR | 5.000,00 EUR | 52,63 % |" in memo
     assert "| Alcista | 60,00 EUR | 6.000,00 EUR | 57,14 % |" in memo
+
+
+@pytest.mark.parametrize("language", ["es", "en"])
+@pytest.mark.parametrize("case", ["missing", "mixed", "adr", "partial", "reversed"])
+def test_pdf_historico_no_avala_valoraciones_sin_cuadre(language, case):
+    db, company, thesis = _db()
+    if case == "missing":
+        thesis.scenario_probabilities = None
+    elif case == "mixed":
+        # Los pesos existen, pero 150/220/300 al 20/55/25 dan 226, no 235.
+        thesis.bear_value, thesis.base_value, thesis.bull_value = 150, 220, 300
+        thesis.scenario_probabilities = {"bear": 0.20, "base": 0.55, "bull": 0.25}
+        thesis.expected_value = Decimal("235")
+    elif case == "adr":
+        # Cuadra por acción ordinaria, no en la unidad impresa (por ADR).
+        thesis.valuation_basis = {
+            **thesis.valuation_basis, "adr_ratio": 2,
+            "listed_share_values": {"bear": 80, "base": 100, "bull": 120, "expected": 119},
+        }
+    elif case == "partial":
+        thesis.scenario_probabilities = {"bear": 0.25, "base": 0.49, "bull": 0.25}
+    else:
+        thesis.bear_value, thesis.bull_value = thesis.bull_value, thesis.bear_value
+    db.commit()
+    original = (thesis.expected_value, thesis.scenario_probabilities, thesis.valuation_basis)
+    memo = build_memo_markdown(
+        db, company, thesis, language=language, include_position=True, pdf_metadata=True,
+    )
+    meta = json.loads(memo.split("<!-- gerarai-pdf:")[1].split(" -->")[0])
+    assert meta["valuation_review"] == ("missing_weights" if case == "missing" else "unreconciled")
+    assert meta["expected"] == {"mixed": 235, "adr": 119}.get(case, 50)
+    assert meta["price"] == 55 and meta["price_as_of"] == "2026-12-11"
+    assert meta["rating"] is None and meta["margin_of_safety"] is None
+    assert all(value is None for value in meta["probabilities"].values())
+    assert ("Valuation under review" if language == "en" else "Valoración en revisión") in memo
+    assert ("Historical expected value" if language == "en" else "Valor esperado histórico") in memo
+    assert " · rating " not in memo
+    assert "gerarai-chart" not in memo
+    assert ("| Expected | pending |" if language == "en" else "| Esperado | pendiente |") in memo
+    if case == "mixed":
+        # Misma descarga sin los metadatos de PDF: el Markdown tampoco avala el descuadre.
+        legacy = build_memo_markdown(db, company, thesis, language=language, include_position=True)
+        assert ("Historical expected value: €235.00" if language == "en" else
+                "Valor esperado histórico: 235,00 EUR") in legacy
+        assert " · rating " not in legacy and "gerarai-pdf" not in legacy
+    assert "https://example.com/resultados" in memo
+    assert not db.dirty
+    assert original == (thesis.expected_value, thesis.scenario_probabilities, thesis.valuation_basis)
+
+
+@pytest.mark.parametrize(("language", "weight"), [("es", "19,5 %"), ("en", "19.5%")])
+def test_pdf_verificado_conserva_pesos_fraccionarios_y_valoracion(language, weight):
+    db, company, thesis = _db()
+    thesis.scenario_probabilities = {"bear": 0.195, "base": 0.61, "bull": 0.195}
+    db.commit()
+    memo = build_memo_markdown(db, company, thesis, language=language, pdf_metadata=True)
+    meta = json.loads(memo.split("<!-- gerarai-pdf:")[1].split(" -->")[0])
+    assert "valuation_review" not in meta and meta["rating"]
+    assert meta["expected"] == 50 and meta["margin_of_safety"] == -0.1
+    assert meta["probabilities"] == thesis.scenario_probabilities
+    assert memo.count(f"| {weight} |") == 4  # Bajista y alcista en tabla y sensibilidad.
+    assert "gerarai-chart" in memo
+
+
+@pytest.mark.parametrize("language", ["es", "en"])
+def test_pdf_no_declara_completo_el_veredicto_en_revision(monkeypatch, language):
+    from app.services import thesis_memo
+
+    monkeypatch.setattr(thesis_memo, "completeness_gate_enabled", lambda: True)
+    db, company, thesis = _db()
+    thesis.expected_value = Decimal("57.82")
+    db.commit()
+    memo = build_memo_markdown(db, company, thesis, language=language, pdf_metadata=True)
+    metadata = json.loads(memo.split("<!-- gerarai-pdf:")[1].split(" -->")[0])
+    assert metadata["completeness"]["blocks"]["verdict_scenarios"] == "missing"
+    assert ("| Verdict and scenario valuation | MISSING:" if language == "en" else
+            "| Veredicto y valoración por escenarios | FALTA:") in memo

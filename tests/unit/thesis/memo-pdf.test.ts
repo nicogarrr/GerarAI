@@ -349,6 +349,65 @@ describe('buildMemoPdf', () => {
             '## Metodología y límites', 'Not financial advice.', '',
         ].join('\n');
 
+        // PDFKit divide el texto de Helvetica en fragmentos TJ para el kerning.
+        const renderedText = (pdf: Buffer) => Array.from(
+            inflatedStreams(pdf).matchAll(/<([0-9a-f]+)>/gi),
+            ([, encoded]) => Buffer.from(encoded, 'hex').toString('latin1'),
+        ).join('').replace(/\xa0/g, ' ');
+
+        it.each(['es', 'en'] as const)('no avala una valoración histórica sin cuadre (%s)', async (locale) => {
+            const en = locale === 'en';
+            const hidden = { bear: null, base: null, bull: null };
+            for (const [changes, reason] of [
+                [{ probabilities: hidden, valuation_review: 'missing_weights' }, en ? 'Missing weights' : 'Faltan pesos'],
+                [{ probabilities: hidden, valuation_review: 'unreconciled' }, en ? 'do not reconcile' : 'no cuadran'],
+                // Backends anteriores: sin causa explícita; pesos ocultos o de otro modelo.
+                [{ probabilities: hidden }, en ? 'cannot be verified' : 'no se pueden verificar'],
+                [{
+                    bear: 150, base: 220, bull: 300, expected: 235,
+                    probabilities: { bear: 0.2, base: 0.55, bull: 0.25 }, // 226, no 235
+                }, en ? 'do not reconcile' : 'no cuadran'],
+                [{ probabilities: { bear: 0.25, base: 0.49, bull: 0.25 } }, en ? 'do not reconcile' : 'no cuadran'],
+                [{ bear: base.bull, bull: base.bear }, en ? 'do not reconcile' : 'no cuadran'],
+            ] as const) {
+                const meta = { ...base, ...changes };
+                const pdf = await buildMemoPdf(memoWith(meta), { cover: true, locale });
+                const text = renderedText(pdf);
+                expect(text).toContain(en ? 'Valuation under review' : 'Valoración en revisión');
+                expect(text).toContain(reason);
+                expect(text).toContain(en ? 'Historical expected value' : 'Valor esperado histórico');
+                expect(text).toContain(meta.expected.toFixed(2).replace('.', en ? '.' : ','));
+                expect(text).not.toMatch(/VEREDICTO|VERDICT|mantener|ponderado por probabilidad|probability-weighted/);
+                expect(text).toContain('huella-completitud');
+            }
+        });
+
+        it.each(['es', 'en'] as const)('mantiene veredicto y 19,5 + 61 + 19,5 sin redondear a 101 (%s)', async (locale) => {
+            const meta = { ...base, probabilities: { bear: 0.195, base: 0.61, bull: 0.195 } };
+            const text = renderedText(await buildMemoPdf(memoWith(meta), { cover: true, locale }));
+            expect(text).toContain(locale === 'en' ? 'VERDICT' : 'VEREDICTO');
+            expect(text).toContain(locale === 'en' ? 'probability-weighted' : 'ponderado por probabilidad');
+            expect(text.match(/19[.,]5 ?%/g)).toHaveLength(2);
+            expect(text).toMatch(/61 ?%/);
+            expect(text).not.toMatch(/under review|en revisión/);
+        });
+
+        it('mantiene el aviso legal en portada aun con muchos controles pendientes', async () => {
+            const meta = {
+                ...base,
+                name: 'Multiple Company Names Holdings and International Consolidated Capital Markets, Inc.',
+                completeness: {
+                    complete: false,
+                    missing: Array.from({ length: 25 }, (_, i) => 'quality_product_customers_competition_' + i),
+                },
+            };
+            const pdf = await buildMemoPdf(memoWith(meta), { cover: true, readable: true });
+            const full = await buildMemoPdf(memoWith(base), { cover: true, readable: true });
+            expect(pageCount(pdf)).toBe(pageCount(full));
+            expect(renderedText(pdf)).toContain('No es asesoramiento financiero');
+            expect(renderedText(pdf)).not.toContain('quality_product_customers_competition_');
+        });
+
         it('incompleto: metadatos parsean y la portada gana chip y aviso', async () => {
             const incomplete = {
                 ...base,

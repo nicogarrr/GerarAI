@@ -58,7 +58,7 @@ def _full_thesis(db: Session, company_id: int) -> ThesisVersion:
         thesis_markdown="# t", executive_summary="Servicios y ecosistema sostienen el crecimiento.",
         hypothesis="La base instalada monetiza servicios a doble digito.",
         current_price=200, bear_value=150, base_value=220, bull_value=300,
-        expected_value=235, margin_of_safety=0.15,
+        expected_value=226, margin_of_safety=26 / 226,  # 150 × 20 % + 220 × 55 % + 300 × 25 %.
         # Fracciones persistidas por el motor (la ficha las lee con formatPercent fromRatio).
         scenario_probabilities={"bear": 0.20, "base": 0.55, "bull": 0.25},
         catalysts=[
@@ -105,7 +105,7 @@ def test_full_thesis_renders_every_section(db):
     assert "| Bajista | $150.00 | 20 % |" in memo
     assert "| Base | $220.00 | 55 % |" in memo
     assert "| Alcista | $300.00 | 25 % |" in memo
-    assert "Precio del modelo: $200.00 · Valor esperado (base por acción no verificada): $235.00 · Margen de seguridad: 15,0 %" in memo
+    assert "Precio del modelo: $200.00 · Valor esperado (base por acción no verificada): $226.00 · Margen de seguridad: 11,5 %" in memo
     # Catalysts: dict form renders title + date; string form renders verbatim.
     assert "| 5 nov 2026 | Próximos resultados | no consta si está confirmado |" in memo
     assert "| 30 oct 2026 | Resultados Q4 | no consta si está confirmado |" in memo
@@ -447,7 +447,7 @@ def test_draft_does_not_disclose_margin_provenance_or_number(db):
     memo = build_memo_markdown(db, company, thesis, draft=True)
     assert "Convención del margen" not in memo
     assert "margen de seguridad histórico" not in memo
-    assert "15,0 %" not in memo
+    assert "11,5 %" not in memo
 
 
 def test_model_price_shows_quote_date_only_when_persisted(db):
@@ -534,7 +534,7 @@ def test_full_thesis_memo_in_english_keeps_stored_content(db):
     assert "| Scenario | Value | Probability |" in memo
     assert "| Bear | $150.00 | 20% |" in memo
     assert "| Bull | $300.00 | 25% |" in memo
-    assert "Model price: $200.00 · Expected value (per-share basis not verified): $235.00 · Margin of safety: 15.0%" in memo
+    assert "Model price: $200.00 · Expected value (per-share basis not verified): $226.00 · Margin of safety: 11.5%" in memo
     assert "## Catalysts" in memo and "| Nov 5, 2026 | Próximos resultados | confirmation not stated |" in memo
     assert "## Invalidation criteria" in memo
     assert "Data confidence 82/100 · source coverage 74/100 · red-team 61/100 · valuation risk 35/100" in memo
@@ -601,6 +601,8 @@ def test_english_memo_formats_amounts_and_dates_in_english(db):
     thesis.created_at = datetime(2026, 10, 20, 14, 3, tzinfo=UTC)
     thesis.updated_at = datetime(2026, 10, 24, 9, 41, tzinfo=UTC)
     thesis.bull_value = 1234.5
+    thesis.expected_value = 459.625  # Los mismos pesos, ahora con el alcista de cuatro cifras.
+    thesis.margin_of_safety = (459.625 - 200) / 459.625
     thesis.valuation_basis = {"price_as_of": "2026-10-24"}
     db.commit()
 
@@ -611,7 +613,7 @@ def test_english_memo_formats_amounts_and_dates_in_english(db):
     assert "(up to Oct 27, 2026)" in english
     assert "| Bear | €150.00 | 20% |" in english
     assert "| Bull | €1,234.50 | 25% |" in english
-    assert "Model price as of Oct 24, 2026: €200.00 · Expected value: €235.00" in english
+    assert "Model price as of Oct 24, 2026: €200.00 · Expected value: €459.62" in english
     assert re.search(r"Generated [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} UTC", english)
     for spanish in ("oct 2026", "EUR", "1.234,50"):
         assert spanish not in english
