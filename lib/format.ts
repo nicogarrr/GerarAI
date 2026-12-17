@@ -669,7 +669,7 @@ const EN_MONTH_RE = 'January|February|March|April|May|June|July|August|September
 export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LOCALE): string {
   const spaced = visibleIntlSpaces(text);
   if (locale === 'en') return spaced;
-  return spaced
+  const normalized = spaced
     // Cruce crudo del proveedor: «EURUSD=X» -> «EUR/USD» (solo patas ISO
     // válidas; formatFxPair decide y lo demás queda tal cual).
     .replace(/\b[A-Z]{6}=X\b/g, (match) => formatFxPair(match))
@@ -817,6 +817,51 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
     // (o del mes largo: «a fecha de diciembre de 2026»).
     .replace(/\b([Aa])s of(?=\s+(?:\d|(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b))/g,
       (_match, head: string) => (head === 'A' ? 'A fecha de' : 'a fecha de'));
+  // Decimales crudos de flotante («12.345678 %», «0,123456789»,
+  // «1.234,567891 €», «1.23e-7»): el backend serializa Decimal/float con
+  // 6+ decimales y las reglas de arriba solo convierten hasta 4, así que
+  // la cifra salía en crudo, con punto decimal en una UI en español. Con
+  // 5+ decimales no hay precisión declarada que preservar: se acota como
+  // el resto de la UI (porcentaje a 2, importe según magnitud como
+  // formatPrice, cifra pelada a 4).
+  const capDecimals = (value: number, unit: string): string => {
+    const digits = unit === '%'
+      ? 2
+      : unit
+        ? (Math.abs(value) !== 0 && Math.abs(value) < 1 ? 4 : 2)
+        : 4;
+    // Con unidad, decimales fijos como formatPercent/formatMoney
+    // («-0,80 %», «1.234,50 €»); pelada, sin ceros de relleno.
+    return formatNumber(value, {
+      minimumFractionDigits: unit ? digits : 0,
+      maximumFractionDigits: digits,
+    });
+  };
+  return normalized
+    // Notación científica de flotante («1.23e-7», «5e-07», «1,5e9»). Sin
+    // decimal ni exponente negativo («1e5») puede ser un modelo: no se toca.
+    .replace(/(?<![\w.,:-])(-?\d+(?:[.,]\d+)?)e([+-]?\d+)(?![\w])/gi,
+      (match: string, mantissa: string, exponent: string) => {
+        if (!/[.,]/.test(mantissa) && !exponent.startsWith('-')) return match;
+        const value = Number(`${mantissa.replace(',', '.')}e${exponent}`);
+        if (!Number.isFinite(value)) return match;
+        return formatNumber(value, Math.abs(value) !== 0 && Math.abs(value) < 0.0001
+          ? { maximumSignificantDigits: 4 }
+          : { maximumFractionDigits: 4 });
+      })
+    // Decimal es/en con 5+ decimales, con o sin unidad detrás. La versión
+    // («1.23456.7») y la hora con fracción («14:30:45.123456») no se tocan.
+    .replace(/(?<![\w.,:])(-?\d{1,3}(?:\.\d{3})+|-?\d+)([.,])(\d{5,})(?!\d|\.\d)(\s*(?:%|GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£))?/gi,
+      (match: string, whole: string, separator: string, decimals: string, suffix: string | undefined) => {
+        // «1.234,56789»: miles es + coma decimal. Punto con grupo de miles
+        // delante («1.234.56789») es ambiguo: no se reinterpreta.
+        if (separator === '.' && whole.includes('.')) return match;
+        const value = Number(`${whole.replace(/\./g, '')}.${decimals}`);
+        if (!Number.isFinite(value)) return match;
+        const unit = suffix?.trim() ?? '';
+        const shownUnit = unit === '%' || unit.length === 1 ? unit : unit.toUpperCase();
+        return `${capDecimals(value, unit)}${unit ? ` ${shownUnit}` : ''}`;
+      });
 }
 
 export type ChangeDirection = 'up' | 'down' | 'neutral';
