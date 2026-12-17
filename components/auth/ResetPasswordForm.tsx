@@ -109,7 +109,7 @@ export default function ResetPasswordForm({
                     type="password"
                     value={newPassword}
                 />
-                <p id="reset-new-password-hint" className="mt-1 text-xs text-gray-500">{t('auth.resetPassword.newPasswordHint')}</p>
+                <p id="reset-new-password-hint" className="mt-1 text-xs text-ink-muted">{t('auth.resetPassword.newPasswordHint')}</p>
             </div>
             <div>
                 <Label htmlFor="reset-confirm-password">{t('auth.resetPassword.confirmPasswordLabel')}</Label>

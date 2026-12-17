@@ -61,7 +61,7 @@ export default function PublicMobileNav({ links, cta, languageSwitch }: { links:
                 aria-label={t('shell.publicNav.openMenu')}
                 aria-expanded={open}
                 aria-controls="public-mobile-nav-drawer"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white lg:hidden"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-chrome-ink transition-colors hover:bg-theme-separator/50 hover:text-ink-maximum lg:hidden"
             >
                 <Menu className="h-6 w-6" aria-hidden="true" />
             </button>
@@ -75,17 +75,17 @@ export default function PublicMobileNav({ links, cta, languageSwitch }: { links:
                         ref={dialogRef}
                         id="public-mobile-nav-drawer"
                         aria-labelledby="public-mobile-nav-title"
-                        className="fixed left-auto right-[var(--safe-right)] top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-l border-gray-700/50 bg-gray-900 p-0 pt-[var(--safe-top)] pb-[env(safe-area-inset-bottom)] text-gray-300 shadow-2xl lg:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
+                        className="fixed left-auto right-[var(--safe-right)] top-0 z-[60] m-0 open:flex h-full max-h-dvh w-[85vw] max-w-xs flex-col border-l border-theme-separator/50 bg-surface-0 p-0 pt-[var(--safe-top)] pb-[env(safe-area-inset-bottom)] text-chrome-ink shadow-2xl lg:hidden [&:modal]:overscroll-contain backdrop:bg-black/60 backdrop:backdrop-blur-sm backdrop:overscroll-contain backdrop:overflow-hidden"
                     >
                         <h2 id="public-mobile-nav-title" className="sr-only">{t('shell.publicNav.menuTitle')}</h2>
-                        <div className="flex min-h-16 items-center justify-between gap-2 border-b border-gray-700/50 px-4 py-3">
+                        <div className="flex min-h-16 items-center justify-between gap-2 border-b border-theme-separator/50 px-4 py-3">
                             <GerarAIWordmark />
                             <button
                                 type="button"
                                 ref={closeButtonRef}
                                 onClick={close}
                                 aria-label={t('shell.publicNav.closeMenu')}
-                                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white"
+                                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-chrome-ink transition-colors hover:bg-theme-separator/50 hover:text-ink-maximum"
                             >
                                 <X className="h-6 w-6" aria-hidden="true" />
                             </button>
@@ -107,7 +107,7 @@ export default function PublicMobileNav({ links, cta, languageSwitch }: { links:
                                 <LocaleBoundaryLink
                                     href={cta.href}
                                     onClick={close}
-                                    className="mb-3 flex min-h-11 items-center justify-center rounded-lg bg-teal-500 px-3 text-sm font-semibold text-gray-950 transition-colors hover:bg-teal-400 sm:hidden"
+                                    className="mb-3 flex min-h-11 items-center justify-center rounded-lg bg-chrome-avatar px-3 text-sm font-semibold text-gray-950 appearance-light:text-primary-foreground transition-colors hover:bg-nav-active appearance-light:hover:bg-action-strong-hover sm:hidden"
                                 >
                                     {cta.label}
                                 </LocaleBoundaryLink>
@@ -117,7 +117,7 @@ export default function PublicMobileNav({ links, cta, languageSwitch }: { links:
                                     <li key={link.href}>
                                         <LocaleBoundaryLink
                                             href={link.href}
-                                            className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-700/30 hover:text-white"
+                                            className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-chrome-ink transition-colors hover:bg-theme-separator/30 hover:text-ink-maximum"
                                         >
                                             {link.label}
                                         </LocaleBoundaryLink>
@@ -125,7 +125,7 @@ export default function PublicMobileNav({ links, cta, languageSwitch }: { links:
                                 ))}
                             </ul>
                             {languageSwitch ? (
-                                <div className="mt-3 border-t border-gray-700/50 px-3 pt-3">{languageSwitch}</div>
+                                <div className="mt-3 border-t border-theme-separator/50 px-3 pt-3">{languageSwitch}</div>
                             ) : null}
                         </nav>
                     </dialog>,

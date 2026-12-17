@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
  *  enlace de restablecimiento inválido): misma caja y tipografía. */
 export function AuthFormNotice({ title, children }: { title: ReactNode; children: ReactNode }) {
     return (
-        <div className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-200">
+        <div className="rounded-lg border border-theme-separator/60 bg-surface-2/20 p-4 text-sm text-ink-emphasis">
             <p className="font-medium">{title}</p>
             <p className="mt-1">{children}</p>
         </div>
@@ -19,7 +19,7 @@ export function AuthFormResult({ message, isError, id }: { message: string | nul
     return (
         <p
             id={id}
-            className={`text-sm ${isError ? 'text-red-300' : 'text-teal-200'}`}
+            className={`text-sm ${isError ? 'text-feedback-error-ink' : 'text-chrome-level'}`}
             role={isError ? 'alert' : 'status'}
         >
             {message}
@@ -31,8 +31,8 @@ export function AuthFormResult({ message, isError, id }: { message: string | nul
  *  enlazan a /sign-in con la misma presentación). */
 export function AuthFormFooterLink({ href, children }: { href: string; children: ReactNode }) {
     return (
-        <p className="text-sm text-gray-500">
-            <Link className="inline-flex min-h-11 items-center underline hover:text-teal-300" href={href}>{children}</Link>
+        <p className="text-sm text-ink-muted">
+            <Link className="inline-flex min-h-11 items-center underline hover:text-accent-ink" href={href}>{children}</Link>
         </p>
     );
 }

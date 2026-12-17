@@ -29,7 +29,7 @@ describe('/metodologia: enlaces de prosa con caja atómica de 44px', () => {
   it('es: TradingView a 44px y sin aviso duplicado de iniciar sesión', async () => {
     const html = await renderHtml();
     expect(html).not.toContain('Esta página es pública');
-    expect(html).toContain('inline-flex min-h-11 items-center underline underline-offset-2 hover:text-teal-400');
+    expect(html).toContain('inline-flex min-h-11 items-center underline underline-offset-2 hover:text-nav-active');
   });
 
   it('en: mismos enlaces con la misma caja', async () => {

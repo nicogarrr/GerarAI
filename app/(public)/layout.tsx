@@ -92,7 +92,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
 
             <header className="public-header">
                 <div className="container">
-                    <div className="public-header-inner rounded-2xl sm:rounded-full border border-gray-700/60 bg-surface-1/80 px-3 min-[360px]:px-4 shadow-lg shadow-black/30 backdrop-blur">
+                    <div className="public-header-inner rounded-2xl sm:rounded-full border border-theme-separator/60 bg-surface-1/80 px-3 min-[360px]:px-4 shadow-lg shadow-black/30 backdrop-blur">
                     {/* A 320px la fila no cabia y el boton del menu salia del fondo
                         (QA 15-dic-2026): el nombre se pliega por debajo de 360px y
                         queda el monograma, manteniendo el objetivo tactil 44x44. */}
@@ -113,7 +113,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                             locale={locale}
                             label={t('landing.nav.languageSwitchLabel')}
                             ariaLabel={t('landing.nav.languageSwitchAria')}
-                            className="hidden min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm font-semibold text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white lg:inline-flex"
+                            className="hidden min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm font-semibold text-chrome-ink transition-colors hover:bg-theme-separator/50 hover:text-ink-maximum lg:inline-flex"
                         />
                         {signedIn ? (
                             <Button asChild className="h-11" size="sm">
@@ -139,7 +139,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                                     locale={locale}
                                     label={t('landing.nav.languageSwitchLabel')}
                                     ariaLabel={t('landing.nav.languageSwitchAria')}
-                                    className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-gray-300 transition-colors hover:bg-gray-700/30 hover:text-white"
+                                    className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-chrome-ink transition-colors hover:bg-theme-separator/30 hover:text-ink-maximum"
                                 />
                             }
                         />
@@ -156,7 +156,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 <div className="container public-footer-inner">
                     <div className="max-w-sm text-center sm:text-left">
                         <p>
-                            <span className="font-medium text-gray-400">GerarAI</span>
+                            <span className="font-medium text-ink-secondary">GerarAI</span>
                             <AppVersion />
                             {showFooterDisclaimer ? <InfoTip label="GerarAI">{t('landing.footer.disclaimer')}</InfoTip> : null}
                         </p>

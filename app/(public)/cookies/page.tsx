@@ -37,38 +37,38 @@ export default async function CookiesPage() {
     ];
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-12">
-            <h1 className="text-3xl font-bold text-gray-100">{t('landing.cookies.h1')}</h1>
-            <p className="mt-2 text-sm text-gray-400">{t('landing.cookies.lastReview')}</p>
+            <h1 className="text-3xl font-bold text-ink-heading">{t('landing.cookies.h1')}</h1>
+            <p className="mt-2 text-sm text-ink-secondary">{t('landing.cookies.lastReview')}</p>
 
-            <div className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-200" role="note">
+            <div className="mt-6 rounded-lg border border-theme-separator/60 bg-surface-2/20 p-4 text-sm text-ink-emphasis" role="note">
                 <p>{t('landing.cookies.legalNote')}</p>
             </div>
 
-            <section className="mt-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4" aria-label={t('landing.cookies.summaryTitle')}>
-                <h2 className="text-base font-semibold text-gray-100">{t('landing.cookies.summaryTitle')}</h2>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-200">
+            <section className="mt-6 rounded-lg border border-theme-separator/60 bg-surface-2/20 p-4" aria-label={t('landing.cookies.summaryTitle')}>
+                <h2 className="text-base font-semibold text-ink-heading">{t('landing.cookies.summaryTitle')}</h2>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-ink-emphasis">
                     <li>{t('landing.cookies.summary1')}</li>
                     <li>{t('landing.cookies.summary2')}</li>
                     <li>{t('landing.cookies.summary3')}</li>
                 </ul>
                 <nav aria-label={t('landing.cookies.tocAria')} className="mt-3">
                     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#cookies-s1">{t('landing.cookies.s1.title')}</a></li>
-                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#cookies-s2">{t('landing.cookies.s2.title')}</a></li>
-                        <li><a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#cookies-s3">{t('landing.cookies.s3.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-accent-ink underline underline-offset-4 hover:text-chrome-level" href="#cookies-s1">{t('landing.cookies.s1.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-accent-ink underline underline-offset-4 hover:text-chrome-level" href="#cookies-s2">{t('landing.cookies.s2.title')}</a></li>
+                        <li><a className="inline-flex min-h-11 items-center text-accent-ink underline underline-offset-4 hover:text-chrome-level" href="#cookies-s3">{t('landing.cookies.s3.title')}</a></li>
                     </ul>
                 </nav>
             </section>
 
-            <article className="mt-8 space-y-6 text-base leading-7 text-gray-300">
+            <article className="mt-8 space-y-6 text-base leading-7 text-chrome-ink">
                 <section id="cookies-s1" className="scroll-mt-32">
-                    <h2 className="text-xl font-semibold text-gray-100">{t('landing.cookies.s1.title')}</h2>
+                    <h2 className="text-xl font-semibold text-ink-heading">{t('landing.cookies.s1.title')}</h2>
                     <p>{t('landing.cookies.s1.p')}</p>
-                    <div tabIndex={0} className="mt-4 overflow-x-auto rounded-lg border border-gray-700/60">
+                    <div tabIndex={0} className="mt-4 overflow-x-auto rounded-lg border border-theme-separator/60">
                         <table className="w-full min-w-[340px] border-collapse text-left text-sm">
                             <caption className="sr-only">{t('landing.cookies.table.caption')}</caption>
                             <thead>
-                                <tr className="border-b border-gray-700/60 bg-gray-800/60 text-gray-100">
+                                <tr className="border-b border-theme-separator/60 bg-surface-2/60 text-ink-heading">
                                     <th scope="col" className="px-4 py-3 font-semibold">{t('landing.cookies.table.name')}</th>
                                     <th scope="col" className="px-4 py-3 font-semibold">{t('landing.cookies.table.purpose')}</th>
                                     <th scope="col" className="px-4 py-3 font-semibold">{t('landing.cookies.table.duration')}</th>
@@ -77,11 +77,11 @@ export default async function CookiesPage() {
                             </thead>
                             <tbody>
                                 {rows.map((row) => (
-                                    <tr key={row.name} className="border-b border-gray-800 last:border-b-0">
-                                        <th scope="row" className="px-4 py-3 font-mono text-sm font-normal text-gray-200">{row.name}</th>
-                                        <td className="px-4 py-3 text-gray-300">{row.purpose}</td>
-                                        <td className="px-4 py-3 text-gray-300">{row.duration}</td>
-                                        <td className="hidden px-4 py-3 text-gray-300 sm:table-cell">{t('landing.cookies.table.technical')}</td>
+                                    <tr key={row.name} className="border-b border-surface-2 appearance-light:border-border last:border-b-0">
+                                        <th scope="row" className="px-4 py-3 font-mono text-sm font-normal text-ink-emphasis">{row.name}</th>
+                                        <td className="px-4 py-3 text-chrome-ink">{row.purpose}</td>
+                                        <td className="px-4 py-3 text-chrome-ink">{row.duration}</td>
+                                        <td className="hidden px-4 py-3 text-chrome-ink sm:table-cell">{t('landing.cookies.table.technical')}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -90,7 +90,7 @@ export default async function CookiesPage() {
                 </section>
 
                 <section id="cookies-s2" className="scroll-mt-32">
-                    <h2 className="text-xl font-semibold text-gray-100">{t('landing.cookies.s2.title')}</h2>
+                    <h2 className="text-xl font-semibold text-ink-heading">{t('landing.cookies.s2.title')}</h2>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                         <li>{t('landing.cookies.s2.i1')}</li>
                         <li>{t('landing.cookies.s2.i2')}</li>
@@ -99,16 +99,16 @@ export default async function CookiesPage() {
                 </section>
 
                 <section id="cookies-s3" className="scroll-mt-32">
-                    <h2 className="text-xl font-semibold text-gray-100">{t('landing.cookies.s3.title')}</h2>
+                    <h2 className="text-xl font-semibold text-ink-heading">{t('landing.cookies.s3.title')}</h2>
                     <p>{t('landing.cookies.s3.p')}</p>
                 </section>
             </article>
 
-            <p className="mt-10 text-sm text-gray-400">
+            <p className="mt-10 text-sm text-ink-secondary">
                 {t('landing.cookies.footer.pre')}{' '}
-                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/privacidad">{t('landing.cookies.footer.privacy')}</Link>{' '}
+                <Link className="inline-flex min-h-11 items-center text-accent-ink underline" href="/privacidad">{t('landing.cookies.footer.privacy')}</Link>{' '}
                 {t('landing.cookies.footer.mid')}{' '}
-                <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/terminos">{t('landing.cookies.footer.terms')}</Link>.
+                <Link className="inline-flex min-h-11 items-center text-accent-ink underline" href="/terminos">{t('landing.cookies.footer.terms')}</Link>.
             </p>
         </main>
     );

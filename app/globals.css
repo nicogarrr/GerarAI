@@ -299,6 +299,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-ink-heading: #fafafa;
     --color-ink-emphasis: #f4f4f5;
     --color-ink-secondary: var(--color-gray-400);
+    --color-ink-muted: var(--color-gray-500);
     --color-recessed-surface: var(--color-gray-950);
     --color-feedback-error-detail: var(--color-red-200);
     --color-ink-maximum: #ffffff;
@@ -418,6 +419,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-ink-heading: #20272e;
     --color-ink-emphasis: #283641;
     --color-ink-secondary: #475569;
+    --color-ink-muted: #475569;
     --color-recessed-surface: #ecf1f2;
     --color-feedback-error-detail: #991b1b;
     --color-ink-maximum: #141c23;
@@ -810,7 +812,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * para que las tres piezas no se desincronicen de `.container`.
      */
     .public-shell {
-        @apply flex min-h-dvh flex-col text-gray-300;
+        @apply flex min-h-dvh flex-col text-chrome-ink;
         padding-left: var(--safe-left);
         padding-right: var(--safe-right);
     }
@@ -821,7 +823,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     /* Evita que el contenido desplazado se vea por detrás de la barra de
      * estado; el fondo no cambia el aspecto cuando no hay inset. */
     .public-header::before {
-        @apply pointer-events-none absolute top-0 bg-gray-900;
+        @apply pointer-events-none absolute top-0 bg-surface-0;
         content: '';
         left: calc(-1 * var(--safe-left));
         right: calc(-1 * var(--safe-right));
@@ -843,7 +845,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
         @apply hidden lg:flex lg:flex-nowrap lg:items-center lg:gap-1;
     }
     .public-nav-link {
-        @apply inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-gray-400 transition-colors hover:bg-gray-700/30 hover:text-gray-300;
+        @apply inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ink-secondary transition-colors hover:bg-theme-separator/30 hover:text-chrome-ink;
     }
     /* Cada pagina publica es duena de su unico <main id="content">; el layout
      * solo aporta el hueco flexible. Igual que en `app/(root)/layout.tsx`. */
@@ -851,13 +853,13 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
         @apply flex-1;
     }
     .public-footer {
-        @apply border-t border-gray-700/50 bg-gray-800/40;
+        @apply border-t border-theme-separator/50 bg-surface-2/40;
     }
     .public-footer-inner {
-        @apply flex flex-col items-center gap-3 py-6 text-sm leading-6 text-gray-400 sm:flex-row sm:items-center sm:justify-between;
+        @apply flex flex-col items-center gap-3 py-6 text-sm leading-6 text-ink-secondary sm:flex-row sm:items-center sm:justify-between;
     }
     .public-footer-link {
-        @apply text-gray-400 underline-offset-4 transition-colors hover:text-teal-400 hover:underline min-w-11 justify-center;
+        @apply text-ink-secondary underline-offset-4 transition-colors hover:text-nav-active hover:underline min-w-11 justify-center;
     }
 }
 /*

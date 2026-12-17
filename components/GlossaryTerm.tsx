@@ -56,7 +56,7 @@ export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
             : 'cursor-help text-left underline decoration-dotted decoration-gray-500 underline-offset-4'}
         >
           {children ?? entry.term}
-          {icon ? <Info aria-hidden="true" className={simple ? 'h-5 w-5 shrink-0 text-teal-300' : 'ml-1 inline h-3 w-3 align-baseline text-gray-500'} /> : null}
+          {icon ? <Info aria-hidden="true" className={simple ? 'h-5 w-5 shrink-0 text-accent-ink' : 'ml-1 inline h-3 w-3 align-baseline text-ink-muted'} /> : null}
         </button>
       </TooltipTrigger>
       <TooltipContent className={simple ? 'text-sm leading-6' : undefined}>
@@ -71,12 +71,12 @@ export function GlossaryEntryContent({ entry }: { entry: GlossaryEntry }) {
   const t = useT();
   return (
     <>
-      <p className="font-semibold text-gray-100">{entry.term}</p>
-      <p className="mt-1 text-gray-300">{entry.short}</p>
-      {entry.source ? <p className="mt-2 text-xs text-gray-400"><span className="font-medium text-teal-300">{t('glossary.source_label')}: </span>{entry.source}</p> : null}
-      {entry.advantages ? <p className="mt-2 text-xs text-gray-400"><span className="font-medium text-teal-300">+ </span>{entry.advantages}</p> : null}
-      {entry.disadvantages ? <p className="mt-2 text-xs text-gray-400"><span className="font-medium text-rose-400">− </span>{entry.disadvantages}</p> : null}
-      {entry.example ? <p className="mt-2 text-xs italic text-gray-500">{entry.example}</p> : null}
+      <p className="font-semibold text-ink-heading">{entry.term}</p>
+      <p className="mt-1 text-chrome-ink">{entry.short}</p>
+      {entry.source ? <p className="mt-2 text-xs text-ink-secondary"><span className="font-medium text-accent-ink">{t('glossary.source_label')}: </span>{entry.source}</p> : null}
+      {entry.advantages ? <p className="mt-2 text-xs text-ink-secondary"><span className="font-medium text-accent-ink">+ </span>{entry.advantages}</p> : null}
+      {entry.disadvantages ? <p className="mt-2 text-xs text-ink-secondary"><span className="font-medium text-rose-400 appearance-light:text-feedback-error-ink">− </span>{entry.disadvantages}</p> : null}
+      {entry.example ? <p className="mt-2 text-xs italic text-ink-muted">{entry.example}</p> : null}
     </>
   );
 }
@@ -93,10 +93,10 @@ interface MoatTermProps {
 export function MoatTerm({ type }: MoatTermProps) {
   const t = useT();
   const key = moatGlossaryKey[type];
-  if (!key) return <span className="font-medium text-gray-200">{moatLabel(type, t)}</span>;
+  if (!key) return <span className="font-medium text-ink-emphasis">{moatLabel(type, t)}</span>;
   return (
     <GlossaryTerm k={key} icon={false}>
-      <span className="font-medium text-gray-200">{moatLabel(type, t)}</span>
+      <span className="font-medium text-ink-emphasis">{moatLabel(type, t)}</span>
     </GlossaryTerm>
   );
 }

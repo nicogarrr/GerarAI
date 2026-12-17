@@ -21,13 +21,13 @@ export default async function ForgotPasswordPage() {
     const emailConfigured = isPasswordResetEmailConfigured();
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-lg px-4 py-12">
-            <h1 className="text-3xl font-bold text-gray-100">{t('landing.forgotPassword.h1')}</h1>
+            <h1 className="text-3xl font-bold text-ink-heading">{t('landing.forgotPassword.h1')}</h1>
             {emailConfigured ? (
-                <p className="mt-2 text-sm text-gray-400">
+                <p className="mt-2 text-sm text-ink-secondary">
                     {t('landing.forgotPassword.bodyConfigured')}
                 </p>
             ) : (
-                <p className="mt-2 text-sm text-gray-400">
+                <p className="mt-2 text-sm text-ink-secondary">
                     {t('landing.forgotPassword.bodyUnconfigured')}
                 </p>
             )}

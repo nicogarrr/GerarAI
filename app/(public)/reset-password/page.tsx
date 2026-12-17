@@ -23,8 +23,8 @@ export default async function ResetPasswordPage({
     const params = await searchParams;
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-lg px-4 py-12">
-            <h1 className="text-3xl font-bold text-gray-100">{t('landing.resetPassword.h1')}</h1>
-            <p className="mt-2 text-sm text-gray-400">
+            <h1 className="text-3xl font-bold text-ink-heading">{t('landing.resetPassword.h1')}</h1>
+            <p className="mt-2 text-sm text-ink-secondary">
                 {t('landing.resetPassword.body')}
             </p>
             <div className="mt-8">
