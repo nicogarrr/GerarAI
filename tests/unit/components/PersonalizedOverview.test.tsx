@@ -862,9 +862,10 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         expect(screen.queryByText(/Noticia sobre VOYAGER/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Noticia sobre Zzz/)).not.toBeInTheDocument();
-        // Sin disparadas publicables, la tarjeta cae al listado de reglas.
+        // Sin disparadas publicables, la tarjeta cae al listado de reglas,
+        // pero los avisos existen: no puede decir «sin avisos».
         expect(within(cardWithHeading('Alertas')).getByText(
-            '1 regla activa · sin avisos visibles en la muestra reciente; el total de eventos abiertos está en la bandeja de Alertas.',
+            '1 regla activa · muestra de avisos recientes; el total de eventos abiertos está en la bandeja de Alertas.',
         )).toBeVisible();
     });
 
@@ -986,6 +987,16 @@ describe('PersonalizedOverview', () => {
         expect(within(alertsCard).queryByRole('link', { name: 'Crear la primera alerta' })).toBeNull();
         expect(within(alertsCard).queryByText(/No tienes alertas configuradas/)).toBeNull();
         expect(within(alertsCard).getByText(/el total de eventos abiertos está en la bandeja de Alertas/)).toBeVisible();
+    });
+
+    it('con reglas y resumen de bandeja no leído no dice «sin avisos»', async () => {
+        setup({ alerts: [rule('1')], backlog: null });
+        await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).queryByText(/sin avisos visibles/)).toBeNull();
+        expect(within(alertsCard).getByText(
+            '1 regla activa · muestra de avisos recientes; el total de eventos abiertos está en la bandeja de Alertas.',
+        )).toBeVisible();
     });
 
     it('sin reglas propias pero con hechos abiertos enseña el conteo de la bandeja', async () => {
