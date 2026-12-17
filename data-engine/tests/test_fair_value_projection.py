@@ -11,6 +11,7 @@ FIELDS = (
     "listed_share_values", "adr_ratio", "expected_value", "base_value", "bear_value", "bull_value",
     "estimated_inputs", "valuation_label", "warnings", "value_currency", "value_per_share_basis",
     "scenario_notes", "current_price", "plausibility_warning",
+    "publication_blockers", "missing_inputs",
 )
 
 
@@ -37,7 +38,8 @@ def test_other_dialects_index_the_payload_without_lateral():
 
 def test_reading_payload_maps_columns_in_order_and_drops_the_id():
     row = (7, "lsv", "adr", 1.5, 2.5, 1.0, 3.0, ["e"], "label", ["w"], "EUR",
-           "ordinary_share", {"expected": "reason"}, 8.0, {"ratio_to_price": 1.2})
+           "ordinary_share", {"expected": "reason"}, 8.0, {"ratio_to_price": 1.2},
+           ["traceable_wacc"], ["net_debt"])
     assert reading_payload(row) == dict(zip(FIELDS, row[1:]))
 
 
