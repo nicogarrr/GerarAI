@@ -618,15 +618,33 @@ class PublicCommunityThesisResponse(_Envelope):
 # --- OpenAPI discovery -----------------------------------------------------
 
 
+_OPENAPI_EXAMPLE = {"openapi": "3.1.0", "info": {"title": "GerarAI API pública", "version": "1.0.0"}, "paths": {}}
+
+
+class PublicOpenApiInfo(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    title: str
+    version: str
+
+
+class PublicOpenApiDocument(BaseModel):
+    """Documento OpenAPI sin envoltorio, importable con format=raw."""
+
+    model_config = ConfigDict(extra="allow", json_schema_extra={"example": _OPENAPI_EXAMPLE})
+
+    openapi: Literal["3.1.0"]
+    info: PublicOpenApiInfo
+    paths: dict[str, Any]
+
+
 class PublicOpenApiResponse(_Envelope):
     """Sin format=raw el documento viaja en el envoltorio {data, meta}."""
 
-    data: dict[str, Any] = Field(
-        description="Documento OpenAPI 3.1 de esta API. Con format=raw se sirve tal cual, sin envoltorio.")
+    data: PublicOpenApiDocument
 
     model_config = ConfigDict(json_schema_extra={"example": {
-        "data": {"openapi": "3.1.0", "info": {"title": "GerarAI API pública",
-                                              "version": "1.0.0"}, "paths": {}},
+        "data": _OPENAPI_EXAMPLE,
         "meta": {"request_id": "0123456789abcdef"},
     }})
 

@@ -29,11 +29,13 @@ def test_toda_operacion_tiene_200_tipado_con_ejemplo():
     assert len(doc["paths"]) == len(PUBLIC_V1_RESPONSES)
     for path, op in _operations(doc).items():
         ok = op["responses"]["200"]
-        ref = ok["content"]["application/json"]["schema"]["$ref"]
-        name = ref.rsplit("/", 1)[-1]
-        assert name in schemas, f"{path}: $ref roto {ref}"
-        # Ejemplo verificable en el propio esquema del sobre.
-        assert schemas[name].get("example"), f"{path}: {name} sin ejemplo"
+        schema = ok["content"]["application/json"]["schema"]
+        alternatives = schema.get("oneOf", [schema])
+        for alternative in alternatives:
+            ref = alternative["$ref"]
+            name = ref.rsplit("/", 1)[-1]
+            assert name in schemas, f"{path}: $ref roto {ref}"
+            assert schemas[name].get("example"), f"{path}: {name} sin ejemplo"
         assert op.get("operationId"), f"{path}: sin operationId"
         assert "X-Request-Id" in ok["headers"], path
 
@@ -52,8 +54,13 @@ def test_errores_con_ejemplo_codigo_y_cabeceras():
                 # Lo genera el relay sin contador: Allow sí, límite no.
                 assert "Allow" in resp["headers"], path
                 assert "X-RateLimit-Limit" not in resp["headers"], path
+            elif status == "503" and path == "/api/v1/openapi.json":
+                assert set(resp["headers"]) == {"X-Request-Id"}, path
             else:
                 assert "X-RateLimit-Limit" in resp["headers"], (path, status)
+                if status == "503":
+                    assert resp["headers"]["X-RateLimit-Limit"].get("required") is False
+                    assert resp["headers"]["Retry-After"].get("required") is False
         assert "Retry-After" in op["responses"]["429"]["headers"], path
         assert "WWW-Authenticate" in op["responses"]["401"]["headers"], path
 

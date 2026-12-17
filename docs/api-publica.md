@@ -70,7 +70,7 @@ con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
 `invalid_path` (400, segmento `.`/`..` en la ruta),
 `key_limit_reached` (409 al crear claves), `validation_error` (422),
 `rate_limited` (429), `internal_error` (500), `engine_unavailable` (502/503)
-o `rate_limit_unavailable` (503). Si recibes `Retry-After`, espera los segundos
+o `rate_limit_unavailable` (503). Si falla el contador de OpenAPI, no hay cabeceras de cuota ni `Retry-After`; se conserva `X-Request-Id`. Si recibes `Retry-After`, espera los segundos
 indicados antes de reintentar.
 
 ## Endpoints

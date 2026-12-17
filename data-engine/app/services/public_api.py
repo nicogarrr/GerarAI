@@ -820,6 +820,14 @@ def _error_response(status: str, description: str) -> dict:
             "description": "Segundos a esperar antes de reintentar.",
             "schema": {"type": "integer"},
         }
+    if status == "503":
+        description += (
+            ". Si el contador falla antes de medir la cuota, rate_limit_unavailable no devuelve "
+            "X-RateLimit-*. Si ya se midió otro límite, conserva esas cabeceras. "
+            "Retry-After solo se incluye si el servicio puede indicar un plazo de reintento."
+        )
+        for name in ("X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"):
+            headers[name] = {**headers[name], "required": False}
     if status == "401":
         headers["WWW-Authenticate"] = {
             "description": "Esquema esperado: Bearer.",
@@ -890,7 +898,16 @@ def openapi_document() -> dict:
         "description": "Usa raw para importar OpenAPI directamente; sin raw se conserva {data, meta}.",
         "example": "raw",
     }], success_schema="PublicOpenApiResponse", operation_id="getOpenApi")
-    discovery["responses"]["200"]["description"] = "Documento OpenAPI 3.1 (format=raw) o envoltorio {data, meta}"
+    discovery_ok = discovery["responses"]["200"]
+    discovery_ok["description"] = "Documento OpenAPI 3.1 (format=raw) o envoltorio {data, meta}"
+    media = discovery_ok["content"]["application/json"]
+    media["schema"] = {"oneOf": [media["schema"], {"$ref": "#/components/schemas/PublicOpenApiDocument"}]}
+    # Discovery no entra en una sesión de datos: si falla su único contador
+    # no existe otra cuota medida ni un plazo conocido para volver a intentar.
+    discovery["responses"]["503"].update({
+        "description": "Contador de ritmo no disponible (rate_limit_unavailable). Sin cuota medida ni Retry-After.",
+        "headers": {"X-Request-Id": _RESPONSE_HEADERS["X-Request-Id"]},
+    })
     # Todos los sobres 200 tipados (app.schemas.public_v1) con sus
     # submodelos: ningún endpoint v1 anuncia ya un 200 sin esquema.
     response_schemas: dict = {}
