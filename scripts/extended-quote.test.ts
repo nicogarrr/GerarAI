@@ -40,7 +40,7 @@ test('visible-only 60s refresh; transient errors keep the dated price, explicit 
     // etiqueta); solo la respuesta válida manda, incluido unavailable.
     assert.match(ui, /if \(value\) setQuote\(headerQuoteOrNull\(value\)\)/);
     assert.doesNotMatch(ui, /setQuote\(null\); \/\/ No stale-on-error/);
-    assert.match(ui, /previous_close_timestamp \|\| quote\?\.previous_close_date \? quote.previous_close : null/);
+    assert.match(ui, /const metrics = reconcileHeaderMetrics\(\{[\s\S]*?previousCloseDate: quote\.previous_close_date,\s*previousCloseTimestamp: quote\.previous_close_timestamp,/);
     assert.doesNotMatch(ui, /snapshot.quote|Precio de fecha desconocida/);
     assert.match(ui, /quoteSymbolFor/);
 });
@@ -81,7 +81,8 @@ test('date-only closes never claim the daily opening timestamp as a closing hour
     assert.equal(quoteSessionDate(null), 'N/D');
     const ui = readFileSync('components/research/CompanyHeaderQuote.tsx', 'utf8');
     // «Cierre regular» salió de la cabecera con «Más detalle» (Nico, 30-oct-2026).
-    assert.match(ui, /quoteSessionDate\(quote.previous_close_date, locale\)/);
+    assert.match(ui, /metrics\.previousFromQuote && quote\?\.previous_close_timestamp \? <dd[^>]*>\{`\$\{quoteDate\(quote\.previous_close_timestamp, locale\)\} · \$\{quoteTime\(quote\.previous_close_timestamp, locale\)\}`\}<\/dd>/);
+    assert.match(ui, /metrics\.previousDate \? <dd[^>]*>\{quoteSessionDate\(metrics\.previousDate, locale\)\}<\/dd> : null/);
 });
 
 test('post-close date and clock use the same timezone even if payload session date differs', () => {

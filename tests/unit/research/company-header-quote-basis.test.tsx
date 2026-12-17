@@ -128,3 +128,16 @@ it('a close from the daily series is not labeled as the previous market close', 
     expect(screen.getByTestId('company-metric-strip')).toHaveTextContent('11 dic 2026');
     expect(screen.getByTestId('company-header-metrics-session')).toHaveTextContent('la serie diaria llega hasta el 14 dic 2026');
 });
+
+
+it.each([
+    ['es', 'Cierre anterior', '11 dic 2026'],
+    ['en', 'Previous close', '11 Dec 2026'],
+] as const)('date-only close never borrows the quote time (%s)', async (locale, label, date) => {
+    await show({ previous_close_timestamp: null }, locale);
+    const strip = screen.getByTestId('company-metric-strip');
+    const row = Array.from(strip.querySelectorAll('dt')).find((node) => node.textContent === label)?.parentElement;
+    expect(row).toBeDefined();
+    expect(row).toHaveTextContent(date);
+    expect(row).not.toHaveTextContent(/\b\d{1,2}:\d{2}\b/);
+});
