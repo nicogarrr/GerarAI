@@ -9,7 +9,7 @@ vi.hoisted(() => {
 
 import { GET } from '@/app/api/backend-status/route';
 import { resetBackendStatusHistoryForTests } from '@/lib/system/backend-status-history';
-import { getBackendStatus, getBackendStatusSnapshot, getServiceStatus, type ServiceComponents } from '@/lib/system/backend-status-probe';
+import { getBackendStatus, getBackendStatusSnapshot, getServiceStatus, resetBackendStatusStabilityForTests, type ServiceComponents } from '@/lib/system/backend-status-probe';
 import { resetPublicProbeCacheForTests } from '@/lib/system/public-probe-cache';
 
 const fetchMock = vi.fn();
@@ -19,6 +19,7 @@ beforeEach(() => {
     fetchMock.mockReset();
     resetPublicProbeCacheForTests();
     resetBackendStatusHistoryForTests();
+    resetBackendStatusStabilityForTests();
 });
 
 const upstream = (status: number, body: unknown) =>
