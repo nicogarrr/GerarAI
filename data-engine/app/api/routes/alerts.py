@@ -1531,6 +1531,19 @@ class _SingleFlightTTLCache:
 _OPEN_COUNT_CACHE = _SingleFlightTTLCache(ttl_s=120.0)
 
 
+def _open_count_cache_key(db):
+    """Clave de la campana: bind + tenant, como la proyección.
+
+    Solo por tenant, una BD distinta con el mismo tenant heredaba el
+    conteo fresco (120 s) de la anterior: en tests cada sesión efímera
+    tiene su engine y el mismo «tenant-test», así que el segundo test
+    leía el open=6 del primero con su BD vacía (21 fallos del gate
+    2026-12-17). En producción hay un único engine, así que la clave
+    no cambia el comportamiento; la invalidación usa esta misma clave.
+    """
+    return (db.get_bind(), db.info.get("tenant_id"))
+
+
 @router.get("/open-count", response_model=OpenAlertsCountOut)
 def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
     """Abiertas por severidad efectiva antes de paginar la bandeja.
@@ -1566,7 +1579,7 @@ def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
             return _count(session)
 
     return _OPEN_COUNT_CACHE.get_or_compute(
-        tenant_id, lambda: _count(db), refresh=_refresh,
+        _open_count_cache_key(db), lambda: _count(db), refresh=_refresh,
     )
 
 
@@ -2047,7 +2060,7 @@ def archive_alert_backlog(
             }
             archived += 1
         db.commit()
-        _OPEN_COUNT_CACHE.invalidate(db.info.get("tenant_id"))
+        _OPEN_COUNT_CACHE.invalidate(_open_count_cache_key(db))
     return {
         "dry_run": payload.dry_run,
         "scanned": scanned,
@@ -2215,7 +2228,7 @@ def action_alert(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
     db.refresh(alert)
-    _OPEN_COUNT_CACHE.invalidate(db.info.get("tenant_id"))
+    _OPEN_COUNT_CACHE.invalidate(_open_count_cache_key(db))
     _projection_note_user_action(db, {alert_id, *copy_ids}, payload.action)
     return alert
 
