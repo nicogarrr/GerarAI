@@ -35,7 +35,9 @@
     "documents": "Documents",
     "pendingApproval": "Pending approval",
     "ownScopeCaption": "Own",
-    "sharedScopeCaption": "Shared catalog"
+    "sharedScopeCaption": "Shared catalog",
+    "collectionsCaptionOne": "{total} in total · {empty} empty",
+    "collectionsCaptionOther": "{total} in total · {empty} empty"
   },
   "jobsTitle": "Background extraction in progress",
   "jobsCheckStatus": "Check status",

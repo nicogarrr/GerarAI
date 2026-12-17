@@ -75,7 +75,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                         (auditoría 2026-12-15). */}
                     <nav aria-label={t('investors.letters.authors')} className="rounded-lg border border-gray-800 bg-surface-1">
                         <p className="px-4 pt-3 text-sm text-gray-400">
-                            {t('investors.letters.authors')} · {t('investors.letters.countTotal', { count: count(totalLetters) })}
+                            {t('investors.letters.authors')} · {totalLetters === 1 ? t('investors.letters.countTotalOne', { count: count(totalLetters) }) : t('investors.letters.countTotal', { count: count(totalLetters) })}
                         </p>
                         <ul className="grid gap-1 p-2 sm:grid-cols-2">
                             {groups.map((group) => (
@@ -86,8 +86,8 @@ export default async function LettersPage({ searchParams }: PageProps) {
                                         href={`/inversores/cartas?autor=${group.key}`}
                                         scroll={false}
                                     >
-                                        <span>{authorName(group.name)}</span>
-                                        <span className="text-xs text-gray-500">{count(group.letters.length)}</span>
+                                        <span className="min-w-0 break-words">{authorName(group.name)}</span>
+                                        <span className="shrink-0 text-xs tabular-nums text-gray-500">{count(group.letters.length)}</span>
                                     </Link>
                                 </li>
                             ))}
@@ -95,7 +95,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                     </nav>
 
                     <section className="flex flex-col gap-3">
-                        <h2 className="text-xl font-semibold text-gray-100">{authorName(selected.name)} · {t('investors.letters.count', { count: count(selected.letters.length) })}</h2>
+                        <h2 className="break-words text-xl font-semibold text-gray-100">{authorName(selected.name)} · {selected.letters.length === 1 ? t('investors.letters.countOne', { count: count(selected.letters.length) }) : t('investors.letters.count', { count: count(selected.letters.length) })}</h2>
                         <p className="text-xs text-gray-500">{t('investors.letters.orderNote')}</p>
                         <ul className="flex flex-col divide-y divide-gray-900">
                             {paged.items.map((letter) => {
@@ -106,7 +106,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                                         {/* Un solo enlace por carta: el título ya abre el
                                             lector; «Leer» al lado era el mismo destino
                                             duplicado para ratón, teclado y lector de pantalla. */}
-                                        <Link className="inline-flex min-h-11 min-w-0 items-center text-sm text-gray-200 hover:text-teal-200 hover:underline" href={`/inversores/cartas/${letter.id}`}>{letter.title}</Link>
+                                        <Link className="inline-flex min-h-11 min-w-0 items-center break-words text-sm text-gray-200 [overflow-wrap:anywhere] hover:text-teal-200 hover:underline" href={`/inversores/cartas/${letter.id}`}>{letter.title}</Link>
                                         <span className="flex items-center gap-4">
                                             {sourceHref ? (
                                                 <a className={LINK} href={sourceHref} rel="noreferrer" target="_blank">

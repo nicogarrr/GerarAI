@@ -36,9 +36,12 @@ test('cartas: Howard Marks no sale dos veces y la suma de autores es el total', 
 
 test('cartas: la cabecera anuncia el total y el autor elegido lleva su cuenta', () => {
     const page = read('app/(root)/inversores/cartas/page.tsx');
-    // Forma vigente: la cuenta pasa por el formateador count().
+    // Forma vigente: la cuenta pasa por el formateador count() y el
+    // singular tiene su clave («1 carta», no «1 cartas»).
+    assert.match(page, /countTotalOne', \{ count: count\(totalLetters\) \}/);
     assert.match(page, /countTotal', \{ count: count\(totalLetters\) \}/);
-    assert.match(page, /authorName\(selected\.name\)\} · \{t\('investors\.letters\.count'/);
+    assert.match(page, /countOne', \{ count: count\(selected\.letters\.length\) \}/);
+    assert.match(page, /authorName\(selected\.name\)\} · \{selected\.letters\.length === 1/);
     assert.ok(!page.includes("letters.authors')} · {t('investors.letters.count'"), 'el total ya no es la cuenta del seleccionado');
 });
 
@@ -73,6 +76,22 @@ test('biblioteca: pendientes con denominador y afectados sin doble conteo', () =
     assert.match(page, /documents_not_fully_searchable \+ library\.indexTotals\.documents_without_text/);
 });
 
+test('biblioteca: colecciones y documentos reconcilian contra el total', () => {
+    // Auditoría 2026-12-17: 56 frente a 57 colecciones (la cifra cuenta
+    // solo las que tienen documentos) y 2.211 frente a 2.212 documentos
+    // (la suma por colección deja fuera los sin colección). El pie de la
+    // cifra y la fila «Sin colección» cierran ambas sumas, también en la
+    // copia guardada, y los contadores se formatean como la cifra
+    // principal (2.211, no 2211).
+    for (const file of ['app/(root)/knowledge/page.tsx', 'components/knowledge/KnowledgeCachedView.tsx']) {
+        const page = read(file);
+        assert.match(page, /unassignedDocuments = .*scope === 'shared' \? 0 : Math\.max\(/, `${file}: sin colección solo en biblioteca propia`);
+        assert.match(page, /collectionsCaptionOne/, `${file}: pie que reconcilia colecciones`);
+        assert.match(page, /knowledge\.noCollection/, `${file}: fila sin colección`);
+        assert.match(page, /documentsCount\.other', \{ count: formatNumber\((count|collection\.count)/, `${file}: contador formateado`);
+    }
+});
+
 test('i18n: las claves nuevas existen en es y en con los mismos huecos', () => {
     const get = (locale: string, area: string, path: string) =>
         path.split('.').reduce((node: any, key) => node?.[key], JSON.parse(read(`lib/i18n/messages/${locale}/${area}.json`)));
@@ -82,6 +101,8 @@ test('i18n: las claves nuevas existen en es y en con los mismos huecos', () => {
         ['propicks', 'content.cutBelowLimit'], ['propicks', 'content.cutAtLimit'],
         ['propicks', 'content.passedBeforeFilters'],
         ['investors', 'letters.countTotal'], ['knowledge', 'indexPendingBody'],
+        ['investors', 'letters.countOne'], ['investors', 'letters.countTotalOne'],
+        ['knowledge', 'stats.collectionsCaptionOne'], ['knowledge', 'stats.collectionsCaptionOther'],
     ];
     for (const [area, path] of keys) {
         const es = get('es', area, path);
