@@ -30,9 +30,12 @@ describe('portfolio: primer pintado solo con la lectura esencial', () => {
     });
 
     it('las lecturas tolerantes se pasan a PortfolioTabs como promesas', () => {
-        for (const prop of ['transactionsPromise', 'scoresPromise', 'tearsheetPromise', 'forecastPromise', 'dividendsPromise']) {
-            assert.ok(page.includes(prop), `page.tsx debe lanzar ${prop} sin esperarla`);
+        assert.match(page, /const historyPromise = getPortfolioHistory\(userId, historyKind, offset, HISTORY_PAGE_SIZE\)\.then\(/);
+        for (const prop of ['history', 'scores', 'tearsheet', 'forecast', 'dividends', 'moves', 'wealth', 'partialMessage']) {
+            assert.match(page, new RegExp(`\\b${prop}:\\s*${prop}Promise\\b`), `la lectura ${prop} viaja como promesa tolerante`);
+            assert.match(page, new RegExp(`\\b${prop}=\\{tolerant\\.${prop}\\}`), `PortfolioTabs recibe ${prop} sin resolver`);
         }
+        assert.match(page, /<PortfolioXraySlot .*promise=\{tolerant\.xray\}/, 'X-Ray conserva su límite de streaming');
     });
 
     it('cada panel tolerante se desenvuelve con use() dentro de <Suspense>', () => {

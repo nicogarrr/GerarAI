@@ -48,6 +48,7 @@ describe('buildPortfolioInsight', () => {
       kind: 'movement',
       direction: 'up',
       totalPercent: 0, // (10 - 30 + 20) / 500 * 100
+      totalGain: 0, // las ganancias y la pérdida verificadas se cancelan; no es N/D
       topSymbol: 'JPM',
       topGainPercent: 20,
       partial: false,
@@ -68,6 +69,7 @@ describe('buildPortfolioInsight', () => {
     if (insight.kind === 'movement') {
       assert.equal(insight.partial, true);
       assert.equal(insight.totalPercent, 10);
+      assert.equal(insight.totalGain, 10);
     }
   });
 
@@ -79,6 +81,7 @@ describe('buildPortfolioInsight', () => {
     if (insight.kind === 'movement') {
       assert.equal(insight.direction, 'down');
       assert.equal(insight.totalPercent, -5);
+      assert.equal(insight.totalGain, -5);
       assert.equal(insight.partial, false);
     }
   });
@@ -110,6 +113,7 @@ describe('buildPortfolioInsight: extremos y filas que no son posición', () => {
     assert.equal(insight.kind, 'movement');
     if (insight.kind === 'movement') {
       assert.equal(insight.totalPercent, 10);
+      assert.equal(insight.totalGain, 10);
       assert.equal(insight.partial, true);
     }
   });

@@ -6,13 +6,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // en su <Suspense> (medido en prod 17-nov-2026: TTFB 0,3 s pero primer
 // contenido a los 9,6 s cuando la página esperaba a todas a la vez).
 const m = vi.hoisted(() => ({
-    summary: vi.fn(), transactions: vi.fn(), scores: vi.fn(),
+    summary: vi.fn(), history: vi.fn(), scores: vi.fn(),
     tearsheet: vi.fn(), forecast: vi.fn(), dividends: vi.fn(), moves: vi.fn(),
     requireUser: vi.fn(), xray: vi.fn(async () => null),
 }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioSummary: m.summary,
-    getPortfolioTransactionPage: m.transactions,
     getPortfolioScores: m.scores,
     getPortfolioTearsheet: m.tearsheet,
     getPortfolioTearsheetStrict: m.tearsheet,
@@ -22,6 +21,7 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioXray: m.xray,
     getPortfolioWealth: vi.fn(async () => null),
 }));
+vi.mock('@/lib/actions/portfolio-history.actions', () => ({ getPortfolioHistory: m.history }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: m.requireUser }));
 vi.mock('@/lib/i18n/server', () => ({
     getT: async () => (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key),
@@ -61,9 +61,10 @@ beforeEach(() => {
     m.requireUser.mockResolvedValue({ id: 'u1' });
 });
 
+const historyValue = { items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all', offset: 0, limit: 50 };
+
 function mockTolerant(pending: boolean) {
-    const value = { items: [], total: 0, offset: 0, filters: {} };
-    m.transactions.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve(value));
+    m.history.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve(historyValue));
     m.scores.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve({ quality: 1, growth: 1, value: 1, dividend: 1, cagr3y: 1 }));
     m.tearsheet.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve(null));
     m.forecast.mockReturnValue(pending ? new Promise(() => {}) : Promise.resolve(null));
@@ -76,21 +77,26 @@ describe('portfolio: la latencia de los módulos no es la latencia del documento
         m.summary.mockResolvedValue(summaryValue);
         mockTolerant(true);
         m.xray.mockReturnValue(new Promise(() => {}));
+        const history = Promise.withResolvers<typeof historyValue>();
+        m.history.mockReturnValue(history.promise);
         const started = performance.now();
+        let timeout: ReturnType<typeof setTimeout> | undefined;
         const result = await Promise.race([
             PortfolioPage({ searchParams: Promise.resolve({}) }),
-            new Promise((resolve) => setTimeout(() => resolve('blocked'), 2500)),
-        ]);
+            new Promise((resolve) => { timeout = setTimeout(() => resolve('blocked'), 2500); }),
+        ]).finally(() => clearTimeout(timeout));
         console.log('SIMULATED tolerant=pending document_ms=' + Math.round(performance.now() - started));
         expect(result).not.toBe('blocked');
         const tabs = find(result, 'PortfolioTabs');
         expect(tabs.length).toBe(1);
-        for (const prop of ['transactions', 'scores', 'tearsheet', 'forecast', 'dividends', 'moves', 'partialMessage']) {
+        for (const prop of ['history', 'scores', 'tearsheet', 'forecast', 'dividends', 'moves', 'wealth', 'partialMessage']) {
             expect(tabs[0].props?.[prop]).toBeInstanceOf(Promise);
         }
         expect(find(tabs[0].props?.xrayPanel, 'PortfolioXraySlot')).toHaveLength(1);
         m.xray.mockResolvedValue(null);
         expect(tabs[0].props?.summary).toEqual(summaryValue);
+        history.resolve(historyValue);
+        await expect(tabs[0].props?.history).resolves.toEqual({ value: historyValue, error: null });
     });
 
     it('un fallo de resumen degrada al aviso con Reintentar, nunca a un 500', async () => {
@@ -119,14 +125,14 @@ describe('portfolio: la latencia de los módulos no es la latencia del documento
         expect(signInRedirect).toHaveBeenCalled();
     });
 
-    it('keeps transactions available when only the market moves digest fails', async () => {
+    it('keeps paginated history available when only the market moves digest fails', async () => {
         m.summary.mockResolvedValue(summaryValue);
         mockTolerant(false);
         m.moves.mockRejectedValue(new Error('upstream error'));
         const result = await PortfolioPage({ searchParams: Promise.resolve({}) });
         const [tabs] = find(result, 'PortfolioTabs');
         await expect(tabs.props?.moves).resolves.toEqual({ value: null, error: 'portfolio.page.loadMovesFailed' });
-        await expect(tabs.props?.transactions).resolves.toMatchObject({ value: { items: [] }, error: null });
+        await expect(tabs.props?.history).resolves.toEqual({ value: historyValue, error: null });
         await expect(tabs.props?.partialMessage).resolves.toBeNull();
     });
 
@@ -158,25 +164,27 @@ describe('portfolio: ramas de error y metadatos', () => {
         m.summary.mockResolvedValue(summaryValue);
         mockTolerant(false);
         await PortfolioPage({ searchParams: Promise.resolve({ transactionOffset: 'abc' }) });
-        expect(m.transactions).toHaveBeenLastCalledWith('u1', 0, expect.anything());
+        expect(m.history).toHaveBeenLastCalledWith('u1', 'all', 0, 50);
         await PortfolioPage({ searchParams: Promise.resolve({ transactionOffset: '-3' }) });
-        expect(m.transactions).toHaveBeenLastCalledWith('u1', 0, expect.anything());
+        expect(m.history).toHaveBeenLastCalledWith('u1', 'all', 0, 50);
         await PortfolioPage({ searchParams: Promise.resolve({ transactionOffset: '2' }) });
-        expect(m.transactions).toHaveBeenLastCalledWith('u1', 2, expect.anything());
+        expect(m.history).toHaveBeenLastCalledWith('u1', 'all', 2, 50);
+        await PortfolioPage({ searchParams: Promise.resolve({ kind: 'sell', historyOffset: '4', transactionOffset: '2' }) });
+        expect(m.history).toHaveBeenLastCalledWith('u1', 'sell', 4, 50);
     });
 
     it('los fallos tolerantes llegan a cada panel como { value, error } sin romper la página', async () => {
         m.summary.mockResolvedValue(summaryValue);
-        m.transactions.mockRejectedValue(new Error('backend timeout'));
+        m.history.mockRejectedValue(new Error('backend timeout'));
         m.scores.mockResolvedValue({ quality: 1, growth: 1, value: 1, dividend: 1, cagr3y: 1 });
         m.tearsheet.mockRejectedValue(new Error('backend timeout'));
         m.forecast.mockRejectedValue(new Error('backend timeout'));
         m.dividends.mockRejectedValue(new Error('backend timeout'));
         const result = await PortfolioPage({ searchParams: Promise.resolve({}) });
         const tabs = find(result, 'PortfolioTabs');
-        const txs = await tabs[0].props?.transactions as { value: { items: unknown[] }; error: string | null };
-        expect(txs.value.items).toEqual([]);
-        expect(txs.error).toBeTruthy();
+        const history = await tabs[0].props?.history as { value: typeof historyValue; error: string | null };
+        expect(history.value).toEqual(historyValue);
+        expect(history.error).toBeTruthy();
         for (const prop of ['tearsheet', 'forecast', 'dividends']) {
             const r = await tabs[0].props?.[prop] as { value: unknown; error: string | null };
             expect(r.value).toBeNull();
@@ -188,7 +196,7 @@ describe('portfolio: ramas de error y metadatos', () => {
 
     it('un fallo tolerante que no es Error usa el texto genérico localizado', async () => {
         m.summary.mockResolvedValue(summaryValue);
-        m.transactions.mockRejectedValue('caido' as never);
+        m.history.mockRejectedValue('caido' as never);
         m.scores.mockRejectedValue('caido' as never);
         m.tearsheet.mockRejectedValue('caido' as never);
         m.forecast.mockRejectedValue('caido' as never);
@@ -196,7 +204,7 @@ describe('portfolio: ramas de error y metadatos', () => {
         const result = await PortfolioPage({ searchParams: Promise.resolve({}) });
         const tabs = find(result, 'PortfolioTabs');
         const expected: Record<string, string> = {
-            transactions: 'portfolio.page.loadTransactionsFailed',
+            history: 'portfolio.page.loadTransactionsFailed',
             scores: 'portfolio.page.loadScoresFailed',
             tearsheet: 'portfolio.page.loadTearsheetFailed',
             forecast: 'portfolio.page.loadForecastFailed',
