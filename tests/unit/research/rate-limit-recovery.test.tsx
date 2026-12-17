@@ -109,3 +109,19 @@ it.each([60, 120])('a new server 429 restarts the cooldown immediately even with
     await act(async () => { vi.advanceTimersByTime(1000); });
     expect(screen.getByRole('button')).toBeEnabled();
 });
+
+it('an inline seven-second cooldown permits one manual retry without auto-refresh', async () => {
+    const { default: ResearchRateLimited } = await import('@/components/research/ResearchRateLimited');
+    vi.useFakeTimers();
+    render(<ResearchRateLimited inline waitSeconds={7} />);
+    const retry = screen.getByRole('button');
+    expect(retry).toHaveTextContent('Reintentar en 7 s');
+    await act(async () => { vi.advanceTimersByTime(6_000); });
+    expect(retry).toBeDisabled();
+    await act(async () => { vi.advanceTimersByTime(1_000); });
+    expect(retry).toBeEnabled();
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(refresh).toHaveBeenCalledOnce();
+});

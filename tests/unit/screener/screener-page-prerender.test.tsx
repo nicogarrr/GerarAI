@@ -55,6 +55,7 @@ vi.mock('@/components/market/MarketRegime', () => ({
 
 import ScreenerPage from '@/app/(root)/screener/page';
 import { AppError } from '@/lib/types/errors';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 // Misma forma que baseRow de tests/unit/actions/screener.actions.test.ts.
 const rowOf = (symbol: string, over: Record<string, unknown> = {}) => ({
@@ -94,9 +95,9 @@ const indexOf = (symbol: string, unit: 'index' | 'usd') => ({
   unit,
 });
 
-async function renderHtml(search: Record<string, string> = {}) {
+async function renderHtml(search: Record<string, string> = {}, withLocaleProvider = false) {
   const page = await ScreenerPage({ searchParams: Promise.resolve(search) });
-  const { prelude } = await prerender(page);
+  const { prelude } = await prerender(withLocaleProvider ? <LocaleProvider locale={mocks.locale === 'en' ? 'en' : 'es'}>{page}</LocaleProvider> : page);
   return new Response(prelude).text();
 }
 
@@ -309,6 +310,29 @@ describe('/screener: prerender y cobertura de ramas', () => {
     expect(html).not.toContain('1.200');
   });
 
+  it.each([
+    ['es', 'Reintentar en 7 s', 'Reintentar'],
+    ['en', 'Retry in 7 s', 'Retry'],
+  ])('un 429 del screener bloquea el reintento sin ocultar la vista (%s)', async (locale, wait, retry) => {
+    mocks.locale = locale;
+    mocks.getScreenerStocksRealWithStatus.mockRejectedValueOnce(new AppError('Not for display', 'RESEARCH_API_ERROR', 429, { retryAfter: '7', retryAfterSeconds: 60 }));
+    mocks.getMarketIndicesResult.mockResolvedValueOnce({ data: [], error: new AppError('Unavailable', 'RESEARCH_API_ERROR', 503) });
+    const doc = new DOMParser().parseFromString(await renderHtml({ sector: 'Health Care', orden: 'cambio', dir: 'asc', q: 'MSFT' }, true), 'text/html');
+    const control = Array.from(doc.querySelectorAll('button')).find(button => button.textContent?.trim() === wait);
+    expect(control?.disabled).toBe(true);
+    expect(Array.from(doc.querySelectorAll('a')).some(link => link.textContent?.trim() === retry)).toBe(false);
+    expect(doc.body.textContent).not.toContain('Not for display');
+    expect(doc.querySelector('input[name="sector"]')?.getAttribute('value')).toBe('Health Care');
+  });
+
+  it('un 429 con última lectura buena muestra la espera y conserva las filas fechadas', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([rowOf('MSFT')], { rateLimitSeconds: 7, staleAsOf: '2026-12-14T15:00:00Z' }));
+    const html = await renderHtml();
+    expect(html).toContain('Reintentar en 7 s');
+    expect(html).toContain('href="/research/MSFT"');
+    expect(html).toContain('Mostrando la última lectura buena');
+  });
+
   it('carga fría (refreshing): lectura de precios cargando con reintento', async () => {
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { refreshing: true, universeSize: null }));
     const html = await renderHtml();
@@ -325,7 +349,7 @@ describe('/screener: prerender y cobertura de ramas', () => {
   it('sector desconocido cae al valor por defecto (Information Technology)', async () => {
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { universeSize: null }));
     const html = await renderHtml({ sector: 'SectorInventado' });
-    expect(mocks.getScreenerStocksRealWithStatus).toHaveBeenCalledWith({ sector: 'Information Technology', limit: 25 });
+    expect(mocks.getScreenerStocksRealWithStatus).toHaveBeenCalledWith({ sector: 'Information Technology', limit: 25 }, { rateLimitMode: 'surface' });
     expect(html).toContain('href="/screener?tab=filtros"');
   });
 
