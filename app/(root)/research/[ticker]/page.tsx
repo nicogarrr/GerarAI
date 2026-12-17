@@ -211,7 +211,7 @@ import ThesisMemo from '@/components/research/ThesisMemo';
 import { DcfReconciliationExplanation } from '@/components/research/DcfReconciliationExplanation';
 import { ValuationPriceScenarioCards } from '@/components/research/ValuationPriceScenarioCards';
 import { ValuationEvidence } from '@/components/research/ValuationEvidence';
-import { blockerLabel, dcfReconciliationView, readScenarioMoney, reverseDcfText, scenarioNotesList, valuationBlockerReasons } from '@/lib/research/valuation-display';
+import { blockerLabel, canonicalBannerNeeded, dcfReconciliationView, isUnassignedModel, readScenarioMoney, reverseDcfText, scenarioNotesList, valuationBlockerReasons } from '@/lib/research/valuation-display';
 import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodView } from '@/lib/research/valuation-method';
 import { scenarioNoteText } from '@/lib/research/scenario-notes-text';
 import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
@@ -500,12 +500,22 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
   const fmt = await getFormat();
   const locale = await getLocale();
   if (!valuation) {
-    return (
+    // Sin corrida del motor la canónica del Resumen sigue siendo la cifra
+    // oficial: se reconcilia aquí en vez de dejar «sin valoración» frente
+    // al valor justo/base/margen del Resumen.
+    const canonical = await getCanonicalFairValue(ticker);
+    const empty = (
       <EmptyState
         action={<EmptyLink href={`/research/${encodeURIComponent(ticker)}?view=valoracion#modelo`}>{t('research.ficha.valuationEmptyAction')}</EmptyLink>}
         title={t('research.ficha.valuationEmptyTitle')}
       />
     );
+    return canonical ? (
+      <div className="space-y-3">
+        <ValuationCanonicalBanner canonical={canonical} locale={locale} />
+        {empty}
+      </div>
+    ) : empty;
   }
   const blocked = blockedValuationView({ valuation, ticker, locale });
   // Una sola cifra oficial: si la corrida del motor está bloqueada o no es
@@ -558,16 +568,24 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
   // no la base. Solo en la rama publicable: con la valoración bloqueada no
   // se puede presentar una cifra como oficial.
   const reconciliation = dcfReconciliationView(valuation.trace?.reconciliation);
-  const modelLabel = termLabel(valuation.model_type, locale);
-  const engineText = engine ? t('research.ficha.engineSuffix', { engine: termLabel(engine, locale) }) : '';
+  // «sin asignar» no es un modelo: se nombra el motor que corrió (traza).
+  const modelLabel = isUnassignedModel(valuation.model_type)
+    ? (engine ? termLabel(engine, locale) : '')
+    : termLabel(valuation.model_type, locale);
+  const engineText = engine && termLabel(engine, locale) !== modelLabel
+    ? t('research.ficha.engineSuffix', { engine: termLabel(engine, locale) }) : '';
   const resolvedMethod = method && method !== 'unassigned' ? methodLabel(method, locale) : '';
   const methodText = resolvedMethod && resolvedMethod !== modelLabel ? ` · ${resolvedMethod}` : '';
-  const valuationHead = t('research.ficha.persistedHead', {
-    model: modelLabel,
-    engine: engineText,
-    method: methodText,
-    status: label(valuation.status ?? 'unknown', t, locale),
-  });
+  const valuationHead = modelLabel
+    ? t('research.ficha.persistedHead', {
+        model: modelLabel,
+        engine: engineText,
+        method: methodText,
+        status: label(valuation.status ?? 'unknown', t, locale),
+      })
+    : t('research.ficha.persistedHeadNoModel', {
+        status: label(valuation.status ?? 'unknown', t, locale),
+      });
   const evidence = (
     <ValuationEvidence trace={valuation.trace} locale={locale}>
       {scenarioNotes.length ? (
@@ -610,8 +628,27 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
       </div>
     );
   }
+  // Motor publicable: si sus escenarios no se pueden leer (tarjetas N/D) o
+  // su base/esperado no son los de la cifra canónica del Resumen (tesis >
+  // motor), Valoración reconcilia con la misma fuente en vez de enseñar
+  // otra «base» o N/D frente al valor justo/base/margen del Resumen. La
+  // lectura canónica ya se pide en esta vista (TIR) y va cacheada.
+  const canonical = await getCanonicalFairValue(ticker);
+  const showCanonicalBanner = canonicalBannerNeeded({
+    canonical,
+    scenarioBase: verifiedUnits?.values.base ?? null,
+    scenarioExpected: reconciliation?.official ?? null,
+  });
   return (
     <div className="@container space-y-3 [overflow-wrap:anywhere]">
+      {showCanonicalBanner && canonical ? (
+        <ValuationCanonicalBanner
+          canonical={canonical}
+          locale={locale}
+          price={valuation.current_price}
+          priceCurrency={typeof valuation.trace?.price_currency === 'string' ? valuation.trace.price_currency : null}
+        />
+      ) : null}
       <div className="grid grid-cols-1 gap-3 @[17rem]:grid-cols-2 @[54rem]:grid-cols-4 sm:gap-4">
         <ValuationPriceScenarioCards price={valuation.current_price} trace={valuation.trace} locale={locale} />
       </div>
