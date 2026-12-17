@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { DEFAULT_LOCALE } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
+
+const t = createTranslator(DEFAULT_LOCALE);
 
 /**
  * Raíz de la API pública v1 (GET /api/v1). No es un endpoint de datos: sin
@@ -14,7 +18,7 @@ function notFound() {
         {
             error: {
                 code: 'not_found',
-                message: 'Ruta de API no encontrada. La documentación está en /developers.',
+                message: t('errors.relay.publicRootNotFound'),
                 request_id: requestId,
             },
         },

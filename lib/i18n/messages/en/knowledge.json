@@ -47,14 +47,12 @@
   "colDocument": "Document",
   "colCollection": "Collection",
   "colType": "Type",
-  "colParser": "Parser",
   "colStatus": "Status",
   "colActions": "Actions",
   "unknownAuthor": "Unknown author",
   "noCollection": "No collection",
   "extract": "Extract",
   "extractQueued": "Extraction queued",
-  "parserLine": "Parser: {parser}",
   "fragments": "Chunks",
   "emptyDocuments": "There are no documents on this page.",
   "uploadFirst": "Upload your first book, letter or case study",
@@ -62,7 +60,6 @@
     "one": "{count} document",
     "other": "{count} documents"
   },
-  "noCollectionsWithDocs": "No collection has documents yet.",
   "emptyCollections": {
     "one": "{count} empty collection",
     "other": "{count} empty collections"
@@ -165,14 +162,6 @@
     "partiallySearchable": "partly searchable",
     "indexUnknown": "searchability unknown"
   },
-  "parsers": {
-    "nativeText": "Text",
-    "nativeHtml": "HTML",
-    "pypdf": "PDF",
-    "pythonDocx": "Word",
-    "openpyxl": "Excel"
-  },
-  "parserUnknown": "unknown",
   "pagesPrinciples": "Principle pages",
   "pagesDocuments": "Document pages",
   "pagerRange": "{start}-{end} of {total}",

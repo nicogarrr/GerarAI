@@ -106,6 +106,7 @@
     "researchEngineUnavailable": "Research engine unavailable",
     "publicReadOnly": "Public API v1 is read-only. Use GET.",
     "invalidPublicPath": "The API path is invalid.",
+    "publicRootNotFound": "API route not found. See the documentation at /developers.",
     "publicEngineUnavailable": "The data engine is not responding. Try again in a few seconds."
   },
   "thesisInput": {

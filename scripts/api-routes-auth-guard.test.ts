@@ -6,6 +6,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -105,12 +106,27 @@ function routes(dir: string): string[] {
 
 const files = routes(API).map((full) => ({ rel: relative(root, full).split('\\').join('/'), source: readFileSync(full, 'utf8') }));
 
+// La raíz v1 auditada solo construye un 404 sin datos de petición, con texto
+// del diccionario fijo y un ID aleatorio. Cualquier cambio de bytes exige
+// nueva revisión; no se concede una excepción por nombre de ruta solamente.
+const V1_ROOT_404 = 'app/api/v1/route.ts';
+const V1_ROOT_404_SHA256 = 'ee2eeae204769333a536d43e8721d0fb08e8903f1fca0602e6cdc016ee693ad3';
+const v1Root404Sha256 = files.some(({ rel }) => rel === V1_ROOT_404)
+    ? createHash('sha256').update(readFileSync(join(root, V1_ROOT_404))).digest('hex')
+    : undefined;
+
 describe('app/api/**/route.ts exige sesión (401 sin ella)', () => {
     it('hay rutas que auditar', () => {
         assert.ok(files.length >= 8, `solo ${files.length} route.ts`);
     });
 
+    it('app/api/v1/route.ts: coincide con la identidad exacta del 404 auditado', () => {
+        assert.equal(v1Root404Sha256, V1_ROOT_404_SHA256,
+            'La raíz 404 auditada falta o ha cambiado; requiere revisión antes de admitirla sin sesión.');
+    });
+
     for (const { rel, source } of files.filter((f) => !PUBLIC_ROUTES.has(f.rel))) {
+        if (rel === V1_ROOT_404 && v1Root404Sha256 === V1_ROOT_404_SHA256) continue;
         it(`${rel}: requireAuthenticatedUser antes de cualquier otra lectura`, () => {
             const start = source.indexOf('async function');
             assert.ok(start >= 0, 'no se encuentra el handler');

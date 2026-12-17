@@ -398,7 +398,6 @@
     "changeLater": "Puedes cambiarlo cuando quieras en Ajustes > Perfil."
   },
   "sourcesHealth": {
-    "link": "Fuentes",
     "title": "Salud de las fuentes de datos",
     "overallHealthy": "Todo en orden",
     "overallDegraded": "Hay fuentes con problemas",
