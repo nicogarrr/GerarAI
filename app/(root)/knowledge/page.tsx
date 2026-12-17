@@ -59,6 +59,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 import KnowledgeHubTabs from '@/components/knowledge/KnowledgeHubTabs';
+import { KnowledgeTabLink } from '@/components/knowledge/KnowledgeTabLink';
 import { KnowledgeCacheWriter } from '@/components/knowledge/KnowledgeCacheWriter';
 import { KnowledgeCachedView } from '@/components/knowledge/KnowledgeCachedView';
 import type { CachedKnowledgeLibrary } from '@/lib/knowledge/knowledge-cache';
@@ -377,7 +378,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         `scroll={false}` en pestañas y filtros: cambiar de sección no devuelve
         al usuario al inicio de la página.
       */}
-      <Tabs className="gap-4" value={activeTab}>
+      <Tabs activationMode="manual" className="gap-4" value={activeTab}>
         <TabsList
           aria-label={t('knowledge.tabsAria')}
           className="h-auto border border-gray-700/80 bg-surface-2 pb-2 text-gray-400 sm:min-h-9 sm:pb-1"
@@ -390,7 +391,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               key={key}
               value={key}
             >
-              <Link href={key === TABS.biblioteca ? '/knowledge' : `/knowledge?tab=${key}`} scroll={false}>{t(TAB_LABELS[key])}</Link>
+              <KnowledgeTabLink href={key === TABS.biblioteca ? '/knowledge' : `/knowledge?tab=${key}`} scroll={false}>{t(TAB_LABELS[key])}</KnowledgeTabLink>
             </TabsTrigger>
           ))}
         </TabsList>

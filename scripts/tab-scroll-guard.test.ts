@@ -34,8 +34,10 @@ describe('pestañas con estado en la URL conservan el scroll', () => {
     });
     it('biblioteca: las pestañas y los filtros de principios no resetean el scroll', () => {
         const page = readFileSync('app/(root)/knowledge/page.tsx', 'utf8');
-        const tabLink = '<Link href={key === TABS.biblioteca ? \'/knowledge\' : `/knowledge?tab=${key}`} scroll={false}>';
+        const tabLink = '<KnowledgeTabLink href={key === TABS.biblioteca ? \'/knowledge\' : `/knowledge?tab=${key}`} scroll={false}>';
         assert.ok(page.includes(tabLink), 'pestañas de /knowledge con scroll={false}');
+        const tab = readFileSync('components/knowledge/KnowledgeTabLink.tsx', 'utf8');
+        assert.match(tab, /<Link\s+\{\.\.\.props\}/, 'se reenvía scroll a Next Link');
         const filterLink = "<Link href={status ? `/knowledge?tab=principios&status=${status}` : '/knowledge?tab=principios'} scroll={false}>";
         assert.ok(page.includes(filterLink), 'filtros de principios con scroll={false}');
     });
