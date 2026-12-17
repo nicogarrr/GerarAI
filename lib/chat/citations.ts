@@ -9,13 +9,14 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 
 /**
  * Enlace interno de una fuente: la cartera, la ficha (con una vista que abra
- * contenido real) o el explorador de un documento de la biblioteca. Nunca otra
+ * contenido real), el explorador de la biblioteca o el Laboratorio. Nunca otra
  * ruta. `news` NO es vista válida: asView('news') cae en `overview` sin ancla;
  * la vista de noticias es `noticias` (módulo anclado del Resumen).
  */
 export function isInternalSourcePath(url: unknown): url is string {
     return typeof url === 'string'
         && (url === '/portfolio'
+            || url === '/propicks/estrategias'
             || /^\/research\/[A-Za-z0-9.%_-]+(?:\?view=(?:financials|thesis|noticias|seguimiento|valoracion))?$/.test(url)
             || /^\/knowledge\?document=[1-9][0-9]*$/.test(url));
 }
@@ -209,6 +210,7 @@ const CITATION_KIND_KEYS: Record<string, TranslationKey> = {
     portfolio: 'brain.sources.kind.portfolio',
     position: 'brain.sources.kind.position',
     knowledge_chunk: 'brain.sources.kind.library',
+    strategy_lab_verdict: 'brain.sources.kind.strategyLabVerdict',
 };
 
 /**

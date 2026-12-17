@@ -451,10 +451,13 @@ def test_respuesta_sin_veredicto_completa(db):
 
 
 def test_respuesta_con_veredicto_completa(db):
-    _verdict(db, strategy_key="hmp04")
+    saved = _verdict(db, strategy_key="hmp04")
     r = answer_strategy_lab_question(db, "¿cómo salió el backtest?")
     assert (r.confidence, r.insufficient_data, r.llm_trace) == (0, False, _TRACE)
-    assert r.sources == [{"kind": "strategy_lab_verdict", "title": "Veredicto Lab hmp04", "url": "/propicks/estrategias"}]
+    assert r.sources == [{
+        "type": "strategy_lab_verdict", "id": saved.id,
+        "title": "Veredicto Lab hmp04", "url": "/propicks/estrategias",
+    }]
 
 
 def test_varias_sin_nombre_respuesta_completa(db):
