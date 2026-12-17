@@ -5502,8 +5502,10 @@ export interface paths {
          * @description Velas históricas con shape Finnhub, fuente Yahoo Finance chart API.
          *
          *     Fallback del frontend (getCandles) para mercados que Finnhub free no
-         *     cubre (IBEX .MC y otros). Caché en memoria de 15 min por
-         *     (símbolo, resolución y límites exactos).
+         *     cubre (IBEX .MC y otros). Caché en memoria de 15 min por (símbolo,
+         *     resolución y ventana agrupada); la respuesta se filtra siempre a los
+         *     límites exactos pedidos, así dos rangos distintos nunca comparten
+         *     velas fuera de su ventana.
          */
         get: operations["market_candles_api_market_candles__symbol__get"];
         put?: never;

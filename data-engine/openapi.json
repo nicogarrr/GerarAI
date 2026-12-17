@@ -40867,7 +40867,7 @@
     },
     "/api/alerts/inbox": {
       "get": {
-        "description": "Bandeja de alertas con totales anteriores al corte y a la vista de prioridad.\n\n`q` busca por subcadena de ticker en toda la bandeja (mismo\ncriterio que el buscador de reglas de la UI), antes de paginar:\nfiltrar solo la página ya cargada escondía avisos del valor que\nvivían en otra página y el «sin coincidencias» era falso.",
+        "description": "Bandeja de alertas con totales anteriores al corte y a la vista de prioridad.\n\n`q` busca por subcadena de ticker en toda la bandeja (mismo\ncriterio que el buscador de reglas de la UI), antes de paginar:\nfiltrar solo la p\u00e1gina ya cargada escond\u00eda avisos del valor que\nviv\u00edan en otra p\u00e1gina y el \u00absin coincidencias\u00bb era falso.",
         "operationId": "alert_inbox_api_alerts_inbox_get",
         "parameters": [
           {
@@ -109685,7 +109685,7 @@
     },
     "/api/market/candles/{symbol}": {
       "get": {
-        "description": "Velas hist\u00f3ricas con shape Finnhub, fuente Yahoo Finance chart API.\n\nFallback del frontend (getCandles) para mercados que Finnhub free no\ncubre (IBEX .MC y otros). Cach\u00e9 en memoria de 15 min por\n(s\u00edmbolo, resoluci\u00f3n y l\u00edmites exactos).",
+        "description": "Velas hist\u00f3ricas con shape Finnhub, fuente Yahoo Finance chart API.\n\nFallback del frontend (getCandles) para mercados que Finnhub free no\ncubre (IBEX .MC y otros). Cach\u00e9 en memoria de 15 min por (s\u00edmbolo,\nresoluci\u00f3n y ventana agrupada); la respuesta se filtra siempre a los\nl\u00edmites exactos pedidos, as\u00ed dos rangos distintos nunca comparten\nvelas fuera de su ventana.",
         "operationId": "market_candles_api_market_candles__symbol__get",
         "parameters": [
           {
