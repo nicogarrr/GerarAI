@@ -27,18 +27,18 @@ beforeEach(() => {
 });
 
 describe('páginas legales públicas: cobertura y zona táctil de la prosa', () => {
-  it('/privacidad: contenido y 14 enlaces con caja atómica de 44px (6 de prosa + 8 del índice)', async () => {
+  it('/privacidad: contenido y 15 enlaces con caja atómica de 44px (6 de prosa + 8 del índice + metodología)', async () => {
     const html = await renderHtml(await PrivacyPage());
     expect(html).toContain('Política de privacidad');
-    expect(html).not.toContain('class="text-teal-300 underline"');
-    expect(html.split('inline-flex min-h-11 items-center text-teal-300 underline').length - 1).toBe(14);
+    expect(html).not.toContain('class="text-accent-ink underline"');
+    expect(html.split('inline-flex min-h-11 items-center text-accent-ink underline').length - 1).toBe(15);
   });
 
-  it('/terminos: contenido y 19 enlaces con caja atómica de 44px (7 de prosa + 11 del índice + metodología)', async () => {
+  it('/terminos: contenido y 20 enlaces con caja atómica de 44px (8 de prosa + 11 del índice + metodología)', async () => {
     const html = await renderHtml(await TermsPage());
     expect(html).toContain('rmi');
-    expect(html).not.toContain('class="text-teal-300 underline"');
-    expect(html.split('inline-flex min-h-11 items-center text-teal-300 underline').length - 1).toBe(19);
+    expect(html).not.toContain('class="text-accent-ink underline"');
+    expect(html.split('inline-flex min-h-11 items-center text-accent-ink underline').length - 1).toBe(20);
   });
 
   it('metadatos: título propio y noindex mientras el texto no esté validado', async () => {
