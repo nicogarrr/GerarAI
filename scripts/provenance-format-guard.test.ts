@@ -60,7 +60,7 @@ describe("ThesisMemo", () => {
         assert.doesNotMatch(src, />\{item\.key\}</)
     })
     it("formatea con el valor y la unidad del input", () => {
-        assert.match(src, /formatProvenanceValue\(item\.value, item\.unit\)/)
+        assert.match(src, /formatProvenanceValue\(item\.value, item\.unit, locale\)/)
     })
 })
 
@@ -78,9 +78,21 @@ describe("códigos internos de unidad nunca visibles", () => {
         assert.match(formatProvenanceValue(3.1, "USD_per_share", "en"), /USD\/share$/)
     })
     it("peniques y centavos con símbolo, no GBp/USC crudos", () => {
-        assert.doesNotMatch(formatProvenanceValue(118.25, "GBp"), /GBp/)
-        assert.match(formatProvenanceValue(118.25, "GBp"), /p$/)
+        for (const unit of ["GBp", "GBX", "GBx", "GBPENCE"]) {
+            assert.equal(formatProvenanceValue(118.25, unit, "es"), "118,25 p", unit)
+            assert.equal(formatProvenanceValue(118.25, unit, "en"), "p118.25", unit)
+        }
+        assert.equal(formatProvenanceValue(250.75, "USC", "es"), "250,75 ¢")
+        assert.equal(formatProvenanceValue(250.75, "USC", "en"), "250.75 ¢")
         assert.equal(formatProvenanceValue(250, "USC"), "250 ¢")
+    })
+    it("no cambia GBP/USD normales, escala declarada o ausencia de valor", () => {
+        assert.equal(formatProvenanceValue(12.34, "GBP", "es"), "12,34 GBP")
+        assert.equal(formatProvenanceValue(12.34, "GBP", "en"), "£12.34")
+        assert.equal(formatProvenanceValue(12.34, "USD", "es"), "12,34 US$")
+        assert.equal(formatProvenanceValue(12.34, "USD", "en"), "$12.34")
+        assert.equal(formatProvenanceValue(null, "GBp", "es"), "N/D")
+        assert.equal(formatProvenanceValue(null, "USC", "en"), "N/A")
     })
     it("código desconocido se omite; unidad humana se conserva", () => {
         for (const unit of ["future_unit", "PC_ACT", "CLV_PCH_PRE", "unknown", "index"]) {

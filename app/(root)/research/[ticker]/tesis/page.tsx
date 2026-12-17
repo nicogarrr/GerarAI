@@ -620,7 +620,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                             return (
                               <div key={item.key} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 text-sm">
                                 <dt className="text-gray-300">{label}</dt>
-                                <dd className="ml-auto font-medium tabular-nums text-gray-100">{formatProvenanceValue(item.value, item.unit)}</dd>
+                                <dd className="ml-auto font-medium tabular-nums text-gray-100">{formatProvenanceValue(item.value, item.unit, locale)}</dd>
                                 <dd className="basis-full text-xs leading-5 text-gray-500">
                                   {basis ?? t('research.thesisDoc.basisUndocumented')}
                                   {urls.map((url, index) => (
