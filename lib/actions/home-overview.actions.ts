@@ -191,6 +191,11 @@ export type HomeOpportunity = {
     fairValueSource?: FairValueSource;
     fairValueMethod?: string | null;
     fairValueWarnings?: string[];
+    /** Sesión del precio pintado: 'close' = cierre fechado (priceAsOf),
+     *  'live' = sesión en curso (priceAsOf = día de sesión si consta).
+     *  Sin esto, tarjetas de mercados distintos mezclaban sesiones sin decirlo. */
+    priceKind?: 'live' | 'close' | null;
+    priceAsOf?: string | null;
 };
 
 export type HomeOpportunityProbe = {
@@ -275,6 +280,8 @@ export async function getHomeOpportunities(params: {
                             fairValueLabel: reading.label,
                             fairValueAsOf: reading.asOf,
                             fairValueSource: reading.source,
+                            priceKind: 'priceKind' in listing ? listing.priceKind : 'close',
+                            priceAsOf: listing.priceAsOf ?? null,
                             fairValueMethod: reading.method,
                             ...(reading.warnings?.length ? { fairValueWarnings: reading.warnings } : {}),
                         }
