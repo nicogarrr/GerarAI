@@ -356,7 +356,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder={t('markets.live.searchPlaceholder')}
-                    className="min-h-12 w-full rounded-lg border border-gray-800 bg-surface-1 px-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-teal-400/50 focus:outline-none"
+                    className="min-h-12 w-full rounded-lg border border-gray-800 bg-surface-1 px-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-teal-400/50"
                 />
             </div>
             <Tabs value={active} onValueChange={selectTab} className="mt-3 min-w-0">
