@@ -54,7 +54,7 @@ describe('getCandles', () => {
         process.env.FMP_BACKEND_URL = 'https://backend.example';
         vi.stubGlobal('fetch', vi.fn(async () => ({
             ok: true,
-            json: async () => ({ s: 'ok', c: [3], t: [3], o: [], h: [], l: [], v: [], source: 'Yahoo Finance' }),
+            json: async () => ({ s: 'ok', c: [3], t: [2], o: [], h: [], l: [], v: [], source: 'Yahoo Finance' }),
         })));
         const result = await getCandles('SAN.MC', 1, 2);
         expect(result.source).toBe('Yahoo Finance');
@@ -671,7 +671,7 @@ describe('cobertura de ramas de búsqueda y respaldos (Auditor #6018)', () => {
             vi.stubGlobal('fetch', vi.fn(async () => {
                 calls += 1;
                 if (calls === 1) return { ok: false, json: async () => ({}) };
-                return { ok: true, json: async () => ({ s: 'ok', c: [3], t: [3], o: [], h: [], l: [], v: [] }) };
+                return { ok: true, json: async () => ({ s: 'ok', c: [3], t: [2], o: [], h: [], l: [], v: [] }) };
             }));
             const result = await getCandles('SAN.MC', 1, 2);
             expect(result.source).toBe('Yahoo Finance');
