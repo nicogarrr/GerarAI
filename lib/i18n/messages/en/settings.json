@@ -401,7 +401,7 @@
     "title": "Data source health",
     "overallHealthy": "All good",
     "overallDegraded": "Some sources have problems",
-    "overallUnknown": "No source has been checked yet",
+    "overallUnknown": "{unchecked} sources still unchecked",
     "summary": "{healthy} healthy · {problems} with problems · {unchecked} unchecked",
     "failing": "failing ({failures} failures in a row)",
     "degraded": "degraded, probing recovery",
