@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchQuotes = vi.hoisted(() => vi.fn());
 const labels = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en' }));
 vi.mock('@/lib/market/extended-quotes-fetch', () => ({ fetchExtendedQuotes: fetchQuotes }));
-vi.mock('@/lib/i18n/client', async () => {
+vi.mock(import('@/lib/i18n/client'), async (importOriginal) => {
+    const actual = await importOriginal();
     const es = (await import('@/lib/i18n/messages/es/researchShared.json')).default;
     const en = (await import('@/lib/i18n/messages/en/researchShared.json')).default;
     return {
+        ...actual,
+        useLocale: () => labels.locale,
         useT: () => (key: string, vars?: { symbol?: string; feature?: string; score?: number; count?: number }) => {
             const dict = (labels.locale === 'en' ? en : es).valuationSummary;
             if (key === 'researchShared.valuationSummary.piotroskiPartialScore') return dict.piotroskiPartialScore.replace('{score}', String(vars?.score)).replace('{count}', String(vars?.count));
