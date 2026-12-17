@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert } from '@/lib/actions/alerts.actions';
-import { alertOrigin, alertOriginCounts, filterAlerts, groupAlertEntries, groupRuleCount, groupTypeCounts, hasFiredEver, isCurrentlyTriggeredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
+import { alertOrigin, alertOriginCounts, filterAlerts, groupAlertEntries, groupRuleCount, groupTypeCounts, hasFiredEver, isCurrentlyTriggeredAlert, matchesTickerQuery, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
 
 const make = (id: string, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
     _id: id, symbol, type: 'price_above', condition: { operator: '>', value: 1 }, isActive: true,
@@ -31,6 +31,19 @@ describe('sortFiredFirst', () => {
         const list = [make('a', 'A'), make('b', 'B', { lastTriggered: '2026-11-01T00:00:00Z' })];
         sortFiredFirst(list);
         expect(list.map((alert) => alert._id)).toEqual(['a', 'b']);
+    });
+});
+
+describe('matchesTickerQuery', () => {
+    it('mismo criterio en reglas y bandeja: subcadena sin mayúsculas, vacío coincide todo', () => {
+        expect(matchesTickerQuery('NVDA', ' nvd ')).toBe(true);
+        expect(matchesTickerQuery('SAN.MC', 'san')).toBe(true);
+        expect(matchesTickerQuery('AAPL', 'NVDA')).toBe(false);
+        expect(matchesTickerQuery('AAPL', '')).toBe(true);
+        expect(matchesTickerQuery(null, '')).toBe(true);
+        // Un aviso sin ticker (resumen/cartera) no es de ningún valor buscado.
+        expect(matchesTickerQuery(null, 'NVDA')).toBe(false);
+        expect(matchesTickerQuery(undefined, 'NVDA')).toBe(false);
     });
 });
 

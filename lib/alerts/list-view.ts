@@ -60,6 +60,20 @@ export function normalizeSymbol(symbol: string): string {
     return symbol.trim().toUpperCase();
 }
 
+/**
+ * ¿Coincide un ticker con la búsqueda compartida de /alerts? Subcadena
+ * sin distinguir mayúsculas, el mismo criterio en reglas y en la
+ * bandeja de disparadas: dos criterios distintos hacían que buscar
+ * «NVDA» filtrara las reglas y dejara la bandeja superior intacta.
+ * Sin búsqueda coincide todo; un aviso sin ticker (resumen, cartera)
+ * no coincide con ninguna búsqueda por ticker.
+ */
+export function matchesTickerQuery(ticker: string | null | undefined, query: string): boolean {
+    const needle = query.trim().toUpperCase();
+    if (!needle) return true;
+    return ticker != null && normalizeSymbol(ticker).includes(needle);
+}
+
 export function alertIdentity(alert: Alert): string {
     // Activa/silenciada, canales y origen forman parte de la identidad:
     // plegar una activa con su copia silenciada (o con otro canal) dejaba
@@ -165,9 +179,8 @@ export function filterAlerts(
     query: string,
     isSnoozed: (alert: Alert) => boolean,
 ): Alert[] {
-    const needle = query.trim().toUpperCase();
     return alerts.filter((alert) => {
-        if (needle && !normalizeSymbol(alert.symbol).includes(needle)) return false;
+        if (!matchesTickerQuery(alert.symbol, query)) return false;
         if (filter === 'all') return true;
         if (filter === 'mine' || filter === 'automatic') return alertOrigin(alert) === filter;
         if (filter === 'fired') return hasFiredEver(alert);
