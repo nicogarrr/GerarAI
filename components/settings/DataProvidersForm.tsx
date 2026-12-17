@@ -180,14 +180,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
     }
 
     return (
-        <div className="flex flex-col gap-5">
-            <p className="text-base leading-relaxed text-gray-400">
-                {t('settings.dataProviders.description')}
-            </p>
-            <p className="text-sm leading-relaxed text-gray-400">
-                {t('settings.dataProviders.importHint')}
-            </p>
-
+        <div className="flex flex-col gap-4">
             {notice ? (
                 <p role="status" className="rounded-lg border border-teal-500/40 bg-teal-400/10 p-3 text-base text-gray-100">
                     {notice}
@@ -198,13 +191,12 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                 {providers.map((provider) => {
                     const meta = dataProviderMeta(provider.provider_id);
                     const draft = drafts[provider.provider_id] ?? '';
-                    const licenseKey = licenseKeyFor(provider.license_note);
                     const withoutKey = WITHOUT_KEY_KEYS[provider.provider_id];
                     return (
                         <li key={provider.provider_id} className="rounded-xl border border-gray-700/70 p-4">
                             <div className="flex flex-wrap items-baseline justify-between gap-2">
                                 <h3 className="text-base font-semibold text-gray-100">{provider.name}</h3>
-                                <span className="text-sm text-gray-400">
+                                <span className="text-base text-gray-400">
                                     {provider.api_key_configured
                                         ? t('settings.dataProviders.savedUnverified', {
                                               last4: provider.api_key_last4 ?? '····',
@@ -212,7 +204,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                         : t('settings.dataProviders.notSaved')}
                                 </span>
                             </div>
-                            <p className="mt-1 text-sm leading-relaxed text-gray-400">
+                            <p className="mt-1 text-base leading-snug text-gray-400">
                                 {meta?.usage === 'active'
                                     ? t('settings.dataProviders.usageActive')
                                     : meta?.usage === 'manual'
@@ -222,16 +214,11 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                     ? ` ${t(withoutKey)}`
                                     : ''}
                             </p>
-                            {provider.license_note ? (
-                                <p className="mt-1 text-sm leading-relaxed text-gray-400">
-                                    {licenseKey ? t(licenseKey) : provider.license_note}
-                                </p>
-                            ) : null}
                             <div className="mt-3 flex flex-wrap items-end gap-2">
                                 <div className="min-w-56 flex-1">
                                     <label
                                         htmlFor={`data-provider-${provider.provider_id}`}
-                                        className="text-sm font-medium text-gray-100"
+                                        className="text-base font-medium text-gray-100"
                                     >
                                         {t('settings.dataProviders.keyLabel', { name: provider.name })}
                                     </label>
@@ -263,7 +250,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                         href={meta.signupUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-teal-300 hover:border-teal-500/50"
+                                        className="flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-base font-medium text-teal-300 hover:border-teal-500/50"
                                     >
                                         {t('settings.dataProviders.getKey')}
                                     </a>
@@ -275,7 +262,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                                 type="button"
                                                 disabled={deletingId === provider.provider_id}
                                                 onClick={() => void remove(provider.provider_id)}
-                                                className="min-h-11 rounded-lg border border-red-400/60 px-3 text-sm font-medium text-red-200 disabled:opacity-50"
+                                                className="min-h-11 rounded-lg border border-red-400/60 px-3 text-base font-medium text-red-200 disabled:opacity-50"
                                             >
                                                 {t('settings.dataProviders.deleteConfirm')}
                                             </button>
@@ -283,7 +270,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                                 type="button"
                                                 disabled={deletingId === provider.provider_id}
                                                 onClick={() => setConfirmDeleteId(null)}
-                                                className="min-h-11 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 disabled:opacity-50"
+                                                className="min-h-11 rounded-lg border border-gray-700 px-3 text-base font-medium text-gray-100 disabled:opacity-50"
                                             >
                                                 {t('settings.dataProviders.deleteCancel')}
                                             </button>
@@ -292,7 +279,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                         <button
                                             type="button"
                                             onClick={() => setConfirmDeleteId(provider.provider_id)}
-                                            className="min-h-11 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 hover:border-red-400/60 hover:text-red-200"
+                                            className="min-h-11 rounded-lg border border-gray-700 px-3 text-base font-medium text-gray-100 hover:border-red-400/60 hover:text-red-200"
                                         >
                                             {t('settings.dataProviders.delete')}
                                         </button>
@@ -300,12 +287,12 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                 ) : null}
                             </div>
                             {confirmDeleteId === provider.provider_id ? (
-                                <p className="mt-2 text-sm leading-relaxed text-gray-400">
+                                <p className="mt-2 text-base leading-relaxed text-gray-400">
                                     {t('settings.dataProviders.deleteNote')}
                                 </p>
                             ) : null}
                             {errors[provider.provider_id] ? (
-                                <p role="alert" className="mt-2 text-sm text-red-200">
+                                <p role="alert" className="mt-2 text-base text-red-200">
                                     {errors[provider.provider_id]}
                                 </p>
                             ) : null}
@@ -332,7 +319,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                     <h3 className="text-base font-semibold text-gray-100">
                         {t('settings.dataProviders.reviewTitle')}
                     </h3>
-                    <p className="mt-1 text-sm leading-relaxed text-gray-300">
+                    <p className="mt-1 text-base leading-relaxed text-gray-300">
                         {t('settings.dataProviders.reviewBody')}
                     </p>
                     <ul className="mt-3 flex flex-col gap-2">
@@ -345,14 +332,14 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                     {provider.api_key_configured
                                         ? t('settings.dataProviders.reviewReplace')
                                         : t('settings.dataProviders.reviewNew')}{' '}
-                                    <code className="text-sm text-gray-300">····{draft.slice(-4)}</code>
+                                    <code className="text-base text-gray-300">····{draft.slice(-4)}</code>
                                     {provider.api_key_configured ? (
-                                        <span className="block text-sm leading-relaxed text-gray-400">
+                                        <span className="block text-base leading-relaxed text-gray-400">
                                             {t('settings.dataProviders.replaceNote')}
                                         </span>
                                     ) : null}
                                     {provider.license_note ? (
-                                        <span className="block text-sm leading-relaxed text-gray-400">
+                                        <span className="block text-base leading-relaxed text-gray-400">
                                             {licenseKey ? t(licenseKey) : provider.license_note}
                                         </span>
                                     ) : null}

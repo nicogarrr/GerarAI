@@ -21,6 +21,9 @@ import {
 export default function AccessibilityForm() {
     const t = useT();
     const [prefs, setPrefs] = useState<AccessibilityPreferences>(DEFAULT_ACCESSIBILITY_PREFERENCES);
+    // Confirmacion visible: antes el cambio se aplicaba en silencio y no
+    // constaba que solo vive en este aparato (no en la cuenta).
+    const [savedOnDevice, setSavedOnDevice] = useState<boolean | null>(null);
 
     // El servidor no conoce la elección guardada: se lee tras montar para
     // no romper la hidratación (el script temprano ya pintó con ella).
@@ -31,19 +34,17 @@ export default function AccessibilityForm() {
     const update = (patch: Partial<AccessibilityPreferences>) => {
         const next = { ...prefs, ...patch };
         setPrefs(next);
-        saveAccessibilityPreferences(next);
+        setSavedOnDevice(saveAccessibilityPreferences(next));
     };
 
     const groups: Array<{
         key: keyof AccessibilityPreferences;
         legendKey: TranslationKey;
-        hintKey: TranslationKey;
         options: Array<{ value: string; labelKey: TranslationKey }>;
     }> = [
         {
             key: 'contrast',
             legendKey: 'shell.accessibility.contrast',
-            hintKey: 'shell.accessibility.contrastHint',
             options: [
                 { value: 'auto', labelKey: 'shell.accessibility.auto' },
                 { value: 'more', labelKey: 'shell.accessibility.contrastMore' },
@@ -52,7 +53,6 @@ export default function AccessibilityForm() {
         {
             key: 'motion',
             legendKey: 'shell.accessibility.motion',
-            hintKey: 'shell.accessibility.motionHint',
             options: [
                 { value: 'auto', labelKey: 'shell.accessibility.auto' },
                 { value: 'reduced', labelKey: 'shell.accessibility.motionReduced' },
@@ -61,7 +61,6 @@ export default function AccessibilityForm() {
         {
             key: 'touch',
             legendKey: 'shell.accessibility.touch',
-            hintKey: 'shell.accessibility.touchHint',
             options: [
                 { value: 'normal', labelKey: 'shell.accessibility.touchNormal' },
                 { value: 'comfortable', labelKey: 'shell.accessibility.touchComfortable' },
@@ -74,8 +73,7 @@ export default function AccessibilityForm() {
             {groups.map((group) => (
                 <fieldset key={group.key}>
                     <legend className="text-base font-semibold text-gray-100">{t(group.legendKey)}</legend>
-                    <p className="mt-1 text-sm leading-relaxed text-gray-400">{t(group.hintKey)}</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-2 flex flex-wrap gap-2">
                         {group.options.map((option) => {
                             const checked = prefs[group.key] === option.value;
                             return (
@@ -102,6 +100,13 @@ export default function AccessibilityForm() {
                     </div>
                 </fieldset>
             ))}
+            {savedOnDevice !== null ? (
+                <p role="status" className="text-base font-medium text-teal-200">
+                    {savedOnDevice
+                        ? t('shell.accessibility.savedDevice')
+                        : t('shell.accessibility.savedSessionOnly')}
+                </p>
+            ) : null}
         </div>
     );
 }

@@ -73,13 +73,17 @@ export function readAccessibilityPreferences(): AccessibilityPreferences {
     }
 }
 
-export function saveAccessibilityPreferences(prefs: AccessibilityPreferences): void {
+export function saveAccessibilityPreferences(prefs: AccessibilityPreferences): boolean {
+    let persisted = true;
     try {
         window.localStorage.setItem(ACCESSIBILITY_STORAGE_KEY, serializeAccessibilityPreferences(prefs));
     } catch {
-        // Sin almacenamiento (modo privado) la elección vale para esta visita.
+        // Sin almacenamiento (modo privado) la elección vale para esta visita;
+        // quien llama lo dice en vez de prometer un guardado que no ocurrio.
+        persisted = false;
     }
     applyAccessibilityPreferences(prefs, document.documentElement);
+    return persisted;
 }
 
 /**

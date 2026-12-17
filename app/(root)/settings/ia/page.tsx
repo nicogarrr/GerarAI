@@ -66,31 +66,30 @@ export default async function SettingsAiPage({ searchParams }: { searchParams: P
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.ai.title')}</h1>
       <SettingsNav />
       {openrouter === 'ok' ? (
-        <p role="status" className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-4 text-sm text-gray-200">
+        <p role="status" className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-4 text-base text-gray-200">
           {tenantActive && llm?.provider === 'openrouter'
             ? t('settings.llm.openrouterConnected')
             : t('settings.llm.openrouterActiveUnconfirmed')}
         </p>
       ) : openrouter === 'error' ? (
-        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
+        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-300">
           {t('settings.llm.openrouterConnectFailed')}
         </p>
       ) : null}
       {alert?.kind === 'exhausted' ? (
-        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
+        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-300">
           {alert.until
             ? t('settings.pages.ai.quotaExhausted', { label: alert.label, date: fmt.formatUserDateTime(alert.until, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
             : t('settings.pages.ai.quotaExhaustedNoDate', { label: alert.label })}
         </p>
       ) : null}
       {alert?.kind === 'almost' ? (
-        <p role="status" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
+        <p role="status" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-300">
           {t('settings.pages.ai.quotaAlmostOut', { label: alert.label, percent: alert.percent })}
         </p>
       ) : null}
       <Panel
         title={t('settings.llm.title')}
-        descriptionMode="inline"
         description={geminiOnly ? undefined : tenantActive ? t('settings.llm.descriptionTenant') : t('settings.llm.descriptionPlatform')}
       >
         {/* El formulario técnico (URL editable, modelo en texto libre,
@@ -103,7 +102,7 @@ export default async function SettingsAiPage({ searchParams }: { searchParams: P
             <summary className="flex min-h-11 cursor-pointer items-center py-2 text-base font-medium text-gray-200">
               {t('settings.pages.ai.advancedTitle')}
             </summary>
-            {!storedOnly ? <p className="mb-3 text-xs text-gray-400">{t('settings.pages.ai.advancedHint')}</p> : null}
+            {!storedOnly ? <p className="mb-3 text-base leading-snug text-gray-400">{t('settings.pages.ai.advancedHint')}</p> : null}
             <div id="llm"><LlmSettingsForm initial={llm} storedOnly={storedOnly} /></div>
           </details>
         ) : null}

@@ -38,7 +38,7 @@ export default function BrainChatModelForm({
                     {resetFailed ? <p role="alert">{t('settings.llm.chatModelResetFailed')}</p> : null}
                 </div>
             ) : null}
-            <p className="max-w-md text-base leading-6 text-gray-400">
+            <p className="text-base leading-snug text-gray-400">
                 {t('settings.llm.chatModelHint')}{' '}
                 {!llmAvailable ? (
                     <span>{t('settings.llm.chatModelManageUnavailable')}</span>

@@ -64,6 +64,8 @@
     "touch": "Button size",
     "touchHint": "“Comfortable” makes buttons and tabs taller and more spaced out, easier to tap.",
     "touchNormal": "Normal",
-    "touchComfortable": "Comfortable"
+    "touchComfortable": "Comfortable",
+    "savedDevice": "Saved on this device.",
+    "savedSessionOnly": "Applied for this visit: this browser would not save it."
   }
 }

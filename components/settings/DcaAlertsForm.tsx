@@ -64,33 +64,31 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
     };
     const options = [0, 1, 2, 3, 4];
     return <form onSubmit={save} className="space-y-4" aria-label={t('settings.dca.formAria')}>
-        <p className="text-sm text-gray-300">{t('settings.dca.intro')}</p>
-        <p className="text-sm text-gray-300">{t('settings.dca.noScheduler')}</p>
-        <p className="text-xs text-gray-400">{dcaActiveValuesText(saved, t)} {saved.configured ? '' : t('settings.dca.defaults')}</p>
+        <p className="text-base font-medium text-gray-200">{dcaActiveValuesText(saved, t)} {saved.configured ? '' : t('settings.dca.defaults')}</p>
         {/* Modo DCA por defecto: el backend no
             expone un «modo» aparte de estos dos niveles, así que el control
             visible del modo son estos dos selectores, con su nombre. */}
-        <h2 className="text-sm font-medium text-gray-100">{t('settings.dca.defaultModeTitle')}</h2>
-        <p className="text-xs text-gray-400">{t('settings.dca.defaultModeHint')}</p>
+        <h2 className="text-base font-semibold text-gray-100">{t('settings.dca.defaultModeTitle')}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-2 text-sm text-gray-200">{t('settings.dca.upLabel')}
-                <select value={up} onChange={(e) => { setUp(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3 text-base sm:text-sm">
+            <label className="grid gap-2 text-base text-gray-200">{t('settings.dca.upLabel')}
+                <select value={up} onChange={(e) => { setUp(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3 text-base">
                     {options.map((v) => <option key={v} value={v}>{v ? `${v}X` : t('settings.dca.disabled')}</option>)}
                 </select>
             </label>
-            <label className="grid gap-2 text-sm text-gray-200">{t('settings.dca.downLabel')}
-                <select value={down} onChange={(e) => { setDown(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3 text-base sm:text-sm">
+            <label className="grid gap-2 text-base text-gray-200">{t('settings.dca.downLabel')}
+                <select value={down} onChange={(e) => { setDown(Number(e.target.value)); setError(null); }} disabled={saving} className="min-h-11 rounded border border-gray-600 bg-gray-900 px-3 text-base">
                     {options.map((v) => <option key={v} value={v}>{v ? `${v}X` : t('settings.dca.disabled')}</option>)}
                 </select>
             </label>
         </div>
-        <p className="text-xs text-gray-400">{t('settings.dca.rule')}</p>
-        <p className="text-xs text-gray-400">{t('settings.dca.trims')}{saved.legacy_override_count > 0 ? ` ${legacyOverridesText(saved.legacy_override_count, t)}` : ''}</p>
-        {error ? <p id="dca-alerts-error" role="alert" tabIndex={-1} ref={alertRef} className="text-sm font-medium text-rose-300">{error}</p> : null}
+        {saved.legacy_override_count > 0 ? (
+            <p className="text-base text-gray-300">{legacyOverridesText(saved.legacy_override_count, t)}</p>
+        ) : null}
+        {error ? <p id="dca-alerts-error" role="alert" tabIndex={-1} ref={alertRef} className="text-base font-medium text-rose-300">{error}</p> : null}
         {/* Una sola verdad (A12 en vivo): los valores solo son efectivos al
             pulsar Guardar (saveDcaAlertSettings persiste en el servidor; el
             test de éxito lo pincha). La frase «Se aplican sin guardar»
             contradecía al botón y se quitó junto con su clave i18n. */}
-        <button type="submit" disabled={saving} aria-busy={saving} className="min-h-11 rounded border border-teal-600 px-4 text-sm text-teal-300 disabled:opacity-50">{saving ? t('settings.common.saving') : t('settings.dca.submit')}</button>
+        <button type="submit" disabled={saving} aria-busy={saving} className="min-h-11 rounded border border-teal-600 px-4 text-base text-teal-300 disabled:opacity-50">{saving ? t('settings.common.saving') : t('settings.dca.submit')}</button>
     </form>;
 }

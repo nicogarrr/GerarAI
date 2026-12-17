@@ -61,7 +61,7 @@ export default async function SettingsConnectionsPage() {
           </p>
         ) : null}
         {sync.kind === 'never' ? (
-          <p role="alert" className="mb-4 rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
+          <p role="alert" className="mb-4 rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-300">
             {t('settings.pages.connections.neverSynced')}
           </p>
         ) : null}
@@ -73,7 +73,19 @@ export default async function SettingsConnectionsPage() {
       <Panel id="api" tabIndex={-1} aria-label={t('settings.apiKeys.title')} title={t('settings.apiKeys.title')} className={targetClass}>
         <ApiKeysForm />
       </Panel>
-      <Panel id="fuentes" tabIndex={-1} aria-label={t('settings.dataProviders.title')} title={t('settings.dataProviders.title')} className={targetClass}>
+      <Panel
+        id="fuentes"
+        tabIndex={-1}
+        aria-label={t('settings.dataProviders.title')}
+        title={t('settings.dataProviders.title')}
+        description={(
+          <>
+            <p>{t('settings.dataProviders.description')}</p>
+            <p>{t('settings.dataProviders.importHint')}</p>
+          </>
+        )}
+        className={targetClass}
+      >
         {dataProviders ? <DataProvidersForm initial={dataProviders.providers} /> : <SectionRetry />}
       </Panel>
       <Panel id="salud-fuentes" tabIndex={-1} aria-label={t('settings.sourcesHealth.title')} title={t('settings.sourcesHealth.title')} className={targetClass}>

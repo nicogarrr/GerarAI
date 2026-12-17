@@ -15,8 +15,10 @@ describe('global DCA directional settings', () => {
         render(<DcaAlertsForm initial={initial} />);
         expect(screen.getByLabelText('Al subir, avisar desde')).toHaveValue('3');
         expect(screen.getByLabelText('Al bajar, avisar hasta')).toHaveValue('1');
-        expect(screen.getByText(/No cambia el veredicto ni realiza órdenes/)).toBeInTheDocument();
-        expect(screen.getByText(/no existe un programador de aportaciones periódicas/)).toBeInTheDocument();
+        // Las explicaciones viven en la (i) del Panel de la pagina, no
+        // como parrafos entre los controles del formulario.
+        expect(screen.queryByText(/No cambia el veredicto ni realiza órdenes/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/no existe un programador de aportaciones periódicas/)).not.toBeInTheDocument();
         // Una sola verdad (A12 en vivo): la frase «Se aplican sin guardar»
         // contradecía al botón Guardar (el éxito solo llega tras persistir)
         // y el ejemplo repetía la regla casi literal: ninguno se pinta ya.
