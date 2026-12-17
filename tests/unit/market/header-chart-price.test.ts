@@ -41,6 +41,16 @@ describe('reconcileChartWithHeader: sesión regular', () => {
         expect(out.bars.at(-1)).toMatchObject({ date: '2026-12-17', close: 108.5, high: 109, low: 105.5 });
     });
 
+    it('la apertura fechada acota high/low aunque caiga fuera del rango servido', () => {
+        // Apertura por encima del high servido: sin incluirla la vela era
+        // incoherente, las velas caían a línea y la tira OHLC salía N/D.
+        const out = reconcileChartWithHeader(bars, { ...regular, open: 112 }, 'USD');
+        expect(out.bars.at(-1)).toMatchObject({ open: 112, high: 112, low: 105.5, close: 108.5 });
+        const stale = [...bars, { date: '2026-12-17', open: 104, high: 107, low: 105.5, close: 106.25, volume: 3 }];
+        const synced = reconcileChartWithHeader(stale, regular, 'USD');
+        expect(synced.bars.at(-1)).toMatchObject({ open: 104, high: 109, low: 104, close: 108.5 });
+    });
+
     it('sin métricas fechadas no inventa OHLC al añadir la sesión', () => {
         const out = reconcileChartWithHeader(bars, { ...regular, metricsSession: '2026-12-16' }, 'USD');
         expect(out.bars.at(-1)).toMatchObject({
