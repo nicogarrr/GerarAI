@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Panel } from '@/components/ui/panel';
 import { useT } from '@/lib/i18n/client';
 import { safeHttpUrl } from '@/lib/safe-http-url';
+import { thesisWatchPendingKind } from '@/lib/home/thesis-watch-summary';
 
 type WatchItem = {
   id: number;
@@ -150,9 +151,11 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
     <Panel title={t('research.thesisWatch.heading')}>
       <p className="text-sm text-gray-400">
         {t('research.thesisWatch.sincePublished', { version: data.thesis_version })}
-        {data.pending_change ? (
+        {/* Misma clasificación que Inicio (thesisWatchPendingKind): el
+            distintivo no se re-deriva aquí con otra regla. */}
+        {thesisWatchPendingKind(data) ? (
           <Badge className="ml-2 bg-gray-500/10 text-gray-300">
-            {data.events.some(event => !event.decision && !event.reading && event.quote?.trim() && event.state_before !== event.state_after)
+            {thesisWatchPendingKind(data) === 'change'
               ? t('research.thesisWatch.pending')
               : t('researchShared.sourceLabels.evidenceStatus.pendingReview')}
           </Badge>

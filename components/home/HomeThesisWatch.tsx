@@ -6,6 +6,7 @@ import { ArrowRight, Flag } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT } from '@/lib/i18n/client';
 import {
+  selectThesisWatchTickers,
   sortThesisWatchSummaries,
   summarizeThesisWatch,
   type ThesisWatchSummary,
@@ -24,6 +25,11 @@ const MAX_TICKERS = 8;
 export default function HomeThesisWatch() {
   const t = useT();
   const [rows, setRows] = useState<ThesisWatchSummary[]>([]);
+  // Alcance declarado: cuántas tesis se revisaron de cuántas hay y
+  // cuántas lecturas fallaron. Sin esto el tope de lecturas y un fallo
+  // suelto hacían que este bloque contara menos tesis que el resto de
+  // Inicio sin decir por qué.
+  const [scope, setScope] = useState<{ checked: number; total: number; failed: number } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -34,23 +40,27 @@ export default function HomeThesisWatch() {
         const home = await fetch('/api/home/thesis', { cache: 'no-store', signal });
         if (!home.ok) return;
         const { tickers } = (await home.json()) as { tickers?: string[] | null };
-        if (!Array.isArray(tickers) || tickers.length === 0) return;
+        const { selected, total } = selectThesisWatchTickers(tickers, MAX_TICKERS);
+        if (selected.length === 0) return;
+        let failed = 0;
         const summaries = await Promise.all(
-          tickers.slice(0, MAX_TICKERS).map(async (ticker) => {
+          selected.map(async (ticker) => {
             try {
               const response = await fetch(
                 `/api/companies/${encodeURIComponent(ticker)}/thesis-watch`,
                 { cache: 'no-store', signal },
               );
-              if (!response.ok) return null;
+              if (!response.ok) { failed += 1; return null; }
               return summarizeThesisWatch(ticker, (await response.json()) as ThesisWatchTimeline);
             } catch {
+              failed += 1;
               return null;
             }
           }),
         );
         if (active) {
           setRows(sortThesisWatchSummaries(summaries.filter((row): row is ThesisWatchSummary => row !== null)));
+          setScope({ checked: selected.length, total, failed });
         }
       } catch {
         // Bloque secundario: un fallo no pinta un «no disponible» falso en
@@ -60,7 +70,8 @@ export default function HomeThesisWatch() {
     return () => { active = false; controller.abort(); };
   }, []);
 
-  if (rows.length === 0) return null;
+  const scopeNote = scope && (scope.total > scope.checked || scope.failed > 0);
+  if (rows.length === 0 && !scopeNote) return null;
   return (
     <Card className="border-teal-800/60">
       <CardHeader className="border-b border-gray-700/50 pb-3">
@@ -84,7 +95,9 @@ export default function HomeThesisWatch() {
                 </span>
                 {row.pending ? (
                   <span className="rounded border border-amber-700 px-2 py-0.5 text-xs text-amber-200">
-                    {t('home.thesisWatch.pending')}
+                    {row.pendingKind === 'review'
+                      ? t('home.thesisWatch.pendingReview')
+                      : t('home.thesisWatch.pending')}
                   </span>
                 ) : null}
               </div>
@@ -101,6 +114,17 @@ export default function HomeThesisWatch() {
             </li>
           ))}
         </ul>
+        {scopeNote && scope ? (
+          <p className="text-xs text-gray-400">
+            {scope.total > scope.checked
+              ? t('home.thesisWatch.scope', { checked: scope.checked, total: scope.total })
+              : null}
+            {scope.total > scope.checked && scope.failed > 0 ? ' ' : null}
+            {scope.failed > 0
+              ? t('home.thesisWatch.unavailable', { count: scope.failed })
+              : null}
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   );

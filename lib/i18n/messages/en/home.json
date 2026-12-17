@@ -25,13 +25,13 @@
   "attention": {
     "title": "Needs attention",
     "fullList": "Full list",
-    "subtitle": "Pending thesis changes, overdue scheduled reviews and DCA levels from your chosen threshold. A DCA level is not a buy order.",
+    "subtitle": "Pending thesis reviews, overdue scheduled reviews and DCA levels from your chosen threshold. A DCA level is not a buy order.",
     "loading": "Checking theses and DCA levels…",
     "unavailableBoth": "Thesis changes and DCA levels could not be checked. Whatever is available is shown below.",
     "unavailableThesis": "Thesis changes could not be checked. Whatever is available is shown below.",
     "unavailableDca": "DCA levels could not be checked. Whatever is available is shown below.",
     "emptyFiltered": "No items in the sources that could be checked.",
-    "empty": "No pending thesis changes, overdue scheduled reviews or recent DCA levels from your threshold. Unevaluated or stale data is not shown as current signals.",
+    "empty": "No pending thesis reviews, overdue scheduled reviews or recent DCA levels from your threshold. Unevaluated or stale data is not shown as current signals.",
     "truncated": "Showing the {n} most recent pending thesis items. Also review the pages of your companies.",
     "paginationAria": "Attention pagination",
     "pageStatus": "{current} / {pages} · {n} items",
@@ -316,6 +316,9 @@
     "oneItem": "1 milestone",
     "items": "{count} milestones",
     "pending": "Change awaiting your decision",
+    "pendingReview": "Pending review",
+    "scope": "Showing milestones for {checked} of your {total} theses; the rest are on each company page.",
+    "unavailable": "Milestones for {count} theses could not be read on this visit.",
     "open": "See {ticker} milestones on its page"
   }
 }

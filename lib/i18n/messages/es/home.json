@@ -25,13 +25,13 @@
   "attention": {
     "title": "Requieren atención",
     "fullList": "Lista completa",
-    "subtitle": "Cambios de tesis pendientes, revisiones programadas vencidas y niveles DCA desde tu umbral elegido. Un nivel DCA no es una orden de compra.",
+    "subtitle": "Revisiones de tesis pendientes, revisiones programadas vencidas y niveles DCA desde tu umbral elegido. Un nivel DCA no es una orden de compra.",
     "loading": "Consultando tesis y niveles DCA…",
     "unavailableBoth": "No se pudieron comprobar los cambios de tesis ni los niveles DCA. Lo disponible se muestra debajo.",
     "unavailableThesis": "No se pudieron comprobar los cambios de tesis. Lo disponible se muestra debajo.",
     "unavailableDca": "No se pudieron comprobar los niveles DCA. Lo disponible se muestra debajo.",
     "emptyFiltered": "Sin elementos en las fuentes que se han podido comprobar.",
-    "empty": "Sin cambios de tesis pendientes, revisiones programadas vencidas ni niveles DCA recientes desde tu umbral. Los datos no evaluados o antiguos no se muestran como señales actuales.",
+    "empty": "Sin revisiones de tesis pendientes, revisiones programadas vencidas ni niveles DCA recientes desde tu umbral. Los datos no evaluados o antiguos no se muestran como señales actuales.",
     "truncated": "Se muestran los {n} elementos de tesis pendientes más recientes. Revisa también las fichas de tus empresas.",
     "paginationAria": "Paginación de atención",
     "pageStatus": "{current} / {pages} · {n} elementos",
@@ -316,6 +316,9 @@
     "oneItem": "1 hito",
     "items": "{count} hitos",
     "pending": "Cambio pendiente de decidir",
+    "pendingReview": "Pendiente de revisión",
+    "scope": "Se revisan los hitos de {checked} de tus {total} tesis; el resto está en la ficha de cada empresa.",
+    "unavailable": "No se pudieron leer los hitos de {count} tesis en esta visita.",
     "open": "Ver hitos de {ticker} en su ficha"
   }
 }
