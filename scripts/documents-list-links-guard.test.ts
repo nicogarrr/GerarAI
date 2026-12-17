@@ -10,10 +10,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { safeHttpUrl } from '../lib/safe-http-url.ts';
 
 const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 
 const evidence = readFileSync('components/research/ClaimEvidenceList.tsx', 'utf8');
+const helper = readFileSync('lib/safe-http-url.ts', 'utf8');
 
 function assertSafeHttpUrlContract(source: string): void {
   assert.match(source, /export function safeHttpUrl/, 'helper de validación exportado');
@@ -26,7 +28,14 @@ const list = readFileSync('components/research/DocumentsList.tsx', 'utf8');
 
 describe('documents list links guard (F249)', () => {
   it('solo se enlaza una URL absoluta http(s)', () => {
-    assertSafeHttpUrlContract(evidence);
+    assertSafeHttpUrlContract(helper);
+    assert.match(evidence, /import \{ safeHttpUrl \} from '@\/lib\/safe-http-url'/);
+    assert.match(evidence, /export \{ safeHttpUrl \}/);
+    assert.equal(safeHttpUrl('https://example.test/filing'), 'https://example.test/filing');
+    assert.equal(safeHttpUrl('http://example.test/filing'), 'http://example.test/filing');
+    for (const value of [null, '/filing', 'documento sin URL', 'mailto:research@example.test']) {
+      assert.equal(safeHttpUrl(value), null);
+    }
     assert.match(page, /import \{[^}]*\bsafeHttpUrl\b[^}]*\} from '@\/components\/research\/ClaimEvidenceList'/, 'la ficha importa el helper compartido');
   });
 
@@ -38,15 +47,16 @@ describe('documents list links guard (F249)', () => {
       [/url\.protocol === 'https:' \|\| url\.protocol === 'http:'/, 'true'],
       [/url\.hostname/g, 'true'],
     ] as const) {
-      const mutated = evidence.replace(pattern, replacement);
-      assert.notEqual(mutated, evidence, 'el control negativo debe alterar el contrato');
+      const mutated = helper.replace(pattern, replacement);
+      assert.notEqual(mutated, helper, 'el control negativo debe alterar el contrato');
       assert.throws(() => assertSafeHttpUrlContract(mutated));
     }
   });
 
   it('la ficha enlaza cuando hay source_url', () => {
     assert.match(page, /url: safeHttpUrl\(document\.source_url\)/, 'URL validada al construir las filas');
-    assert.match(list, /d\.url \? <a[^>]*href=\{d\.url\}/, 'href solo desde fila validada');
+    assert.match(list, /import \{ safeHttpUrl \} from '@\/lib\/safe-http-url'/);
+    assert.match(list, /d\.url \? <a[^>]*href=\{safeHttpUrl\(d\.url\) \?\? undefined\}/, 'href solo tras revalidar al renderizar');
     assert.equal(list.includes('href={document.source_url}'), false, 'source_url en crudo no puede ser href');
   });
 
