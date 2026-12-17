@@ -8,6 +8,7 @@ import { BellRing, ArrowRight } from 'lucide-react';
 import { fetchHomeAttention } from '@/lib/home/home-attention-fetch';
 import type { HomeAttentionState } from '@/lib/overview/home-attention';
 import { formatMarketDate } from '@/lib/format';
+import { researchHref } from '@/lib/research/research-href';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 import { changeHeadlineCopy } from '@/lib/research/change-copy';
@@ -44,11 +45,11 @@ export default function HomeAttention() {
             if (item.kind === 'review_due') return { key: `due-${item.id}`, symbol: item.symbol,
                 title: t('home.attention.reviewDueTitle'), detail: item.summary, detailNote: null,
                 note: t('home.attention.reviewDueNote', { date: formatMarketDate(item.createdAt, undefined, undefined, locale) }),
-                href: `/research/${encodeURIComponent(item.symbol)}?view=thesis`, cta: t('home.attention.ctaReviewThesis'),
+                href: researchHref(item.symbol, '?view=thesis'), cta: t('home.attention.ctaReviewThesis'),
                 count: null as number | null };
             return { key: `thesis-${item.id}`, symbol: item.symbol,
             title: t(DIRECTION_KEYS[item.direction as keyof typeof DIRECTION_KEYS] ?? 'home.attention.direction.neutral'), detail: changeHeadlineCopy(item.summary, locale).text, detailNote: changeHeadlineCopy(item.summary, locale).note,
-            note: t('home.attention.reviewPending', { date: formatMarketDate(item.createdAt, undefined, undefined, locale) }), href: `/research/${encodeURIComponent(item.symbol)}?view=fuentes#thesis-change-${item.id}`, cta: t('home.attention.ctaReviewChange'),
+            note: t('home.attention.reviewPending', { date: formatMarketDate(item.createdAt, undefined, undefined, locale) }), href: researchHref(item.symbol, `?view=fuentes#thesis-change-${item.id}`), cta: t('home.attention.ctaReviewChange'),
             // El endpoint agrupa por empresa (#6750): sin el contador visible,
             // 605 cambios de una empresa parecían uno solo.
             count: item.count ?? null as number | null };
@@ -56,7 +57,7 @@ export default function HomeAttention() {
         ...(data?.dca.items ?? []).map(item => ({ key: item.id, symbol: item.symbol, title: t('home.attention.dcaTitle', { level: item.level }),
             detailNote: null, detail: item.inPortfolio ? t('home.attention.dcaInPortfolio') : t('home.attention.dcaNotInPortfolio'),
             note: `${t('home.attention.dcaNote', { threshold: item.threshold, date: formatMarketDate(item.signalDate, undefined, undefined, locale) })}${item.forming ? t('home.attention.dcaForming') : t('home.attention.dcaConfirmed')}`,
-            href: `/research/${encodeURIComponent(item.symbol)}?view=thesis`, cta: t('home.attention.ctaReviewThesis'), count: null as number | null })),
+            href: researchHref(item.symbol, '?view=thesis'), cta: t('home.attention.ctaReviewThesis'), count: null as number | null })),
     ];
     const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
     const current = Math.min(page, pages - 1);

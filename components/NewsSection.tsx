@@ -3,6 +3,7 @@ import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { getNews } from '@/lib/actions/finnhub.actions';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { newsBadge } from '@/lib/newsBadge';
+import { researchHref } from '@/lib/research/research-href';
 import { dedupeArticles, stripLeadingTicker, stripSourceSuffix } from '@/lib/news-display';
 import { formatAgeShort, formatMarketDate } from '@/lib/format';
 import Link from 'next/link';
@@ -102,7 +103,7 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                                         <p className="flex items-baseline justify-between gap-3">
                                             {ticker ? (
                                                 <Link
-                                                    href={`/research/${encodeURIComponent(ticker)}`}
+                                                    href={researchHref(ticker)}
                                                     className="relative truncate text-sm font-semibold text-gray-100 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200"
                                                 >
                                                     {badge.kind === 'mentioned' ? `Mencionada · ${ticker}` : ticker}

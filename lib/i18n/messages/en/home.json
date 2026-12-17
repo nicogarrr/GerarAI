@@ -16,6 +16,7 @@
   },
   "news": {
     "title": "Top news",
+    "loading": "Loading news…",
     "error": "News could not be loaded. The rest of the page keeps working.",
     "analysisLink": "View news analysis",
     "empty": "No news available at the moment.",
