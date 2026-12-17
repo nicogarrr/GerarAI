@@ -5,24 +5,27 @@ import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 const esT: TiFn = t;
 
-type Fmt = { dateTime: (iso: string) => string; number: (value: string) => string };
+type Fmt = { dateTime: (iso: string) => string; number: (value: string) => string | null };
 
-function SenalRow({ item, ti, fmt }: { item: CriptoSenalItem; ti: TiFn; fmt: Fmt }) {
-    const vigente = item.estado === 'vigente' && item.valor !== null;
+function SenalRow({ item, value, threshold, ti, fmt }: {
+    item: CriptoSenalItem; value: string | null; threshold: string | null; ti: TiFn; fmt: Fmt;
+}) {
     return (
         <li className="flex flex-col gap-1 px-4 py-3">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="flex-1 text-sm font-medium text-gray-100">
                     {item.simbolo}: {item.tipo}
                 </span>
-                {vigente ? (
-                    <span className="text-lg font-semibold text-gray-100">{fmt.number(item.valor)}</span>
+                {value !== null ? (
+                    <span className="text-lg font-semibold text-gray-100">{value}</span>
                 ) : (
-                    <span className="text-sm text-gray-400">{ti('markets.cripto.signalStale')}</span>
+                    <span className="text-sm text-gray-400">
+                        {item.estado === 'desfasado' ? ti('markets.cripto.signalStale') : ti('common.na')}
+                    </span>
                 )}
             </div>
-            {vigente && item.umbral !== null ? (
-                <p className="text-xs text-gray-400">{ti('markets.cripto.signalThreshold', { value: fmt.number(item.umbral) })}</p>
+            {value !== null && threshold !== null ? (
+                <p className="text-xs text-gray-400">{ti('markets.cripto.signalThreshold', { value: threshold })}</p>
             ) : null}
             <p className="text-xs text-gray-400">
                 {item.fuente} · {ti('markets.cripto.signalDataAt', { date: fmt.dateTime(item.ts_dato_utc) })}
@@ -34,7 +37,11 @@ function SenalRow({ item, ti, fmt }: { item: CriptoSenalItem; ti: TiFn; fmt: Fmt
 export function SenalesSection({ data, ti = esT, fmt }: {
     data: CriptoSenalesResult | null; ti?: TiFn; fmt: Fmt;
 }) {
-    const senales = data?.senales ?? [];
+    const senales = (data?.senales ?? []).map((item) => ({
+        item,
+        value: item.estado === 'vigente' && item.valor !== null ? fmt.number(item.valor) : null,
+        threshold: item.estado === 'vigente' && item.umbral !== null ? fmt.number(item.umbral) : null,
+    }));
     // Sin señales de verdad no hay bloque: una tarjeta vacía no aporta nada.
     // Pero un fallo de carga (data null) no es «sin señales»: antes la
     // sección desaparecía y el vacío parecía un resultado. Se declara con
@@ -50,7 +57,7 @@ export function SenalesSection({ data, ti = esT, fmt }: {
                     <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.signalsNote')}</p>
                     <p className="mt-1 text-sm tabular-nums text-gray-300">
                         {ti('markets.cripto.signalsCounts', {
-                            vigentes: senales.filter((item) => item.estado === 'vigente' && item.valor !== null).length,
+                            vigentes: senales.filter(({ value }) => value !== null).length,
                             total: senales.length,
                         })}
                     </p>
@@ -71,8 +78,8 @@ export function SenalesSection({ data, ti = esT, fmt }: {
                 </div>
             ) : (
                 <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
-                    {senales.map((item) => (
-                        <SenalRow key={`${item.simbolo}-${item.tipo}-${item.ts_dato_utc}`} item={item} ti={ti} fmt={fmt} />
+                    {senales.map(({ item, value, threshold }) => (
+                        <SenalRow key={`${item.simbolo}-${item.tipo}-${item.ts_dato_utc}`} item={item} value={value} threshold={threshold} ti={ti} fmt={fmt} />
                     ))}
                 </ul>
             )}
