@@ -306,3 +306,17 @@ def test_verified_aliases_tanda4_vinculan(db):
     # Sin la empresa en el universo, el alias no vincula nada.
     by_name2, by_ticker2 = build_index([])
     assert mentioned_companies("Grenergy gana un 12 %", by_name2, by_ticker2) == []
+
+def test_filial_cotizada_no_enlaza_a_la_matriz_por_alias(db):
+    # «Acciona Energía» es ANE; el alias verificado «acciona» -> ANA no debe
+    # convertir la mención de la filial en mención de la matriz (mismo falso
+    # positivo que Prosegur Cash/PSG, pero por la vía del alias, que salta la
+    # guarda del sufijo legal). La matriz sí enlaza si se la cita aparte.
+    ana = _co(db, "ANA", "Acciona, S.A.", exchange="BME", currency="EUR")
+    ane = _co(db, "ANE", "Acciona Energía, S.A.", exchange="BME", currency="EUR")
+    by_name, by_ticker = build_index([ana, ane])
+    found = mentioned_companies("Acciona Energía gana un 8 % más", by_name, by_ticker)
+    assert {c.ticker for c in found} == {"ANE"}
+    both = mentioned_companies(
+        "Acciona Energía y Acciona firman un acuerdo", by_name, by_ticker)
+    assert {c.ticker for c in both} == {"ANE", "ANA"}
