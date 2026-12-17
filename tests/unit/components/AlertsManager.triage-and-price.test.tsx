@@ -487,8 +487,10 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     );
 
     it('un dominio sin titular no cuenta como crítica; el detalle conserva el grado declarado', async () => {
+        const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
         api.getRecentTriggeredAlerts.mockResolvedValue([{
-            ...triggeredItem, alert_type: 'news_material_update', severity: 'critical',
+            ...triggeredItem, createdAt: recent, triggeredAt: recent,
+            alert_type: 'news_material_update', severity: 'critical',
             title: 'Aviso de prueba', sourceUrl: 'https://example.test/nota', sourceName: 'Fuente de prueba',
         }]);
         render(<AlertsManager />);
