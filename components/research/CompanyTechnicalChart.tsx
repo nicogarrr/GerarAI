@@ -26,6 +26,7 @@ import ChartLoadRecovery from './ChartLoadRecovery';
 import { CHART_LOAD_LIMIT_MS, loadChartEngine } from './technical-chart-chunks';
 import { storedEventText } from '@/lib/market/price-events-text';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
+import { convertWithPortfolioFx } from '@/lib/analyst-target-currency';
 import { valuationSummaryText } from '@/lib/research/valuation-summary';
 
 function price(value: number, currency: string | null, { formatMoney, formatNumber }: Pick<Formatters, 'formatMoney' | 'formatNumber'>) {
@@ -126,11 +127,26 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
         return () => { cancelled = true; };
     }, [eventsKey, snapshot.ticker, firstDay, lastDay]);
     const eventData = chartEvents?.data ?? null;
-    const target = eventData && eventData.target != null && (!eventData.targetCurrency || eventData.targetCurrency === visibleCurrency) ? eventData.target : null;
-    const averageCost = eventData?.averageCost ?? null;
+    // Líneas de precio en la unidad visible: las velas ya vienen normalizadas
+    // a la unidad mayor (GBp→GBP ÷100), pero objetivo, valor justo y coste
+    // medio llegan en la unidad de su fuente. Comparar códigos tal cual
+    // perdía la línea en subunidad y el coste medio (sin divisa en el
+    // contrato) se pintaba ×100. Conversión exacta de subunidad con el
+    // helper compartido; otra divisa sin tipo de cambio no se pinta.
+    const inVisibleUnit = (value: number | null | undefined, currency: string | null | undefined): number | null => {
+        if (value == null || !Number.isFinite(value) || value <= 0) return null;
+        if (!currency) return value;
+        if (!visibleCurrency) return null;
+        return convertWithPortfolioFx(value, currency, visibleCurrency, null, null);
+    };
+    const target = inVisibleUnit(eventData?.target, eventData?.targetCurrency);
+    const rawAverageCost = eventData?.averageCost ?? null;
+    const averageCost = inVisibleUnit(rawAverageCost, eventData?.averageCostCurrency);
     // Aviso de calidad del dato: solo cuando hay posición pero el coste medio no es comparable
     // (sin línea «Tu precio medio»). No es una etiqueta de fuente.
-    const holdingNotice = averageCost == null ? (eventData?.holdingNotice ?? null) : null;
+    const holdingNotice = averageCost == null
+        ? (eventData?.holdingNotice ?? (rawAverageCost != null ? t('research.chart.holdingNotice') : null))
+        : null;
     // Aviso de recorte del timeline (#6009): el tramo puede no mostrar todos
     // los eventos. Distinto del holdingNotice (calidad del coste medio).
     const eventsNotice = eventData?.eventsNotice ?? null;
@@ -151,8 +167,15 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
     const markers = useMemo(() => hourly ? [] : markersByDay(rangeEvents, hiddenKinds), [rangeEvents, hiddenKinds, hourly]);
     // Valor justo canónico (tesis/motor) como línea propia: solo si su divisa
     // es la del tramo visible; sin tipo de cambio inventado no se pinta.
-    const fairValue = eventData?.fairValue && eventData.fairValue.currency === visibleCurrency
-        ? eventData.fairValue : null;
+    const fairValue = useMemo(() => {
+        const raw = eventData?.fairValue;
+        if (!raw) return null;
+        const converted = raw.currency && visibleCurrency
+            ? convertWithPortfolioFx(raw.value, raw.currency, visibleCurrency, null, null)
+            : raw.currency ? null : raw.value;
+        return converted != null && Number.isFinite(converted) && converted > 0
+            ? { ...raw, value: converted } : null;
+    }, [eventData, visibleCurrency]);
 
     const priceLines = useMemo(() => {
         const targetDistanceRaw = target != null ? targetDistancePercent(target, lastClose) : null;
