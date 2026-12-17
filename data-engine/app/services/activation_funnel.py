@@ -129,9 +129,13 @@ def _nth_time_per_tenant(rows: Iterable[tuple[int | None, datetime]], n: int) ->
 
 def build_activation_funnel(session: Session) -> ActivationFunnel:
     """Lee las cinco tablas (solo tenant_id + created_at) y agrega."""
+    # Los tenants del seed demo de Comunidad (demo-community-*) no son
+    # altas reales: contarlos diluía cada porcentaje del embudo.
     tenant_created_at = {
         tenant_id: created_at
-        for tenant_id, created_at in session.execute(select(Tenant.id, Tenant.created_at)).all()
+        for tenant_id, created_at in session.execute(
+            select(Tenant.id, Tenant.created_at).where(
+                ~Tenant.external_id.like("demo-community-%"))).all()
     }
     reached_at = {
         "watchlist_2": _nth_time_per_tenant(

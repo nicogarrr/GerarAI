@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 
 import { getAuth } from '@/lib/better-auth/auth';
 import { callAuthEndpoint } from '@/lib/auth/endpoint';
-import { normalizeUsername, validateUsername } from '@/lib/auth/username-policy';
+import { normalizeUsername, validateUsername, validateUsernameForClaim } from '@/lib/auth/username-policy';
 import { connectToDatabase } from '@/database/mongoose';
 import { getT } from '@/lib/i18n/server';
 import { AppError } from '@/lib/types/errors';
@@ -40,6 +40,8 @@ export async function checkUsernameAvailability(raw: string): Promise<UsernameAv
   if (!check.ok) return 'invalid';
   const user = session.user as SessionUser;
   if (typeof user.username === 'string' && normalizeUsername(user.username) === check.username) return 'current';
+  // demo_* es del seed de Comunidad: no se puede reclamar (ver policy).
+  if (!validateUsernameForClaim(raw).ok) return 'invalid';
   const users = await usersCollection();
   if (!users) return 'unavailable';
   const taken = await users.findOne({ username: check.username, _id: { $ne: user.id } } as Record<string, unknown>);
@@ -68,6 +70,10 @@ export async function updateUsername(raw: string): Promise<UsernameUpdateResult>
   const user = session.user as SessionUser;
   if (typeof user.username === 'string' && normalizeUsername(user.username) === username) {
     return { ok: true, username };
+  }
+  // demo_* es del seed de Comunidad: no se puede reclamar (ver policy).
+  if (!validateUsernameForClaim(raw).ok) {
+    return { ok: false, message: t('auth.endpointErrors.usernameInvalid') };
   }
   const users = await usersCollection();
   if (!users) return { ok: false, message: t('auth.endpointErrors.unavailable') };

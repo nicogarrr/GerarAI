@@ -1,6 +1,6 @@
 import type { ClientSession, Db, MongoClient, ObjectId } from 'mongodb';
 
-import { normalizeUsername, validateUsername } from '@/lib/auth/username-policy';
+import { normalizeUsername, validateUsername, validateUsernameForClaim } from '@/lib/auth/username-policy';
 
 export const COMMUNITY_ALIAS_COLLECTIONS = {
   actors: 'user',
@@ -129,6 +129,10 @@ export async function changeCommunityAlias(
     if (!actor) throw new CommunityAliasConflict('Community actor not found');
     const previousAlias = actor.username ? normalizeUsername(actor.username) : null;
     if (previousAlias === nextAlias) return null;
+    // demo_* es del seed de Comunidad: no se puede reclamar (ver policy).
+    if (nextAlias && !validateUsernameForClaim(nextAlias).ok) {
+      throw new CommunityAliasConflict('Invalid community alias');
+    }
     const ownerId = actorId.toHexString();
     const currentRevision = actor.communityAliasRevision ?? 0;
     if (currentRevision !== expectedOwnerRevision) throw new CommunityAliasConflict('Community alias owner revision changed');
