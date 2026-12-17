@@ -509,7 +509,7 @@ export default async function WatchlistPage({
             // Margen de seguridad (valor justo frente a precio): ordenar
             // por él agrupa lo barato arriba; sin margen comparable, al final.
             case 'fairValue': return fairValueReading(stock.monitor, stock.price, stock.currency).margin;
-            case 'change': return stock.changePercent;
+            case 'change': return stock.changePercent !== null && Number.isFinite(stock.changePercent) && stock.changePercent >= -100 ? stock.changePercent : null;
             // Misma guarda que la celda (periodReturnPct): un -150 %
             // imposible se pinta N/D y debe ordenar como N/D, no como
             // la caída más extrema de la lista.
@@ -754,7 +754,8 @@ export default async function WatchlistPage({
     };
 
     const formatChangePercent = (changePercent: number | null) => {
-        if (changePercent === null || changePercent === undefined || !Number.isFinite(changePercent)) return NA;
+        // Caída < -100 % imposible (unidad/escala): N/D, no la mayor caída.
+        if (changePercent === null || changePercent === undefined || !Number.isFinite(changePercent) || changePercent < -100) return NA;
         // Finnhub ya manda puntos porcentuales (dp), no ratio.
         return formatPercent(changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' });
     };
@@ -1274,7 +1275,7 @@ export default async function WatchlistPage({
                                         }, <TableCell data-col="fairValue" className="block font-mono text-base text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>)}
                                         <TableCell data-col="change" className="block text-base xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.change')}</span>
-                                            {stock.changePercent === null ? (
+                                            {stock.changePercent === null || !Number.isFinite(stock.changePercent) || stock.changePercent < -100 ? (
                                                 <span className="font-mono text-base">{emptyCell(noQuoteReason(stock))}</span>
                                             ) : (
                                                 <div className={`flex items-center gap-1 xl:justify-end ${changeToneClass(stock.changePercent)}`}>
