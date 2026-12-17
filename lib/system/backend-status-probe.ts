@@ -38,11 +38,20 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  * - `freshness`: ultima ejecucion (ISO) de scheduler/noticias/notificaciones
  *   cuando consta; la pagina la pinta en hora de Madrid.
  * - `version` (`main-<sha>`, lista blanca) y `reason` cuando no es ok.
+ * - `since` (ISO) solo en degradado/caído confirmado: desde cuándo consta
+ *   ese estado en el historial, para que la banda global y /estado digan
+ *   la misma hora. Sin confirmación no se inventa.
  * - `statement_timeout_ms` efectivo si es plausible (ver A15 abajo).
  *
- * Coalescing + caché de 5 s (A14, lib/system/public-probe-cache): la
+ * Coalescing + caché de 15 s (A14, lib/system/public-probe-cache): la
  * página y la ruta comparten la misma entrada `backend-status`, así que
- * pintar /estado en servidor no añade sondas contra el backend.
+ * pintar /estado en servidor no añade sondas contra el backend. Eran
+ * 5 s y cada sondeo real cruza health + readiness + la sonda runtime de
+ * auth: con la banda sondeando cada 60 s por pestaña y los usuarios
+ * desfasados, el backend recibía la sonda casi en continuo justo cuando
+ * estaba degradado. 15 s la reduce a un tercio; la banda ya tolera 60 s
+ * de cadencia y /estado y los monitores no necesitan más frescura. La
+ * puerta de despliegue usa /api/readiness, que conserva sus 5 s.
  */
 
 export type BackendStatus = 'ok' | 'degraded' | 'down';
@@ -524,12 +533,21 @@ async function probeBackend(): Promise<PublicProbeResult> {
   const result = await probeBackendOnce();
   const status = result.body.status;
   recordBackendStatus(status === 'ok' || status === 'degraded' ? status : 'down');
+  if (status === 'degraded' || status === 'down') {
+    const latest = getBackendStatusHistory().transitions[0];
+    if (latest?.status === status) {
+      result.body = { ...result.body, since: latest.at };
+    }
+  }
   return result;
 }
 
+/** Ventana de coalescing de esta sonda; ver la cabecera del módulo. */
+export const BACKEND_STATUS_CACHE_MS = 15_000;
+
 /** Resultado completo de la sonda (cuerpo público + código HTTP). */
 export function getBackendStatusProbe(): Promise<PublicProbeResult> {
-  return cachedPublicProbe('backend-status', probeBackend);
+  return cachedPublicProbe('backend-status', probeBackend, BACKEND_STATUS_CACHE_MS);
 }
 
 export type BackendStatusSnapshot = ServiceStatus & { history: BackendStatusHistorySnapshot };
