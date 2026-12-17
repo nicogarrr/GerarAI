@@ -368,15 +368,18 @@ export function triageTriggeredView<T extends TriggeredGroupable>(
 ): TriggeredTriageView<T> {
   const at = (item: T) => Date.parse(item.triggeredAt ?? item.createdAt) || 0;
   // Mismo orden determinista que la bandeja del servidor: accionable,
-  // severidad, en cartera a igual severidad, recencia, peso e id.
+  // severidad, tus posiciones por peso a igual severidad, recencia e id.
+  // El peso manda sobre la fecha: con recencia primero, una alta de una
+  // posición del 3,6 % encabezaba sobre otra del 61,3 % contra el
+  // criterio declarado en la UI («tus posiciones por peso y luego lo
+  // más reciente»).
   // Antes la cartera mandaba sobre la severidad y una alta propia
   // encabezaba sobre una crítica ajena sin que nada lo explicara.
   const sorted = [...alerts].sort((a, b) =>
     Number(isActionable(b)) - Number(isActionable(a))
     || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
-    || Number(portfolioWeight(b) > 0) - Number(portfolioWeight(a) > 0)
-    || at(b) - at(a)
     || portfolioWeight(b) - portfolioWeight(a)
+    || at(b) - at(a)
     || b.id - a.id);
   const actionableCount = sorted.filter(isActionable).length;
   if (showAll) return { visible: sorted, hiddenCount: 0, actionableCount };
@@ -572,8 +575,8 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
     Date.parse(triggeredAt ?? '') >= nowMs - 24 * 60 * 60 * 1000);
   // Encabeza el hecho que pide revisión, no el primero que trajo la
   // muestra: accionable, severidad pintada (un positivo «crítico»
-  // guardado ya va capado a alta), en cartera a igual severidad y
-  // recencia, el mismo orden de la bandeja. Sin titular verificable
+  // guardado ya va capado a alta), tus posiciones por peso a igual
+  // severidad y recencia, el mismo orden de la bandeja. Sin titular verificable
   // sigue sin encabezar si hay otro hecho reciente que sí lo trae.
   const pool = recent.filter((entry) => !needsHeadlineReview(entry));
   const candidates = pool.length > 0 ? pool : recent;
@@ -581,9 +584,8 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
   const item = [...candidates].sort((a, b) =>
     Number(isActionable(b)) - Number(isActionable(a))
     || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
-    || Number(portfolioWeight(b) > 0) - Number(portfolioWeight(a) > 0)
-    || at(b) - at(a)
     || portfolioWeight(b) - portfolioWeight(a)
+    || at(b) - at(a)
     || b.id - a.id)[0] ?? eligible[0] ?? null;
   return {
     item,
@@ -620,9 +622,11 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
     ...group.items.map((item) => Date.parse(item.triggeredAt ?? item.createdAt) || 0),
   );
   // Dentro del grupo manda el triaje, no el orden del motor: primero lo que
-  // pide revision (sin reconocer, severidad pintada mas alta, mas reciente);
-  // reconocidas, silenciadas y resueltas bajan en ese orden. Sin esto una
-  // resuelta podia encabezar su empresa y enterrar la critica abierta.
+  // pide revision (sin reconocer, severidad pintada mas alta, severidad
+  // original como desempate —una alta capada a media por falta de titular
+  // sigue antes que una media—, mas reciente); reconocidas, silenciadas y
+  // resueltas bajan en ese orden. Sin esto una resuelta podia encabezar
+  // su empresa y enterrar la critica abierta.
   const statusRank = (item: T): number =>
     item.status === 'resolved' ? 3
       : item.status === 'snoozed' ? 2
@@ -632,16 +636,18 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
     group.items.sort((a, b) =>
       statusRank(a) - statusRank(b)
       || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
+      || severityRank(a.severity) - severityRank(b.severity)
       || (Date.parse(b.triggeredAt ?? b.createdAt) || 0) - (Date.parse(a.triggeredAt ?? a.createdAt) || 0)
       || b.id - a.id);
   }
-  // Severidad del grupo primero; a igual severidad, en cartera,
-  // recencia y peso: el mismo criterio con el que el servidor ordenó
-  // la bandeja, para que agrupar no reordene la página a otro orden.
+  // Severidad del grupo primero; a igual severidad, tus posiciones por
+  // peso y luego lo más reciente: el mismo criterio declarado en la UI
+  // y con el que el servidor ordenó la bandeja, para que agrupar no
+  // reordene la página a otro orden. Sin posición el peso es 0 y manda
+  // la fecha entre las que no tienes.
   return [...groups.values()].sort((a, b) =>
     severityRank(a.severity) - severityRank(b.severity)
-    || Number(b.portfolioWeightPct > 0) - Number(a.portfolioWeightPct > 0)
-    || latest(b) - latest(a)
     || b.portfolioWeightPct - a.portfolioWeightPct
+    || latest(b) - latest(a)
     || a.key.localeCompare(b.key));
 }
