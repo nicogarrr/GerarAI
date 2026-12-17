@@ -11,6 +11,7 @@ import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -580,6 +581,68 @@ _candles_cache_lock = threading.RLock()
 
 _YAHOO_INTERVAL_BY_RESOLUTION = {"D": "1d", "W": "1wk", "M": "1mo", "60": "60m"}
 
+# La ventana que se pide a Yahoo se agrupa (día para velas diarias o
+# superiores, 5 min para horarias) y la respuesta se filtra a la ventana
+# exacta de cada petición. Antes la clave de caché llevaba los límites
+# exactos en segundos (`to` = ahora), así que NUNCA acertaba entre dos
+# visitas ni entre el snapshot y el gráfico de la misma ficha: cada primer
+# render pagaba un fetch frío a Yahoo, y los reintentos del frontend
+# multiplicaban fetches idénticos en paralelo hasta que Yahoo tardaba o
+# limitaba y la ficha salía con 0 velas.
+_CANDLES_BUCKET_SECONDS = {"1d": 86400, "1wk": 86400, "1mo": 86400, "60m": 300}
+
+
+def _candles_fetch_window(from_ts: int, to_ts: int, interval: str) -> tuple[int, int]:
+    bucket = _CANDLES_BUCKET_SECONDS.get(interval, 86400)
+    start = (from_ts // bucket) * bucket
+    end = ((to_ts + bucket - 1) // bucket) * bucket
+    return start, max(end, start + bucket)
+
+
+def _filter_candles_to_window(payload: dict, from_ts: int, to_ts: int) -> dict | None:
+    """Solo las velas de la ventana exacta pedida; None si no queda ninguna.
+
+    Un payload sin arrays c/t se devuelve tal cual (contrato histórico de
+    los fakes de test); con velas, ninguna fuera de [from, to] se sirve.
+    """
+    stamps = payload.get("t")
+    closes = payload.get("c")
+    if not isinstance(stamps, list) or not isinstance(closes, list) or not closes:
+        return payload
+    keep = [i for i, stamp in enumerate(stamps) if isinstance(stamp, (int, float)) and from_ts <= stamp <= to_ts]
+    if not keep:
+        return None
+    if len(keep) == len(stamps):
+        return payload
+    filtered = dict(payload)
+    for key in ("t", "c", "o", "h", "l", "v"):
+        values = payload.get(key)
+        if isinstance(values, list):
+            filtered[key] = [values[i] if i < len(values) else None for i in keep]
+    return filtered
+
+
+# Singleflight por clave: N peticiones concurrentes de la misma ventana
+# comparten un solo fetch a Yahoo; el resto espera y lee la caché.
+_candles_fetch_locks: dict[tuple, list] = {}
+_candles_fetch_locks_guard = threading.Lock()
+
+
+@contextmanager
+def _candles_fetch_lock(key: tuple):
+    with _candles_fetch_locks_guard:
+        entry = _candles_fetch_locks.setdefault(key, [threading.Lock(), 0])
+        entry[1] += 1
+    entry[0].acquire()
+    try:
+        yield
+    finally:
+        entry[0].release()
+        with _candles_fetch_locks_guard:
+            entry[1] -= 1
+            if entry[1] == 0 and _candles_fetch_locks.get(key) is entry:
+                del _candles_fetch_locks[key]
+
 
 def _fetch_yahoo_candles(
     client: httpx.Client, symbol: str, from_ts: int, to_ts: int, interval: str
@@ -667,29 +730,43 @@ def market_candles(
     """Velas históricas con shape Finnhub, fuente Yahoo Finance chart API.
 
     Fallback del frontend (getCandles) para mercados que Finnhub free no
-    cubre (IBEX .MC y otros). Caché en memoria de 15 min por
-    (símbolo, resolución y límites exactos).
+    cubre (IBEX .MC y otros). Caché en memoria de 15 min por (símbolo,
+    resolución y ventana agrupada); la respuesta se filtra siempre a los
+    límites exactos pedidos, así dos rangos distintos nunca comparten
+    velas fuera de su ventana.
     """
     normalized = symbol.strip().upper()
     if not normalized or not normalized.isprintable() or len(normalized) > 32 or to_ts <= from_ts:
         raise HTTPException(status_code=404, detail=ui_error(404, "no_candles_available").detail)
     interval = _YAHOO_INTERVAL_BY_RESOLUTION[resolution]
-    # Dos rangos de una hora pueden contener velas distintas. La clave debe
-    # usar los mismos límites que recibe el proveedor.
-    cache_key = (normalized, interval, from_ts, to_ts)
-    now = time.monotonic()
-    with _candles_cache_lock:
-        cached = _candles_cache.get(cache_key)
-        if cached and now - cached["at"] < _CANDLES_CACHE_TTL:
-            return cached["data"]
-    data = _fetch_yahoo_candles(_shared_yahoo_client(), normalized, from_ts, to_ts, interval)
-    if not data:
+    fetch_from, fetch_to = _candles_fetch_window(from_ts, to_ts, interval)
+    cache_key = (normalized, interval, fetch_from, fetch_to)
+
+    def cached_payload() -> dict | None:
+        with _candles_cache_lock:
+            cached = _candles_cache.get(cache_key)
+            if cached and time.monotonic() - cached["at"] < _CANDLES_CACHE_TTL:
+                return cached["data"]
+        return None
+
+    data = cached_payload()
+    if data is None:
+        # Singleflight: quien espera re-lee la caché antes de fetchear.
+        with _candles_fetch_lock(cache_key):
+            data = cached_payload()
+            if data is None:
+                data = _fetch_yahoo_candles(
+                    _shared_yahoo_client(), normalized, fetch_from, fetch_to, interval
+                )
+                if data:
+                    with _candles_cache_lock:
+                        if len(_candles_cache) >= _CANDLES_CACHE_MAX:
+                            _candles_cache.clear()
+                        _candles_cache[cache_key] = {"at": time.monotonic(), "data": data}
+    filtered = _filter_candles_to_window(data, from_ts, to_ts) if data else None
+    if not filtered:
         raise HTTPException(status_code=404, detail=ui_error(404, "no_candles_available").detail)
-    with _candles_cache_lock:
-        if len(_candles_cache) >= _CANDLES_CACHE_MAX:
-            _candles_cache.clear()
-        _candles_cache[cache_key] = {"at": now, "data": data}
-    return data
+    return filtered
 
 
 @router.get("/indices")
