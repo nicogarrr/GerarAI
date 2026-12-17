@@ -38,6 +38,14 @@ test('F336: «Añadir inversión» envuelve su texto a 360px en vez de recortars
 test('F337: las barras de distribución no reservan ancho de donut ni del antiguo botón flotante', () => {
     assert.match(allocation, /id="portfolio-allocation-legend" className="w-full space-y-1\.5"/);
     assert.match(allocation, /min-w-0 flex-1 overflow-hidden/);
-    assert.match(allocation, /shrink-0 text-right text-sm text-gray-300 tabular-nums/);
+    // Adjacent class order is not the contract. The visible percentage must
+    // stay together and out of the rail's flex shrink. Geometry is exercised
+    // on the rendered component in e2e/portfolio-allocation-width.spec.ts.
+    const percentageClasses = /<span className="([^"]+)"[^>]*>\s*\{f\.formatPercent\(item\.percentage/.exec(allocation)?.[1];
+    assert.ok(percentageClasses, 'percentage column is present');
+    const tokens = new Set(percentageClasses.split(/\s+/));
+    for (const token of ['shrink-0', 'whitespace-nowrap', 'text-right', 'tabular-nums']) {
+        assert.ok(tokens.has(token), `percentage column preserves ${token}`);
+    }
     assert.doesNotMatch(allocation, /PortfolioAllocationChart|md:pr-24|h-\[250px\]/);
 });

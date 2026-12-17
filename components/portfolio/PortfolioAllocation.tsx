@@ -81,7 +81,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
     const topWeightNet = concentrationSlice ? weightOnNet(concentrationSlice.value, netValue) : null;
 
     return (
-        <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5">
+        <div className="@container surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-3">
                 <span className="text-gray-400 text-sm font-medium">{ti('portfolio.allocation.title')}</span>
                 <span className="text-xs text-gray-500">{ti(showNetRisk ? 'portfolio.allocation.weightsNoteNet' : 'portfolio.allocation.weightsNote')}</span>
@@ -90,7 +90,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
             {slices.length > 0 ? (
                 <ul id="portfolio-allocation-legend" className="w-full space-y-1.5">
                     {slices.map((item, index) => (
-                        <li key={item.symbol} className="flex min-w-0 items-center gap-3">
+                        <li key={item.symbol} className="flex min-w-0 flex-wrap items-center gap-x-3 @sm:flex-nowrap">
                             <Link prefetch={false}
                                 href={`/research/${item.symbol}`}
                                 className="inline-flex min-h-11 w-16 shrink-0 items-center text-sm font-medium text-gray-200 truncate hover:text-teal-300 transition-colors"
@@ -111,7 +111,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                             </span>
                             {showNetRisk && weightOnNet(item.value, netValue) !== null ? (
                                 <span
-                                    className="min-w-20 shrink-0 whitespace-nowrap text-right text-sm font-semibold text-gray-200 tabular-nums"
+                                    className="min-w-20 shrink-0 basis-full whitespace-nowrap text-right text-sm font-semibold text-gray-200 tabular-nums @sm:basis-auto"
                                     data-testid={`allocation-net-weight-${item.symbol}`}
                                     title={ti('portfolio.allocation.netWeightTitle')}
                                 >
