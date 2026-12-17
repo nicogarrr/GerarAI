@@ -14,6 +14,7 @@ export default function SettingsNav() {
   const trigger = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const links = [
+    { href: '/settings', label: t('settings.title') },
     { href: '/settings/perfil', label: t('settings.pages.profile.title') },
     { href: '/settings/conexiones', label: t('settings.pages.connections.title') },
     { href: '/settings/dca-alertas', label: t('settings.pages.dcaAlerts.title') },
