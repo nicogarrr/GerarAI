@@ -17,20 +17,22 @@ import {
  * Campana con badge de alertas abiertas por severidad. El conteo viene de
  * /api/alerts/badge (backend, sin cargar filas); sin dato válido no se
  * pinta badge: nunca un 0 ni un número inventado. Se refresca al volver a
- * la pestaña y cada minuto con la pestaña visible.
+ * la pestaña y cada minuto con la pestaña visible. Mientras recalcula (o
+ * si el recálculo falla de forma transitoria) se mantiene el último valor
+ * bueno: borrarlo hacía parpadear/desaparecer el contador en cada
+ * refresco. Solo una lectura válida lo sustituye y solo perder la sesión
+ * (401/403) o una invalidación expresa de la bandeja lo retira.
  */
 export default function HeaderAlertsLink({ label }: { label: string }) {
     const t = useT();
     const { formatNumber } = useFormat();
     const current = usePathname() === '/alerts';
     const [count, setCount] = useState<OpenAlertsCount | null>(null);
-    // Al entrar en /alerts el conteo traído de otra página deja de valer
-    // (ver efecto): se descarta en render, sin esperar a un efecto.
-    const [wasCurrent, setWasCurrent] = useState(current);
-    if (wasCurrent !== current) {
-        setWasCurrent(current);
-        if (current) setCount(null);
-    }
+    // Al entrar en /alerts el último valor bueno se queda mientras la
+    // bandeja calcula su total exacto y lo publica: descartarlo al
+    // navegar dejaba la campana sin contador durante todo el
+    // «Calculando el total…» (parpadeo al entrar y en cada recálculo).
+    // La publicación de la bandeja lo sustituye en cuanto llega.
     const readVersion = useRef(0);
     const cancelRead = useRef<(() => void) | null>(null);
 
@@ -45,18 +47,27 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
         };
         try {
             const res = await fetch('/api/alerts/badge', { cache: 'no-store', signal: controller.signal });
-            if (!res.ok) throw new Error(`alert badge http ${res.status}`);
+            if (!res.ok) {
+                // Sin sesión/permisos el conteo privado se retira; el
+                // resto (429, 5xx mientras el motor recalcula…) es
+                // transitorio y conserva el último valor bueno.
+                if ((res.status === 401 || res.status === 403) && version === readVersion.current) {
+                    setCount(null);
+                }
+                return;
+            }
             const body = (await res.json()) as { data?: unknown; error?: string | null };
             if (version !== readVersion.current) return;
-            // 429 transitorio: conservar el último badge conocido; el
-            // sondeo del minuto siguiente lo refresca tras la ventana.
-            // Borrarlo hacía desaparecer la campana en la primera carga.
-            if (body.error === 'ui.sectionError.rateLimit') return;
-            setCount(body.error ? null : parseOpenAlertsCount(body.data));
+            // Error de sección (429 incluido) o desglose inválido: no es
+            // un total nuevo, así que no pisa el último bueno. El sondeo
+            // del minuto siguiente lo refresca; borrarlo hacía
+            // desaparecer la campana mientras se recalculaba.
+            if (body.error) return;
+            const next = parseOpenAlertsCount(body.data);
+            if (next) setCount(next);
         } catch {
-            // Fuera de la bandeja no hay filas ni aviso de copia guardada
-            // que den contexto al dato anterior. No presentarlo como actual.
-            if (version === readVersion.current) setCount(null);
+            // Red caída o timeout recalculando: se mantiene el último
+            // valor bueno hasta que una lectura válida lo sustituya.
         } finally {
             window.clearTimeout(timeout);
             if (version === readVersion.current) cancelRead.current = null;
@@ -74,10 +85,9 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
         };
         // En /alerts gobierna su página: una petición independiente podría
         // llegar tarde y sustituir un total más reciente después de actuar.
-        // Tampoco vale el conteo traído de otra página: es otra lectura y
-        // la cabecera enseñaba 68/2.217 mientras el cuerpo ya decía
-        // 67/2.216. Sin conteo publicado por la bandeja, sin badge
-        // (descartado arriba al cambiar `current`).
+        // Hasta que la bandeja publica su total exacto se conserva el
+        // último valor bueno traído de otra página (puede diferir en uno
+        // un instante, pero el contador no desaparece calculando).
         if (current) window.addEventListener(ALERT_INBOX_COUNT, receive);
         else queueMicrotask(() => { if (mounted) void refresh(); });
         // El navegador puede emitir focus y visibilitychange en cualquier

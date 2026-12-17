@@ -947,9 +947,12 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 return;
             }
             // A newer read in another view inherits the unverified count.
+            // La campana conserva el último valor bueno (ya descontado
+            // al triar): borrarla porque la relectura que recalcula el
+            // total falló era el parpadeo/desaparición del contador.
             if (afterMutation || inboxCountNeedsVerification.current) {
                 setTriggered([]);
-                acceptPage(null, true);
+                acceptPage(null);
             }
             failedPage.current = { offset, priorityOnly, query: search };
             setInboxError(true);
@@ -1420,12 +1423,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             setTriggered((prev) => page || previewOnly
                 ? prev.filter((row) => row.id !== item.id)
                 : prev.map((row) => (row.id === item.id ? { ...row, status: updated.status } : row)));
-            // Remove the old bell count as soon as an open alert is changed.
-            // The visible list may adjust locally, but the active inbox read
-            // must confirm the badge, even if the user changes view first.
+            // La campana baja ya con el mismo descuento local que el
+            // cuerpo, sin desaparecer mientras la relectura recalcula
+            // el total exacto (publicar null la borraba hasta que esa
+            // lectura, lenta, respondía). La relectura sigue siendo la
+            // autoridad y pisa este ajuste, también si cambia de vista.
             if (page && item.status === 'open') {
                 inboxCountNeedsVerification.current = true;
-                publishInboxCount(null);
+                publishInboxCount(decrementOpenCount(page.openCount, displaySeverity(item)));
                 setPage((prev) => {
                     if (!prev) return prev;
                     return {
@@ -1440,10 +1445,12 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     };
                 });
             } else if (!page && item.status === 'open') {
-                // Triaje sobre la muestra: la campana anterior ya no
-                // vale y solo la bandeja exacta releída la confirma.
+                // Triaje sobre la muestra (total aún calculando): sin
+                // página exacta no hay descuento que publicar, así que
+                // la campana conserva su último valor bueno hasta que
+                // la bandeja exacta releída lo confirme; publicar null
+                // la hacía desaparecer durante todo el recálculo.
                 inboxCountNeedsVerification.current = true;
-                publishInboxCount(null);
             }
             toast.success(
                 action === 'acknowledge'
