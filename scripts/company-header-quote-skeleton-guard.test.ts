@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 
 /**
  * Guard: la cabecera de la ficha (#grafico) llega por streaming (Suspense de
@@ -37,10 +38,12 @@ describe('ficha: el fallback de la cotización reserva la altura final (sin CLS)
             deferred.includes('fallback={<ResearchSectionSkeleton />}'),
             'las secciones diferidas usan su propio skeleton de sección',
         );
-        assert.ok(
-            !deferred.includes('CompanyHeaderQuoteSkeleton'),
-            'ninguna sección diferida finge el skeleton de cotización',
-        );
+        const source = ts.createSourceFile('DeferredResearchSection.tsx', deferred, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+        const usesQuoteSkeleton = (node: ts.Node): true | undefined => {
+            if (ts.isIdentifier(node) && node.text === 'CompanyHeaderQuoteSkeleton') return true;
+            return ts.forEachChild(node, usesQuoteSkeleton);
+        };
+        assert.ok(!usesQuoteSkeleton(source), 'ninguna sección diferida finge el skeleton de cotización');
         assert.ok(deferred.includes('min-h-[40rem]'), 'la reserva de altura de sección se mantiene');
     });
     it('el skeleton reserva cotización, tira de métricas y el hueco del gráfico', () => {
