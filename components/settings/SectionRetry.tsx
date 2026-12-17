@@ -14,11 +14,11 @@ export default function SectionRetry() {
   const router = useRouter();
   return (
     <div className="space-y-3">
-      <p className="text-sm text-gray-400">{t('settings.unavailable')}</p>
+      <p className="text-base text-gray-400">{t('settings.unavailable')}</p>
       <button
         type="button"
         onClick={() => router.refresh()}
-        className="min-h-11 rounded border border-teal-600 px-4 text-sm text-teal-300"
+        className="min-h-11 rounded border border-teal-600 px-4 text-base text-teal-300"
       >
         {t('settings.common.retry')}
       </button>
