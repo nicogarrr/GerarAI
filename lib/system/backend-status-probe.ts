@@ -69,11 +69,47 @@ export const SERVICE_COMPONENTS = [
 export type ServiceComponent = (typeof SERVICE_COMPONENTS)[number];
 export type ServiceComponents = Record<ServiceComponent, ComponentStatus>;
 
+export type ProviderIssueReason = 'rate_limited' | 'circuit_open' | 'probing';
+export type ProviderIssue = { key: string; name: string; reason: ProviderIssueReason };
+
 export type ServiceStatus = {
   status: BackendStatus;
   components: ServiceComponents;
   freshness: ComponentFreshness;
+  /** Proveedores degradados con nombre y motivo (detalle real, sin TTL). */
+  providerIssues: ProviderIssue[];
 };
+
+// Lista blanca de proveedores nombrables en público (los carriles de
+// precios/fundamentales del agregado, AGGREGATE_SOURCES en el backend):
+// el nombre sale de aquí, nunca de una cadena libre del backend, y un
+// proveedor nuevo no se expone por accidente.
+const PROVIDER_NAMES: Record<string, string> = {
+  yahoo_finance: 'Yahoo Finance',
+  sec_edgar: 'SEC EDGAR',
+  esef: 'ESEF (filings.xbrl.org)',
+  ecb: 'European Central Bank (ECB)',
+  ecb_data: 'BCE (Data Portal)',
+  stooq: 'Stooq',
+};
+
+function providerIssuesOf(data: BackendHealth): ProviderIssue[] {
+  const raw =
+    typeof data.providers === 'object' && data.providers !== null
+      ? (data.providers as Record<string, unknown>)
+      : {};
+  if (!Array.isArray(raw.affected)) return [];
+  const issues: ProviderIssue[] = [];
+  for (const entry of raw.affected) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { key, reason } = entry as Record<string, unknown>;
+    if (typeof key !== 'string' || !(key in PROVIDER_NAMES)) continue;
+    if (reason !== 'rate_limited' && reason !== 'circuit_open' && reason !== 'probing') continue;
+    if (issues.some((issue) => issue.key === key)) continue;
+    issues.push({ key, name: PROVIDER_NAMES[key], reason });
+  }
+  return issues;
+}
 
 /** Ultima ejecucion constatada por componente con cadencia (ISO o null). */
 export type ComponentFreshness = Partial<
@@ -325,7 +361,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   }
 
   const { states: freshnessStates, freshness } = freshnessOf(backend);
-  const freshnessField = { freshness };
+  const freshnessField = { freshness, providerIssues: providerIssuesOf(backend) };
   const components: ServiceComponents = {
     ...baseComponents(backend.status === 'ok' ? 'ok' : 'degraded', authStatus),
     ...(ready?.components ?? {}),
@@ -533,6 +569,7 @@ function parseServiceStatus(body: Record<string, unknown>): ServiceStatus {
       };
     }
   }
+  const providerIssues = providerIssuesOf({ providers: { affected: body.providerIssues } });
   // Titular honesto aunque el cuerpo venga de una sonda anterior o
   // inconsistente: «ok» con algún componente no-ok (login o IA
   // degradados) se lee degradado, nunca operativo.
@@ -540,7 +577,7 @@ function parseServiceStatus(body: Record<string, unknown>): ServiceStatus {
     status === 'ok' && SERVICE_COMPONENTS.some((component) => components[component] !== 'ok')
       ? 'degraded'
       : status;
-  return { status: honestStatus, components, freshness };
+  return { status: honestStatus, components, freshness, providerIssues };
 }
 
 /**
