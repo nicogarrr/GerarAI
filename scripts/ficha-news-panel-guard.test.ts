@@ -17,8 +17,10 @@ test('el archivo conserva fecha localizada y procedencia de la fecha', () => {
     assert.ok(flow.includes("date_source === 'gdelt_first_seen'"));
 });
 
-test('el archivo deduplica el tramo mostrado', () => {
-    assert.ok(page.includes('dedupeNewsEvents(fetchedNews.slice(0, NEWS_PAGE_SIZE))'));
+test('el archivo ordena cronológicamente y deduplica el tramo mostrado', () => {
+    // Misma composición que la portada: sin ordenar, la ficha pintaba
+    // fechas que subían y bajaban (materialidad del backend).
+    assert.ok(page.includes('orderedDedupedNewsEvents(fetchedNews.slice(0, NEWS_PAGE_SIZE))'));
 });
 
 test('sin relleno de traducción bajo el titular', () => {
