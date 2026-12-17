@@ -275,6 +275,35 @@ def holding_company_scenarios(
         evidence_confidence=evidence_confidence,
         downside_risk=holding_discount,
     )
+    if nav_per_share <= 0:
+        # NAV no positivo: valor = NAV x (1 - descuento) invierte cada
+        # palanca habitual (ensanchar el descuento o subir el NAV x1,12
+        # hace el bear/bull MENOS/mas negativo al reves: bear > base >
+        # bull). La dispersion honesta es la magnitud del NAV negativo
+        # con el descuento intacto: bear lo agrava, bull lo alivia.
+        return [
+            ScenarioDefinition(
+                name="bear",
+                probability=probabilities["bear"],
+                assumptions={"nav_per_share": nav_per_share * 1.12, "holding_discount": holding_discount},
+                drivers=["negative_nav_deepens"],
+                description="Negative NAV deepens; discount unchanged (it inverts on a negative NAV).",
+            ),
+            ScenarioDefinition(
+                name="base",
+                probability=probabilities["base"],
+                assumptions={"nav_per_share": nav_per_share, "holding_discount": holding_discount},
+                drivers=["base_nav", "base_discount"],
+                description="Base NAV with standard holding discount.",
+            ),
+            ScenarioDefinition(
+                name="bull",
+                probability=probabilities["bull"],
+                assumptions={"nav_per_share": nav_per_share * 0.88, "holding_discount": holding_discount},
+                drivers=["negative_nav_narrows"],
+                description="Negative NAV narrows; discount unchanged (it inverts on a negative NAV).",
+            ),
+        ]
     return [
         ScenarioDefinition(
             name="bear",
