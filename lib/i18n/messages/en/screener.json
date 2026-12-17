@@ -39,6 +39,8 @@
   "noDataNow": "No data right now.",
   "serverErrorHint": "The GerarAI server could not complete the request. Try again in a few seconds.",
   "loadingPrices": "Loading market prices in the background.",
+  "pricesDelayed": "The price update is taking longer than expected",
+  "pricesLastReadPending": "Prices for this sector were not available on the last check.",
   "noResultsForSector": "No results for {sector} with this filter. Try another sector.",
   "tableRegionLabel": "Opportunities by sector",
   "tableCaption": "Screener opportunities by sector: ticker, name, price, session change, market cap and follow action",
