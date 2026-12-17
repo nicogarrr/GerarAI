@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-// @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 import {
   createFormatters,
   formatClockTime,
@@ -20,6 +19,7 @@ import {
   formatPercent,
   formatYear,
   normalizeVisibleFormat,
+  // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 } from '../lib/format.ts';
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 import { dedupeEightKEntries, dedupeMacroEvents } from '../lib/calendar/macro-events-dedupe.ts';

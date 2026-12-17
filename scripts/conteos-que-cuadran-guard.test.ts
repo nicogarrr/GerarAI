@@ -46,12 +46,17 @@ test('cartas: la cabecera anuncia el total y el autor elegido lleva su cuenta', 
 });
 
 test('resúmenes: suben + bajan + sin cambio = medidos (16 + 22 + 1 = 39)', () => {
-    const quote = (symbol: string, changePercent: number) => ({ symbol, changePercent, timestamp: 1 });
+    type Quote = NonNullable<Parameters<typeof pulsoHoy>[0][number]>;
+    const quote = (symbol: string, changePercent: number): Quote => ({
+        symbol, nameKey: 'gspc', kind: 'indice', unit: 'index', decimals: 2,
+        price: 100, change: changePercent, changePercent, timestamp: 1,
+        currency: null, session: 'regular', exchangeName: null, instrumentType: null,
+    });
     const quotes = [
         ...Array.from({ length: 16 }, (_, i) => quote(`U${i}`, 0.5)),
         ...Array.from({ length: 22 }, (_, i) => quote(`D${i}`, -0.5)),
         quote('F0', 0.001),
-    ] as Parameters<typeof pulsoHoy>[0];
+    ];
     const pulso = pulsoHoy(quotes);
     assert.equal(pulso.suben + pulso.bajan + pulso.planos, pulso.medidos);
     assert.deepEqual([pulso.suben, pulso.bajan, pulso.planos, pulso.medidos], [16, 22, 1, 39]);
