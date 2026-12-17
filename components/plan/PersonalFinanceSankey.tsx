@@ -27,7 +27,7 @@ export function PersonalFinanceSankey({
     income: number | null;
     /** Retiradas netas del bróker: segunda fuente cuando superan a las aportaciones. */
     withdrawals?: number;
-    /** Exceso sobre los ingresos cubierto con el saldo previo: tercera fuente. */
+    /** Déficit calculado con los movimientos del periodo, sin origen identificado. */
     deficit?: number;
     flows: SankeyFlow[];
     currency: string;

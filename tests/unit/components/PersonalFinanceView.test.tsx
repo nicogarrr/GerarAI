@@ -183,7 +183,7 @@ describe('personal-finance: normalización del contrato', () => {
         expect(data.flows).toEqual([{ id: 'essential', label: 'Gastos esenciales', value: 3400 }]);
     });
 
-    it('déficit del periodo entra como fuente del saldo previo', () => {
+    it('el déficit cuadra los flujos sin atribuir un origen', () => {
         // Gastos 1300 sobre ingresos 1000: sin la fuente de déficit los
         // destinos sumaban más que la fuente (% > 100 %).
         const data = normalizePersonalFinance({
@@ -249,6 +249,48 @@ describe('PersonalFinanceView', () => {
         expect(markup).toContain('<caption');
         expect(markup).toContain('scope="col"');
         expect(markup).toContain('aria-hidden="true"'); // gráfico decorativo
+    });
+
+    it.each([
+        ['es', 'Déficit del periodo (origen no identificado)', '300,00 €', '23,1 %'],
+        ['en', 'Period shortfall (source unknown)', '€300.00', '23.1%'],
+    ] as const)('identifica el déficit, no lo atribuye al saldo declarado (%s)', (locale, label, amount, share) => {
+        const summary = {
+            ...RAW.summary, income: 1000, expenses: 1300, essential_expenses: 900,
+            nonessential_expenses: 400, savings: -300, contributions: 0, withdrawals: 0,
+            net_contributions: 0, remainder: -300,
+        };
+        // El saldo declarado de hoy no demuestra cómo se financió ese periodo.
+        // Un backend previo puede enviar la etiqueta errónea: la UI la ignora.
+        const legacy = {
+            nodes: [
+                { id: 'income', label: 'Ingresos' },
+                { id: 'deficit', label: 'Del saldo previo', kind: 'deficit' },
+                { id: 'essential', label: 'Esenciales' },
+                { id: 'nonessential', label: 'No esenciales' },
+            ],
+            links: [
+                { source: 'deficit', target: 'income', value: 300 },
+                { source: 'income', target: 'essential', value: 900 },
+                { source: 'income', target: 'nonessential', value: 400 },
+            ],
+        };
+        const renderPeriod = (sankey?: typeof legacy) => (
+            <LocaleProvider locale={locale}>
+                <PersonalFinanceView initialData={normalizePersonalFinance({ ...RAW, summary, sankey })} />
+            </LocaleProvider>
+        );
+        const assertDeficitRow = () => {
+            const row = screen.getByRole('rowheader', { name: label }).closest('tr')!;
+            expect(within(row).getByText(amount)).toBeInTheDocument();
+            expect(within(row).getByText(share)).toBeInTheDocument();
+            expect(screen.queryByRole('rowheader', { name: /saldo previo|prior balance/i })).not.toBeInTheDocument();
+        };
+        const legacyView = renderDom(renderPeriod(legacy));
+        assertDeficitRow();
+        legacyView.unmount();
+        renderDom(renderPeriod());
+        assertDeficitRow();
     });
 
     it('formulario de colchón y movimientos editables', () => {

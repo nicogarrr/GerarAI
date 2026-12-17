@@ -310,7 +310,7 @@
       "share": "% del total",
       "empty": "Registra ingresos y gastos para ver el reparto.",
       "withdrawals": "Retiradas del bróker",
-      "deficit": "Del saldo previo"
+      "deficit": "Déficit del periodo (origen no identificado)"
     },
     "monthly": {
       "title": "Mes a mes",
