@@ -99,6 +99,11 @@ describe('/api/backend-status: estado por componente', () => {
             version: 'main-22db97ba',
             components: ALL_COMPONENTS_OK,
             freshness: EXPECTED_FRESHNESS,
+            // El detalle de proveedores forma parte del contrato aunque
+            // no haya ninguno afectado: la banda y /estado lo leen del
+            // mismo cuerpo y no deben distinguir «sin detalle» de
+            // «detalle vacío» según la rama de la sonda.
+            providerIssues: [],
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(String(fetchMock.mock.calls[0][0])).toBe('http://backend:8000/api/health');
@@ -131,14 +136,30 @@ describe('/api/backend-status: estado por componente', () => {
         expect(body.components.redis).toBe('unknown');
     });
 
-    it('readiness 503 (dependencia dura, LLM): down con HTTP 503', async () => {
+    // Readiness responde 503 también cuando solo falla la IA (cuota o
+    // configuración): eso degrada el servicio, no lo tumba. Antes este
+    // caso se leía como caída y el agregado alternaba Caído/Degradado
+    // según la sonda que tocara, con el resto del servicio en pie.
+    it('readiness 503 solo por LLM: degraded con HTTP 200, no caída', async () => {
         mockProbe(healthOk(), readinessOk({ ...ALL_CHECKS_OK, llm: 'error:ConfigError' }, 503));
+        const res = await GET();
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('llm');
+        expect(body.components.llm).toBe('degraded');
+        expect(body.since).toEqual(expect.any(String));
+    });
+
+    it('readiness 503 por la base de datos (dependencia dura): down con HTTP 503', async () => {
+        mockProbe(healthOk(), readinessOk({ ...ALL_CHECKS_OK, database: 'error:OperationalError' }, 503));
         const res = await GET();
         expect(res.status).toBe(503);
         const body = await res.json();
         expect(body.status).toBe('down');
-        expect(body.reason).toBe('llm');
-        expect(body.components.llm).toBe('degraded');
+        expect(body.reason).toBe('database');
+        expect(body.components.database).toBe('degraded');
+        expect(body.since).toEqual(expect.any(String));
     });
 
     it('un check que falta en readiness cuenta como no-ok', async () => {
