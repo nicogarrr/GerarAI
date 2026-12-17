@@ -2,6 +2,7 @@ import type { TaxAssistant as TaxAssistantData } from '@/lib/actions/taxes.actio
 import { ExternalLink } from 'lucide-react';
 import { InfoTip } from '@/components/ui/info-tip';
 
+import { isValidDateOnly, type Formatters } from '@/lib/format';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
 type T = TranslateFn;
@@ -160,7 +161,13 @@ const isStatus = (value: unknown): value is (typeof STATUSES)[number] =>
  * o paso desconocido para esta versión se muestra como «sin datos», nunca
  * como correcto. `assistant = null` es «no disponible», no «todo en orden».
  */
-export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistantData | null; t: T }) {
+export default function TaxAssistant({ assistant, t, formatUserDate }: {
+    assistant: TaxAssistantData | null;
+    t: T;
+    formatUserDate: Formatters['formatUserDate'];
+}) {
+    // Los plazos y las fechas del libro son días civiles, no instantes.
+    const dateLabel = (value: unknown) => isValidDateOnly(value) ? formatUserDate(value) : '';
     const L = labels(t);
     const header = (
         <>
@@ -189,7 +196,9 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
         (u) => typeof u === 'string' && u.startsWith('https://sede.agenciatributaria.gob.es/'),
     );
     const win = guide?.filing_window;
-    const guideWindow = win && typeof win.from === 'string' && typeof win.to === 'string' ? { from: win.from, to: win.to } : null;
+    const guideFrom = dateLabel(win?.from);
+    const guideTo = dateLabel(win?.to);
+    const guideWindow = guideFrom && guideTo ? { from: guideFrom, to: guideTo } : null;
     const overall = isStatus(assistant.overall) ? assistant.overall : 'desconocido';
     const calendar = assistant.calendar && Array.isArray(assistant.calendar.milestones)
         ? assistant.calendar : null;
@@ -273,32 +282,39 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                 <div data-testid="tax-calendar" className="mt-4 rounded-md border border-gray-800 px-3 py-2">
                     <h3 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{L.calendarTitle}<InfoTip label={L.calendarTitle}><p>{L.calendarDisclaimer}</p></InfoTip></h3>
                     <ul className="mt-2 flex flex-col gap-2">
-                        {calendar.milestones.map((m) => (
-                            <li key={m.id} data-milestone={m.id} data-status={m.status}
-                                className={`rounded-md border px-3 py-2 text-xs ${calendarAlerts.has(m.id) ? 'border-gray-600/50 text-gray-200' : 'border-gray-800 text-gray-300'}`}>
-                                <span className="font-semibold text-gray-100">{L.calendarMilestones[m.id] ?? m.id}</span>
-                                {' · '}{L.calendarStatus[m.status] ?? m.status}
-                                {m.starts_on && m.ends_on ? (
-                                    <span className="block text-gray-400">
-                                        {t('taxes.assistant.calendar.window', { from: m.starts_on, to: m.ends_on })}
-                                        {typeof m.days_to_end === 'number' && m.status === 'en_curso'
-                                            ? ` · ${t('taxes.assistant.calendar.daysToEnd', { days: m.days_to_end })}` : ''}
-                                        {typeof m.days_to_start === 'number' && m.status === 'proximo'
-                                            ? ` · ${t('taxes.assistant.calendar.daysToStart', { days: m.days_to_start })}` : ''}
-                                    </span>
-                                ) : (
-                                    <span className="block text-gray-400">{t('taxes.assistant.calendar.habitual')}</span>
-                                )}
-                                {m.sell_by ? (
-                                    <span className="block text-gray-400">{t('taxes.assistant.calendar.sellBy', { date: m.sell_by })}</span>
-                                ) : null}
-                                {m.domiciliacion_hasta && m.segundo_plazo ? (
-                                    <span className="block text-gray-400">
-                                        {t('taxes.assistant.calendar.domiciliacion', { date: m.domiciliacion_hasta, segundo: m.segundo_plazo })}
-                                    </span>
-                                ) : null}
-                            </li>
-                        ))}
+                        {calendar.milestones.map((m) => {
+                            const from = dateLabel(m.starts_on);
+                            const to = dateLabel(m.ends_on);
+                            const sellBy = dateLabel(m.sell_by);
+                            const debitBy = dateLabel(m.domiciliacion_hasta);
+                            const secondPayment = dateLabel(m.segundo_plazo);
+                            return (
+                                <li key={m.id} data-milestone={m.id} data-status={m.status}
+                                    className={`rounded-md border px-3 py-2 text-xs ${calendarAlerts.has(m.id) ? 'border-gray-600/50 text-gray-200' : 'border-gray-800 text-gray-300'}`}>
+                                    <span className="font-semibold text-gray-100">{L.calendarMilestones[m.id] ?? m.id}</span>
+                                    {' · '}{L.calendarStatus[m.status] ?? m.status}
+                                    {from && to ? (
+                                        <span className="block text-gray-400">
+                                            {t('taxes.assistant.calendar.window', { from, to })}
+                                            {typeof m.days_to_end === 'number' && m.status === 'en_curso'
+                                                ? ` · ${t('taxes.assistant.calendar.daysToEnd', { days: m.days_to_end })}` : ''}
+                                            {typeof m.days_to_start === 'number' && m.status === 'proximo'
+                                                ? ` · ${t('taxes.assistant.calendar.daysToStart', { days: m.days_to_start })}` : ''}
+                                        </span>
+                                    ) : (
+                                        <span className="block text-gray-400">{m.starts_on || m.ends_on ? t('common.na') : t('taxes.assistant.calendar.habitual')}</span>
+                                    )}
+                                    {sellBy ? (
+                                        <span className="block text-gray-400">{t('taxes.assistant.calendar.sellBy', { date: sellBy })}</span>
+                                    ) : null}
+                                    {debitBy && secondPayment ? (
+                                        <span className="block text-gray-400">
+                                            {t('taxes.assistant.calendar.domiciliacion', { date: debitBy, segundo: secondPayment })}
+                                        </span>
+                                    ) : null}
+                                </li>
+                            );
+                        })}
                     </ul>
                     <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs text-gray-400">
                         {(Array.isArray(calendar.checklist) ? calendar.checklist : [])
@@ -320,7 +336,7 @@ export default function TaxAssistant({ assistant, t }: { assistant: TaxAssistant
                             className="rounded-md border border-gray-800 px-3 py-2 text-xs text-gray-300">
                             <span className="font-semibold text-gray-100">
                                 {L.queueSources[item.source] ?? item.source}
-                                {[item.ticker, item.country, item.date, item.currency].filter(Boolean).map((v) => ` · ${v}`).join('')}
+                                {[item.ticker, item.country, dateLabel(item.date), item.currency].filter(Boolean).map((v) => ` · ${v}`).join('')}
                             </span>
                             <span className="block text-gray-400">{L.queueReasons[item.kind] ?? item.reason}</span>
                         </li>

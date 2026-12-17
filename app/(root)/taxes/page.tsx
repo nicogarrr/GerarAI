@@ -8,7 +8,7 @@ import { getModelo720File, getTaxAssistant, getModelo720Thresholds, getTaxHoldin
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { USER_TZ } from '@/lib/format';
-import { getT } from '@/lib/i18n/server';
+import { getFormat, getT } from '@/lib/i18n/server';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { isAppError, isAuthError } from '@/lib/types/errors';
 import { asTaxTab } from '@/lib/taxes/tabs';
@@ -63,7 +63,7 @@ function asFiscalYear(raw: string | undefined): number {
 }
 
 export default async function TaxesPage({ searchParams }: PageProps) {
-    const t = await getT();
+    const [t, { formatUserDate }] = await Promise.all([getT(), getFormat()]);
     let userId: string;
     try {
         userId = (await requireAuthenticatedUser()).id;
@@ -128,7 +128,7 @@ export default async function TaxesPage({ searchParams }: PageProps) {
                 </a>
             </header>
 
-            <TaxAssistant assistant={assistantRead.value} t={t} />
+            <TaxAssistant assistant={assistantRead.value} t={t} formatUserDate={formatUserDate} />
 
             <TaxesView initialHoldings={holdings} initialReport={report} initialThresholds720={thresholds720} initialFile720={file720} initialThresholds720Unavailable={thresholds720Unavailable} year={fiscalYear} userId={userId} initialTab={initialTab} />
         </main>
