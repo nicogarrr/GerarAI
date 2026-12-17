@@ -1,5 +1,5 @@
 // @ts-expect-error TS5097: node --test (--experimental-strip-types) necesita la extensión.
-import { searchRelevanceRank } from './relevance.ts';
+import { sameIssuerName, searchRelevanceRank } from './relevance.ts';
 
 /**
  * Orden por relevancia textual (lib/search/relevance), estable dentro de
@@ -32,60 +32,53 @@ export function rankSearchResults<T extends { symbol: string; name?: string }>(q
  * se funde por entidad: no hay evidencia de que sean la misma empresa.
  * Se descartan filas sin símbolo, que no pueden abrir ninguna ficha.
  */
-const CORPORATE_SUFFIXES = new Set([
-  'INC', 'CORP', 'CORPORATION', 'LTD', 'LIMITED', 'PLC', 'SA', 'SAB', 'NV',
-  'AG', 'SE', 'CO', 'COMPANY', 'HOLDING', 'HOLDINGS', 'GROUP', 'THE',
-]);
-
-function entityNameKey(name: string | undefined): string {
-  if (!name) return '';
-  const raw = name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase()
-    .split(/[^A-Z0-9]+/)
-    .filter(Boolean);
-  // Siglas deletreadas pegadas: «Banco Santander, S.A.» y «Banco Santander
-  // SA» son el mismo emisor; sin pegarlas, S/A no casaban con el sufijo SA
-  // y la misma empresa salía dos veces. Igual «N.V.» frente a NV.
-  const collapsed: string[] = [];
-  let inSingleLetterRun = false;
-  for (const token of raw) {
-    if (token.length === 1 && inSingleLetterRun) {
-      collapsed[collapsed.length - 1] += token;
-    } else {
-      collapsed.push(token);
-      inSingleLetterRun = token.length === 1;
-    }
-  }
-  return collapsed.filter((token) => !CORPORATE_SUFFIXES.has(token)).join(' ');
+function symbolBaseAndSuffix(symbol: string): { base: string; suffix: string } {
+  const [base, suffix = ''] = symbol.split(/[.-]/);
+  return { base, suffix };
 }
 
-function entityKey(symbol: string, name: string | undefined): string {
-  const [base, suffix] = symbol.split(/[.-]/);
-  // Clase de acciones (BRK.A/BRK.B): cada clase es una fila legítima.
-  if (suffix && /^[ABC]$/.test(suffix)) return '';
-  const nameKey = entityNameKey(name);
-  // Sin nombre real no hay evidencia de misma empresa: si el nombre es el
-  // símbolo a secas («MSFT» en MSFT y MSFT.MX) no se funde. Pero un nombre
-  // real que se reduce al ticker al quitar sufijos («ASML Holding NV» →
-  // ASML) sí es evidencia y debe fundir con ASML.AS.
-  const bareName = (name ?? '').trim().toUpperCase();
-  if (!base || !nameKey || bareName === base || bareName === symbol) return '';
-  return `${base}|${nameKey}`;
+/**
+ * Misma empresa en dos listados: mismo ticker base y nombre del mismo
+ * emisor (sameIssuerName: ITX «Industria de Diseño Textil» y ITX.MC
+ * «Inditex (Industria de Diseño Textil)» comparten DISENO/TEXTIL aunque el
+ * nombre entero difiera). No se funden clases de acciones (BRK.A/BRK.B:
+ * sufijo de una letra A/B/C es clase, no bolsa) ni emisores distintos con
+ * el mismo base (ALM Almonty frente a ALM.MC Almirall). Sin nombre real
+ * no hay evidencia: si el nombre es el símbolo a secas («MSFT» en MSFT y
+ * MSFT.MX) no se funde; un nombre real que se reduce al ticker al quitar
+ * sufijos («ASML Holding NV») sí es evidencia y funde con ASML.AS.
+ */
+function sameListedIssuer(
+  a: { symbol: string; name?: string },
+  b: { symbol: string; name?: string },
+): boolean {
+  const left = symbolBaseAndSuffix(a.symbol);
+  const right = symbolBaseAndSuffix(b.symbol);
+  if (!left.base || left.base !== right.base) return false;
+  const isClass = (suffix: string) => /^[ABC]$/.test(suffix);
+  if (isClass(left.suffix) && isClass(right.suffix)) return false;
+  const bareName = (row: { symbol: string; name?: string }, base: string) => {
+    const name = (row.name ?? '').trim().toUpperCase();
+    return !name || name === base || name === row.symbol;
+  };
+  if (bareName(a, left.base) || bareName(b, right.base)) return false;
+  return sameIssuerName(a.name, b.name);
 }
 
 export function dedupeStocksBySymbol<T extends { symbol: string; name?: string }>(stocks: readonly T[]): T[] {
   const seenSymbols = new Set<string>();
-  const seenEntities = new Set<string>();
   const out: T[] = [];
   for (const stock of stocks) {
     const symbol = stock.symbol.trim().toUpperCase().replace(/-/g, '.');
     if (!symbol || seenSymbols.has(symbol)) continue;
-    const entity = entityKey(symbol, stock.name);
-    if (entity && seenEntities.has(entity)) continue;
+    // Se conserva la primera aparición: en la paleta manda favorito >
+    // reciente > popular, y en resultados el orden ya trae relevancia y
+    // mercado canónico aplicados por el servidor.
+    if (out.some((kept) => sameListedIssuer(
+      { symbol, name: stock.name },
+      { symbol: kept.symbol.trim().toUpperCase().replace(/-/g, '.'), name: kept.name },
+    ))) continue;
     seenSymbols.add(symbol);
-    if (entity) seenEntities.add(entity);
     out.push(stock);
   }
   return out;
