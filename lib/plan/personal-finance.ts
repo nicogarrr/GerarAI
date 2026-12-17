@@ -414,7 +414,10 @@ export interface EntryInput {
     note: string;
 }
 
-export function validateSettings(input: SettingsInput): string | null {
+/** Campo de ajustes que no valida; el formulario lo traduce a su clave i18n. */
+export type SettingsFieldError = 'cash' | 'essential' | 'cushion' | 'date' | 'currency';
+
+export function validateSettings(input: SettingsInput): SettingsFieldError | null {
     if (!Number.isFinite(input.cashOutsideBroker) || input.cashOutsideBroker < 0) return 'cash';
     if (!Number.isFinite(input.essentialMonthlyExpenses) || input.essentialMonthlyExpenses < 0) return 'essential';
     if (!Number.isInteger(input.cushionMonths) || input.cushionMonths < 0 || input.cushionMonths > 24) return 'cushion';
@@ -423,7 +426,10 @@ export function validateSettings(input: SettingsInput): string | null {
     return null;
 }
 
-export function validateEntry(input: EntryInput): string | null {
+/** Campo del movimiento que no valida; el formulario lo traduce a su clave i18n. */
+export type EntryFieldError = 'kind' | 'category' | 'date' | 'amount';
+
+export function validateEntry(input: EntryInput): EntryFieldError | null {
     if (input.kind !== 'income' && input.kind !== 'expense') return 'kind';
     if (input.pending && input.kind !== 'expense') return 'kind';
     if (!input.category.trim()) return 'category';
