@@ -39,14 +39,33 @@ const QUIET = 'inline-flex min-h-11 items-center justify-center rounded-lg borde
  * citadas al sincronizar.
  */
 export async function CommunityTheses(
-  { query = '', selectedId }: { query?: string; selectedId?: number },
+  { query = '', selectedId, offset = 0, commentOffset = 0 }: {
+    query?: string; selectedId?: number; offset?: number; commentOffset?: number;
+  },
 ) {
-  const [t, fmt, theses, notifications, detail, comments] = await Promise.all([
-    getT(), getFormat(), getCommunityTheses(query), getCommunityNotifications(),
+  const [t, fmt, feedPage, notifications, detail, commentPage] = await Promise.all([
+    getT(), getFormat(), getCommunityTheses(query, offset), getCommunityNotifications(),
     selectedId ? getCommunityThesisDetail(selectedId) : null,
     // Una sola conversación, nunca una petición por cada tarjeta del listado.
-    selectedId ? getCommunityThesisComments(selectedId) : null,
+    selectedId ? getCommunityThesisComments(selectedId, commentOffset) : null,
   ]);
+  const theses = feedPage?.items ?? null;
+  const comments = commentPage?.items ?? null;
+  const feedHref = (nextOffset: number) => {
+    const params = new URLSearchParams();
+    if (query) params.set('tesis', query);
+    if (nextOffset > 0) params.set('tesisOffset', String(nextOffset));
+    const suffix = params.size ? `?${params}` : '';
+    return `/comunidad${suffix}#community-theses-title`;
+  };
+  const commentsHref = (nextOffset: number) => {
+    const params = new URLSearchParams();
+    if (query) params.set('tesis', query);
+    if (offset > 0) params.set('tesisOffset', String(offset));
+    if (selectedId) params.set('leer', String(selectedId));
+    if (nextOffset > 0) params.set('comentariosOffset', String(nextOffset));
+    return `/comunidad?${params}#community-thesis-comments-${selectedId}`;
+  };
 
   // «leer» puede venir de un enlace directo, de otra página o de una
   // búsqueda anterior. El detalle manda también en versión y permisos.
@@ -275,7 +294,7 @@ export async function CommunityTheses(
             {t('common.actions.back')}
           </Link>
         </div>
-      ) : !theses.length && query.trim() ? (
+      ) : !theses.length && offset === 0 && query.trim() ? (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <p className="min-w-0 text-sm text-gray-400 [overflow-wrap:anywhere]" role="status">
             {t('common.states.noResults')}: «{query.trim()}»
@@ -284,7 +303,7 @@ export async function CommunityTheses(
             {t('common.actions.back')}
           </Link>
         </div>
-      ) : !rows.length ? (
+      ) : !rows.length && offset === 0 ? (
         /* Vacio en una linea: el alta ya va plegada justo encima y
            Screener tiene su salida en la seccion tranquila; el hint y
            los dos botones repetian ambas acciones. */
@@ -525,6 +544,27 @@ export async function CommunityTheses(
                     ))}
                   </ul>
                 ) : null}
+                {commentPage && (commentOffset > 0 || commentPage.hasMore) ? (
+                  <nav aria-label={t('research.communityTheses.comments')} className="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-400">
+                    <span>{comments?.length
+                      ? t('knowledge.pagerRange', {
+                        start: commentOffset + 1,
+                        end: commentOffset + comments.length,
+                        total: commentPage.total,
+                      })
+                      : t('knowledge.pagerRangeZero', { total: commentPage.total })}</span>
+                    {commentOffset > 0 ? (
+                      <Link className={QUIET} href={commentsHref(Math.max(0, commentOffset - 100))}>
+                        {t('knowledge.pagerPrevious')}
+                      </Link>
+                    ) : null}
+                    {commentPage.hasMore && commentPage.nextOffset !== null ? (
+                      <Link className={QUIET} href={commentsHref(commentPage.nextOffset)}>
+                        {t('knowledge.pagerNext')}
+                      </Link>
+                    ) : null}
+                  </nav>
+                ) : null}
                 <MutationForm
                   action={commentCommunityThesis.bind(null, thesis.id)}
                   className="mt-2 flex flex-wrap items-start gap-2"
@@ -592,6 +632,28 @@ export async function CommunityTheses(
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {feedPage && (offset > 0 || feedPage.hasMore) ? (
+        <nav aria-label={t('research.communityTheses.title')} className="mt-4 flex flex-wrap items-center gap-2 text-sm text-gray-400">
+          <span>{theses?.length
+            ? t('knowledge.pagerRange', {
+              start: offset + 1,
+              end: offset + theses.length,
+              total: feedPage.total,
+            })
+            : t('knowledge.pagerRangeZero', { total: feedPage.total })}</span>
+          {offset > 0 ? (
+            <Link className={QUIET} href={feedHref(Math.max(0, offset - 50))}>
+              {t('knowledge.pagerPrevious')}
+            </Link>
+          ) : null}
+          {feedPage.hasMore && feedPage.nextOffset !== null ? (
+            <Link className={QUIET} href={feedHref(feedPage.nextOffset)}>
+              {t('knowledge.pagerNext')}
+            </Link>
+          ) : null}
+        </nav>
       ) : null}
     </section>
   );
