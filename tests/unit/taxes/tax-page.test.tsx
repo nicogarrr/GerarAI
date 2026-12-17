@@ -3,7 +3,8 @@ import { AppError, AuthenticationError } from '@/lib/types/errors';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en', assistant: null as unknown, thresholds: {} as unknown }));
+const h = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en', assistant: null as unknown, thresholds: {} as unknown, holdings: [] as unknown, report: {} as unknown, refresh: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }));
 
 vi.mock('@/lib/i18n/server', async () => {
   const { createTranslator } = await import('@/lib/i18n/translate');
@@ -15,17 +16,17 @@ vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: vi.fn() }));
 vi.mock('@/components/taxes/TaxesView', async () => {
   // Keep the actual threshold card, mock the rest of the view.
   const { Modelo720Section } = await import('@/components/taxes/FilingSections');
-  return { default: ({ initialThresholds720, initialThresholds720Unavailable }: {
-    initialThresholds720: Record<string, unknown> | null; initialThresholds720Unavailable: boolean;
+  return { default: ({ initialReport, initialThresholds720, initialThresholds720Unavailable }: {
+    initialReport: Record<string, unknown> | null; initialThresholds720: Record<string, unknown> | null; initialThresholds720Unavailable: boolean;
   }) => (
-    <div data-testid="taxes-view">
+    <div data-testid="taxes-view" data-report-state={initialReport?.state ?? undefined}>
       <Modelo720Section thresholds={initialThresholds720} file720={null} unavailable={initialThresholds720Unavailable} />
     </div>
   ) };
 });
 vi.mock('@/lib/actions/taxes.actions', () => ({
-  getTaxHoldings: async () => [],
-  getTaxReport: async () => ({}),
+  getTaxHoldings: async () => { if (h.holdings instanceof Error) throw h.holdings; return h.holdings; },
+  getTaxReport: async () => { if (h.report instanceof Error) throw h.report; return h.report; },
   getModelo720Thresholds: async () => {
     if (h.thresholds instanceof Error) throw h.thresholds;
     return h.thresholds;
@@ -37,16 +38,20 @@ vi.mock('@/lib/actions/taxes.actions', () => ({
   },
 }));
 
+import { LocaleProvider } from '@/lib/i18n/client';
 import TaxesPage from '@/app/(root)/taxes/page';
 
 async function renderPage() {
   const ui = await TaxesPage({ searchParams: Promise.resolve({ year: '2025' }) });
-  render(ui as React.ReactElement);
+  render(<LocaleProvider locale={h.locale}>{ui}</LocaleProvider>);
 }
 
 beforeEach(() => {
   h.locale = 'es';
   h.thresholds = {};
+  h.holdings = [];
+  h.report = {};
+  h.refresh.mockClear();
   h.assistant = { fiscal_year: 2025, overall: 'ok', disclaimer: 'd', steps: [{ id: 'datos', status: 'ok', code: 'datos.ok', detail: 'DETALLE_BACKEND' }], review_queue: [{ source: 'ventas', kind: 'over_sell', ticker: 'AAA', reason: 'r' }] };
 });
 
@@ -176,6 +181,37 @@ describe('pagina /taxes', () => {
   it('una sesion caducada en el asistente se propaga, no se pinta como no disponible', async () => {
     h.assistant = new AuthenticationError();
     await expect(TaxesPage({ searchParams: Promise.resolve({ year: '2025' }) })).rejects.toBeInstanceOf(AuthenticationError);
+  });
+
+  it.each(['holdings', 'report'] as const)('la lectura fiscal limitada (%s) no se vuelve un ejercicio vacío', async (source) => {
+    h[source] = new AppError('stub', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 75 });
+    await renderPage();
+    expect(screen.getByRole('alert')).toHaveTextContent('Demasiadas peticiones');
+    const retry = screen.getByRole('button', { name: /Reintentar en 75 s/ });
+    expect(retry).toBeDisabled();
+    fireEvent.click(retry);
+    expect(h.refresh).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('taxes-view')).not.toBeInTheDocument();
+  });
+
+  it('si las dos lecturas limitan, usa la mayor espera enviada', async () => {
+    h.holdings = new AppError('stub holdings', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 70 });
+    h.report = new AppError('stub report', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 119 });
+    await renderPage();
+    expect(screen.getByRole('button', { name: /Reintentar en 119 s/ })).toBeDisabled();
+  });
+
+  it.each([400, 404])('un HTTP %i del informe no afirma que no se haya generado', async status => {
+    const error = new AppError('stub', 'RESEARCH_API_ERROR', status);
+    h.report = error;
+    await expect(TaxesPage({ searchParams: Promise.resolve({ year: '2025' }) })).rejects.toBe(error);
+  });
+
+  it('el informe realmente no generado conserva su estado válido', async () => {
+    h.report = { state: 'not_generated', persisted: false, summary: null };
+    await renderPage();
+    expect(screen.getByTestId('taxes-view')).toHaveAttribute('data-report-state', 'not_generated');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it.each([429, 404])('un error HTTP %i leyendo el 720 no equivale a un chequeo sin generar', async (status) => {
