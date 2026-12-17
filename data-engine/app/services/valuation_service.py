@@ -1087,30 +1087,116 @@ def _fair_value_range(result: dict, cross: dict) -> dict | None:
     }
 
 
-def _attach_dcf_engine_reconciliation(result: dict) -> None:
-    """Attach the raw model audit before FX without changing the engine result contract."""
+def _scenario_probabilities(trace: dict) -> dict:
+    """Probabilidades bear/base/bull de la corrida, venga del motor que venga.
+
+    Cada familia las deja en un sitio: sectorial/múltiplos/DDM en
+    ``trace.probabilities``, DCF/SOTP/escenarios declarados en
+    ``trace.scenarios.<nombre>.definition.probability`` y el motor de
+    escenarios además en ``trace.scenario_set.scenarios[]``. Sin esto la
+    reconciliación oficial solo existía para standard_dcf y una
+    aseguradora (BRK.B: base 268 frente a esperado 238) enseñaba el
+    escenario base en Valoración sin la cifra oficial que Inicio y la
+    ficha ya publicaban como valor justo.
+    """
+    for key in ("probabilities", "scenario_probabilities"):
+        raw = trace.get(key)
+        if isinstance(raw, dict) and any(raw.get(name) is not None for name in ("bear", "base", "bull")):
+            return {name: raw.get(name) for name in ("bear", "base", "bull")}
+    definitions = trace.get("scenarios")
+    if isinstance(definitions, dict):
+        probabilities = {
+            name: ((definitions.get(name) or {}).get("definition") or {}).get("probability")
+            if isinstance(definitions.get(name), dict) else None
+            for name in ("bear", "base", "bull")
+        }
+        if any(value is not None for value in probabilities.values()):
+            return probabilities
+    scenario_set = trace.get("scenario_set")
+    declared = scenario_set.get("scenarios") if isinstance(scenario_set, dict) else None
+    if isinstance(declared, list):
+        probabilities = {
+            str(item.get("name")): item.get("probability")
+            for item in declared if isinstance(item, dict)
+        }
+        return {name: probabilities.get(name) for name in ("bear", "base", "bull")}
+    return {name: None for name in ("bear", "base", "bull")}
+
+
+def _attach_engine_reconciliation(result: dict) -> None:
+    """Attach the raw model audit before FX without changing the engine result contract.
+
+    General para todo motor con escenarios (no solo standard_dcf): la
+    cifra oficial es el esperado ponderado, la misma que la lectura
+    canónica sirve en Inicio/ficha; el base es un escenario, no un
+    segundo valor justo rival.
+    """
     trace = result.get("trace")
-    if not isinstance(trace, dict) or trace.get("engine") != "standard_dcf" or "expected_value" not in result:
+    if not isinstance(trace, dict) or "expected_value" not in result:
         return
-    definitions = (trace.get("scenarios") or {})
-    probabilities = {key: (definitions.get(key, {}).get("definition") or {}).get("probability")
-                     for key in ("bear", "base", "bull")}
+    if isinstance(trace.get("reconciliation"), dict):
+        return
+    engine = trace.get("engine") or trace.get("resolved_engine")
+    if not isinstance(engine, str) or not engine:
+        return
     reverse = result.get("reverse_dcf") or {}
     trace["reconciliation"] = build_reconciliation(
-        engine="standard_dcf", official_key="expected_value",
+        engine=engine, official_key="expected_value",
         values={key: result.get(f"{key}_value") for key in ("bear", "base", "bull")},
-        probabilities=probabilities, expected=result.get("expected_value"),
+        probabilities=_scenario_probabilities(trace), expected=result.get("expected_value"),
         reverse={**reverse, "method": (reverse.get("trace") or {}).get("method")} if reverse else None,
         expected_note=(result.get("scenario_notes") or {}).get("expected"),
     )
+
+
+# Nombre histórico (tests y lectores de la auditoría DCF).
+_attach_dcf_engine_reconciliation = _attach_engine_reconciliation
+
+
+def _reconcile_margin_of_safety(result: dict) -> None:
+    """Margen contra la MISMA cifra oficial que se publica, sin truncar.
+
+    El margen persistido/servido debe salir del esperado por acción
+    cotizada y del precio comparable finales (tras FX y respaldo
+    sectorial), no del base ni de una corrida anterior: con base 268 y
+    esperado 238 el margen del base y el del oficial son dos señales
+    distintas con el mismo nombre. Un margen pequeño pero no nulo se
+    conserva entero (float), nunca redondeado/truncado a 0.
+    """
+    listed = result.get("listed_share_values")
+    if isinstance(listed, dict):
+        official = positive_value(listed.get("expected"))
+    elif result.get("adr_ratio"):
+        official = None
+    else:
+        official = positive_value(result.get("expected_value"))
+    price = positive_value(result.get("current_price"))
+    if official is None or price is None:
+        return
+    margin, reason = guarded_margin_of_safety(official, price)
+    result["margin_of_safety"] = margin
+    trace = result.get("trace")
+    if isinstance(trace, dict):
+        if reason is not None:
+            trace["margin_of_safety_unavailable_reason"] = reason
+        else:
+            trace.pop("margin_of_safety_unavailable_reason", None)
 
 
 def _attach_reconciliation_display(result: dict, company: Company) -> None:
     """Expose the final units after FX, ADR selection and publication checks."""
     trace = result["trace"]
     reconciliation = trace.get("reconciliation")
-    dcf = isinstance(reconciliation, dict) and reconciliation.get("engine") == "standard_dcf"
-    if dcf:
+    # Todo motor con escenarios, no solo standard_dcf: la proyección
+    # oficial (esperado en base cotizada) es la cifra que Inicio/ficha
+    # ya sirven; sin ella Valoración solo enseñaba el base (268) frente
+    # al valor justo canónico (238) sin reconciliar.
+    has_reconciliation = (
+        isinstance(reconciliation, dict)
+        and isinstance(reconciliation.get("engine"), str)
+        and bool(reconciliation.get("engine"))
+    )
+    if has_reconciliation:
         reconciliation["display"] = None
     trace["valuation_units"] = None
     currency = verified_value_currency(result.get("value_currency"))
@@ -1126,7 +1212,7 @@ def _attach_reconciliation_display(result: dict, company: Company) -> None:
         "currency": currency, "share_basis": basis,
         "scenarios": {key: values[key] for key in ("bear", "base", "bull")},
     }
-    if not dcf or result.get("status") != "ok" or result.get("publishable") is not True or result.get("publication_blockers") or values["expected"] is None:
+    if not has_reconciliation or result.get("status") != "ok" or result.get("publishable") is not True or result.get("publication_blockers") or values["expected"] is None:
         return
     scenario_values = {key: value for key in ("bear", "base", "bull") if (value := values[key]) is not None}
     scenarios = list(scenario_values.values())
@@ -1289,7 +1375,7 @@ class ValuationService:
                 currency_gate.update(status="blocked", reason="unverified_dcf_monetary_inputs")
                 price_comparable = False
                 value_currency = None
-            _attach_dcf_engine_reconciliation(result)
+            _attach_engine_reconciliation(result)
             to_listing = currency_gate.get("reporting_to_listing") if price_comparable else None
             if to_listing is not None:
                 # Valores por accion de vuelta a la divisa del listado (misma
@@ -1522,6 +1608,12 @@ class ValuationService:
         # de donde sale: el cierre o el mark de la posicion, el mas fresco.
         result["trace"]["price_currency"] = price_currency
         result["trace"]["price_source"] = resolved_price.source if resolved_price is not None else None
+        # Respaldo sectorial/inferido: su resultado sustituye al del motor
+        # inicial y llegaba sin reconciliación; se adjunta sobre el
+        # resultado final y el margen se recalcula contra esa misma
+        # cifra oficial antes de proyectar unidades.
+        _attach_engine_reconciliation(result)
+        _reconcile_margin_of_safety(result)
         _attach_reconciliation_display(result, company)
 
         return result
