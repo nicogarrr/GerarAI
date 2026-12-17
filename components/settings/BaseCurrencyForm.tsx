@@ -80,7 +80,7 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-end gap-3">
-                <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-gray-300">
+                <label className="flex min-w-0 max-w-full flex-col gap-1 text-sm text-chrome-ink">
                     {t('settings.currency.label')}
                     <Select value={currency} onValueChange={(value) => { setCurrency(value); setError(null); }}>
                         <SelectTrigger className="w-64 data-[size=default]:h-11" aria-label={t('settings.currency.label')}>
@@ -96,6 +96,7 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
                 </label>
                 <DisabledButton
                     reason={!saving && currency === saved ? t('settings.currency.saveUnchanged') : undefined}
+                    reasonClassName="text-foreground"
                     disabled={saving}
                     aria-busy={saving || undefined}
                     onClick={save}
@@ -104,14 +105,14 @@ export default function BaseCurrencyForm({ initial }: { initial: PortfolioCurren
                     {saving ? t('settings.common.saving') : t('settings.common.save')}
                 </DisabledButton>
             </div>
-            {error ? <p id="base-currency-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-gray-400">{error}</p> : null}
-            <details className="text-xs text-gray-400">
-                <summary className="min-h-11 cursor-pointer py-3 text-teal-300">{t('settings.currency.howTitle')}</summary>
+            {error ? <p id="base-currency-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-foreground">{error}</p> : null}
+            <details className="text-xs text-foreground">
+                <summary className="min-h-11 cursor-pointer py-3 text-accent-ink">{t('settings.currency.howTitle')}</summary>
                 <p className="pb-2 leading-relaxed">
                 {t('settings.currency.howBody')}
                 </p>
             </details>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground">
                 {fxSource && fxDate
                     ? t('settings.currency.fxLatestRecord', { source: fxSource, date: formatDate(fxDate) })
                     : fxSource || fxDate

@@ -161,14 +161,14 @@ export default function ExperienceModeForm({
   if (variant === 'onboarding' && current !== null && (saveState !== 'idle' || initialChoice !== null)) {
     return (
       <div data-testid="experience-mode-form">
-        <p className="flex min-h-12 flex-wrap items-center gap-x-2 text-base leading-7 text-gray-200" role="status">
-          <span className="font-medium text-teal-200">
+        <p className="flex min-h-12 flex-wrap items-center gap-x-2 text-base leading-7 text-ink-emphasis" role="status">
+          <span className="font-medium text-chrome-level">
             {t('settings.experience.onboardingSaved', { level: t(`settings.experience.options.${current}`) })}
           </span>
-          <span className="text-gray-400">{t('settings.experience.changeLater')}</span>
+          <span className="text-foreground">{t('settings.experience.changeLater')}</span>
         </p>
         {saveState === 'saved-browser-only' ? (
-          <p className="mt-1 text-base leading-7 text-gray-400" role="status">{t('settings.experience.savedBrowserOnly')}</p>
+          <p className="mt-1 text-base leading-7 text-foreground" role="status">{t('settings.experience.savedBrowserOnly')}</p>
         ) : null}
       </div>
     );
@@ -179,8 +179,8 @@ export default function ExperienceModeForm({
     <div data-testid="experience-mode-form" className="min-w-0">
       {variant === 'onboarding' ? (
         <>
-          <p className="text-base font-semibold leading-7 text-gray-100">{t('settings.experience.onboardingTitle')}</p>
-          <p className="mt-1 text-base leading-6 text-gray-300">{t('settings.experience.onboardingBody')}</p>
+          <p className="text-base font-semibold leading-7 text-ink-heading">{t('settings.experience.onboardingTitle')}</p>
+          <p className="mt-1 text-base leading-6 text-chrome-ink">{t('settings.experience.onboardingBody')}</p>
         </>
       ) : null}
       <div
@@ -196,27 +196,27 @@ export default function ExperienceModeForm({
             aria-pressed={current === mode}
             onClick={() => void choose(mode)}
             className={current === mode
-              ? 'min-h-12 w-full min-w-0 break-words rounded-lg border border-teal-400 bg-teal-400/10 px-4 py-3 text-left text-base font-medium text-teal-200 sm:w-auto sm:flex-1'
-              : 'min-h-12 w-full min-w-0 break-words rounded-lg border border-gray-700 px-4 py-3 text-left text-base text-gray-200 hover:border-gray-500 sm:w-auto sm:flex-1'}
+              ? 'min-h-12 w-full min-w-0 break-words rounded-lg border border-nav-active bg-nav-active/10 px-4 py-3 text-left text-base font-medium text-chrome-level sm:w-auto sm:flex-1'
+              : 'min-h-12 w-full min-w-0 break-words rounded-lg border border-choice-border px-4 py-3 text-left text-base text-ink-emphasis hover:border-muted-foreground sm:w-auto sm:flex-1'}
           >
             <span className="block font-medium">{t(`settings.experience.options.${mode}`)}</span>
-            <span className="mt-0.5 block text-base font-normal leading-6 text-gray-300">
+            <span className="mt-0.5 block text-base font-normal leading-6 text-chrome-ink">
               {t(`settings.experience.hints.${mode}`)}
             </span>
           </button>
         ))}
       </div>
       {variant === 'settings' ? (
-        <p className="mt-3 text-base leading-7 text-gray-400">{t('settings.experience.note')}</p>
+        <p className="mt-3 text-base leading-7 text-foreground">{t('settings.experience.note')}</p>
       ) : null}
       {saveState === 'failed' ? (
-        <p role="alert" className="mt-2 text-base leading-7 text-gray-300">{t('settings.experience.failed')}</p>
+        <p role="alert" className="mt-2 text-base leading-7 text-chrome-ink">{t('settings.experience.failed')}</p>
       ) : null}
       {saveState === 'saved-browser-only' ? (
-        <p className="mt-2 text-base leading-7 text-gray-300" role="status">{t('settings.experience.savedBrowserOnly')}</p>
+        <p className="mt-2 text-base leading-7 text-chrome-ink" role="status">{t('settings.experience.savedBrowserOnly')}</p>
       ) : null}
       {saveState === 'saved' ? (
-        <p className="mt-2 text-base leading-7 text-teal-300" role="status">
+        <p className="mt-2 text-base leading-7 text-accent-ink" role="status">
           {busy ? t('settings.experience.applying') : t('settings.experience.saved')}
         </p>
       ) : null}

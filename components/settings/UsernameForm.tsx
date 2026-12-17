@@ -84,11 +84,11 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
   return (
     <div data-testid="username-form">
       {current ? (
-        <p className="text-base leading-6 text-gray-300" data-testid="username-current">
+        <p className="text-base leading-6 text-chrome-ink" data-testid="username-current">
           {t('settings.username.current', { username: current })}
         </p>
       ) : !onSaved && (
-        <p className="text-base leading-6 text-gray-400" data-testid="username-missing">{t('settings.username.missing')}</p>
+        <p className="text-base leading-6 text-foreground" data-testid="username-missing">{t('settings.username.missing')}</p>
       )}
       <div className="mt-3 flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
@@ -105,7 +105,7 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
             // texto decía «Aún no tienes nombre». En Ajustes el placeholder
             // nunca es un ejemplo con pinta de valor real.
             placeholder={t('settings.username.placeholder')}
-            className="min-h-12 w-full rounded-lg border border-gray-700 bg-transparent px-3 py-2.5 text-base text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-12 w-full rounded-lg border border-choice-border bg-transparent px-3 py-2.5 text-base text-ink-heading placeholder:text-muted-foreground focus-visible:border-nav-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
         <button
@@ -113,15 +113,15 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
           disabled={saveDisabled}
           onClick={submit}
           aria-describedby={saveHint ? 'username-save-hint' : undefined}
-          className="flex min-h-12 items-center rounded-lg bg-teal-800 px-4 text-base font-medium text-white hover:bg-teal-700 disabled:opacity-50"
+          className="flex min-h-12 items-center rounded-lg bg-action-strong px-4 text-base font-medium text-white hover:bg-action-strong-hover disabled:opacity-50"
           data-testid="username-save"
         >
           {t('settings.username.save')}
         </button>
       </div>
-      {saveHint ? <p id="username-save-hint" className="mt-2 text-base leading-6 text-gray-400">{saveHint}</p> : null}
+      {saveHint ? <p id="username-save-hint" className="mt-2 text-base leading-6 text-foreground">{saveHint}</p> : null}
       {availability && availability !== 'current' ? (
-        <p role="status" data-testid="username-availability" className={`mt-2 text-base leading-6 ${availability === 'taken' || availability === 'invalid' ? 'text-red-300' : availability === 'free' ? 'text-teal-300' : 'text-gray-400'}`}>
+        <p role="status" data-testid="username-availability" className={`mt-2 text-base leading-6 ${availability === 'taken' || availability === 'invalid' ? 'text-feedback-error-ink' : availability === 'free' ? 'text-accent-ink' : 'text-foreground'}`}>
           {t(availability === 'checking' ? 'settings.username.checking'
             : availability === 'free' ? 'settings.username.available'
             : availability === 'taken' ? 'settings.username.taken'
@@ -129,9 +129,9 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
             : 'settings.username.unavailable')}
         </p>
       ) : null}
-      <p className="mt-2 text-base leading-6 text-gray-400">{t('auth.signUp.usernameHint')}</p>
+      <p className="mt-2 text-base leading-6 text-foreground">{t('auth.signUp.usernameHint')}</p>
       {message ? (
-        <p role={message.kind === 'error' ? 'alert' : 'status'} className={`mt-2 text-base leading-6 ${message.kind === 'error' ? 'text-red-300' : 'text-teal-300'}`} data-testid="username-message">
+        <p role={message.kind === 'error' ? 'alert' : 'status'} className={`mt-2 text-base leading-6 ${message.kind === 'error' ? 'text-feedback-error-ink' : 'text-accent-ink'}`} data-testid="username-message">
           {message.text}
         </p>
       ) : null}
