@@ -75,6 +75,35 @@ describe('paginateAll', () => {
         await expect(paginateAll(fetchPage, 5, key)).rejects.toThrow(/página repetida/);
     });
 
+    it('página repetida con mensaje de dominio: sale el del llamador, no el genérico', async () => {
+        const fetchPage = vi.fn(async (offset: number) => (offset >= 10 ? [] : ['A', 'B', 'C', 'D', 'E']));
+        await expect(paginateAll(fetchPage, 5, key, {
+            repeatedPageMessage: 'No se pudo completar el listado de cartas: páginas repetidas.',
+        })).rejects.toThrow('No se pudo completar el listado de cartas: páginas repetidas.');
+    });
+
+    it('tope durante la paginación: error en cuanto se supera, sin pedir offsets más allá del tope', async () => {
+        const offsets: number[] = [];
+        const fetchPage = vi.fn(async (offset: number) => {
+            offsets.push(offset);
+            const index = offset / 5;
+            return Array.from({ length: 5 }, (_, i) => `p${index}-i${i}`);
+        });
+        await expect(paginateAll(fetchPage, 5, key, {
+            maxItems: 10,
+            maxItemsMessage: 'supera los 10 elementos',
+        })).rejects.toThrow('supera los 10 elementos');
+        // Primera + sondeo hasta el tope; jamás 15/20 de la oleada completa.
+        expect(offsets).toEqual([0, 5, 10]);
+    });
+
+    it('exactamente el tope: el sondeo en offset == tope vacío lo confirma y devuelve todo', async () => {
+        const fetchPage = backend([5, 5, 0], 5);
+        const result = await paginateAll(fetchPage, 5, key, { maxItems: 10 });
+        expect(result).toHaveLength(10);
+        expect(fetchPage.mock.calls.map(([offset]) => offset)).toEqual([0, 5, 10]);
+    });
+
     it('fallo de red en una oleada: el error viaja, no se traga', async () => {
         const fetchPage = vi.fn(async (offset: number) => {
             if (offset === 0) return ['A', 'B', 'C', 'D', 'E'];
