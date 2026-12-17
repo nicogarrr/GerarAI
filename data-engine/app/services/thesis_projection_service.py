@@ -640,7 +640,25 @@ class ThesisProjectionService:
         publishable = bool(valuation and valuation.get("publishable"))
         blockers: list[Any] = []
         if valuation is not None:
-            blockers = list(valuation.get("publication_blockers") or [])
+            # Los motivos no viven solo en publication_blockers: una corrida
+            # insufficient_data/blocked los declara en missing_inputs, en su
+            # reason/notice (o en la traza) y en el propio estado. Recogerlos
+            # todos evita el «sin razones declaradas» habiendo motivos.
+            for key in ("publication_blockers", "missing_inputs"):
+                for item in valuation.get(key) or []:
+                    if item and str(item) not in blockers:
+                        blockers.append(str(item))
+        razones_extra: list[str] = []
+        if valuation is not None and not blockers:
+            trace = valuation.get("trace") if isinstance(valuation.get("trace"), dict) else {}
+            for source in (valuation, trace):
+                for key in ("reason", "notice"):
+                    value = source.get(key)
+                    if isinstance(value, str) and value.strip() and value not in razones_extra:
+                        razones_extra.append(value.strip())
+            status = valuation.get("status")
+            if status and status != "ok":
+                razones_extra.append(f"estado {status}")
         out: dict[str, dict[str, Any]] = {}
         for scenario in SCENARIOS:
             target: float | None = None
@@ -648,7 +666,7 @@ class ThesisProjectionService:
             if valuation_error is not None:
                 base = f"valoración no disponible ({valuation_error})"
             elif valuation is None or not publishable:
-                razones = ", ".join(str(b) for b in blockers) or "sin razones declaradas"
+                razones = ", ".join(str(b) for b in blockers) or ", ".join(razones_extra) or "la corrida no registró motivos (revisar estado y entradas del motor)"
                 base = f"valoración del motor no publicable (bloqueos: {razones})"
             elif anchor_kind is None or anchor_base_ps in (None, 0):
                 base = "sin ancla por acción (FCF o ingresos por acción no disponibles)"
@@ -744,7 +762,7 @@ class ThesisProjectionService:
         for scenario in SCENARIOS:
             rows: list[dict[str, Any]] = []
             revenue_prev = revenue.value
-            for year in years:
+            for step, year in enumerate(years, start=1):
                 growth = self._growth(
                     db,
                     company,
@@ -783,10 +801,35 @@ class ThesisProjectionService:
                     if projected_revenue is not None and margin.value is not None
                     else None
                 )
+                # BPA coherente con el escenario: congelar el margen neto
+                # actual cuando es un artefacto de rampa/quema (|margen| > 100 %
+                # o signo contrario al margen FCF del escenario) hace que el
+                # BPA empeore al crecer los ingresos aunque el FCF ya sea
+                # positivo. En ese caso el margen neto converge linealmente
+                # al margen FCF del escenario al final del horizonte
+                # (política declarada en base.margen_neto_politica). Con un
+                # margen neto plausible y del mismo signo se conserva tal
+                # cual: es el estado estacionario observado.
+                effective_net_margin = net_margin.value
+                if (
+                    effective_net_margin is not None
+                    and margin.value is not None
+                    and (
+                        abs(effective_net_margin) > 1
+                        or effective_net_margin * margin.value < 0
+                    )
+                ):
+                    # Partida acotada a [-100 %, 100 %]: el exceso de quema
+                    # sobre los ingresos es financiación/dilución, no un
+                    # BPA que escala con los ingresos proyectados.
+                    start = max(-1.0, min(1.0, effective_net_margin))
+                    effective_net_margin = start + (margin.value - start) * (
+                        step / max(len(years), 1)
+                    )
                 projected_eps = (
-                    projected_revenue * net_margin.value / shares.value
+                    projected_revenue * effective_net_margin / shares.value
                     if projected_revenue is not None
-                    and net_margin.value is not None
+                    and effective_net_margin is not None
                     and shares.value not in (None, 0)
                     else None
                 )
@@ -881,6 +924,14 @@ class ThesisProjectionService:
                 "crecimiento_base": cagr.as_dict(),
                 "margen_fcf_base": margin_anchor.as_dict(),
                 "margen_neto_base": net_margin.as_dict(),
+                "margen_neto_politica": (
+                    "margen neto actual conservado si es plausible y del mismo "
+                    "signo que el margen FCF del escenario; si es artefacto de "
+                    "rampa/quema (|margen| > 100 % o signo contrario), converge "
+                    "linealmente al margen FCF del escenario al final del "
+                    "horizonte, para que el BPA no empeore al crecer los "
+                    "ingresos con FCF positivo"
+                ),
             },
             "ancla_precio_objetivo": anchor_kind,
             "escenarios": scenarios,
