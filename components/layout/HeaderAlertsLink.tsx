@@ -29,42 +29,24 @@ const MAX_QUICK_RETRIES = 2;
  * enseñar el conteo de otra cuenta en un navegador compartido, y solo
  * se repinta si es reciente; la lectura fresca lo sustituye enseguida.
  */
-// Snapshot cacheado por contenido: useSyncExternalStore exige identidad
-// estable entre renders mientras la copia guardada no cambie.
-let storedSnapshot: {
-    userId: string;
-    raw: string | null;
-    at: number | null;
-    value: OpenAlertsCount | null;
-} | null = null;
-
 function readStoredCount(userId: string | undefined): OpenAlertsCount | null {
     if (!userId) return null;
     try {
         const raw = window.sessionStorage.getItem(`${STORAGE_PREFIX}${userId}`);
-        if (storedSnapshot?.userId === userId && storedSnapshot.raw === raw) {
-            return storedSnapshot.at !== null
-                && Date.now() - storedSnapshot.at > STORED_COUNT_TTL_MS
-                ? null : storedSnapshot.value;
-        }
-        let value: OpenAlertsCount | null = null;
-        let at: number | null = null;
-        if (raw) {
-            const stored = JSON.parse(raw) as { count?: unknown; at?: unknown };
-            if (typeof stored.at === 'number' && Date.now() - stored.at <= STORED_COUNT_TTL_MS) {
-                value = parseOpenAlertsCount(stored.count);
-                at = stored.at;
-            }
-        }
-        storedSnapshot = { userId, raw, at, value };
-        return value;
+        if (!raw) return null;
+        const stored = JSON.parse(raw) as { count?: unknown; at?: unknown };
+        return typeof stored.at === 'number' && Number.isFinite(stored.at)
+            && Date.now() - stored.at <= STORED_COUNT_TTL_MS
+            ? parseOpenAlertsCount(stored.count) : null;
     } catch {
         return null;
     }
 }
 
-/** La copia de sessionStorage no cambia desde fuera de esta pestaña. */
+// Sólo se consulta el snapshot al entrar: las siguientes actualizaciones
+// las publica el gestor o las recibe el fetch, por la vía de applyCount.
 const subscribeStoredCount = () => () => {};
+const serverStoredCount = () => null;
 
 function writeStoredCount(userId: string | undefined, count: OpenAlertsCount | null) {
     if (!userId) return;
@@ -110,16 +92,17 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
     // null = conteo retirado expresamente (401 o publicación nula),
     // que también debe ocultar la copia guardada.
     const [liveCount, setCount] = useState<OpenAlertsCount | null | undefined>(undefined);
-    // Primer pintado tras recargar: el último valor bueno reciente de
-    // este usuario se lee como snapshot externo (en SSR/hidratación
-    // null, sin mismatch) mientras llega la lectura fresca, que lo
-    // sustituye en cuanto responde. Antes era setState síncrono en el
-    // efecto de montaje (react-hooks/set-state-in-effect).
-    const storedCount = useSyncExternalStore(
-        subscribeStoredCount,
-        () => readStoredCount(userId),
-        () => null,
-    );
+    // Instancia nueva por cuenta: el TTL gobierna la admisión de la copia,
+    // no los siguientes renders mientras llega el primer dato vivo. En SSR
+    // e hidratación la lectura del navegador sigue fuera del servidor.
+    const [getStoredCount] = useState(() => {
+        let admitted: OpenAlertsCount | null | undefined;
+        return () => {
+            if (admitted === undefined) admitted = readStoredCount(userId);
+            return admitted;
+        };
+    });
+    const storedCount = useSyncExternalStore(subscribeStoredCount, getStoredCount, serverStoredCount);
     const count = liveCount === undefined ? storedCount : liveCount;
     // Al entrar en /alerts el último valor bueno se queda mientras la
     // bandeja calcula su total exacto y lo publica: descartarlo al

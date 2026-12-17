@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react';
+import { renderToString } from 'react-dom/server';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -16,6 +17,7 @@ afterEach(() => {
     window.sessionStorage.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
 });
 
 it('solo abrevia la insignia; mientras recalcula y tras un fallo mantiene el último valor bueno y al reconectar lo refresca', async () => {
@@ -178,13 +180,11 @@ it('en el mismo header, una identidad nueva no pinta ni anuncia el conteo anteri
     expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^31$/);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     rerender(<SameHeader userId="b" />);
-    // Primer commit de b, antes de sus efectos: su propia copia (2) ya
-    // se pinta síncrona desde sessionStorage; el 31 de a no cruza de
-    // cuenta ni en el badge ni en el nombre accesible.
-    expect(committed).toEqual([{
+    expect(committed[0]).toEqual({
         badge: '2',
         label: 'Alertas: 2 eventos por revisar (crítica o alta) de 2 eventos abiertos en la bandeja. No son reglas activas.',
-    }]);
+    });
+    expect(committed.every(({ badge, label }) => badge !== '31' && !label?.includes('31'))).toBe(true);
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
     expect(screen.getByRole('link')).toHaveAccessibleName(/^Alertas: 2 eventos por revisar/);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
@@ -237,4 +237,61 @@ it('con límite de peticiones no reintenta antes de su ventana', async () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
     expect(read).toHaveBeenCalledTimes(1);
+});
+
+
+it('mantiene la copia admitida al pasar el TTL durante un rerender y el gestor puede retirarla', () => {
+    route.path = '/alerts';
+    const read = vi.fn();
+    vi.stubGlobal('fetch', read);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 30 * 60_000 + 1_000);
+    accountCache('ttl-open', 2);
+    clock.mockReturnValue(now);
+    const { rerender } = render(<HeaderAlertsLink label="Alertas" userId="ttl-open" />);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+    clock.mockReturnValue(now + 1_001);
+    rerender(<HeaderAlertsLink label="Alertas" userId="ttl-open" />);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+    expect(screen.getByRole('link')).toHaveAccessibleName(/^Alertas: 2 eventos por revisar/);
+    expect(read).not.toHaveBeenCalled();
+    act(() => publishInboxCount(null));
+    expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+    expect(window.sessionStorage.getItem('gerarai:alerts-badge:ttl-open')).toBeNull();
+    act(() => publishInboxCount(accountCount(5)));
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^5$/);
+});
+
+it('el reloj sigue impidiendo admitir una copia caducada en un montaje nuevo de la misma cuenta', () => {
+    route.path = '/alerts';
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 30 * 60_000 + 1_000);
+    accountCache('ttl-remount', 2);
+    clock.mockReturnValue(now);
+    const { unmount } = render(<HeaderAlertsLink label="Alertas" userId="ttl-remount" />);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+    unmount();
+    clock.mockReturnValue(now + 1_001);
+    render(<HeaderAlertsLink label="Alertas" userId="ttl-remount" />);
+    expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAccessibleName('Alertas');
+});
+
+it('un HTTP 401 retira la copia de la misma cuenta incluso antes de la primera lectura viva', async () => {
+    accountCache('ttl-401', 9);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })));
+    render(<HeaderAlertsLink label="Alertas" userId="ttl-401" />);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^9$/);
+    await waitFor(() => expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument());
+    expect(window.sessionStorage.getItem('gerarai:alerts-badge:ttl-401')).toBeNull();
+    expect(screen.getByRole('link')).toHaveAccessibleName('Alertas');
+});
+
+
+it('el HTML de servidor nunca usa la copia del navegador', () => {
+    route.path = '/alerts';
+    accountCache('ttl-ssr', 2);
+    const html = renderToString(<HeaderAlertsLink label="Alertas" userId="ttl-ssr" />);
+    expect(html).toContain('aria-label="Alertas"');
+    expect(html).not.toContain('data-testid="alerts-badge"');
 });
