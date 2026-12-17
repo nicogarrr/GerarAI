@@ -6,8 +6,17 @@ const api = vi.hoisted(() => ({
     bulkSnoozeAutomaticRules: vi.fn(), bulkUnsnoozeAutomaticRules: vi.fn(),
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+// Conteo de la bandeja pintada: fuente única de los contadores.
+const openCount = { open: 2216, critical: 8, high: 59, medium: 900, low: 1200, info: 49 };
 vi.mock('@/lib/actions/alerts.actions', () => api);
-vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
+vi.mock('@/lib/i18n/client', () => ({
+    // Solo los contadores se interpolan para poder afirmarlos; el resto
+    // de claves se queda como nombre accesible exacto.
+    useT: () => (key: string, values?: Record<string, unknown>) =>
+        values && (key === 'alerts.backlog.requiresAction' || key === 'alerts.backlog.severityBreakdown')
+            ? `${key}:${Object.values(values).join('/')}`
+            : key,
+}));
 vi.mock('@/lib/lazy-toast', () => ({ lazyToast: toast }));
 
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
@@ -30,7 +39,7 @@ describe('recuperación de la lectura del backlog de Alertas', () => {
         api.getAlertBacklogSummary
             .mockRejectedValueOnce(new Error('consulta temporal'))
             .mockResolvedValueOnce(initial);
-        render(<AlertBacklogPanel />);
+        render(<AlertBacklogPanel openCount={openCount} />);
         expect(await screen.findByRole('alert')).toHaveTextContent('ui.system.failedDetail');
         fireEvent.click(screen.getByRole('button', { name: 'common.actions.retry' }));
         // Al cargar, las reconocidas viajan fuera del conteo abierto.
@@ -47,7 +56,7 @@ describe('recuperación de la lectura del backlog de Alertas', () => {
             .mockResolvedValueOnce(initial)
             .mockRejectedValueOnce(new Error('consulta temporal'))
             .mockImplementationOnce(() => new Promise<typeof final>((resolve) => { finishReload = resolve; }));
-        render(<AlertBacklogPanel onChanged={onChanged} />);
+        render(<AlertBacklogPanel openCount={openCount} onChanged={onChanged} />);
         fireEvent.click(await screen.findByRole('button', { name: 'alerts.backlog.resumeAutomatic' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('ui.system.failedDetail');
         expect(toast.success).toHaveBeenCalledOnce();
@@ -66,5 +75,20 @@ describe('recuperación de la lectura del backlog de Alertas', () => {
         expect(api.bulkUnsnoozeAutomaticRules).toHaveBeenCalledOnce();
         expect(api.archiveAlertBacklog).not.toHaveBeenCalled();
         expect(api.bulkSnoozeAutomaticRules).not.toHaveBeenCalled();
+    });
+
+    it('los contadores salen de la bandeja, no de la lectura del resumen', async () => {
+        // El resumen llega de otra lectura y puede decir 68/2.217
+        // mientras la bandeja ya pinta 67/2.216: la cabecera no puede
+        // enseñar la cifra vieja junto a la del cuerpo.
+        api.getAlertBacklogSummary.mockResolvedValueOnce({
+            ...initial, openFacts: 2217, actionRequired: 68, requiresAction: true,
+            bySeverity: { critical: 8, high: 60, medium: 900, low: 1200, info: 49 },
+        });
+        render(<AlertBacklogPanel openCount={openCount} />);
+        expect(await screen.findByText(/alerts\.backlog\.requiresAction:67\/8\/59/)).toBeInTheDocument();
+        expect(screen.getByText(/alerts\.backlog\.severityBreakdown:2216\//)).toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('2217');
+        expect(document.body.textContent).not.toContain(':68/');
     });
 });
