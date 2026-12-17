@@ -112,8 +112,14 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
     : irrBasis === 'ordinary_share' ? t('research.shareholderIrr.weighted')
       : t('research.shareholderIrr.weightedBasisUnverified');
   const canonicalPublishable = Boolean(canonicalFairValue?.value && canonicalFairValue.publishable && !canonicalFairValue.stale);
+  // Solo una canónica publicable y fresca es el comparador oficial: una
+  // orientativa/bloqueada o caducada no puede salir a la vez como «sin
+  // valor justo canónico publicable» (nota de abajo) y como «valor justo
+  // canónico ... manda el canónico» en la reconciliación entre motores.
+  // Sin canónica publicable no hay brecha que declarar; el ponderado TIR
+  // queda como lectura de este motor, rotulada no oficial.
   const crossEngine = crossEngineReconciliation({
-    canonicalValue: canonicalFairValue?.value,
+    canonicalValue: canonicalPublishable ? canonicalFairValue?.value : null,
     secondaryValue: shownWeighted,
     sameCurrencyAndBasis: sameBasis && hasIrrCurrency && irrCurrency === canonicalCurrency,
   });
