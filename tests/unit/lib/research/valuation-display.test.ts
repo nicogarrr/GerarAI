@@ -15,7 +15,7 @@ describe('blockerLabel', () => {
     expect(blockerLabel('traceable_wacc')).toBe('WACC sin cálculo trazable');
     expect(blockerLabel('traceable_wacc', 'en')).toBe('WACC without a traceable calculation');
     expect(blockerLabel('forecast_is_not_the_driver', 'en')).not.toBe(blockerLabel('forecast_is_not_the_driver'));
-    expect(blockerLabel('otro_motivo', 'en')).toBe('otro_motivo');
+    expect(blockerLabel('otro_motivo', 'en')).toBe('a reason recorded by the valuation engine');
     expect(blockerLabel('traceable_wacc')).not.toContain('por defecto');
   });
   it.each(['consenso_sin_conciliar', 'impulsor_material_sin_tratar', 'inventario_impulsores_no_verificable', 'declared_input_default', 'inferred_sector_input', 'sector_engine_fallback', 'inferred_assumptions'])('traduce %s en ambos idiomas sin devolver ids', (id) => {
@@ -24,8 +24,9 @@ describe('blockerLabel', () => {
     expect(blockerLabel(id, 'en')).not.toBe(blockerLabel(id, 'es'));
     expect(blockerLabel(id, 'es')).not.toContain('research.');
   });
-  it('mantiene ids desconocidos tal cual', () => {
-    expect(blockerLabel('otro_motivo')).toBe('otro_motivo');
+  it('un id desconocido no se pinta crudo: motivo genérico en llano', () => {
+    expect(blockerLabel('otro_motivo')).toBe('un motivo registrado por el motor de valoración');
+    expect(blockerLabel('otro_motivo')).not.toContain('_');
   });
 });
 
