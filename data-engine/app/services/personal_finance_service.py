@@ -532,7 +532,11 @@ def _sankey(
     se parte en colchón (hasta cubrir el hueco de colchón que queda según
     el saldo declarado) y resto; sin settings no hay hueco conocido y todo
     el retenido es resto. Si las retiradas superan a las aportaciones, el
-    neto entra como fuente «Retiradas del bróker». Con algún total sin FX
+    neto entra como fuente «Retiradas del bróker». Si gastos y aportaciones
+    superan a los ingresos (resto negativo), el exceso salió del saldo
+    previo y entra como fuente «Del saldo previo»: sin ella los destinos
+    sumaban más que las fuentes y los % del Sankey pasaban del 100 %.
+    Con algún total sin FX
     no hay diagrama: un Sankey parcial parecería completo.
     """
     income_node = {"id": "income", "label": "Ingresos", "kind": "income"}
@@ -567,6 +571,15 @@ def _sankey(
                 "source": "withdrawals",
                 "target": "income",
                 "value": _money(-net_contributions),
+            }
+        )
+    if remainder < 0:
+        nodes.append({"id": "deficit", "label": "Del saldo previo", "kind": "deficit"})
+        links.append(
+            {
+                "source": "deficit",
+                "target": "income",
+                "value": _money(-remainder),
             }
         )
     for node_id, label, kind, value in destinations:

@@ -309,7 +309,8 @@
       "amount": "Amount",
       "share": "% of total",
       "empty": "Record income and spending to see the split.",
-      "withdrawals": "Broker withdrawals"
+      "withdrawals": "Broker withdrawals",
+      "deficit": "From prior balance"
     },
     "monthly": {
       "title": "Month by month",

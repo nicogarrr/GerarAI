@@ -20,12 +20,15 @@ const FALLBACK = { bar: 'fill-violet-400 bg-violet-400', ribbon: 'fill-violet-40
 export function PersonalFinanceSankey({
     income,
     withdrawals = 0,
+    deficit = 0,
     flows,
     currency,
 }: {
     income: number | null;
     /** Retiradas netas del bróker: segunda fuente cuando superan a las aportaciones. */
     withdrawals?: number;
+    /** Exceso sobre los ingresos cubierto con el saldo previo: tercera fuente. */
+    deficit?: number;
     flows: SankeyFlow[];
     currency: string;
 }) {
@@ -43,7 +46,7 @@ export function PersonalFinanceSankey({
         flow.id in flowLabels
             ? t(flowLabels[flow.id as keyof typeof flowLabels])
             : flow.label;
-    const source = (income ?? 0) + withdrawals;
+    const source = (income ?? 0) + withdrawals + deficit;
     const share = (value: number) => (source > 0 ? value / source : 0);
 
     if (flows.length === 0 || income === null || source <= 0) {
@@ -157,6 +160,13 @@ export function PersonalFinanceSankey({
                                 <th scope="row" className="py-2 pr-2 text-left font-medium">{t('plan.personalFinance.flows.withdrawals')}</th>
                                 <td className="py-2 pr-2 text-right tabular-nums">{f.formatMoney(withdrawals, currency)}</td>
                                 <td className="py-2 text-right tabular-nums">{f.formatPercent(share(withdrawals))}</td>
+                            </tr>
+                        ) : null}
+                        {deficit > 0 ? (
+                            <tr className="border-b border-gray-800/60 font-medium text-gray-100">
+                                <th scope="row" className="py-2 pr-2 text-left font-medium">{t('plan.personalFinance.flows.deficit')}</th>
+                                <td className="py-2 pr-2 text-right tabular-nums">{f.formatMoney(deficit, currency)}</td>
+                                <td className="py-2 text-right tabular-nums">{f.formatPercent(share(deficit))}</td>
                             </tr>
                         ) : null}
                         {flows.map((flow) => (

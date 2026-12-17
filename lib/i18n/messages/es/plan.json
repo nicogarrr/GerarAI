@@ -309,7 +309,8 @@
       "amount": "Importe",
       "share": "% del total",
       "empty": "Registra ingresos y gastos para ver el reparto.",
-      "withdrawals": "Retiradas del bróker"
+      "withdrawals": "Retiradas del bróker",
+      "deficit": "Del saldo previo"
     },
     "monthly": {
       "title": "Mes a mes",
