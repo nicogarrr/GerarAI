@@ -258,3 +258,25 @@ def test_record_public_api_hit_devuelve_flag_degraded(monkeypatch):
     count, retry, degraded = asyncio.run(record_public_api_hit("bucket-test"))
     assert count == 1
     assert degraded is True
+
+
+def test_reintentos_denegados_no_extienden_la_ventana(monkeypatch):
+    """El 429 no se autorrenueva: reintentar durante el bloqueo no empuja
+    la ventana, asi que al expirar el hit aceptado mas viejo la identidad
+    se recupera aunque haya seguido reintentando (17-dic-2026: la ficha
+    reintentaba sola y el 429 se perpetuaba, 364 en ~15 min de retest).
+
+    Reloj falso: 10 aceptadas en t=0, denegadas en t=30 y t=59, y en t=61
+    debe entrar: si las denegadas contaran, seguiria bloqueada hasta t=119.
+    """
+    clock = {"now": 1_000.0}
+    monkeypatch.setattr(rate_limit_module, "_now", lambda: clock["now"])
+    client = _client(monkeypatch, _principal("user-retry"))
+    for _ in range(10):
+        assert client.get("/api/vendors").status_code == 200
+    clock["now"] += 30
+    assert client.get("/api/vendors").status_code == 429
+    clock["now"] += 29
+    assert client.get("/api/vendors").status_code == 429
+    clock["now"] += 2  # t=61 desde las aceptadas; t=2 desde la ultima denegada
+    assert client.get("/api/vendors").status_code == 200

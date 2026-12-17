@@ -1313,8 +1313,19 @@ services:
     # ETA ~27 h). Dos hilos explicitos con techo 2,50 dejan margen a
     # Docling/sparse sin tocar memoria (anon medido 1,49-2,09 GiB de
     # 4 GiB, oom=0): el modelo se comparte en el mismo proceso, no hay
-    # segunda copia. Sigue siendo un techo sobre un host de 4 CPU; el
-    # resto de carriles son I/O-bound y el backend va holgado.
+    # segunda copia.
+    # CPU 2,50 -> 1,00 POR REPLICA (17-dic-2026, caidas intermitentes en
+    # retest): al codificar 2 replicas el techo por replica no se dividio,
+    # asi que el agregado paso a 5,00 CPU sobre un host de 4. Medido en
+    # vivo con la replica manual (2,50 + 1,20): knowledge 144 % + 110 %
+    # CPU, load 7,7-9,8, 175 peticiones lentas (6-16 s) y 68 TimeoutError
+    # del frontend en ~15 min, sin reinicios ni OOM: el lote de indexado
+    # hambrea el camino interactivo (backend 2,00 + postgres 2,50 +
+    # frontend 1,00 ya suman 5,50 de techo). 2 x 1,00 = 2,00 agregado
+    # deja la mitad del host al camino interactivo; el drenaje baja algo
+    # pero la web deja de caerse, que es lo que ve el usuario. Hilos ONNX
+    # 2 -> 1 a juego con la cuota de 1,00 (2 hilos bajo cuota 1 solo
+    # acumulan throttling). Memoria sin cambio.
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "1", "-Q", "knowledge"]
     environment:
       <<: [*app-env, *worker-db-env, *llm-env]
@@ -1323,7 +1334,7 @@ services:
       dramatiq_delay_queue_prefetch: "1"
       # Hilos ONNX del denso e5-large (ver comentario CPU de arriba);
       # solo este carril lo fija, backend/consultas conservan el defecto.
-      FASTEMBED_DENSE_THREADS: "2"
+      FASTEMBED_DENSE_THREADS: "1"
       # Pesos Docling/HF fuera de la imagen, en el volumen con espacio.
       # e5-large (knowledge_rag_v2) NO va horneado: su cache persistente vive
       # aqui (solo lo usa este carril).
@@ -1367,7 +1378,7 @@ services:
       replicas: 2
       resources:
         limits:
-          cpus: "2.50"
+          cpus: "1.00"
           memory: 4G
 
   # Carril "documents" (process_document / process_document_structured):
