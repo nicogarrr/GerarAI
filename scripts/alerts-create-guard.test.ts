@@ -25,12 +25,16 @@ describe('alta de alerta: sin doble click', () => {
         const setAt = handler.indexOf('setCreating(true);');
         const firstAwait = handler.indexOf('await ');
         assert.ok(setAt >= 0 && firstAwait > setAt, 'setCreating(true) debe preceder a todo await del alta');
-        assert.match(handler.slice(firstAwait), /^await createAlertResult\(\{/);
+        // El primer await puede ser la evaluación del precio actual; el
+        // alta solo llega tras comprobar que hay precio (o sin necesitarlo).
+        assert.match(handler.slice(firstAwait), /^await (fetchQuote\(input\.symbol\)|createAlertResult\(\{)/);
+        assert.ok(handler.indexOf('await createAlertResult({') > handler.indexOf('priceQuoteRequired'),
+            'sin precio evaluado no se llama a createAlertResult');
         assert.match(alerts, /\} finally \{\s*setCreating\(false\);\s*\}/);
     });
     it('el botón se deshabilita mientras crea', () => {
         // Forma vigente: createBlocked desapareció; la guarda es mayMutate() + creating.
-        assert.match(alerts, /<Button onClick=\{handleCreateAlert\} disabled=\{creating\} aria-busy=\{creating\}/);
+        assert.match(alerts, /<Button onClick=\{handleCreateAlert\} disabled=\{creating \|\| createQuoteMissing\} aria-busy=\{creating\}/);
     });
 });
 
