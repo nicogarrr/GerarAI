@@ -55,7 +55,7 @@ export default function PublicLanguageSwitcher({
             onClick={switchLanguage}
             className={
                 className ??
-                'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm font-semibold text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white'
+                'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm font-semibold text-chrome-ink transition-colors hover:bg-theme-separator/50 hover:text-ink-maximum'
             }
         >
             <span lang={target}>{label}</span>{' '}

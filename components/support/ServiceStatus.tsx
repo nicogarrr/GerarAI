@@ -117,9 +117,9 @@ function componentStateLabel(
 }
 
 function dotClass(status: Status | ComponentStatus): string {
-    return status === 'ok' ? 'bg-teal-400'
-        : status === 'degraded' ? 'bg-orange-400'
-        : status === 'down' ? 'bg-red-400' : 'bg-gray-500';
+    return status === 'ok' ? 'bg-nav-active'
+        : status === 'degraded' ? 'bg-orange-400 appearance-light:bg-orange-700'
+        : status === 'down' ? 'bg-red-400 appearance-light:bg-destructive' : 'bg-gray-500 appearance-light:bg-ink-muted';
 }
 
 function parseComponents(value: unknown): ServiceComponents | null {
@@ -336,12 +336,12 @@ export default function ServiceStatus({
 
     return (
         <div>
-            <p role="status" className="flex items-center gap-3 text-base font-medium text-gray-100">
+            <p role="status" className="flex items-center gap-3 text-base font-medium text-ink-heading">
                 <span aria-hidden="true" className={`inline-block h-3 w-3 shrink-0 rounded-full ${dotClass(effectiveStatus)}`} />
                 {effectiveStatus === 'degraded' && !components ? t('help.status.degradedUnknown') : label}
             </p>
             {components && affected.length > 0 ? (
-                <p className="mt-2 text-sm leading-6 text-gray-300">
+                <p className="mt-2 text-sm leading-6 text-chrome-ink">
                     {operational.length > 0
                         ? `${t('help.status.affectedSummary', { list: affectedList })} ${t('help.status.restOk', {
                             count: operational.length,
@@ -351,15 +351,15 @@ export default function ServiceStatus({
                 </p>
             ) : null}
             {causeUnknown ? (
-                <p className="mt-1 text-sm leading-6 text-gray-400">{t('help.status.causeUnknown')}</p>
+                <p className="mt-1 text-sm leading-6 text-ink-secondary">{t('help.status.causeUnknown')}</p>
             ) : null}
             {initialHistory?.checkedAt ? (
-                <p className="mt-2 text-sm text-gray-400">
+                <p className="mt-2 text-sm text-ink-secondary">
                     {t('help.status.checkedAt', { when: formatWhen(initialHistory.checkedAt) })}
                 </p>
             ) : null}
             {currentSince ? (
-                <p className="mt-1 flex items-center gap-2 text-sm text-gray-400">
+                <p className="mt-1 flex items-center gap-2 text-sm text-ink-secondary">
                     <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(currentSince.status)}`} />
                     {t('help.status.sinceState', {
                         state: componentStateLabel(t, currentSince.status),
@@ -369,10 +369,10 @@ export default function ServiceStatus({
             ) : null}
             {affected.length > 0 && components ? (
                 <>
-                    <h2 className="mt-6 text-sm font-semibold tracking-wide text-gray-300 uppercase">
+                    <h2 className="mt-6 text-sm font-semibold tracking-wide text-chrome-ink uppercase">
                         {t('help.status.attentionTitle')}
                     </h2>
-                    <ul className="mt-3 divide-y divide-gray-700/50">
+                    <ul className="mt-3 divide-y divide-theme-separator/50">
                         {affected.map((component) => {
                             const lastRunAt =
                                 component === 'scheduler' || component === 'news' || component === 'notifications'
@@ -383,20 +383,20 @@ export default function ServiceStatus({
                                     key={component}
                                     className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
                                 >
-                                    <span className="text-gray-200">
+                                    <span className="text-ink-emphasis">
                                         {componentLabel(t, component)}
-                                        <span className="block text-sm text-gray-400">
+                                        <span className="block text-sm text-ink-secondary">
                                             {t(components[component] === 'unknown'
                                                 ? 'help.status.affectedUnknown'
                                                 : 'help.status.affectedLabel', { screens: componentAffected(t, component) })}
                                         </span>
                                         {lastRunAt ? (
-                                            <span className="block text-sm text-gray-400">
+                                            <span className="block text-sm text-ink-secondary">
                                                 {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
                                             </span>
                                         ) : null}
                                         {component === 'providers' ? providerIssues.map((issue) => (
-                                            <span className="block text-sm text-gray-300" key={issue.key}>
+                                            <span className="block text-sm text-chrome-ink" key={issue.key}>
                                                 {t(
                                                     issue.reason === 'rate_limited'
                                                         ? 'help.status.providerIssueRateLimited'
@@ -408,7 +408,7 @@ export default function ServiceStatus({
                                             </span>
                                         )) : null}
                                     </span>
-                                    <span className="flex shrink-0 items-center gap-2 text-gray-400">
+                                    <span className="flex shrink-0 items-center gap-2 text-ink-secondary">
                                         <span
                                             aria-hidden="true"
                                             className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(components[component])}`}
@@ -422,8 +422,8 @@ export default function ServiceStatus({
                 </>
             ) : null}
             {components && operational.length > 0 ? (
-                <p className="mt-4 flex items-start gap-2 text-sm leading-6 text-gray-400">
-                    <span aria-hidden="true" className="mt-1.5 inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-teal-400" />
+                <p className="mt-4 flex items-start gap-2 text-sm leading-6 text-ink-secondary">
+                    <span aria-hidden="true" className="mt-1.5 inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-nav-active" />
                     {t('help.status.operationalList', {
                         count: operational.length,
                         total: COMPONENT_ORDER.length,
@@ -432,25 +432,25 @@ export default function ServiceStatus({
                 </p>
             ) : null}
             {!components && status !== 'loading' ? (
-                <p className="mt-4 text-sm leading-6 text-gray-400">
+                <p className="mt-4 text-sm leading-6 text-ink-secondary">
                     {t('help.status.uncheckedList', {
                         list: listFormat.format(COMPONENT_ORDER.map((component) => componentLabel(t, component))),
                     })}
                 </p>
             ) : null}
             {initialHistory ? (
-                <div className="mt-6 border-t border-gray-700/50 pt-5">
-                    <h2 className="text-base font-semibold text-gray-200">{t('help.status.historyTitle')}</h2>
+                <div className="mt-6 border-t border-theme-separator/50 pt-5">
+                    <h2 className="text-base font-semibold text-ink-emphasis">{t('help.status.historyTitle')}</h2>
                     {/* Visible, no tras la (i): si el registro se reinicia
                         en cada despliegue o se guarda entre ellos cambia
                         cómo se lee cualquier porcentaje de abajo, y con
                         la nota escondida la página parecía prometer un
                         historial de 30 días que quizá acababa de nacer. */}
-                    <p className="mt-2 text-sm leading-6 text-gray-400">
+                    <p className="mt-2 text-sm leading-6 text-ink-secondary">
                         {t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote', { days: initialHistory.windowDays })}
                     </p>
                     {initialHistory.checks > 0 ? (
-                        <p className="mt-2 text-sm leading-6 text-gray-400">
+                        <p className="mt-2 text-sm leading-6 text-ink-secondary">
                             {windowChecks >= minWindowChecks
                                 // Tres cuotas excluyentes sobre el MISMO
                                 // denominador: las comprobaciones de la
@@ -480,10 +480,10 @@ export default function ServiceStatus({
                         tras la (i). Los datos no cambian, se explican. */}
                     {initialHistory.checks > 0 ? (
                         <>
-                            <p className="mt-2 text-sm leading-6 text-gray-500">
+                            <p className="mt-2 text-sm leading-6 text-ink-muted">
                                 {t('help.status.historyWhat', { total: COMPONENT_ORDER.length })}
                             </p>
-                            <p className="mt-1 text-sm leading-6 text-gray-500">
+                            <p className="mt-1 text-sm leading-6 text-ink-muted">
                                 {t('help.status.historyLimited')}
                             </p>
                         </>
@@ -493,13 +493,13 @@ export default function ServiceStatus({
             {/* La sección era solo un título con la (i): parecía vacía
                 (QA 2026-12-16). La respuesta (no hay suscripción automática;
                 se atiende desde Ayuda) va visible, no tras un toque. */}
-            <div className="mt-6 border-t border-gray-700/50 pt-5">
-                <h2 className="text-base font-semibold text-gray-200">
+            <div className="mt-6 border-t border-theme-separator/50 pt-5">
+                <h2 className="text-base font-semibold text-ink-emphasis">
                     {t('help.status.subscribeTitle')}
                 </h2>
-                <p className="mt-2 text-sm leading-6 text-gray-400">
+                <p className="mt-2 text-sm leading-6 text-ink-secondary">
                     {t('help.status.subscribeText')}{' '}
-                    <Link href="/help" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+                    <Link href="/help" className="inline-flex min-h-11 items-center text-nav-active underline underline-offset-4 hover:text-accent-ink">
                         {t('help.status.subscribeLink')}
                     </Link>
                 </p>

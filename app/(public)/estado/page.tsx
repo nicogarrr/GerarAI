@@ -34,19 +34,19 @@ export default async function EstadoPage() {
     const [t, initial] = await Promise.all([getT(), getBackendStatusSnapshot()]);
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-12">
-            <h1 className="flex items-center gap-1 text-3xl font-bold text-gray-100">
+            <h1 className="flex items-center gap-1 text-3xl font-bold text-ink-heading">
                 {t('help.status.title')}
                 <InfoTip label={t('help.status.title')}>
                     <p>{t('help.status.text')}</p>
                     <p>
                         {t('help.status.problem')}{' '}
-                        <Link href="/help" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+                        <Link href="/help" className="inline-flex min-h-11 items-center text-nav-active underline underline-offset-4 hover:text-accent-ink">
                             {t('help.status.helpLink')}
                         </Link>
                     </p>
                 </InfoTip>
             </h1>
-            <div className="mt-8 rounded-lg border border-gray-700/50 bg-gray-800/60 p-4 sm:p-6">
+            <div className="mt-8 rounded-lg border border-theme-separator/50 bg-surface-2/60 p-4 sm:p-6">
                 <ServiceStatus initialStatus={initial.status} initialComponents={initial.components} initialFreshness={initial.freshness} initialHistory={initial.history} initialProviderIssues={initial.providerIssues} initialSince={initial.since} />
             </div>
         </main>

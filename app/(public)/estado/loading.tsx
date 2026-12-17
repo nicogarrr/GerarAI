@@ -52,23 +52,23 @@ export default async function Loading() {
                     label={ti('common.states.loading')}
                     className="mx-auto w-full max-w-2xl px-4 py-12"
                 >
-                    <h1 className="text-3xl font-bold text-gray-100">{ti('help.status.title')}</h1>
-                    <p className="mt-2 text-gray-400">{ti('help.status.text')}</p>
-                    <div className="mt-8 rounded-lg border border-gray-700/50 bg-gray-800/60 p-6">
-                        <p className="flex items-center gap-3 text-base text-gray-200">
+                    <h1 className="text-3xl font-bold text-ink-heading">{ti('help.status.title')}</h1>
+                    <p className="mt-2 text-ink-secondary">{ti('help.status.text')}</p>
+                    <div className="mt-8 rounded-lg border border-theme-separator/50 bg-surface-2/60 p-6">
+                        <p className="flex items-center gap-3 text-base text-ink-emphasis">
                             <span aria-hidden="true" className="inline-block h-3 w-3 shrink-0 animate-pulse rounded-full bg-gray-500" />
                             {ti('help.status.loading')}
                         </p>
-                        <h2 className="mt-6 text-sm font-semibold tracking-wide text-gray-300 uppercase">
+                        <h2 className="mt-6 text-sm font-semibold tracking-wide text-chrome-ink uppercase">
                             {ti('help.status.componentsTitle')}
                         </h2>
-                        <ul className="mt-3 divide-y divide-gray-700/50">
+                        <ul className="mt-3 divide-y divide-theme-separator/50">
                             {components.map((name) => (
                                 <li
                                     key={name}
                                     className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
                                 >
-                                    <span className="text-gray-200">{name}</span>
+                                    <span className="text-ink-emphasis">{name}</span>
                                     <Skeleton className="h-3 w-20 shrink-0" />
                                 </li>
                             ))}
