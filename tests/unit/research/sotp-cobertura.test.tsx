@@ -88,7 +88,7 @@ describe('SOTP · «¿De dónde sale?» y tabla: lados ausentes', () => {
         expect(screen.queryByText('supuesto propio')).toBeTruthy();
         // Fuentes: interna (Link), externa con fecha y sin URL como texto.
         expect(screen.getByRole('link', { name: 'Interna' }).getAttribute('href')).toBe('/research/ASTS');
-        expect(screen.getByRole('link', { name: 'Externa' }).getAttribute('href')).toBe('https://e.com');
+        expect(screen.getByRole('link', { name: 'Externa' }).getAttribute('href')).toBe('https://e.com/');
         expect(screen.queryByRole('link', { name: /Sin URL/ })).toBeNull();
         expect(document.body.textContent).toContain('Sin URL');
         // Operativa con ebitda/multiple/revenue ausentes y no comercial.
