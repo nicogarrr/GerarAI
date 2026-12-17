@@ -19,7 +19,7 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
     const { counts } = health;
     return (
         <div data-testid="data-sources-health">
-            <p className="text-sm text-gray-200">
+            <p className="text-base text-gray-200">
                 {health.overall === 'healthy'
                     ? t('settings.sourcesHealth.overallHealthy')
                     : health.overall === 'degraded'
@@ -33,7 +33,7 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
                 })}
             </p>
             {health.problems.length > 0 ? (
-                <ul className="mt-3 space-y-1.5 text-sm">
+                <ul className="mt-3 space-y-1.5 text-base">
                     {health.problems.map((source) => (
                         <li key={source.name} className={source.status === 'failing' ? 'text-red-300' : 'text-gray-300'}>
                             {source.name}: {source.status === 'failing'
@@ -47,7 +47,7 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
                 </ul>
             ) : null}
             {health.brakes.length > 0 ? (
-                <ul className="mt-3 space-y-1.5 text-sm text-gray-300">
+                <ul className="mt-3 space-y-1.5 text-base text-gray-300">
                     {health.brakes.map((brake) => (
                         <li key={brake.provider}>
                             {brake.minutesLeft === null
@@ -58,8 +58,8 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
                 </ul>
             ) : null}
             {health.unchecked.length > 0 ? (
-                <details className="mt-3 text-sm text-gray-400">
-                    <summary className="min-h-11 cursor-pointer py-2 text-gray-300">
+                <details className="mt-3 text-base text-gray-400">
+                    <summary className="flex min-h-11 cursor-pointer items-center py-2 text-base text-gray-200">
                         {t('settings.sourcesHealth.uncheckedTitle', { count: health.unchecked.length })}
                     </summary>
                     <p className="leading-6">{health.unchecked.map((s) => s.name).join(' · ')}</p>
