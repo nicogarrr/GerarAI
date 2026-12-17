@@ -355,19 +355,18 @@ def test_fuente_baja_calidad_no_pinta_materialidad_alta():
     assert effective_materiality(9, headline="Apple earnings beat") == 9.0
 
 
-def test_orden_hora_y_materialidad_coherentes():
-    # Dentro de la misma hora manda la materialidad efectiva; lo de ayer
-    # nunca supera a lo de hoy por score.
+def test_orden_cronologico_estricto_sin_materialidad():
+    # Criterio único (auditoría 2026-12-17): fecha descendente y, a igual
+    # fecha, id descendente. La materialidad se pinta, no ordena: dentro
+    # de la misma hora lo más reciente va primero aunque sea menor.
     critico_ayer = news_display_rank_key(8, datetime(2026, 12, 14, 23, 59, tzinfo=UTC), 1)
     bajo_hoy = news_display_rank_key(2, datetime(2026, 12, 15, 0, 1, tzinfo=UTC), 2)
     assert bajo_hoy > critico_ayer
     material_antes = news_display_rank_key(8, datetime(2026, 12, 15, 9, 5, tzinfo=UTC), 3)
     menor_despues = news_display_rank_key(2, datetime(2026, 12, 15, 9, 55, tzinfo=UTC), 4)
-    assert material_antes > menor_despues
-    # A igual hora y materialidad, lo más reciente primero.
-    assert menor_despues > news_display_rank_key(
-        2, datetime(2026, 12, 15, 9, 10, tzinfo=UTC), 5,
-    )
+    assert menor_despues > material_antes
+    # A igual fecha desempata el id mayor (fila ingerida después).
+    assert news_display_rank_key(2, datetime(2026, 12, 15, 9, 55, tzinfo=UTC), 9) > menor_despues
 
 
 def test_toponimo_bn_formas_que_escapaban_a05b9d3f():
