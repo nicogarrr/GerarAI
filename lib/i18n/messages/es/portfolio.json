@@ -345,7 +345,7 @@
   },
   "history": {
     "title": "Historial único",
-    "help": "Compras, ventas, aportaciones y retiradas en una sola lista, ordenada por fecha. Bruto es cantidad × precio; neto es lo que entró o salió de caja tras comisiones. Si un movimiento no tiene ISIN registrado se dice, no se inventa.",
+    "help": "Compras, ventas, aportaciones y retiradas en una sola lista, ordenada por fecha. Bruto es cantidad × precio; neto es lo que entró o salió de caja tras comisiones. Si un movimiento no tiene ISIN registrado, la lista lo indica.",
     "filterAria": "Filtrar el historial",
     "kindAll": "Todo",
     "kindBuy": "Compras",
