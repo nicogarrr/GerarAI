@@ -132,12 +132,12 @@ export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardD
                 <details className="text-xs text-gray-300">
                     <summary className="flex min-h-11 cursor-pointer items-center font-medium text-teal-300">{ti('watchlist.dcaCard.why')}</summary>
                     <ul className="mt-1 space-y-1">
-                        <li>{ti('watchlist.dcaCard.whyDrawdown', { dd: pct(why.drawdown), high: price(why.high), months: why.high_lookback_months, t2: pct(why.dd_thresholds[0]), t3: pct(why.dd_thresholds[1]), t4: pct(why.dd_thresholds[2]), level: why.level_drawdown ? `${why.level_drawdown}X` : '—' })}</li>
-                        {why.sma !== null ? <li>{ti('watchlist.dcaCard.whySma', { gap: pct(why.sma_gap), sma: price(why.sma), months: why.sma_months ?? '—', adj: pct(why.adj_gap), level: why.level_sma_gap ? `${why.level_sma_gap}X` : '—' })}</li> : null}
+                        <li>{ti('watchlist.dcaCard.whyDrawdown', { dd: pct(why.drawdown), high: price(why.high), months: why.high_lookback_months, t2: pct(why.dd_thresholds[0]), t3: pct(why.dd_thresholds[1]), t4: pct(why.dd_thresholds[2]), level: why.level_drawdown ? `${f.formatNumber(why.level_drawdown, { maximumFractionDigits: 1 })}X` : '—' })}</li>
+                        {why.sma !== null ? <li>{ti('watchlist.dcaCard.whySma', { gap: pct(why.sma_gap), sma: price(why.sma), months: why.sma_months ?? '—', adj: pct(why.adj_gap), level: why.level_sma_gap ? `${f.formatNumber(why.level_sma_gap, { maximumFractionDigits: 1 })}X` : '—' })}</li> : null}
                         {why.vol !== null ? <li>{ti('watchlist.dcaCard.whyVol', { vol: pct(why.vol), ref: pct(why.vol_ref) })}</li> : null}
                         <li>{ti('watchlist.dcaCard.whyBinding', { binding: ti(BINDING_KEYS[(why.binding ?? 'drawdown') as keyof typeof BINDING_KEYS] ?? BINDING_KEYS.drawdown) })}</li>
                         <li>{ti('watchlist.dcaCard.whyPrices', { prices: (['2x', '3x', '4x'] as const).map((k) => `${k.toUpperCase()} ${price(why.level_prices[k])}`).join(' · ') })}</li>
-                        {risk ? <li>{ti('watchlist.dcaCard.whyRisk', { reasons: risk.reasons.map((r) => (r.key in RISK_REASON_KEYS ? ti(RISK_REASON_KEYS[r.key as keyof typeof RISK_REASON_KEYS], { value: r.key === 'volatility' ? pct(r.value) : String(r.value ?? '') }) : r.key)).join(' · ') })}</li> : null}
+                        {risk ? <li>{ti('watchlist.dcaCard.whyRisk', { reasons: risk.reasons.map((r) => (r.key in RISK_REASON_KEYS ? ti(RISK_REASON_KEYS[r.key as keyof typeof RISK_REASON_KEYS], { value: r.key === 'volatility' ? pct(r.value) : r.value === null ? '' : f.formatNumber(r.value, { maximumFractionDigits: 2 }) }) : r.key)).join(' · ') })}</li> : null}
                         <li className="text-gray-500">{ti('watchlist.dcaCard.whyOfficial')}</li>
                     </ul>
                 </details>
