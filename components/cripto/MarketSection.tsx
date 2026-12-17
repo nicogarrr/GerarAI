@@ -15,8 +15,12 @@ type Fmt = {
     percent: (pct: number) => string;
 };
 
+function hasMarketData(item: CriptoMarketItem): boolean {
+    return item.estado === 'ok' && item.precio_usd !== null && item.volumen_usd_24h !== null;
+}
+
 function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: Fmt }) {
-    const hasData = item.estado === 'ok' && item.precio_usd !== null && item.volumen_usd_24h !== null;
+    const hasData = hasMarketData(item);
     return (
         <li className="flex flex-col gap-1 px-4 py-3">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -68,6 +72,11 @@ export function MarketSection({ data, ti = esT, fmt, retryAllowed = true }: {
     data: CriptoMarketResult | null; ti?: TiFn; fmt: Fmt; retryAllowed?: boolean;
 }) {
     const stale = data !== null && data.status === 'partial' && data.items.length === 0 && data.leido !== null;
+    const visibleItems = data?.items.filter(hasMarketData) ?? [];
+    const missingContrast = visibleItems.filter((item) => item.precio_contraste_usd === null).length;
+    const contrastNote = missingContrast === 0 ? null
+        : missingContrast < visibleItems.length ? 'markets.cripto.marketPartialContrastNote'
+        : 'markets.cripto.marketNoContrastNote';
     return (
         <section aria-labelledby="cripto-mercado-title">
             <div className="flex items-center gap-1">
@@ -82,7 +91,7 @@ export function MarketSection({ data, ti = esT, fmt, retryAllowed = true }: {
                         // Mismo criterio que la fila (MarketRow.hasData):
                         // sin volumen la fila dice «sin cifra», así que el
                         // conteo no puede contarla como «con datos».
-                        const counts = coverageCounts(data.items, (item) => item.estado === 'ok' && item.precio_usd !== null && item.volumen_usd_24h !== null);
+                        const counts = coverageCounts(data.items, hasMarketData);
                         return ti('markets.cripto.marketCounts', {
                             withData: counts.withData,
                             total: counts.total,
@@ -129,8 +138,8 @@ export function MarketSection({ data, ti = esT, fmt, retryAllowed = true }: {
                             {ti('markets.cripto.marketSourceDown', { date: fmt.dateTime(data.leido) })}
                         </p>
                     ) : null}
-                    {data.aviso && !data.fuente_caida && !data.actualizando ? (
-                        <p role="status" className="mt-1 text-xs text-gray-400">{ti('markets.cripto.marketNoContrastNote')}</p>
+                    {contrastNote && !data.fuente_caida && !data.actualizando ? (
+                        <p role="status" className="mt-1 text-xs text-gray-400">{ti(contrastNote)}</p>
                     ) : null}
                     <p className="mt-2 text-sm text-gray-200">
                         <a className="inline-flex min-h-11 items-center text-teal-300 hover:underline" href={data.fuente_url} target="_blank" rel="noopener noreferrer">{ti('markets.cripto.marketSource')}</a>
