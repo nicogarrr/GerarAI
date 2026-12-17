@@ -58,5 +58,11 @@ Migraciones `0189_comunidad_tesis` y `0192_comunidad_social`.
   solo para probar la comunidad con varios autores antes de que exista
   actividad real. Perfiles `demo_*`, tesis `[DEMO]`, aviso e insignia Demo
   en la UI, sin cuentas de acceso ni cartera pública, y excluido de los
-  conteos de `/comunidad-de-tesis`. Es idempotente y se retira entero con
-  `--cleanup --apply`.
+  conteos de `/comunidad-de-tesis`. Tampoco cuenta dentro: sus me gusta,
+  comentarios, forks y follows no suman en los contadores de cada tesis
+  ni de cada perfil (los de una persona real sobre contenido demo sí), y
+  en feed, descubrimiento y recientes del hub la actividad real va antes
+  que la demo, que nunca la desplaza de la ventana visible. El prefijo
+  `demo_` queda reservado al reclamar nombre de usuario, para que ninguna
+  cuenta real salga marcada Demo ni fuera de los conteos. Es idempotente
+  y se retira entero con `--cleanup --apply`.
