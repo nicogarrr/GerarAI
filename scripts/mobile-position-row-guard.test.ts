@@ -6,10 +6,8 @@ import test from 'node:test';
  * Guard: fila de posición del resumen de inicio a 390 px (recorrido móvil).
  * Revisión del piloto sobre #3523: el NBSP solo no bastaba — la fila quedaba
  * apretada contra el badge y la pista de valor justo se partía por dentro.
- * La fila necesita estructura: columna izquierda flexible (flex-1, SIN min-w-0:
- * badge irrompible (shrink-0), pista VJ en una línea (whitespace-nowrap),
- * gap fijo gap-3 y el «·» pegado al importe con NBSP (rompible después,
- * para poder partir en dos líneas limpias en vez de desbordar).
+ * El importe va intacto, y el punto baja con su etiqueta de peso cuando
+ * ese bloque ya no cabe junto al importe.
  */
 
 test('fila de posición: estructura de columnas y separador', () => {
@@ -36,8 +34,11 @@ test('fila de posición: estructura de columnas y separador', () => {
     // 18-nov-2026: la pista sube de 11 px a text-xs (suelo de lectura, lote resto
     // 11px); el invariante de este guard es el nowrap, no el tamaño.
     assert.ok(!src.includes('whitespace-nowrap text-[11px] text-gray-400'), 'la pista VJ no vuelve a 11 px');
-    assert.ok(src.includes('\\u00a0\\u00b7 ${formatPercent(holdingWeights.get(h)'), '«·» pegado al importe con NBSP (peso canónico por fila, A21)');
-    assert.ok(!src.includes('\\u00a0\\u00b7\\u00a0${formatPercent'), 'NBSP en ambos lados haría la cadena irrompible y desbordaría');
+    const valueGroup = src.match(/<span className="([^"]+)">\s*<span className="([^"]+)">\{formatMoney\(h\.value, h\.baseCurrency\)\}<\/span>\s*\{holdingWeights\.has\(h\) \? \(\s*<span className="([^"]+)">\s*\{'\\u00b7\\u00a0'\}\{t\('home\.portfolio\.weightExcludingCash', \{\s*weight: formatPercent\(holdingWeights\.get\(h\),/);
+    assert.ok(valueGroup, 'el importe y el peso localizado son dos piezas separadas');
+    for (const token of ['flex', 'flex-wrap', 'min-w-0', 'max-w-full']) assert.ok(valueGroup[1].split(/\s+/).includes(token));
+    assert.ok(valueGroup[2].split(/\s+/).includes('whitespace-nowrap'), 'importe completo, incluida la divisa');
+    assert.ok(valueGroup[3].split(/\s+/).includes('min-w-0'), 'el peso largo puede envolver dentro de su bloque');
 });
 
 test('badge DCA de la fila no se encoge (shrink-0)', () => {

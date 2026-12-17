@@ -620,12 +620,38 @@ describe('PersonalizedOverview', () => {
         const aaa = screen.getByRole('link', { name: /^AAA/ });
         // Peso con el denominador canónico de Cartera (#8189): valores
         // conocidos sin suspensión (1000 de 1000+500), no equityValue.
-        expect(aaa.textContent).toMatch(/1\.?000,00\s*€\s·\sPeso sin caja: 66,7\s?%/);
+        const amount = within(aaa).getByText(/^1\.?000,00\s*€$/);
+        const weight = within(aaa).getByText(/^· Peso sin caja: 66,7\s?%$/);
+        expect(amount).toHaveClass('whitespace-nowrap');
+        expect(weight.textContent).toMatch(/^·\u00a0Peso/);
+        expect(amount.parentElement).toBe(weight.parentElement);
+        expect(amount.parentElement).toHaveClass('flex-wrap');
         expect(screen.queryByText(/Los % de cada posición/)).not.toBeInTheDocument();
         expect(within(screen.getByRole('link', { name: /^BBB/ })).queryByText(/Peso sin caja/)).not.toBeInTheDocument();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
         expect(within(portfolioCard).getByRole('link', { name: 'Revisar tu cartera' })).toHaveAttribute('href', '/portfolio');
         expect(screen.queryByText('N/D')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['es', /^987\.654\.321\.012,34\s*€$/, /^· Peso sin caja: 100,0\s?%$/],
+        ['en', /^€987,654,321,012\.34$/, /^· Weight excluding cash: 100\.0%$/],
+    ] as const)('separa peso de un importe largo sin partir importe ni inventar valor ausente (%s)', async (locale, price, label) => {
+        setup({ portfolio: summary([
+            holding('LARGO', { cost: 0, gain: 0, gainPercent: 0, value: 987_654_321_012.34 }),
+            holding('SINPRECIO', { cost: 0, value: 0, valueMissing: true }),
+        ]) });
+        render(<LocaleProvider locale={locale}><PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" /></LocaleProvider>);
+        const priced = await screen.findByRole('link', { name: /^LARGO/ });
+        const amount = within(priced).getByText(price);
+        const weight = within(priced).getByText(label);
+        expect(amount).toHaveClass('whitespace-nowrap');
+        expect(weight.textContent).toMatch(/^·\u00a0/);
+        expect(amount.parentElement).toBe(weight.parentElement);
+        expect(amount.parentElement).toHaveClass('flex-wrap');
+        const missing = screen.getByRole('link', { name: /^SINPRECIO/ });
+        expect(within(missing).getByText('—', { selector: 'span.font-mono' })).toBeVisible();
+        expect(within(missing).queryByText(/^·/)).not.toBeInTheDocument();
     });
 
     it('sin base de coste: la (i) dice qué falta y el enlace cómo completarlo', async () => {
