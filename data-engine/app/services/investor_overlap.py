@@ -3,11 +3,17 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Company, Position
 from app.models.entities import InstrumentReference
+from app.services.instrument_reference import (
+    normalize_ticker,
+    reference_ticker_candidates,
+    same_share_class_ticker,
+    share_class_key,
+)
 from app.services.investors import INVESTORS, _latest_view, _manager, _value_usd, most_bought
 from app.services.manager_holding_ingestion_service import public_coverage, verification_status
 
@@ -26,7 +32,10 @@ def _cusip(company: Company, reference: InstrumentReference | None) -> tuple[str
     own = _isin_cusip(company.isin)
     ref_cusip = reference.cusip if reference and reference.cusip else None
     ref_isin = reference.isin if reference and reference.isin else None
-    if reference and reference.ticker_normalized != company.ticker.strip().upper():
+    # La referencia puede nombrar la misma clase con otro separador
+    # (BRK-B en el seed, BRK.B en el master): misma seguridad. La clase
+    # contraria (BRK-A para BRK.B) sigue siendo conflicto, nunca un alias.
+    if reference and not same_share_class_ticker(reference.ticker_normalized, company.ticker):
         return None, "Identidad en conflicto: la referencia no corresponde al ticker."
     if company.isin and ref_isin and company.isin != ref_isin:
         return None, "Identidad en conflicto: los ISIN registrados no coinciden."
@@ -46,7 +55,154 @@ def _cusip(company: Company, reference: InstrumentReference | None) -> tuple[str
         return None, "ISIN de referencia sin CUSIP derivable verificado."
     if reference and ref_cusip:
         return ref_cusip, f"Referencia {reference.source} · {reference.as_of.isoformat()}"
+    if reference and derived_ref:
+        # La referencia trae ISIN pero no CUSIP (frecuente en el seed): el
+        # CUSIP US/CA es el nucleo del ISIN, derivado y con checksum, no
+        # inventado. Antes se caia a sin_identificador con el ISIN delante.
+        return derived_ref, f"CUSIP derivado del ISIN de referencia {reference.source} · {reference.as_of.isoformat()}"
     return None, None
+
+
+def _class_letter(ticker: str) -> str | None:
+    key = share_class_key(ticker)
+    return key[1] if key else None
+
+
+def _sibling_bases(ticker: str) -> list[str]:
+    """Bases cuyas clases hermanas hay que contrastar para este ticker.
+
+    BRK.B -> [BRK] (hermana BRK.A); HEI -> [HEI] (hermana HEI.A: la
+    ordinaria sin letra y la clase A son seguridades distintas); SAN.MC
+    -> [] (sufijo de bolsa, no clase).
+    """
+    key = share_class_key(ticker)
+    if key:
+        return [key[0]]
+    normalized = (ticker or "").strip().upper()
+    return [normalized] if re.fullmatch(r"[A-Z0-9]{1,5}", normalized) else []
+
+
+def _choose_reference(
+    ticker: str, refs_by_ticker: dict[str, InstrumentReference]
+) -> tuple[InstrumentReference | None, str | None]:
+    """Referencia de la misma clase entre las formas candidatas.
+
+    Exacta/canonical manda, pero si dos formas de la misma clase declaran
+    CUSIP o ISIN distintos, la identidad esta en conflicto: no se elige
+    una en silencio para atribuir tenencias 13F.
+    """
+    present = [refs_by_ticker[c] for c in reference_ticker_candidates(ticker)
+               if c in refs_by_ticker]
+    if not present:
+        return None, None
+    cusips = {r.cusip.strip().upper() for r in present if r.cusip and r.cusip.strip()}
+    isins = {r.isin.strip().upper() for r in present if r.isin and r.isin.strip()}
+    if len(cusips) > 1 or len(isins) > 1:
+        return None, "Identidad en conflicto: las referencias de la misma clase no coinciden."
+    return present[0], None
+
+
+def cusips_for_companies(
+    db: Session, companies: list[Company]
+) -> dict[str, tuple[str | None, str | None]]:
+    """CUSIP verificado por ticker de Company, con clases contrastadas.
+
+    Unico camino de identidad para el cruce 13F/N-PORT: busca la
+    referencia por las variantes de separador de la misma clase (BRK-B
+    del seed para la Company BRK.B) y, si una clase hermana (BRK.A, o la
+    ordinaria HEI frente a HEI.A) resuelve al MISMO CUSIP, marca ambas
+    en conflicto en vez de atribuir las tenencias de una clase a la otra.
+    """
+    by_ticker: dict[str, Company] = {}
+    for company in companies:
+        by_ticker.setdefault(company.ticker.strip().upper(), company)
+    if not by_ticker:
+        return {}
+    bases = {base for ticker in by_ticker for base in _sibling_bases(ticker)}
+    ref_forms: set[str] = set()
+    for ticker in by_ticker:
+        ref_forms.update(reference_ticker_candidates(ticker))
+    # Referencias de clases hermanas (BRK-A para contrastar BRK.B): se
+    # buscan por sufijo de clase, no con un IN por cada base del universo.
+    class_suffixes = tuple(f"{sep}{letter}" for sep in (".", "-", "/") for letter in ("A", "B"))
+    refs_by_ticker: dict[str, InstrumentReference] = {}
+    forms = sorted(ref_forms)
+    for start in range(0, len(forms), 500):
+        for r in db.scalars(select(InstrumentReference).where(
+                InstrumentReference.ticker_normalized.in_(forms[start:start + 500]))).all():
+            refs_by_ticker[r.ticker_normalized] = r
+    if bases:
+        for r in db.scalars(select(InstrumentReference).where(or_(*(
+                InstrumentReference.ticker_normalized.like(f"%{suffix}")
+                for suffix in class_suffixes)))).all():
+            key = share_class_key(r.ticker_normalized)
+            if key and key[0] in bases:
+                refs_by_ticker[r.ticker_normalized] = r
+    # Empresas hermanas que no venian en la lista (p. ej. solo BRK.B en
+    # cartera): su identidad tambien puede delatar un CUSIP compartido.
+    sibling_companies: dict[str, Company] = {}
+    base_list = sorted(bases)
+    for start in range(0, len(base_list), 500):
+        for c in db.scalars(select(Company).where(
+                Company.ticker.in_(base_list[start:start + 500]))).all():
+            sibling_companies[c.ticker.strip().upper()] = c
+    if bases:
+        for c in db.scalars(select(Company).where(or_(*(
+                Company.ticker.like(f"%{suffix}") for suffix in class_suffixes)))).all():
+            key = share_class_key(c.ticker)
+            if key and key[0] in bases:
+                sibling_companies[c.ticker.strip().upper()] = c
+
+    def resolve(ticker: str, company: Company | None) -> tuple[str | None, str | None]:
+        reference, conflict = _choose_reference(ticker, refs_by_ticker)
+        if conflict:
+            return None, conflict
+        probe = company if company is not None else Company(ticker=ticker)
+        return _cusip(probe, reference)
+
+    resolved: dict[str, tuple[str | None, str | None]] = {
+        ticker: resolve(ticker, company) for ticker, company in by_ticker.items()
+    }
+    # Contraste entre clases hermanas: mismo CUSIP + letra distinta (o
+    # ordinaria frente a clase) = identidad falsa para al menos una.
+    # Clave canonica -> ticker tal como vino en la lista (BRK-B en el
+    # master se resuelve y se marca bajo su propia clave).
+    input_by_canonical = {normalize_ticker(ticker): ticker for ticker in by_ticker}
+    sibling_by_canonical = {
+        normalize_ticker(ticker): company
+        for ticker, company in sibling_companies.items()
+    }
+    for base in bases:
+        members: dict[str, tuple[str | None, str | None]] = {}
+        for form in (base, f"{base}.A", f"{base}.B"):
+            original = input_by_canonical.get(form)
+            company = (
+                by_ticker.get(original) if original else sibling_by_canonical.get(form)
+            )
+            if company is not None or _choose_reference(form, refs_by_ticker)[0] is not None:
+                members[form] = (
+                    resolved[original] if original in resolved else resolve(form, company)
+                )
+        by_cusip: dict[str, list[str]] = {}
+        for form, (cusip, _source) in members.items():
+            if cusip:
+                by_cusip.setdefault(cusip, []).append(form)
+        for forms in by_cusip.values():
+            if len({_class_letter(form) for form in forms}) > 1:
+                for form in forms:
+                    original = input_by_canonical.get(form)
+                    if original in resolved:
+                        resolved[original] = (
+                            None,
+                            "Identidad en conflicto: dos clases de acciones "
+                            "comparten el mismo CUSIP.",
+                        )
+    return resolved
+
+
+def cusip_for_company(db: Session, company: Company) -> tuple[str | None, str | None]:
+    """CUSIP verificado de una Company (ver ``cusips_for_companies``)."""
+    return cusips_for_companies(db, [company])[company.ticker.strip().upper()]
 
 
 def portfolio_overlap(db: Session) -> dict:
@@ -67,11 +223,10 @@ def portfolio_overlap(db: Session) -> dict:
     companies = list(db.scalars(select(Company).where(Company.id.in_(company_ids))).all())
     if not companies:
         return empty
-    refs = {r.ticker_normalized: r for r in db.scalars(select(InstrumentReference).where(
-        InstrumentReference.ticker_normalized.in_([c.ticker.strip().upper() for c in companies]))).all()}
+    cusips = cusips_for_companies(db, companies)
     positions = []
     for c in companies:
-        cusip, source = _cusip(c, refs.get(c.ticker.strip().upper()))
+        cusip, source = cusips[c.ticker.strip().upper()]
         positions.append({"ticker": c.ticker, "name": c.name, "cusip": cusip,
                           "identity_source": source, "holders": [],
                           "status": "sin_identificador" if cusip is None else "sin_coincidencias"})
@@ -136,10 +291,7 @@ def holders_by_ticker(db: Session, ticker: str) -> dict | None:
     company = db.scalar(select(Company).where(Company.ticker == normalized))
     if company is None:
         return None
-    reference = db.scalar(
-        select(InstrumentReference).where(InstrumentReference.ticker_normalized == normalized)
-    )
-    cusip, source = _cusip(company, reference)
+    cusip, source = cusip_for_company(db, company)
     base = {
         "ticker": company.ticker,
         "name": company.name,
