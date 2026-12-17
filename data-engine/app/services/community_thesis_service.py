@@ -426,6 +426,10 @@ def public_summary(db: Session) -> dict[str, int]:
     profiles = db.scalar(
         select(func.count(CommunityProfile.id))
         .where(CommunityProfile.profile_public.is_(True),
+               # Un perfil aparcado («~…», nombre liberado y tomado por
+               # otra cuenta) no resuelve ni sale en descubrimiento:
+               # contarlo anunciaba un perfil abierto que no existe.
+               CommunityProfile.username.not_like("~%"),
                not_demo(CommunityProfile.username))
         .execution_options(include_all_tenants=True)) or 0
     return {
@@ -496,6 +500,7 @@ def feed(db: Session, *, limit: int = 50, offset: int = 0,
     # El conteo usa el mismo stmt visible; can_see_in_feed no recorta nada
     # que el stmt no haya restringido ya (públicas/de pago + propias).
     page_limit = max(1, min(limit, 100))
+    offset = max(0, offset)
     total = db.scalar(
         select(func.count()).select_from(stmt.subquery())
         .execution_options(include_all_tenants=True)
@@ -772,6 +777,12 @@ def checkout_prepared(db: Session, publication_id: int) -> dict[str, Any]:
     """Pago preparado sin cobrar: no crea derecho ni llama a ningún proveedor."""
     tenant_id, user_id, _ = _identity(db)
     pub = _publication(db, publication_id)
+    if not can_see_in_feed(pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id)):
+        # Misma respuesta que el detalle: un 422 aquí confirmaba que la
+        # tesis privada ajena existe (oráculo de enumeración por id).
+        raise CommunityThesisError(404, "Tesis no encontrada.")
+    if _is_owner(pub, tenant_id, user_id):
+        raise CommunityThesisError(422, "Ya es tu tesis: no necesitas comprarla.")
     if pub.visibility != "paid":
         raise CommunityThesisError(422, "Esta tesis no es de pago; puedes adoptarla directamente.")
     return {
@@ -1132,21 +1143,43 @@ def _comment_out(row: CommunityThesisComment, tenant_id: int, user_id: str,
     }
 
 
-def list_comments(db: Session, publication_id: int, *, limit: int = 100) -> dict[str, Any]:
+def list_comments(db: Session, publication_id: int, *, limit: int = 100,
+                  offset: int = 0) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
     pub = _visible_publication(db, publication_id, tenant_id, user_id)
+    page_limit = max(1, min(limit, 200))
+    page_offset = max(0, offset)
+    visible = (
+        CommunityThesisComment.publication_id == pub.id,
+        CommunityThesisComment.status == "visible",
+    )
+    # Total real + has_more/next_offset como el feed: sin esto, el
+    # comentario 101 en adelante no existía para quien leía la
+    # conversación (truncado silencioso a los 100 primeros).
+    total = db.scalar(
+        select(func.count()).select_from(CommunityThesisComment)
+        .where(*visible)
+        .execution_options(include_all_tenants=True)
+    ) or 0
     rows = list(db.scalars(
         select(CommunityThesisComment)
-        .where(CommunityThesisComment.publication_id == pub.id,
-               CommunityThesisComment.status == "visible")
+        .where(*visible)
         .order_by(CommunityThesisComment.created_at, CommunityThesisComment.id)
-        .limit(max(1, min(limit, 200)))
+        .limit(page_limit)
+        .offset(page_offset)
         .execution_options(include_all_tenants=True)
-    ).all())
+    ).all()) if page_offset <= 2**63 - 1 else []
     followed, public = _author_social(
         db, {(r.tenant_id, r.user_id) for r in rows}, tenant_id, user_id)
-    return {"items": [_comment_out(r, tenant_id, user_id, pub, followed, public)
-                      for r in rows]}
+    has_more = page_offset + len(rows) < total
+    return {
+        "items": [_comment_out(r, tenant_id, user_id, pub, followed, public)
+                  for r in rows],
+        "total": int(total), "returned": len(rows),
+        "limit": page_limit, "offset": page_offset,
+        "has_more": has_more,
+        "next_offset": page_offset + len(rows) if has_more else None,
+    }
 
 
 def create_comment(db: Session, publication_id: int, body: str) -> dict[str, Any]:
