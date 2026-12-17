@@ -85,11 +85,11 @@ def test_worker_default_usa_los_modelos_horneados_de_la_imagen():
 
 
 def test_presupuesto_de_memoria_del_stack_intacto():
-    """Techo 23232 MiB; host 23972 MiB, margen 740 MiB + swap (A21 backend RAG v2)."""
+    """Techo 27328 MiB; contando 2 replicas knowledge; overcommit sobre host 23972 cubierto por swap 4 GiB."""
     compose = yaml.load(COMPOSE_PATH.read_text(), Loader=_ComposeLoader)
     _assert_memory_budget(compose)
     compose["services"]["backend"]["deploy"]["resources"]["limits"]["memory"] = "8G"
-    with pytest.raises(AssertionError, match="23232"):
+    with pytest.raises(AssertionError, match="27328"):
         _assert_memory_budget(compose)
 
 
@@ -101,5 +101,6 @@ def _assert_memory_budget(compose):
         assert "memory" in limits, f"{name} sin limite de memoria"
         memory = str(limits["memory"])
         value = float(memory.rstrip("MG"))
-        total += int(value * 1024) if memory.endswith("G") else int(value)
-    assert total <= 23232, f"los limites suman {total} MiB (>23232 MiB)"
+        replicas = int(service.get("deploy", {}).get("replicas", 1))
+        total += replicas * (int(value * 1024) if memory.endswith("G") else int(value))
+    assert total <= 27328, f"los limites suman {total} MiB (>27328 MiB)"

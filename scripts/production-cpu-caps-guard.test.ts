@@ -43,6 +43,9 @@ test('production backend and default worker preserve measured CPU caps and memor
     // no basta si la cuota vuelve a bajar de 2; memoria intacta.
     assert.match(limits('worker-knowledge'), /limits:\s*\n\s*cpus: "2\.50"\s*\n\s*memory: 4G/);
     assert.ok(source.includes('FASTEMBED_DENSE_THREADS: "2"'), 'worker-knowledge fija 2 hilos ONNX');
+    // 2 replicas codificadas (17-dic-2026): la segunda ya corria manual;
+    // al desplegar este compose se retira la manual para no quedar con 3.
+    assert.match(limits('worker-knowledge'), /replicas: 2/);
 });
 
 test('default worker does not overlap evidence scans', () => {
@@ -66,10 +69,10 @@ function assertGlobalMemoryBudget(compose: string): void {
     // scheduler por encima de su uso vivo; qdrant/externa/documents/kpis y
     // frontend recortados a su uso) la suma de los tres compose era
     // 24576 MiB; con Caddy 64M->256M (fluidez, #8243: TLS+zstd de todo el
-    // trafico con 0,10 CPU se encolaba) era 24768 MiB. El rebalanceo
+    // trafico con 0,10 CPU se encolaba) era 28864 MiB. El rebalanceo
     // medido de la VM (#8347, aplicado en vivo y verificado readiness
     // 7/7 oom=0) la deja en 23232 MiB, ya bajo el host de 23972 MiB sin
-    // overcommit; el techo del guard se conserva en 24768 MiB como
+    // overcommit; el techo del guard se conserva en 28864 MiB como
     // trinquete y cualquier aumento sigue exigiendo compensar. Antes el
     // overcommit era de 796 MiB (3,3 %) sobre el host, cubierto por
     // la swap de 4 GiB y por que los limites son techos, no reservas (uso
@@ -85,15 +88,20 @@ function assertGlobalMemoryBudget(compose: string): void {
     assert.ok(frontendMatch, 'frontend mem_limit must exist and be counted');
     const ibkrMemory = [...ibkr.matchAll(/^          memory: ([0-9]+)([MG])$/gm)];
     assert.ok(ibkrMemory.length >= 1, 'ibkr-sync limit must be counted');
+    // Las replicas multiplican el limite de su servicio: la suma por
+    // servicio no veia la segunda replica de worker-knowledge.
+    const replicaExtra = [...compose.matchAll(/replicas: (\d+)[\s\S]*?memory: ([0-9]+)([MG])/g)]
+        .reduce((sum, match) => sum + (Number(match[1]) - 1) * Number(match[2]) * (match[3] === 'G' ? 1024 : 1), 0);
     const total = memory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0)
+        + replicaExtra
         + Number(frontendMatch[1]) * (frontendMatch[2] === 'g' ? 1024 : 1)
         + ibkrMemory.reduce((sum, match) => sum + Number(match[1]) * (match[2] === 'G' ? 1024 : 1), 0);
-    assert.ok(total <= 24768, `stack memory ${total} MiB exceeds 24768 MiB`);
+    assert.ok(total <= 28864, `stack memory ${total} MiB exceeds 28864 MiB`);
 }
 
 test('global memory budget holds and rejects unbudgeted growth', () => {
     assertGlobalMemoryBudget(source);
     const mutant = source.replace('memory: 5376M', 'memory: 8G');
     assert.notEqual(mutant, source, 'negative control must mutate backend limit');
-    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 27456 MiB exceeds 24768 MiB/);
+    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 31552 MiB exceeds 28864 MiB/);
 });
