@@ -963,6 +963,7 @@
     "base": "Base",
     "bull": "Bull",
     "persistedHead": "Valoración persistida ({model}{engine}{method} · estado {status}).",
+    "persistedHeadNoModel": "Valoración persistida (estado {status}).",
     "engineSuffix": " · motor {engine}",
     "persistedNoteGuidance": "El «valor por acción» del Modelo a largo plazo es otro cálculo (otra versión/fecha/motor).",
     "persistedNote": "No es comparable 1:1 con el «valor por acción» del Modelo a largo plazo: ese es un cálculo interno del escenario (otra versión/fecha/motor). Antes de fiarte, comprueba versión y fecha en ambas vistas.",
@@ -1816,6 +1817,7 @@
   "blockedValuation": {
     "ariaLabel": "Valoración bloqueada",
     "title": "Valoración bloqueada: {model}",
+    "titleNoModel": "Valoración bloqueada",
     "negativeFcf": "El margen de flujo de caja libre registrado es negativo. Este modelo no puede valorarlo sin falsear el consumo de caja. Revisa un modelo de financiación y dilución; no fuerces un margen positivo.",
     "missingInputs": "Este modelo no puede publicar una valoración con las entradas disponibles: {inputs}.",
     "missingUnspecified": "el motor no especifica las entradas que faltan",
