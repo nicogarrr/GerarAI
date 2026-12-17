@@ -20,7 +20,9 @@ const STATE_KEYS = {
 } as const;
 
 function percent(value: unknown): number | null {
-    return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
+    // Negativo no es consumo: pintarlo daba «-5 %» y width:-5% (inválido,
+    // la barra quedaba a ancho completo como si estuviera agotada).
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
 }
 
 export function LegCard({ leg, t = esT, locale = 'es' as const }: {

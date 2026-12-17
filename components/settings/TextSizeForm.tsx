@@ -7,6 +7,21 @@ import { useT } from '@/lib/i18n/client';
 import { updateTextSize } from '@/lib/actions/text-size.actions';
 import { parseTextSizeChoice, TEXT_SIZES, TEXT_SIZE_COOKIE, type TextSize } from '@/lib/ui/text-size';
 
+function readCookieValue(name: string): string | null {
+  try {
+    const pair = document.cookie.split(';').map((v) => v.trim()).find((v) => v.startsWith(`${name}=`));
+    return pair ? pair.slice(name.length + 1) : null;
+  } catch { return null; }
+}
+
+function restoreCookie(name: string, previous: string | null): void {
+  try {
+    document.cookie = previous === null
+      ? `${name}=; path=/; max-age=0; samesite=lax`
+      : `${name}=${previous}; path=/; max-age=31536000; samesite=lax`;
+  } catch { /* sin cookie que restaurar */ }
+}
+
 function persistTextSizeCookie(size: TextSize): boolean {
   const pair = `${TEXT_SIZE_COOKIE}=${size}`;
   try {
@@ -64,6 +79,7 @@ export default function TextSizeForm({
     if (saving || pending || next === current) return;
     setSaving(true);
     setSaveState('idle');
+    const previousCookie = readCookieValue(TEXT_SIZE_COOKIE);
     const cookieSaved = persistTextSizeCookie(next);
     let accountSaved = false;
     try {
@@ -79,7 +95,9 @@ export default function TextSizeForm({
     }
     if (!accountSaved && accountChoice !== null) {
       // La cookie es inerte si la cuenta ya tiene elección: manda la
-      // cuenta al pintar. Se muestra el fallo, no un falso guardado.
+      // cuenta al pintar. Se muestra el fallo, no un falso guardado, y
+      // se restaura la cookie anterior para no resucitarla después.
+      restoreCookie(TEXT_SIZE_COOKIE, previousCookie);
       setSaveState('failed');
       return;
     }

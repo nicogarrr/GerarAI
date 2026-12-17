@@ -137,6 +137,16 @@ describe('LegCard', () => {
         expect(container.textContent).toMatch(/100\s?%/);
     });
 
+    it('porcentaje negativo no pinta barra ni «-5 %»', () => {
+        const negativa = {
+            ...goLeg, state: 'ok' as const, limited_until: null,
+            quota: { rolling: { percent: 0 }, weekly: { status: 'ok', percent: -5 }, monthly: { percent: 10 } },
+        };
+        const { container } = render(<LegCard leg={negativa} />);
+        expect(container.textContent).not.toContain('-5');
+        expect(container.textContent).not.toContain('Semanal');
+    });
+
     it('sin cuota del proveedor no inventa barras de porcentaje', () => {
         const sinQuota = { ...goLeg, quota: null, state: 'ok' as const, limited_until: null };
         const { container } = render(<LegCard leg={sinQuota} />);

@@ -43,10 +43,10 @@ export interface FireResult {
 
 const MAX_ANOS = 100;
 
-function proyectar(patrimonio: number, mensual: number, rentabilidadAnualPct: number, anos: number): number {
+function proyectar(patrimonio: number, mensual: number, rentabilidadAnualPct: number, meses: number): number {
     const mensualRate = Math.pow(1 + rentabilidadAnualPct / 100, 1 / 12) - 1;
     let saldo = patrimonio;
-    for (let mes = 0; mes < anos * 12; mes += 1) {
+    for (let mes = 0; mes < meses; mes += 1) {
         saldo = saldo * (1 + mensualRate) + mensual;
     }
     return saldo;
@@ -68,7 +68,12 @@ export function calcularFire(input: FireInput): FireResult | null {
     const { patrimonio, gastoAnual, tasaRetiradaPct, aportacionMensual, rentabilidadAnualPct, horizonteAnos } = input;
     if (![patrimonio, gastoAnual, tasaRetiradaPct, aportacionMensual, rentabilidadAnualPct, horizonteAnos].every(Number.isFinite)) return null;
     if (patrimonio < 0 || gastoAnual <= 0 || tasaRetiradaPct <= 0 || tasaRetiradaPct > 10) return null;
-    if (aportacionMensual < 0 || rentabilidadAnualPct <= -100 || horizonteAnos <= 0 || horizonteAnos > MAX_ANOS) return null;
+    // El escenario bajo resta 2 pp: con rentabilidad <= -98 % caería a
+    // -100 % o menos y Math.pow(negativo, 1/12) daría NaN en pantalla.
+    // Horizonte tecleado < 1 mes redondeaba a 0 meses y la cuota salía
+    // Infinity; ambos son supuestos inválidos, no cifras.
+    if (aportacionMensual < 0 || rentabilidadAnualPct <= -98 || horizonteAnos <= 0 || horizonteAnos > MAX_ANOS) return null;
+    if (Math.round(horizonteAnos * 12) < 1) return null;
 
     const objetivo = gastoAnual / (tasaRetiradaPct / 100);
     const meses = Math.round(horizonteAnos * 12);
@@ -81,11 +86,15 @@ export function calcularFire(input: FireInput): FireResult | null {
         const rentabilidad = rentabilidadAnualPct + delta;
         return {
             rentabilidadAnualPct: rentabilidad,
-            patrimonioProyectado: proyectar(patrimonio, aportacionMensual, rentabilidad, horizonteAnos),
+            patrimonioProyectado: proyectar(patrimonio, aportacionMensual, rentabilidad, meses),
             anosHastaObjetivo: anosHasta(patrimonio, objetivo, aportacionMensual, rentabilidad),
         };
     });
 
+    // Desbordamiento (rentabilidad/patrimonio enormes tecleados): ninguna
+    // cifra no finita llega a la tarjeta como si fuera un resultado.
+    if (!Number.isFinite(objetivo) || !Number.isFinite(aportacionNecesariaMensual)
+        || escenarios.some((e) => !Number.isFinite(e.patrimonioProyectado))) return null;
     return {
         objetivo,
         progresoPct: (patrimonio / objetivo) * 100,

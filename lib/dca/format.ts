@@ -175,7 +175,8 @@ const WHEN = (locale: Locale) => new Intl.DateTimeFormat(intlLocale(locale), {
 /** Resumen de una línea de la última ejecución, o null si nunca hubo. */
 export function dcaRunSummary(run: DcaRun | null | undefined, ti: DcaT = esT, locale: Locale = 'es'): { text: string; tone: 'neutral' | 'ok' | 'error' | 'warn' } {
     if (!run) return { text: ti('watchlist.dca.fmt.runNone'), tone: 'neutral' };
-    const when = WHEN(locale).format(new Date(run.finished_at ?? run.started_at));
+    const instant = new Date(run.finished_at ?? run.started_at);
+    const when = Number.isFinite(instant.getTime()) ? WHEN(locale).format(instant) : '—';
     const origin = run.trigger === 'manual' ? ti('watchlist.dca.fmt.originManual') : ti('watchlist.dca.fmt.originAuto');
     if (run.status === 'running') return { text: ti('watchlist.dca.fmt.runRunning', { origin, when }), tone: 'neutral' };
     if (run.status === 'interrupted') {

@@ -63,6 +63,14 @@ describe('calcularFire', () => {
         expect(calcularFire({ ...base, horizonteAnos: 0 })).toBeNull();
     });
 
+    it('rentabilidad que hunde el escenario bajo y horizonte sub-mes no dan NaN/Infinity', () => {
+        expect(calcularFire({ ...base, rentabilidadAnualPct: -99 })).toBeNull();
+        expect(calcularFire({ ...base, horizonteAnos: 0.04 })).toBeNull();
+        expect(calcularFire({ ...base, patrimonio: 1e308, rentabilidadAnualPct: 500 })).toBeNull();
+        const ok = calcularFire({ ...base, rentabilidadAnualPct: -50 })!;
+        expect(ok.escenarios.every((e) => Number.isFinite(e.patrimonioProyectado))).toBe(true);
+    });
+
     it('sin aportación ni rentabilidad no llega: años null, no una cifra inventada', () => {
         const resultado = calcularFire({ ...base, aportacionMensual: 0, rentabilidadAnualPct: 0 })!;
         expect(resultado.anosHastaObjetivo).toBeNull();

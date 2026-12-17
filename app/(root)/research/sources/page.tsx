@@ -13,7 +13,7 @@ import { redirect } from 'next/navigation';
  * ticker (o con uno que no puede serlo) en el índice de empresas. Nunca
  * se construye una URL con texto sin validar del query.
  */
-const TICKER_RE = /^[A-Z0-9.\-]{1,20}$/;
+const TICKER_RE = /^[A-Z0-9](?:[A-Z0-9.\-]{0,18}[A-Z0-9])?$/;
 
 export default async function ResearchSourcesLegacyPage({
   searchParams,
@@ -22,7 +22,10 @@ export default async function ResearchSourcesLegacyPage({
 }) {
   const params = (await searchParams) ?? {};
   const raw = Array.isArray(params.ticker) ? params.ticker[0] : params.ticker;
-  const ticker = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+  // «BRK/B» es la clase con barra: la ficha canónica usa punto (BRK.B).
+  // Sin normalizar caía al índice; «..»/«.» pasaban el regex viejo y
+  // construían /research/.. en vez de ir al índice.
+  const ticker = typeof raw === 'string' ? raw.trim().toUpperCase().replace(/\//g, '.') : '';
   if (TICKER_RE.test(ticker)) {
     redirect(`/research/${encodeURIComponent(ticker)}?view=fuentes#documentos`);
   }

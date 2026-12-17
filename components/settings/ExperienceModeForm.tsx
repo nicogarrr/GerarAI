@@ -13,6 +13,21 @@ import {
   type ExperienceMode,
 } from '@/lib/ui/experience-mode';
 
+function readCookieValue(name: string): string | null {
+  try {
+    const pair = document.cookie.split(';').map((v) => v.trim()).find((v) => v.startsWith(`${name}=`));
+    return pair ? pair.slice(name.length + 1) : null;
+  } catch { return null; }
+}
+
+function restoreCookie(name: string, previous: string | null): void {
+  try {
+    document.cookie = previous === null
+      ? `${name}=; path=/; max-age=0; samesite=lax`
+      : `${name}=${previous}; path=/; max-age=31536000; samesite=lax`;
+  } catch { /* sin cookie que restaurar */ }
+}
+
 function persistExperienceCookie(mode: ExperienceMode): boolean {
   const pair = `${EXPERIENCE_MODE_COOKIE}=${mode}`;
   try {
@@ -105,6 +120,7 @@ export default function ExperienceModeForm({
     setSaving(true);
     setSaveState('idle');
     setNoticeFor(next);
+    const previousCookie = readCookieValue(EXPERIENCE_MODE_COOKIE);
     const cookieSaved = persistExperienceCookie(next);
     let accountSaved = false;
     try {
@@ -123,6 +139,9 @@ export default function ExperienceModeForm({
       // cuenta manda siempre al pintar, así que la app seguirá en
       // `accountChoice`. Se muestra el fallo tal cual (no se marca el nivel
       // nuevo ni se dice «guardado en este navegador», que sería falso).
+      // Y se restaura la cookie anterior: dejar la nueva escrita la
+      // resucitaría como elección si la cuenta se quedara sin la suya.
+      restoreCookie(EXPERIENCE_MODE_COOKIE, previousCookie);
       setSaveState('failed');
       return;
     }

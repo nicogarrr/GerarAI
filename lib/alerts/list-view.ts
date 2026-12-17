@@ -61,7 +61,16 @@ export function normalizeSymbol(symbol: string): string {
 }
 
 export function alertIdentity(alert: Alert): string {
-    return [normalizeSymbol(alert.symbol), alert.type, alert.ruleType ?? '', alert.condition.operator, String(alert.condition.value), alert.name ?? '', alert.targetDescription ?? ''].join('|');
+    // Activa/silenciada, canales y origen forman parte de la identidad:
+    // plegar una activa con su copia silenciada (o con otro canal) dejaba
+    // la copia oculta disparando tras pausar la visible.
+    return [
+        normalizeSymbol(alert.symbol), alert.type, alert.ruleType ?? '',
+        alert.condition.operator, String(alert.condition.value),
+        alert.name ?? '', alert.targetDescription ?? '', alert.targetMetric ?? '',
+        alert.isActive ? 'activa' : 'pausada', alert.snoozedUntil ?? '',
+        [...alert.channels].sort().join(','), alert.source?.trim().toLowerCase() ?? '',
+    ].join('|');
 }
 
 /**

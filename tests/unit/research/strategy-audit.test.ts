@@ -54,7 +54,7 @@ function row(over: Record<string, unknown> = {}, lote: Record<string, unknown> =
 }
 
 describe('finiteOrNull', () => {
-    it.each([[1, 1], [0, 0], ['2.5', 2.5], [NaN, null], [Infinity, null], [true, null], [null, null], [undefined, null], ['', null], ['x', null]])(
+    it.each([[1, 1], [0, 0], ['2.5', 2.5], [NaN, null], [Infinity, null], [true, null], [null, null], [undefined, null], ['', null], ['x', null], ['  ', null], [[], null], [[5], null], [{}, null], ['0x10', null]])(
         '%j -> %j', (input, expected) => expect(finiteOrNull(input)).toBe(expected));
 });
 
@@ -153,7 +153,7 @@ describe('parseStrategyAudit', () => {
         expect(old.segmentStability).toBeNull();
     });
 
-    it.each([[null], [undefined], [5], ['x'], [[]], [{}], [{ run_key: 'k' }], [{ estrategia: 'e' }], [{ estrategia: 1, run_key: 'k' }]])(
+    it.each([[null], [undefined], [5], ['x'], [[]], [{}], [{ run_key: 'k' }], [{ estrategia: 'e' }], [{ estrategia: 1, run_key: 'k' }], [{ estrategia: ' ', run_key: 'k' }], [{ estrategia: 'e', run_key: '' }]])(
         'filas invalidas %j -> null', (input) => expect(parseStrategyAudit(input)).toBeNull());
 });
 

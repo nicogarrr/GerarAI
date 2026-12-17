@@ -17,6 +17,9 @@ test('la ruta vieja solo redirige: ticker válido a la ficha, resto a Research',
   assert.match(page, /redirect\(`\/research\/\$\{encodeURIComponent\(ticker\)\}\?view=fuentes#documentos`\)/);
   assert.match(page, /redirect\('\/research'\)/);
   assert.match(page, /TICKER_RE\.test\(ticker\)/);
+  // «..» no es un ticker y «BRK/B» aterriza en la ficha canónica BRK.B.
+  assert.match(page, /\^\[A-Z0-9\]\(\?:\[A-Z0-9\.\\-\]\{0,18\}\[A-Z0-9\]\)\?\$/);
+  assert.match(page, /replace\(\/\\\\\//);
   assert.doesNotMatch(page, /getResearchSources|MutationForm|<table/);
 });
 
