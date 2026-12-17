@@ -157,6 +157,25 @@ describe('sonda de estado publico', () => {
         expect((body.components as Record<string, string>).providers).toBe('unknown');
     });
 
+    it('proveedores degradados nombran proveedor y motivo, con lista blanca', async () => {
+        mockBackend(health({
+            providers: {
+                state: 'degraded',
+                affected: [
+                    { key: 'yahoo_finance', name: 'lo que sea', reason: 'rate_limited' },
+                    { key: 'sec_edgar', name: 'SEC EDGAR', reason: 'circuit_open' },
+                    { key: 'inventado', name: 'Inventado', reason: 'rate_limited' },
+                    { key: 'stooq', name: 'Stooq', reason: 'ttl:3600' },
+                ],
+            },
+        }), readiness());
+        const { body } = await getBackendStatusProbe();
+        expect(body.providerIssues).toEqual([
+            { key: 'yahoo_finance', name: 'Yahoo Finance', reason: 'rate_limited' },
+            { key: 'sec_edgar', name: 'SEC EDGAR', reason: 'circuit_open' },
+        ]);
+    });
+
     it('readiness 503 por cuota IA degrada, no alterna a caido', async () => {
         mockBackend(health(), { ...readiness({ llm: 'degraded:quota' }), status: 'not_ready' }, 503);
         const { status, body } = await getBackendStatusProbe();
