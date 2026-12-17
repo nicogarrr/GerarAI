@@ -30,11 +30,16 @@ test('no timestamp, price, or provider means N/D', () => {
         assert.equal(extendedQuoteLabel(q), 'N/D');
     }
 });
-test('visible-only 5min refresh and no stale/error or undated metric fallback', () => {
+test('visible-only 60s refresh; transient errors keep the dated price, explicit unavailable clears it', () => {
     const ui = readFileSync('components/research/CompanyHeaderQuote.tsx', 'utf8');
     assert.match(ui, /document.visibilityState !== 'visible'/);
-    assert.match(ui, /setInterval\([\s\S]*300_000\)/);
-    assert.match(ui, /setQuote\(null\); \/\/ No stale-on-error/);
+    // 60 s en sesión activa (antes 5 min): hora de premercado antigua en
+    // pantalla con caché backend de 60 s (ficha ASTS/BRK.B, 17-dic-2026).
+    assert.match(ui, /setInterval\([\s\S]*60_000\)/);
+    // Un error transitorio no borra el precio fechado (su hora va en la
+    // etiqueta); solo la respuesta válida manda, incluido unavailable.
+    assert.match(ui, /if \(value\) setQuote\(headerQuoteOrNull\(value\)\)/);
+    assert.doesNotMatch(ui, /setQuote\(null\); \/\/ No stale-on-error/);
     assert.match(ui, /previous_close_timestamp \|\| quote\?\.previous_close_date \? quote.previous_close : null/);
     assert.doesNotMatch(ui, /snapshot.quote|Precio de fecha desconocida/);
     assert.match(ui, /quoteSymbolFor/);
