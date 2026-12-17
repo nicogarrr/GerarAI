@@ -33,6 +33,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from app.models import Company, NewsEvent
 from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
@@ -145,7 +146,13 @@ def _normalize(text: str) -> str:
 def _company_tokens(ticker: str | None, company: Company | None) -> set[str]:
     tokens: set[str] = set()
     if ticker:
-        tokens.add(_normalize(ticker))
+        # El ticker con punto se tokeniza partido en el titular («BRK.B» ->
+        # brk + b): sin partirlo, esos tokens entraban en la firma y la
+        # copia con prefijo de ticker no agrupaba con la que no lo trae.
+        normalized = _normalize(ticker)
+        tokens.add(normalized)
+        tokens.update(_TOKEN_RE.findall(normalized))
+        tokens.add(normalized.replace(".", ""))
     name = company.name if company else None
     if name:
         for token in _TOKEN_RE.findall(_normalize(name)):
@@ -214,6 +221,49 @@ def exact_key(text: str) -> str:
     )
 
 
+# Identidad canónica por URL (auditoría 2026-12-17): la misma nota
+# re-ingerida con el titular reescrito o traducido no casaba ni exact_key
+# ni la firma y salía dos veces en la ficha. La URL del artículo sí es
+# identidad: mismo host+path (sin www, sin esquema, sin barra final ni
+# sufijo /amp) y mismos parámetros con significado; los de seguimiento
+# (utm_*, fbclid, ref…) no distinguen una copia de otra. La raíz del
+# dominio no identifica ningún artículo y devuelve "".
+_TRACKING_PARAMS = frozenset({
+    "fbclid", "gclid", "dclid", "msclkid", "ref", "ref_src", "source",
+    "cmpid", "icid", "mc_cid", "mc_eid", "_ga", "output", "outputtype",
+    "amp", "amp_markup", "guccounter", "guce_referrer",
+    "guce_referrer_sig", "soc_src", "soc_trk",
+})
+
+
+def canonical_url_key(url: str | None) -> str:
+    """Clave canónica de artículo para deduplicar, o "" si no identifica."""
+    if not url or not str(url).strip():
+        return ""
+    try:
+        parsed = urlsplit(str(url).strip())
+    except ValueError:
+        return ""
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    if not host:
+        return ""
+    path = re.sub(r"/{2,}", "/", parsed.path or "/")
+    if path != "/":
+        path = path.rstrip("/")
+        if path.lower().endswith("/amp"):
+            path = path[:-4].rstrip("/") or "/"
+    if path == "/":
+        return ""
+    params = sorted(
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if not key.lower().startswith("utm_")
+        and key.lower() not in _TRACKING_PARAMS
+    )
+    query = urlencode(params)
+    return f"{host}{path}" + (f"?{query}" if query else "")
+
+
 # Sufijos de bolsa: BN.TO y BN son la misma empresa a efectos de
 # historia (mismo criterio que alert_triage._company_key). La clase de
 # acción (BRK.B) no es sufijo de esta lista y no se toca.
@@ -245,6 +295,7 @@ class StoryGroup:
     company: Company | None
     signature: set[str]
     text_key: str
+    url_key: str = ""
     coverage: list[dict] = field(default_factory=list)
 
     @property
@@ -426,10 +477,15 @@ def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | No
     lane = (event.metadata_ or {}).get("news_lane")
     key = (company_key(company), "macro" if lane == "macro" else "empresa")
     text_key = exact_key(original_headline(event))
+    url_key = canonical_url_key(event.url)
     wire_key = _wire_burst_key(event, company)
     for group in groups:
         if group.key != key:
             continue
+        # Misma URL canónica = mismo artículo, aunque el titular venga
+        # reescrito/traducido o re-ingerido fuera de la ventana de 48 h.
+        if url_key and url_key == (group.url_key or canonical_url_key(group.event.url)):
+            return group
         if text_key and group.text_key == text_key and abs(group.event.date - event.date) <= WINDOW:
             return group
         if same_story(group.signature, sig, group.event.date, event.date):
@@ -485,6 +541,7 @@ class StoryClusterIndex:
         self._by_token: dict[str, set[int]] = {}
         self._literal: dict[tuple, dict[str, list[int]]] = {}
         self._wire: dict[tuple, list[int]] = {}
+        self._by_url: dict[tuple, list[int]] = {}
 
     def add(self, group: StoryGroup) -> int:
         """Inserta y devuelve la posición del grupo (la usa ``("story", i)``)."""
@@ -497,12 +554,17 @@ class StoryClusterIndex:
         wire_key = _wire_burst_key(group.event, group.company)
         if wire_key is not None:
             self._wire.setdefault(wire_key, []).append(idx)
+        url_key = group.url_key or canonical_url_key(group.event.url)
+        if url_key:
+            group.url_key = url_key
+            self._by_url.setdefault((group.key, url_key), []).append(idx)
         return idx
 
     def find(self, event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
         lane = (event.metadata_ or {}).get("news_lane")
         key = (company_key(company), "macro" if lane == "macro" else "empresa")
         text_key = exact_key(original_headline(event))
+        url_key = canonical_url_key(event.url)
         wire_key = _wire_burst_key(event, company)
         candidates: set[int] = set()
         for token in sig:
@@ -511,10 +573,14 @@ class StoryClusterIndex:
             candidates.update(self._literal.get(key, {}).get(text_key, ()))
         if wire_key is not None:
             candidates.update(self._wire.get(wire_key, ()))
+        if url_key:
+            candidates.update(self._by_url.get((key, url_key), ()))
         for idx in sorted(candidates):
             group = self.groups[idx]
             if group.key != key:
                 continue
+            if url_key and url_key == (group.url_key or canonical_url_key(group.event.url)):
+                return group
             if text_key and group.text_key == text_key and abs(group.event.date - event.date) <= WINDOW:
                 return group
             if same_story(group.signature, sig, group.event.date, event.date):

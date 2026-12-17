@@ -23,6 +23,14 @@ from app.models import (
     ThesisVersion,
 )
 from app.services.knowledge_chat import build_citation_deep_link
+from app.services.news_headline_translation import original_headline
+from app.services.news_relevance import headline_subsidiary_brand_only
+from app.services.news_story_cluster import (
+    canonical_url_key,
+    event_signature,
+    exact_key,
+    same_story,
+)
 from app.services.text_clip import clip_words
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.valuation.margin_convention import (
@@ -98,14 +106,47 @@ def guide_context(db: Session, ticker: str) -> dict:
         NewsEvent.tenant_id == tenant_id, NewsEvent.company_id == company.id,
         NewsEvent.metadata_["source_headline"].as_string().is_(None),
     ).limit(1)) is not None
+    # Sobrelectura y mismo criterio que el flujo de la ficha (/api/news):
+    # orden cronológico estricto (fecha, id) descendente, sin duplicados
+    # por URL canónica/titular/historia reescrita y sin marca filial
+    # tangencial. Sin esto la guía repetía la historia que el flujo ya
+    # agrupaba y colaba el ruido local que el flujo filtraba.
     news = db.scalars(select(NewsEvent).where(
         NewsEvent.tenant_id == tenant_id, NewsEvent.company_id == company.id,
         NewsEvent.metadata_["source_headline"].as_string().is_not(None),
-    ).order_by(desc(NewsEvent.date)).limit(10)).all()
+    ).order_by(desc(NewsEvent.date), desc(NewsEvent.id)).limit(50)).all()
     # Composite legacy titles mix ticker, headline and snippet. Never label
     # them as publisher-authored; omit them from the typed context response.
-    original_news = [row for row in news if isinstance((row.metadata_ or {}).get("source_headline"), str)
-                     and (row.metadata_ or {})["source_headline"].strip()]
+    original_news = []
+    seen_url_keys: set[str] = set()
+    seen_text_keys: set[str] = set()
+    kept_signatures: list[tuple] = []
+    for row in news:
+        headline = (row.metadata_ or {}).get("source_headline")
+        if not isinstance(headline, str) or not headline.strip():
+            continue
+        if headline_subsidiary_brand_only(
+            company.ticker, company.name, original_headline(row), row.summary,
+        ):
+            continue
+        url_key = canonical_url_key(row.url)
+        text_key = exact_key(original_headline(row))
+        signature = event_signature(row, company)
+        if (url_key and url_key in seen_url_keys) or (text_key and text_key in seen_text_keys):
+            continue
+        if any(
+            same_story(kept_sig, signature, kept_date, row.date)
+            for kept_sig, kept_date in kept_signatures
+        ):
+            continue
+        if url_key:
+            seen_url_keys.add(url_key)
+        if text_key:
+            seen_text_keys.add(text_key)
+        kept_signatures.append((signature, row.date))
+        original_news.append(row)
+        if len(original_news) >= 10:
+            break
     return {
         "ticker": company.ticker, "review_id": reviews[0].id if reviews else None,
         "open_reviews": [{"id": row.id, "status": row.status, "summary": row.summary} for row in reviews],

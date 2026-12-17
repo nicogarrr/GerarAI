@@ -821,6 +821,148 @@ def headline_cites_company(
     return False
 
 
+# --- Marca filial/franquicia tangencial (auditoría 2026-12-17: BRK.B) ---
+# «Berkshire Hathaway HomeServices …» cita el nombre de la matriz solo como
+# prefijo de una marca filial/franquicia distinta (oficina local, agente,
+# anuncio inmobiliario): pasaba company_is_relevant por la frase completa y
+# llenaba la ficha de BRK.B de ruido local. Lo mismo con «Santander Consumer
+# Finance», «Brookfield Asset Management» o «Tesla Energy» en su versión
+# local/comercial. Regla general, sin lista por ticker: si TODA cita de la
+# empresa en el titular es el nombre (o su token distintivo) seguido de una
+# forma societaria/sectorial que forma otra entidad («HomeServices»,
+# «Energy», «Asset Management», «Consumer Finance»…) y no hay señal
+# material/financiera en el titular ni en el lead del resumen, es noticia de
+# la filial, no de la cotizada. Un hecho material de la filial sí entra
+# («Berkshire Hathaway Energy to acquire…», «…Asset Management closes $5B
+# fund»): lo rescata la señal, no el nombre.
+_ENTITY_SUFFIX_WORDS = {
+    "homeservices", "energy", "automotive", "insurance", "realty",
+    "properties", "mortgage", "securities", "wealth", "banking", "bank",
+    "airlines", "airways", "renewable", "renewables", "infrastructure",
+    "healthcare", "pharmaceuticals", "pharma", "financial", "finance",
+    "capital", "ventures", "partners", "management", "services",
+    "solutions", "technologies", "systems", "networks", "media",
+    "entertainment", "foods", "beverages", "retail", "stores",
+}
+_ENTITY_SUFFIX_PHRASES = (
+    "asset management", "wealth management", "consumer finance",
+    "real estate", "home services", "capital markets",
+    "investment management", "private equity", "credit card",
+    "life insurance", "health insurance",
+)
+# Señal que rescata a la filial: hecho material o contexto de mercado en el
+# titular. «fund/investment/stake» entran porque cerrar un fondo o tomar una
+# participación es el hecho material típico de una gestora filial y no casa
+# _MATERIAL_EVENT; un anuncio local no los trae.
+_SUBSIDIARY_RESCUE = re.compile(
+    r"\b(?:fund|fondo|investment|inversi[oó]n|stake|participaci[oó]n|"
+    r"portfolio|cartera de inversi[oó]n|ipo|salida a bolsa|acquir\w*|"
+    r"profit|profits|sales|net income|quarterly results|beneficio neto|"
+    r"ventas netas)\b",
+    re.IGNORECASE,
+)
+# En el resumen solo rescata el lead con hecho duro: la coletilla del
+# agregador («shares», «analyst») no convierte el anuncio local en material.
+_SUBSIDIARY_SUMMARY_RESCUE = re.compile(
+    r"\b(?:earnings|revenue|profit|guidance|dividend|buyback|acquisition|"
+    r"merger|takeover|bankruptcy|layoffs?|lawsuit|antitrust|regulat\w*|"
+    r"investigat\w*|recall|shutdown|outage|breach|resultados|ingresos|"
+    r"beneficio|dividendo|adquisici[oó]n|fusi[oó]n|despidos|demanda|"
+    r"multa|investigaci[oó]n)\b",
+    re.IGNORECASE,
+)
+
+
+def _entity_suffix_follows(rest: str) -> bool:
+    """True si tras la cita viene una forma de entidad filial.
+
+    Acepta la forma directa («… Hathaway HomeServices»), la frase de dos
+    palabras («… Asset Management») y una palabra de marca intermedia en
+    mayúscula antes de la forma («… Hathaway GUARD Insurance»). El posesivo
+    de la matriz («Berkshire Hathaway's HomeServices unit») también es
+    marca filial; el de un hecho («…'s earnings») no, porque «earnings»
+    no es forma de entidad.
+    """
+    tail = rest.lstrip()
+    if tail.startswith(("'s ", "’s ")):
+        tail = tail[3:].lstrip()
+    words = re.findall(r"[A-Za-zÀ-ÿ][\wÀ-ÿ]*", tail)
+    if not words:
+        return False
+    lowered = [w.lower() for w in words]
+    if " ".join(lowered[:2]) in _ENTITY_SUFFIX_PHRASES:
+        return True
+    if lowered[0] in _ENTITY_SUFFIX_WORDS:
+        return True
+    # Marca intermedia: una sola palabra con mayúscula inicial (o sigla)
+    # seguida de la forma. Un verbo en minúscula («… Hathaway anuncia su
+    # filial de energía») es cita de la matriz, no de la marca.
+    return (
+        len(words) >= 2
+        and (words[0][:1].isupper() or words[0].isupper())
+        and (
+            lowered[1] in _ENTITY_SUFFIX_WORDS
+            or " ".join(lowered[1:3]) in _ENTITY_SUFFIX_PHRASES
+        )
+    )
+
+
+def headline_subsidiary_brand_only(
+    ticker: str | None, name: str | None, headline: str | None,
+    summary: str | None = None, aliases: tuple[str, ...] = (),
+) -> bool:
+    """El titular solo cita a la empresa como prefijo de una marca filial.
+
+    Sin cita en el titular devuelve False (manda la relevancia normal por
+    resumen); con una cita autónoma de la matriz («…; Berkshire Hathaway
+    reports earnings») también. La señal material del titular o del lead
+    del resumen rescata la noticia de la filial.
+    """
+    text = (headline or "").strip()
+    if not text:
+        return False
+    if (
+        _MATERIAL_EVENT.search(text)
+        or _FINANCE_CONTEXT.search(text)
+        or _SUBSIDIARY_RESCUE.search(text)
+    ):
+        return False
+    if summary and _SUBSIDIARY_SUMMARY_RESCUE.search(summary[:240]):
+        return False
+    # Cashtag o bolsa:ticker citan la cotización, no la marca local.
+    tk = (ticker or "").strip().upper()
+    if tk and re.search(
+        rf"(?:\$|\b(?:NYSE|NASDAQ|AMEX|BME|LSE|EPA|ETR|MCE)\s*:\s*){re.escape(tk)}\b",
+        text, flags=re.IGNORECASE,
+    ):
+        return False
+    bases = sorted(
+        {t for t in distinctive_terms(ticker, name, aliases) if t},
+        key=len, reverse=True,
+    )
+    if not bases:
+        return False
+    # Ocurrencias con la base más larga primero y sin doble conteo: la
+    # frase completa («Berkshire Hathaway») consume su aparición antes de
+    # que el token suelto («Berkshire») la reclasifique.
+    occupied: list[tuple[int, int]] = []
+    subsidiary = 0
+    standalone = 0
+    for base in bases:
+        for match in re.finditer(
+            rf"(?<!\w){re.escape(base)}(?!\w)", text, flags=re.IGNORECASE,
+        ):
+            span = (match.start(), match.end())
+            if any(span[0] < end and start < span[1] for start, end in occupied):
+                continue
+            occupied.append(span)
+            if _entity_suffix_follows(text[match.end():]):
+                subsidiary += 1
+            else:
+                standalone += 1
+    return subsidiary > 0 and standalone == 0
+
+
 def company_is_relevant(
     ticker: str | None, name: str | None, *, headline: str | None,
     summary: str | None, aliases: tuple[str, ...] = (),
@@ -833,6 +975,11 @@ def company_is_relevant(
     entra. Sin nombre ni alias conocidos no se puede afirmar relevancia
     por texto: solo el ticker con contexto (headline_cites_company).
     """
+    # Marca filial tangencial: la cita es solo el prefijo de otra entidad
+    # («Berkshire Hathaway HomeServices…») sin señal material; ni el
+    # titular ni un resumen que repite la marca la hacen noticia suya.
+    if headline_subsidiary_brand_only(ticker, name, headline, summary, aliases):
+        return False
     if headline_cites_company(ticker, name, headline, aliases):
         return True
     terms = distinctive_terms(ticker, name, aliases)
@@ -1067,19 +1214,17 @@ def effective_materiality(
 def news_display_rank_key(
     materiality: float | None, when, event_id: int = 0,
 ) -> tuple:
-    """Orden de Noticias/«Para ti»/ficha: hora + materialidad coherentes.
+    """Orden de Noticias/«Para ti»/ficha: cronológico estricto.
 
-    Auditoría 2026-12-15: un crítico de ayer encabezaba sobre lo de hoy
-    y dentro del día mandaba el score. Ahora manda la hora en cubos de
-    una hora —lo de ayer nunca supera a lo de hoy por score— y DENTRO
-    de la misma hora ordena la materialidad efectiva (ya capeada por
-    ruido/fuente) antes que el minuto exacto: a igualdad de cubo y
-    materialidad, lo más reciente primero y el id desempata.
+    Auditoría 2026-12-15/17: dentro de la hora mandaba la materialidad y
+    el flujo salía 14, 29, 37, 51, 39 min —el lector no podía fiarse de
+    qué era lo último—. Criterio único en todas las superficies: fecha
+    descendente y, a igual fecha, id descendente (la fila ingerida
+    después). La materialidad se pinta por fila; no ordena. El parámetro
+    se conserva por compatibilidad de firma y se ignora a propósito.
     """
     stamp = when.timestamp() if when is not None else 0.0
-    hour_bucket = int(stamp // 3600)
-    score = float(materiality) if materiality is not None else 0.0
-    return (hour_bucket, score, stamp, event_id)
+    return (stamp, event_id)
 
 
 # --- Verificación del vínculo «sobre» en lectura (auditoría 2026-12-15) ---
