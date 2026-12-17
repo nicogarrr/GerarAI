@@ -64,6 +64,8 @@
     "touch": "Tamaño de los botones",
     "touchHint": "«Cómodo» hace los botones y pestañas más altos y separados, para acertar con el dedo.",
     "touchNormal": "Normal",
-    "touchComfortable": "Cómodo"
+    "touchComfortable": "Cómodo",
+    "savedDevice": "Guardado en este aparato.",
+    "savedSessionOnly": "Aplicado en esta visita: este navegador no permitió guardarlo."
   }
 }
