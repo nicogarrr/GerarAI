@@ -33,8 +33,10 @@ function ObservationPage({ bars, currency, hourly }: Observations) {
     const title = t('research.chart.observedTable', { currency });
     const na = t('common.na');
     const showOHLC = bars.some(hasOHLC);
+    // Máx. 4 decimales como formatPrice: con 8, un cierre salía
+    // «123,12345678» en crudo en la tabla de observaciones.
     const price = (value: number | null | undefined) => formatNumber(value, {
-        minimumFractionDigits: 2, maximumFractionDigits: 8,
+        minimumFractionDigits: 2, maximumFractionDigits: 4,
         ...(value && Math.abs(value) < 0.01 ? { maximumSignificantDigits: 6 } : {}),
     });
     function time(bar: CompanyChartBar, short = false) {
