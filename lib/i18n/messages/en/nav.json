@@ -84,7 +84,7 @@
     "export": "Download your journal"
   },
   "descriptions": {
-    "hoy": "Today's market pulse: index breadth, session median and extremes.",
+    "hoy": "Today's market pulse: index breadth, median change and extremes.",
     "resumenes": "Market briefing before the open, at midday, at the close and weekly, with the index pulse and optional AI write-up.",
     "screener": "Explore companies by sector and manage your saved filters, with coverage and ranking.",
     "panoramaMercado": "Indices, futures, stocks, commodities and currencies with the time of each quote.",

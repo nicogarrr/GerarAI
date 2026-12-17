@@ -434,16 +434,20 @@
     },
     "hoy": {
         "metaTitle": "Today",
-        "metaDescription": "Today's market pulse: index breadth, session median and extremes.",
-        "description": "Aggregated reading of the Markets indices: how many rise and fall, the median session change and the extremes. The VIX is shown separately because it rises with volatility, unlike a price index. Times are the provider's; each exchange may carry its own delay.",
+        "metaDescription": "Today's market pulse: index breadth, median change and extremes.",
+        "description": "How many indices are up or down, the median change and the extremes. The VIX is shown separately because it measures volatility. Timestamps come from the provider and delays may vary by exchange.",
         "tono": {
-            "positivo": "Positive session",
-            "negativo": "Negative session",
-            "mixto": "Mixed session"
+            "positivo": "Positive market pulse",
+            "negativo": "Negative market pulse",
+            "mixto": "Mixed market pulse"
         },
         "amplitud": "Breadth",
         "amplitudDetalle": "{suben} of {medidos} indices in positive territory",
-        "mediana": "Session median",
+        "mediana": "Median change",
+        "baseSesion": "Previous session close: {date}",
+        "baseIntervalo": "Since the {date} close. Not confirmed as the previous session close",
+        "basesMixtas": "The median and counts combine different closes: {dates}",
+        "sinBase": "Missing reference date: {count}",
         "suben": "Rising",
         "bajan": "Falling",
         "planos": "Flat",
@@ -453,8 +457,8 @@
         "volatilidad": "Volatility (VIX)",
         "vixRiesgo": "rises when volatility grows",
         "actualizado": "Latest provider data: {time} (Madrid time)",
-        "sesion": "Session of {date} (Madrid time): only indices from that session are included",
-        "otraSesion": "{count} indices from another session are left out of the median",
+        "sesion": "Quotes for {date} (Madrid time)",
+        "otraSesion": "Excluded from the median due to a different date or missing time: {count}",
         "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
         "errorCarga": "Index quotes could not be loaded. Try again: the reading will appear as soon as the provider responds.",
         "verMercados": "See all markets",
@@ -497,10 +501,10 @@
         "iaError": "The write-up could not be generated. Please try again later.",
         "iaFuentes": "Sources cited: {count}",
         "verHoy": "See today's pulse",
-        "llano": "In plain terms: {tono}. {suben} of {medidos} indices are up and the session median is {mediana}. The full detail is right below, one tap away.",
+        "llano": "{tono}. {suben} of {medidos} indices are up. The median change is {mediana}.",
         "verDetalle": "See full detail",
-        "sesion": "Session of {date} (Madrid time)",
-        "otraSesion": "{count} indices from another session are left out"
+        "sesion": "Quotes for {date} (Madrid time)",
+        "otraSesion": "Excluded due to a different date or missing time: {count}"
     },
     "provenance": {
         "label": "Price time and source",

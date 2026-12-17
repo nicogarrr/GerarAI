@@ -85,7 +85,8 @@ describe('/hoy: fallo honesto, ausencia legítima y lectura normal', () => {
             quote('A', 0.4), quote('B', 0.3), quote('C', 0.2), quote('D', 0.1), quote('E', -3),
         ]));
         const html = await renderHtml();
-        expect(html).toContain('Sesión en positivo');
+        expect(html).toContain('Pulso en positivo');
+        expect(html).toContain('Sin fecha de referencia: 5');
         expect(html).not.toContain('No se han podido cargar las cotizaciones');
         expect(html).not.toContain('Todavía no hay índices');
     });
