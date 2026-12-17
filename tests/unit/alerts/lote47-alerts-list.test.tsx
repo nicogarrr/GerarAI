@@ -34,12 +34,16 @@ const setup = (alerts: Alert[], overrides: Record<string, unknown> = {}) => {
 };
 
 beforeEach(() => vi.clearAllMocks());
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+});
 
 describe('AlertsList (lote 47)', () => {
     it('resumen con totales y disparadas, y disparadas ordenadas primero', () => {
         setup([mk('a1', 'SAN'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' })]);
-        expect(screen.getByTestId('alerts-summary').textContent).toBe('2 reglas · 1 disparada');
+        // El desglose por origen suma el total también sin origen conocido.
+        expect(screen.getByTestId('alerts-summary').textContent).toBe('2 reglas · 1 disparada · 2 sin origen');
         const rows = screen.getAllByTestId('alert-row');
         expect(within(rows[0]).getByText('ASTS')).toBeTruthy();
         expect(within(rows[0]).getByText('Disparada')).toBeTruthy();
@@ -219,5 +223,25 @@ describe('AlertsList: menu de fila con teclado (patron APG)', () => {
         fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
         expect(screen.queryByRole('menu')).toBeNull();
         expect(document.activeElement).toBe(trigger);
+    });
+
+    it('búsqueda, filtro y despliegue viven en la URL y sobreviven a recargar', () => {
+        window.history.replaceState(null, '', '/alerts?q=ASTS&filter=fired&groups=group%3AASTS&open=a2');
+        setup([
+            mk('a1', 'ASTS'),
+            mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z', condition: { operator: '>', value: 200 } }),
+            mk('a3', 'SAN', { lastTriggered: '2026-12-09T10:00:00Z' }),
+        ]);
+        // Como tras recargar con esa URL: búsqueda y filtro aplicados,
+        // grupo desplegado y fila abierta.
+        expect((screen.getByLabelText('Buscar por ticker') as HTMLInputElement).value).toBe('ASTS');
+        expect(screen.getByRole('button', { name: 'Disparadas' }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.queryByText('SAN')).toBeNull();
+        expect(screen.getByText('detalle ASTS')).toBeTruthy();
+        // Y al cambiar la búsqueda, la URL lo refleja sin navegar.
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'SAN' } });
+        expect(window.location.search).toContain('q=SAN');
+        fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
+        expect(window.location.search).not.toContain('filter=');
     });
 });
