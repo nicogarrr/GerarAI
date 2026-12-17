@@ -50,7 +50,7 @@ describe('LlmSettingsForm: resultado de la prueba accesible', () => {
         expect(alert).toHaveTextContent('HTTP 401');
         // Sufijo con el código, además del mensaje del proveedor.
         expect(alert.textContent).toMatch(/\(HTTP 401\)$/);
-        expect(alert.className).toContain('text-gray-400');
+        expect(alert.className).toContain('text-ink-secondary');
     });
 
     it('una excepción en la prueba también es alerta, sin filtrar el error', async () => {
@@ -66,7 +66,7 @@ describe('LlmSettingsForm: resultado de la prueba accesible', () => {
         await runTest();
         const status = await screen.findByRole('status');
         expect(status).toHaveTextContent('Conexión');
-        expect(status.className).toContain('text-teal-300');
+        expect(status.className).toContain('text-accent-ink');
         expect(screen.queryByRole('alert')).toBeNull();
     });
 });

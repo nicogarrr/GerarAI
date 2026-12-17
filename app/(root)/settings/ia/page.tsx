@@ -63,28 +63,28 @@ export default async function SettingsAiPage({ searchParams }: { searchParams: P
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.ai.title')}</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-ink-heading">{t('settings.pages.ai.title')}</h1>
       <SettingsNav />
       {openrouter === 'ok' ? (
-        <p role="status" className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-4 text-base text-gray-200">
+        <p role="status" className="rounded-lg border border-teal-800/50 appearance-light:border-accent-border bg-teal-950/30 appearance-light:bg-accent p-4 text-base text-ink-emphasis">
           {tenantActive && llm?.provider === 'openrouter'
             ? t('settings.llm.openrouterConnected')
             : t('settings.llm.openrouterActiveUnconfirmed')}
         </p>
       ) : openrouter === 'error' ? (
-        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-300">
+        <p role="alert" className="rounded-lg border border-chrome-search-border/50 bg-surface-2/20 p-4 text-base text-chrome-ink">
           {t('settings.llm.openrouterConnectFailed')}
         </p>
       ) : null}
       {alert?.kind === 'exhausted' ? (
-        <p role="alert" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-300">
+        <p role="alert" className="rounded-lg border border-chrome-search-border/50 bg-surface-2/20 p-4 text-base text-chrome-ink">
           {alert.until
             ? t('settings.pages.ai.quotaExhausted', { label: alert.label, date: fmt.formatUserDateTime(alert.until, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })
             : t('settings.pages.ai.quotaExhaustedNoDate', { label: alert.label })}
         </p>
       ) : null}
       {alert?.kind === 'almost' ? (
-        <p role="status" className="rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-300">
+        <p role="status" className="rounded-lg border border-chrome-search-border/50 bg-surface-2/20 p-4 text-base text-chrome-ink">
           {t('settings.pages.ai.quotaAlmostOut', { label: alert.label, percent: alert.percent })}
         </p>
       ) : null}
@@ -98,17 +98,17 @@ export default async function SettingsAiPage({ searchParams }: { searchParams: P
             parecía la página. Ahora es una sección avanzada colapsada; la
             cuota sigue arriba en una sola línea (llmQuotaAlert). */}
         {llm && canManage ? (
-          <details id="llm-config" className="rounded-lg border border-gray-800 p-4" open={openrouter === 'ok'}>
-            <summary className="flex min-h-11 cursor-pointer items-center py-2 text-base font-medium text-gray-200">
+          <details id="llm-config" className="rounded-lg border border-surface-2 appearance-light:border-border p-4" open={openrouter === 'ok'}>
+            <summary className="flex min-h-11 cursor-pointer items-center py-2 text-base font-medium text-ink-emphasis">
               {t('settings.pages.ai.advancedTitle')}
             </summary>
-            {!storedOnly ? <p className="mb-3 text-base leading-snug text-gray-400">{t('settings.pages.ai.advancedHint')}</p> : null}
+            {!storedOnly ? <p className="mb-3 text-base leading-snug text-ink-secondary">{t('settings.pages.ai.advancedHint')}</p> : null}
             <div id="llm"><LlmSettingsForm initial={llm} storedOnly={storedOnly} /></div>
           </details>
         ) : null}
         {!llm || !llmUsage ? <SectionRetry /> : null}
         {llmUsage && (platform || tenantActive) ? <div className="mt-4"><LlmUsagePanel usage={llmUsage} /></div> : null}
-        <div className="mt-4 border-t border-gray-800 pt-4">
+        <div className="mt-4 border-t border-surface-2 appearance-light:border-border pt-4">
           <BrainChatModelForm serverModel={chatRoute} llmAvailable={llm !== null} canManage={canManage} />
         </div>
       </Panel>

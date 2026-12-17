@@ -124,7 +124,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
         <form onSubmit={submit} className="space-y-5" aria-label={t('settings.tax.formAria')}>
             <div className="grid gap-4 md:grid-cols-2">
                 {FIELDS.map((field) => (
-                    <label className="space-y-1 text-sm text-gray-300" key={field.key}>
+                    <label className="space-y-1 text-sm text-chrome-ink" key={field.key}>
                         <span>{t(field.label)}</span>
                         <Input
                             // Sin aria-label el aviso suave (que vive dentro del
@@ -140,31 +140,31 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                             value={values[field.key]}
                         />
                         {field.key === 'nif' && nifWarning ? (
-                            <p className="text-xs text-gray-500/90" id="tax-declarant-nif-warning" role="status">
+                            <p className="text-xs text-gray-500/90 appearance-light:text-ink-secondary" id="tax-declarant-nif-warning" role="status">
                                 {nifWarning}
                             </p>
                         ) : null}
                     </label>
                 ))}
-                <label className="space-y-1 text-sm text-gray-300">
+                <label className="space-y-1 text-sm text-chrome-ink">
                     <span>{t('settings.tax.filedBefore')}</span>
                     <select
-                        className="h-11 w-full rounded-lg border border-gray-600 bg-transparent px-3 text-base sm:text-sm"
+                        className="h-11 w-full rounded-lg border border-chrome-search-border appearance-light:border-input bg-transparent px-3 text-base sm:text-sm"
                         disabled={busy}
                         onChange={(event) => { setError(null); setFiled(event.target.value); }}
                         value={filed}
                     >
-                        {FILED.map((option) => <option className="bg-gray-900" key={option.value} value={option.value}>{t(option.label)}</option>)}
+                        {FILED.map((option) => <option className="bg-surface-0" key={option.value} value={option.value}>{t(option.label)}</option>)}
                     </select>
                 </label>
             </div>
             {initial.partidas.length ? (
-                <details className="rounded-lg border border-gray-800 p-3">
-                    <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-gray-200">
+                <details className="rounded-lg border border-surface-2 appearance-light:border-border p-3">
+                    <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-ink-emphasis">
                         {t('settings.tax.custodyTitle', { count: initial.partidas.length })}
                     </summary>
                     {initial.partidas.some((key) => ISIN.test(key)) ? (
-                        <p className="mt-1 text-xs text-gray-500">{t('settings.tax.countryFromIsin')}</p>
+                        <p className="mt-1 text-xs text-gray-500 appearance-light:text-ink-secondary">{t('settings.tax.countryFromIsin')}</p>
                     ) : null}
                     <fieldset className="mt-3 space-y-2">
                     <legend className="sr-only">{t('settings.tax.custodyLegend')}</legend>
@@ -172,10 +172,10 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                         {initial.partidas.map((key) => {
                             const entity = entities[key] ?? EMPTY_ENTITY;
                             return (
-                                <div className="rounded-md border border-gray-800 p-3 text-sm text-gray-300" key={key}>
+                                <div className="rounded-md border border-surface-2 appearance-light:border-border p-3 text-sm text-chrome-ink" key={key}>
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <span className="min-w-0 break-words font-medium">{partidaLabel(key, t)}</span>
-                                        <label className="flex items-center gap-2 text-xs text-gray-400" htmlFor={`custody-country-${key}`}>
+                                        <label className="flex items-center gap-2 text-xs text-ink-secondary" htmlFor={`custody-country-${key}`}>
                                             <span>{t('settings.tax.custodyCountry')}</span>
                                             <Input
                                                 aria-label={t('settings.tax.custodyCountryOf', { item: partidaLabel(key, t) })}
@@ -190,7 +190,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                                         </label>
                                     </div>
                                     <details className="mt-3">
-                                        <summary className="min-h-11 cursor-pointer py-2 text-teal-300">{t('settings.tax.entityAndDate')}</summary>
+                                        <summary className="min-h-11 cursor-pointer py-2 text-accent-ink">{t('settings.tax.entityAndDate')}</summary>
                                         <div className="mt-2 grid gap-3 md:grid-cols-2">
                                             {ISIN.test(key) ? (
                                                 <label className="space-y-1">
@@ -230,7 +230,7 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
                     </fieldset>
                 </details>
             ) : null}
-            {error ? <p id="tax-declarant-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-gray-400">{error}</p> : null}
+            {error ? <p id="tax-declarant-error" role="alert" tabIndex={-1} ref={alertRef} className="text-xs text-ink-secondary">{error}</p> : null}
             <Button disabled={busy} type="submit">{busy ? t('settings.common.saving') : t('settings.common.save')}</Button>
         </form>
     );

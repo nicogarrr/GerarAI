@@ -39,9 +39,9 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
     );
     const stateKey = !leg.active ? 'off' : quotaExhausted ? 'limited' : leg.state;
     const stateClass =
-        stateKey === 'ok' ? 'bg-emerald-900/50 text-emerald-300' :
-        stateKey === 'limited' ? 'bg-gray-700/50 text-gray-400' :
-        'bg-gray-800 text-gray-400';
+        stateKey === 'ok' ? 'bg-emerald-900/50 appearance-light:bg-accent text-emerald-300 appearance-light:text-ink-emphasis' :
+        stateKey === 'limited' ? 'bg-gray-700/50 appearance-light:bg-surface-2 text-ink-secondary' :
+        'bg-surface-2 text-ink-secondary';
     // SIEMPRE formatUserDateTime (zona fija Europe/Madrid): formatDate sin
     // timeZone formatea en la zona del PROCESO (UTC en el servidor, Madrid en
     // el navegador), el texto SSR no casa con el del cliente y React rompe la
@@ -85,49 +85,49 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
         : [];
 
     return (
-        <div className="rounded-lg border border-gray-800 bg-gray-900/40 p-4" data-testid={`llm-usage-${leg.id}`}>
+        <div className="rounded-lg border border-surface-2 appearance-light:border-border bg-surface-0/40 p-4" data-testid={`llm-usage-${leg.id}`}>
             <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-semibold text-gray-100">{leg.label}</span>
+                <span className="text-base font-semibold text-ink-heading">{leg.label}</span>
                 <span className={`rounded px-2 py-0.5 text-base ${stateClass}`}>
                     {t(STATE_KEYS[stateKey])}
                     {stateKey === 'limited' && until ? ` · ${t('settings.llm.usage.limitedUntil', { date: until })}` : ''}
                 </span>
-                <span className="rounded bg-gray-800 px-2 py-0.5 text-base text-gray-400">
+                <span className="rounded bg-surface-2 px-2 py-0.5 text-base text-ink-secondary">
                     {leg.estimated ? t('settings.llm.usage.estimated') : t('settings.llm.usage.providerData')}
                 </span>
             </div>
-            {leg.model ? <p className="mt-1 break-all text-base text-gray-400">{leg.model}</p> : null}
+            {leg.model ? <p className="mt-1 break-all text-base text-ink-secondary">{leg.model}</p> : null}
             {leg.active && weeklyPercent !== null ? (
                 <div className="mt-3">
-                    <div className="flex justify-between text-base text-gray-400">
+                    <div className="flex justify-between text-base text-ink-secondary">
                         <span>{t('settings.llm.usage.weekly')}</span>
                         <span>{formatPercent(weeklyPercent, { fromRatio: false, digits: 0 }, undefined, locale)}{resetsAt ? ` · ${t('settings.llm.usage.resetsAt', { date: resetsAt })}` : ''}</span>
                     </div>
-                    <div className="mt-1 h-2 rounded bg-gray-800">
-                        <div className="h-2 rounded bg-sky-500" style={{ width: `${Math.min(100, weeklyPercent)}%` }} />
+                    <div className="mt-1 h-2 rounded bg-surface-2">
+                        <div className="h-2 rounded bg-sky-500 appearance-light:bg-sky-700" style={{ width: `${Math.min(100, weeklyPercent)}%` }} />
                     </div>
                 </div>
             ) : null}
             {leg.active && monthlyPercent !== null ? (
                 <div className="mt-2">
-                    <div className="flex justify-between text-base text-gray-400">
+                    <div className="flex justify-between text-base text-ink-secondary">
                         <span>{t('settings.llm.usage.monthly')}</span>
                         <span>{formatPercent(monthlyPercent, { fromRatio: false, digits: 0 }, undefined, locale)}{monthlyResetsAt ? ` · ${t('settings.llm.usage.resetsAt', { date: monthlyResetsAt })}` : ''}</span>
                     </div>
-                    <div className="mt-1 h-2 rounded bg-gray-800">
-                        <div className="h-2 rounded bg-indigo-500" style={{ width: `${Math.min(100, monthlyPercent)}%` }} />
+                    <div className="mt-1 h-2 rounded bg-surface-2">
+                        <div className="h-2 rounded bg-indigo-500 appearance-light:bg-indigo-700" style={{ width: `${Math.min(100, monthlyPercent)}%` }} />
                     </div>
                 </div>
             ) : null}
             {leg.active && leg.today ? (
-                <p className="mt-2 text-base text-gray-400">
+                <p className="mt-2 text-base text-ink-secondary">
                     {t('settings.llm.usage.today', { calls: formatNumber(leg.today.calls, { maximumFractionDigits: 0 }, undefined, locale), tokens: formatNumber(leg.today.tokens, { maximumFractionDigits: 0 }, undefined, locale) })}
                 </p>
             ) : null}
             {leg.active && perModelLimits.length > 0 ? (
                 <>
                     {perModelLimits.map(({ model, rpd, calls }) => (
-                        <p key={model} className="mt-1 text-base text-gray-400">
+                        <p key={model} className="mt-1 text-base text-ink-secondary">
                             {t('settings.llm.usage.publishedLimitsPerModel', {
                                 model,
                                 calls: formatNumber(calls, { maximumFractionDigits: 0 }, undefined, locale),
@@ -135,12 +135,12 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
                             })}
                         </p>
                     ))}
-                    <p className="mt-1 text-base text-gray-400">
+                    <p className="mt-1 text-base text-ink-secondary">
                         {t('settings.llm.usage.publishedLimitsSharedNote')}
                     </p>
                 </>
             ) : leg.active && limits.length > 0 ? (
-                <p className="mt-1 text-base text-gray-400">
+                <p className="mt-1 text-base text-ink-secondary">
                     {t('settings.llm.usage.publishedLimits', { rpd: formatNumber(Math.max(...limits), { maximumFractionDigits: 0 }, undefined, locale) })}
                 </p>
             ) : null}
@@ -152,20 +152,20 @@ export default function LlmUsagePanel({ usage }: { usage: LlmUsage }) {
     const t = useT();
     const locale = useLocale();
     if (usage.source === 'tenant') {
-        return <p className="text-base text-gray-400">{t('settings.llm.usage.tenant')}</p>;
+        return <p className="text-base text-ink-secondary">{t('settings.llm.usage.tenant')}</p>;
     }
     // Gemini único: el backend solo devuelve la pata Gemini; el subtítulo
     // de cadena (Go → free → Gemini) ya no describe quién responde.
     const geminiOnly = usage.legs.length === 1 && usage.legs[0]?.id === 'gemini';
     return (
         <div className="flex flex-col gap-3">
-            <p className="text-base text-gray-400">
+            <p className="text-base text-ink-secondary">
                 {geminiOnly ? t('settings.llm.usage.subtitleGeminiOnly') : t('settings.llm.usage.subtitle')}
             </p>
             {usage.legs.map((leg) => (
                 <LegCard key={leg.id} leg={leg} t={t} locale={locale} />
             ))}
-            <p className="text-base text-gray-400">
+            <p className="text-base text-ink-secondary">
                 {t('settings.llm.usage.generatedAt', {
                     date: formatUserDateTime(usage.generated_at, DATE_TIME_OPTS, undefined, locale),
                 })}
