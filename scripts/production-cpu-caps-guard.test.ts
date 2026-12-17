@@ -3,16 +3,34 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const source = readFileSync('docker-compose.prod.yml', 'utf8');
-function limits(service: string): string {
-    const start = source.indexOf(`\n  ${service}:\n`);
+
+function serviceBlock(compose: string, service: string): string {
+    const start = compose.indexOf(`\n  ${service}:\n`);
     assert.ok(start >= 0, `production service ${service} must exist`);
-    const rest = source.slice(start + 1);
-    const nextService = /\n  [a-z][\w-]*:/.exec(rest);
-    const block = nextService ? rest.slice(0, nextService.index) : rest;
+    const rest = compose.slice(start + 1);
+    const nextBlock = /\n(?:  [a-z][\w-]*:|[a-z][\w-]*:)/.exec(rest);
+    return nextBlock ? rest.slice(0, nextBlock.index) : rest;
+}
+
+function limits(service: string, compose = source): string {
+    const block = serviceBlock(compose, service);
     const deploy = block.indexOf('    deploy:');
     assert.ok(deploy >= 0, 'deploy resource limits must exist');
-    // Comments document the measured reallocation; they are not YAML values.
     return block.slice(deploy).split('\n').filter((line) => !line.trimStart().startsWith('#')).join('\n');
+}
+
+function assertKnowledgeBudget(compose: string): void {
+    const block = serviceBlock(compose, 'worker-knowledge');
+    const deploy = limits('worker-knowledge', compose);
+    const replicas = /^      replicas: (\d+)$/m.exec(deploy);
+    const cpu = /^        limits:\s*\n          cpus: "(\d+\.\d+)"$/m.exec(deploy);
+    assert.ok(replicas && cpu, 'knowledge replica count and CPU cap must be explicit');
+    assert.ok(Number(replicas[1]) * Number(cpu[1]) <= 2, 'knowledge must not exceed 2 aggregate CPU');
+    assert.equal(Number(replicas[1]), 2, 'knowledge must declare two replicas');
+    assert.equal(Number(cpu[1]), 1, 'knowledge must cap each replica at one CPU');
+    assert.match(deploy, /^          memory: 4G$/m);
+    const environment = /^    environment:\s*\n((?:      [^\n]*\n)*)/m.exec(block)?.[1] ?? '';
+    assert.match(environment, /^      FASTEMBED_DENSE_THREADS: "1"$/m, 'knowledge must use one dense ONNX thread');
 }
 
 test('production backend and default worker preserve measured CPU caps and memory', () => {
@@ -29,23 +47,25 @@ test('production backend and default worker preserve measured CPU caps and memor
     // son techos, no reservas; memoria intacta (suma guard sin cambio).
     assert.match(limits('worker-alerts'), /limits:\s*\n\s*cpus: "1\.00"\s*\n\s*memory: 768M/);
     assert.match(limits('worker-yahoo'), /limits:\s*\n\s*cpus: "0\.75"\s*\n\s*memory: 384M/);
-    // worker-knowledge: 4G medido por el Piloto (16-nov-2026): e5-large carga
-    // con ru_maxrss 1,60 GiB y memory.peak 2,74 GiB; con 512M y con 1,5G el
-    // kernel mataba el worker (CONSTRAINT_MEMCG). El guard siguiente limita
-    // la suma configurada; no garantiza capacidad bajo carga simultanea.
-    // CPU 1,50 (16-dic-2026): drenaje de biblioteca con 969 fuentes encoladas;
-    // a 0,50 el cgroup throttlaba el 93 % de los periodos y el ritmo era
-    // 8,5 chunks/min; a 1,50 en vivo, 16,6 chunks/min con readiness 9/9.
-    // CPU 2,50 + FASTEMBED_DENSE_THREADS=2 (16-dic-2026 noche, ~870
-    // encoladas): fastembed fija los hilos ONNX al suelo de la cuota
-    // cgroup, con 1,50 inferia e5-large con 1 hilo (uso ~1,0 CPU, lote
-    // de 16 cada ~55 s, ETA ~27 h). Sin el env de hilos el techo solo
-    // no basta si la cuota vuelve a bajar de 2; memoria intacta.
-    assert.match(limits('worker-knowledge'), /limits:\s*\n\s*cpus: "2\.50"\s*\n\s*memory: 4G/);
-    assert.ok(source.includes('FASTEMBED_DENSE_THREADS: "2"'), 'worker-knowledge fija 2 hilos ONNX');
-    // 2 replicas codificadas (17-dic-2026): la segunda ya corria manual;
-    // al desplegar este compose se retira la manual para no quedar con 3.
-    assert.match(limits('worker-knowledge'), /replicas: 2/);
+    // 17-dic: dos réplicas con cuota de 1,00 y un hilo ONNX cada una;
+    // volver a 2,50 por réplica deja 5 CPU de techo para un host de 4.
+    assertKnowledgeBudget(source);
+    const knowledge = serviceBlock(source, 'worker-knowledge');
+    const mutate = (before: string, after: string) => {
+        const changed = knowledge.replace(before, after);
+        assert.notEqual(changed, knowledge, 'negative control must change the knowledge block');
+        return source.replace(knowledge, changed);
+    };
+    assert.throws(() => assertKnowledgeBudget(mutate('cpus: "1.00"', 'cpus: "2.50"')), /2 aggregate CPU/);
+    assert.throws(() => assertKnowledgeBudget(mutate('replicas: 2', 'replicas: 3')), /2 aggregate CPU/);
+    assert.throws(() => assertKnowledgeBudget(mutate('FASTEMBED_DENSE_THREADS: "1"', 'FASTEMBED_DENSE_THREADS: "2"')), /one dense ONNX thread/);
+    assert.throws(() => assertKnowledgeBudget(mutate('memory: 4G', 'memory: 8G')), /memory: 4G/);
+    // The setting appearing in another service should not satisfy this guard.
+    const misplaced = mutate('      FASTEMBED_DENSE_THREADS: "1"\n', '');
+    const worker = serviceBlock(misplaced, 'worker');
+    const workerWithSetting = worker.replace('    environment:\n', '    environment:\n      FASTEMBED_DENSE_THREADS: "1"\n');
+    assert.notEqual(workerWithSetting, worker);
+    assert.throws(() => assertKnowledgeBudget(misplaced.replace(worker, workerWithSetting)), /one dense ONNX thread/);
 });
 
 test('default worker does not overlap evidence scans', () => {
@@ -104,4 +124,8 @@ test('global memory budget holds and rejects unbudgeted growth', () => {
     const mutant = source.replace('memory: 5376M', 'memory: 8G');
     assert.notEqual(mutant, source, 'negative control must mutate backend limit');
     assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 31552 MiB exceeds 28864 MiB/);
+    const knowledge = serviceBlock(source, 'worker-knowledge');
+    const thirdReplica = knowledge.replace('replicas: 2', 'replicas: 3');
+    assert.notEqual(thirdReplica, knowledge);
+    assert.throws(() => assertGlobalMemoryBudget(source.replace(knowledge, thirdReplica)), /stack memory \d+ MiB exceeds 28864 MiB/);
 });
