@@ -2,7 +2,7 @@
 
 import { getCredentialState } from '@/lib/auth/credential-account';
 import { hasLegalAcceptance } from '@/lib/auth/legal-acceptance';
-import { validateUsername } from '@/lib/auth/username-policy';
+import { validateUsernameForClaim } from '@/lib/auth/username-policy';
 import { getAuth } from "@/lib/better-auth/auth";
 import { headers } from "next/headers";
 import { callAuthEndpoint } from "@/lib/auth/endpoint";
@@ -16,7 +16,7 @@ export const signUpWithEmail = async ({ email, password, fullName, username, cou
     // Nombre de usuario público (fase 3): la política es la misma aquí, en el
     // formulario y en el plugin (lib/auth/username-policy); esta comprobación
     // temprana evita una llamada al endpoint con un nombre ya invalido.
-    const usernameCheck = validateUsername(username ?? '');
+    const usernameCheck = validateUsernameForClaim(username ?? '');
     if (!usernameCheck.ok) return { success: false, error: t('auth.endpointErrors.usernameInvalid') };
     try {
         const auth = await getAuth();
