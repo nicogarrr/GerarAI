@@ -17,6 +17,14 @@ describe('navItemMatchesSearch', () => {
         expect(navItemMatchesSearch(['Resumen', 'Inteligencia'], 'inteligencia')).toBe(true);
         expect(navItemMatchesSearch(['Resumen', '', 'Análisis de inversión'], 'inversion')).toBe(true);
     });
+    it('plurales en -s, -es y -ces encuentran el singular, y al revés', () => {
+        expect(navItemMatchesSearch(['Nota personal'], 'notas')).toBe(true);
+        expect(navItemMatchesSearch(['Nota personal'], 'notas personales')).toBe(true);
+        expect(navItemMatchesSearch(['Acción personal'], 'acciones')).toBe(true);
+        expect(navItemMatchesSearch(['Luz'], 'luces')).toBe(true);
+        expect(navItemMatchesSearch(['Luces'], 'luz')).toBe(true);
+        expect(navItemMatchesSearch(['Diario de decisiones'], 'diarios')).toBe(true);
+    });
     it('término vacío lo encuentra todo; término sin coincidencia no', () => {
         expect(navItemMatchesSearch(['Resumen'], '   ')).toBe(true);
         expect(navItemMatchesSearch(['Resumen'], 'dividendos')).toBe(false);
@@ -38,6 +46,7 @@ describe('navExactMatch y mergeNavGroups (auditoría 0d1ed8cf)', () => {
         expect(navExactMatch(['Laboratorio', 'Diario de decisiones e historial verificable'], 'diario')).toBe(true);
         expect(navExactMatch(['Inicio', ''], 'principal')).toBe(false);
         expect(navExactMatch(['Resumen', 'Cartera'], 'cartera')).toBe(true);
+        expect(navExactMatch(['Nota personal'], 'notas personales')).toBe(true);
     });
     it('fusiona los dos grupos «Principal» y deduplica por href', () => {
         const item = (href: string) => ({ item: { href } });
