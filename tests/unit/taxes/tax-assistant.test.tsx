@@ -1,11 +1,16 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import TaxAssistant from '@/components/taxes/TaxAssistant';
+import TaxAssistantView from '@/components/taxes/TaxAssistant';
+import { createFormatters } from '@/lib/format';
 import { createTranslator } from '@/lib/i18n/translate';
 import type { TaxAssistant as Data } from '@/lib/actions/taxes.actions';
 
 const t = (key: string) => key;
+const { formatUserDate } = createFormatters('es');
+function TaxAssistant(props: Omit<React.ComponentProps<typeof TaxAssistantView>, 'formatUserDate'>) {
+  return <TaxAssistantView {...props} formatUserDate={formatUserDate} />;
+}
 
 const DATA: Data = {
   fiscal_year: 2025,
@@ -76,7 +81,7 @@ describe('TaxAssistant', () => {
     expect(items.map((li) => li.getAttribute('data-source'))).toEqual(['ventas', 'intereses', 'nuevo']);
     // kind conocido: texto traducido por clave; kind desconocido: texto del motor
     expect(items[0].textContent).toBe('taxes.assistant.queue.sources.ventas · AAAtaxes.assistant.queue.reasons.over_sell');
-    expect(items[1].textContent).toBe('taxes.assistant.queue.sources.intereses · 2025-03-01 · USDInteres sin EUR');
+    expect(items[1].textContent).toBe('taxes.assistant.queue.sources.intereses · 1 mar 2025 · USDInteres sin EUR');
     expect(items[2].textContent).toBe('nuevoMotivo nuevo');
   });
 
@@ -139,7 +144,7 @@ describe('TaxAssistant', () => {
       expect(box.getAttribute('data-status')).toBe('atencion');
       expect(within(box).getByText('taxes.assistant.guide720.over')).toBeTruthy();
       expect(box.textContent).toContain('taxes.assistant.guide720.categories{"list":"taxes.assistant.guide720.c_valores"}');
-      expect(box.textContent).toContain('taxes.assistant.guide720.window{"from":"2026-01-01","to":"2026-03-31"}');
+      expect(box.textContent).toContain('taxes.assistant.guide720.window{"from":"1 ene 2026","to":"31 mar 2026"}');
       expect(Array.from(box.querySelectorAll('li')).map((li) => li.getAttribute('data-point'))).toEqual(POINTS);
       const links = Array.from(box.querySelectorAll('a'));
       expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://sede.agenciatributaria.gob.es/a', 'https://sede.agenciatributaria.gob.es/b']);

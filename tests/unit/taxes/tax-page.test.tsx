@@ -7,7 +7,8 @@ const h = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en', assistant: null as un
 
 vi.mock('@/lib/i18n/server', async () => {
   const { createTranslator } = await import('@/lib/i18n/translate');
-  return { getT: async () => createTranslator(h.locale) };
+  const { createFormatters } = await import('@/lib/format');
+  return { getT: async () => createTranslator(h.locale), getFormat: async () => createFormatters(h.locale) };
 });
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: vi.fn() }));
@@ -86,6 +87,82 @@ describe('pagina /taxes', () => {
     expect(text).toContain('The year has trades, dividends or interest.');
     expect(text).toContain('You sell more than you bought');
     expect(text).not.toContain('Hay operaciones');
+  });
+
+  it.each([
+    ['es', ['1 ene 2025', '31 mar 2025', '4 abr 2025', '30 jun 2025', '29 dic 2025', '25 jun 2025', '5 nov 2025', '1 mar 2025']],
+    ['en', ['Jan 1, 2025', 'Mar 31, 2025', 'Apr 4, 2025', 'Jun 30, 2025', 'Dec 29, 2025', 'Jun 25, 2025', 'Nov 5, 2025', 'Mar 1, 2025']],
+  ] as const)('localiza las fechas de dia civil del asistente, calendario y cola (%s)', async (locale, dates) => {
+    h.locale = locale;
+    h.assistant = {
+      ...(h.assistant as object),
+      guide_720: { status: 'atencion', filing_window: { from: '2025-01-01', to: '2025-03-31' } },
+      calendar: { milestones: [{ id: 'campana_renta', status: 'en_curso', starts_on: '2025-04-04', ends_on: '2025-06-30',
+        sell_by: '2025-12-29', domiciliacion_hasta: '2025-06-25', segundo_plazo: '2025-11-05' }] },
+      review_queue: [{ source: 'ventas', kind: 'over_sell', ticker: 'AAA', date: '2025-03-01', currency: 'USD', reason: 'r' }],
+    };
+    await renderPage();
+    const [from, to, starts, ends, sell, debit, second, review] = dates;
+    expect.soft(screen.getByTestId('guide-720').textContent).toContain(from);
+    expect.soft(screen.getByTestId('guide-720').textContent).toContain(to);
+    for (const date of [starts, ends, sell, debit, second]) {
+      expect.soft(screen.getByTestId('tax-calendar').textContent).toContain(date);
+    }
+    expect.soft(screen.getByTestId('review-queue').textContent).toContain(`AAA · ${review} · USD`);
+    expect.soft(screen.getByTestId('tax-assistant').textContent).not.toMatch(/2025-\d{2}-\d{2}/);
+  });
+
+  it('no inventa ni desplaza fechas fiscales ausentes o inválidas', async () => {
+    h.assistant = {
+      ...(h.assistant as object),
+      guide_720: { status: 'atencion', filing_window: { from: '2025-02-30', to: '2025-03-31' } },
+      calendar: { milestones: [
+        { id: 'modelo_720', status: 'en_curso', starts_on: '2025-02-30', ends_on: '2025-03-31', sell_by: 'no-date' },
+        { id: 'campana_renta', status: 'sin_fecha_oficial', starts_on: null, ends_on: null },
+      ] },
+      review_queue: [{ source: 'ventas', kind: 'over_sell', ticker: 'AAA', date: '2025-02-30', currency: 'USD', reason: 'r' }],
+    };
+    await renderPage();
+    expect(screen.getByTestId('guide-720').textContent).not.toContain('Plazo: del');
+    const calendar = screen.getByTestId('tax-calendar');
+    expect(calendar.querySelector('[data-milestone="modelo_720"]')?.textContent).toContain('N/D');
+    expect(calendar.querySelector('[data-milestone="campana_renta"]')?.textContent).toContain('Habitualmente');
+    expect(screen.getByTestId('review-queue').textContent).toContain('AAA · USD');
+    expect(screen.getByTestId('tax-assistant').textContent).not.toMatch(/2025-02-30|2 mar 2025|no-date/);
+  });
+
+  it.each([
+    ['es', 'Plazo: del', 'Habitualmente', '29 feb 2024', 'N/D'],
+    ['en', 'Filing window:', 'Usually', 'Feb 29, 2024', 'N/A'],
+  ] as const)('rechaza fechas no canónicas sin perder el día bisiesto ni el hito sin fecha (%s)', async (locale, windowText, habitual, leapDay, notAvailable) => {
+    h.locale = locale;
+    h.assistant = {
+      ...(h.assistant as object),
+      guide_720: { status: 'atencion', filing_window: { from: '2025-2-30', to: '2025-03-31' } },
+      calendar: { milestones: [
+        { id: 'modelo_720', status: 'en_curso', starts_on: '2025-02-30T00:00:00Z', ends_on: '2025-03-31',
+          sell_by: '2025', domiciliacion_hasta: '2025-06-25', segundo_plazo: '2025-11-05T23:00:00Z' },
+        { id: 'campana_renta', status: 'sin_fecha_oficial', starts_on: null, ends_on: null },
+      ] },
+      review_queue: [
+        { source: 'intereses', kind: 'manual_review', ticker: 'BAD1', date: '2025-2-30', currency: 'USD', reason: 'r' },
+        { source: 'intereses', kind: 'manual_review', ticker: 'BAD2', date: '2025-02-30T00:00:00Z', currency: 'USD', reason: 'r' },
+        { source: 'intereses', kind: 'manual_review', ticker: 'BAD3', date: '2025', currency: 'USD', reason: 'r' },
+        { source: 'compras', kind: 'zero_cost_buys', ticker: 'GOOD', date: '2024-02-29', currency: 'USD', reason: 'r' },
+      ],
+    };
+    await renderPage();
+    expect.soft(screen.getByTestId('guide-720').textContent).not.toContain(windowText);
+    const calendar = screen.getByTestId('tax-calendar');
+    const badMilestone = calendar.querySelector('[data-milestone="modelo_720"]');
+    expect.soft(badMilestone?.textContent).toContain(notAvailable);
+    expect.soft(badMilestone?.textContent).not.toMatch(/2025|2026/);
+    const undatedMilestone = calendar.querySelector('[data-milestone="campana_renta"]');
+    expect.soft(undatedMilestone?.getAttribute('data-status')).toBe('sin_fecha_oficial');
+    expect.soft(undatedMilestone?.textContent).toContain(habitual);
+    const queue = screen.getByTestId('review-queue').textContent;
+    for (const ticker of ['BAD1', 'BAD2', 'BAD3']) expect.soft(queue).toContain(`${ticker} · USD`);
+    expect.soft(queue).toContain(`GOOD · ${leapDay} · USD`);
   });
 
   it('si el asistente falla, la pagina sigue con aviso y estado no disponible', async () => {
