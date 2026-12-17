@@ -173,6 +173,8 @@ export type ResearchValuation = {
   expected_value: number | null;
   margin_of_safety: number | null;
   missing_inputs?: string[];
+  /** Bloqueos de publicación del motor (nivel superior; la traza trae copia). */
+  publication_blockers?: string[];
   adr_ratio?: number | null;
   value_per_share_basis?: string | null;
   listed_share_values?: Partial<Record<'bear' | 'base' | 'bull' | 'expected', number | null>> | null;

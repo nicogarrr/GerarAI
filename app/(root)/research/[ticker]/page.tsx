@@ -56,7 +56,7 @@ import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { researchValuabilityReason, researchValuabilityReasonLabel, valuationIsPublishable, visibleThesisRating } from '@/lib/research/coverage-state';
 import { blockedValuationView } from '@/components/research/blockedValuationView';
-import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
+import { ValuationCanonicalBanner } from '@/components/research/ValuationCanonicalBanner';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getProfile } from '@/lib/actions/finnhub.actions';
@@ -211,7 +211,7 @@ import ThesisMemo from '@/components/research/ThesisMemo';
 import { DcfReconciliationExplanation } from '@/components/research/DcfReconciliationExplanation';
 import { ValuationPriceScenarioCards } from '@/components/research/ValuationPriceScenarioCards';
 import { ValuationEvidence } from '@/components/research/ValuationEvidence';
-import { blockerLabel, dcfReconciliationView, readScenarioMoney, reverseDcfText, scenarioNotesList } from '@/lib/research/valuation-display';
+import { blockerLabel, dcfReconciliationView, readScenarioMoney, reverseDcfText, scenarioNotesList, valuationBlockerReasons } from '@/lib/research/valuation-display';
 import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodView } from '@/lib/research/valuation-method';
 import { scenarioNoteText } from '@/lib/research/scenario-notes-text';
 import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
@@ -515,13 +515,13 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
   // justo/bloqueada/N/D» sin reconciliar: dos verdades en la misma ficha.
   const canonicalBanner = async () => {
     const canonical = await getCanonicalFairValue(ticker);
-    if (!canonical || typeof canonical.value !== 'number' || !Number.isFinite(canonical.value) || canonical.value <= 0) return null;
-    return (
-      <section className="rounded-lg border border-gray-800 bg-surface-1 p-4" data-testid="valuation-canonical-fair-value">
-        <h2 className="text-sm font-semibold text-gray-100">{t('research.informe.fairValue')}</h2>
-        <CanonicalFairValueInline asOf={canonical.as_of} currency={canonical.currency} label={canonical.label} locale={locale} publishable={canonical.publishable} stale={canonical.stale} value={canonical.value} warnings={canonical.warnings} />
-      </section>
-    );
+    if (!canonical) return null;
+    // Misma cifra, base/esperado y margen que el Resumen, con la
+    // reconciliación escrita; si la canónica está en cuarentena, es
+    // orientativa/antigua o no existe, el banner lo dice en vez de
+    // publicar una cifra rival o callar (dos verdades en la misma ficha).
+    const priceCurrency = typeof valuation.trace?.price_currency === 'string' ? valuation.trace.price_currency : null;
+    return <ValuationCanonicalBanner canonical={canonical} locale={locale} price={valuation.current_price} priceCurrency={priceCurrency} />;
   };
   if (blocked) {
     const banner = await canonicalBanner();
@@ -538,11 +538,12 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
   // degrada aquí mientras cobertura y valor canónico lo publican) no puede
   // presentarse como precio objetivo: los números son una orientación del
   // motor y van degradados, con el motivo primero.
-  const blockers = Array.isArray(valuation.trace?.publication_blockers)
-    ? (valuation.trace?.publication_blockers as unknown[]).map(String).filter(Boolean)
-    : [];
-  const missingInputs = (valuation.missing_inputs ?? []).filter(Boolean);
-  const engineNotice = typeof valuation.trace?.notice === 'string' ? valuation.trace.notice : null;
+  // Motivos de TODAS las copias (nivel superior y traza): leer solo la
+  // traza decía «no publicable» sin razones habiendo bloqueos registrados.
+  const reasons = valuationBlockerReasons(valuation);
+  const blockers = reasons.blockers;
+  const missingInputs = reasons.missingInputs;
+  const engineNotice = reasons.notes[0] ?? null;
   const notPublishable = !valuationIsPublishable(valuation.status, valuation.publishable);
   const scenarioNotes = scenarioNotesList(valuation.scenario_notes);
   const reverseText = reverseDcfText(valuation.reverse_dcf, locale);

@@ -12,6 +12,7 @@ import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { assessSafetyMargin, boundedSafetyMargin, safetyMarginPercentDigits } from '@/lib/research/valuation-summary';
 import { assessFairValueCoherence, coherenceText } from '@/lib/research/model-coherence';
+import { canonicalFairValueQuarantined } from '@/lib/research/valuation-display';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 
@@ -50,7 +51,6 @@ export function FairValueCard({
   // Cuarentena general: extremo no publicable (aviso de banda del motor)
   // no pinta cifra, rango ni el aviso con el ratio dentro; sí el motivo.
   const warning = reading.plausibility_warning;
-  const plausibilityRatio = warning?.ratio_to_price;
   const [low, high] = warning?.band ?? [];
   const validBand = warning?.band?.length === 2 && Number.isFinite(low) && Number.isFinite(high) && low > 0 && low < high;
   const plausibilityMessage = warning
@@ -60,9 +60,7 @@ export function FairValueCard({
         ? t('research.fairValueCard.plausibilityBand', { low: formatNumber(low), high: formatNumber(high) })
         : t('research.fairValueCard.plausibilityGeneric')
     : null;
-  const quarantined = rawHasValue && !reading.publishable && Boolean(reading.plausibility_warning)
-    && (typeof plausibilityRatio !== 'number' || !Number.isFinite(plausibilityRatio)
-      || plausibilityRatio < 0.2 * (1 - 1e-9) || plausibilityRatio > 5 * (1 + 1e-9));
+  const quarantined = canonicalFairValueQuarantined(reading);
   const hasValue = rawHasValue && !quarantined;
   const valueText = hasValue
     ? reading.currency && isValidCurrencyCode(reading.currency)
@@ -171,6 +169,14 @@ export function FairValueCard({
         <p className="mt-1 text-sm tabular-nums text-gray-400" data-testid="fair-value-range">
           {t('research.fairValueCard.range', { low: money(range.low), high: money(range.high) })}
           {!hasValue ? <>{' · '}<span className="font-medium text-gray-300">{t('researchShared.canonicalFairValue.provInferred')}</span></> : null}
+        </p>
+      ) : null}
+      {hasValue && (reading.base_value || reading.expected_value) ? (
+        <p className="mt-1 text-sm tabular-nums text-gray-400" data-testid="fair-value-base-expected">
+          {t('research.fairValueCard.baseExpected', {
+            expected: reading.expected_value ? money(reading.expected_value) : t('research.shareholderIrr.notAvailable'),
+            base: reading.base_value ? money(reading.base_value) : t('research.shareholderIrr.notAvailable'),
+          })}
         </p>
       ) : null}
       {marginNotice ? (

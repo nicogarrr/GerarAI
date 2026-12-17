@@ -7,6 +7,7 @@ _READING_FIELDS = (
     "listed_share_values", "adr_ratio", "expected_value", "base_value", "bear_value", "bull_value",
     "estimated_inputs", "valuation_label", "warnings", "value_currency", "value_per_share_basis",
     "scenario_notes", "current_price", "plausibility_warning",
+    "publication_blockers", "missing_inputs",
 )
 
 

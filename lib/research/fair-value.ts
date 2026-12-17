@@ -21,6 +21,13 @@ export type CanonicalFairValue = {
    *  misma base por acción cotizada; null si la fuente no trae ambos
    *  extremos. Nunca se reconstruye en el cliente. */
   scenario_range?: { low: number; high: number } | null;
+  /** Base y esperado de la MISMA corrida/tesis que da `value`, misma base
+   *  por acción cotizada. `value` es el esperado si existe; si el esperado
+   *  está retenido, expected_value es null y el base no se disfraza. */
+  base_value?: number | null;
+  expected_value?: number | null;
+  /** Bloqueos de publicación de la corrida que da la cifra (orientativo). */
+  publication_blockers?: string[];
   source: FairValueSource | null;
   label: string;
   publishable: boolean;
