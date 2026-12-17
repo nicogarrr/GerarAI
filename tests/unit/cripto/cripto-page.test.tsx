@@ -1,7 +1,9 @@
 // La página es un server component traducido con getT(): lib/i18n/server lee
 // la cookie de locale vía next/headers; sin cookie el locale es «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
-import { render, screen, within } from '@testing-library/react';
+const state = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en', refresh: vi.fn() }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => name === 'gerarai_locale' ? { value: state.locale } : undefined }), headers: async () => new Headers() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: state.refresh }) }));
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getCriptoSentiment = vi.fn();
@@ -17,6 +19,8 @@ vi.mock('@/lib/actions/cripto.actions', () => ({
 
 import CriptoPage from '@/app/(root)/cripto/page';
 import { t } from '@/lib/i18n/t';
+import { LocaleProvider } from '@/lib/i18n/client';
+import { AppError } from '@/lib/types/errors';
 
 const fngOk = (over: object = {}) => ({
     status: 'ok',
@@ -45,6 +49,8 @@ const marketOk = () => ({
 });
 
 beforeEach(() => {
+    state.locale = 'es';
+    state.refresh.mockReset();
     getCriptoSentiment.mockReset();
     getCriptoSentiment.mockResolvedValue({ status: 'unavailable', indicators: [] });
     getCriptoMarket.mockReset();
@@ -236,7 +242,7 @@ describe('/cripto con senales e informe (paper trading)', () => {
             aviso: 'Muestra insuficiente: 2 trades cerrados; los rendimientos se muestran a partir de 30.',
         });
         const { container } = render(await CriptoPage());
-        expect(screen.getByText(/Muestra insuficiente: 2 trades cerrados/)).toBeInTheDocument();
+        expect(screen.getByText('Muestra insuficiente: 2 operaciones cerradas. Los rendimientos se muestran a partir de 30.')).toBeInTheDocument();
         expect(container.textContent).not.toContain('-0,80 %');
         expect(container.textContent).not.toContain('50,00 %');
     });
@@ -276,5 +282,84 @@ describe('/cripto no convierte texto vacío ni otros formatos en cifras', () => 
         expect(within(signals.getByText(/^BTC:/).closest('li')!).getByText(t('common.na'))).toBeVisible();
         expect(signals.getByText(t('markets.cripto.signalsCounts', { vigentes: 1, total: 2 }))).toBeVisible();
         expect(within(signals.getByText(/^ETH:/).closest('li')!).getByText('0')).toBeInTheDocument();
+    });
+});
+
+
+function rejected429(header: string | null) {
+    return new AppError('Fixture limit', 'RESEARCH_API_ERROR', 429, { retryAfter: header, retryAfterSeconds: 60 });
+}
+
+describe('/cripto: el límite HTTP se muestra una vez y bloquea el reintento global', () => {
+    it.each([
+        ['es', 'Demasiadas peticiones', 'Reintentar en 7 s'],
+        ['en', 'Too many requests', 'Retry in 7 s'],
+    ] as const)('respeta Retry-After: 7 en %s, sin enlaces alternativos a toda la página', async (locale, title, retry) => {
+        state.locale = locale;
+        [getCriptoSentiment, getCriptoMarket, getCriptoSenales, getCriptoInforme].forEach((get) => get.mockRejectedValue(rejected429('7')));
+        render(<LocaleProvider locale={locale}>{await CriptoPage()}</LocaleProvider>);
+        const alert = within(screen.getByRole('alert'));
+        expect(alert.getByRole('heading', { name: title })).toBeVisible();
+        expect(alert.getByRole('button', { name: retry })).toBeDisabled();
+        expect(screen.queryByRole('link', { name: /^(Reintentar|Retry)$/ })).not.toBeInTheDocument();
+        expect(state.refresh).not.toHaveBeenCalled();
+    });
+
+    it('mezcla 429 y 503 sin confundirlos, conserva datos y respeta el plazo más largo', async () => {
+        getCriptoSentiment.mockResolvedValue(fngOk());
+        getCriptoMarket.mockRejectedValue(new AppError('Synthetic upstream offline', 'RESEARCH_API_ERROR', 503));
+        getCriptoSenales.mockRejectedValue(rejected429('7'));
+        getCriptoInforme.mockRejectedValue(rejected429('85'));
+        render(await CriptoPage());
+        expect(screen.getByText('Miedo extremo')).toBeVisible();
+        expect(screen.getByText(t('markets.cripto.marketUnavailable'))).toBeVisible();
+        expect(screen.queryByText(t('markets.cripto.paperUnavailable'))).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Reintentar en 85 s' })).toBeDisabled();
+        expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
+    });
+
+    it('acepta una fecha HTTP y sólo reintenta si el usuario pulsa tras la espera', async () => {
+        getCriptoInforme.mockRejectedValue(rejected429(new Date(Date.now() + 7_500).toUTCString()));
+        const page = await CriptoPage();
+        vi.useFakeTimers();
+        try {
+            render(page);
+            const button = screen.getByRole('button', { name: /^Reintentar en [78] s$/ });
+            fireEvent.click(button);
+            expect(state.refresh).not.toHaveBeenCalled();
+            act(() => { vi.advanceTimersByTime(8_000); });
+            expect(state.refresh).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+            expect(state.refresh).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('aplica 60 s si no hay un plazo usable', async () => {
+        getCriptoInforme.mockRejectedValue(rejected429('invalid'));
+        render(await CriptoPage());
+        expect(screen.getByRole('button', { name: 'Reintentar en 60 s' })).toBeDisabled();
+    });
+
+    it('no muestra un límite ante un rechazo 403/503', async () => {
+        getCriptoMarket.mockRejectedValue(new AppError('Synthetic restriction', 'RESEARCH_API_ERROR', 403));
+        getCriptoInforme.mockRejectedValue(new AppError('Synthetic outage', 'RESEARCH_API_ERROR', 503));
+        render(await CriptoPage());
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.getByText(t('markets.cripto.paperUnavailable'))).toBeVisible();
+    });
+});
+
+describe('/cripto: aviso del informe de simulación', () => {
+    it('traduce el aviso real del motor conservando los dos conteos, sin inventar resultados', async () => {
+        state.locale = 'en';
+        getCriptoInforme.mockResolvedValue({ abiertos: 1, cerrados: 3, pnl_medio_pct: null, win_rate_pct: null,
+            aviso: 'Muestra insuficiente: 3 trades cerrados; los rendimientos se muestran a partir de 30.' });
+        render(await CriptoPage());
+        const paper = within(screen.getByRole('region', { name: 'Paper trading (simulated)' }));
+        expect(paper.getByText('Insufficient sample. Closed trades: 3. Performance is shown once 30 trades have closed.')).toBeVisible();
+        expect(paper.queryByText(/Muestra insuficiente/)).not.toBeInTheDocument();
+        expect(paper.getByText('Win rate').nextElementSibling).toHaveTextContent(/^N\/D$/);
     });
 });
