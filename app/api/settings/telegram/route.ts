@@ -3,7 +3,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getTelegramStatus, getTelegramSubscriptions } from '@/lib/actions/telegram.actions';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
-import type { TelegramPanelData } from '@/lib/settings/telegram-panel-fetch';
+import type { TelegramPanelWireData } from '@/lib/settings/telegram-panel-fetch';
 
 /** Lectura de montaje del panel de Telegram en /settings: estado del canal y
  *  suscripciones en UNA GET propia, leídas en paralelo en el servidor. Eran
@@ -17,7 +17,7 @@ async function getHandler() {
     const timer = createServerTimer();
     await requireAuthenticatedUser();
     timer.lap('auth');
-    return sectionResponse(
+    return sectionResponse<TelegramPanelWireData>(
         async () => {
             const [status, subscriptions] = await Promise.all([
                 getTelegramStatus(),
@@ -25,7 +25,7 @@ async function getHandler() {
             ]);
             return { status, subscriptions };
         },
-        { status: null, subscriptions: null } as TelegramPanelData,
+        { status: null, subscriptions: null },
         timer,
     );
 }
