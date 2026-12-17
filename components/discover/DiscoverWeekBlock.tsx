@@ -5,6 +5,7 @@ import { getCatalystCalendar, type CatalystCalendar, type CatalystEvent } from '
 import { dedupeSortCatalystEvents } from '@/lib/calendar/catalyst-events';
 import { getFormat, getT } from '@/lib/i18n/server';
 import type { TranslateFn } from '@/lib/i18n/translate';
+import { researchHref } from '@/lib/research/research-href';
 
 const WEEK_DAYS = 7;
 const MAX_EVENTS = 6;
@@ -133,7 +134,7 @@ export default async function DiscoverWeekBlock() {
                                         {fmt.formatMarketDate(event.date)} · {eventTypeLabel(event, t)}
                                         {origin ? ` · ${origin}` : ''}
                                     </p>
-                                    <Link className="relative text-base font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(event.ticker)}`}>
+                                    <Link className="relative text-base font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={researchHref(event.ticker)}>
                                         {event.ticker}
                                     </Link>
                                     <p className="line-clamp-1 text-sm text-gray-400" title={event.title}>{event.title}</p>

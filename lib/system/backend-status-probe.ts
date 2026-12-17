@@ -2,6 +2,7 @@ import { authComponentStatus, authRuntimeCheck } from '@/lib/system/auth-status'
 import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 import { getBackendStatusHistory, recordBackendStatus, type BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
+import { BackendStatusStabilizer } from '@/lib/system/backend-status-stability';
 
 /**
  * Sonda del servicio compartida por /api/backend-status (banda global de
@@ -42,6 +43,15 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  *   ese estado en el historial, para que la banda global y /estado digan
  *   la misma hora. Sin confirmación no se inventa.
  * - `statement_timeout_ms` efectivo si es plausible (ver A15 abajo).
+ *
+ * Histéresis de publicación (lib/system/backend-status-stability): un
+ * cambio ok/degradado o de componente degradado exige dos sondeos
+ * reales consecutivos que abarquen 30 s antes de publicarse; la caída
+ * y el primer sondeo del proceso se publican al instante. Sin ella un
+ * check en el borde cambiaba el componente en cada ciclo de caché y
+ * la banda aparecía/desaparecía según el sondeo que le tocara. El
+ * historial sigue contando cada sondeo crudo: su porcentaje no se
+ * maquilla, solo se estabiliza lo que se pinta como estado actual.
  *
  * Coalescing + caché de 15 s (A14, lib/system/public-probe-cache): la
  * página y la ruta comparten la misma entrada `backend-status`, así que
@@ -529,15 +539,31 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   };
 }
 
+const stabilizer = new BackendStatusStabilizer();
+
+/** Solo para tests: cada caso parte sin estado publicado anterior. */
+export function resetBackendStatusStabilityForTests(): void {
+  stabilizer.reset();
+}
+
 async function probeBackend(): Promise<PublicProbeResult> {
-  const result = await probeBackendOnce();
+  const raw = await probeBackendOnce();
+  const rawStatus = raw.body.status;
+  recordBackendStatus(rawStatus === 'ok' || rawStatus === 'degraded' ? rawStatus : 'down');
+  const { result, sinceMs } = stabilizer.observe(raw, Date.now());
   const status = result.body.status;
-  recordBackendStatus(status === 'ok' || status === 'degraded' ? status : 'down');
-  if (status === 'degraded' || status === 'down') {
+  if ((status === 'degraded' || status === 'down') && sinceMs !== null) {
+    // El historial persistido puede conocer un inicio anterior a este
+    // proceso; si su última transición confirmada es este mismo estado
+    // y es más antigua, manda ella. Si aún no ha confirmado (su regla
+    // es más lenta), el estabilizador ya sabe desde cuándo consta y
+    // el `since` no entra y sale entre sondeos.
     const latest = getBackendStatusHistory().transitions[0];
-    if (latest?.status === status) {
-      result.body = { ...result.body, since: latest.at };
-    }
+    const historySince = latest && latest.status === status && Date.parse(latest.at) < sinceMs
+      ? latest.at
+      : null;
+    const since = historySince ?? new Date(sinceMs).toISOString();
+    return { ...result, body: { ...result.body, since } };
   }
   return result;
 }

@@ -124,6 +124,20 @@ describe('ServiceStatusBanner', () => {
         expect(status).not.toHaveTextContent(/Aviso desde/);
     });
 
+    it('un sondeo ilegible suelto no sustituye el degradado conocido; dos seguidos sí', async () => {
+        // Timeout transitorio entre degradados: la banda alternaba
+        // degradado -> «sin comprobar» -> degradado cada minuto.
+        probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }))
+            .mockRejectedValueOnce(new TypeError('network'))
+            .mockRejectedValueOnce(new TypeError('network'));
+        await show();
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(screen.getByRole('status')).toHaveTextContent(labels.unknown);
+    });
+
     it('un error de red o una respuesta ilegible no se convierten en una caída confirmada', async () => {
         probe.mockRejectedValueOnce(new TypeError('network'))
             .mockResolvedValueOnce(new Response('not JSON'));

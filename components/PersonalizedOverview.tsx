@@ -22,6 +22,7 @@ import { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
 import { allocationWeightByHolding } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
+import { researchHref } from '@/lib/research/research-href';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
@@ -271,7 +272,7 @@ function OnboardingSteps({
             title: t('home.steps.briefTitle'),
             body: briefBody,
             status: briefDone ? 'done' : visited.status === 'pending' || visited.status === 'unavailable' ? 'unknown' : 'pending',
-            href: briefTicker ? `/research/${encodeURIComponent(briefTicker)}` : '/research',
+            href: briefTicker ? researchHref(briefTicker) : '/research',
             cta: briefTicker ? t('home.steps.briefCtaSymbol', { symbol: briefTicker }) : t('home.steps.searchCompany'),
         },
         {
@@ -279,7 +280,7 @@ function OnboardingSteps({
             title: t('home.steps.thesisTitle'),
             body: thesisBody,
             status: thesisState === 'loading' || thesisState === 'unavailable' ? 'unknown' : thesisState === 'done' ? 'done' : 'pending',
-            href: thesisTarget ? `/research/${encodeURIComponent(thesisTarget)}?view=tesis` : '/research',
+            href: thesisTarget ? researchHref(thesisTarget, '?view=tesis') : '/research',
             cta: thesisState === 'done' ? t('home.steps.thesisOpen') : thesisTarget ? t('home.steps.thesisGenerate') : t('home.steps.searchCompany'),
             sr: thesisTarget ? t('home.steps.thesisSr', { symbol: thesisTarget }) : undefined,
             secondary: { href: '/knowledge', label: t('home.steps.evidence') },
@@ -586,7 +587,7 @@ function TodayPriority({
         if (item) {
             // Si el único dato comprobable es un enlace, la primera acción
             // es leer la fuente, no pedir una decisión sobre la tesis.
-            const reviewSource = needsHeadlineReview(item) ? item.sourceUrl : null;
+            const reviewSource = needsHeadlineReview(item) ? safeHttpUrl(item.sourceUrl) : null;
             const destination = reviewSource ? { href: reviewSource, external: true } : alertCardDestination(item);
             const copy = alertCardCopy(item, t, locale);
             const sourceLabel = alertSourceLabel(item);
@@ -640,7 +641,7 @@ function TodayPriority({
             // Oportunidad conserva el ticker: su productor (home-overview)
             // pone name=symbol, no hay nombre real que mostrar.
             text: `${op.symbol} · ${t('home.opportunities.potential', { value: formatPercent(op.upside, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}`,
-            href: `/research/${op.symbol}?view=valoracion`,
+            href: researchHref(op.symbol, '?view=valoracion'),
             external: false,
         };
     }
@@ -673,7 +674,7 @@ function TodayPriority({
                     symbol: companyTickerLabel(mover.nameUnavailable ? null : mover.name, mover.symbol),
                     value: formatPercent(mover.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
                 }),
-                href: `/research/${mover.symbol}`,
+                href: researchHref(mover.symbol),
                 external: false,
                 note: notes.length > 0 ? notes.join(' · ') : undefined,
             };
@@ -1373,7 +1374,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 {sortedHoldings.map((h) => (
                                     <IntentLink
                                         key={h.symbol}
-                                        href={`/research/${h.symbol}`}
+                                        href={researchHref(h.symbol)}
                                         className="flex min-h-[44px] flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 bg-gray-800 rounded-lg hover:bg-gray-700 transition-colors border border-gray-700/30"
                                     >
                                         <span className="flex min-w-0 flex-1 flex-col">
@@ -1452,7 +1453,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             </IntentLink>
                         ) : null}
                         <IntentLink
-                            href={topMover ? `/research/${topMover.symbol}?view=changes` : '/portfolio'}
+                            href={topMover ? researchHref(topMover.symbol, '?view=changes') : '/portfolio'}
                             className="inline-flex min-h-[44px] w-fit min-w-0 max-w-full items-center gap-1 text-sm text-teal-300 hover:text-teal-200"
                         >
                             <span className="min-w-0">
@@ -1746,7 +1747,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         {watchlist.map((stock) => (
                             <IntentLink
                                 key={stock.symbol}
-                                href={`/research/${stock.symbol}`}
+                                href={researchHref(stock.symbol)}
                                 className="grid min-h-[44px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 p-3 bg-surface-2 rounded-lg hover:bg-gray-800/80 transition-colors group"
                             >
                                 <div className="flex min-w-0 items-center gap-3">
