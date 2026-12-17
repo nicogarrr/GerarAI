@@ -44,6 +44,14 @@
     "intro": "Cada ajuste vive en su propia página. El estado de cada integración se ve en su página.",
     "taxMissing": "Aún no hay datos fiscales."
   },
+  "appearance": {
+    "title": "Apariencia",
+    "previewScope": "El tema elegido se guarda en este navegador. Por ahora, el modo claro se aplica solo a este panel.",
+    "label": "Tema de vista previa",
+    "dark": "Oscuro",
+    "light": "Claro",
+    "persistError": "No se pudo guardar el tema en este navegador."
+  },
   "language": {
     "title": "Idioma",
     "description": "Idioma de la interfaz. Los datos de mercado y los nombres propios no cambian.",
