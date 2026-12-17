@@ -61,6 +61,7 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.core.database  # noqa: E402, F401  (registra el filtro por tenant)
 import app.models  # noqa: E402, F401
+import app.services.thesis_service as thesis_service_module  # noqa: E402
 from app.models.entities import (  # noqa: E402
     Base,
     Claim,
@@ -71,9 +72,7 @@ from app.models.entities import (  # noqa: E402
     MarketPrice,
     SourceAudit,
     Tenant,
-    ThesisVersion,
 )
-import app.services.thesis_service as thesis_service_module  # noqa: E402
 from app.services.thesis_service import ThesisService  # noqa: E402
 
 # Doble determinista SOLO de la recuperación RAG/biblioteca: aun con

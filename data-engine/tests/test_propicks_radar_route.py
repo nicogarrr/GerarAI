@@ -42,7 +42,7 @@ def _quality_summary(evaluated: int, passed: int) -> dict:
     ]
     excluded = evaluated - passed
     return {"evaluated": evaluated, "passed": passed, "excluded": excluded,
-            "by_reason": {reason: excluded for reason in reasons}}
+            "by_reason": dict.fromkeys(reasons, excluded)}
 
 def _payload(level: int, *, status: str = "ok") -> dict:
     if status != "ok":

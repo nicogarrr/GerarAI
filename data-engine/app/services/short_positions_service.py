@@ -10,8 +10,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
-from app.services.async_bridge import run_from_any_context
 from app.models import Company, ConnectorState
+from app.services.async_bridge import run_from_any_context
 from app.services.cnmv_mapping import resolve_issuer
 from app.services.connectors.amf_vad import aggregate_by_isin as amf_aggregate_by_isin
 from app.services.connectors.amf_vad import fetch_current as fetch_amf_vad_current

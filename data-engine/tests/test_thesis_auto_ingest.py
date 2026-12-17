@@ -23,8 +23,8 @@ from sqlalchemy import select
 import main
 from app.core.database import SessionLocal, init_db
 from app.models import (
-    CorporateAction,
     Company,
+    CorporateAction,
     Document,
     FinancialFact,
     MarketPrice,
@@ -34,11 +34,11 @@ from app.models import (
     Transcript,
 )
 from app.seed import seed
-from app.services.thesis_service import ThesisService
-from app.services.valuation_service import resolve_model_price
 from app.services.connectors.base import ConnectorItem, ConnectorResult
 from app.services.red_team_service import RedTeamService
 from app.services.thesis_evidence_service import ThesisEvidenceService
+from app.services.thesis_service import ThesisService
+from app.services.valuation_service import resolve_model_price
 from tests.auth_helpers import csrf_client
 
 

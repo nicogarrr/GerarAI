@@ -22,8 +22,8 @@ from starlette.requests import Request
 from app.core.auth import sign_research_identity
 from app.core.rate_limit import (
     _carries_valid_signature,
-    _rate_limit_identity,
     _limit_for,
+    _rate_limit_identity,
     _tier_for,
     _trusted_proxy_peer,
     is_exempt_path,
