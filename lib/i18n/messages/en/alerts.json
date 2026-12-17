@@ -189,6 +189,7 @@
     "reviewEmpty": "No alerts to review.",
     "orderNote": "Order: severity first (critical at the top); within a level, your holdings by weight and then the most recent.",
     "asOf": "Data as of {time} ({age}); refreshing…",
+    "asOfSettled": "Data as of {time} ({age})",
     "showHistory": "View history",
     "loadingReview": "Calculating the inbox total…",
     "busyReason": "Wait for the inbox update to finish.",
