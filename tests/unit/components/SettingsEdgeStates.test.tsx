@@ -98,7 +98,7 @@ describe('Ajustes: estados de datos por página', () => {
     it('sin datos del backend: cada página muestra el aviso, y la preferencia local del chat general sigue disponible', async () => {
         h.locale = 'es';
         empty();
-        const view = render(<LocaleProvider locale="es">{await SettingsAiPage()}</LocaleProvider>);
+        const view = render(<LocaleProvider locale="es">{await SettingsAiPage({ searchParams: Promise.resolve({}) })}</LocaleProvider>);
         const text = textOf(view);
         expect(text).toContain('No disponible ahora.');
         // Preferencia local del navegador: no depende de la config del servidor.
@@ -110,7 +110,7 @@ describe('Ajustes: estados de datos por página', () => {
         h.locale = 'es';
         empty();
         h.llm = { ...FRESH['/api/settings/llm'], model: 'deepseek-v4.1-flash' };
-        render(<LocaleProvider locale="es">{await SettingsAiPage()}</LocaleProvider>);
+        render(<LocaleProvider locale="es">{await SettingsAiPage({ searchParams: Promise.resolve({}) })}</LocaleProvider>);
         expect(screen.getByRole('combobox', { name: 'Modelo del chat general' }))
             .toHaveDisplayValue('Modelo del servidor: deepseek-v4.1-flash');
     });
@@ -119,7 +119,7 @@ describe('Ajustes: estados de datos por página', () => {
         h.locale = 'es';
         empty();
         h.llm = { ...FRESH['/api/settings/llm'], source: 'tenant' };
-        const view = render(<LocaleProvider locale="es">{await SettingsAiPage()}</LocaleProvider>);
+        const view = render(<LocaleProvider locale="es">{await SettingsAiPage({ searchParams: Promise.resolve({}) })}</LocaleProvider>);
         expect(textOf(view)).toContain('Configuración con tu clave API.');
     });
 
@@ -216,7 +216,7 @@ describe('Ajustes de una cuenta nueva (datos reales del backend)', () => {
 
     it('en castellano: cada página con sus datos, sin valores rotos', async () => {
         fresh('es');
-        const ia = textOf(render(<LocaleProvider locale="es">{await SettingsAiPage()}</LocaleProvider>));
+        const ia = textOf(render(<LocaleProvider locale="es">{await SettingsAiPage({ searchParams: Promise.resolve({}) })}</LocaleProvider>));
         expect(ia).not.toMatch(/NaN|undefined|Infinity|\[object/);
         expect(ia).toContain('El proveedor de GerarAI no está configurado.');
         expect(ia).toContain('Otro compatible con OpenAI');
@@ -228,7 +228,7 @@ describe('Ajustes de una cuenta nueva (datos reales del backend)', () => {
 
     it('en inglés: el estado de la IA y el proveedor «otro» ya no salen en castellano', async () => {
         fresh('en');
-        const ia = textOf(render(<LocaleProvider locale="en">{await SettingsAiPage()}</LocaleProvider>));
+        const ia = textOf(render(<LocaleProvider locale="en">{await SettingsAiPage({ searchParams: Promise.resolve({}) })}</LocaleProvider>));
         expect(ia).not.toMatch(/NaN|undefined|Infinity|\[object/);
         expect(ia).toContain("GerarAI's provider isn't set up.");
         expect(ia).toContain('Other OpenAI-compatible');
