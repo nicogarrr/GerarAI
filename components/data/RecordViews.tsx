@@ -8,7 +8,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Inbox, Loader2, RefreshCw } from 'lucide-react';
 import { showErrorToast } from '@/lib/toast';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
+import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import { t, type TranslationKey } from '@/lib/i18n/t';
 
 // Fallback es para llamadas antiguas sin traductor (helpers puros); los
@@ -17,7 +18,7 @@ const esT: TranslateFn = t;
 import { ownKey } from '@/lib/i18n/own-key';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { Pager } from '@/components/research/Pager';
-import { normalizeVisibleFormat } from '@/lib/format';
+import { formatRecordCellNumber, formatRecordCellText, normalizeVisibleFormat } from '@/lib/format';
 import { useViewportDedup } from '@/components/ui/viewport-dedup';
 
 export type DataRecord = Record<string, unknown>;
@@ -58,14 +59,27 @@ function humanizeKey(key: string, ti: TranslateFn = esT): string {
     return labelKey ? ti(labelKey) : key.replaceAll('_', ' ').trim();
 }
 
-/** Número de un registro en es-ES (miles agrupados, coma decimal, máx. 4
- * decimales): antes String(value) pintaba «1234.567891» en crudo. */
-function formatRecordNumber(value: number): string {
+/** Legacy display path: some callers use this output in identity keys. */
+function formatRecordNumber(value: number, locale: Locale | undefined): string {
+    if (locale !== undefined) return formatRecordCellNumber(value, locale);
     if (!Number.isFinite(value)) return '—';
     return new Intl.NumberFormat('es-ES', {
         useGrouping: 'always',
         maximumFractionDigits: 4,
     }).format(value);
+}
+
+function formatRecordText(value: string, locale: Locale | undefined): string {
+    return locale === undefined ? normalizeVisibleFormat(value) : formatRecordCellText(value, locale);
+}
+
+function opaqueRecordField(key: string): boolean {
+    const words = key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+    return words.some((word) => /^(?:id|ids|identifier|accession|key|code|symbol|ticker|isin|cusip|cik|url|uri|href|link|label|title|description|text|message|detail|note|version)$/.test(word));
+}
+
+function displayedRecordValue(value: unknown, key: string, ti: TranslateFn, locale: Locale): string {
+    return typeof value === 'string' && opaqueRecordField(key) ? value : formatRecordValue(value, ti, locale);
 }
 
 /**
@@ -83,16 +97,16 @@ function moreItems(count: number, ti: TranslateFn = esT): string {
     return ti('data.moreItems', { count });
 }
 
-function describeValue(value: unknown, depth: number, ti: TranslateFn = esT): string {
+function describeValue(value: unknown, depth: number, ti: TranslateFn, locale: Locale | undefined): string {
     if (value === null || value === undefined) return '—';
     if (typeof value === 'boolean') return value ? ti('data.yes') : ti('data.no');
-    if (typeof value === 'number') return formatRecordNumber(value);
-    if (typeof value === 'string') return normalizeVisibleFormat(value);
+    if (typeof value === 'number') return formatRecordNumber(value, locale);
+    if (typeof value === 'string') return formatRecordText(value, locale);
     if (value instanceof Date) return value.toISOString();
     if (depth <= 0) return Array.isArray(value) ? `[${value.length}]` : '{…}';
     if (Array.isArray(value)) {
         if (value.length === 0) return '—';
-        const shown = value.slice(0, MAX_VALUE_ITEMS).map((item) => describeValue(item, depth - 1, ti));
+        const shown = value.slice(0, MAX_VALUE_ITEMS).map((item) => describeValue(item, depth - 1, ti, locale));
         const rest = value.length - shown.length;
         return `${shown.join(' · ')}${rest > 0 ? ` · ${moreItems(rest, ti)}` : ''}`;
     }
@@ -100,32 +114,35 @@ function describeValue(value: unknown, depth: number, ti: TranslateFn = esT): st
     if (entries.length === 0) return '—';
     const shown = entries
         .slice(0, MAX_VALUE_ITEMS)
-        .map(([key, item]) => `${humanizeKey(key, ti)}: ${describeValue(item, depth - 1, ti)}`);
+        .map(([key, item]) => `${humanizeKey(key, ti)}: ${
+            locale !== undefined && typeof item === 'string' && opaqueRecordField(key) ? item : describeValue(item, depth - 1, ti, locale)
+        }`);
     const rest = entries.length - shown.length;
     return `${shown.join(' · ')}${rest > 0 ? ` · ${moreItems(rest, ti)}` : ''}`;
 }
 
 /** Convierte cualquier valor a texto plano legible en tabla/cards */
-export function formatRecordValue(value: unknown, ti: TranslateFn = esT): string {
+export function formatRecordValue(value: unknown, ti: TranslateFn = esT, locale?: Locale): string {
     if (value === null || value === undefined) return '—';
     if (typeof value === 'boolean') return value ? ti('data.yes') : ti('data.no');
     if (typeof value === 'object') {
-        const text = describeValue(value, 2, ti);
+        const text = describeValue(value, 2, ti, locale);
         return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS - 1)}…` : text;
     }
-    if (typeof value === 'number') return formatRecordNumber(value);
-    // Instante ISO crudo («2026-01-05T18:30:00Z») -> fecha y hora es-ES 24 h.
-    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) {
+    if (typeof value === 'number') return formatRecordNumber(value, locale);
+    const timestamp = locale === undefined ? /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+        : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+    if (typeof value === 'string' && timestamp.test(value)) {
         const date = new Date(value);
         if (!Number.isNaN(date.getTime())) {
-            return new Intl.DateTimeFormat('es-ES', {
+            return new Intl.DateTimeFormat(intlLocale(locale ?? DEFAULT_LOCALE), {
                 day: 'numeric', month: 'short', year: 'numeric',
                 hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
                 timeZone: 'Europe/Madrid',
             }).format(date).replace(/\u00a0|\u202f/g, ' ');
         }
     }
-    return normalizeVisibleFormat(String(value));
+    return formatRecordText(String(value), locale);
 }
 
 /** Normaliza un array de respuestas a DataRecord[] (los primitivos se envuelven) */
@@ -248,6 +265,7 @@ export function RecordList({
     paginationLabel,
 }: RecordListProps) {
     const ti = useT();
+    const locale = useLocale();
     const resolvedEmptyMessage = emptyMessage ?? ti('data.emptyDefault');
     const resolvedPaginationLabel = paginationLabel ?? ti('data.records');
     const [records, setRecords] = useState<DataRecord[]>(initialRecords);
@@ -282,7 +300,7 @@ export function RecordList({
     const visibleColumns = pickColumns(records, columns);
     const cellText = (record: DataRecord, column: string) => {
         const format = formatColumns?.[column];
-        return format ? format(record[column], record) : formatRecordValue(record[column], ti);
+        return format ? format(record[column], record) : displayedRecordValue(record[column], column, ti, locale);
     };
     const cellHref = (record: DataRecord, index: number, column: string) =>
         linkColumns?.[column]?.(record, index) ?? null;
@@ -480,6 +498,7 @@ export function RecordDetail({
     formatColumns,
 }: RecordDetailProps) {
     const ti = useT();
+    const locale = useLocale();
     const resolvedEmptyMessage = emptyMessage ?? ti('data.emptyDefault');
     const [data, setData] = useState<DataRecord | null>(record);
 
@@ -553,7 +572,7 @@ export function RecordDetail({
                             <div key={key} className="flex flex-col gap-1 bg-surface-0/70 p-3.5">
                                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{columnLabels?.[key] ?? humanizeKey(key, ti)}</span>
                                 <span className="break-words text-sm text-gray-200">
-                                    <span className={formatColumns?.[key] ? "whitespace-pre-line" : "line-clamp-4"}>{formatColumns?.[key] ? formatColumns[key](value, data!) : formatRecordValue(value, ti)}</span>
+                                    <span className={formatColumns?.[key] ? "whitespace-pre-line" : "line-clamp-4"}>{formatColumns?.[key] ? formatColumns[key](value, data!) : displayedRecordValue(value, key, ti, locale)}</span>
                                 </span>
                             </div>
                         ))}

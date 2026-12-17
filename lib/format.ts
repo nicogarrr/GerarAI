@@ -160,6 +160,43 @@ export function formatNumber(
   }).format(parsed);
 }
 
+/** Display a numeric record cell without rounding a finite nonzero value to zero. */
+export function formatRecordCellNumber(value: number, locale: Locale = DEFAULT_LOCALE): string {
+  const magnitude = Math.abs(value);
+  const options: Intl.NumberFormatOptions = magnitude !== 0 && magnitude < 0.0001
+    ? { maximumSignificantDigits: 4, notation: magnitude < 1e-12 ? 'scientific' : 'standard' }
+    : { maximumFractionDigits: 4 };
+  return formatNumber(value, options, '—', locale);
+}
+
+// Case-sensitive display units. GBP and GBp must never collapse into one.
+const RECORD_CELL_UNIT = String.raw`(?:GBP|GBp|GBX|USD|EUR|CHF|JPY|CAD|AUD|ZAR|ZAc|ILS|ILa|ILA|ILX|USC|US\$|[$€£¢%])`;
+const RECORD_CELL_NUMBER = new RegExp(String.raw`^(\s*)(?:(${RECORD_CELL_UNIT})([ \t]*))?([+-]?(?:\d{1,3}(?:[.,]\d{3})+[.,]\d+|\d+(?:[.,]\d+)?))(?:[eE]([+-]?\d+))?(?:([ \t]*)(${RECORD_CELL_UNIT}))?(\s*)$`);
+
+/** Numeric cells only. Free text, URLs and identifiers are not presentation numbers. */
+export function formatRecordCellText(text: string, locale: Locale = DEFAULT_LOCALE): string {
+  const match = RECORD_CELL_NUMBER.exec(text);
+  if (!match) return text;
+  const [, leading, prefix, prefixGap, mantissa, exponent, suffixGap, suffix, trailing] = match;
+  if (prefix && suffix) return text;
+  if (exponent === undefined) {
+    // Do not normalize a rendered small magnitude a second time or apply the
+    // general currency normalizer to a case-sensitive subunit.
+    const declaredUnit = prefix ?? suffix;
+    const alreadySpanish = /^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,4})?$/.test(mantissa);
+    const alreadyTiny = /^[+-]?0[.,]0{3}\d/.test(mantissa);
+    if (locale === 'en' || alreadySpanish || alreadyTiny || (declaredUnit && /^(?:GBp|GBX|ZAc|ILa|ILA|ILX|USC|¢)$/.test(declaredUnit))) return text;
+    return normalizeVisibleFormat(text, locale);
+  }
+  if (!/[.,]/.test(mantissa) && !exponent.startsWith('-')) return text;
+  if (/[.,].*[.,]/.test(mantissa)) return text;
+  const value = Number(`${mantissa.replace(',', '.')}e${exponent}`);
+  if (!Number.isFinite(value) || (value === 0 && /[1-9]/.test(mantissa))) return text;
+  const formatted = formatRecordCellNumber(value, locale);
+  const explicitPlus = mantissa.startsWith('+') && value > 0 ? '+' : '';
+  return `${leading}${prefix ?? ''}${prefixGap ?? ''}${explicitPlus}${formatted}${suffixGap ?? ''}${suffix ?? ''}${trailing}`;
+}
+
 /** Compact label for a stored numeric alert threshold, not for user input.
  * `≈` means the label is rounded; the evaluator uses the original number. */
 export function formatAlertThreshold(
