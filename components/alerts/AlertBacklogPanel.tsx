@@ -12,6 +12,7 @@ import {
     getAlertBacklogSummary,
     type AlertBacklogSummary,
 } from '@/lib/actions/alerts.actions';
+import { actionableCount, type OpenAlertsCount } from '@/lib/alerts/badge';
 
 /**
  * «Qué cambió y si requiere acción», poda del backlog y pausa en bloque
@@ -21,7 +22,19 @@ import {
  * Archivar y pausar piden confirmación con el conteo exacto y nunca
  * tocan crítica/alta efectiva ni reglas propias.
  */
-export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
+export function AlertBacklogPanel({ onChanged, openCount }: {
+    onChanged?: () => void;
+    /**
+     * Conteo abierto de la bandeja ya pintada (la misma lectura que el
+     * cuerpo y la campana). Fuente única de los contadores de esta
+     * cabecera: el resumen del backlog se lee aparte y en otro momento,
+     * y pintar sus cifras junto a las de la bandeja daba 68/2.217 en la
+     * cabecera frente a 67/2.216 en el cuerpo. Sin conteo de bandeja
+     * (null) no se afirman contadores; el resumen solo aporta reglas,
+     * poda, copias agrupadas y reconocidas.
+     */
+    openCount: OpenAlertsCount | null;
+}) {
     const ti = useT();
     const [summary, setSummary] = useState<AlertBacklogSummary | null>(null);
     const [busy, setBusy] = useState(false);
@@ -123,12 +136,14 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
                 <span className="text-gray-400">· {ti('alerts.backlog.summaryHint')}</span>
             </summary>
             <div className="pb-3">
+            {openCount ? (
+            <>
             <p className="text-sm text-gray-200">
-                {summary.requiresAction
+                {actionableCount(openCount) > 0
                     ? ti('alerts.backlog.requiresAction', {
-                        count: summary.actionRequired,
-                        critical: summary.bySeverity.critical,
-                        high: summary.bySeverity.high,
+                        count: actionableCount(openCount),
+                        critical: openCount.critical,
+                        high: openCount.high,
                     })
                     : ti('alerts.backlog.noAction')}
                 {summary.groupedCopies > 0
@@ -140,14 +155,26 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
             </p>
             <p className="mt-1 text-sm text-gray-400">
                 {ti('alerts.backlog.severityBreakdown', {
-                    total: summary.openFacts,
-                    critical: summary.bySeverity.critical,
-                    high: summary.bySeverity.high,
-                    medium: summary.bySeverity.medium,
-                    low: summary.bySeverity.low,
-                    info: summary.bySeverity.info,
+                    total: openCount.open,
+                    critical: openCount.critical,
+                    high: openCount.high,
+                    medium: openCount.medium,
+                    low: openCount.low,
+                    info: openCount.info,
                 })}
             </p>
+            </>
+            ) : summary.groupedCopies > 0 || summary.acknowledgedFacts > 0 ? (
+            <p className="text-sm text-gray-200">
+                {summary.groupedCopies > 0
+                    ? ti('alerts.backlog.grouped', { count: summary.groupedCopies })
+                    : ''}
+                {summary.groupedCopies > 0 && summary.acknowledgedFacts > 0 ? ' ' : ''}
+                {summary.acknowledgedFacts > 0
+                    ? ti('alerts.backlog.acknowledged', { count: summary.acknowledgedFacts })
+                    : ''}
+            </p>
+            ) : null}
             <p className="mt-1 text-sm text-gray-400">
                 {summary.rules.unknown > 0
                     ? ti('alerts.backlog.rulesSummaryUnknown', {
