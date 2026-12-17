@@ -60,6 +60,7 @@ import { alertPriceView } from '@/lib/alerts/price-view';
 import { AlertsList } from '@/components/alerts/AlertsList';
 import { matchesTickerQuery } from '@/lib/alerts/list-view';
 import { runBulk } from '@/lib/alerts/bulk-run';
+import { researchHref } from '@/lib/research/research-href';
 
 const isAlertType = (value: string | null | undefined): value is AlertType =>
     value === 'price_above' || value === 'price_below' || value === 'price_change' || value === 'news' || value === 'earnings';
@@ -1625,7 +1626,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 </details>
                                 {alert.symbol ? (
                                         <Link
-                                            href={`/research/${encodeURIComponent(alert.symbol)}`}
+                                            href={researchHref(alert.symbol)}
                                             className="inline-flex min-h-[44px] items-center px-2 py-2 text-sm text-teal-300 hover:text-teal-300 sm:min-h-0 sm:p-0"
                                         >
                                             {ti('alerts.list.viewResearch')}
