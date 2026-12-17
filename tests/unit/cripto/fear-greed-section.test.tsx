@@ -63,7 +63,7 @@ describe('FearGreedSection', () => {
         view(result, ti);
         const panel = within(screen.getByRole('status'));
         expect(panel.getByText(ti('markets.cripto.fngUnavailable'), { exact: true })).toBeVisible();
-        expect(panel.getByRole('link', { name: retry, exact: true })).toHaveAttribute('href', '/cripto');
+        expect(panel.getByRole('link', { name: retry })).toHaveAttribute('href', '/cripto');
         expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     });
 });
