@@ -21,8 +21,10 @@ from app.models.community_thesis import (
     CommunityThesisLike,
     CommunityThesisPublication,
 )
+from app.services import community_profiles as profiles_service
 from app.services import community_thesis_service as service
 from app.services import company_forum as forum
+from app.services.activation_funnel import build_activation_funnel
 from app.services.community_demo_seed import (
     cleanup_community_demo,
     seed_community_demo,
@@ -107,9 +109,28 @@ def test_seed_demo_idempotente_etiquetado_y_fuera_de_conteos_publicos():
         assert feed["total"] == 6
         assert {item["author"] for item in feed["items"]} == {
             "demo_lucia", "demo_marco", "demo_sofia", "demo_andres"}
-        assert all(item["comment_count"] >= 1 for item in feed["items"])
-        assert all(item["like_count"] == 2 for item in feed["items"])
+        # Se ven etiquetadas, pero sus me gusta/comentarios sembrados no
+        # cuentan como actividad real en ningún contador.
+        assert all(item["comment_count"] == 0 for item in feed["items"])
+        assert all(item["like_count"] == 0 for item in feed["items"])
+        assert all(item["fork_count"] == 0 for item in feed["items"])
         assert all(item["author_profile_public"] for item in feed["items"])
+        detail = service.detail(db, feed["items"][0]["id"])
+        assert detail["like_count"] == 0
+        assert detail["comment_count"] == 0
+        # Un me gusta de una persona real sobre la demo sí cuenta: solo.
+        liked = service.toggle_like(db, feed["items"][0]["id"])
+        assert liked == {"liked": True, "like_count": 1}
+        # Los follows sembrados entre perfiles demo no son seguidores.
+        discover = profiles_service.discover(db)
+        assert {p["username"] for p in discover["profiles"]} == {
+            "demo_lucia", "demo_marco", "demo_sofia", "demo_andres"}
+        assert all(p["followers"] == 0 for p in discover["profiles"])
+        profile = profiles_service.get_profile(db, "demo_lucia")
+        assert profile["followers"] == 0
+        assert profile["following_count"] == 0
+        # Los tenants demo no diluyen el embudo de activación.
+        assert build_activation_funnel(db).tenants_total == 0
 
         # Debate: visible en recientes (etiquetado en UI), pero no
         # cuenta como actividad en activos, seguidas ni referentes.
@@ -152,6 +173,61 @@ def test_cleanup_demo_deja_la_comunidad_como_estaba():
         }
         # Limpiar dos veces también es inocuo.
         assert cleanup_community_demo(db)["theses"] == 0
+    finally:
+        db.close()
+        eng.dispose()
+
+
+def test_la_actividad_real_va_antes_que_la_demo_aunque_se_resiembre():
+    from app.models import KnowledgeDocument
+
+    eng, db = _session()
+    try:
+        _companies(db, ("MSFT",))
+        seed_community_demo(db)
+        # Actividad real posterior al primer seed…
+        real_tenant = Tenant(external_id="real-1", name="Real", status="active")
+        db.add(real_tenant)
+        db.flush()
+        db.info.update(tenant_id=real_tenant.id, user_id="real-user",
+                       username="inversora")
+        db.add(CommunityProfile(
+            tenant_id=real_tenant.id, user_id="real-user",
+            username="inversora", bio="Real", profile_public=True))
+        document = KnowledgeDocument(
+            tenant_id=real_tenant.id, title="Tesis real", author="inversora",
+            document_type="own_thesis", language="es", status="ready",
+            checksum="real-1", ticker="MSFT", metadata_={})
+        db.add(document)
+        db.flush()
+        db.add(CommunityThesisPublication(
+            tenant_id=real_tenant.id, user_id="real-user",
+            author_username="inversora", document_id=document.id,
+            title="Tesis real", ticker="MSFT", summary="Real",
+            visibility="public", version=1))
+        company = db.scalar(select(Company).where(Company.ticker == "MSFT"))
+        db.add(CompanyPost(
+            tenant_id=real_tenant.id, user_id="real-user",
+            company_id=company.id, author_username="inversora",
+            body="Debate real", status="visible"))
+        db.commit()
+        # …y re-sembrar refresca la demo: no debe desplazar a la real.
+        seed_community_demo(db)
+        db.info.update(tenant_id=999, user_id="lector", username="lector")
+        feed = service.feed(db)
+        assert feed["items"][0]["author"] == "inversora"
+        assert {item["author"] for item in feed["items"][1:]} == {
+            "demo_lucia", "demo_marco", "demo_sofia", "demo_andres"}
+        discover = profiles_service.discover(db)
+        assert discover["profiles"][0]["username"] == "inversora"
+        hub = forum.hub(db, "MSFT")
+        assert hub["recent"][0]["author"] == "inversora"
+        assert hub["followed_recent"][0]["author"] == "inversora"
+        assert hub["active"][0]["posts_30d"] == 1
+        assert service.public_summary(db) == {
+            "public_theses": 1, "authors": 1, "comments": 0,
+            "public_profiles": 1,
+        }
     finally:
         db.close()
         eng.dispose()
