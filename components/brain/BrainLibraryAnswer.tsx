@@ -7,7 +7,7 @@ import remarkGfm from 'remark-gfm';
 import { markdownComponents } from '@/components/research/MarkdownComponents';
 import { type LibraryAnswer } from '@/lib/actions/knowledge-chat.actions';
 import { type CitedPoint } from '@/lib/knowledge/analysis';
-import { useT } from '@/lib/i18n/client';
+import { useFormat, useT } from '@/lib/i18n/client';
 import { libraryEmptyCopy, libraryNotice, libraryText } from '@/lib/knowledge/library-text';
 
 type Citation = LibraryAnswer['answers'][number]['citation'];
@@ -49,6 +49,7 @@ function Cited({ point }: { point: CitedPoint }) {
 
 function Analysis({ result }: { result: LibraryAnswer }) {
   const t = useT();
+  const f = useFormat();
   const a = result.analysis;
   if (!a) return null;
   return <div className="flex flex-col gap-4">
@@ -56,7 +57,7 @@ function Analysis({ result }: { result: LibraryAnswer }) {
       <ol className="mt-2 flex list-decimal flex-col gap-3 pl-5">{a.tesis.map((p, i) => <li key={i}><Cited point={p} /></li>)}</ol></section>
     <section><h3 className="text-sm font-semibold text-teal-300">{t('brain.library.whatWouldProveMeWrong')}</h3><div className="mt-2"><Cited point={a.error} /></div></section>
     <section><h3 className="text-sm font-semibold text-teal-300">{t('brain.library.scenarios')}</h3>
-      <ul className="mt-2 flex flex-col gap-2">{a.escenarios.map((s, i) => <li key={i} className="text-sm"><strong>{s.nombre}</strong> · {s.probabilidad} %<span className="block text-gray-400">{t('brain.library.trigger', { trigger: s.disparador })}</span></li>)}</ul>
+      <ul className="mt-2 flex flex-col gap-2">{a.escenarios.map((s, i) => <li key={i} className="text-sm"><strong>{s.nombre}</strong> · {f.formatPercent(s.probabilidad, { fromRatio: false, digits: 0 })}<span className="block text-gray-400">{t('brain.library.trigger', { trigger: s.disparador })}</span></li>)}</ul>
       <p className="mt-1 text-xs text-gray-500">{libraryText(a.probabilidades, t)}</p></section>
     <section><h3 className="text-sm font-semibold text-teal-300">{t('brain.library.mentalModels')}</h3>
       <ul className="mt-2 flex flex-col gap-3">{a.modelos.map((p, i) => <li key={i}><Cited point={p} /></li>)}</ul></section>

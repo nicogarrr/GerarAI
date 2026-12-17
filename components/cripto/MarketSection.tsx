@@ -12,7 +12,7 @@ type Fmt = {
     price: (usd: number) => string;
     volume: (usd: number) => string;
     dateTime: (iso: string) => string;
-    percent?: (pct: number) => string;
+    percent: (pct: number) => string;
 };
 
 function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: Fmt }) {
@@ -31,9 +31,7 @@ function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: F
                                 className={`ml-2 text-sm font-medium ${changeToneClass(item.variacion_pct)}`}
                                 title={ti('markets.cripto.marketChangeHint')}
                             >
-                                {fmt.percent
-                                    ? fmt.percent(item.variacion_pct)
-                                    : `${item.variacion_pct > 0 ? '+' : ''}${item.variacion_pct.toFixed(2).replace('.', ',')} %`}
+                                {fmt.percent(item.variacion_pct)}
                             </span>
                         ) : null}
                     </span>

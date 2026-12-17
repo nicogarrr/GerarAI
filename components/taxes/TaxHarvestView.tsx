@@ -257,7 +257,7 @@ export default function TaxHarvestView({
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colDeadline')}</dt><dd>{candidate.repurchase_deadline || '—'}</dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colLatentLoss')}</dt><dd>{eur(candidate.latent_loss_eur)}</dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colBlocked')}</dt><dd>{eur(candidate.blocked_loss_eur)}</dd></div>
-                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colQuantity')}</dt><dd>{candidate.quantity}</dd></div>
+                                    <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colQuantity')}</dt><dd>{f.formatNumber(candidate.quantity, { maximumFractionDigits: 6 })}</dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colPrice')}</dt><dd>{f.formatPrice(candidate.price_native, candidate.currency)}<span className="block text-xs text-gray-500">{candidate.price_source === 'cotizacion' ? t('taxes.harvest.priceSourceQuote', { date: candidate.price_date }) : t('taxes.harvest.priceSourceSaved', { date: candidate.price_date })}{candidate.price_stale ? ` · ${t('taxes.harvest.priceStale')}` : ''}</span></dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colProceeds')}</dt><dd>{eur(candidate.proceeds_eur)}</dd></div>
                                     <div><dt className="text-xs text-gray-500">{t('taxes.harvest.colCost')}</dt><dd>{eur(candidate.cost_eur)}</dd></div>
@@ -285,7 +285,7 @@ export default function TaxHarvestView({
                                 {candidates.map((candidate) => (
                                     <tr key={candidate.ticker} className="border-b border-gray-800 align-top text-gray-200">
                                         <td className="py-2 pr-3 font-medium">{candidate.ticker}</td>
-                                        <td className="py-2 pr-3">{candidate.quantity}</td>
+                                        <td className="py-2 pr-3">{f.formatNumber(candidate.quantity, { maximumFractionDigits: 6 })}</td>
                                         <td className="py-2 pr-3">
                                             {f.formatPrice(candidate.price_native, candidate.currency)}
                                             <span className="block text-xs text-gray-500">

@@ -36,6 +36,19 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
     const ti = useT();
     const f = useFormat();
     const router = useRouter();
+    // Totales leídos de la captura como texto («1234.5678», «1,234.56»):
+    // se parsean y se pintan en el locale; lo abreviado («-5.30K») no
+    // parsea y se normaliza sin inventar el importe exacto.
+    const totalText = (value: string, currency: string | null): string => {
+        const parsed = f.parseLocalizedNumber(value)
+            ?? (Number.isFinite(Number(value)) ? Number(value) : null);
+        if (parsed === null) {
+            const alreadyLabelled = /[€$£]|\b[A-Z]{3}\b/.test(value);
+            return f.normalizeVisibleFormat(currency && !alreadyLabelled ? `${value} ${currency}` : value);
+        }
+        if (currency && /^[A-Za-z]{3}$/.test(currency)) return f.formatMoney(parsed, currency.toUpperCase());
+        return currency ? `${f.formatNumber(parsed)} ${currency}` : f.formatNumber(parsed);
+    };
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<PanelError | null>(null);
     const [settings, setSettings] = useState<LlmSettings | null>(null);
@@ -328,12 +341,12 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
                 <h4 className="font-semibold text-gray-100">{ti('portfolio.importCapture.totalsTitle')}</h4>
                 <dl className="mt-2 grid gap-1">
                     {preview.totals.positionsValue !== null && <div className="flex justify-between gap-3"><dt>{ti('portfolio.importCapture.totalsPositions')}</dt>
-                        <dd className="tabular-nums">{preview.totals.positionsValue}{preview.totals.currency ? ` ${preview.totals.currency}` : ''}</dd></div>}
+                        <dd className="tabular-nums">{totalText(preview.totals.positionsValue, preview.totals.currency)}</dd></div>}
                     {preview.totals.cashTotal !== null && <div className="flex justify-between gap-3"><dt>{ti('portfolio.importCapture.totalsCash')}</dt>
-                        <dd className="tabular-nums">{preview.totals.cashTotal}{preview.totals.currency ? ` ${preview.totals.currency}` : ''}
+                        <dd className="tabular-nums">{totalText(preview.totals.cashTotal, preview.totals.currency)}
                             {preview.totals.cashTotalExact ? '' : ` · ${ti('portfolio.importCapture.cashAbbreviated')}`}</dd></div>}
                     {preview.totals.totalValue !== null && <div className="flex justify-between gap-3 font-semibold"><dt>{ti('portfolio.importCapture.totalsTotal')}</dt>
-                        <dd className="tabular-nums">{preview.totals.totalValue}{preview.totals.currency ? ` ${preview.totals.currency}` : ''}</dd></div>}
+                        <dd className="tabular-nums">{totalText(preview.totals.totalValue, preview.totals.currency)}</dd></div>}
                 </dl>
             </section>}
             {preview.checks.length > 0 && <section aria-label={ti('portfolio.importCapture.checksTitle')} className="mt-4">

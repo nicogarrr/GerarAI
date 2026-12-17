@@ -73,7 +73,9 @@ export function analysisToText(a: LibraryAnalysis, l: AnalysisLabels = ES_LABELS
     cited(a.error),
     '',
     `${l.scenarios} (${a.probabilidades})`,
-    ...a.escenarios.map(s => `- ${l.scenario(s.nombre, s.probabilidad, s.disparador)}`),
+    // Probabilidad entera como en la UI: el JSON del modelo puede traer
+    // 33.333333 y el texto copiable lo pintaba en crudo.
+    ...a.escenarios.map(s => `- ${l.scenario(s.nombre, Math.round(s.probabilidad), s.disparador)}`),
     '',
     l.models,
     ...a.modelos.map(p => `- ${cited(p)}`),

@@ -5,7 +5,9 @@ import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 const esT: TiFn = t;
 
-export function InformeSection({ data, ti = esT }: { data: CriptoInformeResult | null; ti?: TiFn }) {
+type Fmt = { percent: (pct: string) => string };
+
+export function InformeSection({ data, ti = esT, fmt }: { data: CriptoInformeResult | null; ti?: TiFn; fmt: Fmt }) {
     const nd = ti('markets.cripto.paperNoData');
     const conCerrados = data !== null && (data.cerrados ?? 0) > 0;
     return (
@@ -47,11 +49,13 @@ export function InformeSection({ data, ti = esT }: { data: CriptoInformeResult |
                     </div>
                     <div>
                         <dt className="text-xs text-gray-400">{ti('markets.cripto.paperAvgPnl')}</dt>
-                        <dd>{conCerrados && data.pnl_medio_pct != null ? `${data.pnl_medio_pct} %` : nd}</dd>
+                        {/* El backend serializa el Decimal con punto y 6 decimales
+                            («-0.804000»): se formatea, nunca en crudo. */}
+                        <dd>{conCerrados && data.pnl_medio_pct != null ? fmt.percent(data.pnl_medio_pct) : nd}</dd>
                     </div>
                     <div>
                         <dt className="text-xs text-gray-400">{ti('markets.cripto.paperWinRate')}</dt>
-                        <dd>{conCerrados && data.win_rate_pct != null ? `${data.win_rate_pct} %` : nd}</dd>
+                        <dd>{conCerrados && data.win_rate_pct != null ? fmt.percent(data.win_rate_pct) : nd}</dd>
                     </div>
                 </dl>
                 </>
