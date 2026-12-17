@@ -876,9 +876,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // un segundo toast con el mismo fallo era ruido duplicado.
             // Los errores de MUTACIÓN (crear/borrar/revisar) sí conservan
             // su toast: no tienen otro feedback visible.
-            setLoadError(status === '429'
-                ? { message: cardT('common.states.alertsLoadErrorRate'), cause: 'rate' }
-                : { message: cardT('common.states.alertsLoadError'), cause: 'unknown' });
+            if (status === '401') setLoadError({ message: cardT('common.states.alertsLoadErrorSession'), cause: 'session' });
+            else if (status === '403') setLoadError({ message: cardT('common.states.alertsLoadErrorForbidden'), cause: 'forbidden' });
+            else if (status === '429') setLoadError({ message: cardT('common.states.alertsLoadErrorRate'), cause: 'rate' });
+            else setLoadError({ message: cardT('common.states.alertsLoadError'), cause: 'unknown' });
         } finally {
             if (activeMount.current && seq === loadSeq.current) {
                 setOverviewSettled(true);

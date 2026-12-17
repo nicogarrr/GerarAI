@@ -86,6 +86,31 @@ describe('fetchAlertsOverview', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+        ['HTTP 200 con resultado degradado', () => jsonResponse({ data: { ...overview, result: { ok: false, cause: 'offline' } }, error: null })],
+        ['HTTP 503', () => jsonResponse({}, 503)],
+        ['HTTP 200 con error de sección', () => jsonResponse({ data: null, error: 'ui.sectionError.server' })],
+        ['timeout', () => new DOMException('Fixture timed out', 'AbortError')],
+    ] as const)('conserva el 403 recibido antes de un overview tardío: %s', async (_kind, outcome) => {
+        let finish!: (result: Response | Error) => void;
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: null, error: 'ui.sectionError.session' }, 403))
+            .mockReturnValueOnce(new Promise<Response>((resolve, reject) => {
+                finish = (result) => { if (result instanceof Error) reject(result); else resolve(result); };
+            }));
+        const onInbox = vi.fn(() => finish(outcome()));
+        await expect(fetchAlertsOverview(undefined, onInbox)).rejects.toThrow('alerts overview http 403');
+        expect(onInbox).toHaveBeenCalledExactlyOnceWith({ accessStatus: 403 });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('el 401 local más reciente del overview no se convierte en 403', async () => {
+        let finish!: (response: Response) => void;
+        fetchMock.mockResolvedValueOnce(jsonResponse({ data: null, error: 'ui.sectionError.session' }, 403))
+            .mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve; }));
+        const onInbox = vi.fn(() => finish(jsonResponse({}, 401)));
+        await expect(fetchAlertsOverview(undefined, onInbox)).rejects.toThrow('alerts overview http 401');
+    });
+
     it('si se retira el acceso, la lectura de la cuenta tampoco conserva la muestra', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({}, 403))
             .mockResolvedValueOnce(jsonResponse({ data: sample, error: null }));
@@ -211,7 +236,8 @@ describe('fetchDeliveryChannels', () => {
 describe('búsqueda de bandeja en servidor', () => {
     it('fetchAlertInbox manda q codificado y sin búsqueda no lo manda', async () => {
         const page = { recent: [], page: { total: 0 } };
-        fetchMock.mockResolvedValue(jsonResponse({ data: page, error: null }));
+        // Cada GET devuelve un cuerpo distinto, consumible una sola vez.
+        fetchMock.mockImplementation(async () => jsonResponse({ data: page, error: null }));
         await fetchAlertInbox(0, true, undefined, ' san.mc ');
         expect(fetchMock.mock.calls.at(-1)?.[0])
             .toBe('/api/alerts/inbox?offset=0&priority_only=true&q=san.mc');

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest';
 
 import AlertsManager from '@/components/alerts/AlertsManager';
+import { LocaleProvider } from '@/lib/i18n/client';
 import type { Alert, TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { AlertsInboxArrival } from '@/lib/alerts/alerts-overview-fetch';
 import type { AlertInboxMeta } from '@/lib/alerts/inbox';
@@ -161,4 +162,55 @@ it('con el total calculando, descartar sobre la muestra funciona y relee la exac
     await waitFor(() => expect(mocks.mutate).toHaveBeenCalledWith(3, 'resolve'));
     await waitFor(() => expect(screen.queryByRole('heading', { name: /^MSFT\b/ })).not.toBeInTheDocument());
     expect(mocks.inbox).toHaveBeenCalledWith(0, true, undefined, '');
+});
+
+
+it.each([
+    ['es', 401, 'Tu sesión ha caducado. Vuelve a entrar para ver tus alertas.'],
+    ['es', 403, 'No tienes permiso para ver estas alertas.'],
+    ['en', 401, 'Your session has expired. Sign in again to see your alerts.'],
+    ['en', 403, 'You do not have permission to view these alerts.'],
+] as const)('conserva el aviso de acceso %s/%s cuando termina el overview', async (locale, status, message) => {
+    mocks.channels.mockResolvedValue({ telegramSubs: null, emailStatus: null, pushStatus: null });
+    mocks.overview.mockImplementationOnce(async (_preview, arrive: (arrival: AlertsInboxArrival) => void) => {
+        arrive({ accessStatus: status });
+        throw new Error(`alerts overview http ${status}`);
+    });
+    render(<LocaleProvider locale={locale}><AlertsManager userId={`fixture-${locale}-${status}`} /></LocaleProvider>);
+    expect(await screen.findByText(message, { exact: true })).toBeVisible();
+    expect(screen.queryByTestId('triggered-severity-summary')).not.toBeInTheDocument();
+    const signIn = document.querySelector('a[href="/sign-in"]');
+    if (status === 401) expect(signIn).toBeVisible();
+    else expect(signIn).not.toBeInTheDocument();
+});
+
+
+it.each([
+    ['HTTP 503', () => Response.json({}, { status: 503 })],
+    ['timeout', () => new DOMException('Fixture timed out', 'AbortError')],
+    ['section error', () => Response.json({ data: null, error: 'ui.sectionError.server' })],
+] as const)('keeps the denied-access card without sign-in when the real fetcher receives a late %s', async (_kind, outcome) => {
+    const { fetchAlertsOverview: realOverview } = await vi.importActual<typeof import('@/lib/alerts/alerts-overview-fetch')>('@/lib/alerts/alerts-overview-fetch');
+    let finish!: (result: Response | Error) => void;
+    mocks.channels.mockResolvedValue({ telegramSubs: null, emailStatus: null, pushStatus: null });
+    mocks.inbox.mockRejectedValueOnce(new Error('alert inbox http 403'));
+    mocks.overview.mockImplementationOnce((preview, arrive, search) => realOverview(preview, (result) => {
+        arrive(result);
+        finish(outcome());
+    }, search));
+    const overview = new Promise<Response>((resolve, reject) => {
+        finish = (result) => { if (result instanceof Error) reject(result); else resolve(result); };
+    });
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(overview));
+    try {
+        render(<LocaleProvider locale="en"><AlertsManager userId="fixture-early-denied" /></LocaleProvider>);
+        // Flush the real Promise chain behind the inbox callback as well as
+        // the overview catch, rather than reading only the early notice.
+        await act(async () => { await overview.catch(() => null); });
+        expect(screen.getByText('You do not have permission to view these alerts.', { exact: true })).toBeVisible();
+        expect(document.querySelector('a[href="/sign-in"]')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('triggered-severity-summary')).not.toBeInTheDocument();
+    } finally {
+        vi.unstubAllGlobals();
+    }
 });
