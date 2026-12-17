@@ -13,6 +13,7 @@ import { shouldShowFirstRun } from '@/lib/home/first-run';
 import HomeMarketStrip from '@/components/market/HomeMarketStrip';
 import EarningsDayStrip from '@/components/calendar/EarningsDayStrip';
 import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
+import HomeThesisWatch from '@/components/home/HomeThesisWatch';
 import { NewsLoadingSkeleton } from '@/components/LoadingState';
 import { PortfolioNews } from './PortfolioNews';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -123,6 +124,9 @@ export default async function Home({
                         <Suspense fallback={null}>
                             <DiscoverWeekBlock />
                         </Suspense>
+                        {/* Hitos de tus tesis: misma lectura que la ficha
+                            (Cambios); sin hitos no pinta nada. */}
+                        <HomeThesisWatch />
                     </>
                 )}
                 news={(

@@ -309,5 +309,13 @@
     "cerebroBody": "Pregunta en lenguaje normal. Responde con tus datos y sus fuentes.",
     "carteraBody": "Tus posiciones, ganancias y pérdidas, y la salud de tu cartera.",
     "researchBody": "La ficha completa de cada empresa: números, tesis y evidencia."
+  },
+  "thesisWatch": {
+    "title": "Hitos de tus tesis",
+    "version": "Tesis v{version}",
+    "oneItem": "1 hito",
+    "items": "{count} hitos",
+    "pending": "Cambio pendiente de decidir",
+    "open": "Ver hitos de {ticker} en su ficha"
   }
 }

@@ -309,5 +309,13 @@
     "cerebroBody": "Ask in plain language. It answers with your data and its sources.",
     "carteraBody": "Your positions, gains and losses, and your portfolio's health.",
     "researchBody": "Each company's full report: numbers, thesis and evidence."
+  },
+  "thesisWatch": {
+    "title": "Your thesis milestones",
+    "version": "Thesis v{version}",
+    "oneItem": "1 milestone",
+    "items": "{count} milestones",
+    "pending": "Change awaiting your decision",
+    "open": "See {ticker} milestones on its page"
   }
 }

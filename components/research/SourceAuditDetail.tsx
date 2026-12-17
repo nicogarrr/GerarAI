@@ -157,7 +157,15 @@ export function SourceAuditDetail({ audit, ticker, locale = 'es', showReconcilia
             prefetch={false} href={`/research/${encodeURIComponent(ticker)}/tesis?versionId=${id}&version=${version}`}>
             {t('research.auditDetail.viewThesis')} v{version}
           </Link>
-        ) : t('ui.system.unavailable', { feature: t('research.thesisDoc.eyebrow') })}
+        ) : version != null && Number.isInteger(version) && version > 0 ? (
+          // La auditoría es de una versión no publicada (final/borrador/
+          // sustituida): decir «Tesis no disponible» era falso habiendo
+          // tesis y fuentes. Se nombra la versión auditada, sin enlazar
+          // a otra versión como si fuera esta.
+          <span>{t('research.auditDetail.versionNotPublished', { version })}</span>
+        ) : (
+          <span>{t('research.auditDetail.versionUnknown')}</span>
+        )}
       </p>
       {audit.required_fixes.length ? <p className="mt-3 text-sm text-gray-400">{audit.required_fixes.map((fix) => auditFixLabel(fix, locale)).join(' · ')}</p> : null}
       {onlyWeak ? <p className="mt-3 text-sm text-gray-400">{t('research.auditDetail.blockedWeakOnly')}</p> : null}
