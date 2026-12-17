@@ -31,7 +31,7 @@ export default async function SettingsTaxPage() {
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.tax.title')}</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-ink-heading">{t('settings.pages.tax.title')}</h1>
       <SettingsNav />
       <Panel title={t('settings.tax.title')} description={t('settings.tax.description')}>
         {declarant ? <TaxDeclarantForm initial={declarant} /> : <SectionRetry />}

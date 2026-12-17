@@ -249,32 +249,32 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
 
     return (
         <form aria-label={t('settings.llm.formAria')} className="space-y-4" method="post" onSubmit={submit}>
-            <div className="rounded-lg border border-gray-700/50 bg-gray-900/40 p-4 text-base">
+            <div className="rounded-lg border border-theme-separator/50 bg-surface-0/40 p-4 text-base">
                 {storedOnly ? <p>{t('settings.llm.storedOnly')}</p> : (
                     <>
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium text-gray-100">{statusLabel(status, t)}</span>
-                            <span className="rounded-full border border-gray-600 px-2 py-0.5 text-base text-gray-400">
+                            <span className="font-medium text-ink-heading">{statusLabel(status, t)}</span>
+                            <span className="rounded-full border border-chrome-search-border px-2 py-0.5 text-base text-ink-secondary">
                                 {status.billing_scope === 'tenant' ? t('settings.llm.billingTenant') : t('settings.llm.billingPlatform')}
                             </span>
                         </div>
-                        <p className="mt-1 text-gray-400">{statusMessage(status, t)}</p>
+                        <p className="mt-1 text-ink-secondary">{statusMessage(status, t)}</p>
                     </>
                 )}
                 {status.source !== 'tenant' ? (
-                    <p className="mt-2 rounded-lg border border-teal-800/50 bg-teal-950/30 p-3 text-gray-300">
+                    <p className="mt-2 rounded-lg border border-teal-800/50 appearance-light:border-accent-border bg-teal-950/30 appearance-light:bg-accent p-3 text-chrome-ink">
                         {t('settings.llm.byokPitch')}
                     </p>
                 ) : null}
                 {!status.encryption_available ? (
-                    <p className="mt-2 text-gray-400">
+                    <p className="mt-2 text-ink-secondary">
                         {t('settings.llm.noEncryptionBody')}
                     </p>
                 ) : null}
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-1 text-base text-gray-300" htmlFor="llm-provider">
+                <label className="space-y-1 text-base text-chrome-ink" htmlFor="llm-provider">
                     <span>{t('settings.llm.provider')}</span>
                     <Select disabled={busy} onValueChange={changeProvider} value={provider}>
                         <SelectTrigger className="w-full data-[size=default]:h-11" id="llm-provider">
@@ -290,7 +290,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                     </Select>
                 </label>
 
-                <label className="space-y-1 text-base text-gray-300" htmlFor="llm-model">
+                <label className="space-y-1 text-base text-chrome-ink" htmlFor="llm-model">
                     <span>{t('settings.llm.model')}</span>
                     <Input
                         className="h-11"
@@ -304,7 +304,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                 </label>
 
                 {isCustom ? (
-                    <label className="space-y-1 text-base text-gray-300 md:col-span-2" htmlFor="llm-base-url">
+                    <label className="space-y-1 text-base text-chrome-ink md:col-span-2" htmlFor="llm-base-url">
                         <span>{t('settings.llm.baseUrl')}</span>
                         <Input
                             className="h-11"
@@ -316,17 +316,17 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                             placeholder={t('settings.llm.baseUrlPlaceholder')}
                             value={baseUrl}
                         />
-                        <span className="block text-base text-gray-500">
+                        <span className="block text-base text-gray-500 appearance-light:text-ink-secondary">
                             {t('settings.llm.baseUrlHint')}
                         </span>
                     </label>
                 ) : (
-                    <p className="text-base text-gray-400 md:col-span-2">
-                        {t('settings.llm.providerUrl')} <span className="break-all text-gray-300">{spec?.base_url}</span>
+                    <p className="text-base text-ink-secondary md:col-span-2">
+                        {t('settings.llm.providerUrl')} <span className="break-all text-chrome-ink">{spec?.base_url}</span>
                     </p>
                 )}
 
-                <label className="space-y-1 text-base text-gray-300" htmlFor="llm-fallback">
+                <label className="space-y-1 text-base text-chrome-ink" htmlFor="llm-fallback">
                     <span>{t('settings.llm.fallback')}</span>
                     <Input
                         className="h-11"
@@ -339,7 +339,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                     />
                 </label>
 
-                <label className="space-y-1 text-base text-gray-300" htmlFor="llm-reasoning">
+                <label className="space-y-1 text-base text-chrome-ink" htmlFor="llm-reasoning">
                     <span>{t('settings.llm.reasoningLabel')}</span>
                     <Select
                         disabled={busy}
@@ -359,7 +359,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                     </Select>
                 </label>
 
-                <div className="space-y-1 text-base text-gray-300 md:col-span-2">
+                <div className="space-y-1 text-base text-chrome-ink md:col-span-2">
                     <label htmlFor="llm-api-key">{t('settings.llm.apiKey')}</label>
                     <Input
                         className="h-11"
@@ -385,23 +385,23 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                         type="password"
                         value={apiKey}
                     />
-                    <p className="text-base text-gray-300" id="llm-api-key-paste-help">
+                    <p className="text-base text-chrome-ink" id="llm-api-key-paste-help">
                         {t('settings.llm.apiKeyPasteHelp')}
                     </p>
-                    <span className="block text-base text-gray-400" id="llm-api-key-help">
+                    <span className="block text-base text-ink-secondary" id="llm-api-key-help">
                         {t('settings.llm.apiKeyHint')}
                     </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base md:col-span-2">
                     {detection?.kind === 'provider' && detectedSpec ? (
-                        <span role="status" className="text-teal-300">
+                        <span role="status" className="text-accent-ink">
                             {t('settings.llm.detectedProvider', { provider: providerLabel(detectedSpec, t) })}
                         </span>
                     ) : detection?.kind === 'ambiguous' ? (
-                        <span role="status" className="text-gray-400">{t('settings.llm.ambiguousKey')}</span>
+                        <span role="status" className="text-ink-secondary">{t('settings.llm.ambiguousKey')}</span>
                     ) : detection?.kind === 'rejected' ? (
-                        <span role="alert" className="text-red-300">
+                        <span role="alert" className="text-feedback-error-ink">
                             {t(detection.reason === 'anthropic-admin'
                                 ? 'settings.llm.rejectedAnthropicAdmin'
                                 : 'settings.llm.rejectedAnthropicOauth')}
@@ -409,7 +409,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                     ) : null}
                     {createKeyUrl && spec ? (
                         <a
-                            className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                            className="inline-flex min-h-11 items-center text-accent-ink underline underline-offset-4 hover:text-chrome-level"
                             href={createKeyUrl}
                             rel="noopener noreferrer"
                             target="_blank"
@@ -420,14 +420,14 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                 </div>
                 {canStoreKey && !storedOnly ? (
                     <div className="text-base md:col-span-2">
-                        <p className="text-gray-300" id="llm-openrouter-help">
+                        <p className="text-chrome-ink" id="llm-openrouter-help">
                             {t('settings.llm.connectOpenrouterHelp')}
                         </p>
                         {/* El inicio de OAuth debe ser una navegación completa y sin prefetch. */}
                         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
                         <a
                             aria-describedby="llm-openrouter-help"
-                            className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                            className="inline-flex min-h-11 items-center text-accent-ink underline underline-offset-4 hover:text-chrome-level"
                             href="/api/settings/llm/openrouter/start"
                         >
                             {t('settings.llm.connectOpenrouter')}
@@ -437,7 +437,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
             </div>
 
             {status.source === 'tenant' && status.api_key_configured ? (
-                <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-base leading-6 text-gray-300">
+                <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-base leading-6 text-chrome-ink">
                     <input
                         checked={clearApiKey}
                         disabled={busy}
@@ -452,7 +452,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                 </label>
             ) : null}
 
-            <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-base leading-6 text-gray-300">
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-base leading-6 text-chrome-ink">
                 <input
                     checked={enabled}
                     disabled={busy}
@@ -463,30 +463,30 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                 {storedOnly ? t('settings.llm.useWhenAvailable') : t('settings.llm.useForAccount')}
             </label>
 
-            <p className="text-base leading-snug text-gray-400">
+            <p className="text-base leading-snug text-ink-secondary">
                 {t('settings.llm.paidNote')}{' '}
                 {t('settings.llm.privacyPrefix')}{' '}
-                <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/privacidad">{t('settings.llm.privacyLink')}</a>.
+                <a className="inline-flex min-h-11 items-center text-accent-ink underline underline-offset-4 hover:text-chrome-level" href="/privacidad">{t('settings.llm.privacyLink')}</a>.
             </p>
 
             {testResult ? (
                 <p
                     // Un fallo se anuncia como alerta; el éxito, como estado cortés.
                     {...(testResult.ok ? { role: 'status', 'aria-live': 'polite' as const } : { role: 'alert' })}
-                    className={testResult.ok ? 'text-base text-teal-300' : 'text-base text-gray-400'}
+                    className={testResult.ok ? 'text-base text-accent-ink' : 'text-base text-ink-secondary'}
                 >
                     {testResult.message}
                     {testResult.status_code ? ` (HTTP ${testResult.status_code})` : ''}
                 </p>
             ) : null}
 
-            <p className="text-base text-gray-400" id="llm-test-help">
+            <p className="text-base text-ink-secondary" id="llm-test-help">
                 {t('settings.llm.testHelp')}
                 {hasTestKey ? t('settings.llm.testHelpReady') : t('settings.llm.testHelpNoKey')}
             </p>
             {saveError ? (
                 <div className="flex flex-wrap items-center gap-3">
-                    <p role="alert" className="text-base text-red-300">{saveError.message}</p>
+                    <p role="alert" className="text-base text-feedback-error-ink">{saveError.message}</p>
                     {/* Cliente desfasado tras un despliegue: reintentar no sirve hasta recargar (el toast antiguo ya ofrecía este botón). */}
                     {saveError.stale ? (
                         <Button className="min-h-11" onClick={() => window.location.reload()} type="button" variant="outline">

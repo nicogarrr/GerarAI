@@ -22,8 +22,8 @@ export default function BrainChatModelForm({
     };
 
     return (
-        <div id="chat-model" className="flex flex-col gap-1 text-base text-gray-300">
-            <h2 className="font-medium text-gray-100">{t('settings.llm.chatModelLabel')}</h2>
+        <div id="chat-model" className="flex flex-col gap-1 text-base text-chrome-ink">
+            <h2 className="font-medium text-ink-heading">{t('settings.llm.chatModelLabel')}</h2>
             <p className="break-words">{serverModel
                 ? t('settings.llm.chatModelServer', { model: serverModel })
                 : t('settings.llm.chatModelDefault')}</p>
@@ -31,19 +31,19 @@ export default function BrainChatModelForm({
                 <div className="space-y-2">
                     <p role="status">{t('settings.llm.chatModelHy4')}</p>
                     {serverModel && llmAvailable ? (
-                        <button type="button" className="min-h-11 rounded-md border border-gray-600 px-3 text-teal-300" onClick={reset}>
+                        <button type="button" className="min-h-11 rounded-md border border-chrome-search-border px-3 text-accent-ink" onClick={reset}>
                             {t('settings.llm.chatModelReset')}
                         </button>
                     ) : null}
                     {resetFailed ? <p role="alert">{t('settings.llm.chatModelResetFailed')}</p> : null}
                 </div>
             ) : null}
-            <p className="text-base leading-snug text-gray-400">
+            <p className="text-base leading-snug text-ink-secondary">
                 {t('settings.llm.chatModelHint')}{' '}
                 {!llmAvailable ? (
                     <span>{t('settings.llm.chatModelManageUnavailable')}</span>
                 ) : canManage ? (
-                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#llm" onClick={() => document.getElementById('llm-config')?.setAttribute('open', '')}>
+                    <a className="inline-flex min-h-11 items-center text-accent-ink underline underline-offset-4 hover:text-chrome-level" href="#llm" onClick={() => document.getElementById('llm-config')?.setAttribute('open', '')}>
                         {t('settings.llm.chatModelManage')}
                     </a>
                 ) : null}
