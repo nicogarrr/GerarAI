@@ -37,12 +37,12 @@ function HubCard({ href, title, description, status }: {
   return (
     <Link
       href={href}
-      className="group flex min-h-12 flex-col rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 transition-colors hover:border-teal-500/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-400 sm:p-6"
+      className="group flex min-h-12 flex-col rounded-2xl border border-gray-700/70 bg-surface-1/80 p-4 transition-colors hover:border-teal-500/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-400 sm:p-6"
     >
       <span className="flex items-center justify-between gap-3 text-lg font-semibold text-gray-100">{title}<span aria-hidden="true" className="text-xl leading-none text-gray-500 transition-colors group-hover:text-teal-300">›</span></span>
-      <span className="mt-2 block text-base leading-relaxed text-gray-400">{description}</span>
+      <span className="mt-1.5 block text-base leading-snug text-gray-400 sm:mt-2 sm:leading-relaxed">{description}</span>
       {status ? (
-        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'text-amber-200' : 'text-gray-200'}`}>
+        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'font-semibold text-gray-50' : 'text-gray-200'}`}>
           {status.text}
         </span>
       ) : null}
@@ -123,15 +123,15 @@ export default async function SettingsPage() {
       : { text: t('settings.hub.taxMissing'), tone: 'plain' };
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-10 sm:gap-6">
       <SettingsLegacyHashRedirect />
-      <h1 className="flex items-center gap-1 text-4xl font-bold tracking-tight text-gray-100">{t('settings.title')}<InfoTip label={t('settings.title')}><p>{t('settings.hub.intro')}</p></InfoTip></h1>
+      <h1 className="flex items-center gap-1 text-3xl font-bold tracking-tight text-gray-100 sm:text-4xl">{t('settings.title')}<InfoTip label={t('settings.title')}><p>{t('settings.hub.intro')}</p></InfoTip></h1>
       {/* Sin SettingsNav aquí: las tarjetas de abajo YA son la navegación;
           las pastillas la duplicaban destino por destino. Las subpáginas
           conservan su nav. Seguridad y Ayuda también tienen tarjeta: quien
           busca «contraseña», «exportar/borrar mis datos» o «ayuda» entra
           por Ajustes, no adivinando /security o /help. */}
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-5">
       <HubCard
         href="/settings/perfil"
         title={t('settings.pages.profile.title')}
@@ -178,13 +178,24 @@ export default async function SettingsPage() {
       </div>
       {/* Lectura y botones, visible sin entrar en ninguna subpágina: quien
           necesita la letra más grande no debe cazarla dentro de Perfil. */}
-      <section aria-labelledby="settings-accessibility" className="rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 sm:p-6">
-        <h2 id="settings-accessibility" className="text-lg font-semibold text-gray-100">{t('shell.accessibility.title')}</h2>
-        <p className="mb-5 mt-2 text-base leading-relaxed text-gray-400">{t('shell.accessibility.description')}</p>
-        <AccessibilityForm />
+      <section aria-labelledby="settings-accessibility" className="rounded-2xl border border-gray-700/70 bg-surface-1/80 p-4 sm:p-6">
+        {/* Una sola (i): descripcion y pistas de cada grupo viven ahi, no
+            como parrafos entre los controles (ruido en movil). */}
+        <h2 id="settings-accessibility" className="flex items-center gap-1 text-lg font-semibold text-gray-100">
+          {t('shell.accessibility.title')}
+          <InfoTip label={t('shell.accessibility.title')}>
+            <p>{t('shell.accessibility.description')}</p>
+            <p>{t('shell.accessibility.contrastHint')}</p>
+            <p>{t('shell.accessibility.motionHint')}</p>
+            <p>{t('shell.accessibility.touchHint')}</p>
+          </InfoTip>
+        </h2>
+        <div className="mt-4">
+          <AccessibilityForm />
+        </div>
       </section>
       {hasAppVersion() ? (
-        <p className="text-center text-sm text-gray-500">
+        <p className="text-center text-base text-gray-400">
           GerarAI
           <AppVersion />
         </p>
