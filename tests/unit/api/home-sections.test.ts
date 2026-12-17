@@ -52,7 +52,7 @@ describe('GET /api/home/portfolio', () => {
         const summary = { totalValue: 5000, holdings: [] };
         h.getPortfolioSummary.mockResolvedValue(summary);
         h.getPortfolioTearsheet.mockResolvedValue({
-            performance: { mwrr_xirr: 0.1234, start_date: '2025-01-01', end_date: '2026-01-01' },
+            performance: { mwrr_xirr: 0.1234, start_date: '2025-01-01', end_date: '2026-01-01', reason: null, days: 365 },
         });
         const res = await portfolioGET();
         expect(res.status).toBe(200);
@@ -60,11 +60,23 @@ describe('GET /api/home/portfolio', () => {
         expect(await res.json()).toEqual({
             data: {
                 ...summary,
-                headlineReturn: { xirr: 0.1234, startDate: '2025-01-01', endDate: '2026-01-01' },
+                headlineReturn: { xirr: 0.1234, startDate: '2025-01-01', endDate: '2026-01-01', reason: null, days: 365 },
             },
             error: null,
         });
         expect(h.getPortfolioSummary).toHaveBeenCalledWith('u1');
+    });
+
+    it('sin XIRR calculable viaja el motivo del tearsheet, no un guion mudo', async () => {
+        const summary = { totalValue: 5000, holdings: [] };
+        h.getPortfolioSummary.mockResolvedValue(summary);
+        h.getPortfolioTearsheet.mockResolvedValue({
+            performance: { mwrr_xirr: null, start_date: null, end_date: null, reason: 'sin_tramo_continuo', days: null },
+        });
+        const res = await portfolioGET();
+        expect((await res.json()).data.headlineReturn).toEqual({
+            xirr: null, startDate: null, endDate: null, reason: 'sin_tramo_continuo', days: null,
+        });
     });
 
     it('lectura caída: fallback null con clave genérica, nunca el error crudo', async () => {
