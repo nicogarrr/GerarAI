@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -78,7 +78,7 @@ vi.mock('@/components/research/ExternalNewsHeadline', () => ({
 import { LocaleProvider } from '@/lib/i18n/client';
 import AlertsManager from '@/components/alerts/AlertsManager';
 import HeaderAlertsLink from '@/components/layout/HeaderAlertsLink';
-import { ALERT_INBOX_REFRESH, type AlertInboxMeta } from '@/lib/alerts/inbox';
+import { ALERT_INBOX_REFRESH, ALERTS_RATE_RETRY_MS, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 
 const triggeredItem: TriggeredAlertDelivery = {
@@ -149,7 +149,7 @@ beforeEach(() => {
 describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () => {
     const metadata = (high: number, offset = 0, priorityOnly = true): AlertInboxMeta => ({
         openCount: { open: high + 1, high, critical: 0, medium: 1, low: 0, info: 0 },
-        offset, limit: 15, total: high + 3, priorityOnly,
+        offset, limit: 15, total: high + 3, priorityOnly, asOf: null, stale: false,
     });
     const batch = (start: number, length: number) => Array.from({ length }, (_, i) => ({
         ...triggeredItem, id: start + i, ticker: `FIX${start + i}`,
@@ -401,11 +401,18 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     });
 
     it('si falla la lectura tras reconocer, al volver solo reintenta la lectura, no da un falso cero', async () => {
-        state.page = metadata(1);
+        // Two recent high alerts make the optimistic count nonzero. A failed
+        // reread must not republish that provisional count after invalidation.
+        state.page = metadata(2);
+        const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        const alert = { ...triggeredItem, createdAt: recent, triggeredAt: recent };
+        api.getRecentTriggeredAlerts.mockResolvedValue([alert, { ...alert, id: 100, ticker: 'NVDA' }]);
         api.fetchAlertInbox.mockRejectedValueOnce(new Error('offline'))
             .mockResolvedValueOnce({ recent: [], page: metadata(0) });
         render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
-        fireEvent.click(await screen.findByRole('button', { name: 'Reconocer' }));
+        expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+        const group = screen.getByRole('region', { name: 'AAPL' });
+        fireEvent.click(within(group).getByRole('button', { name: 'Reconocer' }));
         expect(await screen.findByText('No se ha podido actualizar la bandeja.')).toBeVisible();
         expect(screen.queryByText('No hay alertas por revisar.')).toBeNull();
         expect(screen.queryByTestId('alerts-badge')).toBeNull();
@@ -415,6 +422,69 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, true]]);
         expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge']]);
     });
+
+    it.each(['both-fail', 'reverse-success', 'rate-then-stale'] as const)(
+        'el conteo solo vuelve con una lectura vigente y verificable al cambiar vista (%s)', async (variant) => {
+            state.page = metadata(2);
+            const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+            const alert = { ...triggeredItem, createdAt: recent, triggeredAt: recent };
+            const other = { ...alert, id: 100, ticker: 'NVDA' };
+            api.getRecentTriggeredAlerts.mockResolvedValue([alert, other]);
+            type Read = { recent: TriggeredAlertDelivery[]; page: AlertInboxMeta };
+            const deferred = () => {
+                let resolve!: (read: Read) => void;
+                let reject!: (error: Error) => void;
+                const promise = new Promise<Read>((a, b) => { resolve = a; reject = b; });
+                return { promise, resolve, reject };
+            };
+            const postMutation = deferred();
+            const history = deferred();
+            const verifiedHistory = { recent: [other], page: metadata(1, 0, false) };
+            api.fetchAlertInbox.mockReturnValueOnce(postMutation.promise).mockReturnValueOnce(history.promise);
+            render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+            expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+            fireEvent.click(within(screen.getByRole('region', { name: 'AAPL' })).getByRole('button', { name: 'Reconocer' }));
+            await waitFor(() => expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true]]));
+            fireEvent.click(screen.getByRole('button', { name: 'Ver historial' }));
+            expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, false]]);
+            expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+
+            if (variant === 'both-fail') {
+                await act(async () => history.reject(new Error('offline')));
+                await act(async () => postMutation.reject(new Error('offline')));
+                expect(await screen.findByText('No se ha podido actualizar la bandeja.')).toBeVisible();
+                expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+                expect(screen.queryByText('No hay alertas por revisar.')).not.toBeInTheDocument();
+            } else if (variant === 'reverse-success') {
+                await act(async () => history.resolve(verifiedHistory));
+                expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^1$/);
+                await act(async () => postMutation.resolve({ recent: [alert, other], page: metadata(2) }));
+                expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
+                expect(screen.getByRole('button', { name: 'Historial completo' })).toHaveAttribute('aria-pressed', 'true');
+            } else {
+                vi.useFakeTimers();
+                try {
+                    await act(async () => history.reject(new Error('alert inbox http 429')));
+                    await act(async () => postMutation.resolve({ recent: [alert, other], page: metadata(2) }));
+                    expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+                    api.fetchAlertInbox.mockResolvedValueOnce({ recent: [alert, other], page: { ...metadata(2, 0, false), stale: true } })
+                        .mockResolvedValueOnce(verifiedHistory);
+                    await act(async () => vi.advanceTimersByTimeAsync(ALERTS_RATE_RETRY_MS - 1));
+                    expect(api.fetchAlertInbox).toHaveBeenCalledTimes(2);
+                    await act(async () => vi.advanceTimersByTimeAsync(1));
+                    expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, false], [0, false]]);
+                    expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
+                    expect(screen.queryByRole('region', { name: 'AAPL' })).not.toBeInTheDocument();
+                } finally {
+                    vi.useRealTimers();
+                }
+                fireEvent.click(within(screen.getByText('No se ha podido actualizar la bandeja.')).getByRole('button', { name: 'Reintentar' }));
+                expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^1$/);
+                expect(api.fetchAlertInbox.mock.calls).toEqual([[0, true], [0, false], [0, false], [0, false]]);
+            }
+            expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge']]);
+        },
+    );
 
     it('un dominio sin titular no cuenta como crítica; el detalle conserva el grado declarado', async () => {
         api.getRecentTriggeredAlerts.mockResolvedValue([{

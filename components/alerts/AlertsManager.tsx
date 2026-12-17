@@ -15,7 +15,7 @@ import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, 
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
-import { decrementOpenCount } from '@/lib/alerts/badge';
+import { decrementOpenCount, parseOpenAlertsCount } from '@/lib/alerts/badge';
 import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, ALERTS_STALE_POLL_MAX, ALERTS_STALE_POLL_MS, alertsStaleUpdating, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
@@ -407,6 +407,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [inboxRefreshing, setInboxRefreshing] = useState(false);
     const [inboxError, setInboxError] = useState(false);
     const pageSeq = useRef(0);
+    // The confirmed count becomes unknown after triage until a current, fresh inbox verifies it.
+    const inboxCountNeedsVerification = useRef(false);
     const failedPage = useRef<{ offset: number; priorityOnly: boolean } | null>(null);
     const refreshInFlight = useRef(false);
     const [showAllTriggered, setShowAllTriggered] = useState(false);
@@ -562,18 +564,23 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         if (rateRetryTimer.current !== null) return;
         rateRetryTimer.current = window.setTimeout(() => {
             rateRetryTimer.current = null;
-            if (activeMount.current) void loadAlertsRef.current(true);
+            if (!activeMount.current) return;
+            const target = inboxCountNeedsVerification.current ? failedPage.current : null;
+            if (target) void loadPageRef.current(target.offset, target.priorityOnly);
+            else void loadAlertsRef.current(true);
         }, ALERTS_RATE_RETRY_MS);
     };
 
-    // Solo una página exacta publica total; una muestra/copia/pendiente
-    // no borra el último badge conocido (desaparecía en cada carga
-    // hasta que llegaba la bandeja). Borrar exige clearBadge explícito:
-    // sesión/permiso retirados o total invalidado tras actuar.
+    const canAcceptPage = (next: AlertInboxMeta | null) => !inboxCountNeedsVerification.current
+        || (next !== null && !next.stale && parseOpenAlertsCount(next.openCount) !== null);
+    // A sample or saved copy is not evidence after triage. The request sequence
+    // is checked by both readers before they can publish an exact count here.
     const acceptPage = (next: AlertInboxMeta | null, clearBadge = false) => {
         setPage(next);
-        if (next) publishInboxCount(next.openCount);
-        else if (clearBadge) publishInboxCount(null);
+        if (next && canAcceptPage(next)) {
+            inboxCountNeedsVerification.current = false;
+            publishInboxCount(next.openCount);
+        } else if (clearBadge) publishInboxCount(null);
     };
 
     // Tras una mutación (alta, edición, silencio, borrado) la recarga va en
@@ -681,7 +688,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     pendingInboxInvalidated.current = false;
                     void loadPageRef.current(0, true, true);
                     return;
-                } else if ('inboxError' in arrival) {
+                } else if ('inboxError' in arrival || !canAcceptPage(arrival.page)) {
                     setInboxError(true);
                     failedPage.current = { offset: 0, priorityOnly: true };
                 } else {
@@ -746,28 +753,31 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             overviewAlerts = result.alerts;
             setTelegram(telegramStatus);
             setAlerts(result.alerts);
-            if (inboxDelivered && earlyInboxSeq.current === seq) {
-                // La bandeja exacta ya está pintada; la muestra del
-                // overview no la sustituye ni reabre el total.
-                setPageBusy(false);
-                setInboxRefreshing(false);
-            } else if (inboxPending && hadExactPage) {
-                // La exacta anterior se queda (contadores incluidos)
-                // hasta que onInbox traiga la nueva; la muestra del
-                // overview no se pinta ni un instante.
-                setPageBusy(true);
-                setInboxRefreshing(true);
-            } else {
-                setTriggered(recent);
-                acceptPage(firstPage ?? null);
-                if (inboxPending) setPageBusy(true);
-            }
-            if (failed) failedPage.current = { offset: 0, priorityOnly: true };
-            // Con la exacta conservada y la nueva en vuelo, el error
-            // anterior no se borra hasta que la bandeja llegue:
-            // borrarlo y que luego falle era otro parpadeo del estado.
-            if (!(inboxPending && hadExactPage) && !inboxDelivered) {
-                setInboxError(failed ?? false);
+            if (request === pageSeq.current) {
+                if (inboxDelivered && earlyInboxSeq.current === seq) {
+                    // La bandeja exacta ya está pintada; la muestra del
+                    // overview no la sustituye ni reabre el total.
+                    setPageBusy(false);
+                    setInboxRefreshing(false);
+                } else if (inboxPending && hadExactPage) {
+                    // La exacta anterior se queda (contadores incluidos)
+                    // hasta que onInbox traiga la nueva; la muestra del
+                    // overview no se pinta ni un instante.
+                    setPageBusy(true);
+                    setInboxRefreshing(true);
+                } else if (canAcceptPage(firstPage ?? null)) {
+                    setTriggered(recent);
+                    acceptPage(firstPage ?? null);
+                    if (inboxPending) setPageBusy(true);
+                }
+                const unverified = !inboxPending && !inboxDelivered && !canAcceptPage(firstPage ?? null);
+                if (failed || unverified) failedPage.current = { offset: 0, priorityOnly: true };
+                // Con la exacta conservada y la nueva en vuelo, el error
+                // anterior no se borra hasta que la bandeja llegue:
+                // borrarlo y que luego falle era otro parpadeo del estado.
+                if (!(inboxPending && hadExactPage) && !inboxDelivered) {
+                    setInboxError(Boolean(failed) || unverified);
+                }
             }
             setShowAllTriggered(false);
             setCachedAt(null);
@@ -846,6 +856,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         try {
             const next = await fetchAlertInbox(offset, priorityOnly);
             if (!mayMutate() || request !== pageSeq.current) return;
+            if (!canAcceptPage(next.page)) {
+                failedPage.current = { offset, priorityOnly };
+                setInboxError(true);
+                return;
+            }
             setTriggered(next.recent);
             acceptPage(next.page);
             failedPage.current = null;
@@ -869,9 +884,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 await loadAlerts();
                 return;
             }
-            // Tras actuar ya no se puede afirmar el total anterior. Nunca
-            // restar uno a mano: otra copia del hecho puede seguir abierta.
-            if (afterMutation) {
+            // A newer read in another view inherits the unverified count.
+            if (afterMutation || inboxCountNeedsVerification.current) {
                 setTriggered([]);
                 acceptPage(null, true);
             }
@@ -892,7 +906,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         const refresh = () => {
             // Si el último cambio se guardó pero falló su lectura, la página
             // anterior ya no es válida. Reintentar solo la GET al reconectar.
-            const target = page ?? failedPage.current;
+            const target = failedPage.current ?? page;
             if (target && !loading && !refreshInFlight.current && triaging.size === 0 && !loadError) {
                 void loadPage(target.offset, target.priorityOnly);
             }
@@ -1329,16 +1343,15 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             setTriggered((prev) => page
                 ? prev.filter((row) => row.id !== item.id)
                 : prev.map((row) => (row.id === item.id ? { ...row, status: updated.status } : row)));
-            // La tarjeta ya salió: badge y «por revisar» bajan en el mismo
-            // gesto, sin esperar a la relectura (que sigue mandando al
-            // llegar). Solo si estaba abierta: reconocer/descartar una ya
-            // reconocida o silenciada no estaba en el conteo abierto.
+            // Remove the old bell count as soon as an open alert is changed.
+            // The visible list may adjust locally, but the active inbox read
+            // must confirm the badge, even if the user changes view first.
             if (page && item.status === 'open') {
+                inboxCountNeedsVerification.current = true;
+                publishInboxCount(null);
                 setPage((prev) => {
                     if (!prev) return prev;
-                    const next = { ...prev, openCount: decrementOpenCount(prev.openCount, displaySeverity(item)) };
-                    publishInboxCount(next.openCount);
-                    return next;
+                    return { ...prev, openCount: decrementOpenCount(prev.openCount, displaySeverity(item)) };
                 });
             }
             toast.success(
