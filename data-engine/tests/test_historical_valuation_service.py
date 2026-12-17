@@ -62,6 +62,9 @@ def test_series_math_and_source_ids(db):
     revenue = _fact(db, company, metric="revenue", fiscal_year=2024, value="4000")
     _fact(db, company, metric="total_debt", fiscal_year=2024, value="300")
     _fact(db, company, metric="cash_and_equivalents", fiscal_year=2024, value="100")
+    _fact(db, company, metric="ebitda", fiscal_year=2024, value="2020")
+    _fact(db, company, metric="total_equity", fiscal_year=2024, value="5000")
+    _fact(db, company, metric="net_income", fiscal_year=2024, value="1000")
 
     result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
     assert result["ticker"] == "AAPL"
@@ -72,6 +75,12 @@ def test_series_math_and_source_ids(db):
     assert point["revenue_per_share"] == pytest.approx(Decimal("40"))
     assert point["ev_to_fcf"] == pytest.approx(Decimal("20.2"))
     assert point["ev_to_revenue"] == pytest.approx(Decimal("5.05"))
+    # EV/EBITDA = 20200/2020; P/FCF = 20000/1000; P/ventas = 20000/4000;
+    # P/VL = 200 / (5000/100) = 4.
+    assert point["ev_to_ebitda"] == pytest.approx(Decimal("10"))
+    assert point["price_to_fcf"] == pytest.approx(Decimal("20"))
+    assert point["price_to_revenue"] == pytest.approx(Decimal("5"))
+    assert point["price_to_book"] == pytest.approx(Decimal("4"))
     assert point["source_ids"]["market_price"] == price.id
     assert point["source_ids"]["eps"] == eps.id
     assert result["coverage"]["complete_valuation_points"] == 1
@@ -202,3 +211,103 @@ def test_adr_tag_without_ratio_has_no_multiples(db):
     result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
     point = next(p for p in result["series"] if p["year"] == 2024)
     assert point["pe"] is None and point["ev_to_fcf"] is None and point["ev_to_revenue"] is None
+
+
+def _price(db, company, year, close):
+    db.add(MarketPrice(
+        company_id=company.id, date=date(year, 12, 30), open=Decimal(close),
+        high=Decimal(close), low=Decimal(close), close=Decimal(close),
+        adj_close=Decimal(close), source="Finnhub",
+    ))
+    db.commit()
+
+
+def test_shares_in_thousands_one_year_do_not_inflate_fcf_per_share(db):
+    """Acciones en miles un ejercicio (equivalentes clase B en miles):
+    FCF/accion salia x1.000 (14.993 frente a ~15) y la capitalizacion
+    x1/1.000. Contraste con la serie: 2021 y 2023 en unidades, 2022 en
+    miles -> se corrige x1.000 y el ejercicio cuenta como completo solo
+    si todos los multiplos existen."""
+    company = _company(db)
+    for year, shares in ((2021, "2160000000"), (2022, "2160000"), (2023, "2150000000")):
+        _price(db, company, year, "300")
+        _fact(db, company, metric="eps_diluted", fiscal_year=year, value="20")
+        _fact(db, company, metric="net_income", fiscal_year=year, value="43200000000")
+        _fact(db, company, metric="shares_diluted", fiscal_year=year, value=shares)
+        _fact(db, company, metric="free_cash_flow", fiscal_year=year, value="32400000000")
+        _fact(db, company, metric="revenue", fiscal_year=year, value="300000000000")
+        _fact(db, company, metric="ebitda", fiscal_year=year, value="50000000000")
+        _fact(db, company, metric="total_equity", fiscal_year=year, value="500000000000")
+        _fact(db, company, metric="total_debt", fiscal_year=year, value="100000000000")
+        _fact(db, company, metric="cash_and_equivalents", fiscal_year=year, value="30000000000")
+
+    result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
+    points = {p["year"]: p for p in result["series"]}
+    # 32.400 M / 2.160 M acciones = 15 en los tres ejercicios, no 15.000.
+    for year in (2021, 2022, 2023):
+        assert points[year]["fcf_per_share"] == pytest.approx(Decimal("15"), rel=Decimal("0.01"))
+        assert points[year]["pe"] == pytest.approx(Decimal("15"))
+    assert points[2022]["share_scale_factor"] == 1000.0
+    assert result["coverage"]["complete_valuation_points"] == 3
+
+
+def test_eps_of_another_share_class_is_rebased_from_net_income(db):
+    """BPA de clase A (~1.500x el de la clase cotizada) no entra en el PER:
+    BPA = beneficio neto / acciones del mismo ejercicio."""
+    company = _company(db)
+    _price(db, company, 2024, "450")
+    _fact(db, company, metric="eps_diluted", fiscal_year=2024, value="30000")
+    _fact(db, company, metric="net_income", fiscal_year=2024, value="43200000000")
+    _fact(db, company, metric="shares_diluted", fiscal_year=2024, value="2160000000")
+    _fact(db, company, metric="free_cash_flow", fiscal_year=2024, value="32400000000")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="300000000000")
+
+    result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
+    point = result["series"][0]
+    assert point["eps"] == pytest.approx(Decimal("20"))
+    assert point["pe"] == pytest.approx(Decimal("22.5"))
+
+
+def test_multiples_calculable_without_debt_cash_or_eps(db):
+    """Sin deuda/caja ni BPA reportado, PER (beneficio/acciones), P/FCF,
+    P/ventas y P/VL se calculan; solo los EV quedan N/D y el ejercicio
+    NO cuenta como completo."""
+    company = _company(db)
+    _price(db, company, 2024, "200")
+    _fact(db, company, metric="net_income", fiscal_year=2024, value="1000")
+    _fact(db, company, metric="shares_diluted", fiscal_year=2024, value="100")
+    _fact(db, company, metric="free_cash_flow", fiscal_year=2024, value="1000")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="4000")
+    _fact(db, company, metric="ebitda", fiscal_year=2024, value="2000")
+    _fact(db, company, metric="total_equity", fiscal_year=2024, value="5000")
+
+    result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
+    point = result["series"][0]
+    assert point["eps"] == pytest.approx(Decimal("10"))
+    assert point["pe"] == pytest.approx(Decimal("20"))
+    assert point["price_to_fcf"] == pytest.approx(Decimal("20"))
+    assert point["price_to_revenue"] == pytest.approx(Decimal("5"))
+    assert point["price_to_book"] == pytest.approx(Decimal("4"))
+    assert point["ev_to_ebitda"] is None
+    assert point["ev_to_fcf"] is None
+    assert result["coverage"]["complete_valuation_points"] == 0
+    assert result["statistics"]["price_to_book"]["median"] == pytest.approx(Decimal("4"))
+
+
+def test_wrong_currency_row_does_not_shadow_annual_fact(db):
+    """La ultima fila insertada en otra divisa no tapa el hecho anual en la
+    divisa de la serie (ejercicios enteros en N/D pese a existir BPA)."""
+    company = _company(db)
+    _price(db, company, 2024, "200")
+    _fact(db, company, metric="eps_diluted", fiscal_year=2024, value="10")
+    shadow = _fact(db, company, metric="eps_diluted", fiscal_year=2024, value="999")
+    shadow.unit = "EUR/share"
+    db.commit()
+    _fact(db, company, metric="shares_diluted", fiscal_year=2024, value="100")
+    _fact(db, company, metric="free_cash_flow", fiscal_year=2024, value="1000")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="4000")
+
+    result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
+    point = result["series"][0]
+    assert point["eps"] == pytest.approx(Decimal("10"))
+    assert point["pe"] == pytest.approx(Decimal("20"))
