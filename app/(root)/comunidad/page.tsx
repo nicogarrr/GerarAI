@@ -241,7 +241,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
         <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
           <span className="font-semibold text-gray-100">{post.ticker}</span>
           {' · '}
-          <span className="font-medium text-teal-300">@{post.author}</span>
+          {post.author ? <span className="font-medium text-teal-300">@{post.author}</span> : null}
           {isDemoPost(post) ? demoBadge : null}
           {' · '}
           <time dateTime={post.created_at}>

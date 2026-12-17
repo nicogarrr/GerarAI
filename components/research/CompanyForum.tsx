@@ -399,7 +399,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
             </header>
             {post.is_reply && !inThread && (
               <blockquote className="mt-3 border-l-2 border-gray-600 pl-3 text-sm text-gray-400">
-                {post.reply_to ? <><span className="font-medium">@{post.reply_to.author}</span>{' '}{post.reply_to.body}</> : t('research.forum.removed')}
+                {post.reply_to ? <>{post.reply_to.author ? <span className="font-medium">@{post.reply_to.author}</span> : null}{' '}{post.reply_to.body}</> : t('research.forum.removed')}
               </blockquote>
             )}
             <p className="mt-2 text-base leading-6 text-gray-100">{post.body}</p>

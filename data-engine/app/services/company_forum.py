@@ -23,6 +23,7 @@ from app.models import (
 from app.services import thesis_comments as community
 from app.services.company_resolver import resolve_company
 from app.services.thesis_comments import CommentError
+from app.services.thesis_social_copy import public_alias
 
 PAGE_SIZE = 20
 MAX_POSTS_PER_DAY = 20
@@ -60,7 +61,8 @@ def _visible(db: Session, company_id: int, post_id: int, *, lock: bool = False) 
 
 
 def _preview(row: CompanyPost) -> dict:
-    return {"id": row.id, "author": row.author_username, "body": row.body}
+    # Alias aparcado («~…»): interno; sin nombre público viaja vacío.
+    return {"id": row.id, "author": public_alias(row.author_username) or "", "body": row.body}
 
 
 def _not_demo(column):
@@ -441,12 +443,12 @@ def _reputation_hub(db: Session, actor: tuple[int, str]) -> dict:
             ).all()
         }
         leaders = [
-            {"author": alias.get((tenant_id, user_id), ""), "points": points_count,
+            {"author": public_alias(alias.get((tenant_id, user_id))) or "", "points": points_count,
              "level": _level(points_count),
              "posts": posts_by_author.get((tenant_id, user_id), 0),
              "mine": (tenant_id, user_id) == actor}
             for tenant_id, user_id, points_count in leader_rows
-            if alias.get((tenant_id, user_id))
+            if public_alias(alias.get((tenant_id, user_id)))
         ]
     my_points = _points(db, {actor}).get(actor, 0)
     my_posts = db.scalar(select(func.count(CompanyPost.id)).where(
@@ -636,7 +638,7 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
     def hub_post(row: CompanyPost, ticker: str) -> dict:
         author_points = points.get((row.tenant_id, row.user_id), 0)
         return {
-            "id": row.id, "ticker": ticker, "author": row.author_username, "body": row.body,
+            "id": row.id, "ticker": ticker, "author": public_alias(row.author_username) or "", "body": row.body,
             "created_at": community._aware(row.created_at),
             "mine": (row.tenant_id, row.user_id) == actor, "is_reply": row.is_reply,
             "helpful": helpful.get(row.id, 0),
