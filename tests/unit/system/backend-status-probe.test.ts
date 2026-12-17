@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetBackendStatusHistoryForTests } from '@/lib/system/backend-status-history';
-import { getBackendStatusProbe } from '@/lib/system/backend-status-probe';
+import { getBackendStatusProbe, resetBackendStatusStabilityForTests } from '@/lib/system/backend-status-probe';
 import { resetPublicProbeCacheForTests } from '@/lib/system/public-probe-cache';
 
 /**
@@ -60,6 +60,7 @@ function mockBackend(healthBody: unknown, readinessBody: unknown, readinessStatu
 beforeEach(() => {
     resetPublicProbeCacheForTests();
     resetBackendStatusHistoryForTests();
+    resetBackendStatusStabilityForTests();
 });
 
 afterEach(() => {
@@ -150,7 +151,11 @@ describe('sonda de estado publico', () => {
         expect(body.status).toBe('degraded');
         expect((body.components as Record<string, string>).providers).toBe('degraded');
 
+        // Escenario independiente, no un cambio de estado en el tiempo:
+        // sin resetear la histéresis, el segundo sondeo quedaría en
+        // espera de confirmación y publicaría el componente anterior.
         resetPublicProbeCacheForTests();
+        resetBackendStatusStabilityForTests();
         mockBackend(health({ providers: { state: 'unknown' } }), readiness());
         ({ body } = await getBackendStatusProbe());
         expect(body.status).toBe('degraded');
@@ -228,5 +233,33 @@ describe('sonda de estado publico', () => {
         mockBackend(legacy, readiness());
         const { body } = await getBackendStatusProbe();
         expect(body.status).toBe('degraded');
+    });
+
+    it('componente degradado que alterna no hace aparecer/desaparecer la banda', async () => {
+        // providers -> solo-IA -> providers en sondeos seguidos: antes
+        // cada sondeo publicaba su componente y la banda (que suprime
+        // el solo-IA) parpadeaba. Ahora el cambio se confirma con dos
+        // sondeos que abarquen 30 s y el since es el primer degradado.
+        vi.useFakeTimers();
+        try {
+            const t0 = Date.parse('2026-12-17T18:00:00Z');
+            const probeAt = async (offsetMs: number, healthBody: unknown, readinessBody: unknown) => {
+                vi.setSystemTime(t0 + offsetMs);
+                resetPublicProbeCacheForTests();
+                mockBackend(healthBody, readinessBody);
+                return (await getBackendStatusProbe()).body;
+            };
+            const providersDown = health({ providers: { state: 'degraded' } });
+            expect((await probeAt(0, health(), readiness())).status).toBe('ok');
+            expect((await probeAt(15_000, providersDown, readiness())).status).toBe('ok');
+            expect((await probeAt(30_000, health(), readiness({ llm: 'degraded:quota' }))).status).toBe('ok');
+            expect((await probeAt(45_000, providersDown, readiness())).status).toBe('ok');
+            const confirmed = await probeAt(75_000, providersDown, readiness());
+            expect(confirmed.status).toBe('degraded');
+            expect(confirmed.reason).toBe('providers');
+            expect(confirmed.since).toBe(new Date(t0 + 15_000).toISOString());
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
