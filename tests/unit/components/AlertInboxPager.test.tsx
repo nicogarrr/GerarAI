@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { LocaleProvider } from '@/lib/i18n/client';
-import type { AlertInboxMeta } from '@/lib/alerts/inbox';
+import { alertsStaleUpdating, ALERTS_STALE_POLL_MAX, type AlertInboxMeta } from '@/lib/alerts/inbox';
 
 const page: AlertInboxMeta = {
     total: 34, offset: 0, limit: 15, priorityOnly: false, asOf: null, stale: false,
@@ -97,5 +97,25 @@ describe('AlertInboxPager', () => {
         expect(screen.getByText(/hace 12 minutos.*actualizando/)).toBeVisible();
         // Y actualizar no bloquea: historial y paginación siguen vivos.
         expect(screen.getByRole('button', { name: 'Ver historial' })).not.toBeDisabled();
+    });
+
+    it('agotado el sondeo ya no promete «actualizando…»: fecha a secas y reintento de la misma página', () => {
+        // El tope acota el sondeo; pasado ese punto nadie refresca, así
+        // que la etiqueta no puede seguir diciendo «actualizando…».
+        expect(alertsStaleUpdating(ALERTS_STALE_POLL_MAX - 1)).toBe(true);
+        expect(alertsStaleUpdating(ALERTS_STALE_POLL_MAX)).toBe(false);
+        const onChange = vi.fn();
+        render(
+            <LocaleProvider locale="es">
+                <AlertInboxPager
+                    page={{ ...page, offset: 15, stale: true, asOf: new Date(Date.now() - 12 * 60_000).toISOString(), openCount: { open: 20, critical: 1, high: 0, medium: 0, low: 19, info: 0 } }}
+                    busy={false} stale={false} updating={false} onChange={onChange}
+                />
+            </LocaleProvider>,
+        );
+        expect(screen.getByRole('status')).toHaveTextContent(/hace 12 minutos/);
+        expect(document.body.textContent).not.toContain('actualizando');
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(15, false);
     });
 });
