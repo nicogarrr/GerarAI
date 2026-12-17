@@ -16,6 +16,7 @@ import { type FollowedEarningsCalendar } from '@/lib/actions/catalysts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-display';
 import { netWorthBreakdown, portfolioAsOfWithQuality } from '@/lib/portfolio/cartera-canonical';
+import { headlineReturnUnavailableText } from '@/lib/portfolio/headline-return-reason';
 import PortfolioBeginnerRamp from '@/components/portfolio/PortfolioBeginnerRamp';
 import { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
@@ -1264,7 +1265,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             {/* Rentabilidad titular MWRR/XIRR, la misma cifra
                                 que Cartera; debajo, la ganancia sobre el
                                 coste etiquetada como tal. Sin XIRR calculable
-                                va «—»: nunca se sustituye por ganancia/coste. */}
+                                va «—» CON el motivo del tearsheet en una línea
+                                compacta (la misma que Cartera): un guion mudo
+                                se leía como dato roto. Nunca se sustituye por
+                                ganancia/coste. */}
                             <span className="min-w-0 text-right">
                                 <span className="flex items-center justify-end gap-1 text-sm text-gray-400">
                                     {t('portfolio.summary.headlineReturnTitle')}
@@ -1277,6 +1281,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                         ? '—'
                                         : formatPercent(portfolioSummary.headlineReturn.xirr, { fromRatio: true, digits: 2, signDisplay: 'always' })}
                                 </span>
+                                {portfolioSummary.headlineReturn?.xirr == null ? (
+                                    <span className="block break-words text-sm text-gray-500" data-testid="home-headline-return-unavailable">
+                                        {headlineReturnUnavailableText(t, portfolioSummary.headlineReturn?.reason, portfolioSummary.headlineReturn?.days)}
+                                    </span>
+                                ) : null}
                                 {portfolioSummary.headlineReturn?.xirr != null
                                     && portfolioSummary.headlineReturn.startDate
                                     && portfolioSummary.headlineReturn.endDate ? (
