@@ -344,7 +344,8 @@
     "stale": "último cierre {date}; se evaluará con el cierre de hoy",
     "staleNoDate": "el último cierre guardado es antiguo; se evaluará con el cierre de hoy",
     "sessionGap": "falta una sesión de cotización: no se compara hasta tener dos cierres seguidos",
-    "splitBasisUnknown": "Split efectivo tras el último cierre guardado: no se compara hasta tener un cierre posterior al split."
+    "splitBasisUnknown": "Split efectivo tras el último cierre guardado: no se compara hasta tener un cierre posterior al split.",
+    "awaitingSessionPrice": "sesión en curso sin precio de hoy guardado todavía; se evaluará en cuanto llegue"
   },
   "deliveryChannels": {
     "title": "Canales de entrega",
