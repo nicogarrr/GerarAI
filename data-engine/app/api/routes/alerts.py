@@ -966,6 +966,23 @@ _PROJECTION_TTL_S = 120.0
 _PROJECTION_SWR_MIN_COMPUTE_S = 0.5
 _PROJECTION_SWR_MIN_ROWS = 2000
 _PROJECTION_RETRY_S = 30.0
+# Frescura declarada por EDAD de la copia, no por huella: con churn
+# constante de workers la huella se mueve entre lecturas siempre, así
+# que declarar stale por huella dejaba «Datos de las HH:MM;
+# actualizando…» permanente en /alerts aunque la copia tuviera
+# segundos y el refresco de fondo hubiera terminado. Una copia de
+# menos de _PROJECTION_FRESH_S se declara vigente (la evaluación de
+# reglas corre cada 5 min) y el refresco en fondo la mantiene
+# convergiendo; solo una copia más vieja se declara fechada.
+_PROJECTION_FRESH_S = 60.0
+# Cadencia mínima del refresco en fondo por churn: sin ella, cada
+# lectura tras un refresco de ~11 s relanzaba otro triaje entero
+# (huella movida otra vez) y el motor triaba sin pausa. Con 30 s la
+# copia converge en pasos y nunca envejece más allá de la ventana de
+# frescura salvo que el refresco falle (entonces sí se declara stale
+# y el front sondea hasta que converge). Una acción del usuario no
+# reflejada en la copia (generación distinta) refresca al instante.
+_PROJECTION_REFRESH_MIN_S = 30.0
 # Entrada: (huella, computed_at_ts, representantes, compute_s, generación)
 _projection_cache: dict = {}
 _projection_locks: dict = {}
@@ -995,6 +1012,15 @@ def _projection_meta(entry, *, stale: bool) -> dict:
         "as_of": datetime.fromtimestamp(entry[1], tz=UTC),
         "stale": stale,
     }
+
+
+def _projection_age_s(entry, now_ts: float) -> float:
+    return max(0.0, now_ts - entry[1])
+
+
+def _projection_is_stale(entry, now_ts: float) -> bool:
+    """Fechada solo si la copia supera la ventana de frescura."""
+    return _projection_age_s(entry, now_ts) > _PROJECTION_FRESH_S
 
 
 def _store_projection(key, fingerprint, computed_at_ts, representatives, compute_s, generation):
@@ -1122,8 +1148,9 @@ def _projection_note_user_action(db, affected_ids: set[int], action: str) -> Non
     abierta (la acción cierra también las copias plegadas del mismo
     hecho, así que el refresco de fondo no promueve ninguna).
     Reabrir no puede inventar su fila de triaje: marca generación y el
-    refresco la trae. La fecha as_of no se toca: la copia sigue fechada
-    en su proyección, y la huella distinta la declara stale.
+    refresco la trae (la generación distinta refresca al instante y la
+    copia se declara por su edad, ver _PROJECTION_FRESH_S). La fecha
+    as_of no se toca.
     """
     tenant_id = db.info.get("tenant_id") if hasattr(db, "info") else None
     if tenant_id is None:
@@ -1150,8 +1177,10 @@ def _alert_projection_meta(db, statement, now, *, cache_scope=None):
 
     - Huella intacta y TTL vigente: copia exacta, stale=False.
     - Proyección cara con copia (huella movida por churn o TTL vencido):
-      copia inmediata fechada, stale=True, refresco único en fondo.
-      Ninguna request en caliente espera al triaje entero.
+      copia inmediata y refresco único en fondo con cadencia mínima;
+      stale=True solo si la copia supera la ventana de frescura
+      (_PROJECTION_FRESH_S), nunca por la huella sola. Ninguna
+      request en caliente espera al triaje entero.
     - Proyección barata o frío sin copia: singleflight síncrono exacto;
       quien espera con copia la sirve fechada y quien espera en frío
       suelta su conexión del pool antes (rollback), sin pool_pressure.
@@ -1172,13 +1201,26 @@ def _alert_projection_meta(db, statement, now, *, cache_scope=None):
         return list(entry[2]), {}, {}, _projection_meta(entry, stale=False)
     if entry is not None and _projection_expensive(entry) \
             and cache_scope in _PROJECTION_REFRESHABLE_SCOPES:
-        _maybe_spawn_projection_refresh(key, tenant_id, cache_scope)
-        return list(entry[2]), {}, {}, _projection_meta(entry, stale=True)
+        with _projection_guard:
+            generation = _projection_generations.get(key, 0)
+        # Refrescar en fondo si la copia ya no es joven o si una acción
+        # del usuario aún no está reflejada en ella (generación
+        # distinta: p. ej. reabrir, que la copia quirúrgica no puede
+        # inventar). Una copia joven con la huella movida por churn se
+        # sirve vigente sin relanzar el triaje entero en cada lectura.
+        if _projection_age_s(entry, now.timestamp()) >= _PROJECTION_REFRESH_MIN_S \
+                or entry[4] != generation:
+            _maybe_spawn_projection_refresh(key, tenant_id, cache_scope)
+        return list(entry[2]), {}, {}, _projection_meta(
+            entry, stale=_projection_is_stale(entry, now.timestamp()),
+        )
     if not lock.acquire(blocking=False):
         if entry is not None:
-            # Otro hilo ya recalcula: servir la copia fechada es mejor que
-            # encolar otro escaneo tras el GIL.
-            return list(entry[2]), {}, {}, _projection_meta(entry, stale=True)
+            # Otro hilo ya recalcula: servir la copia es mejor que
+            # encolar otro escaneo tras el GIL; fechada solo si vieja.
+            return list(entry[2]), {}, {}, _projection_meta(
+                entry, stale=_projection_is_stale(entry, now.timestamp()),
+            )
         # Frío sin copia: esperar sin retener conexión del pool.
         db.rollback()
         lock.acquire()
@@ -1186,8 +1228,10 @@ def _alert_projection_meta(db, statement, now, *, cache_scope=None):
             with _projection_guard:
                 entry = _projection_cache.get(key)
             if entry is not None:
+                # El líder acaba de calcularla: joven aunque la huella
+                # ya se haya movido por churn durante el cálculo.
                 return list(entry[2]), {}, {}, _projection_meta(
-                    entry, stale=entry[0] != fingerprint,
+                    entry, stale=_projection_is_stale(entry, now.timestamp()),
                 )
         finally:
             lock.release()
@@ -1287,62 +1331,43 @@ def _portfolio_weights(db) -> dict[int, float]:
 
 
 def _ordered_inbox(representatives, now, ticker, weights=None):
-    # Orden de trabajo con cientos de reglas sobre cientos de valores
-    # (741 reglas, 534 valores en vivo): dentro de cada banda manda
-    # primero estar en cartera, después la severidad efectiva, después
-    # el peso en posiciones y por último la recencia. Una alta de tu
-    # mayor posición encabeza antes que una crítica de un valor que no
-    # tienes; sin posiciones el orden es severidad/recencia, como antes.
-    # La diversidad por empresa (máx. 3 seguidas) se aplica dentro de
-    # cada segmento cartera/severidad: nunca relega una posición tras
-    # ruido sin posición ni depende del tamaño de página ni del offset.
+    # Orden determinista y explicable en la UI («Orden: severidad
+    # (crítica primero); a igual nivel, tus posiciones y lo más
+    # reciente»): primero la banda de estado (abiertas accionables,
+    # abiertas resto, reconocidas, silenciadas, cerradas) y dentro de
+    # cada banda severidad efectiva, estar en cartera, fecha de
+    # disparo descendente, peso e id descendente como desempate total.
+    # Antes mandaba estar en cartera sobre la severidad (una alta de tu
+    # posición encabezaba sobre una crítica ajena sin que nada lo
+    # dijera), el peso sobre la recencia y un diferido de diversidad
+    # (máx. 3 por empresa y segmento) rompía la fecha dentro del mismo
+    # nivel: el orden se leía incoherente. La cartera sigue
+    # desempatando dentro de la misma severidad, que es donde ayuda
+    # sin esconder una crítica. `ticker` se conserva en la firma por
+    # los llamantes; ya no altera el orden.
     weights = weights or {}
     rank = {name: index for index, name in enumerate(SEVERITIES)}
 
     def weight(row) -> float:
         return weights.get(row.company_id, 0.0) if row.company_id is not None else 0.0
 
+    def band(row) -> int:
+        if is_open(row, now):
+            return 0 if row.effective_severity in ("critical", "high") else 1
+        return {"acknowledged": 2, "snoozed": 3}.get(row.status, 4)
+
     def sort_key(row):
         at = row.triggered_at or row.created_at
         return (
-            0 if weight(row) > 0 else 1,
+            band(row),
             rank.get(row.effective_severity, rank["medium"]),
-            -weight(row),
+            0 if weight(row) > 0 else 1,
             -(at.timestamp() if at else 0),
+            -weight(row),
             -row.id,
         )
 
-    bands = ([], [], [], [])
-    for row in representatives:
-        if is_open(row, now):
-            band = 0 if row.effective_severity in ("critical", "high") else 1
-        else:
-            band = {"acknowledged": 1, "snoozed": 2}.get(row.status, 3)
-        bands[band].append(row)
-    result = []
-    for band in bands:
-        ordered = sorted(band, key=sort_key)
-        # Segmentos (en cartera, severidad): la diversidad pliega dentro
-        # del segmento y lo diferido cierra su segmento, no la banda.
-        segments: dict[tuple, list] = {}
-        for row in ordered:
-            key = (weight(row) > 0, rank.get(row.effective_severity, rank["medium"]))
-            segments.setdefault(key, []).append(row)
-        for segment in segments.values():
-            per_company = {}
-            deferred = []
-            for row in segment:
-                # SAN y SAN.MC cuentan juntas: si no, la misma empresa
-                # ocupaba seis huecos seguidos con dos filas Company.
-                key = company_identity(row.ticker) or (
-                    row.company_id if row.company_id is not None else row.alert_type)
-                if not ticker and per_company.get(key, 0) >= 3:
-                    deferred.append(row)
-                else:
-                    result.append(row)
-                    per_company[key] = per_company.get(key, 0) + 1
-            result.extend(deferred)
-    return result
+    return sorted(representatives, key=sort_key)
 
 
 class _SingleFlightTTLCache:
