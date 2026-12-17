@@ -1,55 +1,75 @@
 import { foldSearchQuery } from '../search-query';
 import { parseTickerCommand } from '../research/ticker-commands';
-import { searchRelevanceRank } from '../search/relevance';
+import { sameIssuerName, searchRelevanceRank } from '../search/relevance';
 
 /**
  * Un resultado por emisor en el buscador. Finnhub devuelve el ADR/listado
  * principal ("ASML", USD) y el listado base ("ASML.AS", EUR) del mismo emisor
- * como valores distintos, y ambos abren la misma ficha. Se conserva el
- * listado con sufijo de mercado y se oculta el simbolo desnudo SOLO si el
- * primer termino del nombre coincide (ALM Almonty vs ALM.MC Almirall no se
- * funden).
+ * como valores distintos, y ambos abren la misma ficha. También devuelve el
+ * mismo emisor en dos bolsas con sufijo (TEF.MC y TEF.DE). Se conserva UN
+ * listado: el ticker exacto tecleado si lo hay (KO gana a KO.VI); si no, el
+ * listado con sufijo frente al desnudo, y entre sufijos el mercado más
+ * líquido (TEF.MC antes que TEF.DE). Solo se funden listados con el mismo
+ * ticker base cuyo nombre sea el mismo emisor (sameIssuerName, con acentos
+ * plegados y término significativo compartido: ITX «Industria de Diseño
+ * Textil» y ITX.MC «Inditex» a secas no comparten término y los funde la
+ * fusión española, que conoce el alias; ALM Almonty vs ALM.MC Almirall no
+ * se funden nunca). Sin descripción no hay evidencia y no se oculta nada.
+ * Las clases de acciones (BRK.A/BRK.B) son filas legítimas distintas.
  */
 export type SearchRow = { symbol: string; description?: string; displaySymbol?: string; type?: string };
 
-function firstNameToken(description: string | undefined): string {
-    // Con acentos plegados: «Telefónica SA» y «Telefonica SA» son el mismo
-    // emisor; sin plegar, el primer término salía «TELEF» y no casaba.
-    return foldSearchQuery(description ?? '')
-        .toUpperCase()
-        .replace(/[^A-Z0-9 ]/g, ' ')
-        .trim()
-        .split(/\s+/)[0] ?? '';
+// Mercados con suficiente liquidez para ir antes que el resto de sufijos;
+// el orden de la lista desempata entre sufijos del mismo emisor.
+const LIQUID_SUFFIXES = ['MC', 'L', 'PA', 'AS', 'DE', 'MI', 'SW', 'TO', 'HK', 'T', 'AX', 'WA', 'IR'];
+
+function baseAndSuffix(symbol: string): { base: string; suffix: string } {
+    const upper = symbol.toUpperCase();
+    const idx = upper.indexOf('.');
+    return idx < 0
+        ? { base: upper, suffix: '' }
+        : { base: upper.slice(0, idx), suffix: upper.slice(idx + 1) };
+}
+
+function suffixRank(suffix: string): number {
+    if (!suffix) return LIQUID_SUFFIXES.length + 1; // desnudo: tras cualquier sufijo
+    const idx = LIQUID_SUFFIXES.indexOf(suffix);
+    return idx >= 0 ? idx : LIQUID_SUFFIXES.length;
+}
+
+function sameIssuerRows(a: SearchRow, b: SearchRow): boolean {
+    const left = baseAndSuffix(a.symbol);
+    const right = baseAndSuffix(b.symbol);
+    if (!left.base || left.base !== right.base) return false;
+    const isClass = (suffix: string) => /^[ABC]$/.test(suffix);
+    if (isClass(left.suffix) && isClass(right.suffix)) return false;
+    return sameIssuerName(a.description, b.description);
 }
 
 export function onePerIssuer<T extends SearchRow>(rows: T[], query = ''): T[] {
-    const suffixed = rows.filter((r) => r.symbol.includes('.'));
     const q = query.trim().toUpperCase();
-    // Ticker exacto escrito por el usuario (KO, ASTS): gana el listado desnudo
-    // y se ocultan los listados con sufijo del mismo emisor (KO.MX, KO.VI).
-    const exactBare = q && !q.includes('.') ? rows.find((r) => r.symbol.toUpperCase() === q) : undefined;
-    const exactToken = exactBare ? firstNameToken(exactBare.description) : '';
-    return rows.filter((row) => {
-        if (exactBare) {
-            if (row === exactBare) return true;
-            if (
-                row.symbol.includes('.') &&
-                row.symbol.toUpperCase().startsWith(`${q}.`) &&
-                exactToken &&
-                firstNameToken(row.description) === exactToken
-            ) {
-                return false;
-            }
+    const kept: T[] = [];
+    for (const row of rows) {
+        const existingIndex = kept.findIndex((other) => sameIssuerRows(other, row));
+        if (existingIndex < 0) {
+            kept.push(row);
+            continue;
         }
-        if (row.symbol.includes('.')) return true;
-        const token = firstNameToken(row.description);
-        if (!token) return true;
-        return !suffixed.some(
-            (other) =>
-                other.symbol.toUpperCase().startsWith(`${row.symbol.toUpperCase()}.`) &&
-                firstNameToken(other.description) === token,
-        );
-    });
+        const existing = kept[existingIndex];
+        // Ticker exacto escrito por el usuario (KO, ASTS): ese listado gana
+        // y los demás del mismo emisor se ocultan. Sin exacto manda el
+        // sufijo de mercado más líquido; a igualdad, la primera aparición.
+        const rowExact = q !== '' && row.symbol.toUpperCase() === q;
+        const existingExact = q !== '' && existing.symbol.toUpperCase() === q;
+        if (rowExact && !existingExact) {
+            kept[existingIndex] = row;
+        } else if (!existingExact && !rowExact
+            && suffixRank(baseAndSuffix(row.symbol).suffix)
+                < suffixRank(baseAndSuffix(existing.symbol).suffix)) {
+            kept[existingIndex] = row;
+        }
+    }
+    return kept;
 }
 
 /** Coincidencia exacta de simbolo primero (SAP SE antes que Saputo SAP.TO); el resto conserva el orden. */
@@ -60,14 +80,11 @@ export function exactSymbolFirst<T extends SearchRow>(rows: T[], query: string):
     return [...rows.filter(exact), ...rows.filter((r) => !exact(r))];
 }
 
-// Mercados con suficiente liquidez para ir antes que el resto de sufijos.
-const LIQUID_SUFFIXES = new Set(['MC', 'L', 'PA', 'AS', 'DE', 'MI', 'SW', 'TO', 'HK', 'T', 'AX', 'WA', 'IR']);
-
 function marketRank(r: SearchRow): number {
     const sym = r.symbol.toUpperCase();
     const idx = sym.lastIndexOf('.');
     if (idx < 0) return 0; // listado desnudo (EE. UU.)
-    return LIQUID_SUFFIXES.has(sym.slice(idx + 1)) ? 1 : 2;
+    return LIQUID_SUFFIXES.includes(sym.slice(idx + 1)) ? 1 : 2;
 }
 
 /**
