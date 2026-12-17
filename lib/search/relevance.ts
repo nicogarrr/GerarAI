@@ -19,7 +19,13 @@
  *   6 contiene de pasada
  *   7 sin relación textual (difuso del proveedor / errata): conserva el
  *     orden de la fuente, nunca se inventa una relación.
+ *   Los acentos no cuentan (plegado NFD) y el plural español tampoco:
+ *   «telefonicas», «bancos» o «acciones» casan con Telefonica, Banco y
+ *   Accion como palabra exacta, no como difuso (lib/search-query).
  */
+
+// @ts-expect-error TS5097: node --test (--experimental-strip-types) necesita la extensión.
+import { searchWordsMatch } from '../search-query.ts';
 
 const CORPORATE_SUFFIXES = new Set([
     'INC', 'CORP', 'CORPORATION', 'LTD', 'LIMITED', 'PLC', 'SA', 'SAB', 'NV',
@@ -56,6 +62,10 @@ export function searchNameTokens(text: string): string[] {
     return meaningful.length ? meaningful : collapsed;
 }
 
+const tokenMatches = (a: string, b: string): boolean => searchWordsMatch(a, b);
+const tokenIn = (token: string, tokens: readonly string[]): boolean =>
+    tokens.some((word) => tokenMatches(token, word));
+
 function symbolKey(text: string): string {
     return fold(text).replace(/\s+/g, '').replace(/[/-]/g, '.');
 }
@@ -75,11 +85,11 @@ export function searchRelevanceRank(
     const nameTokens = searchNameTokens(name ?? '');
     if (queryTokens.length && nameTokens.length) {
         if (nameTokens.length === queryTokens.length
-            && nameTokens.every((token, i) => token === queryTokens[i])) return 1;
-        const startsPhrase = queryTokens.every((token, i) => nameTokens[i] === token);
+            && nameTokens.every((token, i) => tokenMatches(token, queryTokens[i]))) return 1;
+        const startsPhrase = queryTokens.every((token, i) => nameTokens[i] !== undefined && tokenMatches(nameTokens[i], token));
         if (startsPhrase) return 2;
-        if (queryTokens.length === 1 && nameTokens.includes(queryTokens[0])) return 2;
-        if (queryTokens.every((token) => nameTokens.includes(token))) return 3;
+        if (queryTokens.length === 1 && tokenIn(queryTokens[0], nameTokens)) return 2;
+        if (queryTokens.every((token) => tokenIn(token, nameTokens))) return 3;
     }
 
     if (rowSymbol && querySymbol && !foldedQuery.includes(' ')
@@ -95,4 +105,40 @@ export function searchRelevanceRank(
             && queryTokens.every((token) => foldedName.includes(token)))) return 6;
 
     return 7;
+}
+
+/**
+ * ¿Dos nombres son el mismo emisor? Antes se exigía el mismo nombre entero
+ * (paleta) o el mismo primer término (proveedor/fusión española), y la
+ * misma empresa con nombre comercial en un listado y razón social en otro
+ * salía dos veces: ITX «Industria de Diseño Textil SA» frente a ITX.MC
+ * «Inditex (Industria de Diseño Textil)». Ahora basta un término
+ * significativo compartido (DISENO/TEXTIL), sin contar genéricos que no
+ * identifican a nadie: «Banco Santander» y «Banco Sabadell» solo comparten
+ * BANCO y NO son el mismo emisor, igual que ALM Almonty y ALM.MC Almirall
+ * no comparten nada. El primer término también identifica si es corto
+ * («ACS» en «ACS Actividades…»). Los llamadores solo comparan listados
+ * con el mismo ticker base, así que un término compartido es evidencia
+ * fuerte; sin nombre no hay evidencia y no se funde.
+ */
+const GENERIC_NAME_TOKENS = new Set([
+    'BANCO', 'BANK', 'GRUPO', 'COMPANIA', 'ENERGIA', 'ENERGY', 'CAPITAL',
+    'SERVICIOS', 'SERVICES', 'INTERNACIONAL', 'INTERNATIONAL', 'GENERAL',
+    'NACIONAL', 'NATIONAL', 'INDUSTRIA', 'INDUSTRIES', 'INDUSTRY',
+    'DE', 'DEL', 'LA', 'EL', 'LOS', 'LAS', 'Y', 'E', 'EN', 'A', 'OF', 'AND',
+]);
+
+function significantNameTokens(name: string | undefined): string[] {
+    return searchNameTokens(name ?? '').filter(
+        (token) => token.length >= 3 && !GENERIC_NAME_TOKENS.has(token),
+    );
+}
+
+export function sameIssuerName(a: string | undefined, b: string | undefined): boolean {
+    const tokensA = significantNameTokens(a);
+    const tokensB = significantNameTokens(b);
+    if (!tokensA.length || !tokensB.length) return false;
+    if (tokensA[0] === tokensB[0]) return true;
+    const setB = new Set(tokensB);
+    return tokensA.some((token) => token.length >= 4 && setB.has(token));
 }
