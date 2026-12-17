@@ -98,7 +98,15 @@ export function CompanyNavigationTabs({ tabs, activeTab, ariaLabel, ticker }: { 
             href={tab.href}
             key={tab.key}
             onNavigate={() => {
-              if (tab.active) return;
+              // Pulsar la pestaña activa cancela la navegación pendiente a
+              // otra: sin limpiar el intento, el watchdog avisaba a los
+              // 10 s de una navegación atascada que el usuario ya había
+              // deshecho volviendo a la pestaña en la que estaba.
+              if (tab.active) {
+                setAttempt(null);
+                setStalledHref(null);
+                return;
+              }
               // Next calls onNavigate only for a same-tab client navigation.
               setAttempt({ id: ++nextAttemptId.current, href: tab.href });
               setStalledHref(null);

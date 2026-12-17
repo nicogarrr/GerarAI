@@ -27,12 +27,21 @@ describe('ficha: el fallback de la cotización reserva la altura final (sin CLS)
             'el fallback bajo genérico (h-40) no vuelve',
         );
     });
-    it('DeferredResearchSection sigue con la reserva completa', () => {
+    it('DeferredResearchSection reserva altura sin fingir otra cabecera', () => {
         const deferred = readFileSync('components/research/DeferredResearchSection.tsx', 'utf8');
+        // La reserva completa es de la cabecera (#grafico), no de cada
+        // sección: reutilizarla apilaba falsas cotizaciones/gráficos al
+        // cambiar de pestaña. La sección reserva altura comparable con un
+        // panel genérico.
         assert.ok(
-            deferred.includes('fallback={<CompanyHeaderQuoteSkeleton />}'),
-            'las secciones diferidas usan la variante completa del skeleton',
+            deferred.includes('fallback={<ResearchSectionSkeleton />}'),
+            'las secciones diferidas usan su propio skeleton de sección',
         );
+        assert.ok(
+            !deferred.includes('CompanyHeaderQuoteSkeleton'),
+            'ninguna sección diferida finge el skeleton de cotización',
+        );
+        assert.ok(deferred.includes('min-h-[40rem]'), 'la reserva de altura de sección se mantiene');
     });
     it('el skeleton reserva cotización, tira de métricas y el hueco del gráfico', () => {
         const skeleton = readFileSync('components/research/CompanyHeaderQuoteSkeleton.tsx', 'utf8');

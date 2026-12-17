@@ -86,6 +86,43 @@ export function CompanyHeaderQuote({
     const [settled, setSettled] = useState(serverQuote !== null);
     // Pasados 4 s sin cotización, la cabecera cae al último cierre del gráfico.
     const [slow, setSlow] = useState(false);
+    // Navegación interna (otra pestaña u otra ficha) sin remontar: el estado
+    // inicial solo se siembra al montar, así que sin este ajuste la cabecera
+    // pintaba el precio y la variación del símbolo anterior bajo el nuevo
+    // ticker hasta que el efecto limpiaba, y una semilla de servidor más
+    // fresca al cambiar de pestaña se descartaba hasta el siguiente sondeo.
+    // Ajuste durante el render (patrón de React para estado derivado de
+    // props): nunca llega a pintarse la cotización de otro símbolo, y una
+    // semilla más nueva que la cotización en pantalla la sustituye sin
+    // retroceder frente a un sondeo de cliente más reciente.
+    const [seedIdentity, setSeedIdentity] = useState({ ticker: requestTicker, fetchedAt: serverQuote?.fetched_at ?? 0 });
+    if (seedIdentity.ticker !== requestTicker) {
+        setSeedIdentity({ ticker: requestTicker, fetchedAt: serverQuote?.fetched_at ?? 0 });
+        setQuote(serverQuote);
+        setSettled(serverQuote !== null);
+        setSlow(false);
+    } else if (serverQuote && (serverQuote.fetched_at ?? 0) > seedIdentity.fetchedAt) {
+        // La identidad avanza aunque no se adopte (sondeo más fresco): si
+        // luego ese sondeo declara «unavailable», la semilla vieja no debe
+        // resucitar el precio que el proveedor acaba de retirar.
+        setSeedIdentity({ ticker: requestTicker, fetchedAt: serverQuote.fetched_at ?? 0 });
+        if ((serverQuote.fetched_at ?? 0) >= (quote?.fetched_at ?? 0)) {
+            setQuote(serverQuote);
+            setSettled(true);
+        }
+    }
+    // La ref de semilla sigue a la navegación: solo guardaba la del montaje
+    // y, al cambiar de ticker, el efecto de sondeo borraba la cotización
+    // recién sembrada para el nuevo símbolo. Sin array de dependencias a
+    // propósito: la identidad de serverQuote cambia en cada render cuando
+    // headerQuoteOrNull copia el objeto, y meterla en el efecto de sondeo
+    // lo relanzaría (y su lectura inicial) en cada render.
+    useEffect(() => {
+        if (serverQuoteRef.current.ticker !== requestTicker
+            || (serverQuote && (serverQuote.fetched_at ?? 0) > (serverQuoteRef.current.quote?.fetched_at ?? 0))) {
+            serverQuoteRef.current = { ticker: requestTicker, quote: serverQuote };
+        }
+    });
     useEffect(() => {
         let disposed = false;
         let inFlight = false;
