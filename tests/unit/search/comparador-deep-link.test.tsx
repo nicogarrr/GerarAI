@@ -1,3 +1,4 @@
+import { renderToString } from 'react-dom/server';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,6 +39,36 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Comparador, enlaces de la misma ruta', () => {
+    it.each([undefined, 'AAPL,MSFT'])('antes de leer la bandeja no declara vacío ni ofrece guardarla (%s)', async symbols => {
+        const host = document.createElement('div');
+        host.innerHTML = renderToString(await view(symbols));
+        expect(host.querySelector('[role="status"][aria-busy="true"]')).toHaveTextContent('common.states.loading');
+        expect(host).not.toHaveTextContent('ui.compare.empty');
+        expect(host).not.toHaveTextContent('ui.compare.openSearch');
+        expect(host.querySelector('table')).toBeNull();
+    });
+
+    it('la página es el destino del enlace para saltar al contenido', async () => {
+        const host = document.createElement('div');
+        host.innerHTML = renderToString(await view());
+        expect(host.querySelectorAll('#content')).toHaveLength(1);
+        expect(host.querySelector('main#content')).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('tras leer una bandeja de verdad vacía ofrece la búsqueda', async () => {
+        render(await view());
+        expect(screen.getByText('ui.compare.empty')).toBeVisible();
+        expect(screen.getByRole('button', { name: 'ui.compare.openSearch' })).toBeVisible();
+        expect(screen.queryByText('common.states.loading')).not.toBeInTheDocument();
+    });
+
+    it('sin parámetro conserva la bandeja guardada al montar', async () => {
+        saveCompareStocks([{ symbol: 'AAPL', name: 'Apple', exchange: 'NASDAQ', type: 'Common Stock' }]);
+        render(await view());
+        expect(stockLink('AAPL')).toBeVisible();
+        expect(screen.queryByText('ui.compare.empty')).not.toBeInTheDocument();
+    });
+
     it('cambia columnas, cotizaciones y bandeja al navegar a otros símbolos', async () => {
         let finishOld: (data: Record<string, { price: number }>) => void = () => undefined;
         fetchQuotes.mockImplementation((symbols: string[]) => symbols[0] === 'AAPL'

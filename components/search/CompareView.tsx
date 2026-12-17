@@ -325,7 +325,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
     ] as const;
 
     return (
-        <main className="mx-auto w-full max-w-6xl">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-6xl">
             <header className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
                     <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-100">
@@ -347,11 +347,19 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                 ) : null}
             </header>
 
-            <div className="mt-4">
-                <SavedViewsBar scope="comparador" currentHref={compareHref(stocks.map((stock) => stock.symbol))} />
-            </div>
+            {/* Antes de hidratar aún no sabemos si hay símbolos guardados. */}
+            {seeded ? (
+                <div className="mt-4">
+                    <SavedViewsBar scope="comparador" currentHref={compareHref(stocks.map((stock) => stock.symbol))} />
+                </div>
+            ) : null}
 
-            {stocks.length === 0 ? (
+            {!seeded ? (
+                <p role="status" aria-busy="true" className="mt-6 flex items-center gap-2 text-sm text-gray-400">
+                    <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />
+                    {t("common.states.loading")}
+                </p>
+            ) : stocks.length === 0 ? (
                 <section className="mt-6 rounded-2xl border border-gray-800 bg-surface-1 p-5">
                     <p className="text-sm leading-relaxed text-gray-300">{t("ui.compare.empty")}</p>
                     <button
