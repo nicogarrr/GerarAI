@@ -90,6 +90,8 @@ export interface PersonalFinanceData {
     flows: SankeyFlow[];
     /** Retiradas netas que entran como fuente extra del Sankey (0 si no hay). */
     withdrawalsFlow: number;
+    /** Exceso de gastos/aportaciones sobre ingresos, del saldo previo (0 si no hay). */
+    deficitFlow: number;
     entries: PersonalFinanceEntry[];
 }
 
@@ -247,6 +249,7 @@ const FLOW_ID_ALIASES: Record<string, string> = {
     investment: 'contributions',
     remainder: 'remainder', other: 'other', others: 'other',
     withdrawals: 'withdrawals',
+    deficit: 'deficit',
 };
 
 export function flowIdFromLabel(label: string): string {
@@ -260,7 +263,7 @@ export function flowIdFromLabel(label: string): string {
  * misma regla: aportaciones netas una sola vez y el colchón es el ahorro que
  * no fue a aportaciones ni quedó como resto.
  */
-export function normalizeFlows(rawSankey: unknown, summary: PersonalFinanceSummary): { flows: SankeyFlow[]; withdrawals: number } {
+export function normalizeFlows(rawSankey: unknown, summary: PersonalFinanceSummary): { flows: SankeyFlow[]; withdrawals: number; deficit: number } {
     const sankey = record(rawSankey);
     const nodes = Array.isArray(sankey.nodes) ? sankey.nodes : [];
     const links = Array.isArray(sankey.links) ? sankey.links : [];
@@ -274,6 +277,7 @@ export function normalizeFlows(rawSankey: unknown, summary: PersonalFinanceSumma
     };
     const fromLinks: SankeyFlow[] = [];
     let withdrawals = 0;
+    let deficit = 0;
     for (const link of links) {
         const l = record(link);
         const value = pickNum(l, ['value', 'amount']) ?? 0;
@@ -291,6 +295,10 @@ export function normalizeFlows(rawSankey: unknown, summary: PersonalFinanceSumma
             withdrawals += value;
             continue;
         }
+        if (sourceId === 'deficit' && targetIdEarly === 'income') {
+            deficit += value;
+            continue;
+        }
         if (sourceLabel && sourceId !== 'income') continue;
         if (!targetLabel || flowIdFromLabel(targetLabel) === 'income') continue;
         const targetRef = pick(l, ['target', 'to']);
@@ -302,12 +310,12 @@ export function normalizeFlows(rawSankey: unknown, summary: PersonalFinanceSumma
     // Sankey presente aunque venga vacío (totales sin FX): no se deriva un
     // diagrama parcial desde el summary.
     if (Array.isArray(sankey.links) || Array.isArray(sankey.nodes)) {
-        return { flows: groupFlows(fromLinks), withdrawals };
+        return { flows: groupFlows(fromLinks), withdrawals, deficit };
     }
     if (summary.income === null || summary.essentialExpenses === null
         || summary.nonessentialExpenses === null || summary.savings === null
         || summary.netContributions === null || summary.remainder === null) {
-        return { flows: [], withdrawals: 0 };
+        return { flows: [], withdrawals: 0, deficit: 0 };
     }
 
     const contributions = Math.max(0, summary.netContributions);
@@ -322,6 +330,9 @@ export function normalizeFlows(rawSankey: unknown, summary: PersonalFinanceSumma
             { id: 'remainder', label: 'remainder', value: remainder },
         ].filter((f) => f.value > 0)),
         withdrawals: Math.max(0, -summary.netContributions),
+        // Resto negativo: el exceso salió del saldo previo, no de los
+        // ingresos del periodo; sin esta fuente los destinos superan el 100 %.
+        deficit: Math.max(0, -summary.remainder),
     };
 }
 
@@ -348,13 +359,14 @@ export function normalizePersonalFinance(raw: unknown): PersonalFinanceData {
     const root = record(raw);
     const settings = normalizeSettings(root.settings);
     const summary = normalizeSummary(root.summary, settings.currency);
-    const { flows, withdrawals } = normalizeFlows(root.sankey, summary);
+    const { flows, withdrawals, deficit } = normalizeFlows(root.sankey, summary);
     return {
         settings,
         summary,
         monthly: normalizeMonthly(root.monthly),
         flows,
         withdrawalsFlow: withdrawals,
+        deficitFlow: deficit,
         entries: normalizeEntries(root.entries),
     };
 }
