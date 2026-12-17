@@ -145,7 +145,9 @@ describe('DCF reconciliation on the producer wire contract', () => {
   it('rejects partial, missing or ambiguous valuation units and the thesis TIR engine', () => {
     for (const data of [null, {}, { ...wire, display: null }, { ...wire, engine: 'shareholder_irr' }, { ...wire, engine: '' },
       ...[null, 0, -1, '137.14', NaN].map(value => ({ ...wire, display: { ...display, official_fair_value: value } })),
-      { ...wire, display: { ...display, currency: null } }, { ...wire, display: { ...display, share_basis: null } }]) {
+      { ...wire, display: { ...display, currency: null } }, { ...wire, display: { ...display, share_basis: null } },
+      // Subunidades de cotización: no son la divisa mayor (x100 si se leen como tal).
+      ...['GBX', 'ZAC', 'ILA', 'ILX'].map(currency => ({ ...wire, display: { ...display, currency } }))]) {
       expect(dcfReconciliationView(data)).toBeNull();
     }
   });
