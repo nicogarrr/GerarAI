@@ -65,12 +65,16 @@ describe('Sidebar (navegación de escritorio)', () => {
 
     it('a ≤900px se pliega a iconos aunque la preferencia sea expandido', () => {
         const original = window.matchMedia;
-        window.matchMedia = ((query: string) => ({
+        window.matchMedia = (query: string): MediaQueryList => ({
             matches: query === '(max-width: 900px)',
             media: query,
+            onchange: null,
             addEventListener: () => {},
             removeEventListener: () => {},
-        })) as typeof window.matchMedia;
+            addListener: () => {},
+            removeListener: () => {},
+            dispatchEvent: () => false,
+        });
         try {
             render(<Sidebar collapsed={false} />);
             expect(screen.getByRole('complementary')).toHaveAttribute('data-collapsed', 'true');

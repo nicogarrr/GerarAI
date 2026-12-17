@@ -15,7 +15,7 @@ it('constructs a real Suspense boundary without invoking or awaiting the builder
 it('optional error retains inline warning; primary error reaches the route boundary', async () => {
     const error = new Error('offline');
     const build = vi.fn(async () => { throw error; });
-    const onError = vi.fn(() => <p>retry</p>);
+    const onError = vi.fn((_error: unknown) => <p>retry</p>);
     expect(await ResearchSectionContent({ build, onError })).toEqual(<p>retry</p>);
     expect(onError).toHaveBeenCalledWith(error);
     await expect(ResearchSectionContent({ build })).rejects.toBe(error);
@@ -23,7 +23,7 @@ it('optional error retains inline warning; primary error reaches the route bound
 
 it('un bloque colgado vence al plazo y degrada a onError, no esqueleto eterno', async () => {
     const build = vi.fn(() => new Promise<never>(() => {}));
-    const onError = vi.fn(() => <p>retry</p>);
+    const onError = vi.fn((_error: unknown) => <p>retry</p>);
     expect(await ResearchSectionContent({ build, onError, deadlineMs: 5 })).toEqual(<p>retry</p>);
     expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
     await expect(ResearchSectionContent({ build, deadlineMs: 5 })).rejects.toThrow('section-deadline');

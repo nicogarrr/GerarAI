@@ -23,12 +23,12 @@ const RADAR: RadarDcaResult = {
         ticker: 'T04', name: 'Co 4', sector: 'Technology', currency: 'USD',
         level: 4, level_label: '4X DCA', status: 'forming', signal_date: '2026-10-29',
         close: 91.5, price_date: '2026-10-29', source: 'yfinance', price_verified: false,
-        confirmed_level: 1, confirmed_period: '2026-09', clear_price_signal: true,
+        confirmed_level: 1, confirmed_period: '2026-09', clear_price_signal: true, drawdown: null, sma_gap: null,
         change: { status: 'compared', changed: true, from_level: 3, to_level: 4, since_price_date: '2026-10-15' },
         formula_version: 'nico-v1', scan_date: '2026-10-30',
         quality: { passed: true, reasons: [], policy: 'quality-v1', market_cap_usd: 2_000_000_000 },
     }],
-} as RadarDcaResult;
+};
 
 const pick = (over: Partial<TrackRecordPick> = {}): TrackRecordPick => ({
     ticker: 'TEST', name: 'Synthetic', currency: 'EUR', entry_month: '2026-01', entry_price: 100,
