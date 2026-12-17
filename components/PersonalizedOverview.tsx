@@ -1393,13 +1393,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                                 ) : holdingDisplayMode(h) === 'value' && isValidCurrencyCode(h.baseCurrency) ? (
                                                     // Sin base de coste no hay rentabilidad (N/D), pero el valor y el peso
                                                     // salen de la cotización y se muestran con su divisa.
-                                                    <span className="text-right font-mono text-gray-300">
-                                                        {formatMoney(h.value, h.baseCurrency)}
-                                                        {holdingWeights.has(h)
-                                                            ? <> · <span className="font-sans">{t('home.portfolio.weightExcludingCash', {
-                                                                weight: formatPercent(holdingWeights.get(h), { fromRatio: false, digits: 1 }),
-                                                            })}</span></>
-                                                            : ''}
+                                                    <span className="flex max-w-full min-w-0 flex-wrap justify-end gap-x-1 text-right text-gray-300">
+                                                        <span className="whitespace-nowrap font-mono">{formatMoney(h.value, h.baseCurrency)}</span>
+                                                        {holdingWeights.has(h) ? (
+                                                            <span className="min-w-0 max-w-full font-sans text-sm">
+                                                                {'\u00b7\u00a0'}{t('home.portfolio.weightExcludingCash', {
+                                                                    weight: formatPercent(holdingWeights.get(h), { fromRatio: false, digits: 1 }),
+                                                                })}
+                                                            </span>
+                                                        ) : null}
                                                     </span>
                                                 ) : h.valuationHold ? (
                                                     // Misma etiqueta que Cartera: nunca el valor guardado.
