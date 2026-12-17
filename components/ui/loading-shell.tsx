@@ -12,16 +12,20 @@ export function LoadingShell({
   className,
   contentClassName,
   children,
+  insideMain = false,
 }: {
   label: string;
   className: string;
   contentClassName?: string;
   children: React.ReactNode;
+  /** El layout de carga ya conserva un main estable durante el error. */
+  insideMain?: boolean;
 }) {
+  const Shell = insideMain ? 'div' : 'main';
   return (
-    <main id="content" tabIndex={-1} aria-busy="true" className={className}>
+    <Shell id={insideMain ? undefined : 'content'} tabIndex={insideMain ? undefined : -1} aria-busy="true" className={className}>
       <span className="sr-only" role="status">{label}</span>
       <div aria-hidden="true" className={contentClassName}>{children}</div>
-    </main>
+    </Shell>
   );
 }
