@@ -309,6 +309,50 @@ export function hasValuationBlockerReasons(reasons: ValuationBlockerReasons): bo
  * Resumen ya lo aplicaba; el banner de Valoración pintaba la misma cifra
  * retenida como «Valor justo» sin cuarentena ni explicación.
  */
+/** Modelo sin asignar (stub sin clasificar): no es un modelo que nombrar. */
+export function isUnassignedModel(modelType: string | null | undefined): boolean {
+  const model = (modelType ?? '').trim().toLowerCase();
+  return model === '' || model === 'unassigned' || model === 'unknown';
+}
+
+/**
+ * ¿Valoración debe reconciliar con la cifra canónica del Resumen?
+ *
+ * El banner solo salía con el motor bloqueado/no publicable. Quedaban dos
+ * contradicciones en la misma ficha: (a) motor publicable pero escenarios
+ * sin unidades verificadas (tarjetas N/D) frente al valor justo/base/margen
+ * del Resumen; (b) motor publicable con base distinta de la canónica (la
+ * precedencia tesis > motor da al Resumen otra base) y ambas rotuladas
+ * «base» sin decir que son fuentes distintas. Si la canónica es la misma
+ * corrida del motor (misma base y esperado), el banner duplicaría las
+ * tarjetas y no sale. Sin canónica con cifra tampoco hay nada que
+ * reconciliar aquí (la rama bloqueada ya declara el motivo).
+ */
+export function canonicalBannerNeeded(input: {
+  canonical: {
+    value?: number | null;
+    base_value?: number | null;
+    expected_value?: number | null;
+    source?: string | null;
+  } | null | undefined;
+  scenarioBase: number | null | undefined;
+  scenarioExpected: number | null | undefined;
+}): boolean {
+  const { canonical } = input;
+  if (!canonical || !finitePositive(canonical.value)) return false;
+  const differs = (a: number | null | undefined, b: number | null | undefined) =>
+    finitePositive(a) && finitePositive(b)
+    && Math.abs(a - b) > 0.001 * Math.max(Math.abs(a), Math.abs(b));
+  // Sin base de escenarios legible, las tarjetas salen N/D: la canónica es
+  // la única cifra y tiene que verse también en Valoración.
+  if (!finitePositive(input.scenarioBase)) return true;
+  if (differs(canonical.base_value, input.scenarioBase)) return true;
+  if (differs(canonical.expected_value ?? canonical.value, input.scenarioExpected)) return true;
+  // Misma base pero la cifra del Resumen viene de la tesis: se nombra la
+  // fuente para que «base» no parezca la misma corrida.
+  return canonical.source === 'tesis';
+}
+
 export function canonicalFairValueQuarantined(reading: {
   value?: number | null;
   publishable?: boolean;
