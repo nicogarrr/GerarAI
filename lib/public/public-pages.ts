@@ -133,16 +133,30 @@ export function publicPageMetadata({
     indexable?: boolean;
 }): Metadata {
     const socialTitle = `${title} | GerarAI`;
+    // Canónico y hreflang por idioma (auditoría públicas 2026-12-17): la
+    // versión inglesa (?lang=en) declaraba canónico español, así que el
+    // buscador la fusionaba con la española y nunca la indexaba; y no
+    // había hreflang en ninguna pública. Las rutas inglesas fijas
+    // (/en, /demo) son el canónico inglés de su pareja española
+    // (/, /ejemplo): servirlas también con ?lang=en no crea otra URL.
+    const FIXED_ENGLISH: Record<string, string> = { '/en': '/', '/demo': '/ejemplo' };
+    const FIXED_ENGLISH_OF: Record<string, string> = { '/': '/en', '/ejemplo': '/demo' };
+    const spanishPath = FIXED_ENGLISH[path] ?? path;
+    const englishPath = FIXED_ENGLISH_OF[spanishPath] ?? `${spanishPath}?lang=en`;
+    const canonical = locale === 'en' ? englishPath : spanishPath;
     return {
         title,
         description,
         robots: { index: indexable, follow: indexable },
-        alternates: { canonical: path },
+        alternates: {
+            canonical,
+            languages: { es: spanishPath, en: englishPath, 'x-default': spanishPath },
+        },
         openGraph: {
             type: 'website',
             locale: locale === 'en' ? 'en_US' : 'es_ES',
             siteName: 'GerarAI',
-            url: path,
+            url: canonical,
             title: socialTitle,
             description,
             images: [{ url: '/assets/og/cover.png', width: 1200, height: 630, alt: 'GerarAI' }],
