@@ -127,7 +127,7 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
         ) : null}
         {showDetails ? (
         <details className="text-sm text-gray-400">
-            <summary className="flex min-h-11 cursor-pointer items-center text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
+            <summary className="min-h-11 cursor-pointer py-2 text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
             {showOriginalSeverity ? (
                 <p>{t('brain.library.original')}: {t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>
             ) : null}
