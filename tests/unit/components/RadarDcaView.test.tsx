@@ -179,7 +179,7 @@ describe('RadarDcaView', () => {
             excluded: { quality: 700, implausible: 26, penny: 26 },
         });
         render(<RadarDcaView />);
-        expect(await screen.findByText(/785 vigentes \+ 215 fuera = 1000 evaluadas de 1000/)).toBeInTheDocument();
+        expect(await screen.findByText(/785 vigentes \+ 215 fuera = 1\.000 evaluadas de 1\.000 en el universo/)).toBeInTheDocument();
         const line = await screen.findByTestId('radar-dca-excluded');
         expect(line).toHaveTextContent(/deja fuera 700 de las 785 vigentes por calidad\/liquidez/);
         expect(line).toHaveTextContent(/26 por caída extrema sin precio verificado y 26 penny stocks/);

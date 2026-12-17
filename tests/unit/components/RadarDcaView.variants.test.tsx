@@ -34,7 +34,7 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
         render(<RadarDcaView />);
         await waitFor(() => expect(screen.getByText('BASE')).toBeInTheDocument());
         expect(screen.queryByText(/Cierre/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/señal/)).not.toBeInTheDocument();
+        expect(screen.getByText('Sin precio válido · sin fecha de señal')).toBeInTheDocument();
     });
 
     it('un cero u otro cierre inválido no aparece como un precio verificado ni lo sustituye la fecha del barrido', async () => {
