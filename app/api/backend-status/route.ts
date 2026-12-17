@@ -12,7 +12,7 @@ import { getBackendStatusProbe } from '@/lib/system/backend-status-probe';
  * La sonda vive en lib/system/backend-status-probe (contrato completo
  * allí) para que la página pública /estado la espere en el servidor y
  * pinte el estado real en el HTML inicial, compartiendo la misma caché
- * de 5 s: esta ruta no cambia de contrato ni de códigos HTTP.
+ * de 15 s: esta ruta no cambia de contrato ni de códigos HTTP.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
