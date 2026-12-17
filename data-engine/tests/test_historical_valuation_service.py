@@ -311,3 +311,99 @@ def test_wrong_currency_row_does_not_shadow_annual_fact(db):
     point = result["series"][0]
     assert point["eps"] == pytest.approx(Decimal("10"))
     assert point["pe"] == pytest.approx(Decimal("20"))
+
+
+def _price_row(db, company, *, year=2024, close="200"):
+    row = MarketPrice(
+        company_id=company.id, date=date(year, 12, 31),
+        open=Decimal(close), high=Decimal(close), low=Decimal(close),
+        close=Decimal(close), adj_close=Decimal(close), source="Finnhub",
+    )
+    db.add(row)
+    db.commit()
+    return row
+
+
+def test_multiples_derived_from_components_when_aggregates_not_tagged(db):
+    """Sin ebitda/free_cash_flow/total_debt etiquetados pero con sus
+    componentes del mismo ejercicio, los multiplos son calculables con la
+    formula unica del motor: no N/D."""
+    company = _company(db)
+    _price_row(db, company)
+    _fact(db, company, metric="eps_diluted", fiscal_year=2024, value="10")
+    _fact(db, company, metric="shares_diluted", fiscal_year=2024, value="100")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="4000")
+    _fact(db, company, metric="total_equity", fiscal_year=2024, value="5000")
+    # EBITDA = operativo 1800 + D&A 220 = 2020; FCF = OCF 1300 - |capex| 300.
+    _fact(db, company, metric="operating_income", fiscal_year=2024, value="1800")
+    _fact(db, company, metric="depreciation_amortization", fiscal_year=2024, value="220")
+    _fact(db, company, metric="operating_cash_flow", fiscal_year=2024, value="1300")
+    _fact(db, company, metric="capital_expenditure", fiscal_year=2024, value="-300")
+    # Deuda neta etiquetada: EV = 200*100 + 200 = 20200.
+    _fact(db, company, metric="net_debt", fiscal_year=2024, value="200")
+
+    result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
+    point = next(p for p in result["series"] if p["year"] == 2024)
+    assert point["pe"] == pytest.approx(Decimal("20"))
+    assert point["ev_to_ebitda"] == pytest.approx(Decimal("10"))
+    assert point["price_to_fcf"] == pytest.approx(Decimal("20"))
+    assert point["price_to_revenue"] == pytest.approx(Decimal("5"))
+    assert point["price_to_book"] == pytest.approx(Decimal("4"))
+    assert point["ev_to_fcf"] == pytest.approx(Decimal("20.2"))
+    assert point["fcf_per_share"] == pytest.approx(Decimal("10"))
+    assert result["coverage"]["complete_valuation_points"] == 1
+
+
+def test_net_debt_from_short_long_debt_cash_and_short_term_investments(db):
+    company = _company(db)
+    _price_row(db, company)
+    _fact(db, company, metric="shares_diluted", fiscal_year=2024, value="100")
+    _fact(db, company, metric="ebitda", fiscal_year=2024, value="2020")
+    # Deuda neta = (200 + 100) - caja 50 - inversiones a corto 50 = 200.
+    _fact(db, company, metric="short_term_debt", fiscal_year=2024, value="200")
+    _fact(db, company, metric="long_term_debt", fiscal_year=2024, value="100")
+    _fact(db, company, metric="cash_and_equivalents", fiscal_year=2024, value="50")
+    _fact(db, company, metric="short_term_investments", fiscal_year=2024, value="50")
+
+    result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
+    point = next(p for p in result["series"] if p["year"] == 2024)
+    assert point["ev_to_ebitda"] == pytest.approx(Decimal("10"))
+
+
+def test_ebitda_from_pretax_components_without_operating_income(db):
+    """IFRS sin resultado operativo: antes de impuestos - resultado
+    financiero neto + D&A (ebitda_components), no N/D."""
+    company = _company(db)
+    _price_row(db, company)
+    _fact(db, company, metric="shares_diluted", fiscal_year=2024, value="100")
+    _fact(db, company, metric="net_debt", fiscal_year=2024, value="200")
+    # EBITDA = 1500 - (-100) + 620 = 2220; EV = 20200.
+    _fact(db, company, metric="income_before_tax", fiscal_year=2024, value="1500")
+    _fact(db, company, metric="finance_income_cost", fiscal_year=2024, value="-100")
+    _fact(db, company, metric="depreciation_amortization", fiscal_year=2024, value="620")
+
+    result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
+    point = next(p for p in result["series"] if p["year"] == 2024)
+    assert point["ev_to_ebitda"] == pytest.approx(Decimal("20200") / Decimal("2220"))
+
+
+def test_missing_cash_without_net_debt_keeps_ev_nd_but_not_equity_multiples(db):
+    """Una pieza ausente no es cero: sin caja ni deuda neta el EV es N/D,
+    pero PER/P-FCF/P-ventas/P-VL calculables no se anulan con el."""
+    company = _company(db)
+    _price_row(db, company)
+    _fact(db, company, metric="eps_diluted", fiscal_year=2024, value="10")
+    _fact(db, company, metric="shares_diluted", fiscal_year=2024, value="100")
+    _fact(db, company, metric="free_cash_flow", fiscal_year=2024, value="1000")
+    _fact(db, company, metric="revenue", fiscal_year=2024, value="4000")
+    _fact(db, company, metric="total_equity", fiscal_year=2024, value="5000")
+    _fact(db, company, metric="ebitda", fiscal_year=2024, value="2020")
+    _fact(db, company, metric="total_debt", fiscal_year=2024, value="300")
+
+    result = HistoricalValuationService().build(db, company, as_of=date(2026, 9, 23))
+    point = next(p for p in result["series"] if p["year"] == 2024)
+    assert point["ev_to_ebitda"] is None
+    assert point["pe"] == pytest.approx(Decimal("20"))
+    assert point["price_to_fcf"] == pytest.approx(Decimal("20"))
+    assert point["price_to_revenue"] == pytest.approx(Decimal("5"))
+    assert point["price_to_book"] == pytest.approx(Decimal("4"))
