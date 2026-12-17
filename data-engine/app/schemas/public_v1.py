@@ -272,7 +272,11 @@ class PublicPortfolioPosition(BaseModel):
 
 class PublicPortfolio(BaseModel):
     version: Literal[1]
-    posiciones: list[PublicPortfolioPosition]
+    posiciones: list[PublicPortfolioPosition] = Field(description="Primeras 200 posiciones con cantidad distinta de cero como máximo, en orden estable.")
+    posiciones_truncadas: Literal[True] | None = Field(
+        default=None, description="Presente y verdadero si no se han devuelto todas las posiciones.")
+    posiciones_totales: int | None = Field(
+        default=None, description="Número total de posiciones con cantidad distinta de cero cuando se trunca el detalle.")
     valor_total_eur: float | None = Field(
         default=None,
         description="Total neto firmado; ausente si alguna posición no tiene valor en EUR (nunca un total parcial).")

@@ -58,6 +58,13 @@ def position_base_value(
     native = getattr(position, "market_value_native", None)
     if native is None:
         native = getattr(position, "market_value", None)
+        # _blank_valuation del ledger deja 0 en las columnas legacy no
+        # anulables y NULL en ambos valores modernos. Una posición abierta
+        # en ese estado no vale 0: no tiene una valoración. Un cero explícito
+        # en market_value_native/base sigue siendo un valor conocido.
+        if (native == 0 and stored_value is None and getattr(position, "market_price", None) == 0
+                and getattr(position, "quantity", None)):
+            return None
     if native is None:
         return None
     return Decimal(native) * base_divisor / pos_divisor
@@ -84,6 +91,11 @@ def gross_weight_pct(
     if not values or any(value is None for value in values):
         return None
     gross = sum((abs(Decimal(str(value))) for value in values), Decimal(0))
+    return weight_pct_from_gross(own_value, gross)
+
+
+def weight_pct_from_gross(own_value: Decimal | float, gross: Decimal) -> float | None:
+    """Peso firmado sobre un bruto completo, ya agregado por el llamante."""
     if gross <= 0:
         return None
     return round(float(Decimal(str(own_value)) / gross * 100), 2)
