@@ -93,6 +93,19 @@ export function safetyMargin(price: number | null, currency: string | null, fair
   return assessSafetyMargin(price, currency, fair).value;
 }
 
+/**
+ * Decimales para pintar un margen sin truncarlo a 0: un margen no nulo
+ * (p. ej. +0,04 %) con el decimal habitual salía «0,0 %» y se leía como
+ * precio = valor justo. Se añaden decimales hasta ver la primera cifra
+ * significativa; el 0 exacto sigue siendo «0,0 %».
+ */
+export function safetyMarginPercentDigits(margin: number | null | undefined): number {
+  if (typeof margin !== 'number' || !Number.isFinite(margin) || margin === 0) return 1;
+  const percent = Math.abs(margin * 100);
+  if (percent >= 0.05) return 1;
+  return Math.min(6, Math.ceil(-Math.log10(percent)));
+}
+
 /** Margen ya calculado (tesis, ProPicks, histórico): solo es señal dentro
  *  de la banda 0,2x–5x, es decir margen en [-400 %, +80 %]. Fuera (AMD
  *  -779,5 %, PRM +96 % a 27x) no se publica el porcentaje. */

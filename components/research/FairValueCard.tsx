@@ -10,7 +10,7 @@ import { isEngineExpectedValueLabel, valuationSummaryText } from '@/lib/research
 import { metricLabel } from '@/lib/research/metric-labels';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
-import { assessSafetyMargin, boundedSafetyMargin } from '@/lib/research/valuation-summary';
+import { assessSafetyMargin, boundedSafetyMargin, safetyMarginPercentDigits } from '@/lib/research/valuation-summary';
 import { assessFairValueCoherence, coherenceText } from '@/lib/research/model-coherence';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -183,7 +183,7 @@ export function FairValueCard({
         <p className="mt-1 text-base font-semibold tabular-nums text-gray-100" data-testid="fair-value-margin">
           {t('research.fairValueCard.marginVsPrice', {
             price: money(livePrice),
-            pct: `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value, { digits: 1, signDisplay: 'always' })}`,
+            pct: `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value, { digits: safetyMarginPercentDigits(boundedSafetyMargin(margin).value), signDisplay: 'always' })}`,
           })}
           {priceObservation ? <span className="block text-sm font-normal text-gray-400">{priceObservation}</span> : null}
         </p>
