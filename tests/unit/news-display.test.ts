@@ -7,6 +7,7 @@ import {
     excludeShownGuideNews,
     newsDedupeKeys,
     newsDisplayTitle,
+    orderedDedupedNewsEvents,
     sortNewsChronological,
     stripLeadingTicker,
     stripSourceSuffix,
@@ -227,5 +228,29 @@ describe('orden cronológico y agrupación de reescrituras', () => {
         expect(out).toHaveLength(2);
         expect(out[0].coverage_count).toBe(2);
         expect(out[0].coverage?.[0].source).toBe('MarketWatch');
+    });
+});
+
+describe('orderedDedupedNewsEvents (composición de portada y ficha)', () => {
+    it('ordena cronológico y el duplicado que sobrevive es la copia más reciente', () => {
+        // Entrada en orden de materialidad del backend, como llegaba a
+        // la ficha: la historia repetida traía primero su copia vieja.
+        const vieja = {
+            title: 'ASTS: AST SpaceMobile lanza satélite - Reuters', ticker: 'ASTS', source: 'Reuters',
+            url: 'https://a.example/vieja', date: '2026-12-15T10:00:00Z',
+        };
+        const otra = {
+            title: 'AST SpaceMobile anuncia resultados trimestrales', ticker: 'ASTS', source: 'EFE',
+            url: 'https://b.example/resultados', date: '2026-12-15T11:00:00Z',
+        };
+        const reciente = {
+            title: 'AST SpaceMobile lanza satélite', ticker: 'ASTS', source: 'EFE',
+            url: 'https://b.example/reciente', date: '2026-12-15T12:00:00Z',
+        };
+        const sinFecha = { title: 'AST SpaceMobile sin fecha', ticker: 'ASTS', source: 'EFE', url: 'https://b.example/sin-fecha', date: null };
+        const out = orderedDedupedNewsEvents([vieja, otra, reciente, sinFecha]);
+        expect(out.map((e) => e.url)).toEqual([
+            'https://b.example/reciente', 'https://b.example/resultados', 'https://b.example/sin-fecha',
+        ]);
     });
 });
