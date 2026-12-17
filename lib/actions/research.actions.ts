@@ -1131,17 +1131,28 @@ export async function getResearchDocumentsWorkspace(
   const title = options.q?.trim().slice(0, 120);
   if (options.sourceType?.trim()) filters.set('source_type', options.sourceType.trim().slice(0, 80));
   if (title) filters.set('q', title);
-  const count = await getJson<{ total: number } | null>(
-    `/api/sources/documents/count?${filters}`, null,
-  ).catch(() => null);
-  const documentsTotal = count?.total ?? null;
   const requested = options.page && Number.isSafeInteger(options.page) && options.page > 0
     ? Math.min(options.page, 1_000_000) : 1;
+  const countPromise = getJson<{ total: number } | null>(
+    `/api/sources/documents/count?${filters}`, null,
+  ).catch(() => null);
+  const listDocuments = (page: number) => {
+    const listFilters = new URLSearchParams(filters);
+    listFilters.set('include_chunks', String(includeChunks));
+    if (page > 1) listFilters.set('page', String(page));
+    return getJson<ResearchSourceDocument[]>(`/api/sources/documents?${listFilters}`, []);
+  };
+  // Primera pagina (la carga normal de Datos y fuentes): el total no
+  // decide nada --la pagina 1 existe haya los que haya-- y esperar el
+  // count para pedir la lista sumaba dos latencias en serie. Con
+  // pagina > 1 el count si manda (acota a la ultima) y va antes.
+  const [count, firstPageDocuments] = requested === 1
+    ? await Promise.all([countPromise, listDocuments(1)])
+    : [await countPromise, null] as const;
+  const documentsTotal = count?.total ?? null;
   const pages = documentsTotal === null ? null : Math.max(1, Math.ceil(documentsTotal / 50));
   const page = pages === null ? requested : Math.min(requested, pages);
-  filters.set('include_chunks', String(includeChunks));
-  if (page > 1) filters.set('page', String(page));
-  const documents = await getJson<ResearchSourceDocument[]>(`/api/sources/documents?${filters}`, []);
+  const documents = firstPageDocuments ?? await listDocuments(page);
   return {
     documents, documentsTotal, page,
     pageInfo: pages === null ? null : {
