@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Bell } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import IntentLink from '@/components/layout/IntentLink';
@@ -29,18 +29,42 @@ const MAX_QUICK_RETRIES = 2;
  * enseñar el conteo de otra cuenta en un navegador compartido, y solo
  * se repinta si es reciente; la lectura fresca lo sustituye enseguida.
  */
+// Snapshot cacheado por contenido: useSyncExternalStore exige identidad
+// estable entre renders mientras la copia guardada no cambie.
+let storedSnapshot: {
+    userId: string;
+    raw: string | null;
+    at: number | null;
+    value: OpenAlertsCount | null;
+} | null = null;
+
 function readStoredCount(userId: string | undefined): OpenAlertsCount | null {
     if (!userId) return null;
     try {
         const raw = window.sessionStorage.getItem(`${STORAGE_PREFIX}${userId}`);
-        if (!raw) return null;
-        const stored = JSON.parse(raw) as { count?: unknown; at?: unknown };
-        if (typeof stored.at !== 'number' || Date.now() - stored.at > STORED_COUNT_TTL_MS) return null;
-        return parseOpenAlertsCount(stored.count);
+        if (storedSnapshot?.userId === userId && storedSnapshot.raw === raw) {
+            return storedSnapshot.at !== null
+                && Date.now() - storedSnapshot.at > STORED_COUNT_TTL_MS
+                ? null : storedSnapshot.value;
+        }
+        let value: OpenAlertsCount | null = null;
+        let at: number | null = null;
+        if (raw) {
+            const stored = JSON.parse(raw) as { count?: unknown; at?: unknown };
+            if (typeof stored.at === 'number' && Date.now() - stored.at <= STORED_COUNT_TTL_MS) {
+                value = parseOpenAlertsCount(stored.count);
+                at = stored.at;
+            }
+        }
+        storedSnapshot = { userId, raw, at, value };
+        return value;
     } catch {
         return null;
     }
 }
+
+/** La copia de sessionStorage no cambia desde fuera de esta pestaña. */
+const subscribeStoredCount = () => () => {};
 
 function writeStoredCount(userId: string | undefined, count: OpenAlertsCount | null) {
     if (!userId) return;
@@ -82,7 +106,21 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
     const t = useT();
     const { formatNumber } = useFormat();
     const current = usePathname() === '/alerts';
-    const [count, setCount] = useState<OpenAlertsCount | null>(null);
+    // undefined = aún sin lectura viva (manda la copia guardada);
+    // null = conteo retirado expresamente (401 o publicación nula),
+    // que también debe ocultar la copia guardada.
+    const [liveCount, setCount] = useState<OpenAlertsCount | null | undefined>(undefined);
+    // Primer pintado tras recargar: el último valor bueno reciente de
+    // este usuario se lee como snapshot externo (en SSR/hidratación
+    // null, sin mismatch) mientras llega la lectura fresca, que lo
+    // sustituye en cuanto responde. Antes era setState síncrono en el
+    // efecto de montaje (react-hooks/set-state-in-effect).
+    const storedCount = useSyncExternalStore(
+        subscribeStoredCount,
+        () => readStoredCount(userId),
+        () => null,
+    );
+    const count = liveCount === undefined ? storedCount : liveCount;
     // Al entrar en /alerts el último valor bueno se queda mientras la
     // bandeja calcula su total exacto y lo publica: descartarlo al
     // navegar dejaba la campana sin contador durante todo el
@@ -168,11 +206,6 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
 
     useEffect(() => {
         let mounted = true;
-        // Primer pintado tras recargar: repintar ya el último valor
-        // bueno reciente de este usuario mientras llega la lectura
-        // fresca, que lo sustituye en cuanto responde.
-        const stored = readStoredCount(userId);
-        if (stored) setCount((prev) => prev ?? stored);
         const receive = (event: Event) => {
             if (!current) return;
             readVersion.current += 1;
@@ -220,7 +253,7 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
             window.removeEventListener('focus', onVisible);
             window.removeEventListener(ALERT_INBOX_COUNT, receive);
         };
-    }, [applyCount, current, refresh, userId]);
+    }, [applyCount, current, refresh]);
 
     const badge = badgeLabel(count);
     const ariaLabel = count
