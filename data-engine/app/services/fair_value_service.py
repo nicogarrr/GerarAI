@@ -118,6 +118,15 @@ class Candidate:
     # trae ambos extremos positivos: nunca se reconstruye ni se estima.
     range_low: float | None = None
     range_high: float | None = None
+    # Base y esperado DE LA MISMA corrida/tesis que da ``value``, en la misma
+    # base por acción cotizada. ``value`` es el esperado si existe y, si no,
+    # el base histórico; sin estos dos campos el Resumen enseñaba un base de
+    # otro modelo y Valoración otro esperado sin poder reconciliarlos.
+    base_value: float | None = None
+    expected_value: float | None = None
+    # Bloqueos de publicación de la corrida (orientativo): viajan con la
+    # cifra para que ninguna superficie diga «no publicable» sin motivos.
+    publication_blockers: tuple[str, ...] = ()
 
 
 
@@ -133,6 +142,7 @@ class EngineBlock:
     reason: str
     missing_inputs: tuple[str, ...] = ()
     as_of: date | None = None
+    blockers: tuple[str, ...] = ()
 
 
 def _positive(raw: object) -> float | None:
@@ -207,6 +217,9 @@ def _quarantine_reading(candidate: Candidate) -> dict:
             "Valoración en cuarentena: cifra no publicable fuera de la banda de plausibilidad 0,2x–5x frente al precio; no se muestra hasta recalcularla con datos trazables."
         ),
         "missing_inputs": [],
+        "base_value": None,
+        "expected_value": None,
+        "publication_blockers": list(candidate.publication_blockers),
         "quarantined": True,
     }
 
@@ -321,6 +334,9 @@ def choose(
         "rule": None,
         "reason": reason,
         "missing_inputs": missing_inputs,
+        "base_value": None,
+        "expected_value": None,
+        "publication_blockers": list(engine_block.blockers) if engine_block is not None else [],
     }
 
 
@@ -449,6 +465,9 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         "rule": rule,
         "reason": None,
         "missing_inputs": [],
+        "base_value": round(candidate.base_value, 4) if candidate.base_value else None,
+        "expected_value": round(candidate.expected_value, 4) if candidate.expected_value else None,
+        "publication_blockers": list(candidate.publication_blockers),
     }
 
 
@@ -647,6 +666,7 @@ def thesis_candidates(
             comparable_price=_comparable_price(basis),
             **_candidate_units(basis),
             **_scenario_range(basis, row.bear_value, row.bull_value),
+            **_base_expected(basis, row.base_value, row.expected_value),
         )
     return out
 
@@ -693,6 +713,7 @@ def _canonical_projection(reading: dict, company: Company, thesis: Candidate | N
             "y no se puede comparar con el precio cotizado."
         )
         return {**reading, 'value': None, 'scenario_range': None,
+                'base_value': None, 'expected_value': None,
                 'currency': None, 'share_basis': None,
                 'publishable': False, 'reason': reason}
     return {**reading, 'currency': candidate.currency, 'share_basis': share_basis}
@@ -792,6 +813,63 @@ def _scenario_range(
     if low is None or high is None or not low < high:
         return {"range_low": None, "range_high": None}
     return {"range_low": low, "range_high": high}
+
+
+def _base_expected(payload: object, base_fallback: object, expected_fallback: object) -> dict:
+    """Base y esperado comparables con el precio cotizado, de la misma corrida.
+
+    Misma regla ADR que el valor y el rango: con ``adr_ratio`` solo cuentan
+    los ``listed_share_values``. Un esperado retenido (nota/bruto no
+    positivo) sale None aunque el base exista: el base no se disfraza de
+    esperado en ninguna superficie.
+    """
+    fallback = {"base_value": base_fallback, "expected_value": expected_fallback}
+    withheld = isinstance(payload, dict) and _expected_withheld(payload, fallback)
+    base = listed_scenario_value(payload, "base", base_fallback)
+    expected = None if withheld else listed_scenario_value(payload, "expected", expected_fallback)
+    return {"base_value": base, "expected_value": expected}
+
+
+def _blockers_of(*sources: object) -> tuple[str, ...]:
+    """Bloqueos de publicación declarados en el resultado o en su traza.
+
+    Los motores los dejan en el nivel superior y ``apply_publication_blockers``
+    los copia a la traza, pero las corridas persistidas antiguas y algunos
+    respaldos solo traen una de las dos copias: leer solo una producía el
+    «bloqueada sin razones» habiendo motivos registrados.
+    """
+    out: list[str] = []
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        for container in (source, source.get("trace")):
+            if not isinstance(container, dict):
+                continue
+            for item in container.get("publication_blockers") or []:
+                text = str(item).strip()
+                if text and text not in out:
+                    out.append(text)
+    return tuple(out)
+
+
+def _block_detail(*sources: object) -> str:
+    """Motivo legible de una corrida sin cifra: razón, nota o aviso declarados."""
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        for container in (source, source.get("trace")):
+            if not isinstance(container, dict):
+                continue
+            for key in ("reason", "notice"):
+                value = container.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+            notes = container.get("scenario_notes")
+            if isinstance(notes, dict):
+                expected_note = notes.get("expected")
+                if isinstance(expected_note, str) and expected_note.strip():
+                    return expected_note.strip()
+    return ""
 
 
 def _estimated_inputs(payload: object) -> tuple[str, ...]:
@@ -902,11 +980,15 @@ def _engine_value(payload: object) -> float | None:
     return listed_value(payload, fallback=payload)
 
 
-def _insufficient_reason(detail: str, missing: tuple[str, ...], *, as_of: date | None = None) -> str:
+def _insufficient_reason(detail: str, missing: tuple[str, ...], *, as_of: date | None = None, blockers: tuple[str, ...] = ()) -> str:
     """Localize the wrapper, keeping a persisted free-text reason verbatim."""
     english = current_language() == "en"
+    parts = [detail] if detail else []
     if missing:
-        detail = ("missing " if english else "faltan ") + ", ".join(missing)
+        parts.append(("missing " if english else "faltan ") + ", ".join(missing))
+    if blockers:
+        parts.append(("publication blockers: " if english else "bloqueos de publicación: ") + ", ".join(blockers))
+    detail = "; ".join(parts)
     if not detail:
         detail = (
             "the engine could not calculate a value with the available data"
@@ -932,7 +1014,8 @@ def _engine_block(model: ValuationModel) -> EngineBlock:
     """
     trace = model.calculation_trace if isinstance(model.calculation_trace, dict) else {}
     missing = tuple(str(item) for item in trace.get("missing_inputs") or [] if item)
-    detail = str(trace.get("reason") or "").strip()
+    blockers = _blockers_of(trace)
+    detail = _block_detail(trace)
     as_of = _as_date(model.created_at)
     # En quema_de_caja el veredicto del motor (dato reportado) es el motivo;
     # no se sustituye por la lista de inputs que faltan.
@@ -940,9 +1023,10 @@ def _engine_block(model: ValuationModel) -> EngineBlock:
     return EngineBlock(
         # quema_de_caja viaja con su nombre: es un veredicto con dato, no un hueco.
         kind=str(model.status),
-        reason=_insufficient_reason(detail, () if is_quema else missing, as_of=as_of),
+        reason=_insufficient_reason(detail, () if is_quema else missing, as_of=as_of, blockers=blockers),
         missing_inputs=missing,
         as_of=as_of,
+        blockers=blockers,
     )
 
 
@@ -1171,6 +1255,8 @@ def persisted_engine_readings(
             comparable_price=_comparable_price(payload),
             **_candidate_units(payload),
             **_scenario_range(payload, payload.get("bear_value"), payload.get("bull_value")),
+            **_base_expected(payload, payload.get("base_value"), payload.get("expected_value")),
+            publication_blockers=_blockers_of(payload),
         )
     if gaps is not None:
         models_by_company = {int(model.company_id): model for model in models}
@@ -1224,7 +1310,7 @@ def resolve_fair_values(
         client = _redis_client()
         if client is not None:
             for company in companies:
-                raw = client.get(_live_cache_key(db, company) + ":canonical-v3")
+                raw = client.get(_live_cache_key(db, company) + ":canonical-v4")
                 if raw is not None:
                     cached_live[int(company.id)] = _json.loads(raw)
     except Exception:  # noqa: BLE001 - cache best-effort, fail-open
@@ -1317,7 +1403,7 @@ def resolve_fair_value_cached(
     try:
         client = _redis_client()
         if client is not None:
-            key = _live_cache_key(db, company) + ":canonical-v3"
+            key = _live_cache_key(db, company) + ":canonical-v4"
             raw = client.get(key)
             if raw is not None:
                 return _json.loads(raw)
@@ -1436,6 +1522,8 @@ def resolve_fair_value(
                     comparable_price=_comparable_price(result),
                     **_candidate_units(result),
                     **_scenario_range(result, result.get("bear_value"), result.get("bull_value")),
+                    **_base_expected(result, result.get("base_value"), result.get("expected_value")),
+                    publication_blockers=_blockers_of(result),
                 )
             elif result.get("status") in ("insufficient_data", "quema_de_caja"):
                 # El motor respondio: con los datos actuales no hay cifra (o hay
@@ -1447,14 +1535,16 @@ def resolve_fair_value(
                     for item in result.get("missing_inputs") or trace.get("missing_inputs") or []
                     if item
                 )
-                detail = str(trace.get("reason") or "").strip()
+                detail = _block_detail(result)
+                blockers = _blockers_of(result)
                 is_quema = result.get("status") == "quema_de_caja"
                 block = EngineBlock(
                     # quema_de_caja viaja con su nombre: veredicto, no hueco.
                     kind=str(result.get("status")),
-                    reason=_insufficient_reason(detail, () if is_quema else missing),
+                    reason=_insufficient_reason(detail, () if is_quema else missing, blockers=blockers),
                     missing_inputs=missing,
                     as_of=today,
+                    blockers=blockers,
                 )
         else:
             engine_gaps: dict[int, EngineGap] = {}
