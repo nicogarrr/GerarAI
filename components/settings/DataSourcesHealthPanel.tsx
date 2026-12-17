@@ -19,11 +19,11 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
     const { counts } = health;
     return (
         <div data-testid="data-sources-health">
-            <p className="text-base text-gray-200">
+            <p className="text-base text-ink-emphasis">
                 {/* Sin comprobar no es verde: el titular lo nombra y va en
                     ámbar, igual que con problemas. Solo «Todo en orden»
                     cuando todas constan sanas (ver data-sources-health). */}
-                <span className={health.overall === 'healthy' ? undefined : 'font-medium text-amber-300'}>
+                <span className={health.overall === 'healthy' ? undefined : 'font-medium text-amber-300 appearance-light:text-overlay-warning-ink'}>
                     {health.overall === 'healthy'
                         ? t('settings.sourcesHealth.overallHealthy')
                         : health.overall === 'degraded'
@@ -40,7 +40,7 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
             {health.problems.length > 0 ? (
                 <ul className="mt-3 space-y-1.5 text-base">
                     {health.problems.map((source) => (
-                        <li key={source.name} className={source.status === 'failing' ? 'text-red-300' : 'text-gray-300'}>
+                        <li key={source.name} className={source.status === 'failing' ? 'text-feedback-error-ink' : 'text-chrome-ink'}>
                             {source.name}: {source.status === 'failing'
                                 ? t('settings.sourcesHealth.failing', { failures: source.consecutiveFailures })
                                 : t('settings.sourcesHealth.degraded')}
@@ -52,7 +52,7 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
                 </ul>
             ) : null}
             {health.brakes.length > 0 ? (
-                <ul className="mt-3 space-y-1.5 text-base text-gray-300">
+                <ul className="mt-3 space-y-1.5 text-base text-chrome-ink">
                     {health.brakes.map((brake) => (
                         <li key={brake.provider}>
                             {brake.minutesLeft === null
@@ -63,8 +63,8 @@ export function DataSourcesHealthView({ health, t, formatDate }: {
                 </ul>
             ) : null}
             {health.unchecked.length > 0 ? (
-                <details className="mt-3 text-base text-gray-400">
-                    <summary className="flex min-h-11 cursor-pointer items-center py-2 text-base text-gray-200">
+                <details className="mt-3 text-base text-ink-secondary">
+                    <summary className="flex min-h-11 cursor-pointer items-center py-2 text-base text-ink-emphasis">
                         {t('settings.sourcesHealth.uncheckedTitle', { count: health.unchecked.length })}
                     </summary>
                     <p className="leading-6">{health.unchecked.map((s) => s.name).join(' · ')}</p>

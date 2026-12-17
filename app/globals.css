@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant appearance-light (&:where([data-appearance="light"] *, [data-appearance-preview="light"] *));
 
 @theme inline {
     --color-background: var(--background);
@@ -297,6 +298,9 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-theme-separator: #27272a;
     --color-ink-heading: #fafafa;
     --color-ink-emphasis: #f4f4f5;
+    --color-ink-secondary: var(--color-gray-400);
+    --color-recessed-surface: var(--color-gray-950);
+    --color-feedback-error-detail: var(--color-red-200);
     --color-ink-maximum: #ffffff;
     --color-accent-ink: var(--color-teal-300);
     --color-nav-active: var(--color-teal-400);
@@ -413,6 +417,9 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-theme-separator: #b5c2c9;
     --color-ink-heading: #20272e;
     --color-ink-emphasis: #283641;
+    --color-ink-secondary: #475569;
+    --color-recessed-surface: #ecf1f2;
+    --color-feedback-error-detail: #991b1b;
     --color-ink-maximum: #141c23;
     --color-accent-ink: #0f766e;
     --color-nav-active: #0f766e;

@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('settings.pages.connections.title') };
 }
 
-const targetClass = 'scroll-mt-14 [&_:focus-visible]:scroll-mt-14 target:border-teal-400/60 focus-visible:outline-2 focus-visible:outline-teal-300';
+const targetClass = 'scroll-mt-14 [&_:focus-visible]:scroll-mt-14 target:border-nav-active/60 focus-visible:outline-2 focus-visible:outline-accent-ink';
 
 export default async function SettingsConnectionsPage() {
   try {
@@ -51,17 +51,17 @@ export default async function SettingsConnectionsPage() {
 
   const content = (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.connections.title')}</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-ink-heading">{t('settings.pages.connections.title')}</h1>
       <SettingsNav />
       <ConnectionShortcuts />
       <Panel id="ibkr" tabIndex={-1} aria-label={t('settings.ibkr.title')} title={t('settings.ibkr.title')} className={targetClass}>
         {sync.kind === 'stale' && lastSyncDate ? (
-          <p role="alert" className="mb-4 rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-200">
+          <p role="alert" className="mb-4 rounded-lg border border-chrome-search-border/50 bg-surface-2/20 p-4 text-base text-ink-emphasis">
             {t('settings.pages.connections.stale', { days: sync.days, date: lastSyncDate })}
           </p>
         ) : null}
         {sync.kind === 'never' ? (
-          <p role="alert" className="mb-4 rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-300">
+          <p role="alert" className="mb-4 rounded-lg border border-chrome-search-border/50 bg-surface-2/20 p-4 text-base text-chrome-ink">
             {t('settings.pages.connections.neverSynced')}
           </p>
         ) : null}
