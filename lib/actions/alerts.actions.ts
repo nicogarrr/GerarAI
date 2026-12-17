@@ -540,9 +540,11 @@ export async function getRecentTriggeredAlerts(limit = 20): Promise<TriggeredAle
 }
 
 /** Página fresca: totales y filas provienen de la misma proyección, sin cachés independientes. */
-export async function getAlertInbox(offset = 0, priorityOnly = true): Promise<AlertInbox> {
+export async function getAlertInbox(offset = 0, priorityOnly = true, search = ''): Promise<AlertInbox> {
     const keys = await alertCacheKeys();
-    if (!Number.isSafeInteger(offset) || offset < 0 || typeof priorityOnly !== 'boolean') {
+    const needle = typeof search === 'string' ? search.trim().toUpperCase() : '';
+    if (!Number.isSafeInteger(offset) || offset < 0 || typeof priorityOnly !== 'boolean'
+        || typeof search !== 'string' || needle.length > 20) {
         throw new ValidationError('Página de alertas no válida', 'offset');
     }
     // La proyección exacta tria todas las abiertas (534 hechos con 741
@@ -553,35 +555,40 @@ export async function getAlertInbox(offset = 0, priorityOnly = true): Promise<Al
     // al actuar sobre una alerta o una regla; el fallback de motor
     // anterior (page null) no se cachea.
     return cachedFetch(
-        `alerts:user:${keys.user}:inbox:${offset}:${priorityOnly}`,
-        () => fetchAlertInboxPage(offset, priorityOnly),
+        `alerts:user:${keys.user}:inbox:${offset}:${priorityOnly}:${needle}`,
+        () => fetchAlertInboxPage(offset, priorityOnly, needle),
         15,
         { validate: (data) => data.page !== null },
     );
 }
 
-async function fetchAlertInboxPage(offset: number, priorityOnly: boolean): Promise<AlertInbox> {
-    const query = `limit=${INBOX_PAGE_SIZE}&offset=${offset}&priority_only=${priorityOnly}`;
+async function fetchAlertInboxPage(offset: number, priorityOnly: boolean, needle = ''): Promise<AlertInbox> {
+    const query = `limit=${INBOX_PAGE_SIZE}&offset=${offset}&priority_only=${priorityOnly}`
+        + (needle ? `&q=${encodeURIComponent(needle)}` : '');
     try {
         const response = await researchRequest<{ items: ResearchAlertRow[] }>(`/api/alerts/inbox?${query}`);
         const recent = response.items.map(toTriggeredAlert);
         const page = parseInboxPage(response, recent.length);
         const isPriority = (item: TriggeredAlertDelivery) =>
             item.status === 'open' && ['critical', 'high'].includes(item.severity);
-        if (!page || (page.priorityOnly && !recent.every(isPriority))) {
+        // La página debe declarar la búsqueda pedida: un motor que la
+        // ignore devolvería la primera página sin filtrar disfrazada de
+        // resultado de búsqueda en toda la bandeja.
+        if (!page || (page.priorityOnly && !recent.every(isPriority))
+            || (page.query ?? '') !== needle) {
             throw new Error('Invalid alert inbox page');
         }
         if (page.priorityOnly === priorityOnly) return { recent, page };
         // Durante el despliegue, el motor anterior devuelve el historial al
         // agotarse la prioridad. Solo se corrige ese caso con total verificado.
         if (priorityOnly && actionableCount(page.openCount) === 0 && !recent.some(isPriority)) {
-            return { recent: [], page: { ...page, priorityOnly: true, offset: 0 } };
+            return { recent: [], page: { ...page, priorityOnly: true, offset: 0, query: needle || null, filteredTotal: needle ? 0 : null } };
         }
         throw new Error('Unexpected alert inbox filter');
     } catch (error) {
         // Despliegue escalonado: solo el 404 de un motor anterior permite
         // mostrar una muestra local, siempre identificada como tal.
-        if (error instanceof AppError && error.statusCode === 404 && offset === 0 && priorityOnly) {
+        if (error instanceof AppError && error.statusCode === 404 && offset === 0 && priorityOnly && !needle) {
             return { recent: await getRecentTriggeredAlerts(30), page: null };
         }
         throw error;

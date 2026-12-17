@@ -378,6 +378,18 @@ export function AlertsList(props: Props) {
     const focusAfterPaging = useRef(false);
     const [openRows, setOpenRows] = useState<Set<string>>(initialUrlState.openRows);
     const [openGroups, setOpenGroups] = useState<Set<string>>(initialUrlState.openGroups);
+    // Al buscar otro ticker, los grupos desplegados del valor anterior
+    // quedaban residuales en la URL (?q=SAN&groups=group:ASTS): al
+    // quitar la búsqueda reaparecía desplegado un grupo que ya no
+    // estabas mirando. Cambiar la búsqueda repliega los grupos; el
+    // enlace compartido con q+groups del mismo valor se respeta al
+    // montar porque solo se actúa cuando la búsqueda CAMBIA.
+    const previousQuery = useRef(query);
+    useEffect(() => {
+        if (previousQuery.current === query) return;
+        previousQuery.current = query;
+        setOpenGroups((groups) => (groups.size ? new Set<string>() : groups));
+    }, [query]);
     useEffect(() => {
         writeListUrlState({ query, filter, openRows, openGroups });
     }, [query, filter, openRows, openGroups]);

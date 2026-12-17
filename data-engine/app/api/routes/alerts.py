@@ -753,6 +753,13 @@ class AlertInboxPageOut(BaseModel):
     # disfraza de lectura exacta.
     as_of: datetime | None = None
     stale: bool = False
+    # Búsqueda por ticker aplicada en servidor sobre TODA la bandeja
+    # (no solo la página cargada): `query` la declara y
+    # `filtered_total` es el tamaño de la vista filtrada que pagina la
+    # UI. `total` y `open_count` siguen siendo los globales sin
+    # filtrar, para que buscar no encoja la campana ni el resumen.
+    query: str | None = None
+    filtered_total: int | None = None
 
 
 def _visible_alerts(db, now, ticker=None, status=None, include_snoozed=False):
@@ -1568,10 +1575,19 @@ def alert_inbox(
     limit: Annotated[int, Query(ge=1, le=100)] = 15,
     offset: Annotated[int, Query(ge=0)] = 0,
     priority_only: bool = True,
+    q: Annotated[str | None, Query(max_length=20)] = None,
     db: Session = Depends(get_db),
 ) -> AlertInboxPageOut:
-    """Bandeja de alertas con totales anteriores al corte y a la vista de prioridad."""
-    return _inbox_page(db, limit=limit, offset=offset, priority_only=priority_only)
+    """Bandeja de alertas con totales anteriores al corte y a la vista de prioridad.
+
+    `q` busca por subcadena de ticker en toda la bandeja (mismo
+    criterio que el buscador de reglas de la UI), antes de paginar:
+    filtrar solo la página ya cargada escondía avisos del valor que
+    vivían en otra página y el «sin coincidencias» era falso.
+    """
+    return _inbox_page(
+        db, limit=limit, offset=offset, priority_only=priority_only, query=q,
+    )
 
 
 @router.get("", response_model=list[ResearchAlertOut])
@@ -1656,7 +1672,7 @@ def _present_watch_alert(
 
 def _inbox_page(
     db, *, limit, offset=0, priority_only=False, ticker=None, status=None,
-    include_snoozed=False, sample=False,
+    include_snoozed=False, sample=False, query=None,
 ):
     _t0 = time.monotonic()
     now = datetime.now(UTC)
@@ -1683,11 +1699,34 @@ def _inbox_page(
         )
     open_count = _open_counts(representatives, now)
     total = open_count.open if priority_projection else len(representatives)
+    # Búsqueda en servidor sobre los representantes ya triados de toda
+    # la bandeja: la proyección (y su caché) no cambia, solo el
+    # conjunto que se ordena y pagina. Un aviso sin ticker no coincide
+    # con ninguna búsqueda por ticker, igual que en la UI.
+    needle = query.strip().upper() if isinstance(query, str) else ""
+    pool = representatives
+    filtered_total = None
+    if needle:
+        pool = [
+            row for row in representatives
+            if row.ticker and needle in row.ticker.strip().upper()
+        ]
+        filtered_total = (
+            sum(
+                1 for row in pool
+                if is_open(row, now)
+                and row.effective_severity in ("critical", "high")
+            )
+            if priority_only else len(pool)
+        )
     # Cero pendientes termina la revisión; el historial requiere una petición
     # explícita. No ordenar ni hidratar sus filas al agotarse la prioridad.
-    size = open_count.critical + open_count.high if priority_only else total
+    if filtered_total is not None:
+        size = filtered_total
+    else:
+        size = open_count.critical + open_count.high if priority_only else total
     weights = _portfolio_weights(db) if size else {}
-    ordered = _ordered_inbox(representatives, now, ticker, weights) if size else []
+    ordered = _ordered_inbox(pool, now, ticker, weights) if size else []
     if offset >= size:
         offset = ((size - 1) // limit) * limit if size else 0
     selected_rows = ordered[offset:min(offset + limit, size)]
@@ -1837,6 +1876,7 @@ def _inbox_page(
         items=result, open_count=open_count, total=total,
         offset=offset, limit=limit, priority_only=priority_only,
         as_of=projection_meta["as_of"], stale=projection_meta["stale"],
+        query=needle or None, filtered_total=filtered_total,
     )
 
 

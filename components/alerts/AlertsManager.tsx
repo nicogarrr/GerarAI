@@ -410,7 +410,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const pageSeq = useRef(0);
     // The confirmed count becomes unknown after triage until a current, fresh inbox verifies it.
     const inboxCountNeedsVerification = useRef(false);
-    const failedPage = useRef<{ offset: number; priorityOnly: boolean } | null>(null);
+    const failedPage = useRef<{ offset: number; priorityOnly: boolean; query: string } | null>(null);
     const refreshInFlight = useRef(false);
     const [showAllTriggered, setShowAllTriggered] = useState(false);
     /**
@@ -426,8 +426,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         // su efecto no limpia el ?q=: se quita aquí sin tocar el resto.
         if (typeof window !== 'undefined' && window.location.pathname.endsWith('/alerts')) {
             const params = new URLSearchParams(window.location.search);
-            if (params.has('q')) {
+            if (params.has('q') || params.has('groups')) {
                 params.delete('q');
+                // Grupos desplegados del valor buscado: sin búsqueda ya
+                // no describen lo que se mira y reaparecían al recargar.
+                params.delete('groups');
                 const search = params.toString();
                 window.history.replaceState(window.history.state, '',
                     `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
@@ -462,23 +465,34 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // local solo se utiliza en una copia antigua o sin el nuevo contrato.
     // Una muestra o copia antigua tampoco debe abrir el historial entre
     // dos lecturas ni tras un fallo. No inferir un cero de esas muestras.
-    // Solo la muestra sin bandeja exacta (total calculando, error o
-    // copia guardada) bloquea el triaje. Con la página exacta ya
-    // pintada, un refresco de fondo no deshabilita Reconocer/Descartar:
-    // actuar descarta la respuesta en vuelo por secuencia (pageSeq) y
-    // relee la bandeja, así que bloquearlo solo dejaba los botones en
-    // gris sin motivo durante cada refresco.
+    // Mientras el total se calcula, la muestra NO bloquea el triaje:
+    // reconocer/descartar actúa por id sobre el aviso real, invalida
+    // la bandeja en vuelo (pendingInboxInvalidated) y relee la exacta
+    // ya triada. Dejar los botones en gris durante todo el cálculo
+    // era bloquear la UI sin motivo. Solo bloquea una lectura fallida
+    // (muestra posiblemente vieja, con su motivo y reintento) o la
+    // copia guardada, cuyos botones ni se pintan.
     const previewOnly = !page && (pageBusy || inboxError || showingCache);
+    const triageBlocked = !page && (inboxError || showingCache);
     const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(previewOnly ? triggered.filter(isActionable) : triggered);
     const showInbox = page !== null || (!loading && distinctTriggered.length > 0);
     const searchingTicker = tickerQuery.trim() !== '';
+    const normalizedQuery = tickerQuery.trim().toUpperCase();
+    // La búsqueda la aplica el servidor a toda la bandeja antes de
+    // paginar (efecto con debounce más abajo). Hasta que esa página
+    // llega, el filtro local sobre lo cargado es solo un adelanto y
+    // se declara «buscando en toda la bandeja», sin dar por cerrado
+    // un «sin coincidencias» de la página actual.
+    const serverSearchApplied = searchingTicker && page !== null
+        && (page.query ?? '') === normalizedQuery;
+    const serverSearchPending = searchingTicker && !serverSearchApplied;
     // Con búsqueda se despliega la página/muestra entera antes de
     // filtrar: plegar a lo accionable o a 5 tarjetas escondía
     // coincidencias del valor buscado tras «ver el resto».
     const unfilteredView = page
         ? { visible: triggered, actionableCount: 0, hiddenCount: 0 }
         : triageTriggeredView(distinctTriggered, showAllTriggered || searchingTicker);
-    const triggeredView = searchingTicker
+    const triggeredView = searchingTicker && !serverSearchApplied
         ? { ...unfilteredView, visible: unfilteredView.visible.filter((item) => matchesTickerQuery(item.ticker, tickerQuery)) }
         : unfilteredView;
     const lastPageKey = useRef<string | null>(null);
@@ -582,7 +596,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
      *  el retorno con la muestra no debe pisarla. */
     const earlyInboxSeq = useRef<number | null>(null);
     const earlyInboxRecent = useRef<TriggeredAlertDelivery[] | null>(null);
-    const loadPageRef = useRef<(offset: number, priorityOnly: boolean, afterMutation?: boolean, quiet?: boolean) => Promise<void>>(async () => {});
+    const loadPageRef = useRef<(offset: number, priorityOnly: boolean, afterMutation?: boolean, quiet?: boolean, query?: string) => Promise<void>>(async () => {});
+    /** Última búsqueda ya pedida al servidor (la inicial viaja en el
+     *  overview): el efecto de búsqueda solo pide cuando cambia. */
+    const lastServerQuery = useRef((searchParams.get('q') ?? '').trim().toUpperCase());
+    const pagePriorityRef = useRef(true);
+    useEffect(() => {
+        if (page) pagePriorityRef.current = page.priorityOnly;
+    }, [page]);
     const loadAlertsRef = useRef<(background?: boolean) => Promise<void>>(async () => {});
     const rateRetryTimer = useRef<number | null>(null);
     /** Intentos de sondeo de frescura de la página fechada actual. */
@@ -601,7 +622,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             rateRetryTimer.current = null;
             if (!activeMount.current) return;
             const target = inboxCountNeedsVerification.current ? failedPage.current : null;
-            if (target) void loadPageRef.current(target.offset, target.priorityOnly);
+            if (target) void loadPageRef.current(target.offset, target.priorityOnly, false, false, target.query);
             else void loadAlertsRef.current(true);
         }, ALERTS_RATE_RETRY_MS);
     };
@@ -725,14 +746,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     return;
                 } else if ('inboxError' in arrival || !canAcceptPage(arrival.page)) {
                     setInboxError(true);
-                    failedPage.current = { offset: 0, priorityOnly: true };
+                    failedPage.current = { offset: 0, priorityOnly: true, query: tickerQuery.trim().toUpperCase() };
                 } else {
                     earlyInboxSeq.current = seq;
                     earlyInboxRecent.current = arrival.recent;
                     setTriggered(arrival.recent);
                     acceptPage(arrival.page);
                     setInboxError(false);
-                    if (userId && overviewAlerts && arrival.page) {
+                    if (userId && overviewAlerts && arrival.page && !arrival.page.query) {
                         writeCachedAlertsOverview(cache, userId, {
                             alerts: overviewAlerts,
                             recent: arrival.recent.map((item) => ({
@@ -746,7 +767,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 refreshInFlight.current = false;
                 setPageBusy(false);
                 setInboxRefreshing(false);
-            });
+            }, tickerQuery);
             inboxPending = (pending ?? false) && !inboxDelivered;
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
             // esta llegó tarde y no debe pisar la lista.
@@ -806,7 +827,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     if (inboxPending) setPageBusy(true);
                 }
                 const unverified = !inboxPending && !inboxDelivered && !canAcceptPage(firstPage ?? null);
-                if (failed || unverified) failedPage.current = { offset: 0, priorityOnly: true };
+                if (failed || unverified) failedPage.current = { offset: 0, priorityOnly: true, query: tickerQuery.trim().toUpperCase() };
                 // Con la exacta conservada y la nueva en vuelo, el error
                 // anterior no se borra hasta que la bandeja llegue:
                 // borrarlo y que luego falle era otro parpadeo del estado.
@@ -816,7 +837,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             }
             setShowAllTriggered(false);
             setCachedAt(null);
-            if (userId && !failed && !inboxPending) {
+            // Con búsqueda, recent es la página filtrada: guardarla como
+            // copia general enseñaría solo ese valor al remontar sin filtro.
+            if (userId && !failed && !inboxPending && !tickerQuery.trim()) {
                 // Solo el dato real y fresco se guarda; un fallo nunca pisa
                 // el último dato bueno.
                 const snapshot: CachedAlertsOverview = {
@@ -873,7 +896,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         }
     };
 
-    const loadPage = async (offset: number, priorityOnly: boolean, afterMutation = false, quiet = false) => {
+    const loadPage = async (
+        offset: number, priorityOnly: boolean, afterMutation = false, quiet = false,
+        queryOverride?: string,
+    ) => {
+        const search = (queryOverride ?? tickerQuery).trim().toUpperCase();
         if (!mayMutate()) return;
         const request = ++pageSeq.current;
         refreshInFlight.current = true;
@@ -889,10 +916,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             setStalePollAttempt(0);
         }
         try {
-            const next = await fetchAlertInbox(offset, priorityOnly);
+            const next = await fetchAlertInbox(offset, priorityOnly, undefined, search);
             if (!mayMutate() || request !== pageSeq.current) return;
             if (!canAcceptPage(next.page)) {
-                failedPage.current = { offset, priorityOnly };
+                failedPage.current = { offset, priorityOnly, query: search };
                 setInboxError(true);
                 return;
             }
@@ -905,7 +932,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             if (error instanceof Error && error.message === 'alert inbox http 429') {
                 // Límite transitorio: la página y el badge anteriores
                 // siguen valiendo hasta el reintento tras la ventana.
-                failedPage.current = { offset, priorityOnly };
+                failedPage.current = { offset, priorityOnly, query: search };
                 setInboxError(true);
                 scheduleRateRetry();
                 return;
@@ -924,7 +951,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 setTriggered([]);
                 acceptPage(null, true);
             }
-            failedPage.current = { offset, priorityOnly };
+            failedPage.current = { offset, priorityOnly, query: search };
             setInboxError(true);
         } finally {
             if (request === pageSeq.current) {
@@ -943,7 +970,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // anterior ya no es válida. Reintentar solo la GET al reconectar.
             const target = failedPage.current ?? page;
             if (target && !loading && !refreshInFlight.current && triaging.size === 0 && !loadError) {
-                void loadPage(target.offset, target.priorityOnly);
+                void loadPage(target.offset, target.priorityOnly, false, false, target.query ?? '');
             }
         };
         const refreshRules = () => {
@@ -965,7 +992,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // un triaje, un error o una recarga en curso; al cambiar de página
     // o dejar de estar fechada el contador se reinicia.
     useEffect(() => {
-        const key = page?.stale ? `${page.offset}:${page.priorityOnly}` : null;
+        const key = page?.stale ? `${page.offset}:${page.priorityOnly}:${page.query ?? ''}` : null;
         if (key !== stalePollKey.current) {
             stalePollKey.current = key;
             // Reiniciar el contador re-ejecuta el efecto; si ya era 0
@@ -975,7 +1002,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         if (!key || !page || pageBusy || inboxError || loadError || loading
             || showingCache || triaging.size > 0 || refreshInFlight.current
             || stalePollAttempt >= ALERTS_STALE_POLL_MAX) return;
-        const { offset, priorityOnly } = page;
+        const { offset, priorityOnly, query } = page;
         let onVisible: (() => void) | null = null;
         const timer = window.setTimeout(() => {
             if (!activeMount.current) return;
@@ -987,7 +1014,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 return;
             }
             setStalePollAttempt((attempt) => attempt + 1);
-            void loadPageRef.current(offset, priorityOnly, false, true);
+            void loadPageRef.current(offset, priorityOnly, false, true, query ?? '');
         }, ALERTS_STALE_POLL_MS);
         return () => {
             window.clearTimeout(timer);
@@ -996,6 +1023,21 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         // loadPageRef es estable por ref; el resto son las guardas.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [page, pageBusy, inboxError, loadError, loading, showingCache, triaging, stalePollAttempt, stalePollTick]);
+
+    // Buscador de la bandeja en servidor: al cambiar el ticker se pide
+    // la primera página filtrada de TODA la bandeja (debounce para no
+    // pedir por tecla; la secuencia de loadPage descarta respuestas
+    // tardías si se sigue tecleando). Quitar la búsqueda vuelve a la
+    // página sin filtrar de la misma vista (prioridad/historial).
+    useEffect(() => {
+        const normalized = tickerQuery.trim().toUpperCase();
+        if (normalized === lastServerQuery.current) return;
+        const timer = window.setTimeout(() => {
+            lastServerQuery.current = normalized;
+            void loadPageRef.current(0, pagePriorityRef.current, false, false, normalized);
+        }, 350);
+        return () => window.clearTimeout(timer);
+    }, [tickerQuery]);
 
     useEffect(() => {
         // Carga inicial tras montar: el setState de loadAlerts no es síncrono
@@ -1357,11 +1399,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     });
 
     const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
-        // La muestra provisional (total aún calculando, caché o error de
-        // lectura) no admite triaje: actOnTriggeredAlert obraría sobre
-        // datos que aún no son la bandeja real. Solo se bloquea la
-        // mutación; las lecturas que sacan de la muestra siguen libres.
-        if (!mayMutate() || previewOnly) return;
+        // Con el total aún calculando el triaje sí actúa: la mutación
+        // va por id, la bandeja en vuelo se invalida y al terminar se
+        // relee la exacta. Solo una lectura fallida o la copia
+        // guardada (triageBlocked) lo impiden, con motivo visible.
+        if (!mayMutate() || triageBlocked) return;
         const actFn = optionalAction(() => actOnTriggeredAlert);
         if (triaging.has(item.id) || !actFn) return;
         if (pageBusy && !page) pendingInboxInvalidated.current = true;
@@ -1375,7 +1417,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // todos los botones deshabilitados hasta que el triaje del
             // historial entero respondía. Fuera de la bandeja (muestra o
             // historial) se conserva con su estado nuevo.
-            setTriggered((prev) => page
+            setTriggered((prev) => page || previewOnly
                 ? prev.filter((row) => row.id !== item.id)
                 : prev.map((row) => (row.id === item.id ? { ...row, status: updated.status } : row)));
             // Remove the old bell count as soon as an open alert is changed.
@@ -1386,8 +1428,22 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 publishInboxCount(null);
                 setPage((prev) => {
                     if (!prev) return prev;
-                    return { ...prev, openCount: decrementOpenCount(prev.openCount, displaySeverity(item)) };
+                    return {
+                        ...prev,
+                        openCount: decrementOpenCount(prev.openCount, displaySeverity(item)),
+                        // La vista filtrada pierde este hecho ya, sin
+                        // esperar a la relectura; en historial el hecho
+                        // sigue contando y filteredTotal no baja.
+                        ...(prev.priorityOnly && typeof prev.filteredTotal === 'number'
+                            ? { filteredTotal: Math.max(0, prev.filteredTotal - 1) }
+                            : {}),
+                    };
                 });
+            } else if (!page && item.status === 'open') {
+                // Triaje sobre la muestra: la campana anterior ya no
+                // vale y solo la bandeja exacta releída la confirma.
+                inboxCountNeedsVerification.current = true;
+                publishInboxCount(null);
             }
             toast.success(
                 action === 'acknowledge'
@@ -1396,8 +1452,12 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             );
             // Relectura en segundo plano, sin retener el triaje: su
             // secuencia (pageSeq) descarta respuestas viejas si el
-            // usuario sigue descartando mientras llega.
+            // usuario sigue descartando mientras llega. Sin página
+            // exacta (total calculando) se pide ya la primera: manda
+            // sobre la llegada inicial, que aún traería el aviso
+            // recién triado.
             if (page) void loadPage(page.offset, page.priorityOnly, true);
+            else if (previewOnly) void loadPage(0, true, true);
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
             toast.error(ti('alerts.triggered.actionError'));
@@ -1879,7 +1939,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     <Button type="button" variant="outline" disabled={pageBusy} className="min-h-11"
                         onClick={() => {
                             const request = failedPage.current;
-                            if (request) void loadPage(request.offset, request.priorityOnly);
+                            if (request) void loadPage(request.offset, request.priorityOnly, false, false, request.query);
                             else void loadAlerts(true);
                         }}>
                         {ti('common.actions.retry')}
@@ -1931,20 +1991,21 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             </p>
                         );
                     })()}
-                    {/* La búsqueda por ticker también filtra esta bandeja.
-                        El alcance se declara: filtra la página/muestra
-                        cargada, no promete que no haya avisos del valor
-                        en otra página o en el historial. */}
+                    {/* La búsqueda por ticker filtra toda la bandeja en
+                        servidor antes de paginar; mientras esa página
+                        llega se declara la búsqueda en curso y el
+                        filtro local es solo un adelanto. */}
                     {searchingTicker ? (
-                        <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-300">
+                        <div role="status" aria-busy={serverSearchPending} className="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-300">
                             <span>
-                                {triggeredView.visible.length > 0
-                                    ? ti('alerts.triggered.searchFilterNote', {
-                                        query: tickerQuery.trim(),
-                                        shown: triggeredView.visible.length,
-                                        total: unfilteredView.visible.length,
-                                    })
-                                    : ti('alerts.triggered.searchNoMatch', { query: tickerQuery.trim() })}
+                                {serverSearchPending
+                                    ? ti('alerts.triggered.searchingNote', { query: tickerQuery.trim() })
+                                    : (page?.filteredTotal ?? 0) > 0
+                                        ? ti('alerts.triggered.searchFilterNote', {
+                                            query: tickerQuery.trim(),
+                                            total: page?.filteredTotal ?? 0,
+                                        })
+                                        : ti('alerts.triggered.searchNoMatch', { query: tickerQuery.trim() })}
                             </span>
                             <Button type="button" variant="outline" size="sm" className="min-h-11 px-3"
                                 onClick={clearTickerQuery}>
@@ -1952,7 +2013,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             </Button>
                         </div>
                     ) : null}
-                    {previewOnly && !showingCache && triggeredView.visible.length > 0 ? (
+                    {triageBlocked && !showingCache && triggeredView.visible.length > 0 ? (
                         <p id="alerts-triage-blocked-reason" role="status" className="mt-2 text-sm text-gray-400">
                             {ti('alerts.triggered.triageBlockedReason')}
                         </p>
@@ -2043,9 +2104,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'acknowledge')}
-                                            disabled={previewOnly || triaging.has(item.id)}
-                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : previewOnly ? ti('alerts.triggered.triageBlockedReason') : ti('alerts.triggered.acknowledgeHint')}
-                                            aria-describedby={previewOnly ? 'alerts-triage-blocked-reason' : undefined}
+                                            disabled={triageBlocked || triaging.has(item.id)}
+                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : triageBlocked ? ti('alerts.triggered.triageBlockedReason') : ti('alerts.triggered.acknowledgeHint')}
+                                            aria-describedby={triageBlocked ? 'alerts-triage-blocked-reason' : undefined}
                                             aria-busy={triaging.has(item.id)}
                                             className="min-h-[44px] flex-1 gap-1.5 px-2 text-sm sm:min-h-11 sm:flex-none sm:px-3"
                                         >
@@ -2058,9 +2119,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             type="button"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'resolve')}
-                                            disabled={previewOnly || triaging.has(item.id)}
-                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : previewOnly ? ti('alerts.triggered.triageBlockedReason') : ti('alerts.triggered.dismissHint')}
-                                            aria-describedby={previewOnly ? 'alerts-triage-blocked-reason' : undefined}
+                                            disabled={triageBlocked || triaging.has(item.id)}
+                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : triageBlocked ? ti('alerts.triggered.triageBlockedReason') : ti('alerts.triggered.dismissHint')}
+                                            aria-describedby={triageBlocked ? 'alerts-triage-blocked-reason' : undefined}
                                             aria-busy={triaging.has(item.id)}
                                             className="min-h-[44px] flex-1 gap-1.5 px-2 text-sm sm:min-h-11 sm:flex-none sm:px-3"
                                         >
