@@ -15,7 +15,7 @@ const METRICS = [
     { key: 'revenue_growth', direction: 'desc' as const, operator: '>=' as const, threshold: 0.05 },
     { key: 'net_debt_to_ebitda', direction: 'asc' as const, operator: '<=' as const, threshold: 2 },
     { key: 'dividend_yield_ttm', direction: 'desc' as const, operator: '>=' as const, threshold: 0.02 },
-];
+] as const;
 
 // BacktestRequest admite hasta 1.000 pb por componente. Dos tercios del
 // coste se envían como deslizamiento, por eso el máximo del total es 1.500 pb.
@@ -99,7 +99,7 @@ export default function ScreenerBacktestPanel() {
     const costInput = useRef<HTMLInputElement>(null);
     const topNInput = useRef<HTMLInputElement>(null);
     const yearsInput = useRef<HTMLInputElement>(null);
-    const [metricKey, setMetricKey] = useState('roic');
+    const [metricKey, setMetricKey] = useState<(typeof METRICS)[number]['key']>('roic');
     const [threshold, setThreshold] = useState(() => formatNumberForInput(METRICS[0].threshold));
     const [topN, setTopN] = useState('10');
     const [rebalance, setRebalance] = useState<'monthly' | 'quarterly'>('quarterly');
