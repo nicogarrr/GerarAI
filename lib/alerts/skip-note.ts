@@ -20,6 +20,9 @@ type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
  */
 const NOTAS: Record<string, TranslationKey> = {
     skipped_session_gap: 'alerts.skipNote.sessionGap',
+    // Split efectivo tras el último cierre guardado: su base (vieja o ya
+    // ajustada) no se puede saber; no se compara hasta un cierre posterior.
+    skipped_split_basis_unknown: 'alerts.skipNote.splitBasisUnknown',
 };
 
 export function alertSkipNote(
