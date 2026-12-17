@@ -1013,3 +1013,76 @@ def test_comentarios_y_feed_declaran_su_paginacion(db):
     assert feed["total"] >= 2
     assert feed["has_more"] is True
     assert feed["next_offset"] == 1
+
+
+def test_correccion_per_se_resuelve_al_retirar_la_afirmacion(db):
+    """Nueva versión sin el PER afirmado: la corrección no queda open."""
+    from app.models import CalculatedMetric, Company, FinancialFact
+    from app.models.community_thesis import CommunityThesisCorrection
+
+    company = Company(ticker="SAN", name="Banco Ejemplo", exchange="BME",
+                      currency="EUR", company_type="bank",
+                      valuation_model="dcf")
+    db.add(company)
+    db.flush()
+    fact = FinancialFact(company_id=company.id, metric="net_income", value=100,
+                         fiscal_year=2025, period="annual", source_type="sec")
+    db.add(fact)
+    db.flush()
+    db.add(CalculatedMetric(
+        company_id=company.id, metric="pe_ratio", source_fact_ids=[fact.id],
+        period="ttm", status="ok", value=20.0, formula="precio / BPA"))
+    db.commit()
+    as_user(db, 1, "author", "luz")
+    first = service.check_corrections(db, db.info["public_id"])
+    assert first["corrections_created"] == 1
+    assert first["corrections_count"] == 1
+    v2 = service.publish_new_version(
+        db, db.info["public_id"],
+        content=("Segunda versión de la tesis sobre el banco, con foso "
+                 "durable y cifras actualizadas sin múltiplo afirmado.").encode(),
+        filename="tesis-v2.txt", content_type="text/plain")
+    assert v2["version"] == 2
+    assert v2["corrections"] == []
+    assert v2["corrections_count"] == 0
+    row = db.scalar(select(CommunityThesisCorrection).where(
+        CommunityThesisCorrection.publication_id == db.info["public_id"]))
+    assert row.status == "resolved"
+    assert row.citation["resolved_reason"] == "claim_retired"
+    assert row.citation["resolved_in_version"] == 2
+    # Re-chequear no la resucita ni crea otra.
+    again = service.check_corrections(db, db.info["public_id"])
+    assert again["corrections_created"] == 0
+    assert again["corrections_count"] == 0
+
+
+def test_notificaciones_declaran_si_hay_mas(db):
+    as_user(db, 2, "reader", "marco")
+    service.create_comment(db, db.info["public_id"], "Primero")
+    service.create_comment(db, db.info["public_id"], "Segundo")
+    as_user(db, 1, "author", "luz")
+    inbox = service.notifications(db, limit=1)
+    assert len(inbox["items"]) == 1
+    assert inbox["has_more"] is True
+    full = service.notifications(db, limit=50)
+    assert len(full["items"]) == 2
+    assert full["has_more"] is False
+
+
+def test_biblioteca_comunidad_declara_total_al_cortar(db):
+    from app.services.knowledge_library_service import KnowledgeLibraryService
+
+    for index in range(3):
+        db.add(KnowledgeDocument(
+            tenant_id=1, title=f"Tesis legado {index}", author="luz",
+            document_type="own_thesis", ticker="SAN", language="es",
+            status="ready", checksum=f"legado-{index}",
+            metadata_={"visibility": "community", "public": True,
+                       "public_license": "Tesis propia compartida",
+                       "upload": {"version": 1, "is_latest": True}}))
+    db.commit()
+    as_user(db, 2, "reader", "marco")
+    page = KnowledgeLibraryService.community_theses_page(db, limit=2)
+    assert len(page["items"]) == 2
+    assert page["total"] == 3
+    assert len(KnowledgeLibraryService.community_theses(db, limit=2)) == 2
