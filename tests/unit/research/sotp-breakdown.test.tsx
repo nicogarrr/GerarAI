@@ -290,7 +290,7 @@ describe('SotpBreakdownView · cuentas británicas escaneadas', () => {
     render(<SotpBreakdownView data={withCh} t={createTranslator('es')} fmt={createFormatters('es')} locale="es" ticker="FFH.TO" editable={false} />);
     const box = screen.getByTestId('sotp-companies-house');
     expect(box.textContent).toContain('Cuentas británicas escaneadas (Companies House)');
-    expect(box.textContent).toContain('Patrimonio total: 2.723,8 $m');
+    expect(box.textContent).toContain('Patrimonio total: 2.723,8 M US$');
     expect(box.textContent).toContain('«Cash and cash equivalents 24 577.2 476.4»');
     expect(box.textContent).toContain('Comprobación: activo 9681.1 = pasivo 6957.3 + patrimonio 2723.8');
     const pageLinks = within(box).getAllByRole('link', { name: 'pág. 78' });
