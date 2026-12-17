@@ -14,7 +14,8 @@ import {
     groupAlertEntries,
     groupRuleCount,
     groupTypeCounts,
-    isFiredAlert,
+    hasFiredEver,
+    isCurrentlyTriggeredAlert,
     presentAlertTypes,
     sortFiredFirst,
     type AlertListEntry,
@@ -285,12 +286,15 @@ function AlertRow({
     const f = useFormat();
     const label = props.getLabel(alert);
     const snoozed = props.isSnoozed(alert);
-    const fired = isFiredAlert(alert);
+    const firedNow = isCurrentlyTriggeredAlert(alert);
     const detailId = `alert-detail-${alert._id}`;
-    const status = snoozed ? ti('alerts.list.snoozedUntil', { date: f.formatUserDate(alert.snoozedUntil) }) : fired ? ti('alerts.view.statusFired') : ti('alerts.view.statusActive');
+    // Estado ACTUAL: silenciada, disparada en la última evaluación,
+    // pausada o activa. Que disparara alguna vez es histórico (contador
+    // y filtro lo dicen así) y no tiñe la fila de «Disparada» para siempre.
+    const status = snoozed ? ti('alerts.list.snoozedUntil', { date: f.formatUserDate(alert.snoozedUntil) }) : firedNow ? ti('alerts.view.statusFired') : !alert.isActive ? ti('alerts.view.statusPaused') : ti('alerts.view.statusActive');
     const tone = snoozed
         ? 'border-gray-700 text-gray-300'
-        : fired
+        : firedNow
           ? 'border-teal-700 text-teal-300'
           : 'border-gray-700 text-gray-400';
     return (
@@ -387,7 +391,7 @@ export function AlertsList(props: Props) {
     const visible = useMemo(() => filterAlerts(alerts, filter, query, isSnoozed), [alerts, filter, query, isSnoozed]);
     const entries = useMemo<AlertListEntry[]>(() => groupAlertEntries(sortFiredFirst(visible, isSnoozed)), [visible, isSnoozed]);
     const visibleCount = visible.length;
-    const firedCount = visible.filter(isFiredAlert).length;
+    const firedCount = visible.filter(hasFiredEver).length;
     // El desglose por origen de la cabecera cuenta las MISMAS reglas que el
     // total y las disparadas (las filtradas): contando todas, buscar un
     // ticker dejaba «3 reglas · 1 disparada · 5 tuyas · 700 automáticas»,
@@ -687,7 +691,7 @@ export function AlertsList(props: Props) {
                                                 {[
                                                     ti('alerts.view.groupTitle', { symbol: entry.symbol, count: groupRuleCount(entry) }),
                                                     groupTypeCounts(entry).map(({ kind, count }) => `${typeLabels[kind]} ×${count}`).join(' · '),
-                                                    groupCount(entry.alerts.reduce((n, { alert, duplicates }) => n + (isFiredAlert(alert) ? 1 + duplicates : 0), 0), ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
+                                                    groupCount(entry.alerts.reduce((n, { alert, duplicates }) => n + (hasFiredEver(alert) ? 1 + duplicates : 0), 0), ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
                                                     groupCount(entry.alerts.reduce((n, { alert, duplicates }) => n + (isSnoozed(alert) ? 1 + duplicates : 0), 0), ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
                                                 ]
                                                     .filter(Boolean)

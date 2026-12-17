@@ -94,9 +94,28 @@ export function groupRuleCount(entry: Extract<AlertListEntry, { kind: 'group' }>
     return entry.alerts.reduce((total, item) => total + 1 + item.duplicates, 0);
 }
 
-/** Una regla cuenta como disparada si el motor la ha disparado alguna vez. */
-export function isFiredAlert(alert: Alert): boolean {
+/**
+ * Histórico: el motor ha disparado la regla alguna vez. Es lo que cuentan
+ * el contador de la cabecera, el filtro «han disparado alguna vez» (cuyo
+ * complemento es «sin disparar nunca») y el orden por recencia. NO es el
+ * estado actual: una regla que disparó hace meses y hoy está lejos del
+ * umbral seguía etiquetada «Disparada» como si lo estuviera ahora.
+ */
+export function hasFiredEver(alert: Alert): boolean {
     return Boolean(alert.lastTriggered);
+}
+
+/** Alias histórico de hasFiredEver; no usar para el estado actual. */
+export const isFiredAlert = hasFiredEver;
+
+/**
+ * Estado actual según la última evaluación del motor: disparó en esa
+ * pasada (`last_result.status === 'triggered'`, es decir, la condición se
+ * cumplió y no estaba en cooldown) y la regla sigue activa. Sin esa
+ * marca no se afirma que esté disparada ahora aunque disparara antes.
+ */
+export function isCurrentlyTriggeredAlert(alert: Alert): boolean {
+    return alert.isActive && alert.lastResultStatus === 'triggered';
 }
 
 function firedAt(alert: Alert): number {
@@ -120,15 +139,15 @@ export function sortFiredFirst(
     isSnoozed: (alert: Alert) => boolean = () => false,
 ): Alert[] {
     const originRank = (alert: Alert): number =>
-        isFiredAlert(alert) ? 0 : { mine: 0, unknown: 1, automatic: 2 }[alertOrigin(alert)];
+        hasFiredEver(alert) ? 0 : { mine: 0, unknown: 1, automatic: 2 }[alertOrigin(alert)];
     const band = (alert: Alert): number =>
-        (isSnoozed(alert) ? 6 : 0) + (isFiredAlert(alert) ? 0 : 3) + originRank(alert);
+        (isSnoozed(alert) ? 6 : 0) + (hasFiredEver(alert) ? 0 : 3) + originRank(alert);
     return alerts
         .map((alert, index) => ({ alert, index }))
         .sort((a, b) => {
             const byBand = band(a.alert) - band(b.alert);
             if (byBand !== 0) return byBand;
-            if (isFiredAlert(a.alert) && firedAt(a.alert) !== firedAt(b.alert)) {
+            if (hasFiredEver(a.alert) && firedAt(a.alert) !== firedAt(b.alert)) {
                 return firedAt(b.alert) - firedAt(a.alert);
             }
             return a.index - b.index;
@@ -151,8 +170,8 @@ export function filterAlerts(
         if (needle && !normalizeSymbol(alert.symbol).includes(needle)) return false;
         if (filter === 'all') return true;
         if (filter === 'mine' || filter === 'automatic') return alertOrigin(alert) === filter;
-        if (filter === 'fired') return isFiredAlert(alert);
-        if (filter === 'never_fired') return !isFiredAlert(alert);
+        if (filter === 'fired') return hasFiredEver(alert);
+        if (filter === 'never_fired') return !hasFiredEver(alert);
         if (filter === 'snoozed') return isSnoozed(alert);
         return (alert.ruleType ?? alert.type) === filter;
     });

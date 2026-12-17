@@ -53,6 +53,9 @@ beforeEach(() => {
     api.getUserAlertsResult.mockReset().mockResolvedValue({ ok: true, alerts: many });
     api.getTelegramStatus.mockReset().mockResolvedValue(null);
     api.getRecentTriggeredAlerts.mockReset().mockResolvedValue([]);
+    api.getAlertTickerQuote.mockReset().mockImplementation(async (symbol: string) => ({
+        symbol, price: 100, currency: 'USD', tradingDate: '2026-12-01',
+    }));
 });
 
 const load = async () => {
@@ -64,7 +67,7 @@ const rowCount = () => screen.queryAllByTestId('alert-row').length + screen.quer
 describe('lista compacta de alertas', () => {
     it('69 reglas: resumen con totales y solo 10 entradas visibles', async () => {
         await load();
-        expect(screen.getByTestId('alerts-summary')).toHaveTextContent('69 reglas en 23 valores · 4 disparadas');
+        expect(screen.getByTestId('alerts-summary')).toHaveTextContent('69 reglas en 23 valores · 4 han disparado alguna vez');
         expect(rowCount()).toBe(10);
         expect(screen.getByTestId('alerts-showing')).toHaveTextContent('Filas 1-10 de 23');
     });
@@ -78,7 +81,7 @@ describe('lista compacta de alertas', () => {
 
     it('la cabecera del grupo colapsado muestra cuántas están disparadas y silenciadas', async () => {
         await load();
-        expect(screen.getAllByTestId('alert-group')[0]).toHaveTextContent('T17 · 3 alertas · Precio por encima de ×3 · 1 disparada');
+        expect(screen.getAllByTestId('alert-group')[0]).toHaveTextContent('T17 · 3 alertas · Precio por encima de ×3 · 1 ha disparado alguna vez');
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T05' } });
         expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas · Precio por encima de ×3 · 1 silenciada');
     });
@@ -87,9 +90,9 @@ describe('lista compacta de alertas', () => {
         await load();
         const button = screen.getAllByRole('button', { name: 'Ver las 3 alertas de T17' })[0];
         const described = document.getElementById(button.getAttribute('aria-describedby') ?? '');
-        expect(described).toHaveTextContent('1 disparada');
+        expect(described).toHaveTextContent('1 ha disparado alguna vez');
         expect(described?.textContent).toContain('3\u00a0alertas');
-        expect(described?.textContent).toContain('1\u00a0disparada');
+        expect(described?.textContent).toContain('1\u00a0ha disparado alguna vez');
     });
 
     it('paginación: siguiente página enseña otras 10 y Anterior vuelve', async () => {

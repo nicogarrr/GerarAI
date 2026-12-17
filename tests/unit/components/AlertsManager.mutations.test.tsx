@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
     createAlertResult: vi.fn(), deleteAlert: vi.fn(), getUserAlertsResult: vi.fn(),
     getTelegramStatus: vi.fn(), getRecentTriggeredAlerts: vi.fn(),
-    getAlertBacklogSummary: vi.fn(), archiveAlertBacklog: vi.fn(),
+    getAlertBacklogSummary: vi.fn(), archiveAlertBacklog: vi.fn(), getAlertTickerQuote: vi.fn(),
     bulkSnoozeAutomaticRules: vi.fn(), bulkUnsnoozeAutomaticRules: vi.fn(),
 }));
 const state = vi.hoisted(() => ({ query: '' }));
@@ -75,6 +75,10 @@ beforeEach(() => {
     api.bulkSnoozeAutomaticRules.mockReset().mockResolvedValue({ snoozed: 0 });
     api.bulkUnsnoozeAutomaticRules.mockReset().mockResolvedValue({ restored: 0 });
     api.createAlertResult.mockReset().mockResolvedValue({ ok: true, alert });
+    // El alta de precio exige precio actual evaluado para el símbolo.
+    api.getAlertTickerQuote.mockReset().mockImplementation(async (symbol: string) => ({
+        symbol, price: 150, currency: 'USD', tradingDate: '2026-12-01',
+    }));
     api.deleteAlert.mockReset().mockResolvedValue(undefined);
 });
 
