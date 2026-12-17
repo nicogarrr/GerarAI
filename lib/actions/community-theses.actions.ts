@@ -373,15 +373,20 @@ export async function deleteCommunityThesisComment(
 export async function getCommunityNotifications(): Promise<{
   items: CommunityNotification[];
   channels: { email: boolean; push: boolean };
+  hasMore: boolean;
 } | null> {
   try {
     const data = await researchRequest<{
       items?: CommunityNotification[];
       channels?: { email: boolean; push: boolean };
+      has_more?: boolean;
     }>(`${BASE}/notifications`, { timeoutMs: 8_000 });
     return {
       items: Array.isArray(data?.items) ? data.items : [],
       channels: data?.channels ?? { email: false, push: false },
+      // Sin has_more (backend anterior) no se afirma que no haya más:
+      // la UI solo declara truncado cuando el backend lo confirma.
+      hasMore: data?.has_more === true,
     };
   } catch {
     return null;
