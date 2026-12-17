@@ -3,7 +3,7 @@ const mocks = vi.hoisted(() => ({ auth: vi.fn(), request: vi.fn(), revalidate: v
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: mocks.auth }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: mocks.request }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }));
-import { addPlanContribution, deletePlanContribution } from '@/lib/actions/plan.actions';
+import { addPlanContribution, deletePlanContribution, getPlan, getPlanDrift } from '@/lib/actions/plan.actions';
 
 describe('aportaciones del plan (server actions)', () => {
     it('registra la aportación con la divisa en mayúsculas y refresca /plan', async () => {
@@ -27,5 +27,31 @@ describe('aportaciones del plan (server actions)', () => {
         expect((await deletePlanContribution(1.5)).ok).toBe(false);
         expect((await deletePlanContribution(-1)).ok).toBe(false);
         expect(mocks.request).not.toHaveBeenCalled();
+    });
+});
+
+
+describe('drift del plan sin plan configurado', () => {
+    it('la vista previa con la cartera real llega tal cual, no como null', async () => {
+        // El backend sin plan devuelve plan_exists:false CON valor y pesos
+        // reales (status sin_plan); PlanView los pinta en la guía de
+        // creación. Anularlo como el stub de getPlan dejaba la vista
+        // previa inalcanzable en producción.
+        const preview = {
+            plan_exists: false, status: 'sin_plan', base_currency: 'EUR',
+            portfolio_value_base: 2000, cash_base: 1000,
+            current_weights: { 'ticker:AAPL': 50, 'asset_class:Cash': 50 },
+            deviations: [], suggestions: [],
+        };
+        mocks.auth.mockResolvedValue({ id: 'u' });
+        mocks.request.mockResolvedValue(preview);
+        expect(await getPlanDrift()).toEqual(preview);
+        expect(mocks.request).toHaveBeenCalledWith('/api/plan/drift');
+    });
+
+    it('getPlan sí sigue normalizando su stub sin plan a null', async () => {
+        mocks.auth.mockResolvedValue({ id: 'u' });
+        mocks.request.mockResolvedValue({ plan_exists: false });
+        expect(await getPlan()).toBeNull();
     });
 });

@@ -43,10 +43,17 @@ export async function getPlanContributions(): Promise<PlanRecord[]> {
     return researchRequest<PlanRecord[]>('/api/plan/contributions');
 }
 
-/** GET /api/plan/drift — análisis de desviación respecto al objetivo */
+/**
+ * GET /api/plan/drift — análisis de desviación respecto al objetivo.
+ *
+ * Sin plan NO es un stub vacío: el backend devuelve la vista previa con la
+ * cartera real (`plan_exists: false`, `status: 'sin_plan'`, valor y pesos
+ * de hoy) que PlanView pinta en la guía de creación. Normalizarlo a null
+ * como `getPlan` dejaba esa vista previa inalcanzable en producción.
+ */
 export async function getPlanDrift(): Promise<PlanRecord | null> {
     await requireAuthenticatedUser();
-    return nullIfPlanStub(await researchRequest<PlanRecord>('/api/plan/drift'));
+    return researchRequest<PlanRecord>('/api/plan/drift');
 }
 
 /** GET /api/plan/contribution-split — reparto de la aportación de este mes
