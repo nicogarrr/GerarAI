@@ -8,6 +8,7 @@ import ProPicksLoadError from '@/components/proPicks/ProPicksLoadError';
 import { InfoTip } from '@/components/ui/info-tip';
 import { AppError } from '@/lib/types/errors';
 import { isProPicksTab } from '@/lib/propicks/tabs';
+import { getStrategyById } from '@/lib/utils/proPicksStrategies';
 import { getLocale, getT } from '@/lib/i18n/server';
 
 // Dinámica (antes `revalidate = 3600`): con ISR, un fallo transitorio del motor
@@ -28,19 +29,29 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     };
 }
 
-// El reintento abre un documento nuevo. Conserva solo vistas de lectura y
-// los filtros conocidos del radar DCA; no reenvía parámetros arbitrarios.
+// El reintento abre un documento nuevo, pero no abandona la vista que falló.
+// Solo se conservan parámetros de lectura que consume esa vista.
 function picksRetryQuery(params: Query) {
-    if (params.tab === 'joyas' || params.tab === 'deepvalue' || params.tab === 'radar') {
-        return new URLSearchParams({ tab: params.tab }).toString();
+    const query = new URLSearchParams();
+    const { tab, strategy, ticker } = params;
+    if (isProPicksTab(tab)) query.set('tab', tab);
+    if ((tab === undefined || tab === 'estrategia') && typeof strategy === 'string'
+        && (STRATEGY_CATALOG.some((item) => item.id === strategy) || getStrategyById(strategy))) {
+        query.set('strategy', strategy);
     }
-    if (params.tab !== 'oportunidades') return undefined;
-    const query = new URLSearchParams({ tab: params.tab });
-    for (const key of ['dcaPage', 'dcaLevel', 'dcaSector', 'dcaQ', 'dcaOutside', 'dcaQuality']) {
-        const value = params[key];
-        if (typeof value === 'string') query.set(key, value);
+    if (tab === 'paper' && ticker !== undefined) {
+        // Paper rechaza explícitamente un ticker inválido o repetido. No
+        // convertir esa referencia en el libro completo durante el reintento.
+        const tickers = typeof ticker === 'string' ? [ticker] : ticker.slice(0, 2);
+        for (const value of tickers) query.append('ticker', value);
     }
-    return query.toString();
+    if (tab === 'oportunidades') {
+        for (const key of ['dcaPage', 'dcaLevel', 'dcaSector', 'dcaQ', 'dcaOutside', 'dcaQuality']) {
+            const value = params[key];
+            if (typeof value === 'string') query.set(key, value);
+        }
+    }
+    return query.size ? query.toString() : undefined;
 }
 
 export default async function ProPicksPage({ searchParams }: PageProps) {
