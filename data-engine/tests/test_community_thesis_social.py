@@ -970,3 +970,46 @@ def test_feed_pone_primero_a_quien_sigues_y_marca_autor(db):
     mine = next(i for i in service.feed(db)["items"] if i["mine"])
     assert mine["author_following"] is False
     assert mine["author_profile_public"] is False
+
+
+def test_checkout_no_confirma_una_tesis_privada_ajena(db):
+    as_user(db, 2, "reader", "marco")
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.checkout_prepared(db, db.info["private_id"])
+    assert exc.value.status == 404
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.checkout_prepared(db, db.info["public_id"])
+    assert exc.value.status == 422
+    prepared = service.checkout_prepared(db, db.info["paid_id"])
+    assert prepared["status"] == "prepared_no_charge"
+    assert prepared["charged"] is False
+    assert prepared["entitlement_granted"] is False
+    # Ni siquiera el autor puede «comprar» su propia tesis de pago.
+    as_user(db, 1, "author", "luz")
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.checkout_prepared(db, db.info["paid_id"])
+    assert exc.value.status == 422
+
+
+def test_comentarios_y_feed_declaran_su_paginacion(db):
+    as_user(db, 2, "reader", "marco")
+    for body in ("Primero", "Segundo", "Tercero"):
+        service.create_comment(db, db.info["public_id"], body)
+    first = service.list_comments(db, db.info["public_id"], limit=2)
+    assert [c["body"] for c in first["items"]] == ["Primero", "Segundo"]
+    assert first["total"] == 3
+    assert first["has_more"] is True
+    assert first["next_offset"] == 2
+    rest = service.list_comments(
+        db, db.info["public_id"], limit=2, offset=first["next_offset"])
+    assert [c["body"] for c in rest["items"]] == ["Tercero"]
+    assert rest["has_more"] is False
+    assert rest["next_offset"] is None
+    beyond = service.list_comments(db, db.info["public_id"], offset=10**30)
+    assert beyond["items"] == []
+    assert beyond["total"] == 3
+    feed = service.feed(db, limit=1, offset=-5)
+    assert feed["offset"] == 0
+    assert feed["total"] >= 2
+    assert feed["has_more"] is True
+    assert feed["next_offset"] == 1
