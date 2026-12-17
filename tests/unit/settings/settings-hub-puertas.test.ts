@@ -27,6 +27,12 @@ describe('hub de Ajustes: puertas a Seguridad y Ayuda', () => {
         expect(en.pages.security.description).toMatch(/export a full copy or delete your account/);
     });
 
+    it('sin amarillo grande y accesibilidad con una sola (i)', () => {
+        expect(page).not.toContain('text-amber');
+        expect(page).toContain("t('shell.accessibility.contrastHint')");
+        expect(page).toContain('<InfoTip label={t(\'shell.accessibility.title\')}>');
+    });
+
     it('la tarjeta fiscal ya no es solo «Modelo 720»: nombra fiscalidad y renta', () => {
         expect(es.pages.tax.title).toBe('Fiscalidad · Modelo 720');
         expect(es.pages.tax.description).toMatch(/renta \(IRPF\)/);
