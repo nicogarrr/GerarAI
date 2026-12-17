@@ -61,7 +61,9 @@ describe('vault Obsidian detrás del proxy same-origin', () => {
 
     it('la ruta backend del vault existe en el data-engine', () => {
         const route = source(join('data-engine', 'app', 'api', 'routes', 'obsidian.py'));
-        assert.match(route, /@vault_router\.get\("\/vault\.zip"\)/);
+        // FastAPI permite metadata OpenAPI tras el path. Conserva GET, el
+        // path exacto, el handler del vault y el contrato de respuesta ZIP.
+        assert.match(route, /^@vault_router\.get\(\s*"\/vault\.zip"\s*,\s*response_class=Response,\s*responses=download_responses\("application\/zip"\)\s*,?\s*\)\s*\ndef export_obsidian_vault\(/m);
         const router = source(join('data-engine', 'app', 'api', 'router.py'));
         assert.match(router, /obsidian\.vault_router, prefix="\/obsidian"/);
     });
