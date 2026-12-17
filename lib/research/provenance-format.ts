@@ -67,7 +67,7 @@ function plainNumber(parsed: number): string {
 function scaledUnitText(parsed: number, rawUnit: string, locale: "es" | "en"): string | null {
     const number = locale === "en"
         ? new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(parsed)
-        : formatNumber(parsed, { maximumFractionDigits: 2 });
+        : formatNumber(parsed, { maximumFractionDigits: 2 }, undefined, locale);
     const symbolScale = /^([$€£¥])(k|m|bn|b)$/i.exec(rawUnit);
     const shareScale = /^(thousands|millions|billions)(?:OfShares|_shares|_acciones)$/i.exec(rawUnit)
         ?? /^(?:shares|acciones)_(thousands|millions|billions)$/i.exec(rawUnit);

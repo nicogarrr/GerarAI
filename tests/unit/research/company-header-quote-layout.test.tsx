@@ -145,16 +145,34 @@ it('unmount aborts a pending read and does not publish its late response', async
     expect(screen.queryByTestId('company-header-quote')).not.toBeInTheDocument();
 });
 
-it('polls after five minutes, not before, and stops on unmount', async () => {
+it('polls only while visible at 60 seconds, preserves a dated quote after HTTP failure, and clears it on explicit unavailable', async () => {
     vi.useFakeTimers();
-    const view = render(<CompanyHeaderQuote snapshot={snapshot} compact />);
-    await respond(live);
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    await act(async () => { vi.advanceTimersByTime(300_000); });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    await respond(live);
-    view.unmount();
-    await act(async () => { vi.advanceTimersByTime(300_000); });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+        const view = render(<CompanyHeaderQuote snapshot={snapshot} compact />);
+        await respond(live);
+        const price = screen.getByTestId('company-header-price-block');
+        const datedPrice = price.textContent;
+        expect(datedPrice).toContain('336,56');
+        await act(async () => { vi.advanceTimersByTime(59_999); });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await act(async () => { vi.advanceTimersByTime(1); });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        await respond({}, 503);
+        expect(price.textContent).toBe(datedPrice);
+        visibility.mockReturnValue('hidden');
+        await act(async () => { vi.advanceTimersByTime(60_000); });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        visibility.mockReturnValue('visible');
+        await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        await respond({ ...live, status: 'unavailable', price: null, timestamp: null });
+        expect(price).toHaveTextContent('N/D');
+        expect(price).not.toHaveTextContent('336,56');
+        view.unmount();
+        await act(async () => { vi.advanceTimersByTime(1_800_000); });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+        visibility.mockRestore();
+    }
 });

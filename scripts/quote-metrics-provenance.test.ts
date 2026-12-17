@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 // @ts-expect-error TS5097: extensión necesaria en node --experimental-strip-types.
 import { datedQuoteMetrics } from '../lib/market/quote-metrics.ts';
+// @ts-expect-error TS5097: explicit extension for node strip-types.
+import { reconcileHeaderMetrics } from '../lib/market/header-metrics.ts';
 const quote = { source: 'Finnhub' as const, t: 1791298800, o: 20, h: 22, l: 19, pc: 18 };
 describe('procedencia OHLC', () => {
     it('quote descartada y cierre de vela no se mezclan', () => {
@@ -27,11 +29,18 @@ describe('procedencia OHLC', () => {
         assert.match(action, /metricsSession: metrics.timestamp \? sessionDateEt\(metrics.timestamp\)/);
         assert.doesNotMatch(action, /open: quote\?\.o/);
         const ui = readFileSync('components/research/CompanyHeaderQuote.tsx', 'utf8');
-        assert.match(ui, /hasDatedMetrics \? quote!.open : null/);
-        // La línea de procedencia bajo el precio se quitó a petición de Nico (30-oct-2026);
-        // la fecha del cierre anterior sigue visible en la tira de métricas.
-        assert.match(ui, /quoteDate\(quote\.previous_close_timestamp, locale\)/);
-        assert.doesNotMatch(ui, /\['Cierre anterior', quote\?\.previous_close\]/);
-        assert.match(ui, /\['Cierre anterior', quote\?\.previous_close_timestamp \|\| quote\?\.previous_close_date \? quote.previous_close : null\]/);
+        assert.match(ui, /const metrics = reconcileHeaderMetrics\(\{[\s\S]*?metricsSession: quote\.metrics_session, metricsTimestamp: quote\.metrics_timestamp,[\s\S]*?history: snapshot\.history,\s*chartCurrency: fallbackCurrency,/);
+        for (const metric of ['open', 'high', 'low', 'previousClose']) {
+            assert.ok(ui.includes(`, metrics.${metric}]`), `la métrica visible se debe reconciliar: ${metric}`);
+        }
+        assert.doesNotMatch(ui, /\['Cierre anterior', quote\?\./);
+        const undated = { open: 20, high: 22, low: 19, previousClose: 18, currency: 'GBP' };
+        const history = [{ date: '2026-10-07', close: 1700 }, { date: '2026-10-08', open: 2010, high: 2200, low: 1900, close: 2100 }];
+        const mismatched = reconcileHeaderMetrics({ quote: undated, history, chartCurrency: 'GBp' });
+        assert.deepEqual([mismatched.source, mismatched.open, mismatched.high, mismatched.low, mismatched.previousClose], ['none', null, null, null, null]);
+        const matching = reconcileHeaderMetrics({ quote: { ...undated, currency: 'GBX' }, history, chartCurrency: 'GBp' });
+        assert.deepEqual([matching.source, matching.open, matching.sessionDate, matching.previousClose, matching.previousDate], ['chart', 2010, '2026-10-08', 1700, '2026-10-07']);
+        const dated = reconcileHeaderMetrics({ quote: { ...undated, metricsSession: '2026-10-09', previousCloseDate: '2026-10-08' }, history, chartCurrency: 'GBp' });
+        assert.deepEqual([dated.source, dated.open, dated.sessionDate, dated.previousClose, dated.previousDate], ['quote', 20, '2026-10-09', 18, '2026-10-08']);
     });
 });

@@ -126,3 +126,13 @@ test('keeps source rate aliases and localized monetary suffixes distinct', () =>
     assert.equal(formatProvenanceValue(3.1, 'USD/share', 'es'), '3,10 US$/acción');
     assert.equal(formatProvenanceValue(3.1, 'USD/share', 'en'), '3.1 USD/share');
 });
+
+
+test('symbol and share scales retain the active separators in ES and EN', () => {
+    for (const format of renderers) {
+        assert.equal(format(2723.8, '$m', 'es'), '2.723,8 M US$');
+        assert.equal(format(2723.8, '$m', 'en'), '2,723.8 M USD');
+        assert.equal(format(255.9, 'millionsOfShares', 'es'), '255,9 M acciones');
+        assert.equal(format(255.9, 'millionsOfShares', 'en'), '255.9 M shares');
+    }
+});
