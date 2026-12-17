@@ -196,7 +196,8 @@ describe('primer enlace de Seguimiento', () => {
     const fast = await resolveStream(rows[1]);
     expect(visible(fast)).toContain(master.name);
     const fastCall = m.entry.mock.calls.find((call: unknown[]) => call[0] === 'FAST');
-    expect(await fastCall[1]).toEqual(master);
+    expect(fastCall).toBeDefined();
+    expect(await fastCall?.[1]).toEqual(master);
     slow.resolve(null);
     await resolveStream(rows[0]);
     const [summary] = find(shell, 'StocksStream');

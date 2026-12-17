@@ -2,23 +2,34 @@ import { renderToString } from 'react-dom/server';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Formatters } from '@/lib/format';
+import type { TranslateFn } from '@/lib/i18n/translate';
+
 const fetchQuotes = vi.hoisted(() => vi.fn());
 const labels = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en' }));
 vi.mock('@/lib/market/extended-quotes-fetch', () => ({ fetchExtendedQuotes: fetchQuotes }));
 vi.mock(import('@/lib/i18n/client'), async (importOriginal) => {
     const actual = await importOriginal();
+    const { createFormatters } = await import('@/lib/format');
     const es = (await import('@/lib/i18n/messages/es/researchShared.json')).default;
     const en = (await import('@/lib/i18n/messages/en/researchShared.json')).default;
     return {
         ...actual,
         useLocale: () => labels.locale,
-        useT: () => (key: string, vars?: { symbol?: string; feature?: string; score?: number; count?: number }) => {
+        useT: (): TranslateFn => (key, vars) => {
             const dict = (labels.locale === 'en' ? en : es).valuationSummary;
             if (key === 'researchShared.valuationSummary.piotroskiPartialScore') return dict.piotroskiPartialScore.replace('{score}', String(vars?.score)).replace('{count}', String(vars?.count));
             if (key === 'researchShared.valuationSummary.piotroskiPartial') return dict.piotroskiPartial.replace('{count}', String(vars?.count));
             return vars?.symbol || vars?.feature ? `${key}:${vars.symbol ?? vars.feature}` : key;
         },
-        useFormat: () => ({ formatPercent: String, formatPrice: (value: number) => `price:${value}`, formatMarketDate: String }),
+        // Formatters completo del contrato vigente (no solo las tres
+        // funciones que este test sobrescribe para leer el precio).
+        useFormat: (): Formatters => ({
+            ...createFormatters(labels.locale),
+            formatPercent: (value) => String(value),
+            formatPrice: (value) => `price:${value}`,
+            formatMarketDate: (value) => String(value),
+        }),
     };
 });
 vi.mock('@/lib/i18n/metadata', () => ({ i18nPageMetadata: vi.fn() }));

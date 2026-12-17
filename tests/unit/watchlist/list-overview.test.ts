@@ -75,12 +75,15 @@ describe('valuationBreakdown cobertura', () => {
 
 describe('puesto canónico único (cabecera = filas)', () => {
     const rank = (quintile: number) => ({ quintile, cheaper_than_pct: 50, peers: 300 });
-    const publishable = (quintile: number | null): ValuationMonitorLike => ({
+    // NonNullable: el helper siempre devuelve objeto; con el `| null |
+    // undefined` de ValuationMonitorLike, el spread de abajo degradaba
+    // fair_value a opcional y dejaba de cumplir el contrato.
+    const publishable = (quintile: number | null): NonNullable<ValuationMonitorLike> => ({
         fair_value: 120, fair_value_publishable: true, fair_value_source: 'motor',
         fair_value_label: 'INFERIDO', valuation_side: 'infravalorada', fair_value_ratio: 1.2,
         valuation_rank: quintile === null ? null : rank(quintile),
     });
-    const indicative = (quintile: number | null): ValuationMonitorLike => ({
+    const indicative = (quintile: number | null): NonNullable<ValuationMonitorLike> => ({
         fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo',
         fair_value_label: 'INFERIDO', valuation_side: null, fair_value_ratio: 0.9,
         valuation_rank: quintile === null ? null : rank(quintile),
