@@ -263,7 +263,7 @@ export default function PersonalFinanceView({
                             </CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <PersonalFinanceSankey income={summary.income} withdrawals={data.withdrawalsFlow} flows={data.flows} currency={currency} />
+                            <PersonalFinanceSankey income={summary.income} withdrawals={data.withdrawalsFlow} deficit={data.deficitFlow} flows={data.flows} currency={currency} />
                         </CardContent>
                     </Card>
 
