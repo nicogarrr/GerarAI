@@ -59,7 +59,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                 </Link>
             </header>
             {groups.length > 0 ? (
-                <LibraryChat authors={groups.filter(group => group.name !== NO_AUTHOR).flatMap(group => group.aliases ?? [group.name])} label={t('investors.letters.ask')} className="self-start" />
+                <LibraryChat authors={groups.filter(group => group.name !== NO_AUTHOR).flatMap(group => group.aliases)} label={t('investors.letters.ask')} className="self-start" />
             ) : null}
 
 
