@@ -331,6 +331,12 @@ export function AlertsList(props: Props) {
     const entries = useMemo<AlertListEntry[]>(() => groupAlertEntries(sortFiredFirst(visible, isSnoozed)), [visible, isSnoozed]);
     const visibleCount = visible.length;
     const firedCount = visible.filter(isFiredAlert).length;
+    // El desglose por origen de la cabecera cuenta las MISMAS reglas que el
+    // total y las disparadas (las filtradas): contando todas, buscar un
+    // ticker dejaba «3 reglas · 1 disparada · 5 tuyas · 700 automáticas»,
+    // una suma que no cuadraba con nada de la pantalla. `origins` sin
+    // filtrar solo decide si los chips de origen existen.
+    const visibleOrigins = useMemo(() => alertOriginCounts(visible), [visible]);
     const slice = useMemo(() => paginateItems(entries, page, pageSize), [entries, page, pageSize]);
     const filtered = filter !== 'all' || query.trim() !== '';
 
@@ -415,8 +421,8 @@ export function AlertsList(props: Props) {
     // Desglose por origen solo cuando clasifica: con 741 reglas, «741
     // reglas · X disparadas» no decía que casi ninguna era del usuario.
     // Sin origen conocido en ninguna (heredadas) no se afirma nada.
-    const originSummary = origins.mine + origins.automatic > 0 && alerts.length > 1
-        ? ` · ${ti('alerts.view.originSummary', { mine: origins.mine, automatic: origins.automatic })}`
+    const originSummary = visibleOrigins.mine + visibleOrigins.automatic > 0 && visibleCount > 1
+        ? ` · ${ti('alerts.view.originSummary', { mine: visibleOrigins.mine, automatic: visibleOrigins.automatic })}`
         : '';
     const chip = (value: AlertListFilter, text: string) => (
         <button
