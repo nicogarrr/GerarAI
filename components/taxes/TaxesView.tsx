@@ -35,6 +35,7 @@ import { lazyToast as toast } from '@/lib/lazy-toast';
 import { onTheFlyReportNote } from '@/lib/taxes/report-note';
 import { TAX_HOLDING_MONEY_COLUMNS, formatHoldingCell } from '@/lib/taxes/holding-money';
 import { manualReviewCount } from '@/lib/taxes/review-count';
+import { washSaleRuleText } from '@/lib/taxes/wash-sale-rule';
 
 interface TaxesViewProps {
     initialHoldings: DataRecord[];
@@ -105,6 +106,8 @@ const TAX_LABEL_KEYS: Record<string, string> = {
     total_blocked_loss_base: 'taxes.labels.totalBlockedLossBase',
     net_taxable_base: 'taxes.labels.netTaxableBase',
     wash_sale_rule: 'taxes.labels.washSaleRule',
+    wash_sale_criterion: 'taxes.labels.washSaleCriterion',
+    wash_sale_pending_classification: 'taxes.labels.washSalePendingClassification',
     wash_sale_basis: 'taxes.labels.washSaleBasis',
     fiscal_disclaimer: 'taxes.labels.fiscalDisclaimer',
     wash_sale_window_open: 'taxes.labels.washSaleWindowOpen',
@@ -200,7 +203,7 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecor
         'net_taxable_base',
         'unattributed_dividends_base',
     ]);
-    const listKeys = new Set(['wash_sale_window_open', 'over_sell', 'cost_unknown', 'cancelled_lot', 'missing_fx', 'unattributed_tickers', 'ambiguous_cash', 'pending_split', 'mixed_currency']);
+    const listKeys = new Set(['wash_sale_window_open', 'over_sell', 'cost_unknown', 'cancelled_lot', 'missing_fx', 'unattributed_tickers', 'ambiguous_cash', 'pending_split', 'mixed_currency', 'wash_sale_pending_classification']);
     // La causa del null importa: con FX presente pero una fila de caja
     // ambigua sin resolver, decir "faltan tipos de cambio" miente. Se
     // declaran ambas causas si coexisten.
@@ -224,6 +227,8 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecor
     // motivo tras la (i) el usuario no sabe si falta un dato o hay que
     // regenerar el informe.
     const nullLabel = `${i18n.t('common.na')} (${nullReason || tFn('taxes.values.reasonNotComputed')})`;
+    const pendingWash = Array.isArray(summary.wash_sale_pending_classification) ? summary.wash_sale_pending_classification : [];
+    const affectedByWash = new Set(['total_realized_gain_base', 'total_blocked_loss_base', 'net_taxable_base']);
     const display: DataRecord = {};
     for (const [key, value] of Object.entries(summary)) {
         const label = humanizeKey(key, tFn);
@@ -247,7 +252,9 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecor
                     : tFn('taxes.values.no');
         } else if (moneyKeys.has(key)) {
             display[label] = value === null || value === undefined
-                ? nullLabel
+                ? pendingWash.length > 0 && affectedByWash.has(key)
+                    ? `${tFn('common.na')} (${tFn('taxes.values.washRulePending')}: ${pendingWash.join(', ')})`
+                    : nullLabel
                 : i18n.f.formatMoney(value as number | string, currency);
         } else if (listKeys.has(key)) {
             display[label] = Array.isArray(value) && value.length > 0
@@ -275,7 +282,9 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecor
                 ? rows.map((row) => `${String(row.ticker)} ${typeof row.date === 'string' && row.date ? i18n.f.formatUserDate(row.date, undefined, i18n.t('common.na')) : i18n.t('common.na')} · ${typeof row.label === 'string' && row.label ? summaryText(row.label, i18n) : tFn('taxes.values.zeroCostDefault')}`).join(' · ')
                 : tFn('taxes.values.noneF');
         } else if (key === 'wash_sale_rule') {
-            display[label] = ({ 'es-irpf-2m': tFn('taxes.values.washRuleEsIrpf2m') } as Record<string, string>)[String(value)] ?? String(value);
+            display[label] = washSaleRuleText(value, pendingWash, tFn);
+        } else if (key === 'wash_sale_criterion') {
+            display[label] = value === 'es_irpf_by_listing_v1' ? tFn('taxes.values.washCriterionByListing') : tFn('common.na');
         } else if (key === 'wash_sale_basis') {
             display[label] = ({ 'manual-aeat-2025': tFn('taxes.values.washBasisManualAeat2025') } as Record<string, string>)[String(value)] ?? String(value);
         } else if (key === 'securities_fx_criterion') {

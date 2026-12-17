@@ -11,9 +11,9 @@ The report follows Spanish IRPF conventions:
 - Withholding is matched from cash transactions whose type contains
   "withholding" / "tax" (IBKR reports gross dividend and withheld tax as
   separate CashTransaction rows in the same statement).
-- Wash-sale (art. 33.5.f LIRPF, valores cotizados): a realized loss is NOT
-  computable when homogeneous shares are repurchased within two months
-  before or after the sale AND those shares remain in the portfolio after
+- Wash-sale (art. 33.5.f/g LIRPF): a realized loss is NOT computable when
+  homogeneous shares are repurchased before or after the sale within the
+  applicable window (two months for covered listings, a year for other values) AND those shares remain in the portfolio after
   the sale (Manual Renta 2025, cap. 11, apdo. E: "dichos valores continúan
   en el patrimonio del contribuyente tras la transmisión"; if nothing
   remains, "la pérdida patrimonial podrá imputarse íntegramente").
@@ -30,15 +30,14 @@ The report follows Spanish IRPF conventions:
   Losses whose forward window extends beyond the available data are
   reported as provisionally computable and flagged per sale and in the
   summary. The convention is labeled in the report
-  (wash_sale_rule = "es-irpf-2m", wash_sale_basis = "manual-aeat-2025")
+  (wash_sale_rule per declared listing, wash_sale_basis = "manual-aeat-2025")
   and applies only to this Spanish IRPF report.
   ORIENTATIVO: this report is a working paper ("orientativo, no apto para
   declarar") until signed off by a colegiado fiscal adviser. See
   summary.fiscal_disclaimer.
-  Limitation: Company metadata has no ISIN/security identifier or listing
-  flag, so the engine cannot prove that a ticker is a listed homogeneous
-  security or distinguish dividends from unlisted instruments. No such
-  inference is made here.
+  Limitation: the Company listing label is not independent proof of
+  admission or homogeneity across venues. Unknown or ambiguous listings are
+  compared under both windows and held for classification if the result can change.
 """
 
 from __future__ import annotations
@@ -48,7 +47,6 @@ from collections import deque
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from dateutil.relativedelta import relativedelta
 from sqlalchemy import Integer, extract, select
 from sqlalchemy.orm import Session
 
@@ -94,7 +92,15 @@ from app.services.tax_irpf_filing import (
     integrate_savings_base,
 )
 from app.services.tax_report_fingerprint import data_fingerprint
-from app.services.tax_report_versioning import SECURITIES_FX_CRITERION, report_versioning
+from app.services.tax_report_versioning import SECURITIES_FX_CRITERION, WASH_SALE_CRITERION, report_versioning
+from app.services.tax_repurchase import (
+    LISTED_REPURCHASE_RULE,
+    LISTED_REPURCHASE_WINDOW,
+    UNLISTED_REPURCHASE_WINDOW,
+    declared_repurchase_rule,
+    is_wash_sale_observation,
+    repurchase_window,
+)
 from app.valuation.currency import normalize_currency
 
 FIFO_METHOD = "fifo"
@@ -105,9 +111,9 @@ AVERAGE_METHOD = "average"
 # homogeneous shares acquired within two months before or after a loss sale
 # block the loss only while they remain in the portfolio after the sale,
 # proportionally (min(remanente, comprado previo)), absorbed FIFO.
-WASH_SALE_RULE_ID = "es-irpf-2m"
+WASH_SALE_RULE_ID = LISTED_REPURCHASE_RULE
 WASH_SALE_BASIS = "manual-aeat-2025"
-WASH_SALE_WINDOW = relativedelta(months=2)
+WASH_SALE_WINDOW = LISTED_REPURCHASE_WINDOW
 
 # Working-paper label: the figures follow the Manual's procedure but the
 # ledger has no ISIN/listing proof and no external-broker coverage, so the
@@ -115,7 +121,7 @@ WASH_SALE_WINDOW = relativedelta(months=2)
 FISCAL_DISCLAIMER = (
     "Informe orientativo, no apto para declarar sin la validación de un "
     "asesor fiscal: wash-sale según procedimiento del Manual AEAT 2025 "
-    "(art. 33.5.f LIRPF, proporcionalidad y FIFO); sin ISIN/cotización ni "
+    "(arts. 33.5.f y g LIRPF, proporcionalidad y FIFO); sin ISIN/cotización ni "
     "cobertura multibróker verificadas."
 )
 
@@ -416,9 +422,9 @@ def _raw_action_label(transaction) -> str:
     return transaction.action
 
 
-def backward_repurchase_quantity(prior_buys, prior_sells, lots, sale_date, quantity):
+def backward_repurchase_quantity(prior_buys, prior_sells, lots, sale_date, quantity, *, window=WASH_SALE_WINDOW):
     """AEAT backward window, including the single initial purchase exception."""
-    window_start = sale_date - WASH_SALE_WINDOW
+    window_start = sale_date - window
     buys = [(day, qty) for day, qty in prior_buys if window_start <= day <= sale_date]
     holdings_before = max(
         sum((qty for day, qty in prior_buys if day < window_start), Decimal("0"))
@@ -548,7 +554,7 @@ def _minor_divisor(transaction) -> Decimal:
     return Decimal(normalize_currency(transaction.currency)[1])
 
 
-def replay_tax_fifo(events, resolve_rate, start, end):
+def replay_tax_fifo(events, resolve_rate, start, end, *, window=WASH_SALE_WINDOW):
     """Pure annual FIFO/recompra replay, also used by read-only sale estimates.
 
     Returns remaining lots (including deferred bases) and sales for the window.
@@ -595,7 +601,7 @@ def replay_tax_fifo(events, resolve_rate, start, end):
             # Forward window: this buy can repurchase earlier loss sales.
             still_open: list[dict] = []
             for sale in open_loss_sales:
-                if transaction.trade_date > sale["date"] + WASH_SALE_WINDOW:
+                if transaction.trade_date > sale["date"] + window:
                     continue  # forward window closed
                 if sale["qty_unblocked"] > 0 and lot["capacity"] > 0:
                     take = min(lot["capacity"], sale["qty_unblocked"])
@@ -704,9 +710,9 @@ def replay_tax_fifo(events, resolve_rate, start, end):
             # Exception: a single buy op in the prior window with zero
             # holdings at its start is the initial purchase itself,
             # not a repurchase → no limitation.
-            window_start = transaction.trade_date - WASH_SALE_WINDOW
+            window_start = transaction.trade_date - window
             recompra_prev_qty = backward_repurchase_quantity(
-                prior_buys, prior_sells, lots, transaction.trade_date, sale["qty_unblocked"]
+                prior_buys, prior_sells, lots, transaction.trade_date, sale["qty_unblocked"], window=window
             )
             to_block = recompra_prev_qty
             for lot in lots:
@@ -743,6 +749,35 @@ def replay_tax_fifo(events, resolve_rate, start, end):
                 }
             )
     return lots, year_sales
+
+
+def _replayed_sale_result(entry: dict) -> tuple:
+    sale = entry["sale"]
+    return (
+        entry["cost_native"], entry["cost_base"], entry["gain_native"], entry["gain_base_raw"],
+        sale["blocked_qty"] if sale is not None else Decimal(0),
+        entry["cost_unknown"], entry["mixed_currency"],
+    )
+
+
+def replay_classified_sales(events, resolve_rate, start, end, *, rule: str | None, last_data_date: date):
+    if rule is not None:
+        window = repurchase_window(rule)
+        _, sales = replay_tax_fifo(events, resolve_rate, start, end, window=window)
+        return window, sales
+
+    # Compare both legal alternatives rather than presenting either as the
+    # applicable rule. Earlier deferred losses can affect a later sale too.
+    _, short_sales = replay_tax_fifo(events, resolve_rate, start, end, window=LISTED_REPURCHASE_WINDOW)
+    _, long_sales = replay_tax_fifo(events, resolve_rate, start, end, window=UNLISTED_REPURCHASE_WINDOW)
+    for short, long in zip(short_sales, long_sales, strict=True):
+        sale = long["sale"]
+        still_uncertain = (
+            sale is not None and sale["qty_unblocked"] > 0
+            and sale["date"] + UNLISTED_REPURCHASE_WINDOW > last_data_date
+        )
+        long["wash_sale_pending_classification"] = still_uncertain or _replayed_sale_result(long) != _replayed_sale_result(short)
+    return UNLISTED_REPURCHASE_WINDOW, long_sales
 
 
 def cancelled_buy_dates(events) -> list[date]:
@@ -1189,7 +1224,7 @@ class TaxReportService:
                 })
 
         # Second pass: FIFO realized gains/losses per company, with the
-        # two-month wash-sale rule. Lots are rebuilt from the FULL
+        # wash-sale rule of its declared listing. Lots are rebuilt from the FULL
         # transaction history so cost basis and deferred losses stay correct
         # across fiscal years; only sales inside [start, end] enter the
         # report (a prior-year sale must never leak into this year's totals).
@@ -1221,8 +1256,6 @@ class TaxReportService:
         # casaba ventas contra lotes aún vacíos (coste 0, ganancia inventada).
         tx_rows = sorted(tx_rows, key=lambda row: _fifo_sort_key(row[0]))
 
-        last_data_date = tx_rows[-1][0].trade_date if tx_rows else end
-
         fifo_duplicate_ids, fifo_duplicates = find_duplicate_movements(tx_rows)
         for item in fifo_duplicates:
             # Una copia de un ejercicio anterior también cambia el coste de
@@ -1235,11 +1268,13 @@ class TaxReportService:
 
         events_by_ticker: dict[str, list] = {}
         company_id_by_ticker: dict[str, int] = {}
+        exchange_by_ticker: dict[str, str] = {}
         for transaction, company in tx_rows:
             if transaction.id in fifo_duplicate_ids:
                 continue
             events_by_ticker.setdefault(company.ticker, []).append(transaction)
             company_id_by_ticker[company.ticker] = company.id
+            exchange_by_ticker[company.ticker] = company.exchange
 
         zero_cost_buys = zero_cost_buys_for_review(events_by_ticker, start, end)
 
@@ -1265,7 +1300,15 @@ class TaxReportService:
 
         realized_by_company = {}
         for ticker, events in events_by_ticker.items():
-            lots, year_sales = replay_tax_fifo(events, resolve_rate, start, end)
+            rule = declared_repurchase_rule(exchange_by_ticker.get(ticker))
+            # Otra empresa no acredita el cierre de la observación de este valor.
+            last_data_date = max(
+                (tx.trade_date for tx in events if is_wash_sale_observation(tx.action, tx.quantity)),
+                default=start,
+            )
+            window, year_sales = replay_classified_sales(
+                events, resolve_rate, start, end, rule=rule, last_data_date=last_data_date,
+            )
             # Venta posterior (o del mismo dia) a una compra anulada: el lote que
             # la cubria pudo ser el anulado, asi que el coste no es fiable. No se
             # recalcula: se marca para revision manual.
@@ -1298,6 +1341,8 @@ class TaxReportService:
                     "blocked_loss_base": Decimal("0"),
                     "missing_fx": False,
                     "wash_sale_window_open": False,
+                    "wash_sale_rule": rule,
+                    "wash_sale_pending_classification": False,
                     "sale_count": 0,
                     "over_sell_count": 0,
                     "over_sell": False,
@@ -1324,7 +1369,7 @@ class TaxReportService:
                 window_open = bool(
                     sale is not None
                     and sale["qty_unblocked"] > 0
-                    and sale["date"] + WASH_SALE_WINDOW > last_data_date
+                    and sale["date"] + window > last_data_date
                 )
                 gain_base_raw = entry["gain_base_raw"]
                 if gain_base_raw is not None and (
@@ -1358,6 +1403,8 @@ class TaxReportService:
                     bucket["cancelled_lot"] = True
                 if entry.get("pending_split"):
                     bucket["pending_split"] = True
+                pending_classification = bool(entry.get("wash_sale_pending_classification"))
+                bucket["wash_sale_pending_classification"] |= pending_classification
                 bucket["wash_sale_window_open"] = bucket["wash_sale_window_open"] or window_open
                 bucket["sale_count"] += 1
                 if entry["over_sell"]:
@@ -1379,7 +1426,7 @@ class TaxReportService:
                 sale_pending_split = bool(entry.get("pending_split"))
                 nd = (
                     sale_over_sell or sale_cost_unknown or sale_cancelled_lot
-                    or sale_mixed_currency or sale_pending_split
+                    or sale_mixed_currency or sale_pending_split or pending_classification
                 )
                 bucket["sales"].append(
                     {
@@ -1396,9 +1443,13 @@ class TaxReportService:
                             else _money(computable_base)
                         ),
                         "raw_gain_native": None if nd else _money(entry["gain_native"]),
-                        "blocked_loss_native": _money(blocked_native),
-                        "blocked_loss_base": _money(blocked_base) if blocked_base is not None else None,
-                        "wash_sale_blocked": blocked_native > 0 or (blocked_base is not None and blocked_base > 0),
+                        "blocked_loss_native": None if pending_classification else _money(blocked_native),
+                        "blocked_loss_base": None if pending_classification else _money(blocked_base),
+                        "wash_sale_blocked": None if pending_classification else (
+                            blocked_native > 0 or (blocked_base is not None and blocked_base > 0)
+                        ),
+                        "wash_sale_rule": rule,
+                        "wash_sale_pending_classification": pending_classification,
                         "wash_sale_window_open": window_open,
                         "over_sell": sale_over_sell,
                         "over_sell_quantity": float(entry["over_sell_quantity"]),
@@ -1408,7 +1459,7 @@ class TaxReportService:
                         "pending_split": sale_pending_split,
                         "manual_review": (
                             sale_cancelled_lot or sale_mixed_currency
-                            or sale_pending_split
+                            or sale_pending_split or pending_classification
                         ),
                         "warning": (
                             "over_sell: sold more shares than the recorded lots; "
@@ -1469,6 +1520,7 @@ class TaxReportService:
 
         realized = []
         for bucket in realized_by_company.values():
+            pending_classification = bucket["wash_sale_pending_classification"]
             mixed_sales = len(bucket.get("currencies") or set()) > 1
             realized.append(
                 {
@@ -1482,15 +1534,17 @@ class TaxReportService:
                     # del ticker mezclan una base desconocida (el exceso se
                     # valoro a coste cero): N/D, nunca la suma parcial. La
                     # transmision si es un dato observado y se conserva.
-                    "cost_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"] else _money(bucket["cost_native"]),
-                    "gain_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"] else _money(bucket["gain_native"]),
+                    "cost_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"] or pending_classification else _money(bucket["cost_native"]),
+                    "gain_native": None if mixed_sales or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"] or pending_classification else _money(bucket["gain_native"]),
                     "gain_base": (
                         None
-                        if bucket["missing_fx"] or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"]
+                        if bucket["missing_fx"] or bucket["over_sell"] or bucket["cost_unknown"] or bucket["mixed_currency"] or bucket["pending_split"] or pending_classification
                         else _money(bucket["gain_base"])
                     ),
-                    "blocked_loss_native": None if mixed_sales else _money(bucket["blocked_loss_native"]),
-                    "blocked_loss_base": None if bucket["missing_fx"] else _money(bucket["blocked_loss_base"]),
+                    "blocked_loss_native": None if mixed_sales or pending_classification else _money(bucket["blocked_loss_native"]),
+                    "blocked_loss_base": None if bucket["missing_fx"] or pending_classification else _money(bucket["blocked_loss_base"]),
+                    "wash_sale_rule": bucket["wash_sale_rule"],
+                    "wash_sale_pending_classification": pending_classification,
                     "wash_sale_window_open": bucket["wash_sale_window_open"],
                     "missing_fx": bucket["missing_fx"],
                     "sale_count": bucket["sale_count"],
@@ -1521,7 +1575,10 @@ class TaxReportService:
         # Ventas sin compras que las cubran: el remanente se valora a coste
         # cero, así que la plusvalía total no es fiable. None, nunca una
         # cifra parcial con pinta de exacta (misma regla que los demás totales).
-        realized_unreliable = realized_incomplete or any(
+        pending_repurchase_classification = sorted(
+            b["ticker"] for b in realized if b["wash_sale_pending_classification"]
+        )
+        realized_unreliable = realized_incomplete or bool(pending_repurchase_classification) or any(
             b.get("over_sell") or b.get("cost_unknown") or b.get("cancelled_lot")
             or b.get("mixed_currency") or b.get("pending_split") for b in realized
         )
@@ -1548,6 +1605,10 @@ class TaxReportService:
             income_by_analogy=fx_income_by_analogy,
         )
 
+        rules = {b["wash_sale_rule"] for b in realized}
+        summary_rule = (
+            rules.pop() if len(rules) == 1 else "es-irpf-by-listing" if rules else None
+        )
         summary = {
             "fiscal_year": fiscal_year,
             "base_currency": base_currency,
@@ -1556,8 +1617,10 @@ class TaxReportService:
             "total_dividends_base": None if dividend_incomplete else _money(total_dividends),
             "total_withholding_base": None if dividend_incomplete else _money(total_withholding),
             "total_realized_gain_base": None if realized_unreliable else _money(total_gain),
-            "total_blocked_loss_base": None if realized_incomplete else _money(total_blocked),
-            "wash_sale_rule": WASH_SALE_RULE_ID,
+            "total_blocked_loss_base": None if realized_incomplete or pending_repurchase_classification else _money(total_blocked),
+            "wash_sale_rule": summary_rule,
+            "wash_sale_criterion": WASH_SALE_CRITERION,
+            "wash_sale_pending_classification": pending_repurchase_classification,
             "wash_sale_basis": WASH_SALE_BASIS,
             "fiscal_disclaimer": FISCAL_DISCLAIMER,
             "wash_sale_window_open": sorted(
@@ -1644,7 +1707,7 @@ class TaxReportService:
             ),
             "duplicate_movements": duplicate_movements,
             "manual_review": dividend_ambiguous or bool(unclassified_rows)
-            or bool(duplicate_movements) or any(
+            or bool(duplicate_movements) or bool(pending_repurchase_classification) or any(
                 b.get("cancelled_lot") or b.get("mixed_currency")
                 or b.get("pending_split") for b in realized
             ),

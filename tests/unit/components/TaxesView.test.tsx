@@ -16,6 +16,7 @@ vi.mock('@/lib/actions/taxes.actions', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: showError }));
+import { LocaleProvider } from '@/lib/i18n/client';
 import TaxesView from '@/components/taxes/TaxesView';
 
 const report = {
@@ -53,6 +54,24 @@ describe('TaxesView informe', () => {
         expect(screen.getByText('FIFO')).toBeInTheDocument();
         expect(screen.getByText('Sin atribuir: XYZ')).toBeInTheDocument();
         expect(screen.getByText('IRPF español: no recomprar en 2 meses')).toBeInTheDocument();
+    });
+
+    it.each([
+        ['es', 'es-irpf-1y', 'Pérdidas diferidas por recompra', 'Un año antes o después de la venta'],
+        ['en', 'es-irpf-1y', 'Losses deferred on repurchase', 'One year before or after the sale'],
+        ['es', 'es-irpf-by-listing', 'Pérdidas diferidas por recompra', 'Ventana según el mercado del valor'],
+        ['en', 'es-irpf-by-listing', 'Losses deferred on repurchase', 'Window depends on the security’s market'],
+        ['es', null, 'Pérdidas diferidas por recompra', 'Pendiente de clasificar el mercado'],
+        ['en', null, 'Losses deferred on repurchase', 'Market classification pending'],
+    ] as const)('informe %s: %s no usa una etiqueta de dos meses ni un código técnico', (locale, rule, label, message) => {
+        render(<LocaleProvider locale={locale}><TaxesView initialHoldings={[]} initialThresholds720={null}
+            initialFile720={null} year={2025} initialReport={{ ...report, summary: {
+                fiscal_year: 2025, base_currency: 'EUR', wash_sale_rule: rule, wash_sale_criterion: 'es_irpf_by_listing_v1',
+                wash_sale_pending_classification: rule === null ? ['OTC0'] : [], total_blocked_loss_base: rule === null ? null : 200,
+            } }} /></LocaleProvider>);
+        expect(screen.getByText(label)).toBeInTheDocument();
+        expect(screen.getByText(message)).toBeInTheDocument();
+        expect(document.body.textContent).not.toMatch(/es-irpf-|es_irpf_by_listing_v1|\(2-month rule\)|\(regla de los 2 meses\)/);
     });
 
     it('el criterio FX de valores se etiqueta y traduce (no id en crudo)', () => {

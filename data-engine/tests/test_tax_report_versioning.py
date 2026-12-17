@@ -20,6 +20,7 @@ from app.services.tax_report_versioning import (
     REASON_MISSING_MARKER,
     REASON_OUTDATED_MARKER,
     SECURITIES_FX_CRITERION,
+    WASH_SALE_CRITERION,
     report_versioning,
 )
 
@@ -53,7 +54,7 @@ def _buy(db: Session, company: Company) -> None:
 
 
 def test_current_criterion_is_not_stale():
-    result = report_versioning({"securities_fx_criterion": SECURITIES_FX_CRITERION}, persisted=True)
+    result = report_versioning({"securities_fx_criterion": SECURITIES_FX_CRITERION, "wash_sale_criterion": WASH_SALE_CRITERION}, persisted=True)
     assert result == {"persisted": True, "stale": False, "regenerate_recommended": False, "outdated": []}
 
 
@@ -65,6 +66,9 @@ def test_report_without_marker_is_stale_not_current():
         assert result["outdated"] == [{
             "marker": "securities_fx_criterion", "stored": (summary or {}).get("securities_fx_criterion"),
             "current": SECURITIES_FX_CRITERION, "reason": REASON_MISSING_MARKER,
+        }, {
+            "marker": "wash_sale_criterion", "stored": None,
+            "current": WASH_SALE_CRITERION, "reason": REASON_MISSING_MARKER,
         }]
 
 

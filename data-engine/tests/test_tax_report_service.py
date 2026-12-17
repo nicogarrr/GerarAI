@@ -736,3 +736,60 @@ def test_legacy_persisted_oversell_summary_totals_are_nd_on_read_and_export(db, 
     assert exported["tax"]["realized"][0]["cost_native"] is None
     db.expire(stored)
     assert stored.summary == summary
+
+
+@pytest.mark.parametrize("venue, gain, blocked, rule", [
+    ("XMAD", -200, 0, "es-irpf-2m"), ("BME", None, None, None), ("NASDAQ", -200, 0, "es-irpf-2m"),
+    ("OTC", 0, 200, "es-irpf-1y"), ("BME GROWTH", 0, 200, "es-irpf-1y"),
+    ("UNKNOWN", None, None, None), ("NASDAQ STOCKHOLM UNVERIFIED", None, None, None),
+])
+def test_wash_sale_uses_listing_window_and_flags_uncertain_plazas(db, venue, gain, blocked, rule):
+    _eur_portfolio(db)
+    company = _company(db, "VENUE")
+    company.exchange = venue
+    db.commit()
+    _tx(db, company, date(2026, 1, 5), "buy", 100, 10)
+    _tx(db, company, date(2026, 1, 10), "sell", 100, 8)
+    _tx(db, company, date(2026, 4, 1), "buy", 100, 8)
+    report = TaxReportService().compute_report(db, 2026)
+    bucket, = report["realized"]
+    sale, = bucket["sales"]
+    summary = report["summary"]
+    assert sale["gain_base"] == summary["total_realized_gain_base"] == gain
+    assert sale["blocked_loss_base"] == summary["total_blocked_loss_base"] == blocked
+    assert sale["wash_sale_rule"] == rule
+    if rule is None:
+        assert sale["wash_sale_blocked"] is None
+        assert sale["manual_review"] and sale["wash_sale_pending_classification"]
+        assert summary["wash_sale_pending_classification"] == ["VENUE"]
+        assert summary["net_taxable_base"] is None
+    else:
+        assert sale["wash_sale_blocked"] is (blocked > 0)
+
+
+def test_wash_sale_otc_applies_one_year_backwards_and_releases_deferred_loss(db):
+    _eur_portfolio(db)
+    company = _company(db, "OTC1")
+    company.exchange = "OTC"
+    db.commit()
+    _tx(db, company, date(2025, 1, 5), "buy", 100, 10)
+    _tx(db, company, date(2026, 3, 1), "buy", 50, 8)
+    _tx(db, company, date(2026, 7, 10), "sell", 100, 8)
+    _tx(db, company, date(2026, 10, 3), "sell", 50, 10)
+    report = TaxReportService().compute_report(db, 2026)
+    first, second = report["realized"][0]["sales"]
+    assert (first["gain_base"], first["blocked_loss_base"]) == (-100, 100)
+    assert (second["cost_native"], second["gain_base"]) == (500, 0)
+
+
+def test_wash_sale_unknown_window_does_not_hide_unaffected_gains(db):
+    _eur_portfolio(db)
+    company = _company(db, "UNK")
+    company.exchange = "UNKNOWN"
+    db.commit()
+    _tx(db, company, date(2026, 1, 5), "buy", 100, 8)
+    _tx(db, company, date(2026, 2, 10), "sell", 100, 10)
+    report = TaxReportService().compute_report(db, 2026)
+    sale, = report["realized"][0]["sales"]
+    assert sale["gain_base"] == 200
+    assert not sale["wash_sale_pending_classification"]
