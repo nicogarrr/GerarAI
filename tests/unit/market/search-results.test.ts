@@ -23,6 +23,18 @@ describe('onePerIssuer', () => {
         const rows = [r('TEF', 'Telefónica SA'), r('TEF.MC', 'Telefonica SA')];
         expect(syms(onePerIssuer(rows))).toEqual(['TEF.MC']);
     });
+    it('ITX razón social e ITX.MC nombre comercial con la razón entre paréntesis: una fila', () => {
+        const rows = [r('ITX', 'Industria de Diseño Textil SA'), r('ITX.MC', 'Inditex (Industria de Diseño Textil)')];
+        expect(syms(onePerIssuer(rows, 'inditex'))).toEqual(['ITX.MC']);
+    });
+    it('mismo emisor en dos sufijos: queda el mercado más líquido (TEF.MC sobre TEF.DE y el desnudo)', () => {
+        const rows = [r('TEF.DE', 'Telefonica SA'), r('TEF', 'Telefonica SA'), r('TEF.MC', 'Telefónica, S.A.')];
+        expect(syms(onePerIssuer(rows, 'telefonica'))).toEqual(['TEF.MC']);
+    });
+    it('clases de acciones no se funden (BRK.A/BRK.B)', () => {
+        const rows = [r('BRK.A', 'Berkshire Hathaway'), r('BRK.B', 'Berkshire Hathaway')];
+        expect(syms(onePerIssuer(rows))).toEqual(['BRK.A', 'BRK.B']);
+    });
     it('sin descripción no se oculta nada', () => {
         expect(syms(onePerIssuer([r('AAA'), r('AAA.L')]))).toEqual(['AAA', 'AAA.L']);
     });

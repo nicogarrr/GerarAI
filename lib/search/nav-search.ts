@@ -12,6 +12,9 @@
  * Los textos llegan YA RESUELTOS al locale activo (el llamador los traduce
  * con t()): las claves nav.* viven en lib/constants.ts.
  */
+
+// @ts-expect-error TS5097: node --test (--experimental-strip-types) necesita la extensión.
+import { searchWordsMatch, searchWordVariants } from '../search-query.ts';
 export function normalizeNavSearchTerm(text: string): string {
     return text
         .toLocaleLowerCase()
@@ -22,25 +25,45 @@ export function normalizeNavSearchTerm(text: string): string {
 
 /**
  * Variantes de lo tecleado para casar singular/plural sin diccionario:
- * «notas» debe encontrar el alias «Nota personal» de Biblioteca y «diarios»
- * el «Diario de decisiones…», igual que «nota»/«diario» ya lo hacían. Solo
- * se recorta la -s final de palabras de 4+ letras («mes» no casa con «me»)
- * y la forma exacta siempre va primero («tesis» casa con «Tesis» tal cual).
+ * «notas» debe encontrar el alias «Nota personal» de Biblioteca, «diarios»
+ * el «Diario de decisiones…», «acciones» una «Acción» y «notas personales»
+ * la «Nota personal» (cada palabra singulariza por su vía: -s, -es o
+ * -ces→-z, ver lib/search-query). La forma exacta siempre va primero
+ * («tesis» casa con «Tesis» tal cual) y el producto de variantes se acota:
+ * una consulta de navegación es corta.
  */
 function termVariants(needle: string): string[] {
-    if (needle.length >= 4 && needle.endsWith('s') && !needle.includes(' ')) {
-        return [needle, needle.slice(0, -1)];
+    const words = needle.split(' ').filter(Boolean);
+    if (!words.length) return [needle];
+    let variants = [''];
+    for (const word of words) {
+        const next: string[] = [];
+        for (const prefix of variants) {
+            for (const variant of searchWordVariants(word)) {
+                next.push(prefix ? `${prefix} ${variant}` : variant);
+                if (next.length >= 64) break;
+            }
+            if (next.length >= 64) break;
+        }
+        variants = next;
     }
-    return [needle];
+    return [...new Set([needle, ...variants])];
 }
 
 export function navItemMatchesSearch(haystacks: readonly string[], term: string): boolean {
     const needle = normalizeNavSearchTerm(term);
     if (!needle) return true;
     const variants = termVariants(needle);
+    const needleWords = needle.split(/[^a-z0-9]+/).filter(Boolean);
     return haystacks.some((hay) => {
         const value = normalizeNavSearchTerm(hay);
-        return variants.some((variant) => value.includes(variant));
+        if (variants.some((variant) => value.includes(variant))) return true;
+        // Singular tecleado contra plural indexado («luz» en «Luces»,
+        // «nota» ya casaba por fragmento): palabra a palabra.
+        const valueWords = value.split(/[^a-z0-9]+/).filter(Boolean);
+        return needleWords.length > 0 && needleWords.every(
+            (word) => valueWords.some((candidate) => searchWordsMatch(word, candidate)),
+        );
     });
 }
 
@@ -52,7 +75,8 @@ export function navSectionMatchesSearch(haystacksPorItem: readonly (readonly str
  * Coincidencia EXACTA de destino (etiqueta o alias, no el título del grupo
  * ni la descripción): «tesis» casa con el alias Tesis de Biblioteca,
  * «diario» con el alias «Diario de decisiones…» del Laboratorio y «notas»
- * con el alias «Nota personal» (plural incluido). También casa una palabra
+ * con el alias «Nota personal» (plural incluido, también «notas
+ * personales»). También casa una palabra
  * entera de la etiqueta/alias («notes» con «Personal note»). Es la señal
  * para poner la sección por delante de las empresas homónimas (empresas
  * turcas para «tesis») y para no ofrecer el pseudo-símbolo directo.
@@ -68,7 +92,7 @@ export function navExactMatch(haystacks: readonly string[], term: string): boole
         return variants.some((variant) => (
             value === variant
             || value.startsWith(`${variant} `)
-            || (variant.length >= 3 && words.includes(variant))
+            || (variant.length >= 3 && words.some((word) => searchWordsMatch(word, variant)))
         ));
     });
 }
