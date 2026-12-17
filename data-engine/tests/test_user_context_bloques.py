@@ -272,3 +272,63 @@ def test_bloques_nuevos_sin_datos_degradan_limpio():
     assert "Sin pasadas de ProPicks guardadas." in text
     assert "Sin operaciones de paper-trading." in text
     empty.close()
+
+
+def _ctx_con_plan(allocations):
+    from app.models.entities import InvestmentPlan
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = Session(engine)
+    session.add(Tenant(external_id="plan-alloc", name="plan-alloc", metadata_={}))
+    session.commit()
+    tenant = session.scalar(select(Tenant))
+    session.info["tenant_id"] = tenant.id
+    session.add(
+        InvestmentPlan(
+            monthly_contribution=Decimal("300"),
+            monthly_contribution_currency="EUR",
+            start_date=date(2026, 1, 1),
+            horizon_years=20,
+            target_allocations=allocations,
+        )
+    )
+    session.commit()
+    ctx = build_user_context(session, sections=["plan"], today=TODAY, now=NOW)
+    assert ctx is not None
+    text = ctx.render()
+    session.close()
+    return text
+
+
+def test_plan_asignacion_objetivo_con_forma_canonica_de_la_api():
+    """La API guarda {kind, label, target_pct} (PlanTarget.model_dump): el
+    bloque de plan no puede renderizar «?» con la forma que de verdad se
+    persiste (antes leía ticker/weight, claves que la API nunca escribe)."""
+    text = _ctx_con_plan([
+        {"kind": "ticker", "label": "POOL", "target_pct": 50},
+        {"kind": "ticker", "label": "UBER", "target_pct": 50},
+    ])
+    assert "Asignación objetivo: POOL 50,0 %; UBER 50,0 %" in text
+    assert "?" not in text.split("Asignación objetivo:")[1].split(".")[0]
+
+
+@pytest.mark.parametrize(
+    "target_pct, expected",
+    [(0, "0,0 %"), (0.5, "0,5 %"), (1, "1,0 %"), (100, "100,0 %")],
+)
+def test_plan_asignacion_canonica_es_siempre_porcentaje_0_100(target_pct, expected):
+    """target_pct es porcentaje 0-100 por contrato (PlanTarget ge=0, le=100):
+    sin la heurística legacy, 0,5 rinde 0,5 % (no 50 %) y 1 rinde 1 % (no 100 %)."""
+    text = _ctx_con_plan([{"kind": "ticker", "label": "POOL", "target_pct": target_pct}])
+    assert f"Asignación objetivo: POOL {expected}" in text
+
+
+def test_plan_asignacion_legacy_fraccion_o_porcentaje_sin_cambio():
+    """Control legacy: los planes escritos antes del contrato canónico podían
+    guardar el peso como fracción (0,5) o porcentaje (50); ambos rinden 50 %."""
+    text = _ctx_con_plan([
+        {"ticker": "POOL", "weight": 0.5},
+        {"ticker": "UBER", "weight": 50},
+    ])
+    assert "Asignación objetivo: POOL 50,0 %; UBER 50,0 %" in text
