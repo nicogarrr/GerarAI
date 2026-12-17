@@ -255,6 +255,9 @@ describe('AlertsList: menu de fila con teclado (patron APG)', () => {
         // Y al cambiar la búsqueda, la URL lo refleja sin navegar.
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'SAN' } });
         expect(window.location.search).toContain('q=SAN');
+        // El grupo desplegado del valor anterior no queda residual en
+        // la URL: al quitar la búsqueda no debe reaparecer desplegado.
+        expect(window.location.search).not.toContain('groups=');
         fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
         expect(window.location.search).not.toContain('filter=');
     });
