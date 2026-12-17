@@ -130,6 +130,39 @@ describe('newsDedupeKeys', () => {
         expect(keys).toContain('u:example.com/noticia');
     });
 
+    it('la clave de URL conserva los parámetros que identifican el artículo', () => {
+        // Espejo de canonical_url_key (backend): descartar toda la query
+        // fusionaba artículos distintos de medios que identifican por
+        // parámetro (?id=, ?p=) y la segunda noticia desaparecía del feed.
+        expect(newsDedupeKeys({ url: 'https://example.com/noticia?id=1' }))
+            .toContain('u:example.com/noticia?id=1');
+        expect(newsDedupeKeys({ url: 'https://example.com/noticia?id=2' }))
+            .not.toContain('u:example.com/noticia?id=1');
+        const a = { title: 'Primera historia del medio', url: 'https://example.com/noticia?id=1' };
+        const b = { title: 'Segunda historia del medio', url: 'https://example.com/noticia?id=2' };
+        expect(dedupeNewsEvents([a, b])).toEqual([a, b]);
+    });
+
+    it('la misma URL con seguimiento o parámetros reordenados es la misma noticia', () => {
+        const keys = newsDedupeKeys({ url: 'https://www.example.com/noticia/?b=2&utm_source=x&id=7&fbclid=y&a=1' });
+        expect(keys).toContain('u:example.com/noticia?a=1&b=2&id=7');
+        expect(newsDedupeKeys({ url: 'https://example.com/noticia?id=7&a=1&b=2' }))
+            .toContain('u:example.com/noticia?a=1&b=2&id=7');
+    });
+
+    it('la raíz del dominio sin parámetros no identifica ningún artículo', () => {
+        expect(newsDedupeKeys({ url: 'https://example.com/' })).toEqual([]);
+        expect(newsDedupeKeys({ url: 'https://www.example.com/?utm_source=x' })).toEqual([]);
+        const a = { title: 'Historia enlazada a la portada', url: 'https://example.com/' };
+        const b = { title: 'Otra historia enlazada a la portada', url: 'https://www.example.com/' };
+        expect(dedupeNewsEvents([a, b])).toEqual([a, b]);
+        // Con parámetro identificador la raíz sí identifica (WordPress ?p=).
+        expect(newsDedupeKeys({ url: 'https://example.com/?p=123&utm_source=x' }))
+            .toContain('u:example.com/?p=123');
+        expect(newsDedupeKeys({ url: 'https://example.com/?p=124' }))
+            .not.toContain('u:example.com/?p=123');
+    });
+
     it('URL inválida: usa el texto tal cual y no lanza', () => {
         const keys = newsDedupeKeys({ url: 'no-es-una-url' });
         expect(keys).toContain('u:no-es-una-url');
