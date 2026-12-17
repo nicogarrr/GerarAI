@@ -27,7 +27,7 @@ test('server action gates auth and verified listing; no naked ticker fallback', 
     const action = readFileSync('lib/actions/company-chart.actions.ts', 'utf8');
     assert.match(action, /await requireAuthenticatedUser\(\)/);
     assert.match(action, /quoteSymbolFor\(company, ticker\)/);
-    assert.match(action, /if \(!symbol\) return empty/);
+    assert.match(action, /const symbol = quoteSymbolFor\(company, ticker\);[\s\S]*?if \(!symbol\) throw new Error\([^\n]+\);\s*const candles = await getCandles\(symbol,/, 'unverified listings stop before the provider call');
     assert.match(action, /isE2EMarketFixtureEnabled\(process\.env, ticker\)/);
     assert.match(action, /getCandles\(symbol,/);
 });
