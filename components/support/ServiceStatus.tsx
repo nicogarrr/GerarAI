@@ -157,7 +157,7 @@ function parseFreshness(value: unknown): ComponentFreshness {
  * `initialStatus`/`initialComponents` vienen resueltos del servidor
  * (/estado espera la sonda compartida), así el primer pintado ya dice
  * el estado real en vez de «Comprobando…». Al montar se refresca
- * contra /api/backend-status (cacheada 5 s en servidor). Si el refresco
+ * contra /api/backend-status (cacheada 15 s en servidor). Si el refresco
  * falla —red, 502 del proxy, cuerpo ilegible— el estado pasa a caído/
  * desconocido: NUNCA se conserva un «Operativo» anterior que ya no se
  * ha podido confirmar (antes un refresco fallido dejaba el ok del SSR

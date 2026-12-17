@@ -113,6 +113,10 @@ describe('/api/backend-status: estado por componente', () => {
         expect(body.status).toBe('degraded');
         expect(body.reason).toBe('redis');
         expect(body.components).toEqual({ ...ALL_COMPONENTS_OK, redis: 'degraded' });
+        // Desde cuándo consta el degradado, para la banda global: el
+        // mismo instante que /estado pinta desde el historial.
+        expect(body.since).toEqual(expect.any(String));
+        expect(Number.isNaN(Date.parse(body.since))).toBe(false);
     });
 
     it('health ok pero readiness inalcanzable: degraded (no saber no es operativo)', async () => {
@@ -150,6 +154,7 @@ describe('/api/backend-status: estado por componente', () => {
         expect(res.status).toBe(503);
         expect(await res.json()).toEqual({
             status: 'down',
+            since: expect.any(String),
             reason: 'unreachable',
             components: {
                 web: 'ok',
@@ -342,7 +347,7 @@ describe('getServiceStatus/getBackendStatus: SSR de /estado', () => {
         await expect(getBackendStatus()).resolves.toBe('down');
     });
 
-    it('comparte la caché de 5 s con /api/backend-status: una sola sonda (2 fetch)', async () => {
+    it('comparte la caché de 15 s con /api/backend-status: una sola sonda (2 fetch)', async () => {
         mockProbe(healthOk(), readinessOk());
         await expect(getBackendStatus()).resolves.toBe('ok');
         const res = await GET();
