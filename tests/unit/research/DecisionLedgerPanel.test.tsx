@@ -32,6 +32,9 @@ const data: DecisionLedger = {
     expert: { '30': summary, '90': emptySummary, '365': emptySummary },
   },
   biases: ['survivorship', 'lookahead', 'selection', 'overlap', 'benchmark_currency'],
+  horizon_counts: {},
+  pending_sample: [],
+  pending_total: 0,
   entries: [
     {
       id: 1, ticker: 'ASTS', decision_type: 'expert', source_status: 'draft',
