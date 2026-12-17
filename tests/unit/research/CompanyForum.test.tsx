@@ -20,7 +20,7 @@ vi.mock('@/lib/actions/thesis-community.actions', () => other);
 const post: ForumPost = {
   id: 8, author: 'norte', body: '¿Ha cambiado el margen?', replies: 1, hidden: false, mine: false,
   can_report: true, reported: false, created_at: '2026-12-01T10:00:00Z', is_reply: false, reply_to: null,
-  helpful: 3, voted: false, author_points: 7, author_level: 'activo',
+  helpful: 3, voted: false, followed: false, author_points: 7, author_level: 'activo',
 };
 const reply: ForumPost = {
   ...post, id: 9, author: 'sur', body: 'Revisaría el último informe.', mine: true, can_report: false,
