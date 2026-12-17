@@ -409,3 +409,86 @@ def test_fresh_window_and_refresh_cadence_under_constant_churn(db, monkeypatch):
     assert fresh.stale is False
     assert fresh.open_count.open == 4
     assert len(calls) == 2
+
+
+def test_user_action_reflected_in_backlog_copy_without_retriage(db, monkeypatch):
+    """El resumen de backlog no resucita lo ya reconocido/descartado.
+
+    La acción solo actualizaba la copia «open»: la campana y la bandeja
+    bajaban al instante, pero el resumen de backlog (Inicio y panel
+    «Qué cambió», sin fecha declarada) seguía contando el hecho como
+    abierto y por revisar hasta que la cadencia de refresco convergía.
+    """
+    from app.api.routes.alerts import action_alert, alert_backlog_summary
+    from app.schemas import ResearchAlertAction
+
+    for i in range(3):
+        _alert(db, f"backlog-ack-{i}", severity="high")
+    db.commit()
+    calls = _counting(monkeypatch)
+    _expensive(monkeypatch)
+
+    first = alert_backlog_summary(db=db)
+    assert first["open_facts"] == 3
+    assert first["action_required"] == 3
+    assert first["acknowledged_facts"] == 0
+    ids = [item.id for item in alert_inbox(db=db).items]
+    assert len(calls) == 2
+
+    action_alert(ids[0], ResearchAlertAction(action="acknowledge"), db=db)
+    second = alert_backlog_summary(db=db)
+    assert second["open_facts"] == 2
+    assert second["action_required"] == 2
+    assert second["acknowledged_facts"] == 1
+    assert second["by_severity"]["high"] == 2
+
+    action_alert(ids[1], ResearchAlertAction(action="resolve"), db=db)
+    third = alert_backlog_summary(db=db)
+    assert third["open_facts"] == 1
+    assert third["action_required"] == 1
+    assert third["acknowledged_facts"] == 1
+    # Todo salió de las copias quirúrgicas, sin pagar otro triaje.
+    assert len(calls) == 2
+
+
+def test_bulk_archive_reflected_in_copies_without_retriage(db, monkeypatch):
+    """Archivar en bloque también baja bandeja y resumen al instante.
+
+    La poda solo invalidaba la caché de la campana: las copias caras de
+    bandeja y backlog seguían contando los archivados como abiertos
+    (y como candidatos a archivar otra vez) hasta el refresco.
+    """
+    from app.api.routes.alerts import (
+        ArchiveBacklogIn,
+        alert_backlog_summary,
+        archive_alert_backlog,
+    )
+
+    old = datetime.now(UTC) - timedelta(days=45)
+    for i in range(3):
+        db.add(ResearchAlert(
+            company_id=None, alert_type="news", severity="low",
+            title=f"Noticia antigua verificable número {i} del sector",
+            message="m", fingerprint=f"fp-archive-{i}-{uuid4().hex[:6]}",
+            channels=["in_app"], status="open",
+            last_triggered_at=old, created_at=old,
+            metadata_={"source_url": f"https://example.com/vieja-{i}"},
+        ))
+    db.commit()
+    calls = _counting(monkeypatch)
+    _expensive(monkeypatch)
+
+    first = alert_backlog_summary(db=db)
+    assert first["open_facts"] == 3
+    assert first["archive_candidates"] == 3
+    assert alert_inbox(db=db).open_count.open == 3
+    assert len(calls) == 2
+
+    result = archive_alert_backlog(ArchiveBacklogIn(dry_run=False), db=db)
+    assert result["archived"] == 3
+
+    second = alert_backlog_summary(db=db)
+    assert second["open_facts"] == 0
+    assert second["archive_candidates"] == 0
+    assert alert_inbox(db=db).open_count.open == 0
+    assert len(calls) == 2

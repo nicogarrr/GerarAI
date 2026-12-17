@@ -183,6 +183,15 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
         return () => { cancelled = true; };
     }, [eventsKey, snapshot.ticker, firstDay, lastDay]);
     const eventData = chartEvents?.data ?? null;
+    // Eventos y aviso de recorte describen UN tramo (desde/hasta de su
+    // clave): al cambiar de rango, los del tramo anterior no valen para
+    // el nuevo — el aviso de recorte de 1M se quedaba pegado en 6M y la
+    // lista de 6M se presentaba completa con solo los eventos de 1M,
+    // para siempre si la nueva lectura fallaba (catch sin limpiar). Solo
+    // se pintan si la clave coincide con el tramo visible; objetivo,
+    // valor justo, coste medio y primera compra no dependen del tramo y
+    // se conservan sin parpadeo (TickerChart se remonta por ticker).
+    const rangeEventData = chartEvents?.key === eventsKey ? chartEvents.data : null;
     // Líneas de precio en la unidad visible: las velas ya vienen normalizadas
     // a la unidad mayor (GBp→GBP ÷100), pero objetivo, valor justo y coste
     // medio llegan en la unidad de su fuente. Comparar códigos tal cual
@@ -205,7 +214,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
         : null;
     // Aviso de recorte del timeline (#6009): el tramo puede no mostrar todos
     // los eventos. Distinto del holdingNotice (calidad del coste medio).
-    const eventsNotice = eventData?.eventsNotice ?? null;
+    const eventsNotice = rangeEventData?.eventsNotice ?? null;
     // Distancia al objetivo (objetivo frente al último precio del tramo), junto a la etiqueta de la línea:
     // sustituye al antiguo panel «Distancia al objetivo» bajo el precio (lo pidió el dueño, 3-nov-2026).
     const lastClose = visible.at(-1)?.close ?? null;
@@ -242,7 +251,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
     const [showMarkers, setShowMarkers] = useState(true);
     const [focusDate, setFocusDate] = useState<string | null>(null);
     const [selectedDay, setSelectedDay] = useState<string | null>(null);
-    const storedEvents = useMemo(() => eventsInRange((eventData?.events ?? []).map((event) => storedEventText(event, fmt.locale)), firstDay, lastDay), [eventData, firstDay, lastDay, fmt.locale]);
+    const storedEvents = useMemo(() => eventsInRange((rangeEventData?.events ?? []).map((event) => storedEventText(event, fmt.locale)), firstDay, lastDay), [rangeEventData, firstDay, lastDay, fmt.locale]);
     // «¿Por qué se movió?»: los días de movimiento fuerte se listan con lo que pasó alrededor.
     const rangeEvents = useMemo(() => hourly ? storedEvents : eventsInRange([...storedEvents, ...movementEvents(detectMovements(visible), storedEvents, t, fmt.locale)], firstDay, lastDay), [storedEvents, visible, hourly, firstDay, lastDay, t, fmt.locale]);
     const markers = useMemo(() => hourly ? [] : markersByDay(rangeEvents, hiddenKinds), [rangeEvents, hiddenKinds, hourly]);
