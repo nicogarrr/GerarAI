@@ -120,7 +120,10 @@ function headlineKey(value: string | null | undefined): string {
  *    (pares ES/EN del mismo medio, QA ASTS 21-oct-2026). Solo la igualdad
  *    exacta agrupa; textos parecidos sin coincidir no se juntan.
  *  - `c:` contenido (resumen/cuerpo) normalizado con sustancia.
- *  - `u:` URL sin parámetros, www ni variante amp. */
+ *  - `u:` URL canónica sin www ni variante amp, conservando los
+ *    parámetros con significado (espejo de canonical_url_key del
+ *    backend): `?id=1` y `?id=2` son artículos distintos y la raíz del
+ *    dominio sin parámetros no identifica ninguno. */
 /** Variantes de la fuente declarada tal como aparece pegada al titular:
  *  «PR Newswire» / «PRNewswire» / «prnewswire.com» son el mismo envoltorio. */
 function sourceKeyVariants(source: string | null | undefined): string[] {
@@ -144,6 +147,15 @@ function stripTitleWrapping(title: string, tickerKey: string, sourceVariants: st
     }
     return out.trim();
 }
+
+/** Parámetros de seguimiento que no identifican el artículo (espejo de
+ *  _TRACKING_PARAMS en data-engine/app/services/news_story_cluster.py). */
+const TRACKING_PARAMS = new Set([
+    'utm', 'fbclid', 'gclid', 'dclid', 'msclkid', 'ref', 'ref_src', 'source',
+    'cmpid', 'icid', 'mc_cid', 'mc_eid', '_ga', 'output', 'outputtype',
+    'amp', 'amp_markup', 'guccounter', 'guce_referrer',
+    'guce_referrer_sig', 'soc_src', 'soc_trk',
+]);
 
 export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
     const keys = new Set<string>();
@@ -203,10 +215,24 @@ export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
             let pathname = parsed.pathname;
             try { pathname = decodeURIComponent(pathname); } catch { /* ruta tal cual */ }
             pathname = pathname
+                .replace(/\/{2,}/g, '/')
                 .replace(/\/(amp|index\.html?)$/i, '')
                 .replace(/\.amp$/i, '')
                 .replace(/\/+$/, '');
-            keys.add(`u:${parsed.hostname.toLowerCase().replace(/^www\./, '')}${pathname}`);
+            // Parámetros con significado ordenados; los de seguimiento
+            // (utm_*, fbclid, ref…) no distinguen una copia de otra.
+            // Misma lista que canonical_url_key en news_story_cluster.py.
+            const params = [...parsed.searchParams.entries()]
+                .filter(([key]) => !key.toLowerCase().startsWith('utm_')
+                    && !TRACKING_PARAMS.has(key.toLowerCase()))
+                .sort(([keyA, valueA], [keyB, valueB]) => (keyA < keyB ? -1 : keyA > keyB ? 1 : valueA < valueB ? -1 : valueA > valueB ? 1 : 0));
+            const query = new URLSearchParams(params).toString();
+            // La raíz sin parámetros no identifica ningún artículo: dos
+            // noticias enlazadas a la portada del medio no son la misma.
+            if (pathname || query) {
+                const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+                keys.add(`u:${host}${pathname || '/'}${query ? `?${query}` : ''}`);
+            }
         } catch {
             keys.add(`u:${event.url.trim()}`);
         }
