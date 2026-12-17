@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { benchmarkContext } from '@/lib/portfolio/benchmark-context';
+import { benchmarkComparison, benchmarkContext } from '@/lib/portfolio/benchmark-context';
 
 describe('benchmarkContext: divisa', () => {
     it('base EUR frente a SPY (USD): comparativa con divisa mezclada', () => {
@@ -68,5 +68,28 @@ describe('benchmarkContext: perfil', () => {
             expect(ctx.horizon).toBeNull();
             expect(ctx.horizonFit).toBe('unknown');
         }
+    });
+});
+
+describe('benchmarkComparison: moneda de la serie frente a moneda de los pesos', () => {
+    const ctx = benchmarkContext({ symbol: 'EZU', baseCurrency: 'EUR', horizon: null });
+    const data = { base_currency: 'EUR', currency_converted: true, portfolio_currency: 'EUR' };
+    it('mantiene cada etiqueta aunque solo el índice se haya pasado a EUR', () => {
+        expect(benchmarkComparison(ctx, { ...data, portfolio_currency: 'USD' })).toEqual({
+            portfolioCurrency: 'USD', portfolioInBase: false, benchmarkConverted: true, comparable: false,
+        });
+    });
+    it('referencia y cartera en base: conserva el cálculo nativo o convertido', () => {
+        for (const symbol of ['^IBEX', 'EZU']) {
+            const context = benchmarkContext({ symbol, baseCurrency: 'EUR', horizon: null });
+            expect(benchmarkComparison(context, data).comparable).toBe(true);
+        }
+    });
+    it.each([
+        { portfolio_currency: null }, { portfolio_currency: undefined }, { portfolio_currency: 'USD' },
+        { base_currency: 'GBP' }, { base_currency: null },
+        { currency_converted: false }, { missing_fx_currencies: ['USD'] },
+    ])('sin base común demostrada no muestra cifras relativas: %j', (override) => {
+        expect(benchmarkComparison(ctx, { ...data, ...override }).comparable).toBe(false);
     });
 });

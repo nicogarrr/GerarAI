@@ -18351,6 +18351,8 @@ export interface components {
             observations: number;
             /** Portfolio Annualized */
             portfolio_annualized: number | null;
+            /** Portfolio Currency */
+            portfolio_currency?: string | null;
             /**
              * Status
              * @enum {string}

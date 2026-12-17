@@ -21450,6 +21450,17 @@
             ],
             "title": "Portfolio Annualized"
           },
+          "portfolio_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Currency"
+          },
           "status": {
             "enum": [
               "calculated",

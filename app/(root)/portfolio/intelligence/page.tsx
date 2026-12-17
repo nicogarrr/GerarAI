@@ -1,6 +1,6 @@
 import { benchmarkComponentLabel } from '@/lib/portfolio/benchmark-component-label';
 import { contributionShareToShow, isPartialContribution, missingReasonCounts } from '@/lib/portfolio/contribution-display';
-import { benchmarkContext } from '@/lib/portfolio/benchmark-context';
+import { benchmarkComparison, benchmarkContext } from '@/lib/portfolio/benchmark-context';
 import {
   BENCHMARK_COMPONENTS,
   BENCHMARK_PRESETS,
@@ -350,9 +350,8 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
     ? ti(BENCHMARK_PRESET_LABEL_KEYS[data.benchmark.benchmark_id ?? ''])
     : (data.benchmark.label || data.benchmark.symbol);
   const benchmarkComponents = data.benchmark.components ?? [];
-  // Conversión declarada por el backend en el contrato OpenAPI
-  // (currency_converted/base_currency/native_currencies).
-  const benchmarkConverted = data.benchmark.currency_converted === true;
+  const { portfolioCurrency, portfolioInBase, benchmarkConverted, comparable } =
+    benchmarkComparison(benchmarkCtx, data.benchmark);
   const hasPriceIndexComponent = benchmarkComponents.some((component) => !component.total_return);
   return <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
             <header className="flex flex-col gap-4 border-b border-gray-800 pb-5 md:flex-row md:items-end"><div><Button asChild className="mb-4" size="sm" variant="ghost"><Link href="/portfolio"><ArrowLeft aria-hidden="true" className="h-4 w-4" />{ti('portfolio.intelligence.backToPortfolio')}</Link></Button><p className="text-sm font-semibold uppercase text-teal-300">{ti('portfolio.intelligence.kicker')}</p><h1 className="mt-1 flex items-center gap-1 text-3xl font-bold text-gray-100">{ti('portfolio.intelligence.title')}<InfoTip label={ti('portfolio.intelligence.title')}><p>{ti('portfolio.intelligence.subtitlePrefix')}<Link className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/risk">{ti('portfolio.intelligence.subtitleLink')}</Link>.</p></InfoTip></h1></div><ExperienceLevelLink /><form aria-label={ti('portfolio.intelligence.filterFormAria')} className="flex flex-wrap items-end gap-2 md:ml-auto" method="get"><div><label className="mb-1 block text-xs text-gray-400" htmlFor="intelligence-years">{ti('portfolio.intelligence.yearsLabel')}</label><Input id="intelligence-years" className="min-h-11 w-24" max="20" min="1" name="years" defaultValue={years} type="number" inputMode="numeric" /><input name="benchmark" type="hidden" value={benchmarkSpec} /></div><Button type="submit">{ti('portfolio.intelligence.apply')}</Button></form></header>
@@ -365,7 +364,7 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         calculadas y siguen a un clic, no desaparecen.
     */}
     <Panel collapsible defaultOpen={false} description={ti('portfolio.intelligence.advancedDescription')} title={ti('portfolio.intelligence.advancedTitle')}>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[[data.performance.twr_is_exact ? ti('portfolio.intelligence.metricAnnualized') : ti('portfolio.intelligence.metricAnnualizedIndicative'), pct(data.performance.annualized_return)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVolatility') : ti('portfolio.intelligence.metricVolatilityIndicative'), pct(data.risk.volatility)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricSortino') : ti('portfolio.intelligence.metricSortinoIndicative'), ratio(data.risk.sortino)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVar') : ti('portfolio.intelligence.metricVarIndicative'), pct(data.risk.var_95)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCvar') : ti('portfolio.intelligence.metricCvarIndicative'), pct(data.risk.cvar_95)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVar99') : ti('portfolio.intelligence.metricVar99Indicative'), pct(data.risk.var_99 ?? null)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCvar99') : ti('portfolio.intelligence.metricCvar99Indicative'), pct(data.risk.cvar_99 ?? null)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCalmar') : ti('portfolio.intelligence.metricCalmarIndicative'), ratio(data.risk.calmar)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricBeta') : ti('portfolio.intelligence.metricBetaIndicative'), ratio(data.risk.beta)]].map(([label, value]) => <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={label}><div className="text-xs font-semibold uppercase text-gray-500">{label}</div><div className="mt-2 text-xl font-semibold text-gray-100">{value}</div></div>)}</div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[[data.performance.twr_is_exact ? ti('portfolio.intelligence.metricAnnualized') : ti('portfolio.intelligence.metricAnnualizedIndicative'), pct(data.performance.annualized_return)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVolatility') : ti('portfolio.intelligence.metricVolatilityIndicative'), pct(data.risk.volatility)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricSortino') : ti('portfolio.intelligence.metricSortinoIndicative'), ratio(data.risk.sortino)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVar') : ti('portfolio.intelligence.metricVarIndicative'), pct(data.risk.var_95)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCvar') : ti('portfolio.intelligence.metricCvarIndicative'), pct(data.risk.cvar_95)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricVar99') : ti('portfolio.intelligence.metricVar99Indicative'), pct(data.risk.var_99 ?? null)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCvar99') : ti('portfolio.intelligence.metricCvar99Indicative'), pct(data.risk.cvar_99 ?? null)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricCalmar') : ti('portfolio.intelligence.metricCalmarIndicative'), ratio(data.risk.calmar)], [data.performance.twr_is_exact ? ti('portfolio.intelligence.metricBeta') : ti('portfolio.intelligence.metricBetaIndicative'), comparable ? ratio(data.risk.beta) : na]].map(([label, value]) => <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={label}><div className="text-xs font-semibold uppercase text-gray-500">{label}</div><div className="mt-2 text-xl font-semibold text-gray-100">{value}</div></div>)}</div>
     </Panel>
     {/*
         Las exposiciones por sector, país, divisa y factor se pintaban aquí y en
@@ -520,11 +519,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         </form>
       </details>
       {benchmarkInvalid ? <p className="mt-3 flex items-start gap-2 text-sm text-gray-400"><AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /><span>{ti('portfolio.intelligence.benchmarkInvalid')}</span></p> : null}
-      <div className="mt-3">
-        <PlainSummary nextStep={ti('portfolio.intelligence.benchmarkNext')}>
-          {ti('portfolio.intelligence.benchmarkPlain')}
-        </PlainSummary>
-      </div>
+      {data.benchmark.status === 'calculated' && comparable ? (
+        <PlainSummary>{ti('portfolio.intelligence.benchmarkPlain')}</PlainSummary>
+      ) : null}
       <div className="mt-3 space-y-1 text-sm leading-6">
         {benchmarkComponents.length > 0 ? (
           <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkComponents', { list: benchmarkComponents.map((component) => `${benchmarkComponentLabel(component.symbol, component.label, ti)} ${pct(component.weight)} · ${component.currency}`).join(', ') })}</p>
@@ -534,6 +531,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         {(data.benchmark.missing_components ?? []).length > 0 ? (
           <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkMissingComponents', { list: (data.benchmark.missing_components ?? []).join(', ') })}</p>
         ) : null}
+        {data.benchmark.status === 'calculated' && !portfolioInBase ? (
+          <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkPortfolioUnverified', { baseCurrency: benchmarkCtx.baseCurrency ?? na })}</p>
+        ) : null}
         {benchmarkConverted && benchmarkCtx.currencyRelation === 'different' ? (
           <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkCurrencyConverted', { currencies: benchmarkCtx.benchmarkCurrencies.join(', '), baseCurrency: benchmarkCtx.baseCurrency ?? na })}</p>
         ) : benchmarkCtx.currencyRelation === 'different' && benchmarkCtx.benchmarkCurrencies.length > 1 ? (
@@ -541,10 +541,13 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         ) : benchmarkCtx.currencyRelation === 'different' ? (
           <p className="flex items-start gap-2 text-gray-400"><AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /><span>{ti('portfolio.intelligence.benchmarkCurrencyDifferent', { baseCurrency: benchmarkCtx.baseCurrency ?? na, symbol: benchmarkCtx.symbol, benchmarkCurrency: benchmarkCtx.benchmarkCurrency ?? na })}</span></p>
         ) : benchmarkCtx.currencyRelation === 'same' ? (
-          <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkCurrencySame', { currency: benchmarkCtx.baseCurrency ?? na })}</p>
+          comparable ? <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkCurrencySame', { currency: benchmarkCtx.baseCurrency ?? na })}</p> : null
         ) : (
           <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkCurrencyUnknown', { symbol: benchmarkCtx.symbol })}</p>
         )}
+        {data.benchmark.status === 'calculated' && portfolioInBase && !benchmarkConverted && benchmarkCtx.currencyRelation === 'different' ? (
+          <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkNext')}</p>
+        ) : null}
         {benchmarkCtx.horizon === null ? (
           <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkProfileUnknown')}{' '}<Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/settings/perfil">{ti('portfolio.intelligence.benchmarkProfileLink')}</Link></p>
         ) : (
@@ -556,10 +559,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         // conversión, alpha/error de seguimiento/ratio se pintan N/D con
         // el motivo visible y los anualizados se etiquetan cada uno con
         // SU divisa; convertidos, el de la referencia va en divisa base.
-        const comparable = benchmarkCtx.currencyRelation === 'same' || benchmarkConverted;
         const notComparable = ti('portfolio.intelligence.benchmarkNotComparableShort');
         const cards: Array<[string, string, string | null]> = [
-          [`${ti('portfolio.intelligence.benchmarkPortfolioAnnualized')}${benchmarkCtx.baseCurrency ? ` (${benchmarkCtx.baseCurrency})` : ''}`, pct(data.benchmark.portfolio_annualized), null],
+          [`${ti('portfolio.intelligence.benchmarkPortfolioAnnualized')} (${portfolioCurrency ?? ti('portfolio.intelligence.benchmarkCurrencyUnverified')})`, pct(data.benchmark.portfolio_annualized), null],
           [`${ti('portfolio.intelligence.benchmarkSymbolAnnualized', { symbol: data.benchmark.symbol })}${benchmarkConverted && benchmarkCtx.baseCurrency ? ` (${benchmarkCtx.baseCurrency})` : benchmarkCtx.benchmarkCurrencies.length > 0 ? ` (${benchmarkCtx.benchmarkCurrencies.join(', ')})` : ''}`, pct(data.benchmark.benchmark_annualized), null],
           [ti('portfolio.intelligence.benchmarkAlpha'), comparable ? pct(data.benchmark.alpha_annualized) : na, comparable ? null : notComparable],
           [ti('portfolio.intelligence.benchmarkTrackingError'), comparable ? pct(data.benchmark.tracking_error) : na, comparable ? null : notComparable],
