@@ -49,24 +49,23 @@ def _reference_company_candidates(db: Session, normalized: str) -> list[str]:
     return sorted(candidates)
 
 # Clase de acción US con el separador "otro": Yahoo/EDGAR nombran las
-# clases con guion (BRK-B) y el master/Finnhub con punto (BRK.B). Si el
-# usuario pide una variante, se prueba la otra SOLO contra filas existentes
-# del master: nunca crea identidad nueva, y el match exacto sigue ganando.
-_US_SHARE_CLASS_DASHED = re.compile(r"^([A-Z0-9]{1,5})-([AB])$")
-_US_SHARE_CLASS_DOTTED = re.compile(r"^([A-Z0-9]{1,5})\.([AB])$")
+# clases con guion (BRK-B), NYSE/prensa con barra (BRK/B) y el
+# master/Finnhub con punto (BRK.B). Si el usuario pide una variante, se
+# prueban las otras SOLO contra filas existentes del master: nunca crea
+# identidad nueva, y el match exacto sigue ganando.
+_US_SHARE_CLASS = re.compile(r"^([A-Z0-9]{1,5})[-./]([AB])$")
 
 
 def _share_class_variants(normalized: str) -> list[str]:
-    """Variantes de separador de clase US (BRK-B <-> BRK.B), o lista vacía."""
-    variants: list[str] = []
-    for pattern, separator in (
-        (_US_SHARE_CLASS_DASHED, "."),
-        (_US_SHARE_CLASS_DOTTED, "-"),
-    ):
-        match = pattern.fullmatch(normalized)
-        if match:
-            variants.append(f"{match.group(1)}{separator}{match.group(2)}")
-    return variants
+    """Variantes de separador de clase US (BRK-B/BRK/B <-> BRK.B), o []."""
+    match = _US_SHARE_CLASS.fullmatch(normalized)
+    if not match:
+        return []
+    return [
+        f"{match.group(1)}{separator}{match.group(2)}"
+        for separator in (".", "-", "/")
+        if f"{match.group(1)}{separator}{match.group(2)}" != normalized
+    ]
 
 
 KNOWN_MARKET_SUFFIXES = frozenset({
