@@ -275,7 +275,8 @@ def test_public_api_reintentos_denegados_no_extienden_la_ventana(monkeypatch):
     clock = {"now": 2_000.0}
     monkeypatch.setattr(rate_limit_module, "_now", lambda: clock["now"])
     monkeypatch.setattr(rate_limit_module, "get_settings", lambda: _settings())
-    hit = lambda: asyncio.run(record_public_api_hit("bucket-retry", limit=2))
+    def hit():
+        return asyncio.run(record_public_api_hit("bucket-retry", limit=2))
     assert hit()[0] == 1
     assert hit()[0] == 2
     clock["now"] += 30
