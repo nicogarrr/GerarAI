@@ -431,7 +431,9 @@ export async function getKnowledgeDocuments() {
 
 /** Cartas listas: filtrar antes de paginar para no ocultarlas tras otros documentos.
  *  Oleadas paralelas de paginateAll (antes página a página en serie); la
- *  guarda de duplicados se mantiene sobre el total, no solo el primer id. */
+ *  guarda de duplicados se mantiene sobre el total, no solo el primer id.
+ *  La página repetida que caza paginateAll también sale con el mensaje de
+ *  dominio de cartas, no con el genérico interno del paginador. */
 export async function getKnowledgeLetters() {
   const limit = 500;
   const letters = await paginateAll(
@@ -440,6 +442,7 @@ export async function getKnowledgeLetters() {
     ),
     limit,
     (doc) => String(doc.id),
+    { repeatedPageMessage: 'No se pudo completar el listado de cartas: páginas repetidas.' },
   );
   if (new Set(letters.map((doc) => doc.id)).size !== letters.length) {
     throw new Error('No se pudo completar el listado de cartas: páginas repetidas.');
@@ -497,18 +500,21 @@ export async function getKnowledgeDocumentChunks(documentId: number | null) {
   // Leer completa: paginar hasta agotar en vez de cortar en silencio a
   // 300 fragmentos (una tesis larga se leía truncada sin aviso). Oleadas
   // paralelas de paginateAll con su guarda de página repetida; el tope de
-  // 10.000 ya no trunca en silencio: si se supera, error explícito.
-  const all = await paginateAll(
+  // 10.000 se impone DURANTE la paginación (maxItems): en cuanto una
+  // página lo supera, error explícito sin seguir descargando el documento
+  // entero para rechazarlo al final, y nunca se pide un offset > 10.000.
+  return paginateAll(
     (offset) => researchRequest<KnowledgeChunk[]>(
       `/api/knowledge/documents/${id}/chunks?limit=1000&offset=${offset}`,
     ),
     1000,
     (chunk) => String(chunk.id),
+    {
+      maxItems: 10_000,
+      maxItemsMessage: 'No se pudo completar la lectura del documento: supera los 10.000 fragmentos.',
+      repeatedPageMessage: 'No se pudo completar la lectura del documento: páginas repetidas.',
+    },
   );
-  if (all.length > 10_000) {
-    throw new Error('No se pudo completar la lectura del documento: supera los 10.000 fragmentos.');
-  }
-  return all;
 }
 
 export async function installKnowledgeDefaults() {
