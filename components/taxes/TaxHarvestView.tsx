@@ -117,6 +117,11 @@ export default function TaxHarvestView({
         );
     }
 
+    // El motor publica un día fiscal (YYYY-MM-DD), no un instante.
+    const asOf = asString(harvest.as_of);
+    const cutoff = asOf && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(asOf)
+        ? f.formatUserDate(asOf, undefined, String(year))
+        : String(year);
     const realized = asRecord(harvest.realized);
     const yearEnd = asRecord(harvest.year_end);
     const savingBand = asRecord(harvest.saving_band_eur);
@@ -142,7 +147,7 @@ export default function TaxHarvestView({
             <section aria-label={t('taxes.harvest.realizedTitle')} className="rounded-xl border border-gray-700/60 bg-surface-2/40 p-4">
                 <h2 className="flex items-center gap-1 text-sm font-semibold text-gray-100">{t('taxes.harvest.realizedTitle')}{asString(harvest.disclaimer) ? <InfoTip label={t('taxes.harvest.disclaimerTitle')}><p className="font-semibold text-gray-100">{t('taxes.harvest.disclaimerTitle')}</p><p>{asString(harvest.disclaimer)}</p></InfoTip> : null}</h2>
                 <p className="mt-0.5 text-xs text-gray-500">
-                    {t('taxes.harvest.asOf', { date: asString(harvest.as_of) ?? String(year) })}
+                    {t('taxes.harvest.asOf', { date: cutoff })}
                     {force ? ` · ${t('taxes.harvest.forcedNote')}` : ''}
                 </p>
                 <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
