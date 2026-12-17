@@ -120,7 +120,10 @@ describe('ficha en una fila de tres pestañas: mapeo de vistas', () => {
         // Las secciones no principales degradan a aviso inline, nunca a vacío.
         assert.ok(page.includes("optionalSection('terminal', t('research.fichaSecTerminal')"), 'terminal con título i18n');
         assert.equal(esResearch['fichaSecTerminal'], 'Terminal financiero', 'el literal ES visible no cambia');
-        assert.match(page, /<SectionLoadError locale=\{locale\} retryHref=/);
+        // Reintento por router.refresh (ResearchRetryButton): un retryHref
+        // ancla a la misma URL no re-ejecuta la lectura de la sección.
+        assert.match(page, /<SectionLoadError locale=\{locale\} title=\{title\} \/>/);
+        assert.ok(!/<SectionLoadError[^>]*retryHref/.test(page), 'sin retryHref-ancla en SectionLoadError');
     });
 
     it('el resumen conserva el acceso al modelo completo en su ancla canónica', () => {
