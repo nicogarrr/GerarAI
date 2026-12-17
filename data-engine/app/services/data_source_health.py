@@ -573,17 +573,22 @@ class DataSourceHealthRegistry:
         except Exception:  # noqa: BLE001 - publicar salud nunca rompe la ingesta
             logger.debug("data_source_health: no se pudo publicar %s", source_key, exc_info=True)
 
-    def _shared_status(self, *, now: float | None = None) -> str | None:
-        """Agregado de lo publicado por otros procesos: degraded|healthy|None."""
+    def _shared_entries(self, *, now: float | None = None) -> list[tuple[str, str, str]]:
+        """Entradas frescas del agregado publicadas por otros procesos.
+
+        Devuelve (clave, estado, circuito) solo de AGGREGATE_SOURCES y
+        dentro de la ventana de frescura; sin Redis, lista vacia (no
+        consta, nunca sano por omision).
+        """
         try:
             client = _shared_client()
             if client is None:
-                return None
+                return []
             raw = client.hgetall(self.SHARED_KEY) or {}
-        except Exception:  # noqa: BLE001 - sin Redis no consta: None, no healthy
-            return None
+        except Exception:  # noqa: BLE001 - sin Redis no consta
+            return []
         moment = time.time() if now is None else now
-        healthy = 0
+        entries: list[tuple[str, str, str]] = []
         for key, value in raw.items():
             if isinstance(key, bytes):
                 key = key.decode("utf-8", "replace")
@@ -603,6 +608,13 @@ class DataSourceHealthRegistry:
                 continue
             if not -60.0 <= age <= self.SHARED_FRESH_SECONDS:
                 continue
+            entries.append((str(key), state, circuit))
+        return entries
+
+    def _shared_status(self, *, now: float | None = None) -> str | None:
+        """Agregado de lo publicado por otros procesos: degraded|healthy|None."""
+        healthy = 0
+        for _key, state, circuit in self._shared_entries(now=now):
             if circuit in (CircuitState.OPEN.value, CircuitState.HALF_OPEN.value) or state in (
                 "degraded",
                 "failing",
@@ -611,6 +623,43 @@ class DataSourceHealthRegistry:
             if state == "healthy" and circuit == CircuitState.CLOSED.value:
                 healthy += 1
         return "healthy" if healthy >= self.SHARED_MIN_HEALTHY else None
+
+    def aggregate_affected(self) -> list[dict[str, str]]:
+        """Proveedores del agregado degradados, con nombre y motivo.
+
+        Es el detalle que /estado y la banda global necesitan para no
+        decir solo «con limitaciones»: QUE proveedor es y POR QUE
+        (circuito abierto tras fallos, o probando recuperacion). Sin
+        TTL, sin conteo de fallos y sin texto de error: eso es recon
+        para agotar la fuente y sigue solo en el detalle autenticado.
+        Fusiona lo local con lo compartido por Redis (la ingesta corre
+        en workers); si una fuente consta sana en un sitio y degradada
+        en otro, manda la degradada, igual que en overall_status.
+        """
+        affected: dict[str, dict[str, str]] = {}
+
+        def note(key: str, reason: str) -> None:
+            status = self.sources.get(key)
+            if status is None:
+                return
+            current = affected.get(key)
+            # circuit_open manda sobre probing: es el estado peor.
+            if current is None or (current["reason"] == "probing" and reason == "circuit_open"):
+                affected[key] = {"key": key, "name": status.name, "reason": reason}
+
+        for key, status in self.sources.items():
+            if key not in AGGREGATE_SOURCES:
+                continue
+            if status.state == CircuitState.OPEN:
+                note(key, "circuit_open")
+            elif status.state == CircuitState.HALF_OPEN:
+                note(key, "probing")
+        for key, state, circuit in self._shared_entries():
+            if circuit == CircuitState.OPEN.value or state == "failing":
+                note(key, "circuit_open")
+            elif circuit == CircuitState.HALF_OPEN.value or state == "degraded":
+                note(key, "probing")
+        return [affected[key] for key in sorted(affected)]
 
     def overall_status(self) -> str:
         """Solo el estado agregado, sin serializar fuentes (carril anonimo)."""

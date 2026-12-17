@@ -148,6 +148,10 @@
     "staleReadOnly": "Read-only while viewing saved alerts. Retry to make changes.",
     "staleData": "Data from {time}. The analysis engine is not responding.",
     "providersDegraded": "Prices and fundamentals are updating with limitations right now. You can keep browsing; each screen states the date of its data.",
+    "providersDegradedDetail": "{providers} with limitations right now: some prices or fundamentals may come from the last saved copy. You can keep browsing; each screen states the date of its data.",
+    "providerReasonRateLimited": "{name} (request limit)",
+    "providerReasonCircuitOpen": "{name} (failing, paused)",
+    "providerReasonProbing": "{name} (recovering)",
     "degradedSince": "Notice since {time} in this visit."
   },
   "pwa": {

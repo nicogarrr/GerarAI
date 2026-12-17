@@ -781,7 +781,7 @@ function launchTabData(
   ticker: string,
   terminalQuery: { metrics?: string; years: number; periodicity: string },
   documentQuery: { page: number; q: string },
-): { key: keyof ViewWorkspaces; promise: Promise<unknown> }[] {
+): { key: keyof ViewWorkspaces; promise: Promise<unknown>; retry: () => Promise<unknown> }[] {
   // Cada lectura se envuelve en su telemetría en el sitio donde se lanza
   // (guard D2a): un helper que la añadiera dentro volvería invisible el
   // rastro de cada llamada.
@@ -798,41 +798,41 @@ function launchTabData(
   // 2026-12-11). Cada pestaña lanza los workspaces que sus secciones
   // consumen; lo no lanzado sigue sin pintarse, pero ya nunca se finge
   // vacío.
-  const tasks: { key: keyof ViewWorkspaces; promise: Promise<unknown> }[] = [];
+  const tasks: { key: keyof ViewWorkspaces; promise: Promise<unknown>; retry: () => Promise<unknown> }[] = [];
   switch (activeView) {
     case 'overview':
       // Resumen: tesis-actual (tesis), oportunidad (modelo),
       // comparables (peers) y foso (moat). El resto del Resumen (panel
       // de vistazo, noticias) usa sus propias promesas.
-      tasks.push({ key: 'thesis', promise: withResearchTelemetry('thesis-workspace', () => getThesisWithScenarios(ticker)) });
-      tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)) });
-      tasks.push({ key: 'moat', promise: withResearchTelemetry('moat-workspace', () => getResearchMoatWorkspace(ticker)) });
-      tasks.push({ key: 'peers', promise: withResearchTelemetry('peers-workspace', () => getResearchPeersWorkspace(ticker)) });
+      tasks.push({ key: 'thesis', promise: withResearchTelemetry('thesis-workspace', () => getThesisWithScenarios(ticker)), retry: () => withResearchTelemetry('thesis-workspace-retry', () => getThesisWithScenarios(ticker)) });
+      tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)), retry: () => withResearchTelemetry('long-term-model-retry', () => getResearchLongTermModel(ticker)) });
+      tasks.push({ key: 'moat', promise: withResearchTelemetry('moat-workspace', () => getResearchMoatWorkspace(ticker)), retry: () => withResearchTelemetry('moat-workspace-retry', () => getResearchMoatWorkspace(ticker)) });
+      tasks.push({ key: 'peers', promise: withResearchTelemetry('peers-workspace', () => getResearchPeersWorkspace(ticker)), retry: () => withResearchTelemetry('peers-workspace-retry', () => getResearchPeersWorkspace(ticker)) });
       break;
     case 'valuation':
-      tasks.push({ key: 'valuation', promise: withResearchTelemetry('valuation-workspace', () => getResearchValuationWorkspace(ticker)) });
-      tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)) });
-      tasks.push({ key: 'supuestos', promise: withResearchTelemetry('driver-assumptions', () => getDriverAssumptions(ticker)) });
+      tasks.push({ key: 'valuation', promise: withResearchTelemetry('valuation-workspace', () => getResearchValuationWorkspace(ticker)), retry: () => withResearchTelemetry('valuation-workspace-retry', () => getResearchValuationWorkspace(ticker)) });
+      tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)), retry: () => withResearchTelemetry('long-term-model-retry', () => getResearchLongTermModel(ticker)) });
+      tasks.push({ key: 'supuestos', promise: withResearchTelemetry('driver-assumptions', () => getDriverAssumptions(ticker)), retry: () => withResearchTelemetry('driver-assumptions-retry', () => getDriverAssumptions(ticker)) });
       // Finanzas es sección de esta pestaña (buildFinancialsContent):
       // sin su workspace, TTM, métricas calculadas y hechos canónicos
       // salían vacíos aunque el Resumen mostrase el BPA (TTM).
-      tasks.push({ key: 'financials', promise: withResearchTelemetry('financials-workspace', () => getResearchFinancialsWorkspace(ticker)) });
-      tasks.push({ key: 'terminal', promise: withResearchTelemetry('financial-terminal', () => getFinancialTerminal(ticker, terminalQuery)) });
-      tasks.push({ key: 'capital', promise: withResearchTelemetry('share-capital', () => getShareCapital(ticker)) });
+      tasks.push({ key: 'financials', promise: withResearchTelemetry('financials-workspace', () => getResearchFinancialsWorkspace(ticker)), retry: () => withResearchTelemetry('financials-workspace-retry', () => getResearchFinancialsWorkspace(ticker)) });
+      tasks.push({ key: 'terminal', promise: withResearchTelemetry('financial-terminal', () => getFinancialTerminal(ticker, terminalQuery)), retry: () => withResearchTelemetry('financial-terminal-retry', () => getFinancialTerminal(ticker, terminalQuery)) });
+      tasks.push({ key: 'capital', promise: withResearchTelemetry('share-capital', () => getShareCapital(ticker)), retry: () => withResearchTelemetry('share-capital-retry', () => getShareCapital(ticker)) });
       break;
     case 'documents':
-      tasks.push({ key: 'documents', promise: withResearchTelemetry('documents-workspace', () => getResearchDocumentsWorkspace(ticker, false, documentQuery)) });
-      tasks.push({ key: 'sources', promise: withResearchTelemetry('source-audits', () => getResearchSourceAuditsWorkspace(ticker)) });
+      tasks.push({ key: 'documents', promise: withResearchTelemetry('documents-workspace', () => getResearchDocumentsWorkspace(ticker, false, documentQuery)), retry: () => withResearchTelemetry('documents-workspace-retry', () => getResearchDocumentsWorkspace(ticker, false, documentQuery)) });
+      tasks.push({ key: 'sources', promise: withResearchTelemetry('source-audits', () => getResearchSourceAuditsWorkspace(ticker)), retry: () => withResearchTelemetry('source-audits-retry', () => getResearchSourceAuditsWorkspace(ticker)) });
       // Seguimiento ahora vive dentro de Datos y fuentes. Sus formularios
       // distinguen una lista realmente vacía de una lectura no realizada.
-      tasks.push({ key: 'changes', promise: withResearchTelemetry('changes-workspace', () => getResearchChangesWorkspace(ticker)) });
-      tasks.push({ key: 'directiva', promise: withResearchTelemetry('management-credibility', () => getManagementCredibility(ticker)) });
+      tasks.push({ key: 'changes', promise: withResearchTelemetry('changes-workspace', () => getResearchChangesWorkspace(ticker)), retry: () => withResearchTelemetry('changes-workspace-retry', () => getResearchChangesWorkspace(ticker)) });
+      tasks.push({ key: 'directiva', promise: withResearchTelemetry('management-credibility', () => getManagementCredibility(ticker)), retry: () => withResearchTelemetry('management-credibility-retry', () => getManagementCredibility(ticker)) });
       // Superinversores, insiders, políticos y lecciones son secciones de
       // esta pestaña: sin lanzarlas, sus viewData devolvían vacío.
-      tasks.push({ key: 'holders', promise: withResearchTelemetry('company-holders', () => getCompanyHolders(ticker)) });
-      tasks.push({ key: 'insiders', promise: withResearchTelemetry('insider-summary', () => getInsiderSummary(ticker)) });
-      tasks.push({ key: 'politicos', promise: withResearchTelemetry('politician-ticker-trades', () => getPoliticianTickerTrades(ticker)) });
-      tasks.push({ key: 'lecciones', promise: withResearchTelemetry('decision-lessons', () => getDecisionLessons(ticker)) });
+      tasks.push({ key: 'holders', promise: withResearchTelemetry('company-holders', () => getCompanyHolders(ticker)), retry: () => withResearchTelemetry('company-holders-retry', () => getCompanyHolders(ticker)) });
+      tasks.push({ key: 'insiders', promise: withResearchTelemetry('insider-summary', () => getInsiderSummary(ticker)), retry: () => withResearchTelemetry('insider-summary-retry', () => getInsiderSummary(ticker)) });
+      tasks.push({ key: 'politicos', promise: withResearchTelemetry('politician-ticker-trades', () => getPoliticianTickerTrades(ticker)), retry: () => withResearchTelemetry('politician-ticker-trades-retry', () => getPoliticianTickerTrades(ticker)) });
+      tasks.push({ key: 'lecciones', promise: withResearchTelemetry('decision-lessons', () => getDecisionLessons(ticker)), retry: () => withResearchTelemetry('decision-lessons-retry', () => getDecisionLessons(ticker)) });
       break;
     default:
       break;
@@ -923,7 +923,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // This card does not hold the entry or any other financial section open.
   const debtLeasesRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
-        { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)) },
+        { key: 'debt-leases', promise: withResearchTelemetry('debt-leases', () => getResearchDebtLeases(ticker)), retry: () => withResearchTelemetry('debt-leases-retry', () => getResearchDebtLeases(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   // Fuentes concilia la deuda neta canonica: misma lectura con presupuesto
@@ -931,47 +931,47 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // respuesta lenta del backend colgaba la vista entera).
   const sourcesDebtLeasesRead = activeView === 'documents'
     ? settleResearchBatch([
-        { key: 'sources-debt-leases', promise: withResearchTelemetry('sources-debt-leases', () => getResearchDebtLeases(ticker)) },
+        { key: 'sources-debt-leases', promise: withResearchTelemetry('sources-debt-leases', () => getResearchDebtLeases(ticker)), retry: () => withResearchTelemetry('sources-debt-leases-retry', () => getResearchDebtLeases(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const dataDepthRead = activeView === 'documents'
     ? settleResearchBatch([
-        { key: 'data-depth', promise: withResearchTelemetry('data-depth', () => getResearchDataDepth(ticker)) },
+        { key: 'data-depth', promise: withResearchTelemetry('data-depth', () => getResearchDataDepth(ticker)), retry: () => withResearchTelemetry('data-depth-retry', () => getResearchDataDepth(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const claimFreshnessRead = activeView === 'documents'
     ? settleResearchBatch([
-        { key: 'claim-freshness', promise: withResearchTelemetry('claim-freshness', () => getResearchClaimFreshness(ticker)) },
+        { key: 'claim-freshness', promise: withResearchTelemetry('claim-freshness', () => getResearchClaimFreshness(ticker)), retry: () => withResearchTelemetry('claim-freshness-retry', () => getResearchClaimFreshness(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const valuationHistoryRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
-        { key: 'valuation-history', promise: withResearchTelemetry('valuation-history', () => getResearchValuationHistory(ticker)) },
+        { key: 'valuation-history', promise: withResearchTelemetry('valuation-history', () => getResearchValuationHistory(ticker)), retry: () => withResearchTelemetry('valuation-history-retry', () => getResearchValuationHistory(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const shareholderIrrRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
-        { key: 'shareholder-irr', promise: withResearchTelemetry('shareholder-irr', () => getResearchShareholderIrr(ticker)) },
+        { key: 'shareholder-irr', promise: withResearchTelemetry('shareholder-irr', () => getResearchShareholderIrr(ticker)), retry: () => withResearchTelemetry('shareholder-irr-retry', () => getResearchShareholderIrr(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const thesis5yRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
-        { key: 'thesis-5y', promise: withResearchTelemetry('thesis-5y', () => getResearchThesis5y(ticker)) },
+        { key: 'thesis-5y', promise: withResearchTelemetry('thesis-5y', () => getResearchThesis5y(ticker)), retry: () => withResearchTelemetry('thesis-5y-retry', () => getResearchThesis5y(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const nonRecurringRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
-        { key: 'non-recurring', promise: withResearchTelemetry('non-recurring', () => getResearchNonRecurring(ticker)) },
+        { key: 'non-recurring', promise: withResearchTelemetry('non-recurring', () => getResearchNonRecurring(ticker)), retry: () => withResearchTelemetry('non-recurring-retry', () => getResearchNonRecurring(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const marginTrendRead = activeView === 'valuation' || activeView === 'financials'
     ? settleResearchBatch([
-        { key: 'margin-trend', promise: withResearchTelemetry('margin-trend', () => getResearchMarginTrend(ticker)) },
+        { key: 'margin-trend', promise: withResearchTelemetry('margin-trend', () => getResearchMarginTrend(ticker)), retry: () => withResearchTelemetry('margin-trend-retry', () => getResearchMarginTrend(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   const redFlagsRead = activeView === 'overview'
     ? settleResearchBatch([
-        { key: 'red-flags', promise: withResearchTelemetry('red-flags', () => getResearchRedFlags(ticker)) },
+        { key: 'red-flags', promise: withResearchTelemetry('red-flags', () => getResearchRedFlags(ticker)), retry: () => withResearchTelemetry('red-flags-retry', () => getResearchRedFlags(ticker)) },
       ], RESEARCH_RENDER_BUDGET_MS)
     : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
@@ -2239,11 +2239,14 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <Panel title={t('research.shareholderIrr.title')}>
           <DeferredResearchSection
             build={async () => {
-              const [result] = await (shareholderIrrRead ?? []);
+              // En paralelo, no en cadena: esperar la TIR y DESPUÉS pedir el
+              // valor justo canónico sumaba las dos latencias y la sección
+              // pasaba de 8 s aunque cada lectura por separado entrara.
+              const [[result], canonicalFairValue] = await Promise.all([
+                shareholderIrrRead ?? [],
+                getCanonicalFairValue(ticker),
+              ]);
               if (result && !result.ok) throw result.error ?? new Error(result.reason);
-              // Misma lectura canónica que Resumen/Inicio/cartera: el panel
-              // TIR reconcilia su ponderado contra ella, no compite con ella.
-              const canonicalFairValue = await getCanonicalFairValue(ticker);
               return <ShareholderIrrPanel data={result?.value ?? null} locale={locale} canonicalFairValue={canonicalFairValue} />;
             }}
             onError={() => <SectionLoadError locale={locale} title={t('research.shareholderIrr.title')} />}
@@ -2548,7 +2551,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   let sections: TabSection[];
   if (activeView === 'overview') {
     sections = [
-      { id: 'resumen', title: t('research.fichaSecResumen'), node: <DeferredResearchSection build={buildOverviewContent} /> },
+      await optionalSection('resumen', t('research.fichaSecResumen'), buildOverviewContent),
       await optionalSection('tesis-actual', t('research.fichaSecTesis'), buildThesisContent),
       await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
       await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
@@ -2557,7 +2560,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     ];
   } else if (activeView === 'valuation') {
     sections = [
-      { id: 'valoracion', title: t('research.fichaSecValoracion'), node: <DeferredResearchSection build={buildValuationContent} /> },
+      await optionalSection('valoracion', t('research.fichaSecValoracion'), buildValuationContent),
       // Finanzas es sección no de entrada: si su workspace falla, degrada
       // a aviso inline con reintento (optionalSection), nunca a una
       // pestaña entera caída ni a un vacío fingido.

@@ -29,14 +29,23 @@ export const RESEARCH_RENDER_MAX_DURATION_MS = 60_000;
 /**
  * Presupuesto que la pagina gasta en el lote de lecturas en paralelo.
  *
- * No es el techo: es lo que dejamos a la funcion. El resto (60s - 20s) es
+ * No es el techo: es lo que dejamos a la funcion. El resto (60s - 12s) es
  * margen para el render de React, el streaming de la respuesta y un pico de
- * latencia del borde. Medido: el lote completo son 2 fases de red (el snapshot
- * lanza a la vez el market, el watchlist y el workspace de la vista), asi que
- * 20s deja holgura incluso con el timeout corto del cliente (8s) encadenado
- * detras del global (15s).
+ * latencia del borde. Eran 20 s y la pestaña Valoración de ASTS se quedaba
+ * en «Cargando…» más de 20 s al pulsar la pestaña (la URL directa sí
+ * entraba, porque loading.tsx streamea): ninguna sección puede retener su
+ * esqueleto tanto. 12 s con reintento automático dentro del mismo
+ * presupuesto (primer intento capado, ver settleResearchBatch) cubre el
+ * arranque en frío —falla rápido o tarda y el reintento entra caliente—
+ * y pasado eso degrada a aviso inline con Reintentar, no a espera eterna.
  */
-export const RESEARCH_RENDER_BUDGET_MS = 20_000;
+export const RESEARCH_RENDER_BUDGET_MS = 12_000;
+
+/** Techo del primer intento cuando hay reintento: deja sitio al segundo. */
+export const RESEARCH_FIRST_ATTEMPT_MS = 8_000;
+
+/** Espera entre el fallo transitorio y el reintento automático. */
+export const RESEARCH_RETRY_DELAY_MS = 400;
 
 /** Una lectura del lote. `run` recibe el signal del presupuesto. */
 export type ResearchTask<T> = {
@@ -118,8 +127,66 @@ export function launchResearchBatch<T>(
  * Un `Promise.all` naked convertia un 503 de un widget lateral en una pagina en
  * blanco; esto es exactamente lo que sustituye.
  */
+export type ResearchEntry<T> = {
+  key: string;
+  promise: Promise<T>;
+  /**
+   * Relanza la lectura UNA vez si el primer intento falla por causa
+   * transitoria (5xx/429/red/timeout del cliente) o agota su techo de
+   * primer intento. Sin esto, un panel que fallaba en frío (TIR de ASTS)
+   * solo se recuperaba pulsando «Reintentar» a mano, aunque el segundo
+   * intento —ya caliente— entraba siempre. El reintento vive DENTRO del
+   * mismo presupuesto: nunca alarga la espera total de la sección.
+   */
+  retry?: () => Promise<T>;
+};
+
+/** ¿Merece reintento automático? Solo transitorios: un 4xx no se arregla solo. */
+export function isTransientResearchFailure(error: unknown): boolean {
+  if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) return true;
+  if (typeof error === 'object' && error !== null) {
+    const { code, statusCode, status, message } = error as {
+      code?: unknown; statusCode?: unknown; status?: unknown; message?: unknown;
+    };
+    if (code === 'EXTERNAL_API_ERROR') return true;
+    const httpStatus = typeof statusCode === 'number' ? statusCode : typeof status === 'number' ? status : null;
+    if (httpStatus !== null) return httpStatus >= 500 || httpStatus === 429;
+    if (typeof message === 'string') {
+      return /\b(429|502|503|504)\b|timeout|timed out|fetch failed|ECONN|network|rate.?limit/i.test(message);
+    }
+  }
+  return false;
+}
+
+type Attempt<T> =
+  | { ok: true; value: T }
+  | { ok: false; deadline: true }
+  | { ok: false; deadline: false; error: unknown };
+
+async function attemptWithin<T>(promise: Promise<T>, ms: number): Promise<Attempt<T>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'deadline'>((resolve) => {
+    // Sin unref a proposito: el temporizador del presupuesto TIENE que
+    // dispararse. Con unref, un lote cuya unica lectura esta colgada deja
+    // el event loop vacio y el presupuesto no llega a expirar nunca.
+    timer = setTimeout(() => resolve('deadline'), ms);
+  });
+  try {
+    const result = await Promise.race([
+      promise.then((value) => ({ ok: true, value }) as const),
+      timeout,
+    ]);
+    if (result === 'deadline') return { ok: false, deadline: true };
+    return { ok: true, value: result.value };
+  } catch (error) {
+    return { ok: false, deadline: false, error };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function settleResearchBatch<T>(
-  promises: Array<{ key: string; promise: Promise<T> }>,
+  promises: Array<ResearchEntry<T>>,
   budgetMs: number = RESEARCH_RENDER_BUDGET_MS,
 ): Promise<ResearchSettled<T>[]> {
   // El presupuesto se aplica ENTRADA POR ENTRADA, no al lote entero: una
@@ -127,27 +194,32 @@ export async function settleResearchBatch<T>(
   // colgada deploma tambien a la rapida, el "N-K valores se usan" es mentira.
   return Promise.all(
     promises.map(async (entry) => {
-      // Sin unref a proposito: el temporizador del presupuesto TIENE que
-      // dispararse. Con unref, un lote cuya unica lectura esta colgada deja
-      // el event loop vacio y el presupuesto no llega a expirar nunca.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<'deadline'>((resolve) => {
-        timer = setTimeout(() => resolve('deadline'), budgetMs);
-      });
+      const startedAt = Date.now();
+      const firstCap = entry.retry
+        ? Math.min(RESEARCH_FIRST_ATTEMPT_MS, Math.floor((budgetMs * 2) / 3))
+        : budgetMs;
+      const first = await attemptWithin(entry.promise, firstCap);
+      if (first.ok) return { key: entry.key, ok: true, value: first.value };
+      const retryable = first.deadline || isTransientResearchFailure(first.error);
+      const remaining = budgetMs - (Date.now() - startedAt) - RESEARCH_RETRY_DELAY_MS;
+      if (!entry.retry || !retryable || remaining <= 0) {
+        return first.deadline
+          ? { key: entry.key, ok: false, reason: 'timeout' }
+          : { key: entry.key, ok: false, reason: researchFailureReason(first.error), error: first.error };
+      }
+      await new Promise((resolve) => setTimeout(resolve, RESEARCH_RETRY_DELAY_MS));
+      let secondPromise: Promise<T>;
       try {
-        const result = await Promise.race([
-          entry.promise.then((value) => ({ ok: true, value }) as const),
-          timeout,
-        ]);
-        // El presupuesto no CUELA la lectura: la degrada. Una que no llega a
-        // tiempo vale lo mismo que una que falla, y asi la pagina se pinta.
-        if (result === 'deadline') return { key: entry.key, ok: false, reason: 'timeout' };
-        return { key: entry.key, ok: true, value: result.value };
+        secondPromise = entry.retry();
       } catch (error) {
         return { key: entry.key, ok: false, reason: researchFailureReason(error), error };
-      } finally {
-        clearTimeout(timer);
       }
+      void secondPromise.catch(() => null);
+      const second = await attemptWithin(secondPromise, remaining);
+      if (second.ok) return { key: entry.key, ok: true, value: second.value };
+      return second.deadline
+        ? { key: entry.key, ok: false, reason: 'timeout' }
+        : { key: entry.key, ok: false, reason: researchFailureReason(second.error), error: second.error };
     }),
   );
 }
@@ -191,7 +263,7 @@ export function degradedReasons<T>(settled: ResearchSettled<T>[]): Array<{ key: 
  * sin manejar si ninguna seccion llega a consumirlo.
  */
 export function splitSettleByEntry<T>(
-  tasks: Array<{ key: string; promise: Promise<T> }>,
+  tasks: Array<ResearchEntry<T>>,
   entryKey: string | undefined,
   budgetMs: number = RESEARCH_RENDER_BUDGET_MS,
 ): { entry: Promise<ResearchSettled<T>[]>; rest: Promise<ResearchSettled<T>[]> } {

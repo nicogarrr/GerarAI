@@ -3,11 +3,13 @@ import { Suspense, type ReactNode } from 'react';
 /**
  * Plazo de un bloque diferido de la ficha: sin él, una lectura colgada
  * dejaba el esqueleto para siempre (carga por bloques sin plazo,
- * auditoría 5ab72dc7). 45 s queda dentro del techo de 60 s de la ruta
- * (ver RESEARCH_RENDER_MAX_DURATION_MS) y muy por encima del presupuesto
- * de lecturas en paralelo (20 s): solo corta lo colgado, no lo lento.
+ * auditoría 5ab72dc7). Eran 45 s y una sección de ASTS pasaba de 8 s sin
+ * decir nada: 20 s queda dentro del techo de 60 s de la ruta (ver
+ * RESEARCH_RENDER_MAX_DURATION_MS), por encima del presupuesto de
+ * lecturas con reintento (12 s) y corta lo colgado a aviso con
+ * Reintentar en vez de esqueleto eterno.
  */
-export const RESEARCH_SECTION_DEADLINE_MS = 45_000;
+export const RESEARCH_SECTION_DEADLINE_MS = 20_000;
 
 export async function ResearchSectionContent({ build, onError, deadlineMs = RESEARCH_SECTION_DEADLINE_MS }: { build: () => Promise<ReactNode>; onError?: (error: unknown) => ReactNode; deadlineMs?: number }) {
     let timer: ReturnType<typeof setTimeout> | undefined;

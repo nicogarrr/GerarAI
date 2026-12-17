@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useLocale, useT } from '@/lib/i18n/client';
-import type { BackendStatus } from '@/lib/system/backend-status-probe';
+import type { BackendStatus, ProviderIssue } from '@/lib/system/backend-status-probe';
 
 const POLL_MS = 60_000;
 const DISMISS_KEY = 'gerarai:service-banner-dismissed';
@@ -34,7 +34,19 @@ function isLlmOnlyDegraded(data: unknown): boolean {
 
 // Una comprobación incompleta o una sonda ilegible no confirman una caída.
 // Mismo contrato que /estado: HTTP 200 puede ser un servicio degradado.
-type ProbeResult = { status: Status; providersOnly: boolean };
+type ProbeResult = { status: Status; providersOnly: boolean; providerIssues: ProviderIssue[] };
+
+/** Detalle real de proveedores degradados, validado contra la lista blanca. */
+function parseProviderIssues(data: unknown): ProviderIssue[] {
+  if (!data || typeof data !== 'object' || !('providerIssues' in data)) return [];
+  const raw = data.providerIssues;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((issue): issue is ProviderIssue =>
+    typeof issue === 'object' && issue !== null
+    && typeof (issue as ProviderIssue).key === 'string'
+    && typeof (issue as ProviderIssue).name === 'string'
+    && ['rate_limited', 'circuit_open', 'probing'].includes((issue as ProviderIssue).reason));
+}
 
 // Solo proveedores (precios/fundamentales) degradados, con la IA como
 // mucho también degradada y el resto ok: el aviso nombra qué se ve
@@ -53,15 +65,15 @@ function isProvidersOnlyDegraded(data: unknown): boolean {
 async function readStatus(signal: AbortSignal): Promise<ProbeResult> {
   try {
     const res = await fetch('/api/backend-status', { cache: 'no-store', signal });
-    if (res.status >= 500) return { status: 'down', providersOnly: false };
-    if (!res.ok) return { status: 'unknown', providersOnly: false };
+    if (res.status >= 500) return { status: 'down', providersOnly: false, providerIssues: [] };
+    if (!res.ok) return { status: 'unknown', providersOnly: false, providerIssues: [] };
     const data: unknown = await res.json();
     const status = data && typeof data === 'object' && 'status' in data ? data.status : null;
-    if (status === 'degraded' && isLlmOnlyDegraded(data)) return { status: 'ok', providersOnly: false };
+    if (status === 'degraded' && isLlmOnlyDegraded(data)) return { status: 'ok', providersOnly: false, providerIssues: [] };
     const resolved: Status = status === 'ok' || status === 'degraded' || status === 'down' ? status : 'unknown';
-    return { status: resolved, providersOnly: resolved === 'degraded' && isProvidersOnlyDegraded(data) };
+    return { status: resolved, providersOnly: resolved === 'degraded' && isProvidersOnlyDegraded(data), providerIssues: parseProviderIssues(data) };
   } catch {
-    return { status: 'unknown', providersOnly: false };
+    return { status: 'unknown', providersOnly: false, providerIssues: [] };
   }
 }
 
@@ -78,6 +90,7 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   const [status, setStatus] = useState<Status | null>(null);
   const [failedAt, setFailedAt] = useState<number | null>(null);
   const [providersOnly, setProvidersOnly] = useState(false);
+  const [providerIssues, setProviderIssues] = useState<ProviderIssue[]>([]);
   const [checking, setChecking] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(() => {
     try { return window.sessionStorage.getItem(DISMISS_KEY); } catch { return null; }
@@ -97,6 +110,7 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     const now = Date.now();
     setStatus(next.status);
     setProvidersOnly(next.providersOnly);
+    setProviderIssues(next.providerIssues);
     // Hora del aviso en esta visita, también en degradado: sin ella el
     // banner parecía eterno. No se afirma cuándo empezó en el servidor.
     setFailedAt(previous => next.status === 'down' || next.status === 'degraded' ? previous ?? now : null);
@@ -122,10 +136,27 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   // distingue el tipo de aviso: si empeora a caída (o cambia de
   // degradado genérico a proveedores) vuelve a pintarse. Una caída
   // real no se puede cerrar.
-  const signature = status === 'degraded' ? `degraded:${providersOnly ? 'providers' : 'generic'}`
+  // La firma incluye QUE proveedores fallan: cerrar el aviso de Yahoo no
+  // esconde un fallo nuevo de SEC EDGAR que aparezca después.
+  const issueSignature = providerIssues.map((issue) => `${issue.key}:${issue.reason}`).join(',');
+  const signature = status === 'degraded' ? `degraded:${providersOnly ? 'providers' : 'generic'}:${issueSignature}`
     : status === 'unknown' ? 'unknown' : null;
+  // Con detalle real se nombra el proveedor y el motivo («Yahoo Finance
+  // (límite de peticiones) con limitaciones…»); sin detalle, el mensaje
+  // genérico de siempre, sin inventar causa.
+  const providersDetail = providerIssues.length > 0
+    ? t('ui.system.providersDegradedDetail', {
+        providers: new Intl.ListFormat(locale === 'en' ? 'en-GB' : 'es-ES', { style: 'long', type: 'conjunction' })
+          .format(providerIssues.map((issue) => t(
+            issue.reason === 'rate_limited' ? 'ui.system.providerReasonRateLimited'
+              : issue.reason === 'circuit_open' ? 'ui.system.providerReasonCircuitOpen'
+                : 'ui.system.providerReasonProbing',
+            { name: issue.name },
+          ))),
+      })
+    : null;
   const message = signature !== null && dismissed === signature ? null
-    : status === 'degraded' && providersOnly ? t('ui.system.providersDegraded')
+    : status === 'degraded' && providersOnly ? (providersDetail ?? t('ui.system.providersDegraded'))
     : status === 'degraded' ? degraded
     : status === 'unknown' ? unknown
       : status === 'down' ? t('ui.system.maintenanceBanner') : null;
