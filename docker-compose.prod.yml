@@ -52,6 +52,14 @@
 # 24.768 del guard TS. Pool BD por proceso 20+10 -> 10+5 (x2 procesos =
 # mismo total 30). Sin cambios de cpus: el 2.00 ya estaba presupuestado.
 #
+# 17-dic-2026: worker-knowledge pasa a 2 replicas codificadas (la segunda
+# ya corria como replica manual para drenar la biblioteca; al desplegar
+# este compose hay que retirar la manual para no quedar con 3). Contando
+# ambas, la suma de limites de este fichero es 27.328 MiB: overcommit
+# deliberado sobre el host de 23.972 MiB, cubierto por swap de 4 GiB y por
+# que los limites son techos, no reservas (anon medido por replica
+# 1,49-2,09 GiB de 4 GiB, oom=0). Los guards cuentan replicas.
+#
 # Uso: docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 # Requisitos: .env.production (ver docs/oracle-setup.md y scripts/deploy.sh)
 
@@ -1279,7 +1287,9 @@ services:
 
   worker-knowledge:
     image: cavaai-backend:prod
-    container_name: cavaai-worker-knowledge
+    # Sin container_name: incompatible con replicas. 2 replicas codificadas
+    # (17-dic-2026); la segunda ya corria manual: al desplegar este compose,
+    # retirar la manual para no quedar con 3 consumidores.
     restart: unless-stopped
     # RAG de conocimiento profesional (#924): Docling pica CPU/RAM, asi que la
     # cola knowledge va en worker dedicado de 1 proceso / 1 hilo (no compartir).
@@ -1354,6 +1364,7 @@ services:
       qdrant:
         condition: service_healthy
     deploy:
+      replicas: 2
       resources:
         limits:
           cpus: "2.50"
