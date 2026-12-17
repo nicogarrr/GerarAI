@@ -83,10 +83,14 @@ describe('BackendStatusHistory: historial de /estado', () => {
         history.record('degraded', new Date('2026-12-14T10:04:00Z'));
         history.record('degraded', new Date('2026-12-14T10:05:00Z'));
         expect(history.snapshot().transitions.map((t) => t.status)).toEqual(['degraded', 'ok']);
+        // La transición data del primer sondeo degradado (10:04), no del
+        // que la confirma (10:05): «desde cuándo» no puede salir tarde.
+        expect(history.snapshot().transitions[0]).toEqual(
+            { status: 'degraded', at: '2026-12-14T10:04:00.000Z' });
         expect(history.snapshot(new Date('2026-12-14T10:05:00Z')).windowDegradedChecks).toBe(3);
     });
 
-    // Dos sondeos en 10 s (caché de 5 s) no confirman transición: era el
+    // Dos sondeos en 10 s (caché de la sonda) no confirman transición: era el
     // parpadeo degradado/caído/degradado del historial de las capturas.
     it('un parpadeo de segundos no anota transición; un minuto sí', () => {
         const history = new BackendStatusHistory(null);
@@ -98,6 +102,8 @@ describe('BackendStatusHistory: historial de /estado', () => {
         history.record('down', new Date('2026-12-15T08:01:00Z'));
         history.record('down', new Date('2026-12-15T08:02:00Z'));
         expect(history.snapshot().transitions.map((t) => t.status)).toEqual(['down', 'degraded']);
+        expect(history.snapshot().transitions[0]).toEqual(
+            { status: 'down', at: '2026-12-15T08:01:00.000Z' });
         // Las caídas breves siguen contando en el porcentaje.
         expect(history.snapshot(new Date('2026-12-15T08:02:00Z')).windowDownChecks).toBe(4);
     });

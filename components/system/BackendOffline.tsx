@@ -28,10 +28,14 @@ export default async function BackendOffline({ feature, retryHref, as = 'main', 
   const locale = await getLocale();
   // Hora del fallo: el estado de error la muestra
   // para que el usuario sepa si el fallo es de ahora o de hace un rato.
-  const failedAt = new Intl.DateTimeFormat(locale, {
+  // Hora de Madrid con su sigla, como /estado y la banda global: sin
+  // timeZone este componente servidor pintaba la hora UTC del proceso,
+  // una hora menos que el resto de la app en invierno.
+  const failedAt = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-ES', {
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
+    timeZone: 'Europe/Madrid',
+    timeZoneName: 'short',
   }).format(new Date());
   const Tag = as;
   return (

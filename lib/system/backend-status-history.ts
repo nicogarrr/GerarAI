@@ -1,7 +1,7 @@
 /**
  * Historial del estado público (/estado): transiciones y proporción de
  * comprobaciones operativas en una ventana móvil de 30 días. Solo se anota
- * cuando la sonda se ejecuta de verdad (la caché de 5 s coalesce consultas).
+ * cuando la sonda se ejecuta de verdad (la caché de la sonda coalesce consultas).
  *
  * Definición del porcentaje (la página la declara tal cual): es la cuota de
  * comprobaciones reales de los últimos 30 días que dijeron operativo /
@@ -67,7 +67,7 @@ export type BackendStatusHistorySnapshot = {
 
 const MAX_TRANSITIONS = 20;
 // Una transición exige dos sondeos seguidos Y al menos un minuto en el
-// nuevo estado: con la caché de 5 s, dos sondeos pueden ser 10 s de
+// nuevo estado: con la caché de la sonda, dos sondeos pueden ser segundos de
 // parpadeo (timeout transitorio) y el historial alternaba
 // degradado/caído/degradado sin que hubiera cambiado nada real.
 const TRANSITION_CONFIRM_MS = 60_000;
@@ -240,6 +240,10 @@ export class BackendStatusHistory {
         this.pruneBuckets(at.getTime());
         const current = this.transitions[0]?.status;
         let transitioned = false;
+        // La transición se fecha en el PRIMER sondeo del nuevo estado, no
+        // en el que la confirma: fecharla al confirmar la atrasaba un
+        // minuto o más y «desde cuándo» salía tarde en /estado y la banda.
+        let transitionAtMs = at.getTime();
         if (current === status) {
             this.pendingTransition = null;
         } else if (current === undefined) {
@@ -251,13 +255,14 @@ export class BackendStatusHistory {
             const sinceMs = pending ? pending.sinceMs : at.getTime();
             if (count >= 2 && at.getTime() - sinceMs >= TRANSITION_CONFIRM_MS) {
                 transitioned = true;
+                transitionAtMs = sinceMs;
                 this.pendingTransition = null;
             } else {
                 this.pendingTransition = { status, count, sinceMs };
             }
         }
         if (transitioned) {
-            this.transitions.unshift({ status, at: iso });
+            this.transitions.unshift({ status, at: new Date(transitionAtMs).toISOString() });
             this.transitions = this.transitions.slice(0, MAX_TRANSITIONS);
         }
         this.persist(at.getTime(), transitioned);

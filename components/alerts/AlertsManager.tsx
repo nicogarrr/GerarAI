@@ -58,6 +58,7 @@ import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/li
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { alertPriceView } from '@/lib/alerts/price-view';
 import { AlertsList } from '@/components/alerts/AlertsList';
+import { matchesTickerQuery } from '@/lib/alerts/list-view';
 import { runBulk } from '@/lib/alerts/bulk-run';
 
 const isAlertType = (value: string | null | undefined): value is AlertType =>
@@ -401,9 +402,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [pageBusy, setPageBusy] = useState(false);
     /** Refresco con bandeja exacta ya pintada y la nueva aún en vuelo:
      *  se conserva la exacta (contadores incluidos) hasta que llegue la
-     *  nueva, sin degradar a la muestra del overview, pero el triaje
-     *  espera: actuar sobre la copia que va a ser sustituida resucitaba
-     *  tarjetas y descuadraba el contador al llegar la exacta. */
+     *  nueva, sin degradar a la muestra del overview. El triaje sigue
+     *  disponible sobre la exacta, igual que al paginar: actuar sube
+     *  pageSeq, la llegada en vuelo se descarta y la bandeja se relee. */
     const [inboxRefreshing, setInboxRefreshing] = useState(false);
     const [inboxError, setInboxError] = useState(false);
     const pageSeq = useRef(0);
@@ -412,6 +413,27 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const failedPage = useRef<{ offset: number; priorityOnly: boolean } | null>(null);
     const refreshInFlight = useRef(false);
     const [showAllTriggered, setShowAllTriggered] = useState(false);
+    /**
+     * Búsqueda por ticker compartida por la bandeja de disparadas y la
+     * lista de reglas: vivía dentro de AlertsList, así que buscar un
+     * valor filtraba las reglas y dejaba la bandeja superior intacta.
+     * Arranca del mismo ?q= que la lista ya persistía en la URL.
+     */
+    const [tickerQuery, setTickerQuery] = useState(() => searchParams.get('q') ?? '');
+    const clearTickerQuery = () => {
+        setTickerQuery('');
+        // Si la lista de reglas no está montada (sin reglas o cargando)
+        // su efecto no limpia el ?q=: se quita aquí sin tocar el resto.
+        if (typeof window !== 'undefined' && window.location.pathname.endsWith('/alerts')) {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('q')) {
+                params.delete('q');
+                const search = params.toString();
+                window.history.replaceState(window.history.state, '',
+                    `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`);
+            }
+        }
+    };
     /** Página prioritaria desplegada entera (15 tarjetas) o plegada a las
      *  primeras: con decenas por revisar, quince tarjetas con botones
      *  abruman antes de decidir la primera. Se repliega al cambiar de
@@ -440,12 +462,25 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // local solo se utiliza en una copia antigua o sin el nuevo contrato.
     // Una muestra o copia antigua tampoco debe abrir el historial entre
     // dos lecturas ni tras un fallo. No inferir un cero de esas muestras.
-    const previewOnly = inboxRefreshing || (!page && (pageBusy || inboxError || showingCache));
+    // Solo la muestra sin bandeja exacta (total calculando, error o
+    // copia guardada) bloquea el triaje. Con la página exacta ya
+    // pintada, un refresco de fondo no deshabilita Reconocer/Descartar:
+    // actuar descarta la respuesta en vuelo por secuencia (pageSeq) y
+    // relee la bandeja, así que bloquearlo solo dejaba los botones en
+    // gris sin motivo durante cada refresco.
+    const previewOnly = !page && (pageBusy || inboxError || showingCache);
     const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(previewOnly ? triggered.filter(isActionable) : triggered);
     const showInbox = page !== null || (!loading && distinctTriggered.length > 0);
-    const triggeredView = page
+    const searchingTicker = tickerQuery.trim() !== '';
+    // Con búsqueda se despliega la página/muestra entera antes de
+    // filtrar: plegar a lo accionable o a 5 tarjetas escondía
+    // coincidencias del valor buscado tras «ver el resto».
+    const unfilteredView = page
         ? { visible: triggered, actionableCount: 0, hiddenCount: 0 }
-        : triageTriggeredView(distinctTriggered, showAllTriggered);
+        : triageTriggeredView(distinctTriggered, showAllTriggered || searchingTicker);
+    const triggeredView = searchingTicker
+        ? { ...unfilteredView, visible: unfilteredView.visible.filter((item) => matchesTickerQuery(item.ticker, tickerQuery)) }
+        : unfilteredView;
     const lastPageKey = useRef<string | null>(null);
     useEffect(() => {
         const key = page ? `${page.offset}:${page.priorityOnly}` : null;
@@ -459,7 +494,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // queda plegado tras un botón con su conteo. El historial, que el
     // usuario pide expresamente, se enseña entero como hasta ahora.
     const triggeredGroups = groupTriggeredAlerts(triggeredView.visible);
-    const collapsePageItems = Boolean(page?.priorityOnly) && !showAllPageItems;
+    const collapsePageItems = Boolean(page?.priorityOnly) && !showAllPageItems && !searchingTicker;
     let pageItemBudget = collapsePageItems ? 5 : Number.POSITIVE_INFINITY;
     const displayedGroups = triggeredGroups.flatMap((group) => {
         if (pageItemBudget <= 0) return [];
@@ -1855,7 +1890,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 <AlertBacklogPanel openCount={page?.openCount ?? null} onChanged={() => void loadAlerts(true)} />
             ) : null}
             {showInbox ? (
-                <div className="mb-4 sm:mb-6" id="disparadas" aria-busy={pageBusy}>
+                <div className="mb-4 sm:mb-6" id="disparadas" aria-busy={pageBusy || inboxRefreshing}>
                     {channelsNotice ? <div className="mb-3">{channelsNotice}</div> : null}
                     <h3 className="flex flex-wrap items-center gap-1 text-base font-semibold text-gray-100">
                         {ti('alerts.triggered.title')}
@@ -1896,6 +1931,32 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             </p>
                         );
                     })()}
+                    {/* La búsqueda por ticker también filtra esta bandeja.
+                        El alcance se declara: filtra la página/muestra
+                        cargada, no promete que no haya avisos del valor
+                        en otra página o en el historial. */}
+                    {searchingTicker ? (
+                        <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-300">
+                            <span>
+                                {triggeredView.visible.length > 0
+                                    ? ti('alerts.triggered.searchFilterNote', {
+                                        query: tickerQuery.trim(),
+                                        shown: triggeredView.visible.length,
+                                        total: unfilteredView.visible.length,
+                                    })
+                                    : ti('alerts.triggered.searchNoMatch', { query: tickerQuery.trim() })}
+                            </span>
+                            <Button type="button" variant="outline" size="sm" className="min-h-11 px-3"
+                                onClick={clearTickerQuery}>
+                                {ti('alerts.triggered.searchClear')}
+                            </Button>
+                        </div>
+                    ) : null}
+                    {previewOnly && !showingCache && triggeredView.visible.length > 0 ? (
+                        <p id="alerts-triage-blocked-reason" role="status" className="mt-2 text-sm text-gray-400">
+                            {ti('alerts.triggered.triageBlockedReason')}
+                        </p>
+                    ) : null}
                     <div className="mt-2 space-y-3 sm:space-y-4">
                         {displayedGroups.map(({ group, items: groupItems }) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
@@ -1983,7 +2044,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'acknowledge')}
                                             disabled={previewOnly || triaging.has(item.id)}
-                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : undefined}
+                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : previewOnly ? ti('alerts.triggered.triageBlockedReason') : ti('alerts.triggered.acknowledgeHint')}
+                                            aria-describedby={previewOnly ? 'alerts-triage-blocked-reason' : undefined}
                                             aria-busy={triaging.has(item.id)}
                                             className="min-h-[44px] flex-1 gap-1.5 px-2 text-sm sm:min-h-11 sm:flex-none sm:px-3"
                                         >
@@ -1997,7 +2059,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'resolve')}
                                             disabled={previewOnly || triaging.has(item.id)}
-                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : undefined}
+                                            title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : previewOnly ? ti('alerts.triggered.triageBlockedReason') : ti('alerts.triggered.dismissHint')}
+                                            aria-describedby={previewOnly ? 'alerts-triage-blocked-reason' : undefined}
                                             aria-busy={triaging.has(item.id)}
                                             className="min-h-[44px] flex-1 gap-1.5 px-2 text-sm sm:min-h-11 sm:flex-none sm:px-3"
                                         >
@@ -2023,7 +2086,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                           </section>
                         ))}
                     </div>
-                    {page?.priorityOnly && (hiddenPageItemCount > 0 || showAllPageItems) ? (
+                    {page?.priorityOnly && !searchingTicker && (hiddenPageItemCount > 0 || showAllPageItems) ? (
                         <Button
                             type="button"
                             variant="outline"
@@ -2037,7 +2100,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 : ti('alerts.triggered.showMorePage', { count: hiddenPageItemCount })}
                         </Button>
                     ) : null}
-                    {!page && (triggeredView.hiddenCount > 0 || showAllTriggered) ? (
+                    {!page && !searchingTicker && (triggeredView.hiddenCount > 0 || showAllTriggered) ? (
                         <Button
                             type="button"
                             variant="outline"
@@ -2114,6 +2177,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         }}
                         busy={{ snoozing, deleting, bulk: bulkWorking, bulkProgress }}
                         channelsNotice={showInbox ? null : channelsNotice}
+                        query={tickerQuery}
+                        onQueryChange={setTickerQuery}
                     />
                 </div>
             )}

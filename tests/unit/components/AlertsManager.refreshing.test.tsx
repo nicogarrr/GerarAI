@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 import AlertsManager from '@/components/alerts/AlertsManager';
@@ -49,6 +49,20 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
     expect(await screen.findByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
     expect(screen.getByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
 
+    // El buscador por ticker (en la lista de reglas) también filtra la
+    // bandeja superior, declarando su alcance de página.
+    const search = screen.getByPlaceholderText('Buscar ticker');
+    fireEvent.change(search, { target: { value: 'NVDA' } });
+    expect(screen.getByText(/Filtro «NVDA»: 1 de 2 avisos de esta página/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: /^AAPL\b/ })).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'ZZZZ' } });
+    expect(screen.getByText(/Ningún aviso de esta página de la bandeja coincide con «ZZZZ»/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Reconocer' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar búsqueda' }));
+    expect(screen.getByRole('heading', { name: /^AAPL\b/ })).toBeVisible();
+    expect(screen.getByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
+
     let arrive!: (arrival: AlertsInboxArrival) => void;
     mocks.overview.mockImplementationOnce(async (
         _preview: unknown, onInbox: (arrival: AlertsInboxArrival) => void,
@@ -69,6 +83,14 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
     expect(screen.queryByRole('heading', { name: /^MSFT\b/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Muestra de avisos recientes/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Calculando el total de la bandeja/)).not.toBeInTheDocument();
+    // Con la bandeja exacta pintada, el refresco de fondo no deshabilita
+    // el triaje: Reconocer/Descartar siguen activos sobre la exacta.
+    for (const button of screen.getAllByRole('button', { name: 'Reconocer' })) {
+        expect(button).toBeEnabled();
+    }
+    for (const button of screen.getAllByRole('button', { name: 'Descartar' })) {
+        expect(button).toBeEnabled();
+    }
 
     await act(async () => arrive({ recent: [exact[0]], page: pageMeta(1, 0) }));
     expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 1');

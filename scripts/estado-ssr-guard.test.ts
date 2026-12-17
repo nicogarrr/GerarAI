@@ -4,7 +4,7 @@
  * esperaba a montar para hacer fetch, con el motor sano (readiness 7/7).
  * Sin JS —o con JS lento— la página que informa de una caída no
  * informaba de nada. La sonda se espera ahora en el servidor
- * (lib/system/backend-status-probe, misma caché de 5 s que
+ * (lib/system/backend-status-probe, misma caché de 15 s que
  * /api/backend-status) y el cliente solo refresca al montar.
  *
  * Ejecutar: node --test scripts/estado-ssr-guard.test.ts
@@ -46,7 +46,7 @@ test('ServiceStatus nace con el estado del servidor, no en «Comprobando…»', 
 });
 
 test('ruta y página comparten sonda y caché; el contrato HTTP no cambia', () => {
-  assert.match(probe, /cachedPublicProbe\('backend-status', probeBackend\)/);
+  assert.match(probe, /cachedPublicProbe\('backend-status', probeBackend, BACKEND_STATUS_CACHE_MS\)/);
   assert.match(probe, /VERSION_PATTERN/);
   assert.match(route, /getBackendStatusProbe\(\)/);
   assert.match(route, /'Cache-Control': 'no-store'/);

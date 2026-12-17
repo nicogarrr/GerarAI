@@ -28,6 +28,7 @@ from app.services.news_relevance import (
     headline_cites_alias_term,
     headline_cites_company,
     headline_place_only,
+    headline_sibling_class_only,
     is_generic_market_headline,
     is_promotional_noise,
     nonfinancial_noise_reason,
@@ -215,6 +216,11 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     if headline_place_only(
         company.ticker, company.name, headline, aliases=_verified_aliases(company),
     ):
+        return True
+    # Clase hermana (BRK.A en BRK.B, GOOG/Class C en GOOGL): el vínculo
+    # «sobre» por alias del emisor no convierte la noticia de la otra
+    # cotización en noticia de esta ficha.
+    if headline_sibling_class_only(company.ticker, company.name, headline):
         return True
     # Vínculo «sobre» por alias: solo salta el gate si el término que
     # vinculó en ingesta se cita en el TITULAR. Si solo aparecía de

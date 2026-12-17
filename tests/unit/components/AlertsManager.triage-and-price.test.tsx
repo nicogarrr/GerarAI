@@ -293,6 +293,9 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(await screen.findByText('Muestra de avisos recientes. Calculando el total de la bandeja…')).toBeVisible();
         expect(screen.getByRole('heading', { name: 'FIX10· Precio' })).toBeVisible();
         expect(screen.getByRole('button', { name: 'Reconocer' })).toBeDisabled();
+        // Deshabilitado con motivo visible, no solo en gris.
+        expect(screen.getByText(/Reconocer y descartar se activan cuando la bandeja exacta/)).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Reconocer' })).toHaveAttribute('aria-describedby', 'alerts-triage-blocked-reason');
         expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
         expect(screen.queryByTestId('triggered-severity-summary')).not.toBeInTheDocument();
         expect(screen.queryByText(/1 por revisar/)).not.toBeInTheDocument();

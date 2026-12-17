@@ -53,6 +53,14 @@ type Props = {
     busy: AlertListBusy;
     /** Aviso de canales: se pinta una sola vez encima de la lista. */
     channelsNotice?: ReactNode;
+    /**
+     * Búsqueda por ticker compartida con la bandeja de disparadas: el
+     * gestor la eleva para que buscar un valor filtre también la
+     * bandeja superior, no solo las reglas. Sin estas props la lista
+     * conserva su búsqueda interna (otros montajes y tests).
+     */
+    query?: string;
+    onQueryChange?: (query: string) => void;
 };
 
 const CHIP =
@@ -358,7 +366,12 @@ export function AlertsList(props: Props) {
     const { alerts, isSnoozed } = props;
     const [initialUrlState] = useState(readListUrlState);
     const [filter, setFilter] = useState<AlertListFilter>(initialUrlState.filter);
-    const [query, setQuery] = useState(initialUrlState.query);
+    const [internalQuery, setInternalQuery] = useState(initialUrlState.query);
+    const query = props.query ?? internalQuery;
+    const setQuery = (value: string) => {
+        setInternalQuery(value);
+        props.onQueryChange?.(value);
+    };
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
     const listRef = useRef<HTMLUListElement>(null);
