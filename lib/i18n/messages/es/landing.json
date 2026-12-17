@@ -782,7 +782,7 @@
       "scenarioDown": "20 % menos de dinero libre",
       "scenarioBase": "El del ejercicio",
       "scenarioUp": "20 % más de dinero libre",
-      "valuationInfo": "Precio y valor justo no van aquí: sin una cotización con licencia para redistribuir y sin supuestos de crecimiento y coste del capital a la vista, cualquier cifra sería inventada. En la ficha con cuenta, la valoración por escenarios muestra esos supuestos junto al precio y su hora."
+      "valuationInfo": "Precio y valor justo no van aquí: sin una cotización con licencia para redistribuir y sin supuestos de crecimiento y coste del capital a la vista, no se podría verificar ninguna cifra. En la ficha con cuenta, la valoración por escenarios muestra esos supuestos junto al precio y su hora."
     }
   },
   "publicCompany": {

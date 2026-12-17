@@ -782,7 +782,7 @@
       "scenarioDown": "20% less free cash",
       "scenarioBase": "The fiscal year's",
       "scenarioUp": "20% more free cash",
-      "valuationInfo": "Price and fair value are not shown here: without a quote licensed for redistribution and without growth and cost-of-capital assumptions in plain sight, any figure would be invented. In the signed-in page, scenario valuation shows those assumptions next to the price and its time."
+      "valuationInfo": "Price and fair value are not shown here: without a quote licensed for redistribution and without growth and cost-of-capital assumptions in plain sight, no figure could be verified. In the signed-in page, scenario valuation shows those assumptions next to the price and its time."
     }
   },
   "publicCompany": {

@@ -345,7 +345,7 @@
   },
   "history": {
     "title": "Unified history",
-    "help": "Buys, sells, contributions and withdrawals in a single list, ordered by date. Gross is quantity × price; net is what entered or left cash after fees. If a transaction has no ISIN on record, it says so instead of inventing one.",
+    "help": "Buys, sells, contributions and withdrawals in a single list, ordered by date. Gross is quantity × price; net is what entered or left cash after fees. If a transaction has no ISIN on record, the list shows that it is missing.",
     "filterAria": "Filter history",
     "kindAll": "All",
     "kindBuy": "Buys",
