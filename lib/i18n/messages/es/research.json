@@ -1005,6 +1005,9 @@
     "somHint": "Parte del SAM que el modelo ve obtenible; estimación inferida, no cuota actual."
   },
   "identity": {
+    "forbiddenTitle": "Acceso denegado",
+    "forbiddenDesc": "No tienes permiso para ver la ficha de {ticker}.",
+    "forbiddenBack": "Volver a Research",
     "metaDescription": "Research de {subject}: tesis versionada, financieros canónicos, modelo a largo plazo, valoración y evidencia con fuentes trazables.",
     "feature": "Research de {ticker}",
     "verifiedTitle": "Identidad verificada por dos fuentes",
