@@ -11,7 +11,10 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
  * Comportamiento del inversor y seguimiento simuladas vs reales (P3.8/P3.9).
  * Solo lectura: si el motor no responde se dice, nunca se inventa un patrón.
  */
-export async function BehaviorSimPanel({ demoRows }: { demoRows: unknown[] | null }) {
+export async function BehaviorSimPanel({ demoRows, demoHistoryIncomplete = false }: {
+    demoRows: unknown[] | null;
+    demoHistoryIncomplete?: boolean;
+}) {
     const t = await getT();
     let patterns: Rec[] = [];
     let cohorts: Rec[] = [];
@@ -19,7 +22,7 @@ export async function BehaviorSimPanel({ demoRows }: { demoRows: unknown[] | nul
     try {
         const [behavior, sim] = await Promise.all([
             getBehaviorPatterns(),
-            demoRows === null ? null : getSimVsReal(demoRows),
+            demoRows === null || demoHistoryIncomplete ? null : getSimVsReal(demoRows),
         ]);
         patterns = arr(rec(behavior)?.patterns);
         cohorts = arr(rec(sim)?.cohorts ?? rec(sim)?.cohortes);
@@ -45,8 +48,10 @@ export async function BehaviorSimPanel({ demoRows }: { demoRows: unknown[] | nul
                             </li>
                         ))}
                     </ul>
-                    {demoRows === null ? (
-                        <p className="mt-3 text-sm text-zinc-400">{t('ui.system.failedDetail')}</p>
+                    {demoHistoryIncomplete || demoRows === null ? (
+                        <p className="mt-3 text-sm text-zinc-400">
+                            {t(demoHistoryIncomplete ? 'paperTrading.behavior.incompleteHistory' : 'ui.system.failedDetail')}
+                        </p>
                     ) : null}
                     {cohorts.length > 0 ? (
                         <ul className="mt-3 space-y-1 text-sm leading-6" data-testid="sim-vs-real-cohorts">
