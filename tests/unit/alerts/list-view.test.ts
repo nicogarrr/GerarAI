@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert } from '@/lib/actions/alerts.actions';
-import { alertOrigin, alertOriginCounts, filterAlerts, groupAlertEntries, groupRuleCount, groupTypeCounts, isFiredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
+import { alertOrigin, alertOriginCounts, filterAlerts, groupAlertEntries, groupRuleCount, groupTypeCounts, hasFiredEver, isCurrentlyTriggeredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
 
 const make = (id: string, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
     _id: id, symbol, type: 'price_above', condition: { operator: '>', value: 1 }, isActive: true,
@@ -114,7 +114,7 @@ describe('groupAlertEntries', () => {
     });
 });
 
-describe('presentAlertTypes e isFiredAlert', () => {
+describe('presentAlertTypes, histórico y estado actual', () => {
     it('lista solo los tipos presentes, en orden estable, y la invalidación aparte', () => {
         const kinds = presentAlertTypes([
             make('1', 'A', { type: 'earnings' }),
@@ -123,10 +123,27 @@ describe('presentAlertTypes e isFiredAlert', () => {
         ]);
         expect(kinds).toEqual(['price_above', 'earnings', 'thesis_invalidation']);
     });
-    it('disparada = tiene lastTriggered', () => {
-        expect(isFiredAlert(make('1', 'A'))).toBe(false);
-        expect(isFiredAlert(make('1', 'A', { lastTriggered: '2026-11-01T00:00:00Z' }))).toBe(true);
+    it('histórico = tiene lastTriggered, aunque ya no esté disparada', () => {
+        expect(hasFiredEver(make('1', 'A'))).toBe(false);
+        expect(hasFiredEver(make('1', 'A', { lastTriggered: '2026-11-01T00:00:00Z' }))).toBe(true);
         expect(filterAlerts([make('1', 'A')], 'all', '', never)).toHaveLength(1);
+    });
+    it('actual = disparó en la última evaluación y sigue activa, no el histórico', () => {
+        const historica = make('1', 'A', {
+            lastTriggered: '2026-11-01T00:00:00Z', lastResultStatus: 'evaluated',
+        });
+        expect(hasFiredEver(historica)).toBe(true);
+        expect(isCurrentlyTriggeredAlert(historica)).toBe(false);
+        expect(isCurrentlyTriggeredAlert(make('2', 'B', {
+            lastTriggered: '2026-12-01T00:00:00Z', lastResultStatus: 'triggered',
+        }))).toBe(true);
+        // Pausada o sin marca de la última pasada: no se afirma actual.
+        expect(isCurrentlyTriggeredAlert(make('3', 'C', {
+            isActive: false, lastResultStatus: 'triggered',
+        }))).toBe(false);
+        expect(isCurrentlyTriggeredAlert(make('4', 'D', {
+            lastTriggered: '2026-12-01T00:00:00Z',
+        }))).toBe(false);
     });
 });
 
