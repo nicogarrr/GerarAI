@@ -95,6 +95,14 @@ class FailingECB:
         raise RuntimeError("BCE caído en el test")
 
 
+class DelayedECB(FakeECB):
+    """El XML oficial llega atrasado: la fecha del tipo vivo tiene 10 días."""
+
+    async def conversion_rates(self, *, base_currency: str, quote_currencies: set[str]) -> FakeSnapshot:
+        snapshot = await super().conversion_rates(base_currency=base_currency, quote_currencies=quote_currencies)
+        return FakeSnapshot(rate_date=date.today() - timedelta(days=10), rates=snapshot.rates)
+
+
 @pytest.fixture
 def live_ok(monkeypatch):
     monkeypatch.setattr(brain_fx_tools, "_live_calls_allowed", lambda: True)
@@ -106,6 +114,13 @@ def live_ok(monkeypatch):
 def live_fail(monkeypatch):
     monkeypatch.setattr(brain_fx_tools, "_live_calls_allowed", lambda: True)
     monkeypatch.setattr(brain_fx_tools, "ECBClient", FailingECB)
+
+
+@pytest.fixture
+def live_delayed(monkeypatch):
+    monkeypatch.setattr(brain_fx_tools, "_live_calls_allowed", lambda: True)
+    monkeypatch.setattr(brain_fx_tools, "ECBClient", DelayedECB)
+    FakeECB.calls = []
 
 
 # --- Enrutado ---------------------------------------------------------------
@@ -170,12 +185,12 @@ def test_tipo_guardado_euro_dolar(db):
     assert answer.sources and "eurofxref" in answer.sources[0]["url"]
 
 
-def test_tipo_guardado_desfasado_se_declara(db):
+def test_tipo_guardado_desfasado_no_se_usa(db):
+    # Fail-closed: un tipo guardado fuera de la ventana fresca
+    # (MAX_FX_AGE_DAYS) no se responde como tipo actual; la pregunta sigue
+    # la ruta normal del chat antes que dar un tipo viejo.
     seed_rate(db, days_ago=30)
-    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el dólar?"))
-    assert answer is not None
-    assert "30 días" in answer.answer
-    assert "festivos TARGET" in answer.answer
+    assert asyncio.run(answer_fx_question(db, "¿a cómo está el dólar?")) is None
 
 
 def test_conversion_de_cantidad(db):
@@ -231,6 +246,19 @@ def test_en_vivo_falla_y_cae_al_guardado(db, live_fail):
     assert "último tipo oficial guardado" in answer.answer
 
 
+def test_en_vivo_atrasado_declara_el_desfase(db, live_delayed):
+    # El cliente BCE valida fecha ISO y valores pero no la EDAD: si el XML
+    # oficial llega atrasado, el tipo vivo viejo se responde con el desfase
+    # declarado (avisar en vez de ocultar), no con el cap de 7 días del
+    # respaldo guardado.
+    answer = asyncio.run(answer_fx_question(db, "¿a cómo está el euro-dólar?"))
+    assert answer is not None
+    assert answer.llm_trace["path"] == "fx_live"
+    assert "10 días" in answer.answer
+    assert "festivos TARGET" in answer.answer
+    assert "pedido ahora a la fuente" in answer.answer
+
+
 def test_en_vivo_falla_y_sin_guardado_fail_closed(db, live_fail):
     failures: list[str] = []
     token = LIVE_FAILURES.set(failures)
@@ -256,7 +284,7 @@ def test_respuesta_en_ingles(db, live_ok, monkeypatch):
     assert "Source: ECB" in answer.answer
 
 
-def test_aviso_desfase_en_ingles(db, monkeypatch):
+def test_tipo_desfasado_tampoco_se_usa_en_ingles(db, monkeypatch):
     seed_rate(db, days_ago=30)
     monkeypatch.setattr(i18n, "language_enabled", lambda: True)
     token = i18n.set_language_scope("en")
@@ -264,8 +292,7 @@ def test_aviso_desfase_en_ingles(db, monkeypatch):
         answer = asyncio.run(answer_fx_question(db, "how is the dollar doing?"))
     finally:
         i18n.reset_language_scope(token)
-    assert answer is not None
-    assert "30 days old" in answer.answer
+    assert answer is None
 
 
 # --- Cableado en el chat ------------------------------------------------------
@@ -305,8 +332,18 @@ def test_codigo_solo_mayusculas(db, live_ok):
 def test_historico_usa_tipo_guardado_no_el_vivo(db, live_ok):
     # Con fecha pasada pedida, la consulta en vivo (que solo tiene hoy) NO
     # se usa: responde el último tipo oficial a esa fecha, con ella citada.
+    # Fecha Y AÑO explícitos derivados de hoy (pedida 35 días, semilla 40):
+    # un «1 de noviembre» fijo rompió el 11-dic al quedar la fecha pedida
+    # antes de la semilla, y sin año, entre enero y comienzos de febrero
+    # «hoy-35» cae en el año anterior y el parser lo leería como futuro.
+    asked = date.today() - timedelta(days=35)
     seed_rate(db, rate="0.95", days_ago=40)
-    answer = asyncio.run(answer_fx_question(db, "¿a cómo estaba el euro-dólar el 1 de noviembre?"))
+    answer = asyncio.run(
+        answer_fx_question(
+            db,
+            f"¿a cómo estaba el euro-dólar el {asked.day} de {_MONTH_NAME_ES[asked.month]} de {asked.year}?",
+        )
+    )
     assert answer is not None
     assert answer.llm_trace["path"] == "fx_saved"
     assert (date.today() - timedelta(days=40)).isoformat() in answer.answer
@@ -378,9 +415,18 @@ def test_fecha_sin_anno_ya_pasada_sin_pasado_verbal(db, live_ok):
 def test_historico_exige_ultimo_tipo_a_la_fecha_pedida(db):
     # Pin del mutante M2 (as_of=hoy): con dos tipos guardados, la histórica
     # responde el último tipo EN O ANTES de la fecha pedida, no el de hoy.
-    seed_rate(db, rate="0.95", days_ago=40)  # único tipo antes del 20-nov
+    # Fecha y año explícitos derivados de hoy (mismo motivo que
+    # test_historico_usa_tipo_guardado_no_el_vivo: el «20 de noviembre»
+    # fijo podría dejar de ser posterior a la semilla de 40 días).
+    asked = date.today() - timedelta(days=35)
+    seed_rate(db, rate="0.95", days_ago=40)  # único tipo en o antes de la fecha pedida
     seed_rate(db, rate="0.90", days_ago=5)  # posterior a la fecha pedida
-    answer = asyncio.run(answer_fx_question(db, "¿a cómo estaba el euro-dólar el 20 de noviembre?"))
+    answer = asyncio.run(
+        answer_fx_question(
+            db,
+            f"¿a cómo estaba el euro-dólar el {asked.day} de {_MONTH_NAME_ES[asked.month]} de {asked.year}?",
+        )
+    )
     assert answer is not None
     assert "1 USD = 0.95 EUR" in answer.answer
     assert (date.today() - timedelta(days=40)).isoformat() in answer.answer
