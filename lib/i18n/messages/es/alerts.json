@@ -180,11 +180,9 @@
       "other": "Otros avisos"
     },
     "sampleScope": "muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas",
-    "actionableCount": "{count} por revisar",
     "reviewFilter": "Por revisar",
     "showMorePage": "Ver las otras {count} de esta página",
     "showFewerPage": "Ver menos",
-    "actionableOne": "1 por revisar",
     "reviewEmpty": "No hay alertas por revisar.",
     "asOf": "Datos de las {time}; actualizando…",
     "showHistory": "Ver historial",
