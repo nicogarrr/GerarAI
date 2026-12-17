@@ -3,6 +3,7 @@ import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 import { getBackendStatusHistory, recordBackendStatus, type BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 import { BackendStatusStabilizer } from '@/lib/system/backend-status-stability';
+import { parseProbeSince } from '@/lib/system/status-probe-reading';
 
 /**
  * Sonda del servicio compartida por /api/backend-status (banda global de
@@ -97,6 +98,8 @@ export type ServiceStatus = {
   freshness: ComponentFreshness;
   /** Proveedores degradados con nombre y motivo (detalle real, sin TTL). */
   providerIssues: ProviderIssue[];
+  /** Desde cuándo consta el estado no-ok (el `since` público) o null. */
+  since: string | null;
 };
 
 // Lista blanca de proveedores nombrables en público (los carriles de
@@ -621,7 +624,11 @@ function parseServiceStatus(body: Record<string, unknown>): ServiceStatus {
     status === 'ok' && SERVICE_COMPONENTS.some((component) => components[component] !== 'ok')
       ? 'degraded'
       : status;
-  return { status: honestStatus, components, freshness, providerIssues };
+  // La misma hora que publica el cuerpo para la banda global: /estado
+  // la pinta en el SSR sin esperar a su refresco ni derivarla del
+  // historial, que confirma más tarde y decía otra hora.
+  const since = honestStatus === 'ok' ? null : parseProbeSince(body);
+  return { status: honestStatus, components, freshness, providerIssues, since };
 }
 
 /**
