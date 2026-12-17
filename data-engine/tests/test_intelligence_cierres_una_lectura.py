@@ -27,7 +27,24 @@ from tests.test_portfolio_reconstruction_service import (  # noqa: F401  (fixtur
     db,
 )
 
-LECTURA = "SELECT market_prices.company_id, market_prices.date, market_prices.close"
+# Prefijos de las lecturas de cierres que el pin cuenta. NO cuenta la
+# lectura de cierre previo contable (3 columnas + row_number rn=1,
+# portfolio_intelligence_service): es deliberada; fusionarla en la
+# compartida queda anotado como frente de perf futuro, no bug.
+# - COMPARTIDA: la lectura unica de la peticion (CLOSES_COLUMNS: con
+#   adj_close/source/quote_currency). En la ruta antigua (_por_separado)
+#   la ventana sigue leyendose con esas columnas.
+# - RECONSTRUCCION: la lectura propia de la reconstruccion diaria (4
+#   columnas, sin adj_close/source), que solo ocurre en la ruta antigua.
+LECTURA_COMPARTIDA = (
+    "SELECT market_prices.company_id, market_prices.date, market_prices.close, "
+    "market_prices.adj_close, market_prices.source, market_prices.quote_currency"
+)
+LECTURA_RECONSTRUCCION = (
+    "SELECT market_prices.company_id, market_prices.date, market_prices.close, "
+    "market_prices.quote_currency"
+)
+LECTURAS = (LECTURA_COMPARTIDA, LECTURA_RECONSTRUCCION)
 
 
 def _cartera_con_vendida(db):
@@ -81,7 +98,9 @@ def _con_lecturas(db, accion):
         resultado = accion()
     finally:
         event.remove(engine, "before_cursor_execute", _anotar)
-    return resultado, [s for s in sentencias if " ".join(s.split()).startswith(LECTURA)]
+    return resultado, [
+        s for s in sentencias if " ".join(s.split()).startswith(LECTURAS)
+    ]
 
 
 def _por_separado(monkeypatch):
