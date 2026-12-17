@@ -1369,6 +1369,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                                 ? ` · ${ti('alerts.list.closeOf', { date: f.formatUserDate(alert.lastCloseDate) })}`
                                                 : ` · ${ti('alerts.list.closeUnknown')}`
                                             : null}
+                                        {priceView && alert.lastPriceBasis
+                                            ? ` · ${ti(alert.lastPriceBasis === 'official_close' ? 'alerts.list.officialClose' : 'alerts.list.spotQuote')}${alert.lastPriceSource ? ` (${ti('alerts.list.seriesSource', { source: alert.lastPriceSource })})` : ''}`
+                                            : null}
                                         {' · '}
                                         {change ? ti('alerts.list.distancePoints') : ti('alerts.list.distance')}: {distance}
                                     </p>
