@@ -187,10 +187,15 @@ def _shared_correction_conditions():
 
 
 def _corrections(db: Session, pub_id: int) -> list[CommunityThesisCorrection]:
+    # Solo abiertas: una resuelta (la nueva versión retiró la afirmación
+    # o el dato ya cuadra) es historia, no una corrección vigente que
+    # contar ni enseñar como si siguiera mal.
     return list(db.scalars(
         select(CommunityThesisCorrection)
         .join(CommunityThesisPublication, CommunityThesisPublication.id == CommunityThesisCorrection.publication_id)
-        .where(CommunityThesisCorrection.publication_id == pub_id, *_shared_correction_conditions())
+        .where(CommunityThesisCorrection.publication_id == pub_id,
+               CommunityThesisCorrection.status == "open",
+               *_shared_correction_conditions())
         .order_by(CommunityThesisCorrection.created_at, CommunityThesisCorrection.id)
         .execution_options(include_all_tenants=True)
     ).all())
@@ -565,7 +570,9 @@ def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,
     empty["correction_counts"] = dict(db.execute(
         select(CommunityThesisCorrection.publication_id, func.count())
         .join(CommunityThesisPublication, CommunityThesisPublication.id == CommunityThesisCorrection.publication_id)
-        .where(CommunityThesisCorrection.publication_id.in_(pub_ids), *_shared_correction_conditions())
+        .where(CommunityThesisCorrection.publication_id.in_(pub_ids),
+               CommunityThesisCorrection.status == "open",
+               *_shared_correction_conditions())
         .group_by(CommunityThesisCorrection.publication_id)
         .execution_options(include_all_tenants=True)).all())
     empty["my_likes"] = set(db.scalars(
@@ -767,6 +774,12 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
             withdrawn.extend(_sync_document_visibility(
                 db, previous_document_id, "private", previously_public=pub.visibility == "public",
             ))
+        # La nueva versión manda sobre las correcciones PER: si retiró
+        # la afirmación, su corrección se resuelve en la misma
+        # transacción en vez de quedar abierta contra un texto que ya
+        # no existe.
+        _resolve_stale_per_corrections(
+            db, pub, current_claimed=_claimed_per_values(db, pub.document_id))
         db.commit()
         purge_vectors(tenant_id, withdrawn)
         db.refresh(pub)
@@ -944,6 +957,61 @@ def unadopt(db: Session, publication_id: int) -> dict[str, Any]:
     return {"adopted": False}
 
 
+def _resolve_stale_per_corrections(
+        db: Session, pub: CommunityThesisPublication, *,
+        current_claimed: set[float], actual_per: float | None = None,
+        keep_fingerprints: set[str] | None = None) -> int:
+    """Cierra las correcciones PER que la versión vigente ya no sostiene.
+
+    Antes una corrección quedaba ``open`` para siempre aunque la nueva
+    versión retirara la afirmación: el detalle y el contador la seguían
+    enseñando y el adoptante recibía aviso de un error ya retirado.
+    Se resuelve si el PER afirmado ya no aparece en el texto vigente,
+    si con el dato actual ya no hace falta corregir, o si un chequeo
+    nuevo la sustituyó por la de esta versión (misma afirmación, huella
+    de versión anterior). Sin dato actual y con la afirmación presente
+    se conserva: no se declara resuelto lo que no se puede comprobar.
+    """
+    resolved = 0
+    for correction in _corrections(db, pub.id):
+        if correction.kind != "per_mismatch":
+            continue
+        if keep_fingerprints is not None and correction.fingerprint in keep_fingerprints:
+            continue
+        claimed = (correction.citation or {}).get("claimed_per")
+        try:
+            claimed_value = float(claimed) if claimed is not None else None
+        except (TypeError, ValueError):
+            claimed_value = None
+        retired = claimed_value is None or claimed_value not in current_claimed
+        now_correct = (
+            claimed_value is not None and actual_per is not None
+            and not per_correction_needed(claimed_value, actual_per))
+        superseded = (
+            keep_fingerprints is not None and claimed_value is not None
+            and claimed_value in current_claimed and actual_per is not None
+            and per_correction_needed(claimed_value, actual_per))
+        if retired or now_correct or superseded:
+            correction.status = "resolved"
+            correction.citation = {
+                **(correction.citation or {}),
+                "resolved_reason": (
+                    "claim_retired" if retired else
+                    "now_correct" if now_correct else "superseded"),
+                "resolved_in_version": pub.version,
+            }
+            resolved += 1
+    return resolved
+
+
+def _claimed_per_values(db: Session, document_id: int) -> set[float]:
+    return {
+        claimed
+        for chunk in _chunks(db, document_id)
+        for claimed, _sentence in extract_per_claim_excerpts(chunk.content)
+    }
+
+
 def _actual_per(db: Session, ticker: str) -> tuple[float | None, dict[str, Any]]:
     company = db.scalar(select(Company).where(func.upper(Company.ticker) == ticker.upper()))
     if company is None:
@@ -1053,6 +1121,14 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
                              "claimed_per": claimed, "actual_per": actual_per,
                              **per_citation},
                         )
+        if owner:
+            # Mismo cierre que al publicar versión, con el dato actual:
+            # afirmación retirada, ya correcta o sustituida por la
+            # huella de esta versión dejan de contar como abiertas.
+            _resolve_stale_per_corrections(
+                db, pub,
+                current_claimed=_claimed_per_values(db, pub.document_id),
+                actual_per=actual_per, keep_fingerprints=seen)
         company = db.scalar(select(Company).where(
             func.upper(Company.ticker) == pub.ticker.upper()))
         if company is not None:
@@ -1093,6 +1169,9 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
                 accepted += 1
                 if accepted >= 5:
                     break
+    if owner and not pub.ticker:
+        _resolve_stale_per_corrections(
+            db, pub, current_claimed=_claimed_per_values(db, pub.document_id))
     if owner:
         db.commit()
     data = _serialize(db, pub, tenant_id, user_id, full=True)
@@ -1397,7 +1476,7 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
             select(model, origin.title).join(origin, origin.id == origin_id)
             .where(origin.tenant_id == tenant_id, origin.user_id == user_id,
                    ~((model.tenant_id == tenant_id) & (model.user_id == user_id)), *filters)
-            .order_by(model.created_at.desc(), model.id.desc()).limit(cap)
+            .order_by(model.created_at.desc(), model.id.desc()).limit(cap + 1)
             .execution_options(include_all_tenants=True)
         )
         for row, title in rows:
@@ -1435,7 +1514,7 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
         )
         .order_by(CommunityThesisCorrection.created_at.desc(),
                   CommunityThesisCorrection.id.desc())
-        .limit(cap)
+        .limit(cap + 1)
         .execution_options(include_all_tenants=True)
     )
     for row, title, author in correction_rows:
@@ -1448,7 +1527,10 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
             if (row.updated_at or row.created_at) else None,
         })
     items.sort(key=lambda item: item["created_at"] or "", reverse=True)
-    return {"items": items[:cap], "channels": _channel_opt_ins(db, tenant_id, user_id)}
+    # has_more declarado: cortar a cap sin decirlo hacía desaparecer
+    # la actividad anterior como si la bandeja estuviera completa.
+    return {"items": items[:cap], "has_more": len(items) > cap,
+            "channels": _channel_opt_ins(db, tenant_id, user_id)}
 
 
 _NOTIFY_REDIS: dict[str, Any] = {"client": None, "down_until": 0.0}
