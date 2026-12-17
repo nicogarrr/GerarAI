@@ -21,7 +21,12 @@ from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact, MarketPrice, Position, SavedScreen
 from app.services.alert_rule_service import AlertRuleService
-from app.services.canonical_close import spot_preserves_official_identity
+from app.services.canonical_close import (
+    NON_US_TICKER_SUFFIXES,
+    bare_ticker_spot_allowed,
+    spot_preserves_official_identity,
+    spot_symbol_matches,
+)
 from app.services.connectors.base import UpstreamRateLimited
 from app.services.connectors.ecb import ECBClient, ECBRates
 from app.services.connectors.finnhub import FinnhubClient
@@ -35,21 +40,11 @@ from app.services.propicks_price_service import yahoo_symbol
 from app.services.risk_service import RiskService
 from app.services.screener_alerts import notify_new_matches
 from app.services.screener_service import ScreenerService
-from app.services.trading_sessions import is_us_exchange_label
 from app.services.us_market_session import regular_session_date
 from app.valuation.currency import normalize_currency, reporting_currencies
 
-# Sufijos Yahoo de plaza no-US: un ticker ya calificado (SAN.MC, BHP.AX)
-# declara su listado aunque exchange sea UNKNOWN y la divisa USD; pedirlo
-# pelado a FMP/Finnhub gastaria cuota en un simbolo que no es el suyo.
-# La clase US con punto (BRK.B, BF.A) no esta aqui: su sufijo es una letra
-# de clase, no una plaza (salvo .L/.T, que si son Londres/Tokio).
-_NON_US_TICKER_SUFFIXES = frozenset({
-    "MC", "L", "IL", "DE", "F", "PA", "AS", "BR", "LS", "MI", "SW", "VX",
-    "TO", "V", "NE", "HK", "T", "AX", "NZ", "CO", "ST", "HE", "OL", "WA",
-    "VI", "PR", "KS", "KQ", "TW", "TWO", "SI", "SA", "MX", "BA", "SN",
-    "JO", "TA", "IS", "AT", "DU", "AD", "QA", "KW", "SR",
-})
+# Alias historico: la definicion vive en canonical_close.
+_NON_US_TICKER_SUFFIXES = NON_US_TICKER_SUFFIXES
 
 # Circuit breaker por proveedor de mercado (FMP/Finnhub), mismo patron que el
 # sec_breaker de F359: una racha de 429s dentro de la ventana abre el breaker
@@ -112,26 +107,15 @@ logger = logging.getLogger(__name__)
 
 
 def _us_listed(company: Company) -> bool:
-    """Solo los listados US pueden cotizar via FMP/Finnhub con el ticker
-    pelado: ambos resuelven el simbolo en bolsas americanas y para un emisor
-    no-US devuelven el gemelo equivocado - otro emisor (ALM->Almonty) o el
-    ADR en USD del mismo emisor (ASML) - y el precio se guarda bajo la
-    identidad y divisa del master. Divisa no-USD => fuera. Bolsa US conocida
-    (lista cerrada, nunca subcadenas: NASDAQ STOCKHOLM y NYSE EURONEXT no
-    son EE. UU. aunque coticen en USD) => dentro. UNKNOWN con USD (o sin
-    datos) => dentro, el caso mayoritario del universo US importado en
-    bulk, salvo que el propio ticker lleve sufijo de plaza no-US."""
-    exchange = str(getattr(company, "exchange", "") or "").strip().upper()
-    currency = str(getattr(company, "currency", "") or "").strip().upper()
-    if currency and currency != "USD":
-        return False
-    ticker = str(getattr(company, "ticker", "") or "").strip().upper()
-    head, dot, suffix = ticker.rpartition(".")
-    if dot and head and suffix in _NON_US_TICKER_SUFFIXES:
-        return False
-    if is_us_exchange_label(exchange):
-        return True
-    return exchange in ("", "UNKNOWN")
+    """Guarda de identidad spot: vive en canonical_close (una sola serie).
+
+    La ingesta FMP escribia la foto sin esta guarda y la alerta evaluaba
+    el gemelo/ADR americano mientras la ficha mostraba el cierre oficial
+    del listado; ambos escritores comparten ahora la misma definicion.
+    """
+    return bare_ticker_spot_allowed(
+        company.ticker, company.exchange, company.currency
+    )
 
 
 @dataclass(frozen=True)
@@ -243,6 +227,12 @@ class PublicPriceProvider:
                 # agotada; el siguiente ciclo del scheduler lo cubre).
                 payload = await self.fmp.quote(company.ticker, max_retries=0)
                 item = payload[0] if isinstance(payload, list) and payload else None
+                if isinstance(item, dict) and not spot_symbol_matches(
+                    item.get("symbol"), company.ticker
+                ):
+                    # Foto de otro listado: no se atribuye a esta compania.
+                    item = None
+                    errors.append("FMP:quote_symbol_mismatch")
                 value = Decimal(str(item.get("price"))) if isinstance(item, dict) else None
                 timestamp = int(item.get("timestamp") or 0) if isinstance(item, dict) else 0
                 if isinstance(item, dict) and value and value > 0:

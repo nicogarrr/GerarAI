@@ -509,3 +509,56 @@ def test_inbox_search_filters_whole_inbox_without_shrinking_badge(db):
     none = alert_inbox(db=db, limit=15, offset=0, q="ZZZZ")
     assert none.filtered_total == 0 and none.items == []
     assert none.open_count == first.open_count
+
+
+def test_inbox_stale_projection_backfills_page_and_totals_cohere(db, monkeypatch):
+    # Bandeja KO: totales de la copia SWR fechada y filas hidratadas de la
+    # BD viva. Si un representante se resolvio tras la copia, la pagina
+    # llegaba corta frente a su total y el cliente rechazaba la bandeja
+    # entera. Ahora se rellena con el siguiente y los totales descuentan
+    # el desaparecido: pagina, total y campana cuadran en la misma lectura.
+    import app.api.routes.alerts as alerts_routes
+
+    company = Company(ticker="GENX", name="GENX", exchange="NASDAQ",
+                      currency="USD", company_type="holding",
+                      valuation_model="unassigned")
+    db.add(company)
+    db.flush()
+    for i in range(3):
+        _alert(db, f"genx-{i}", severity="high", company_id=company.id)
+    db.commit()
+
+    real_projection = alerts_routes._compute_alert_projection
+
+    resolved_once = []
+
+    def stale_projection(session, statement, now, *, cache_scope=None):
+        representatives, companies, events = real_projection(session, statement, now)
+        if not resolved_once:
+            # Tras la copia, la primera accionable se resuelve en la BD viva.
+            # La que encabeza la bandeja (misma severidad, la mas reciente).
+            first = max(representatives, key=lambda row: row.id)
+            row = session.get(ResearchAlert, first.id)
+            row.status = "resolved"
+            session.commit()
+            resolved_once.append(first.id)
+        return representatives, companies, events, {"as_of": now, "stale": True}
+
+    monkeypatch.setattr(alerts_routes, "_alert_projection_meta", stale_projection)
+
+    page = alert_inbox(db=db, limit=2, offset=0)
+    assert len(page.items) == 2
+    assert page.total == 2
+    assert page.open_count.open == 2
+    assert page.open_count.high == 2
+    assert page.stale is True
+
+    # El buscador sigue la misma lectura: total filtrado coherente.
+    db.get(ResearchAlert, resolved_once[0]).status = "open"
+    db.commit()
+    resolved_once.clear()
+    found = alert_inbox(db=db, limit=2, offset=0, q="GENX")
+    assert len(found.items) == 2
+    assert found.filtered_total == 2
+    assert found.total == 2
+    assert found.open_count.open == 2

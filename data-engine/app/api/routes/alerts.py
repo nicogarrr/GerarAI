@@ -1729,12 +1729,57 @@ def _inbox_page(
     ordered = _ordered_inbox(pool, now, ticker, weights) if size else []
     if offset >= size:
         offset = ((size - 1) // limit) * limit if size else 0
-    selected_rows = ordered[offset:min(offset + limit, size)]
+    # Totales y filas de la MISMA lectura: la proyeccion puede ser la copia
+    # SWR fechada (as_of/stale) mientras la hidratacion lee la BD viva. Si
+    # un representante ya se resolvio/reconocio/silencio tras la copia, su
+    # fila no hidrata y la pagina llegaba corta frente a su total: el
+    # cliente rechazaba la bandeja entera («Missing alert inbox page») y
+    # los contadores no cuadraban (67 frente a 68). Se rellena la pagina
+    # con los siguientes representantes de la ventana ordenada y los
+    # totales se descuentan de los desaparecidos descubiertos, para que
+    # pagina, total, campana y total filtrado cuadren entre si.
+    window = ordered[offset:size]
+    selected_rows = []
+    missing_rows = []
+    if sample:
+        selected_rows = window[:limit]
+    else:
+        by_id = {}
+        cursor = 0
+        while len(selected_rows) < limit and cursor < len(window):
+            chunk = window[cursor:cursor + (limit - len(selected_rows))]
+            cursor += len(chunk)
+            selected = db.scalars(
+                statement.where(ResearchAlert.id.in_([row.id for row in chunk]))
+            ).all()
+            found = {a.id: a for a in selected}
+            by_id.update(found)
+            for row in chunk:
+                if row.id in found:
+                    selected_rows.append(row)
+                else:
+                    missing_rows.append(row)
+        if selected_rows:
+            companies, news_events = _alert_relations(
+                db, [by_id[row.id] for row in selected_rows], companies, news_events,
+            )
+        if missing_rows:
+            for row in missing_rows:
+                if is_open(row, now):
+                    open_count.open = max(0, open_count.open - 1)
+                    severity = row.effective_severity
+                    if severity in SEVERITIES:
+                        setattr(
+                            open_count, severity,
+                            max(0, getattr(open_count, severity) - 1),
+                        )
+            total = (
+                open_count.open if priority_projection
+                else max(open_count.open, total - len(missing_rows))
+            )
+            if filtered_total is not None:
+                filtered_total = max(0, filtered_total - len(missing_rows))
     triage_by_id = {row.id: row for row in selected_rows}
-    if not sample:
-        selected = db.scalars(statement.where(ResearchAlert.id.in_(triage_by_id.keys()))).all() if selected_rows else []
-        by_id = {a.id: a for a in selected}
-        companies, news_events = _alert_relations(db, selected, companies, news_events)
     alerts = [by_id[row.id] for row in selected_rows if row.id in by_id]
     # Un GET no escribe. Antes el handler reabria las alertas cuyo snooze habia
     # caducado y hacia commit, lo que hacia la operacion no idempotente (dos

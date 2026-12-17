@@ -22,7 +22,12 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import Base, Company, CorporateAction, MarketPrice, ResearchAlert
 from app.services.alert_rule_service import AlertRuleService
-from app.services.canonical_close import close_basis, spot_preserves_official_identity
+from app.services.canonical_close import (
+    bare_ticker_spot_allowed,
+    close_basis,
+    spot_preserves_official_identity,
+    spot_symbol_matches,
+)
 from app.services.financial_ingestion_service import FinancialIngestionService
 
 
@@ -96,13 +101,13 @@ def test_alert_observation_declares_spot_series(db):
 
 def test_spot_writer_preserves_official_identity(db):
     company = _company(db)
-    today = date.today()
+    today = date(2026, 12, 17)
     _price(db, company, day=today, close="50", adj="49.5")
 
     class _Fmp:
         async def quote(self, ticker):
             ts = int(datetime(today.year, today.month, today.day, 20, tzinfo=UTC).timestamp())
-            return [{"price": 23.02, "timestamp": ts, "volume": 10, "currency": "USD"}]
+            return [{"symbol": ticker, "price": 23.02, "timestamp": ts, "volume": 10, "currency": "USD"}]
 
     asyncio.run(
         FinancialIngestionService()._add_spot_price(db, company, _Fmp(), company.ticker)
@@ -120,13 +125,13 @@ def test_spot_writer_preserves_official_identity(db):
 
 def test_spot_writer_updates_spot_row(db):
     company = _company(db)
-    today = date.today()
+    today = date(2026, 12, 17)
     _price(db, company, day=today, close="48", adj=None, source="FMP")
 
     class _Fmp:
         async def quote(self, ticker):
             ts = int(datetime(today.year, today.month, today.day, 20, tzinfo=UTC).timestamp())
-            return [{"price": 51, "timestamp": ts, "volume": 10, "currency": "USD"}]
+            return [{"symbol": ticker, "price": 51, "timestamp": ts, "volume": 10, "currency": "USD"}]
 
     asyncio.run(
         FinancialIngestionService()._add_spot_price(db, company, _Fmp(), company.ticker)
@@ -197,3 +202,70 @@ def test_split_after_last_close_abstains_unadjusted_change(db):
     assert result["status"] == "skipped_split_basis_unknown"
     assert result["matched"] is False
     assert db.query(ResearchAlert).count() == 0
+
+
+def test_bare_ticker_spot_only_for_us_listings():
+    # La foto FMP/Finnhub resuelve el ticker pelado en EE. UU.: para un
+    # listado no-US es el gemelo o el ADR (74) y no el cierre de la ficha
+    # (25). Misma guarda en refresco e ingesta (canonical_close).
+    assert bare_ticker_spot_allowed("GENX", "NASDAQ", "USD") is True
+    assert bare_ticker_spot_allowed("BRK.B", "NYSE", "USD") is True
+    assert bare_ticker_spot_allowed("GENX", "UNKNOWN", "USD") is True
+    assert bare_ticker_spot_allowed("GENX.MC", "BME", "EUR") is False
+    assert bare_ticker_spot_allowed("GENX.MC", "UNKNOWN", "USD") is False
+    assert bare_ticker_spot_allowed("GENX", "NASDAQ STOCKHOLM", "USD") is False
+    assert bare_ticker_spot_allowed("GENX", "NASDAQ", "EUR") is False
+    assert spot_symbol_matches("BRK-B", "BRK.B") is True
+    assert spot_symbol_matches("OTRO", "GENX") is False
+    assert spot_symbol_matches(None, "GENX") is True
+
+
+def test_spot_writer_rejects_non_us_twin(db):
+    # Listado europeo con cierre oficial 25: la foto del ADR americano
+    # (74) no pisa la fila ni crea otra; la alerta sigue evaluando la
+    # serie canonica que muestra la ficha.
+    company = Company(
+        ticker="GENX.MC", name="Generic EU", exchange="BME", currency="EUR",
+        sector="Tech", industry="Tech", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[],
+        factor_tags=[],
+    )
+    db.add(company)
+    db.commit()
+    day = date(2026, 12, 17)
+    _price(db, company, day=day, close="25", adj="25")
+
+    class _Fmp:
+        async def quote(self, ticker):
+            ts = int(datetime(2026, 12, 17, 20, tzinfo=UTC).timestamp())
+            return [{"symbol": "GENX", "price": 74, "timestamp": ts,
+                     "volume": 10, "currency": "USD"}]
+
+    asyncio.run(
+        FinancialIngestionService()._add_spot_price(db, company, _Fmp(), company.ticker)
+    )
+    db.commit()
+
+    row = db.scalar(select(MarketPrice).where(MarketPrice.company_id == company.id))
+    assert row.close == Decimal("25")
+    assert row.source == "yfinance"
+
+
+def test_spot_writer_rejects_other_symbol(db):
+    company = _company(db)
+    day = date(2026, 12, 17)
+    _price(db, company, day=day, close="25", adj="25")
+
+    class _Fmp:
+        async def quote(self, ticker):
+            ts = int(datetime(2026, 12, 17, 20, tzinfo=UTC).timestamp())
+            return [{"symbol": "OTRO", "price": 74, "timestamp": ts,
+                     "volume": 10, "currency": "USD"}]
+
+    asyncio.run(
+        FinancialIngestionService()._add_spot_price(db, company, _Fmp(), company.ticker)
+    )
+    db.commit()
+
+    row = db.scalar(select(MarketPrice).where(MarketPrice.company_id == company.id))
+    assert row.close == Decimal("25")
