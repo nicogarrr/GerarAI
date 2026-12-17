@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCompact, formatNumber, formatPercent } from '@/lib/format';
+import { formatCompact, formatNumber, formatPercent, marginOfSafetyDisplay } from '@/lib/format';
 
 // Una cifra negativa diminuta que redondea a cero se muestra «0», no «-0»
 // (p. ej. un FCF por acción de -0,0004 en la ficha). Los negativos reales
@@ -27,5 +27,15 @@ describe('formato · cero sin signo', () => {
   it('formatPercent sigue igual', () => {
     expect(formatPercent(-0.00001)).toBe(formatPercent(0));
     expect(formatPercent(-0.004)).toMatch(/^-0,4\s%$/);
+  });
+});
+
+describe('margen de seguridad · no truncar a 0 si no es 0', () => {
+  it('un margen pequeño no nulo se ve con más decimales', () => {
+    expect(marginOfSafetyDisplay(0.0004, 238)).toMatch(/0,04\s%/);
+    expect(marginOfSafetyDisplay(-0.00004, 238)).toMatch(/-0,004\s%/);
+  });
+  it('el cero exacto sigue siendo 0,0 %', () => {
+    expect(marginOfSafetyDisplay(0, 238)).toMatch(/^0,0\s%$/);
   });
 });
