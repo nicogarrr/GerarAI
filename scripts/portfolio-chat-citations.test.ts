@@ -129,3 +129,16 @@ test('Fuentes distingue documentos de biblioteca y URLs cuando no hay ID documen
     ]);
     assert.equal(result.length, 2);
 });
+
+test('Strategy Lab cites distinct verdicts and only links its exact internal route', () => {
+    const source = { type: 'strategy_lab_verdict', id: 17, title: 'Veredicto Lab mom-12-1', url: '/propicks/estrategias' };
+    const [first, second] = toPortfolioChatCitations([source, { ...source, id: 18 }]);
+    assert.equal(first?.source_type, 'strategy_lab_verdict');
+    assert.equal(first?.url, '/propicks/estrategias');
+    assert.equal(first?.locator, 'strategy_lab_verdict:17');
+    assert.equal(second?.locator, 'strategy_lab_verdict:18');
+    assert.equal(citationKindLabelFor(first, es), 'Laboratorio de estrategias');
+    for (const url of ['/propicks/estrategias/', '/propicks/estrategias?tab=veredicto', '/propicks/estrategias#panel']) {
+        assert.equal(isInternalSourcePath(url), false);
+    }
+});

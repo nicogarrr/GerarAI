@@ -213,8 +213,9 @@ def answer_strategy_lab_question(db: Session, question: str) -> ChatResponse | N
         llm_trace={"path": "strategy_lab", "provider_calls": 0, "generated": False},
         sources=[
             {
-                "kind": "strategy_lab_verdict",
-                "title": f"Veredicto Lab {row.strategy_key}",
+                "type": "strategy_lab_verdict",
+                "id": row.id,
+                "title": f"Lab verdict {row.strategy_key}" if en else f"Veredicto Lab {row.strategy_key}",
                 "url": "/propicks/estrategias",
             }
         ],
