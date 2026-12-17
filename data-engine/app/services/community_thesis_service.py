@@ -110,6 +110,14 @@ def _is_owner(pub: CommunityThesisPublication, tenant_id: int, user_id: str) -> 
     return pub.tenant_id == tenant_id and pub.user_id == user_id
 
 
+def _not_demo(column):
+    """El seed demo (demo_*) se ve etiquetado dentro de Comunidad, pero
+    nunca cuenta como actividad real: fuera de las cifras públicas y de
+    los conteos de me gusta/comentarios/forks de cada tesis. Un me gusta
+    o comentario de una persona real sobre una tesis demo sí cuenta."""
+    return or_(column.is_(None), ~column.like("demo\\_%", escape="\\"))
+
+
 def _author_social(db: Session, pairs: set[tuple[int, str]], tenant_id: int,
                    user_id: str) -> tuple[set[tuple[int, str]], set[tuple[int, str]]]:
     """(autores que sigo, autores con perfil público) en dos consultas.
@@ -228,6 +236,7 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
         like_count = db.scalar(
             select(func.count()).select_from(CommunityThesisLike).where(
                 CommunityThesisLike.publication_id == pub.id,
+                _not_demo(CommunityThesisLike.author_username),
             ).execution_options(include_all_tenants=True)) or 0
         my_like = db.scalar(
             select(CommunityThesisLike.id).where(
@@ -239,10 +248,12 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
             select(func.count()).select_from(CommunityThesisComment).where(
                 CommunityThesisComment.publication_id == pub.id,
                 CommunityThesisComment.status == "visible",
+                _not_demo(CommunityThesisComment.author_username),
             ).execution_options(include_all_tenants=True)) or 0
         fork_count = db.scalar(
             select(func.count()).select_from(CommunityThesisPublication).where(
                 CommunityThesisPublication.forked_from_publication_id == pub.id,
+                _not_demo(CommunityThesisPublication.author_username),
             ).execution_options(include_all_tenants=True)) or 0
     if stats is not None:
         followed_authors = stats.get("followed_authors", set())
@@ -402,11 +413,7 @@ def public_summary(db: Session) -> dict[str, int]:
     cuentan, para no anunciar actividad que no se puede leer.
     """
     public = CommunityThesisPublication.visibility == "public"
-    # El seed demo (demo_*) se ve dentro de Comunidad etiquetado como
-    # Demo, pero nunca cuenta como actividad real en la puerta pública.
-    def not_demo(column):
-        return or_(column.is_(None),
-                   ~column.like("demo\\_%", escape="\\"))
+    not_demo = _not_demo
 
     theses = db.scalar(
         select(func.count(CommunityThesisPublication.id))
@@ -495,10 +502,16 @@ def feed(db: Session, *, limit: int = 50, offset: int = 0,
     # Búsqueda ambigua: «SAN» casa por subcadena con «santander» o
     # «saneamiento» en cualquier título; la tesis cuyo ticker ES el
     # término buscado va primero, no enterrada por fecha ni por follow.
+    # La demo se ve, pero nunca desplaza actividad real: tras el ticker
+    # exacto y los autores seguidos (elección expresa del lector), las
+    # tesis reales van antes que las del seed aunque re-sembrar las
+    # refresque y las pondría arriba por fecha.
+    demo_last = case(
+        (_not_demo(CommunityThesisPublication.author_username), 0), else_=1)
     order = (
         (case((func.upper(CommunityThesisPublication.ticker)
-               == needle.upper(), 0), else_=1), followed_first)
-        if needle else (followed_first,)
+               == needle.upper(), 0), else_=1), followed_first, demo_last)
+        if needle else (followed_first, demo_last)
     )
     # Paginación como el resto de listas v1 (empresas/watchlist/screen):
     # total real + has_more/next_offset, sin truncar en silencio a 100.
@@ -562,11 +575,14 @@ def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,
         }
 
     empty["like_counts"] = counts(
-        CommunityThesisLike.publication_id)
+        CommunityThesisLike.publication_id,
+        _not_demo(CommunityThesisLike.author_username))
     empty["comment_counts"] = counts(
-        CommunityThesisComment.publication_id, CommunityThesisComment.status == "visible")
+        CommunityThesisComment.publication_id, CommunityThesisComment.status == "visible",
+        _not_demo(CommunityThesisComment.author_username))
     empty["fork_counts"] = counts(
-        CommunityThesisPublication.forked_from_publication_id)
+        CommunityThesisPublication.forked_from_publication_id,
+        _not_demo(CommunityThesisPublication.author_username))
     empty["correction_counts"] = dict(db.execute(
         select(CommunityThesisCorrection.publication_id, func.count())
         .join(CommunityThesisPublication, CommunityThesisPublication.id == CommunityThesisCorrection.publication_id)
@@ -1360,6 +1376,7 @@ def toggle_like(db: Session, publication_id: int) -> dict[str, Any]:
     count = db.scalar(
         select(func.count()).select_from(CommunityThesisLike).where(
             CommunityThesisLike.publication_id == pub.id,
+            _not_demo(CommunityThesisLike.author_username),
         ).execution_options(include_all_tenants=True)) or 0
     return {"liked": liked, "like_count": int(count)}
 
