@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import unicodedata
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -35,6 +36,7 @@ from app.models import (
     ThesisVersion,
 )
 from app.schemas import ChatPageContext, ChatResponse, ChatTurn, ProposedActionTarget
+from app.services.brain_permanent_context import turn_position_reader
 from app.services.brain_service import (
     LEADING_GREETING_RE,
     SMALL_TALK_RE,
@@ -45,7 +47,7 @@ from app.services.brain_service import (
 from app.services.chat_company_en import asks_non_financial
 from app.services.chat_synthesis_service import ChatSynthesisService
 from app.services.claim_drift import drift_notice_es, thesis_claim_drift
-from app.services.claim_scope import latest_thesis_version, live_claims
+from app.services.claim_scope import latest_thesis_version, live_claims_for_version
 from app.services.company_catalog import all_companies
 from app.services.company_resolver import KNOWN_MARKET_SUFFIXES, resolve_company
 from app.services.library_context import company_library_context, retrieve_library_context
@@ -1848,10 +1850,12 @@ class ChatService:
             ).all()
         )
 
-    def _claims(self, db: Session, company: Company, limit: int = 8) -> list[Claim]:
+    def _claims(
+        self, db: Session, company: Company, thesis: ThesisVersion | None, limit: int = 8
+    ) -> list[Claim]:
         # The live claims only: the chat answers about the current thesis, so
         # citing a claim from a superseded version answers a different question.
-        return live_claims(db, company, limit=limit)
+        return live_claims_for_version(db, company, thesis, limit=limit)
 
     def _recent_news(self, db: Session, company: Company, limit: int = 4) -> list[NewsEvent]:
         from app.services.ticker_news_lane import _cites_company
@@ -1967,7 +1971,9 @@ class ChatService:
     # líneas (~150 tokens de entrada, 0 llamadas extra).
     _HOLDING_LIMIT = 3
 
-    def _holding_context(self, db: Session, company: Company) -> tuple[list[dict], list[str], list[str]]:
+    def _holding_context(
+        self, db: Session, company: Company, *, read_positions: Callable[[], list[Position]] | None = None
+    ) -> tuple[list[dict], list[str], list[str]]:
         """(fuentes, líneas citadas «Tu posición»/«Avisos abiertos», citas)."""
         tenant_id = db.info.get("tenant_id")
         if type(tenant_id) is not int or tenant_id <= 0:
@@ -1975,27 +1981,13 @@ class ChatService:
         en = _english()
         num = _fmt_number_en if en else _fmt_number_es
         money = _fmt_money_en if en else _fmt_money_es
-        positions = list(
-            db.scalars(
-                select(Position)
-                .where(
-                    Position.tenant_id == tenant_id,
-                    Position.company_id == company.id,
-                    Position.quantity != 0,
-                )
-                .order_by(Position.id)
-                .limit(self._HOLDING_LIMIT)
-            ).all()
-        )
+        nonzero_positions = (read_positions or turn_position_reader(db))()
+        positions = [pos for pos in nonzero_positions if pos.company_id == company.id][:self._HOLDING_LIMIT]
         sources: list[dict] = []
         lines: list[str] = []
         citations: list[str] = []
         if positions:
-            book = list(
-                db.scalars(
-                    select(Position).where(Position.tenant_id == tenant_id, Position.quantity > 0)
-                ).all()
-            )
+            book = [pos for pos in nonzero_positions if pos.quantity > 0]
             from app.services.portfolio_ledger_service import trade_price_fallbacks
 
             quote_missing = trade_price_fallbacks(db, book + positions, tenant_id=tenant_id)
@@ -3183,7 +3175,8 @@ class ChatService:
         # La abstencion financiera vive en el clasificador unificado de
         # synthesize_general (ronda 8 auditor): los conceptos financieros
         # genericos llegan al LLM y solo lo especifico/ambiguo se abstiene.
-        baseline = self._deterministic_answer(db, question, scope, ticker)
+        read_positions = turn_position_reader(db)
+        baseline = self._deterministic_answer(db, question, scope, ticker, read_positions=read_positions)
         try:
             remaining_seconds()
         except ProviderTransportError:
@@ -3283,6 +3276,7 @@ class ChatService:
                     company=focus_company,
                     page=page_context,
                     view=page.view if page is not None else None,
+                    read_positions=read_positions,
                 )
                 if permanent_context["lines"]:
                     baseline.sources.append({
@@ -4981,7 +4975,8 @@ class ChatService:
         return answer
 
     def _deterministic_answer(
-        self, db: Session, question: str, scope: str, ticker: str | None
+        self, db: Session, question: str, scope: str, ticker: str | None,
+        *, read_positions: Callable[[], list[Position]] | None = None,
     ) -> ChatResponse:
         company = self._resolve_company(db, question, scope, ticker)
         # El cerebro es SOLO LECTURA: la memoria se recupera, nunca se escribe
@@ -5031,7 +5026,7 @@ class ChatService:
             withheld_reason = thesis_withheld_reason(db, thesis) if thesis else None
             sections = [] if withheld_reason else self._sections(db, thesis)
             facts = self._key_facts(db, company)
-            claims = self._claims(db, company)
+            claims = self._claims(db, company, thesis)
             news = self._recent_news(db, company)
             db_chunks = self._document_chunks(db, company, question)
             rag_chunks = self._rag_chunks(db, question, company, diagnostics=retrieval_diagnostics)
@@ -5455,7 +5450,7 @@ class ChatService:
                 thesis_drift_items=_thesis_drift_items(db, thesis, withheld_reason),
             )
 
-            holding_sources, holding_lines, holding_citations = self._holding_context(db, company)
+            holding_sources, holding_lines, holding_citations = self._holding_context(db, company, read_positions=read_positions)
             sources.extend(holding_sources)
             if holding_lines:
                 # El degradado también la ve: la prosa visible la lleva.

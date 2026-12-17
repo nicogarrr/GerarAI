@@ -91,10 +91,19 @@ def live_claims(
     That is the claims of the current thesis version plus the company-level
     claims not yet attached to any thesis. Superseded versions are excluded.
     """
+    selected = thesis if thesis is not None else latest_thesis_version(db, company)
+    return live_claims_for_version(db, company, selected, limit=limit)
+
+
+def live_claims_for_version(
+    db: Session,
+    company: Company,
+    thesis: ThesisVersion | None,
+    *,
+    limit: int | None = None,
+) -> list[Claim]:
+    """Use the already selected thesis; a known absence does not query again."""
     version_id = thesis.id if thesis is not None else None
-    if thesis is None:
-        found = latest_thesis_version(db, company)
-        version_id = found.id if found is not None else None
 
     statement = (
         select(Claim)
