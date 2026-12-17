@@ -12,6 +12,8 @@ const response = () => Response.json({ data: count });
 
 afterEach(() => {
     route.path = '/inicio';
+    window.sessionStorage.clear();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -120,4 +122,54 @@ it('al entrar en /alerts mantiene el último valor bueno mientras la bandeja cal
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
     act(() => publishInboxCount({ open: 2216, critical: 8, high: 59, medium: 900, low: 1200, info: 49 }));
     expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^67$/);
+});
+
+it('al recargar repinta el último valor bueno del usuario mientras llega la lectura fresca', async () => {
+    const read = vi.fn().mockResolvedValueOnce(response())
+        .mockReturnValueOnce(new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', read);
+    const first = render(<HeaderAlertsLink label="Alertas" userId="u1" />);
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+    first.unmount();
+    // Recarga con la lectura fresca aún en vuelo: el contador no
+    // desaparece en el primer pintado.
+    render(<HeaderAlertsLink label="Alertas" userId="u1" />);
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+});
+
+it('el último valor bueno de otra cuenta no se repinta en un navegador compartido', async () => {
+    window.sessionStorage.setItem(
+        'gerarai:alerts-badge:u1',
+        JSON.stringify({ count, at: Date.now() }),
+    );
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>(() => {})));
+    render(<HeaderAlertsLink label="Alertas" userId="u2" />);
+    await act(async () => {});
+    expect(screen.queryByTestId('alerts-badge')).toBeNull();
+});
+
+it('un primer fetch fallido reintenta en corto y el badge aparece sin esperar al minuto', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn().mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce(response());
+    vi.stubGlobal('fetch', read);
+    render(<HeaderAlertsLink label="Alertas" userId="u1" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('alerts-badge')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+});
+
+it('con límite de peticiones no reintenta antes de su ventana', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn().mockResolvedValue(
+        Response.json({ data: null, error: 'ui.sectionError.rateLimit' }),
+    );
+    vi.stubGlobal('fetch', read);
+    render(<HeaderAlertsLink label="Alertas" userId="u1" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+    expect(read).toHaveBeenCalledTimes(1);
 });
