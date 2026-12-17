@@ -192,20 +192,46 @@ class MultipleReading:
         }
 
 
+def _net_debt_bridge(
+    *, total_debt: float | None, cash: float | None, net_debt: float | None,
+) -> float | None:
+    """Puente EV→equity único: la deuda neta canónica manda.
+
+    La deuda neta del snapshot NO es ``total_debt - cash``: también resta
+    las inversiones a corto plazo del mismo cierre (y la deuda financiera
+    puede venir sin arrendamientos operativos que el agregador mete en
+    ``total_debt``), así que canónicamente ``net_debt <= total_debt - cash``
+    y la diferencia es liquidez/deuda no financiera ya declarada, no un
+    conflicto. Exigir igualdad dejaba los múltiplos EV en N/D (o lanzaba
+    sin capturar en pares/propio) justo en emisores con mucha liquidez a
+    corto. Solo es conflicto si la deuda neta supera el split más allá del
+    redondeo: eso sí son dos definiciones sin reconciliar.
+    """
+    if net_debt is not None and total_debt is not None and cash is not None:
+        split = total_debt - cash
+        if net_debt - split > max(1.0, abs(net_debt) * 0.01, abs(split) * 0.01):
+            raise RelativeMultipleError(
+                "net_debt_definition_conflict",
+                f"net_debt {net_debt} exceeds total_debt - cash {split}: "
+                "two debt definitions, no enterprise value until they reconcile.",
+            )
+    return net_debt if net_debt is not None else (
+        total_debt - cash if total_debt is not None and cash is not None else None
+    )
+
+
 def enterprise_value(
     *, price: float, shares: float, total_debt: float | None = None,
     cash: float | None = None, net_debt: float | None = None,
 ) -> float:
     """``EV = market cap + net debt`` (canonical debt definition).
 
-    ``net_debt`` is the single bridge every model must agree on
-    (``total_debt - cash_and_equivalents`` at one balance-sheet close, the
-    snapshot derivation). When only the split is known it is computed from
-    it; when only the net figure is known (UBER, dic-2026: the net-debt fact
-    existed while total debt and cash came from different closes) the EV
-    multiple is still calculable and must not come out N/D. If both are
-    given and disagree, that is two debt definitions in one call: refuse
-    instead of picking one silently. A missing debt fact is not zero debt.
+    ``net_debt`` is the single bridge every model must agree on (snapshot
+    derivation: financial debt - cash - short-term investments at one
+    close). When only the split is known it is computed from it; when only
+    the net figure is known (UBER, dic-2026) the EV multiple is still
+    calculable and must not come out N/D. A missing debt fact is not zero
+    debt. See :func:`_net_debt_bridge` for what counts as a conflict.
     """
     if shares <= 0:
         raise RelativeMultipleError(
@@ -217,17 +243,7 @@ def enterprise_value(
             "positive_market_price",
             f"price is {price}: a relative multiple on a non-positive price is not a multiple.",
         )
-    if net_debt is not None and total_debt is not None and cash is not None:
-        split = total_debt - cash
-        if abs(split - net_debt) > max(1.0, abs(net_debt) * 0.01):
-            raise RelativeMultipleError(
-                "net_debt_definition_conflict",
-                f"net_debt {net_debt} disagrees with total_debt - cash {split}: "
-                "two debt definitions, no enterprise value until they reconcile.",
-            )
-    bridge = net_debt if net_debt is not None else (
-        total_debt - cash if total_debt is not None and cash is not None else None
-    )
+    bridge = _net_debt_bridge(total_debt=total_debt, cash=cash, net_debt=net_debt)
     if bridge is None or not math.isfinite(bridge):
         raise RelativeMultipleError(
             "net_debt",
@@ -333,10 +349,19 @@ def derive_multiple(
                 status="missing_denominator",
                 reason="No positive diluted shares: no market capitalisation, no enterprise value.",
             )
-        ev = enterprise_value(
-            price=price, shares=shares, total_debt=total_debt, cash=cash,
-            net_debt=net_debt,
-        )
+        try:
+            ev = enterprise_value(
+                price=price, shares=shares, total_debt=total_debt, cash=cash,
+                net_debt=net_debt,
+            )
+        except RelativeMultipleError as err:
+            # Un par (o el propio) con definiciones de deuda sin reconciliar
+            # es un múltiplo N/D explicado, no una excepción que tumbe la
+            # valoración entera: derive_multiple devuelve lecturas.
+            return MultipleReading(
+                kind=kind, value=None, status="missing_denominator",
+                reason=err.reason,
+            )
         if ev <= 0:
             # Caja neta mayor que la capitalización: el EV negativo sobre un
             # EBITDA positivo da un múltiplo negativo que screens como
@@ -596,17 +621,7 @@ def implied_value(
             return peer_multiple * denominator
         assert shares is not None  # guardado arriba: agregado exige acciones
         return peer_multiple * denominator / shares
-    if net_debt is not None and total_debt is not None and cash is not None:
-        split = total_debt - cash
-        if abs(split - net_debt) > max(1.0, abs(net_debt) * 0.01):
-            raise RelativeMultipleError(
-                "net_debt_definition_conflict",
-                f"net_debt {net_debt} disagrees with total_debt - cash {split}: "
-                "two debt definitions, no implied price until they reconcile.",
-            )
-    bridge = net_debt if net_debt is not None else (
-        total_debt - cash if total_debt is not None and cash is not None else None
-    )
+    bridge = _net_debt_bridge(total_debt=total_debt, cash=cash, net_debt=net_debt)
     if bridge is None or not math.isfinite(bridge):
         raise RelativeMultipleError(
             "net_debt",
