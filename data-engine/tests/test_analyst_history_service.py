@@ -228,3 +228,49 @@ def test_mocked_yahoo_frames_are_parsed(monkeypatch) -> None:
     assert prices["splits"] == [(date(2022, 6, 10), 10.0)]
     targets = svc.normalize_targets(records, prices["splits"])
     assert targets[0]["target"] == pytest.approx(50.0)
+
+
+def test_share_class_ticker_uses_yahoo_dash_symbol(monkeypatch) -> None:
+    """BRK.B/BF.B: Yahoo exige guion (BRK-B); con punto no devuelve serie y
+    el historial salía vacío. Sufijos de bolsa (.MC) quedan intactos."""
+    import yfinance as yf
+
+    seen: list[str] = []
+
+    class FakeTicker:
+        def __init__(self, symbol):
+            seen.append(symbol)
+            self.upgrades_downgrades = None
+
+        def history(self, **kwargs):
+            return None
+
+    monkeypatch.setattr(yf, "Ticker", FakeTicker)
+    svc._fetch_history_records("BRK.B")
+    svc._fetch_prices("BF.A")
+    svc._fetch_prices("SAN.MC")
+    assert seen == ["BRK-B", "BF-A", "SAN.MC"]
+    out = svc.build_history("BRK.B", [], [], [], today=TODAY, fetched_at=1)
+    assert out.symbol == "BRK.B"  # la ficha sigue nombrando la clase canónica
+    assert out.source_url is not None and "/quote/BRK-B/" in out.source_url
+
+
+def test_other_share_class_scale_targets_are_discarded() -> None:
+    """Un objetivo en escala de la otra clase (~1500x el cierre) no es un
+    error del analista: fuera de puntuación, ranking y consenso. El objetivo
+    en la escala de la acción se conserva aunque sea optimista."""
+    closes = closes_linear(START, TODAY, 500.0, 0.0)  # clase B ~500
+    records = [
+        rec("UBS", date(2021, 1, 4), 750_000.0),  # escala clase A
+        rec("UBS", date(2023, 5, 1), 900_000.0),  # vigente, también clase A
+        rec("Argus", date(2021, 1, 4), 600.0),
+        rec("Argus", date(2023, 5, 1), 628.0),
+        rec("Optimista", date(2023, 5, 2), 5_000.0),  # 10x: extremo pero suyo
+    ]
+    out = svc.build_history("BRK.B", records, closes, [], today=TODAY, fetched_at=1)
+    assert out.targets_total == 3
+    for horizon in out.horizons:
+        assert horizon.median_abs_error_pct is None or horizon.median_abs_error_pct < 100
+    assert out.consensus is not None
+    assert out.consensus.firms == 2
+    assert out.consensus.mean == pytest.approx((628.0 + 5_000.0) / 2)
