@@ -3595,7 +3595,7 @@
     "noLink": "sin enlace de fuente disponible",
     "moreStories": "Hay {count} historias más guardadas en la ventana.",
     "partial": "Lectura parcial: hay más noticias guardadas de las que se han revisado.",
-    "footer": "La etiqueta de fuente usa dominios guardados de SEC/FCC/ITU o un identificador de presentación SEC. Las demás noticias se agrupan por dominio o nombre del medio. Las copias pueden contar varias veces; la etiqueta no verifica el titular."
+    "footer": "Se seleccionan las historias con mejor evidencia y se muestran de más reciente a más antigua. La etiqueta de fuente usa dominios guardados de SEC/FCC/ITU o un identificador de presentación SEC. Las demás noticias se agrupan por dominio o nombre del medio. Las copias pueden contar varias veces; la etiqueta no verifica el titular."
   },
   "companyEvents": {
     "intro": "Fechas de resultados, últimos trimestres y filings de la SEC con su enlace. Lo que no hay se dice, no se rellena.",

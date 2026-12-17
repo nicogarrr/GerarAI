@@ -14,14 +14,19 @@ describe('CompanyNovelties', () => {
     let fetchMock: ReturnType<typeof vi.fn>;
     beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal('fetch', fetchMock); });
 
-    it('pide 14 dias con el ticker codificado y pinta lista numerada con nivel de evidencia', async () => {
+    it('pide 14 dias con el ticker codificado y pinta lista sin numerar con nivel de evidencia', async () => {
         fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 3, items: [
             item(),
             item({ id: 2, titulo: 'Titular dos', evidencia: 'reportado', fuente: 'Reuters', url: 'https://reuters.com/b', n_publicadores: 2 }),
             item({ id: 3, titulo: 'Titular tres', evidencia: 'solo_reportado', fuente: 'blog', url: null }),
         ] }));
         render(<CompanyNovelties ticker="BRK/B" />);
+        // Mientras carga hay esqueleto con titulo, no un hueco que aparece de golpe.
+        expect(screen.getByTestId('company-novelties-skeleton')).toBeTruthy();
         await screen.findByText('Titular uno');
+        expect(screen.queryByTestId('company-novelties-skeleton')).toBeNull();
+        // El criterio de orden se declara: seleccion por evidencia, fecha descendente.
+        expect(screen.getByText(/Se seleccionan las historias con mejor evidencia y se muestran de más reciente a más antigua/)).toBeTruthy();
         expect(fetchMock.mock.calls[0][0]).toBe('/api/companies/BRK%2FB/novedades?days=14');
         expect(screen.getAllByRole('listitem')).toHaveLength(3);
         const tags = Array.from(document.querySelectorAll('[data-evidence]')).map((n) => [n.getAttribute('data-evidence'), n.textContent]);

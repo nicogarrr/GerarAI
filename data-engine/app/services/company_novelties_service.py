@@ -1,5 +1,8 @@
 """Top novedades de una empresa en una ventana fija (por defecto 14 dias).
 
+Seleccion por evidencia/publicadores/recencia; presentacion cronologica
+estricta (fecha descendente), criterio declarado en la UI.
+
 Solo lee lo ya guardado (NewsEvent) y no llama a ninguna red ni a ningun LLM.
 Cada item lleva un nivel de evidencia calculado por regla, nunca por modelo:
 
@@ -334,8 +337,16 @@ def novelties(
                 "n_eventos": len(ms),
             }
         )
+    # Seleccion y presentacion son dos ordenes distintos y ambos se
+    # declaran (retest 2026-12-17: las fechas subian y bajaban sin
+    # criterio visible). Se SELECCIONAN las TOP_N historias por nivel
+    # de evidencia, publicadores y recencia --un filing confirmado de
+    # hace 10 dias no lo expulsa una nota suelta de hoy-- y se
+    # PRESENTAN en orden cronologico estricto, como el resto de listas
+    # de noticias: la primera fila es siempre la mas reciente de las
+    # seleccionadas y el lector puede fiarse de que es lo ultimo.
     items.sort(key=lambda i: (_EVIDENCE_RANK[i["evidencia"]], -i["n_publicadores"], _neg_ts(i["fecha"]), -i["id"]))
-    top = items[:TOP_N]
+    top = sorted(items[:TOP_N], key=lambda i: (_neg_ts(i["fecha"]), -i["id"]))
     result: dict[str, Any] = {
         "ticker": company.ticker,
         "desde": since.isoformat(),

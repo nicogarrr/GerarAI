@@ -3595,7 +3595,7 @@
     "noLink": "no source link available",
     "moreStories": "{count} more stories are stored in the window.",
     "partial": "Partial read: more news is stored than was reviewed.",
-    "footer": "Source labels use stored SEC/FCC/ITU domains or an SEC filing identifier. Other reports are grouped by domain or publisher name. Copied stories can count more than once; these labels do not verify the headline."
+    "footer": "Stories with the strongest evidence are selected and shown newest first. Source labels use stored SEC/FCC/ITU domains or an SEC filing identifier. Other reports are grouped by domain or publisher name. Copied stories can count more than once; these labels do not verify the headline."
   },
   "companyEvents": {
     "intro": "Earnings dates, recent quarters and SEC filings with their link. What is missing is stated, not filled in.",

@@ -55,7 +55,22 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
         return () => { disposed = true; controller.abort(); };
     }, [ticker]);
 
-    if (data === null) return null;
+    if (data === null) {
+        // Esqueleto con la forma de la seccion: devolver null dejaba un
+        // hueco que aparecia de golpe al llegar la respuesta y la ficha
+        // parecia cargar a medias (mismo criterio que las secciones
+        // diferidas de la ficha).
+        return (
+            <section aria-busy="true" aria-label={t('research.companyNovelties.title')} className="rounded-lg border border-gray-700 bg-gray-900/40 px-3 py-3 text-sm text-gray-300" data-testid="company-novelties-skeleton">
+                <h2 className="font-medium text-gray-100">{t('research.companyNovelties.title')}</h2>
+                <div aria-hidden="true" className="mt-2 space-y-2">
+                    {[92, 78, 64].map((width) => (
+                        <div className="h-4 animate-pulse rounded bg-gray-800" key={width} style={{ width: `${width}%` }} />
+                    ))}
+                </div>
+            </section>
+        );
+    }
     return (
         <section aria-label={t('research.companyNovelties.title')} className="rounded-lg border border-gray-700 bg-gray-900/40 px-3 py-3 text-sm text-gray-300">
             <h2 className="font-medium text-gray-100">{t('research.companyNovelties.title')}</h2>
@@ -65,7 +80,10 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
                 <p className="mt-1 text-xs text-gray-400">{t('research.companyNovelties.none', { days: data.dias })}</p>
             ) : (
                 <>
-                    <ol className="mt-2 list-decimal space-y-2 pl-5">
+                    {/* Sin numerar: la seleccion es por evidencia, pero la
+                        presentacion es cronologica; un 1..10 afirmaria un
+                        ranking que la lista no sigue. */}
+                    <ul className="mt-2 list-disc space-y-2 pl-5">
                         {data.items.map((item) => {
                             const link = safeHttpsUrl(item.url);
                             const evidence = Object.hasOwn(EVIDENCE_KEYS, item.evidencia) &&
@@ -99,7 +117,7 @@ export function CompanyNovelties({ ticker }: { ticker: string }) {
                                 </li>
                             );
                         })}
-                    </ol>
+                    </ul>
                     {data.total_historias > data.items.length ? (
                         <p className="mt-2 text-xs text-gray-500">{t('research.companyNovelties.moreStories', { count: data.total_historias - data.items.length })}</p>
                     ) : null}

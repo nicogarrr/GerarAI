@@ -13,7 +13,7 @@ from app.services.fair_value_service import (
     resolve_fair_values,
 )
 from app.services.historical_valuation_service import HistoricalValuationService
-from app.services.valuation_service import ValuationService
+from app.services.valuation_singleflight import value_company_singleflight
 from app.services.valuation_summary import build_summaries
 from app.valuation.what_to_believe import WhatToBelieve, build_what_to_believe
 
@@ -77,7 +77,9 @@ def valuation(ticker: str, db: Session = Depends(get_db)) -> dict:
     company = resolve_company(db, ticker)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
-    return ValuationService().value_company(db, company)
+    # Singleflight con what-to-believe: la pestana pide ambos a la vez
+    # y el motor no se recalcula dos veces en el mismo vuelo.
+    return value_company_singleflight(db, company)
 
 
 @router.get("/{ticker}/what-to-believe", response_model=WhatToBelieve)
@@ -93,7 +95,7 @@ async def what_to_believe(ticker: str, db: Session = Depends(get_db)) -> WhatToB
     company = await run_in_threadpool(resolve_company, db, ticker)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
-    valuation_result = await run_in_threadpool(ValuationService().value_company, db, company)
+    valuation_result = await run_in_threadpool(value_company_singleflight, db, company)
     consensus_price = None
     consensus_currency = None
     consensus_source = None
