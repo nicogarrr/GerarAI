@@ -1809,7 +1809,7 @@
   "blockedValuation": {
     "ariaLabel": "Valoración bloqueada",
     "title": "Valoración bloqueada: {model}",
-    "negativeFcf": "El margen de flujo de caja libre registrado es negativo. Este modelo DCF no puede valorarlo sin falsear el consumo de caja. Revisa un modelo de financiación y dilución; no fuerces un margen positivo.",
+    "negativeFcf": "El margen de flujo de caja libre registrado es negativo. Este modelo no puede valorarlo sin falsear el consumo de caja. Revisa un modelo de financiación y dilución; no fuerces un margen positivo.",
     "missingInputs": "Este modelo no puede publicar una valoración con las entradas disponibles: {inputs}.",
     "missingUnspecified": "el motor no especifica las entradas que faltan",
     "inputSource": "Fuente de las entradas: {source}.",
@@ -2749,7 +2749,7 @@
       "review": "Reconciliación entre motores: ponderado TIR {weighted} frente a valor justo canónico {canonical} (brecha {gap}); diferencia a revisar: manda el canónico y la confianza en la cifra conjunta es menor.",
       "conflict": "Conflicto entre motores: ponderado TIR {weighted} frente a valor justo canónico {canonical} (brecha {gap}). No son la misma valoración: manda el canónico, este ponderado queda como lectura de escenarios y la confianza conjunta es baja hasta reconciliar supuestos."
     },
-    "irr10": "TIR a 10 años (base)",
+    "irr10": "TIR a 10 años (base) · entrada {entry} → terminal {terminal}",
     "discountRate": "Tasa exigida (CAPM) {rate}",
     "sensitivity": "Sensibilidad de la TIR a 5 años",
     "growth": "Crecimiento",
@@ -2976,7 +2976,7 @@
       "bank": "el precio/valor contable justificado por la rentabilidad del capital (banco)",
       "insurer": "el precio/valor contable justificado por la rentabilidad del capital (aseguradora)",
       "reit": "el NOI de sus inmuebles capitalizado a un cap rate",
-      "preRevenue": "escenarios de una empresa sin ingresos, con la dilución que exige su financiación",
+      "preRevenue": "escenarios de una empresa con ingresos aún incipientes o en quema de caja, con la dilución que exige su financiación",
       "relative": "múltiplos frente a sus comparables",
       "ddm": "el descuento de dividendos (DDM)",
       "fcfe": "el flujo de caja libre para el accionista (FCFE)",

@@ -8,6 +8,8 @@ it('explica el margen negativo, conserva periodo/procedencia y ofrece salidas si
     const before = JSON.stringify(input);
     render(<BlockedValuation valuation={input} ticker="ASTS" />);
     expect(screen.getByText(/no fuerces un margen positivo/)).toBeInTheDocument();
+    // El método puede no ser un DCF: la metodología no se rotula DCF por defecto.
+    expect(document.body.textContent).not.toContain('modelo DCF');
     expect(screen.getByText(/2025-FY/)).toBeInTheDocument();
     // Los ids internos de hechos no se pintan.
     expect(screen.queryByText(/#123/)).not.toBeInTheDocument();
