@@ -1762,6 +1762,8 @@
   },
   "auditDetail": {
     "viewThesis": "Ver tesis",
+    "versionNotPublished": "Tesis v{version} · versión no publicada",
+    "versionUnknown": "Auditoría sin versión de tesis identificada",
     "moreItems": "y {count} más",
     "blockedWeakOnly": "Bloqueada por afirmaciones de baja confianza (detalle abajo).",
     "blockedNoReason": "Motivo del bloqueo no registrado en esta auditoría. Regenera la tesis para obtenerlo.",
