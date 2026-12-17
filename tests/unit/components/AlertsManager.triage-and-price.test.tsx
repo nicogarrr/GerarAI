@@ -161,7 +161,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     it.each([['es', /12,4 % de tus posiciones/], ['en', /12\.4% of your positions/]] as const)(
         'IAW-15: el peso de la alerta sigue el idioma elegido (%s)', async (locale, label) => {
             api.getRecentTriggeredAlerts.mockResolvedValue([{ ...triggeredItem, portfolioWeightPct: 12.35 }]);
-            state.page = { openCount: { open: 1, high: 1, critical: 0, medium: 0, low: 0, info: 0 }, offset: 0, limit: 15, total: 1, priorityOnly: true };
+            state.page = { openCount: { open: 1, high: 1, critical: 0, medium: 0, low: 0, info: 0 }, offset: 0, limit: 15, total: 1, priorityOnly: true, asOf: null, stale: false };
             render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
             expect(await screen.findByText(label)).toBeVisible();
         },
@@ -175,7 +175,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     }) => {
         const first = {
             openCount: { open: 4660, critical: 14, high: 134, medium: 1730, low: 2780, info: 2 },
-            offset: 0, limit: 15, total: 4783, priorityOnly: true,
+            offset: 0, limit: 15, total: 4783, priorityOnly: true, asOf: null, stale: false,
         };
         state.page = first;
         api.getRecentTriggeredAlerts.mockResolvedValue(batch(1, 15));
