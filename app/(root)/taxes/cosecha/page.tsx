@@ -1,16 +1,19 @@
 import type { Metadata } from 'next';
+import { randomUUID } from 'node:crypto';
 import { Receipt } from 'lucide-react';
 import Link from 'next/link';
 import { InfoTip } from '@/components/ui/info-tip';
 import TaxHarvestView from '@/components/taxes/TaxHarvestView';
 import BackendOffline from '@/components/system/BackendOffline';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { getTaxHarvest, type TaxRecord } from '@/lib/actions/taxes.actions';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { USER_TZ } from '@/lib/format';
 import { getT } from '@/lib/i18n/server';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
-import { isAppError, isAuthError } from '@/lib/types/errors';
+import { isAuthError } from '@/lib/types/errors';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,15 +30,6 @@ type PageProps = {
     searchParams: Promise<{ force?: string }>;
 };
 
-/** Una lectura que aísla su fallo: null es "no hay dato", no "backend caído". */
-type Read<T> = { value: T; error: unknown };
-
-function read<T>(promise: Promise<T>, fallback: T): Promise<Read<T>> {
-    return promise
-        .then((value) => ({ value, error: null }))
-        .catch((error: unknown) => ({ value: fallback, error }));
-}
-
 export default async function TaxHarvestPage({ searchParams }: PageProps) {
     const t = await getT();
     try {
@@ -47,19 +41,20 @@ export default async function TaxHarvestPage({ searchParams }: PageProps) {
     // solo se calcula para el ejercicio en curso (ver tax_harvest_service).
     const fiscalYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: USER_TZ, year: 'numeric' }).format(new Date()));
     const force = (await searchParams)?.force === '1';
-    const harvestRead = await read(getTaxHarvest(fiscalYear, force), null as TaxRecord | null);
-    const { error } = harvestRead;
-    if (error && isAuthError(error)) throw error;
-    if (error && isBackendUnavailableError(error)) {
-        return <BackendOffline feature={t('taxes.meta.backendFeature')} retryHref={`/taxes/cosecha${force ? '?force=1' : ''}`} />;
+    let harvest: TaxRecord;
+    try {
+        harvest = await getTaxHarvest(fiscalYear, force);
+    } catch (error) {
+        if (isAuthError(error)) throw error;
+        const waitSeconds = researchRateLimitWaitSeconds(error);
+        if (waitSeconds !== null) return <ResearchRateLimited key={randomUUID()} waitSeconds={waitSeconds} />;
+        if (isBackendUnavailableError(error)) {
+            return <BackendOffline feature={t('taxes.meta.backendFeature')} retryHref={`/taxes/cosecha${force ? '?force=1' : ''}`} />;
+        }
+        // La propia respuesta válida declara si el escaneo está disponible.
+        // Un rechazo no equivale a «sin informe fiscal» ni a «sin candidatos».
+        throw error;
     }
-    // Un 4xx (p. ej. ejercicio fuera de rango) no es el motor caído: se
-    // propaga en vez de pintar un informe vacío como si no hubiera nada.
-    // (El código se extrae a variable: la heurística de check-i18n lee el
-    // `error.statusCode` entre `>` y `<` como texto visible en español.)
-    const statusCode = isAppError(error) ? error.statusCode : 0;
-    if (error && !(statusCode >= 400 && statusCode < 500)) throw error;
-    const harvest = error ? null : harvestRead.value;
 
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
