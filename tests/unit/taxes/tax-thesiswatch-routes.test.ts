@@ -54,8 +54,17 @@ describe('GET /api/taxes/report/[year]/pdf', () => {
         expect(mocks.buildMemoPdf).not.toHaveBeenCalled();
     });
 
+    it('informe todavía no generado: 503, sin transformar ni renderizar cifras', async () => {
+        mocks.getTaxReport.mockResolvedValue({ state: 'not_generated', persisted: false, generated_at: null, summary: null });
+        const res = await taxReportPdf(req('https://app.example/api/taxes/report/2026/pdf'), ctx('2026'));
+        expect(res.status).toBe(503);
+        expect(res.headers.get('cache-control')).toBe('no-store');
+        expect(mocks.buildTaxReportMarkdown).not.toHaveBeenCalled();
+        expect(mocks.buildMemoPdf).not.toHaveBeenCalled();
+    });
+
     it('informe ok: PDF adjunto con las mismas cifras (markdown del informe)', async () => {
-        const report = { year: 2026, gains: 123 };
+        const report = { state: 'generated', persisted: true, summary: { total_realized_gain_base: 123 } };
         mocks.getTaxReport.mockResolvedValue(report);
         mocks.buildTaxReportMarkdown.mockReturnValue('# Informe 2026');
         mocks.buildMemoPdf.mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
