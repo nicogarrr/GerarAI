@@ -181,6 +181,9 @@
     },
     "sampleScope": "muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas",
     "actionableCount": "{count} por revisar",
+    "reviewFilter": "Por revisar",
+    "showMorePage": "Ver las otras {count} de esta página",
+    "showFewerPage": "Ver menos",
     "actionableOne": "1 por revisar",
     "reviewEmpty": "No hay alertas por revisar.",
     "asOf": "Datos de las {time}; actualizando…",
@@ -442,6 +445,7 @@
   },
   "backlog": {
     "title": "Qué cambió",
+    "summaryHint": "resumen y poda del resto",
     "requiresAction": "{count} por revisar hoy (Crítica ×{critical} · Alta ×{high}): requiere acción.",
     "noAction": "Nada urgente: ninguna crítica ni alta por revisar hoy.",
     "grouped": "{count} copias del mismo hecho ya están agrupadas en un solo aviso.",

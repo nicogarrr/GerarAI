@@ -181,6 +181,9 @@
     },
     "sampleScope": "sample of the latest triggers; the total to review is in the Alerts inbox",
     "actionableCount": "{count} to review",
+    "reviewFilter": "To review",
+    "showMorePage": "Show the other {count} on this page",
+    "showFewerPage": "Show fewer",
     "actionableOne": "1 to review",
     "reviewEmpty": "No alerts to review.",
     "asOf": "Data as of {time}; refreshing…",
@@ -442,6 +445,7 @@
   },
   "backlog": {
     "title": "What changed",
+    "summaryHint": "summary and pruning the rest",
     "requiresAction": "{count} to review today (Critical ×{critical} · High ×{high}): action required.",
     "noAction": "Nothing urgent: no critical or high alerts to review today.",
     "grouped": "{count} copies of the same event are already grouped into a single alert.",

@@ -40,4 +40,27 @@ describe('AlertInboxPager', () => {
         fireEvent.click(previous);
         expect(onChange).toHaveBeenLastCalledWith(15, false);
     });
+
+    it('titular accionable una sola vez y filtros sin conteo repetido', () => {
+        const onChange = vi.fn();
+        render(
+            <LocaleProvider locale="es">
+                <AlertInboxPager
+                    page={{
+                        ...page, total: 2272, priorityOnly: true,
+                        openCount: { open: 2272, critical: 8, high: 60, medium: 900, low: 1200, info: 104 },
+                    }}
+                    busy={false} stale={false} onChange={onChange}
+                />
+            </LocaleProvider>,
+        );
+        // 68 por revisar encabeza; el total abierto (2.272) no asoma en
+        // la vista por revisar y ningún botón repite el conteo.
+        expect(screen.getByTestId('triggered-severity-summary'))
+            .toHaveTextContent('Por revisar 68 (Crítica ×8 · Alta ×60)');
+        expect(document.body.textContent).not.toContain('2.272');
+        expect(screen.getByRole('button', { name: 'Por revisar' })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(screen.getByRole('button', { name: 'Ver historial' }));
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(0, false);
+    });
 });

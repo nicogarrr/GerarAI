@@ -1061,7 +1061,7 @@ describe('PersonalizedOverview', () => {
             portfolio: {
                 ...summary([holding('ASTS', { cost: 0, gain: 0, gainPercent: 0, value: 0, valueMissing: true, currentPrice: null })]),
                 totalGainPercent: 25,
-                headlineReturn: { xirr: null, startDate: null, endDate: null },
+                headlineReturn: { xirr: null, startDate: null, endDate: null, reason: 'sin_tramo_continuo', days: null },
             },
         });
         await renderHome();
@@ -1069,19 +1069,23 @@ describe('PersonalizedOverview', () => {
         expect(valor).toHaveTextContent('—');
         expect(valor).toHaveClass('text-gray-500');
         expect(valor).not.toHaveClass('text-good');
+        // El guion no va mudo: el mismo motivo que declara Cartera.
+        expect(screen.getByTestId('home-headline-return-unavailable'))
+            .toHaveTextContent('MWRR/XIRR (tu dinero) no calculable todavía: no hay un tramo continuo de fotos verificadas');
     });
 
     it('titular XIRR con periodo y ganancia sobre coste debajo, etiquetada', async () => {
         setup({
             portfolio: {
                 ...summary([holding('ASTS')]),
-                headlineReturn: { xirr: 0.1234, startDate: '2025-01-01', endDate: '2026-01-01' },
+                headlineReturn: { xirr: 0.1234, startDate: '2025-01-01', endDate: '2026-01-01', reason: null, days: 365 },
             },
         });
         await renderHome();
         expect(screen.getByTestId('home-headline-return')).toHaveTextContent('+12,34 %');
         expect(screen.getByTestId('home-headline-return')).toHaveClass('text-good');
         expect(screen.getByTestId('home-headline-return-period')).toBeInTheDocument();
+        expect(screen.queryByTestId('home-headline-return-unavailable')).toBeNull();
         expect(screen.getByTestId('home-gain-on-cost')).toHaveTextContent(/Ganancia sobre coste/);
     });
 

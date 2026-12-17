@@ -399,6 +399,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const failedPage = useRef<{ offset: number; priorityOnly: boolean } | null>(null);
     const refreshInFlight = useRef(false);
     const [showAllTriggered, setShowAllTriggered] = useState(false);
+    /** Página prioritaria desplegada entera (15 tarjetas) o plegada a las
+     *  primeras: con decenas por revisar, quince tarjetas con botones
+     *  abruman antes de decidir la primera. Se repliega al cambiar de
+     *  página o de vista. */
+    const [showAllPageItems, setShowAllPageItems] = useState(false);
     // El servidor ya ha aplicado identidad y filtro a la página. El triaje
     // local solo se utiliza en una copia antigua o sin el nuevo contrato.
     // Una muestra o copia antigua tampoco debe abrir el historial entre
@@ -409,6 +414,22 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const triggeredView = page
         ? { visible: triggered, actionableCount: 0, hiddenCount: 0 }
         : triageTriggeredView(distinctTriggered, showAllTriggered);
+    useEffect(() => { setShowAllPageItems(false); }, [page?.offset, page?.priorityOnly]);
+    // Grupos ya ordenados (cartera/severidad primero): en la vista por
+    // revisar se enseñan las 5 primeras tarjetas y el resto de la página
+    // queda plegado tras un botón con su conteo. El historial, que el
+    // usuario pide expresamente, se enseña entero como hasta ahora.
+    const triggeredGroups = groupTriggeredAlerts(triggeredView.visible);
+    const collapsePageItems = Boolean(page?.priorityOnly) && !showAllPageItems;
+    let pageItemBudget = collapsePageItems ? 5 : Number.POSITIVE_INFINITY;
+    const displayedGroups = triggeredGroups.flatMap((group) => {
+        if (pageItemBudget <= 0) return [];
+        const items = group.items.slice(0, pageItemBudget);
+        pageItemBudget -= items.length;
+        return [{ group, items }];
+    });
+    const hiddenPageItemCount = triggeredView.visible.length
+        - displayedGroups.reduce((sum, entry) => sum + entry.items.length, 0);
     /** Estado real de los canales (correo, push, Telegram) para el resumen del
      *  formulario y para el aviso de canales de la lista. Se carga al montar
      *  compartiendo la GET en vuelo del panel de abajo (fetchDeliveryChannels
@@ -1668,7 +1689,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         );
                     })()}
                     <div className="mt-2 space-y-3 sm:space-y-4">
-                        {groupTriggeredAlerts(triggeredView.visible).map((group) => (
+                        {displayedGroups.map(({ group, items: groupItems }) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             {/* Cabecera de grupo mínima: valor y familia. El
                                 desglose por severidad ya va una vez en el
@@ -1683,7 +1704,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                               {group.items.length > 1 ? <span className="font-normal tabular-nums text-gray-400">· {ti('alerts.triggered.groupCount', { count: group.items.length })}</span> : null}
                             </h4>
                             <div className="mt-2 space-y-2">
-                        {group.items.map((item) => {
+                        {groupItems.map((item) => {
                             const severity = displaySeverity(item);
                             return (
                             <div
@@ -1794,6 +1815,20 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                           </section>
                         ))}
                     </div>
+                    {page?.priorityOnly && (hiddenPageItemCount > 0 || showAllPageItems) ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-expanded={showAllPageItems}
+                            onClick={() => setShowAllPageItems((value) => !value)}
+                            className="mt-3 min-h-[44px] px-3 text-sm sm:min-h-11"
+                        >
+                            {showAllPageItems
+                                ? ti('alerts.triggered.showFewerPage')
+                                : ti('alerts.triggered.showMorePage', { count: hiddenPageItemCount })}
+                        </Button>
+                    ) : null}
                     {!page && (triggeredView.hiddenCount > 0 || showAllTriggered) ? (
                         <Button
                             type="button"

@@ -12,7 +12,9 @@ import { createServerTimer } from '@/lib/home/server-timing';
  * Sección Cartera del inicio: resumen + rentabilidad titular MWRR/XIRR del
  * mismo tearsheet que Cartera (una sola cifra titular en ambas pantallas).
  * El tearsheet es tolerante: si falla, el resumen llega igual y el titular
- * va a null («—»), nunca a la ganancia sobre coste.
+ * va a null («—» con su motivo), nunca a la ganancia sobre coste. El
+ * motivo (`reason`/`days`) viaja con la cifra: sin él Inicio pintaba un
+ * «—» mudo mientras Cartera explicaba la ausencia.
  */
 async function getHandler() {
     const timer = createServerTimer();
@@ -31,6 +33,8 @@ async function getHandler() {
                     xirr: performance.mwrr_xirr ?? null,
                     startDate: performance.start_date ?? null,
                     endDate: performance.end_date ?? null,
+                    reason: performance.reason ?? null,
+                    days: performance.days ?? null,
                 }
                 : null,
         };

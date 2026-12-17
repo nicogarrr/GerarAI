@@ -193,6 +193,10 @@ export type PortfolioSummary = {
         xirr: number | null;
         startDate: string | null;
         endDate: string | null;
+        /** Motivo del tearsheet cuando xirr es null (misma explicación que
+         *  Cartera/Historial); days solo acompaña al tramo corto. */
+        reason: string | null;
+        days: number | null;
     } | null;
 };
 

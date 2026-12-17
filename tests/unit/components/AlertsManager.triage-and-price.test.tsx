@@ -165,8 +165,8 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     );
 
     it.each([
-        { locale: 'es', label: 'Alertas', review: '148 por revisar', open: 'Por revisar 148 (Crítica ×14 · Alta ×134)', all: 'Ver historial', bell: 'Alertas: 148 eventos por revisar (crítica o alta) de 4.660 eventos abiertos en la bandeja. No son reglas activas.', next: 'Página siguiente de alertas', range: '16–30 de 148', full: '1–15 de 4.783', low: 'Baja ×2.780' },
-        { locale: 'en', label: 'Alerts', review: '148 to review', open: 'To review 148 (Critical ×14 · High ×134)', all: 'View history', bell: 'Alerts: 148 events to review (critical or high) out of 4,660 open inbox events. These are not active rules.', next: 'Next alerts page', range: '16–30 of 148', full: '1–15 of 4,783', low: 'Low ×2,780' },
+        { locale: 'es', label: 'Alertas', review: 'Por revisar', open: 'Por revisar 148 (Crítica ×14 · Alta ×134)', all: 'Ver historial', bell: 'Alertas: 148 eventos por revisar (crítica o alta) de 4.660 eventos abiertos en la bandeja. No son reglas activas.', next: 'Página siguiente de alertas', range: '16–30 de 148', full: '1–15 de 4.783', low: 'Baja ×2.780' },
+        { locale: 'en', label: 'Alerts', review: 'To review', open: 'To review 148 (Critical ×14 · High ×134)', all: 'View history', bell: 'Alerts: 148 events to review (critical or high) out of 4,660 open inbox events. These are not active rules.', next: 'Next alerts page', range: '16–30 of 148', full: '1–15 of 4,783', low: 'Low ×2,780' },
     ] as const)('campana, lector y filtro coinciden sin confundir abiertas con el historial ($locale)', async ({
         locale, label, review, open, all, bell: bellName, next, range, full, low,
     }) => {
@@ -198,7 +198,8 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(await screen.findByText(full)).toBeVisible();
         const summary = screen.getByTestId('triggered-severity-summary');
         expect(summary).toHaveTextContent(open);
-        expect(filter.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // Titular accionable primero: el resumen precede a los filtros.
+        expect(summary.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(bell).toHaveAccessibleName(name);
         expect(filter).toHaveAttribute('aria-pressed', 'false');
         expect(api.fetchAlertInbox.mock.calls).toEqual([[15, true], [0, false]]);
@@ -206,8 +207,8 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     });
 
     it.each([
-        { locale: 'es', empty: 'No hay alertas por revisar.', history: 'Ver historial', back: '0 por revisar', retry: 'Reintentar', all: 'Historial completo' },
-        { locale: 'en', empty: 'No alerts to review.', history: 'View history', back: '0 to review', retry: 'Retry', all: 'Full history' },
+        { locale: 'es', empty: 'No hay alertas por revisar.', history: 'Ver historial', back: 'Por revisar', retry: 'Reintentar', all: 'Historial completo' },
+        { locale: 'en', empty: 'No alerts to review.', history: 'View history', back: 'To review', retry: 'Retry', all: 'Full history' },
     ] as const)('sin prioridad el historial requiere una acción y se puede cerrar ($locale)', async ({
         locale, empty, history, back, retry, all,
     }) => {
@@ -296,7 +297,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
 
         finish();
         expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('2');
-        expect(screen.getByRole('button', { name: '2 por revisar' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Por revisar' })).toBeEnabled();
         expect(screen.getAllByRole('button', { name: 'Reconocer' })).toHaveLength(2);
         expect(screen.getAllByRole('button', { name: 'Reconocer' })[0]).toBeEnabled();
         expect(screen.queryByText(/Calculando el total/)).not.toBeInTheDocument();
@@ -343,7 +344,7 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
 
         expect(await screen.findByTestId('alerts-badge')).toHaveTextContent('33');
         expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 33 (Alta ×33)');
-        expect(screen.getByRole('button', { name: '33 por revisar' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: 'Por revisar' })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByText('1–15 de 33')).toBeVisible();
         expect(screen.getByRole('button', { name: 'Página anterior de alertas' })).toHaveAttribute('aria-disabled', 'true');
         fireEvent.click(screen.getByRole('button', { name: 'Página siguiente de alertas' }));
