@@ -69,6 +69,25 @@ def test_open_count_sin_alertas_es_cero(db):
     assert result.critical == 0
 
 
+def test_open_count_no_hereda_cache_de_otra_bd_con_mismo_tenant(db):
+    # La cache de la campana iba solo por tenant: con el mismo
+    # «tenant-test» y una BD efimera por test, el conteo fresco del
+    # test anterior (open=6) se servia al siguiente con la BD vacia
+    # (gate 2026-12-17: 21 fallos). La clave incluye el bind, como
+    # la de la proyeccion, y cada BD cuenta lo suyo sin pisarse.
+    _alert(db, "una", severity="high")
+    db.commit()
+    assert open_alerts_count(db=db).open == 1
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as other:
+        other.info["tenant_id"] = "tenant-test"
+        assert open_alerts_count(db=other).open == 0
+
+    assert open_alerts_count(db=db).open == 1
+
+
 def _feed(db, status=None):
     return list_alerts(db=db, ticker=None, status=status, include_snoozed=True, limit=30)
 
