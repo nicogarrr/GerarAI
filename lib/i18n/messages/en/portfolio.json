@@ -516,7 +516,8 @@
     "concentrationNet": "{symbol} is {pct} of your positions and {netPct} of your net worth: more than your whole net worth rides on one company.",
     "netExposure": "Gross exposure: {grossPct} of your net worth · margin debt {debt} ({debtPct} of net).",
     "netScenario": "If positions fall {shock}, your net worth falls {netChange} to {netAfter}",
-    "netWipeout": "A uniform {shock} fall in positions would wipe out your net worth (a margin call would come first).",
+    "netWipeout": "A uniform {shock} fall in positions would wipe out your net worth.",
+    "netWipeoutBelowPrecision": "The theoretical threshold for a uniform fall that would wipe out your net worth is below {limit}.",
     "marginUnknown": "Distance to a margin call, buffer and annual margin cost: N/A, your broker does not share its maintenance requirement or interest rate with GerarAI."
   },
   "summary": {

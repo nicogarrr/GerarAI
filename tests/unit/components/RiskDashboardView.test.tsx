@@ -8,6 +8,7 @@ vi.mock('@/lib/actions/risk.actions', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import RiskDashboardView from '@/components/risk/RiskDashboardView';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const base = {
     status: 'ok',
@@ -253,6 +254,33 @@ it('al refrescar cambia la acción y explica ambas exclusiones sin perder el foc
 });
 
 describe('Riesgo sobre el patrimonio neto', () => {
+    it.each([
+        ['es', 'Caída que anula el patrimonio neto', /umbral teórico de caída uniforme que anularía tu patrimonio neto es inferior al 0,01\s?%/, 'Mayor que -0,01 % y menor que 0 %', '-0,01 %', '0,0 %', 'N/D'],
+        ['en', 'Fall that wipes out net worth', /theoretical threshold for a uniform fall that would wipe out your net worth is below 0\.01%/, 'Above -0.01% and below 0%', '-0.01%', '0.0%', 'N/A'],
+    ] as const)('distingue umbral diminuto, cero y ausencia en frase y tabla (%s)', (locale, label, sentence, bound, exactFloor, zero, na) => {
+        const view = (wipeout: number | null) => <LocaleProvider locale={locale}><RiskDashboardView initialDashboard={{
+            ...base, total_value: 1, equity_value: 100_000, gross_exposure_pct_net: 100_000,
+            wipeout_shock_pct: wipeout,
+            scenarios: [{ shock_pct: -0.2, delta_value: -20_000, net_after: -19_999, net_change_pct: -20_000 }],
+            margin: { debt: 99_999 },
+        }} /></LocaleProvider>;
+        const { rerender } = render(view(-1 / 100_000));
+        const row = () => screen.getByText(label, { exact: true }).parentElement!;
+        const card = () => screen.getByTestId('risk-net-scenarios');
+        expect.soft(card()).toHaveTextContent(sentence);
+        expect.soft(within(row()).getByText(bound, { exact: true })).toBeVisible();
+        expect(within(card()).getByText(locale === 'es' ? /^Distancia a la llamada de margen.*N\/D/ : /^Distance to a margin call.*N\/A/)).toBeVisible();
+        rerender(view(-0.0001));
+        expect(within(row()).getByText(exactFloor, { exact: true })).toBeVisible();
+        expect(card()).toHaveTextContent(locale === 'es' ? /caída uniforme del 0,01\s?%/ : /A uniform 0\.01% fall/);
+        rerender(view(0));
+        expect(within(row()).getByText(zero, { exact: true })).toBeVisible();
+        expect(card()).toHaveTextContent(locale === 'es' ? /caída uniforme del 0\s?%/ : /A uniform 0\s?% fall/);
+        rerender(view(null));
+        expect(within(row()).getByText(na, { exact: true })).toBeVisible();
+        expect(card()).not.toHaveTextContent(locale === 'es' ? /caída uniforme del|umbral teórico/ : /A uniform .* fall|theoretical threshold/);
+    });
+
     it('escenarios −20/−40, exposición sobre neto y un solo N/D de margen', () => {
         render(<RiskDashboardView initialDashboard={{
             ...base,

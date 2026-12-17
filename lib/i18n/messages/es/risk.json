@@ -103,7 +103,9 @@
     "exposure": "Tus posiciones valen el {grossPct} de tu patrimonio neto.",
     "debt": "deuda de margen {debt} ({debtPct} del neto)",
     "scenario": "Si las posiciones caen {shock}, tu patrimonio neto varía {netChange} y queda en {netAfter}.",
-    "wipeout": "Una caída uniforme del {shock} en las posiciones anularía tu patrimonio neto (la llamada de margen llegaría antes).",
+    "wipeout": "Una caída uniforme del {shock} en las posiciones anularía tu patrimonio neto.",
+    "wipeoutBelowPrecision": "El umbral teórico de caída uniforme que anularía tu patrimonio neto es inferior al {limit}.",
+    "wipeoutInterval": "Mayor que {lower} y menor que {upper}",
     "marginUnknown": "Distancia a la llamada de margen, buffer y coste anual del margen: N/D, tu bróker no comparte el requisito de mantenimiento ni el tipo de interés con GerarAI."
   },
   "alertText": {

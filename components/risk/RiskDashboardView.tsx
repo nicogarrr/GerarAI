@@ -10,6 +10,7 @@ import { RecordDetail, formatRecordValue, type DataRecord } from '@/components/d
 import type { Locale } from '@/lib/i18n/locale';
 import { etiquetaFactor, etiquetaSector, etiquetaSeveridad } from '@/lib/labels';
 import { useT, useFormat } from '@/lib/i18n/client';
+import { formatWipeoutShock } from '@/lib/portfolio/wipeout-display';
 import { valuationHoldReason } from '@/lib/portfolio/forecast-excluded-reason';
 import { riskAlertText } from '@/lib/risk/alert-text';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
@@ -177,9 +178,13 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
                 : f.formatMoney(value as number | string, baseCurrency);
         } else if (key === 'top_1_weight' || key === 'top_5_weight'
             || key === 'gross_exposure_pct_net' || key === 'debt_pct_net'
-            || key === 'top_1_weight_net' || key === 'top_5_weight_net'
-            || key === 'wipeout_shock_pct') {
+            || key === 'top_1_weight_net' || key === 'top_5_weight_net') {
             display[label] = typeof value === 'number' ? f.formatPercent(value, { fromRatio: true, digits: 1 }) : t('common.na');
+        } else if (key === 'wipeout_shock_pct') {
+            const shock = typeof value === 'number' ? formatWipeoutShock(f, value, 1) : null;
+            display[label] = shock?.kind === 'interval'
+                ? t('risk.netRisk.wipeoutInterval', { lower: shock.lower, upper: shock.upper })
+                : shock?.value ?? t('common.na');
         } else if (key === 'weight_basis') {
             display[label] = value === 'gross_equity'
                 ? t('risk.values.weightBasisGross')
@@ -295,6 +300,9 @@ function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, 
     const margin = isRecord(dashboard.margin) ? dashboard.margin : null;
     const debt = margin && typeof margin.debt === 'number' ? margin.debt : 0;
     if (typeof grossPctNet !== 'number' || scenarios.length === 0) return null;
+    const wipeout = typeof dashboard.wipeout_shock_pct === 'number'
+        ? formatWipeoutShock(f, Math.abs(dashboard.wipeout_shock_pct), 0)
+        : null;
     return (
         <Card>
             <CardHeader className="border-b border-gray-700/50 pb-4">
@@ -323,11 +331,11 @@ function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, 
                         })}
                     </p>
                 ))}
-                {typeof dashboard.wipeout_shock_pct === 'number' ? (
+                {wipeout !== null ? (
                     <p className="text-gray-400">
-                        {t('risk.netRisk.wipeout', {
-                            shock: f.formatPercent(Math.abs(dashboard.wipeout_shock_pct), { fromRatio: true, digits: 0 }),
-                        })}
+                        {wipeout.kind === 'interval'
+                            ? t('risk.netRisk.wipeoutBelowPrecision', { limit: wipeout.upper })
+                            : t('risk.netRisk.wipeout', { shock: wipeout.value })}
                     </p>
                 ) : null}
                 {debt > 0 ? (
@@ -510,6 +518,8 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
                 fetchRecord={refreshDashboard}
                 maxKeys={32}
                 hiddenKeys={['trace']}
+                // El valor ya está localizado: no renormalizar como porcentaje español.
+                formatColumns={{ [t('risk.labels.wipeoutShock')]: (value) => String(value) }}
                 emptyMessage={t('risk.summary.empty')}
             />
 
