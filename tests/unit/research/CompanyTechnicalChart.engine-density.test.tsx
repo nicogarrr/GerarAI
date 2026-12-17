@@ -34,7 +34,7 @@ const snapshot: CompanyMarketSnapshot = {
   quote: { price: null, change: null, changePercent: null, open: null, high: null, low: null, previousClose: null, priceAsOf: null, priceKind: null },
 };
 beforeEach(() => {
-  window.matchMedia = ((q: string) => ({matches:false, media:q, addEventListener:()=>{}, removeEventListener:()=>{}, addListener:()=>{}, removeListener:()=>{}, dispatchEvent:()=>false})) as typeof window.matchMedia;
+  window.matchMedia = (q: string): MediaQueryList => ({matches:false, media:q, onchange:null, addEventListener:()=>{}, removeEventListener:()=>{}, addListener:()=>{}, removeListener:()=>{}, dispatchEvent:()=>false});
   paint.volume.mockClear(); paint.pivots.mockClear(); paint.markers.mockClear(); paint.history.mockReset();
   paint.events.mockResolvedValue({
     events:[{ id:'e1', date:history.at(-2)!.date, kind:'results', title:'Synthetic results', source:'Fixture' }],
