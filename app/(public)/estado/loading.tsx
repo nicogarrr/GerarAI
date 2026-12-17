@@ -27,6 +27,7 @@ export default async function Loading() {
     // mismo criterio que componentLabel en ServiceStatus.
     const components = [
         ti('help.status.components.web'),
+        ti('help.status.components.auth'),
         ti('help.status.components.engine'),
         ti('help.status.components.database'),
         ti('help.status.components.schema'),
