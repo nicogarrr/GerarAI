@@ -523,16 +523,17 @@ describe('displaySeverity: dirección manda sobre materialidad', () => {
   });
 });
 
-describe('priorización por peso en cartera', () => {
-  it('grupo en cartera antes que crítica sin posición; peso declarado', () => {
+describe('orden determinista: severidad, cartera, fecha', () => {
+  it('crítica sin posición antes que alta en cartera; peso declarado', () => {
     const groups = groupTriggeredAlerts([
       { ...alert(1, 'critical', 'FUERA'), portfolioWeightPct: undefined },
       { ...alert(2, 'high', 'GRANDE'), portfolioWeightPct: 40 },
       { ...alert(3, 'high', 'CHICA'), portfolioWeightPct: 5 },
     ]);
-    expect(groups.map((g) => g.ticker)).toEqual(['GRANDE', 'CHICA', 'FUERA']);
-    expect(groups[0].portfolioWeightPct).toBe(40);
-    expect(groups[2].portfolioWeightPct).toBe(0);
+    // Severidad primero; a igual severidad y fecha, mayor peso.
+    expect(groups.map((g) => g.ticker)).toEqual(['FUERA', 'GRANDE', 'CHICA']);
+    expect(groups[1].portfolioWeightPct).toBe(40);
+    expect(groups[0].portfolioWeightPct).toBe(0);
   });
 
   it('la vista de triaje espeja el orden del servidor', () => {
@@ -541,8 +542,8 @@ describe('priorización por peso en cartera', () => {
       { ...alert(2, 'high', 'GRANDE'), status: 'open', portfolioWeightPct: 40 },
       { ...alert(3, 'critical', 'CHICA'), status: 'open', portfolioWeightPct: 5 },
     ], true);
-    // En cartera primero; dentro, severidad antes que peso.
-    expect(view.visible.map((i) => i.id)).toEqual([3, 2, 1]);
+    // Severidad primero; a igual severidad, en cartera antes que fuera.
+    expect(view.visible.map((i) => i.id)).toEqual([3, 1, 2]);
   });
 
   it('peso corrupto o cero no prioriza', () => {
@@ -607,13 +608,13 @@ describe('ruido/severidad: positivo sin dirección, dedup por sufijo y peso', ()
     expect(result[0].portfolioWeightPct).toBe(35);
   });
 
-  it('lo de hoy encabeza por cartera y severidad pintada, no por orden de muestra', () => {
+  it('lo de hoy encabeza por severidad pintada, no por cartera ni orden de muestra', () => {
     const now = Date.parse('2026-12-14T12:00:00Z');
     const picked = pickTodayTriggeredAlert([
       { ...alert(1, 'critical', 'FUERA', 'price', '2026-12-14T11:30:00Z'), status: 'open' },
       { ...alert(2, 'high', 'GRANDE', 'price', '2026-12-14T08:00:00Z'), status: 'open', portfolioWeightPct: 40 },
     ], now);
-    expect(picked.item?.id).toBe(2);
+    expect(picked.item?.id).toBe(1);
     // Positivo guardado «crítico» no encabeza sobre crítica adversa.
     const adverse = pickTodayTriggeredAlert([
       { ...news('UnitedHealth beats estimates and raises guidance'), id: 3, triggeredAt: '2026-12-14T11:30:00Z' },
