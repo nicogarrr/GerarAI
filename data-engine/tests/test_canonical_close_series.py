@@ -145,7 +145,11 @@ def test_spot_writer_updates_spot_row(db):
     assert close_basis(row.source) == "spot_quote"
 
 
-def test_fmp_spot_cannot_clobber_a_bar_promoted_after_its_local_read(db):
+@pytest.mark.parametrize("official_source", [
+    "yfinance", "  YFINANCE  ", "\tYfInAnCe\t", "\r\n yfinance\v\f", "\u00a0yfinance\u2009\u3000",
+    "\x1cyfinance\x1f", "\u2028YFINANCE\u205f",
+])
+def test_fmp_spot_cannot_clobber_a_bar_promoted_after_its_local_read(db, official_source):
     company = _company(db)
     day = date(2026, 9, 25)
     stale_spot = _price(db, company, day=day, close="48", source="FMP")
@@ -153,7 +157,7 @@ def test_fmp_spot_cannot_clobber_a_bar_promoted_after_its_local_read(db):
     # Simulate an official write already visible to SQL, but not to the
     # cached ORM instance used by the earlier spot read.
     db.execute(update(MarketPrice).where(MarketPrice.id == stale_spot.id).values(
-        close=50, adj_close=49, volume=123, source="yfinance",
+        close=50, adj_close=None, volume=123, source=official_source,
     ).execution_options(synchronize_session=False))
     assert stale_spot.source == "FMP"
 
@@ -164,7 +168,8 @@ def test_fmp_spot_cannot_clobber_a_bar_promoted_after_its_local_read(db):
 
     asyncio.run(FinancialIngestionService()._add_spot_price(db, company, _Fmp(), company.ticker))
     db.commit()
-    assert (stale_spot.close, stale_spot.adj_close, stale_spot.volume, stale_spot.source) == (50, 49, 123, "yfinance")
+    assert close_basis(official_source) == "official_close"
+    assert (stale_spot.close, stale_spot.adj_close, stale_spot.volume, stale_spot.source) == (50, None, 123, official_source)
 
 
 def test_split_after_last_close_abstains_price_alert(db):

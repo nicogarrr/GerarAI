@@ -31,10 +31,19 @@ from __future__ import annotations
 # market_close_sync). Finnhub/FMP/yahoo intradia son fotos spot de un momento
 # cualquiera: comparar dos fotos daba variaciones distintas de las oficiales.
 OFFICIAL_CLOSE_SOURCES = ("yfinance",)
+# Mismos caracteres que str.strip() en Python, explícitos para que SQL pueda
+# aplicar exactamente el mismo conjunto (trim/btrim sin argumento solo quitan espacios).
+SOURCE_EDGE_WHITESPACE = (
+    "\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
 
 
 def is_official_close_source(source: str | None) -> bool:
-    return (source or "").strip().lower() in OFFICIAL_CLOSE_SOURCES
+    label = (source or "").strip(SOURCE_EDGE_WHITESPACE)
+    # Los identificadores de proveedor son ASCII, sin equivalencias de locale.
+    return label.isascii() and label.lower() in OFFICIAL_CLOSE_SOURCES
 
 
 def close_basis(source: str | None) -> str:

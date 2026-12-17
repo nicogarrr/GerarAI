@@ -6,7 +6,11 @@ from sqlalchemy import func, update
 from sqlalchemy.orm import Session
 
 from app.models import MarketPrice
-from app.services.canonical_close import OFFICIAL_CLOSE_SOURCES, is_official_close_source
+from app.services.canonical_close import (
+    OFFICIAL_CLOSE_SOURCES,
+    SOURCE_EDGE_WHITESPACE,
+    is_official_close_source,
+)
 
 
 def preserves_daily_bar(row: MarketPrice) -> bool:
@@ -23,12 +27,19 @@ def update_spot_price(
     # esta ranura entre el SELECT del escritor y el UPDATE de su spot.
     if is_official_close_source(source):
         return False
+    source_label = func.coalesce(MarketPrice.source, "")
+    if db.get_bind(mapper=MarketPrice).dialect.name == "postgresql":
+        # PostgreSQL usa btrim para un conjunto explícito; C evita que lower
+        # trate una letra ASCII de forma diferente según el locale de la BD.
+        normalized_source = func.lower(func.btrim(source_label, SOURCE_EDGE_WHITESPACE).collate("C"))
+    else:  # SQLite (tests/local): lower solo transforma ASCII.
+        normalized_source = func.lower(func.trim(source_label, SOURCE_EDGE_WHITESPACE))
     statement = (
         update(MarketPrice)
         .where(
             MarketPrice.id == row.id,
             MarketPrice.adj_close.is_(None),
-            ~func.lower(func.trim(func.coalesce(MarketPrice.source, ""))).in_(OFFICIAL_CLOSE_SOURCES),
+            ~normalized_source.in_(OFFICIAL_CLOSE_SOURCES),
             MarketPrice.quote_currency == row.quote_currency,
         )
         .values(
