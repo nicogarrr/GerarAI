@@ -62,12 +62,17 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('nav.items.comunidad'), robots: { index: false, follow: false } };
 }
 
-export default async function CommunityHubPage({ searchParams }: { searchParams: Promise<{ tesis?: string | string[]; leer?: string | string[] }> }) {
-  const tesisQuery = (await searchParams).tesis;
+export default async function CommunityHubPage({ searchParams }: { searchParams: Promise<{ tesis?: string | string[]; leer?: string | string[]; tesisOffset?: string | string[]; comentariosOffset?: string | string[] }> }) {
+  const params = await searchParams;
+  const tesisQuery = params.tesis;
   const tesisSearch = (Array.isArray(tesisQuery) ? tesisQuery[0] : tesisQuery)?.slice(0, 120) ?? '';
-  const leerQuery = (await searchParams).leer;
+  const leerQuery = params.leer;
   const leerId = Number(Array.isArray(leerQuery) ? leerQuery[0] : leerQuery);
   const selectedThesisId = Number.isSafeInteger(leerId) && leerId > 0 && leerId <= 2_147_483_647 ? leerId : undefined;
+  const pageOffset = (value: string | string[] | undefined) => {
+    const parsed = Number(Array.isArray(value) ? value[0] : value);
+    return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 1_000_000_000 ? parsed : 0;
+  };
   const { id: userId, username } = await requireAuthenticatedUser();
   const [t, fmt, watchlist, alerts, communityTheses, socialOverview] = await Promise.all([
     getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(), getThesisSocialOverview(),
@@ -279,7 +284,12 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           Comunidad del lateral (antes solo se llegaba por el menú). */}
       <HubChildren hubHref="/comunidad" compact />
 
-      <CommunityTheses query={tesisSearch} selectedId={selectedThesisId} />
+      <CommunityTheses
+        commentOffset={pageOffset(params.comentariosOffset)}
+        offset={pageOffset(params.tesisOffset)}
+        query={tesisSearch}
+        selectedId={selectedThesisId}
+      />
 
       {/* Una sola zona de tesis: las compartidas desde Biblioteca (sin
           publicacion en Comunidad todavia; el motor ya excluye las que
