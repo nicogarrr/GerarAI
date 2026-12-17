@@ -1738,33 +1738,44 @@ def _inbox_page(
     # con los siguientes representantes de la ventana ordenada y los
     # totales se descuentan de los desaparecidos descubiertos, para que
     # pagina, total, campana y total filtrado cuadren entre si.
-    window = ordered[offset:size]
     selected_rows = []
-    missing_rows = []
+    missing_rows = {}
     if sample:
-        selected_rows = window[:limit]
+        selected_rows = ordered[offset:size][:limit]
     else:
         by_id = {}
-        cursor = 0
-        while len(selected_rows) < limit and cursor < len(window):
-            chunk = window[cursor:cursor + (limit - len(selected_rows))]
-            cursor += len(chunk)
-            selected = db.scalars(
-                statement.where(ResearchAlert.id.in_([row.id for row in chunk]))
-            ).all()
-            found = {a.id: a for a in selected}
-            by_id.update(found)
-            for row in chunk:
-                if row.id in found:
-                    selected_rows.append(row)
-                else:
-                    missing_rows.append(row)
+        visible_order = ordered[:size]
+        while True:
+            selected_rows = []
+            cursor = offset
+            while len(selected_rows) < limit and cursor < len(visible_order):
+                chunk = visible_order[cursor:cursor + (limit - len(selected_rows))]
+                cursor += len(chunk)
+                unread_ids = [row.id for row in chunk if row.id not in by_id]
+                if unread_ids:
+                    selected = db.scalars(
+                        statement.where(ResearchAlert.id.in_(unread_ids))
+                    ).all()
+                    by_id.update((alert.id, alert) for alert in selected)
+                for row in chunk:
+                    if row.id in by_id:
+                        selected_rows.append(row)
+                    else:
+                        missing_rows[row.id] = row
+            remaining = size - len(missing_rows)
+            if offset == 0 or offset < remaining:
+                break
+            # If a stale tail disappeared, its offset is no longer valid.
+            # Move strictly backwards to the last page of the same ordered
+            # view, reusing hydrated rows and counting each missing id once.
+            offset = ((remaining - 1) // limit) * limit if remaining else 0
+            visible_order = [row for row in visible_order if row.id not in missing_rows]
         if selected_rows:
             companies, news_events = _alert_relations(
                 db, [by_id[row.id] for row in selected_rows], companies, news_events,
             )
         if missing_rows:
-            for row in missing_rows:
+            for row in missing_rows.values():
                 if is_open(row, now):
                     open_count.open = max(0, open_count.open - 1)
                     severity = row.effective_severity

@@ -562,3 +562,57 @@ def test_inbox_stale_projection_backfills_page_and_totals_cohere(db, monkeypatch
     assert found.filtered_total == 2
     assert found.total == 2
     assert found.open_count.open == 2
+
+
+@pytest.mark.parametrize("query", [None, "GENX"])
+@pytest.mark.parametrize("count,missing,requested_offset,expected_offset", [
+    (3, 1, 2, 0),      # The only row on the old last page disappears.
+    (5, 3, 4, 0),      # Backfill finds two more missing rows and must rewind again.
+    (3, 3, 2, 0),      # Nothing remains after every page is inspected.
+    (5, 1, 4, 2),      # Rewind only as far as the nearest still valid page.
+])
+def test_inbox_stale_last_page_rewinds_with_consistent_counts(
+    db, monkeypatch, query, count, missing, requested_offset, expected_offset,
+):
+    import app.api.routes.alerts as routes
+
+    company_ids = set()
+    for i in range(count):
+        company = Company(ticker=f"GENX{i}", name=f"Fixture GENX{i}", exchange="NASDAQ",
+                          currency="USD", company_type="holding", valuation_model="unassigned")
+        db.add(company)
+        db.flush()
+        company_ids.add(company.id)
+        _alert(db, f"tail-{i}", severity="high", company_id=company.id)
+    if query:
+        # The global badge must keep unrelated alerts even when the search is empty.
+        other = Company(ticker="OTHER", name="Other fixture", exchange="NASDAQ",
+                        currency="USD", company_type="holding", valuation_model="unassigned")
+        db.add(other)
+        db.flush()
+        _alert(db, "other-company", severity="high", company_id=other.id)
+    db.commit()
+    surviving_ids = []
+
+    def stale_projection(session, statement, now, *, cache_scope=None):
+        representatives, companies, events = routes._compute_alert_projection(session, statement, now)
+        matching = routes._ordered_inbox(
+            [row for row in representatives if row.company_id in company_ids], now, None,
+        )
+        assert len(matching) == count and all(row.effective_severity == "high" for row in matching)
+        surviving_ids.extend(row.id for row in matching[:-missing])
+        # A different writer resolved these after the served copy was built.
+        for representative in matching[-missing:]:
+            session.get(ResearchAlert, representative.id).status = "resolved"
+        session.commit()
+        return representatives, companies, events, {"as_of": now, "stale": True}
+
+    monkeypatch.setattr(routes, "_alert_projection_meta", stale_projection)
+    page = alert_inbox(db=db, limit=2, offset=requested_offset, q=query)
+    assert page.query == query
+    assert page.offset == expected_offset
+    assert page.limit == 2
+    assert [item.id for item in page.items] == surviving_ids[expected_offset:expected_offset + 2]
+    assert page.total == page.open_count.open == page.open_count.high == count - missing + bool(query)
+    assert page.filtered_total == (count - missing if query else None)
+    assert page.stale and page.as_of is not None
