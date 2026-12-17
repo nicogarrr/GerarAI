@@ -110,16 +110,30 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
     });
 
     it('Anterior vuelve de la página 2 a la 1', async () => {
-        mockGet.mockResolvedValue(resultOf([baseItem], { has_more: true, total: 40 }));
+        mockGet.mockImplementation(async ({ page } = {}) => {
+            const served = page ?? 1;
+            const items = served === 1
+                ? Array.from({ length: 20 }, (_, n) => ({ ...baseItem, ticker: `FIRST${n}` }))
+                : [{ ...baseItem, ticker: 'LAST' }];
+            return resultOf(items, { page: served, has_more: served === 1, total: 21 });
+        });
         render(<RadarDcaView />);
-        await waitFor(() => expect(screen.getByText('BASE')).toBeInTheDocument());
-        fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }));
-        await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 2, level: null, sector: null, outsideTracked: false, qualityClear: true },
-        ));
-        fireEvent.click(screen.getByRole('button', { name: /Anterior/ }));
-        await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true },
-        ));
+        expect(await screen.findByText('FIRST0')).toBeInTheDocument();
+        expect(screen.getByText('Página 1 · 20 por página · 21 en total')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+        expect(await screen.findByText('LAST')).toBeInTheDocument();
+        expect(screen.queryByText('FIRST0')).not.toBeInTheDocument();
+        expect(screen.getByText('Página 2 · 20 por página · 21 en total')).toBeInTheDocument();
+        expect(mockGet).toHaveBeenLastCalledWith({ page: 2, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+        const previous = screen.getByRole('button', { name: 'Anterior' });
+        expect(previous).toBeEnabled();
+        fireEvent.click(previous);
+        expect(await screen.findByText('FIRST0')).toBeInTheDocument();
+        expect(screen.queryByText('LAST')).not.toBeInTheDocument();
+        expect(screen.getByText('Página 1 · 20 por página · 21 en total')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+        expect(mockGet).toHaveBeenLastCalledWith({ page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
     });
 });
