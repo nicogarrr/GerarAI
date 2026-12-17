@@ -33,7 +33,7 @@ describe('Comunidad: acceso al foro, autorrelleno y notch', () => {
     const shell = css.slice(css.indexOf('.shell-sticky {'));
     const block = shell.slice(0, shell.indexOf('}'));
     expect(block).toContain('padding-top: env(safe-area-inset-top, 0px)');
-    expect(block).toContain('background-color: #0a0a0b');
+    expect(block).toContain('background-color: var(--color-surface-0)');
     expect(block).not.toContain('0.85');
   });
 });
