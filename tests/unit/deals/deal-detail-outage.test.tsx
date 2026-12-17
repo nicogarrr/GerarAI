@@ -44,6 +44,47 @@ describe('/deals/[id] keeps product gates and temporary read failures separate',
         expect(mocks.request).toHaveBeenCalledTimes(1);
     });
 
+    it('retries a truncated detail payload instead of throwing or calling it a 404', async () => {
+        mocks.request.mockResolvedValueOnce({ id: 42, target_name: 'Fixture', status: 'anunciado' });
+        const doc = await documentForPage();
+        expect(doc.querySelector('[role="status"]')?.textContent).toContain('no está disponible ahora mismo');
+        expect(doc.querySelector('a[href="/deals/42"]')?.textContent?.trim()).toBe('Reintentar');
+        expect(mocks.notFound).not.toHaveBeenCalled();
+    });
+
+    const complete = {
+        id: 42, target_name: 'Fixture', target_ticker: null, buyer_name: null, buyer_ticker: null,
+        cash_price: 25, currency: 'USD', announced_on: '2026-12-14', outside_date: null,
+        expected_close_text: null, estimated_close_on: null, estimated_close_is_estimate: false,
+        pre_announcement_price: null, pre_announcement_source: null, status: 'anunciado',
+        completeness: 'completo', missing: [], conditions: [], sources: [], current_price: null,
+        math: {
+            spread_gross_pct: null, spread_annualized_pct: null, days_to_estimated_close: null,
+            gain_per_share: null, gain_per_1000: null, loss_if_broken_pct: null,
+            loss_per_1000: null, implied_probability_pct: null,
+        },
+    };
+
+    it('renders valid detail with explicit missing prices and metrics', async () => {
+        mocks.request.mockResolvedValueOnce(complete);
+        const doc = await documentForPage();
+        expect(doc.querySelector('h1')?.textContent).toContain('Fixture');
+        expect(doc.querySelector('[role="status"]')).toBeNull();
+        expect(mocks.notFound).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { ...complete, id: 43 },
+        { ...complete, status: 'unknown' },
+        { ...complete, math: { ...complete.math, loss_per_1000: '25' } },
+    ])('does not render facts from a mismatched or malformed response', async (payload) => {
+        mocks.request.mockResolvedValueOnce(payload);
+        const doc = await documentForPage();
+        expect(doc.querySelector('[role="status"]')).not.toBeNull();
+        expect(doc.querySelector('h1')?.textContent).not.toContain('Fixture');
+        expect(mocks.notFound).not.toHaveBeenCalled();
+    });
+
     it('session failure is not a product state and never makes the data read', async () => {
         const error = new AuthenticationError();
         mocks.auth.mockRejectedValueOnce(error);

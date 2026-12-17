@@ -2,7 +2,7 @@ import { prerender } from 'react-dom/static';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), request: vi.fn() }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }), headers: async () => new Headers() }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: mocks.auth }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: mocks.request }));
 
