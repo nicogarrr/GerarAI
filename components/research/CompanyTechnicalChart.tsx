@@ -20,6 +20,9 @@ import type { ChartEvents } from '@/lib/actions/price-events.actions';
 import { useChartCanvasColors, useForcedColors, withAlpha, type ChartColorKey } from '@/lib/charts/chart-colors';
 import { barDayChange, chartClickDay, barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
 import { isClosedCandle } from '@/lib/market/candle-close';
+import { extendedQuoteLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
+import { headerPriceDiffers, headerPriceInChartUnit, reconcileChartWithHeader, type HeaderChartQuote } from '@/lib/market/header-chart-price';
+import { priceSourceLabel } from '@/lib/market/price-provenance';
 import { PriceDataTable } from './PriceDataTable';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
 import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
@@ -53,7 +56,14 @@ function readingLines(t: TranslateFn, trend: ReturnType<typeof structure>) {
     return trend === 'Alcista' ? t('research.chart.structureUp') : trend === 'Bajista' ? t('research.chart.structureDown') : t('research.chart.structureMixed');
 }
 
-type ChartProps = { snapshot: CompanyMarketSnapshot; defaultRange?: CompanyChartRange; defaultChartType?: 'line' | 'candles' };
+type ChartProps = {
+    snapshot: CompanyMarketSnapshot;
+    defaultRange?: CompanyChartRange;
+    defaultChartType?: 'line' | 'candles';
+    /** Cotización de cabecera (misma que pinta el precio grande): el gráfico
+     *  se reconcilia con ella en vez de enseñar otra cifra sin sesión. */
+    headerQuote?: ExtendedQuote | null;
+};
 
 export default function CompanyTechnicalChart(props: ChartProps) {
     // No arrastrar objetivo, coste medio ni barras de la empresa anterior
@@ -61,7 +71,7 @@ export default function CompanyTechnicalChart(props: ChartProps) {
     return <TickerChart key={props.snapshot.ticker} {...props} />;
 }
 
-function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' }: ChartProps) {
+function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line', headerQuote = null }: ChartProps) {
     const t = useT();
     // Misma fuente de color que el canvas (chips de lineas de precio en HTML).
     const canvasColors = useChartCanvasColors();
@@ -111,7 +121,6 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
         return rangeBars(remotePrices.bars, range as '1M' | '6M' | 'YTD' | '1A');
     }, [needsRemote, range, remotePrices]);
     const rangeVisible = useMemo(() => needsRemote ? remoteRangeBars : localRangeBars, [localRangeBars, needsRemote, remoteRangeBars]);
-    const visible = useMemo(() => sinceBuy ? barsSince(rangeVisible, chartEvents?.data.firstBuyDate) : rangeVisible, [rangeVisible, sinceBuy, chartEvents]);
     const visibleCurrency = needsRemote ? remotePrices.currency : daily.currency;
     // Serie declarada del tramo visible: velas del proveedor (ajustadas por
     // splits), no la serie canonica de cierres oficiales que evaluan las
@@ -119,6 +128,24 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
     // evaluado de la alerta parecian el mismo dato con dos valores.
     const visibleSource = needsRemote ? response?.data?.source ?? null : snapshot.historySource ?? null;
     const hourly = range === '1D' || range === '5D';
+    // Reconciliación cabecera ↔ gráfico (header-chart-price): en sesión
+    // regular el último punto diario ES el precio de cabecera (misma
+    // cifra, hora y sesión; la serie del snapshot puede ir ~15 min por
+    // detrás y venir de otra fuente). En pre/post/nocturna la vela
+    // regular no se pisa: ese precio se declara aparte con su sesión.
+    // Intradía (1D/5D) no se reescribe: se declara igual si difiere.
+    const headerQuoteInput = useMemo<HeaderChartQuote | null>(() => headerQuote ? {
+        price: headerQuote.price, currency: headerQuote.currency, source: headerQuote.source,
+        timestamp: headerQuote.timestamp, tradingDate: headerQuote.trading_date,
+        priceSession: headerQuote.price_session, open: headerQuote.open,
+        high: headerQuote.high, low: headerQuote.low, metricsSession: headerQuote.metrics_session,
+    } : null, [headerQuote]);
+    const reconciled = useMemo(
+        () => hourly ? null : reconcileChartWithHeader(rangeVisible, headerQuoteInput, visibleCurrency),
+        [hourly, rangeVisible, headerQuoteInput, visibleCurrency],
+    );
+    const reconciledVisible = reconciled?.bars ?? rangeVisible;
+    const visible = useMemo(() => sinceBuy ? barsSince(reconciledVisible, chartEvents?.data.firstBuyDate) : reconciledVisible, [reconciledVisible, sinceBuy, chartEvents]);
     // Misma fuente para gráfico y lectura: si el gráfico ya pidió velas
     // diarias remotas (5A/Máx o serie local insuficiente), la lectura y
     // las señales se calculan sobre la serie fusionada local+remota, no
@@ -128,11 +155,14 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
     const readingRemote = !hourly && remotePrices.bars.length > 0
         && (!daily.currency || daily.currency === remotePrices.currency)
         ? remotePrices.bars : [];
-    const readingBars = useMemo(
-        () => readingRemote.length ? mergeDailyBars(bars, readingRemote) : bars,
-        [bars, readingRemote],
-    );
     const readingCurrency = readingRemote.length ? (daily.currency ?? remotePrices.currency) : daily.currency;
+    const readingBars = useMemo(
+        () => reconcileChartWithHeader(
+            readingRemote.length ? mergeDailyBars(bars, readingRemote) : bars,
+            headerQuoteInput, readingCurrency,
+        ).bars,
+        [bars, readingRemote, headerQuoteInput, readingCurrency],
+    );
     const candlesAvailable = preferCandlesticks(visible, hourly);
     // «Precio y eventos»: eventos guardados del tramo visible (solo base de datos) sobre las mismas velas.
     const firstDay = visible[0]?.date.slice(0, 10);
@@ -173,6 +203,31 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
     // Distancia al objetivo (objetivo frente al último precio del tramo), junto a la etiqueta de la línea:
     // sustituye al antiguo panel «Distancia al objetivo» bajo el precio (lo pidió el dueño, 3-nov-2026).
     const lastClose = visible.at(-1)?.close ?? null;
+    // Etiqueta de sesión/hora/fuente del precio del gráfico: la misma
+    // que la cabecera cuando el último punto es su cotización regular;
+    // si no, el cierre/última vela diaria con su fecha y su serie. Y si
+    // la cabecera trae otro precio (pre/post/nocturna, o intradía por
+    // detrás), se declara esa cifra con su sesión en vez de dejar dos
+    // precios distintos sin explicación en la misma pantalla.
+    const headerLabelRaw = headerQuote ? extendedQuoteLabel(headerQuote, fmt.locale) : null;
+    const headerLabel = headerLabelRaw && headerLabelRaw !== fmt.na ? headerLabelRaw : null;
+    const headerSource = priceSourceLabel(headerQuote?.source);
+    const headerPrice = headerPriceInChartUnit(headerQuoteInput, visibleCurrency);
+    const syncedWithHeader = reconciled?.mode === 'synced' && headerLabel !== null;
+    const showHeaderPrint = !syncedWithHeader && headerLabel !== null
+        && headerPriceDiffers(headerPrice, lastClose);
+    const lastBar = visible.at(-1) ?? null;
+    const lastBarClosed = lastBar
+        ? isClosedCandle(lastBar.date, { symbol: snapshot.ticker, currency: snapshot.currency })
+        : true;
+    const seriesSourceText = visibleSource ? ` · ${t('research.chart.seriesSource', { source: visibleSource })}` : '';
+    const chartPriceLabel = hourly
+        ? `${t('research.chart.hourlyUtc')}${lastBar ? ` · ${formatMarketDate(lastBar.date)}` : ''}${seriesSourceText}`
+        : syncedWithHeader
+            ? `${headerLabel}${headerSource ? ` · ${headerSource}` : ''}${visibleSource && visibleSource !== headerSource ? seriesSourceText : ''}`
+            : lastBar
+                ? `${t(lastBarClosed ? 'research.headerQuote.chartClose' : 'research.headerQuote.chartLastCandle')} · ${formatMarketDate(lastBar.date)}${seriesSourceText}`
+                : `${t('research.chart.daily')}${seriesSourceText}`;
     const spikes = useMemo(() => volumeSpikeFlags(visible), [visible]);
     const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<PriceEventKind>>(() => new Set());
     // Burbujas de eventos en el gráfico (auditoría 8, hallazgo 4): se pueden
@@ -277,8 +332,9 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                         {lastClose != null ? <span className="text-xl font-semibold tabular-nums text-gray-50">{price(lastClose, visibleCurrency, fmt)}</span> : null}
                         {rangeChange != null ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${rangeChange >= 0 ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>{fmt.formatPercent(rangeChange, { fromRatio: false, digits: 1, signDisplay: 'always' })} · {t(RANGE_KEYS[range])}</span> : null}
                         {rangeLow != null && rangeHigh != null ? <span className="text-xs tabular-nums text-gray-500">{price(rangeLow, visibleCurrency, fmt)} – {price(rangeHigh, visibleCurrency, fmt)}</span> : null}
-                        <span className="ml-auto flex items-center gap-2 text-xs text-gray-500"><ExperienceLevelLink />{hourly ? t('research.chart.hourlyUtc') : t('research.chart.daily')}{visible.at(-1) ? ` · ${formatMarketDate(visible.at(-1)!.date)}` : ''}{visibleSource ? ` · ${t('research.chart.seriesSource', { source: visibleSource })}` : ''}</span>
+                        <span className="ml-auto flex items-center gap-2 text-xs text-gray-500" data-testid="chart-price-session"><ExperienceLevelLink />{chartPriceLabel}</span>
                     </div>
+                    {showHeaderPrint && headerPrice !== null ? <p className="mb-2 text-sm tabular-nums text-gray-400" data-testid="chart-header-print">{headerLabel} · <span className="font-medium text-gray-200">{price(headerPrice, visibleCurrency, fmt)}</span>{headerSource ? ` · ${headerSource}` : ''}</p> : null}
                     {priceLines.length ? <ul className="mb-2 flex flex-wrap gap-1.5" aria-label={t('research.chart.price')}>
                         {priceLines.map((line) => <li key={`${line.label}-${line.price}`} className="inline-flex items-center gap-1.5 rounded-full border border-gray-800 px-2 py-1 text-xs text-gray-300"><span aria-hidden="true" className="w-4 border-t-2 border-dashed" style={{ borderColor: canvasColors[line.color] }} />{line.label} <span className="font-medium tabular-nums text-gray-100">{price(line.price, visibleCurrency, fmt)}</span>{rangeHigh != null && line.price > rangeHigh ? <span aria-hidden="true">↑</span> : rangeLow != null && line.price < rangeLow ? <span aria-hidden="true">↓</span> : null}</li>)}
                     </ul> : null}

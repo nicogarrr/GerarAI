@@ -358,7 +358,7 @@ export function CompanyHeaderQuote({
                     ))}
                 </dl>
             </div>}
-            {compact ? null : <CompanyTechnicalWorkspace snapshot={snapshot} defaultRange={defaultRange} defaultChartType={defaultChartType} />}
+            {compact ? null : <CompanyTechnicalWorkspace snapshot={snapshot} defaultRange={defaultRange} defaultChartType={defaultChartType} headerQuote={showPrice ? quote : null} />}
         </div>
     );
 }
