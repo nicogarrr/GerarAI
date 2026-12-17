@@ -14,10 +14,16 @@ test('F300: las tarjetas de alerta de /inicio enlazan al contexto de la alerta',
     assert.equal(dict.alerts.reviewThesis, 'Revisar tesis de {symbol}');
 });
 
-test('F300: si hay documento fuente también se enlaza', () => {
-    assert.match(overview, /const sourceLink = item\.sourceUrl && \(/);
-    assert.match(overview, /href=\{item\.sourceUrl\}/);
+test('F300: si hay documento fuente también se enlaza (saneado)', () => {
+    // El href jamás es el URL crudo: pasa por safeHttpUrl y el enlace solo se
+    // pinta si el saneo acepta el destino (#8990).
+    assert.match(overview, /const sourceHref = safeHttpUrl\(item\.sourceUrl\)/);
+    assert.match(overview, /const sourceLink = sourceHref && \(/);
+    assert.match(overview, /href=\{sourceHref\}/);
+    assert.doesNotMatch(overview, /href=\{item\.sourceUrl\}/);
     assert.match(overview, /home\.alerts\.openDocument/);
+    // La espera de titular conserva su propia acción de fuente.
+    assert.match(overview, /alerts\.triggered\.openEventSource/);
     const dict = JSON.parse(readFileSync('lib/i18n/messages/es/home.json', 'utf8'));
     assert.equal(dict.alerts.openDocument, 'Abrir documento');
 });
