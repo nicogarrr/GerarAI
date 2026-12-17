@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 import { sumCashByCurrency } from '../lib/portfolio-cash.ts';
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-import { buildAllocationSlices, CASH_SLICE_SYMBOL } from '../lib/portfolio-allocation.ts';
+import { buildAllocationSlices, CASH_SLICE_SYMBOL, valuedOpenHoldings } from '../lib/portfolio-allocation.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -110,7 +110,7 @@ describe('buildAllocationSlices: reparto entre posiciones', () => {
         const allocation = source('components/portfolio/PortfolioAllocation.tsx');
         assert.ok(allocation.includes('portfolio.allocation.weightsNote'), 'etiqueta que declara la base vía i18n');
         const dictBase = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/portfolio.json'), 'utf8'));
-        assert.equal(dictBase.allocation.weightsNote, 'Peso entre posiciones, sin caja', 'valor es de la etiqueta de base');
+        assert.equal(dictBase.allocation.weightsNote, 'Peso entre posiciones valoradas, sin caja', 'valor es de la etiqueta de base');
         assert.ok(allocation.includes('holdings.length === 0 && !hasCash'), 'estado vacío solo cuando tampoco hay caja');
         assert.ok(allocation.includes('buildAllocationSlices(knownHoldings)'), 'datos vía el helper probado');
     });
@@ -133,10 +133,15 @@ describe('buildAllocationSlices: reparto entre posiciones', () => {
         // El criterio anterior valueMissing/fxMissing mapeaba a 0 y el
         // reparto normalizaba lo conocido al 100% sin decirlo.
         const allocation = source('components/portfolio/PortfolioAllocation.tsx');
-        assert.ok(
-            allocation.includes('!holding.valueMissing && !holding.valuationHold'),
-            'el panel filtra posiciones sin valor conocido antes de repartir',
-        );
+        assert.match(allocation, /const knownHoldings = valuedOpenHoldings\(holdings\)/);
+        const row = { value: 100, gain: 0, gainPercent: 0 };
+        const known = valuedOpenHoldings([
+            { ...row, symbol: 'OK', quantity: 1 },
+            { ...row, symbol: 'UNKNOWN', quantity: 1, valueMissing: true },
+            { ...row, symbol: 'HOLD', quantity: 1, valuationHold: { reason: 'hold' } },
+            { ...row, symbol: 'CLOSED', quantity: 0 },
+        ]);
+        assert.deepEqual(known.map((holding) => holding.symbol), ['OK']);
         const dictAv = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/portfolio.json'), 'utf8'));
         assert.ok(allocation.includes('portfolio.allocation.incomplete'), 'aviso visible cuando falta alguna (clave i18n)');
         assert.ok(dictAv.allocation.incomplete.includes('Reparto incompleto'), 'valor es del aviso (copy vigente de #9200)');
