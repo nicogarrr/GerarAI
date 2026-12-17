@@ -1,4 +1,11 @@
 {
+  "memoPdfCover": {
+    "reviewTitle": "Valuation under review",
+    "missingWeights": "Missing weights for this version’s scenarios.",
+    "unreconciled": "The stored weights, scenarios and expected value do not reconcile.",
+    "unverified": "The original weights cannot be verified.",
+    "historicalExpected": "Historical expected value"
+  },
   "forum": {
     "title": "{ticker} forum",
     "back": "Back to {ticker}",
