@@ -168,6 +168,20 @@ describe('ServiceStatusBanner', () => {
         expect(screen.getByRole('link', { name: labels.details })).toHaveAttribute('href', '/estado');
     });
 
+    it('degradado no solo de proveedores también nombra la causa conocida', async () => {
+        // Otro componente degradado además de proveedores: antes el
+        // detalle del proveedor se tiraba y el banner quedaba genérico
+        // sin causa accionable.
+        probe.mockResolvedValue(Response.json({
+            status: 'degraded',
+            components: { web: 'ok', engine: 'ok', database: 'degraded', providers: 'degraded', llm: 'ok' },
+            providerIssues: [{ key: 'yahoo_finance', name: 'Yahoo Finance', reason: 'circuit_open' }],
+        }));
+        await show();
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+        expect(screen.getByRole('status')).toHaveTextContent(/Yahoo Finance \(fallando, en pausa\) con limitaciones/);
+    });
+
     it('sin red solo avisa OnlineBanner; al reconectar revalida sin esperar un minuto', async () => {
         const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
         probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }));
