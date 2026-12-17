@@ -54,6 +54,10 @@ function arrivalOf(read: { value: { recent: TriggeredAlertDelivery[]; page: Aler
 export async function fetchAlertsOverview(
     onPreview?: (preview: AlertPreview) => void,
     onInbox?: (arrival: AlertsInboxArrival) => void,
+    // Búsqueda vigente al recargar (p. ej. ?q= al montar o refresco con
+    // filtro puesto): la bandeja exacta llega ya filtrada en servidor,
+    // no sin filtrar pisando la vista buscada.
+    search = '',
 ): Promise<AlertsOverviewData & { result: UserAlertsResult }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), ALERTS_OVERVIEW_TIMEOUT_MS);
@@ -61,7 +65,7 @@ export async function fetchAlertsOverview(
     // que tiene su propio plazo en fetchAlertInbox.
     let pending = true;
     let delivered: AlertsInboxArrival | null = null;
-    const inbox = fetchAlertInbox(0, true)
+    const inbox = fetchAlertInbox(0, true, undefined, search)
         .then((value) => ({ value }), (error: unknown) => ({ error }))
         .finally(() => { pending = false; });
     if (onInbox) {
