@@ -492,16 +492,16 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             <>
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="font-mono text-base font-semibold leading-5 text-gray-100 tabular-nums">{symbol}</span>{' '}
-                    {stock.exchange ? <span className="text-xs font-medium text-gray-400">{stock.exchange}</span> : null}{' '}
-                    {priority ? <span className="ml-auto text-xs font-medium text-teal-300">{priority}</span> : null}
+                    <span className="font-mono text-base font-semibold leading-5 text-ink-heading tabular-nums">{symbol}</span>{' '}
+                    {stock.exchange ? <span className="text-xs font-medium text-foreground">{stock.exchange}</span> : null}{' '}
+                    {priority ? <span className="ml-auto text-xs font-medium text-accent-ink">{priority}</span> : null}
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
                     <span className="search-item-name line-clamp-2 break-words" title={name}>{name}</span>{' '}
-                    {stock.type ? <span className="text-xs text-gray-500">{etiquetaTipoInstrumento(stock.type, locale, t)}</span> : null}
+                    {stock.type ? <span className="text-xs text-muted-foreground">{etiquetaTipoInstrumento(stock.type, locale, t)}</span> : null}
                 </div>
                 {stock.fichaCoverage === 'unknown' ? (
-                    <div className="mt-0.5 text-xs text-warn">{t('ui.command.unverifiedCoverage')}</div>
+                    <div className="mt-0.5 text-xs text-overlay-warning-ink">{t('ui.command.unverifiedCoverage')}</div>
                 ) : null}
             </div>
             {/* Marcas sin salir de la paleta: mousedown detenido para que
@@ -514,9 +514,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     aria-label={t(isFavorite ? 'ui.command.removeFavorite' : 'ui.command.addFavorite', { symbol: stock.symbol })}
                     onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
                     onClick={(event) => { event.stopPropagation(); toggleFavorite(stock); }}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-gray-400"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
                 >
-                    <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? 'fill-gray-400 text-gray-400' : ''}`} />
+                    <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? 'fill-foreground text-foreground' : ''}`} />
                 </button>
                 <button
                     type="button"
@@ -524,9 +524,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     aria-label={t(inCompare ? 'ui.command.removeCompare' : 'ui.command.addCompare', { symbol: stock.symbol })}
                     onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
                     onClick={(event) => { event.stopPropagation(); toggleCompare(stock); }}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-teal-300"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-2 hover:text-accent-ink"
                 >
-                    <Scale aria-hidden="true" className={`h-4 w-4 ${inCompare ? 'text-teal-300' : ''}`} />
+                    <Scale aria-hidden="true" className={`h-4 w-4 ${inCompare ? 'text-accent-ink' : ''}`} />
                 </button>
             </span>
         </>
@@ -542,12 +542,12 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             onMouseEnter={() => handlePrefetchStock(directSymbol)}
             className="search-item-link min-h-11 w-full text-left"
         >
-            <TrendingUp aria-hidden="true" className="h-4 w-4 text-teal-400" />
+            <TrendingUp aria-hidden="true" className="h-4 w-4 text-nav-active" />
             <div className="min-w-0 flex-1">
                 <div className="search-item-name [overflow-wrap:anywhere]">{t('ui.command.openSymbol', { symbol: directSymbol })}</div>
-                <div className="text-sm text-gray-500">{t('ui.command.directSymbol')}</div>
+                <div className="text-sm text-muted-foreground">{t('ui.command.directSymbol')}</div>
             </div>
-            <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
+            <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
         </CommandItem>
     ) : null;
 
@@ -558,7 +558,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                         <CommandGroup
                             key={sectionTitle || section.items[0]?.href}
                             heading={sectionTitle}
-                            className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-gray-500"
+                            className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-muted-foreground"
                         >
                             {items.map(({ item, label, haystacks }) => (
                                 <CommandItem
@@ -570,9 +570,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     onMouseEnter={() => router.prefetch(item.href)}
                                     className="flex min-h-11 items-center gap-2 px-4"
                                 >
-                                    {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 text-gray-500" />}
+                                    {item.icon && <item.icon aria-hidden="true" className="h-4 w-4 text-muted-foreground" />}
                                     <span className="flex-1 truncate">{label}</span>
-                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
+                                    <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
                                 </CommandItem>
                             ))}
                         </CommandGroup>
@@ -601,7 +601,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             >
                 <div className={searchTerm ? "search-field pr-28" : "search-field"}>
                     {!searchTerm ? (
-                        <span aria-hidden="true" className="pointer-events-none absolute left-11 right-16 top-1/2 -translate-y-1/2 truncate text-base text-gray-500 sm:hidden">
+                        <span aria-hidden="true" className="pointer-events-none absolute left-11 right-16 top-1/2 -translate-y-1/2 truncate text-base text-muted-foreground sm:hidden">
                             {t('ui.search.stocksPlaceholder')}
                         </span>
                     ) : null}
@@ -667,7 +667,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 event.currentTarget.closest('[role="dialog"]')
                                     ?.querySelector<HTMLInputElement>('input')?.focus();
                             }}
-                            className="absolute right-12 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-gray-100"
+                            className="absolute right-12 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-surface-2 hover:text-ink-heading"
                         >
                             <X aria-hidden="true" className="h-5 w-5" />
                         </button>
@@ -679,7 +679,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                         se muestra aunque Finnhub este cargando o haya fallado,
                         porque es una ruta local de la app. */}
                     {exactCommand ? (
-                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('search.command.heading')}>
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-foreground" heading={t('search.command.heading')}>
                                     <CommandItem
                                         key={exactCommand.command.code}
                                         value={`cmd:${exactCommand.command.code}`}
@@ -688,12 +688,12 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                         onMouseEnter={() => router.prefetch(exactCommand.command.href(exactCommand.ticker).split('#')[0])}
                                         className="search-item-link min-h-11 w-full text-left"
                                     >
-                                        <Terminal aria-hidden="true" className="h-4 w-4 text-teal-400" />
+                                        <Terminal aria-hidden="true" className="h-4 w-4 text-nav-active" />
                                         <div className="min-w-0 flex-1">
                                             <div className="search-item-name truncate font-mono">{exactCommand.ticker} {exactCommand.command.code}</div>
-                                            <div className="text-sm text-gray-500">{t(exactCommand.command.labelKey)}</div>
+                                            <div className="text-sm text-muted-foreground">{t(exactCommand.command.labelKey)}</div>
                                         </div>
-                                        <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
+                                        <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
                                     </CommandItem>
                         </CommandGroup>
                     ) : null}
@@ -713,7 +713,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                         </div>
                     ) : null}
                     {!isSearchMode && favoriteStocks.length > 0 ? (
-                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.favoriteGroup')}>
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-foreground" heading={t('ui.command.favoriteGroup')}>
                             {favoriteStocks.map(stock => (
                                 <CommandItem
                                     key={`favorite:${stock.symbol}`}
@@ -729,7 +729,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                         </CommandGroup>
                     ) : null}
                     {!isSearchMode && compare.length > 0 ? (
-                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.compareGroup', { n: compare.length })}>
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-foreground" heading={t('ui.command.compareGroup', { n: compare.length })}>
                             <CommandItem
                                 value="compare:open"
                                 onSelect={() => goOnce(`/comparador?symbols=${encodeURIComponent(compare.map((row) => row.symbol).join(','))}`)}
@@ -737,17 +737,17 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 onMouseEnter={() => router.prefetch('/comparador')}
                                 className="search-item-link min-h-11 w-full text-left"
                             >
-                                <Scale aria-hidden="true" className="h-4 w-4 text-teal-400" />
+                                <Scale aria-hidden="true" className="h-4 w-4 text-nav-active" />
                                 <div className="min-w-0 flex-1">
                                     <div className="search-item-name truncate">{t('ui.command.openCompare')}: {compare.map((row) => row.symbol).join(' · ')}</div>
-                                    <div className="text-sm text-gray-500">{t('ui.command.compareHint')}</div>
+                                    <div className="text-sm text-muted-foreground">{t('ui.command.compareHint')}</div>
                                 </div>
-                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
+                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
                             </CommandItem>
                         </CommandGroup>
                     ) : null}
                     {!isSearchMode && recentStocks.length > 0 ? (
-                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.recentGroup')}>
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-foreground" heading={t('ui.command.recentGroup')}>
                             {recentStocks.map(stock => (
                                 <CommandItem
                                     key={`recent:${stock.symbol}`}
@@ -763,7 +763,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                             <CommandItem
                                 value="recents:clear"
                                 onSelect={() => setRecents(clearRecentStocks())}
-                                className="search-item-link min-h-11 w-full text-left text-gray-400"
+                                className="search-item-link min-h-11 w-full text-left text-foreground"
                             >
                                 <span className="min-w-0 flex-1 truncate text-sm">{t('ui.command.clearRecents')}</span>
                             </CommandItem>
@@ -771,7 +771,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     ) : null}
                     {routesFirst ? routeGroups : null}
                     {companyGroupCount > 0 ? (
-                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={companyCount > 0 ? t('ui.command.companiesCount', { n: companyCount }) : undefined}>
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-foreground" heading={companyCount > 0 ? t('ui.command.companiesCount', { n: companyCount }) : undefined}>
                             {displayStocks.map(stock => (
                                 <CommandItem
                                     key={stock.symbol}
@@ -793,10 +793,10 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                     onMouseEnter={() => router.prefetch(cmd.href(ticker).split('#')[0])}
                                     className="search-item-link min-h-11 w-full text-left"
                                 >
-                                    <Terminal aria-hidden="true" className="h-4 w-4 text-gray-500" />
+                                    <Terminal aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
                                     <div className="min-w-0 flex-1">
                                         <div className="search-item-name truncate font-mono">{ticker} {cmd.code}</div>
-                                        <div className="text-sm text-gray-500">{t(cmd.labelKey)}</div>
+                                        <div className="text-sm text-muted-foreground">{t(cmd.labelKey)}</div>
                                     </div>
                                 </CommandItem>
                             ))}
@@ -804,7 +804,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                         </CommandGroup>
                     ) : null}
                     {libraryHref ? (
-                        <CommandGroup className="[&_[cmdk-group-heading]]:text-gray-400" heading={t('ui.command.libraryGroup')}>
+                        <CommandGroup className="[&_[cmdk-group-heading]]:text-foreground" heading={t('ui.command.libraryGroup')}>
                             <CommandItem
                                 value={`library:${trimmedSearch}`}
                                 onSelect={() => goOnce(libraryHref)}
@@ -812,12 +812,12 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                                 onMouseEnter={() => router.prefetch(libraryHref)}
                                 className="search-item-link min-h-11 w-full text-left"
                             >
-                                <BookOpen aria-hidden="true" className="h-4 w-4 text-teal-400" />
+                                <BookOpen aria-hidden="true" className="h-4 w-4 text-nav-active" />
                                 <div className="min-w-0 flex-1">
                                     <div className="search-item-name truncate">{t('ui.command.librarySearch', { query: trimmedSearch })}</div>
-                                    <div className="text-sm text-gray-500">{t('ui.command.librarySearchHint')}</div>
+                                    <div className="text-sm text-muted-foreground">{t('ui.command.librarySearchHint')}</div>
                                 </div>
-                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-gray-500" />
+                                <CornerDownLeft aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
                             </CommandItem>
                         </CommandGroup>
                     ) : null}
