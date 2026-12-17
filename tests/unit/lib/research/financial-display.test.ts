@@ -13,6 +13,10 @@ describe('financialPeriod', () => {
         expect(financialPeriod('2026-03-31:TTM')).toBe('2026-03-31:TTM');
         expect(financialPeriod('TTM-2026-09-30')).toBe('TTM al 30/09/2026');
         expect(financialPeriod('TTM-2026-09-30', 'en')).toBe('TTM ended 2026-09-30');
+        // Dato de portada SEC (shares_outstanding dei:EntityCommonStockSharesOutstanding):
+        // el sufijo interno :DEI no se pinta en crudo en la ficha.
+        expect(financialPeriod('2025-11-14:DEI')).toBe('Portada al 14/11/2025');
+        expect(financialPeriod('2025-11-14:DEI', 'en')).toBe('Cover page as of 2025-11-14');
     });
 });
 

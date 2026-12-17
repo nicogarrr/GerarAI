@@ -9,6 +9,10 @@ export function financialPeriod(value: string, locale: 'es' | 'en' = 'es'): stri
     if (ttmEn) return `TTM ended ${ttmEn[1]}-${ttmEn[2]}-${ttmEn[3]}`;
     const datedEn = /^(\d{4})-(\d{2})-(\d{2}):(FY|Q[1-4])$/.exec(value);
     if (datedEn) return `${datedEn[4] === 'FY' ? 'Fiscal year' : datedEn[4]} ended ${datedEn[1]}-${datedEn[2]}-${datedEn[3]}`;
+    // Dato de portada SEC (dei:EntityCommonStockSharesOutstanding, p. ej.
+    // «2025-11-14:DEI»): el sufijo interno nunca se pinta en crudo.
+    const deiEn = /^(\d{4})-(\d{2})-(\d{2}):DEI$/.exec(value);
+    if (deiEn) return `Cover page as of ${deiEn[1]}-${deiEn[2]}-${deiEn[3]}`;
     return value.replace(/\bFY(?=\d)/g, 'FY ');
   }
   if (value === 'unknown') return 'Periodo no informado por la fuente';
@@ -16,6 +20,10 @@ export function financialPeriod(value: string, locale: 'es' | 'en' = 'es'): stri
   if (ttm) return `TTM al ${ttm[3]}/${ttm[2]}/${ttm[1]}`;
   const dated = /^(\d{4})-(\d{2})-(\d{2}):(FY|Q[1-4])$/.exec(value);
   if (dated) return `${dated[4] === 'FY' ? 'Ejercicio' : `T${dated[4][1]}`} al ${dated[3]}/${dated[2]}/${dated[1]}`;
+  // Dato de portada SEC (dei:EntityCommonStockSharesOutstanding, p. ej.
+  // «2025-11-14:DEI»): el sufijo interno nunca se pinta en crudo.
+  const dei = /^(\d{4})-(\d{2})-(\d{2}):DEI$/.exec(value);
+  if (dei) return `Portada al ${dei[3]}/${dei[2]}/${dei[1]}`;
   return value.replace(/\bFY(?=\d)/g, 'Ejercicio ').replace(/\bQ([1-4])\b/g, 'T$1');
 }
 
