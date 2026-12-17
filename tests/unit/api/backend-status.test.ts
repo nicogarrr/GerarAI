@@ -319,6 +319,10 @@ describe('getServiceStatus/getBackendStatus: SSR de /estado', () => {
             status: 'ok',
             components: ALL_COMPONENTS_OK,
             freshness: EXPECTED_FRESHNESS,
+            providerIssues: [],
+            // Sin degradación no hay hora que pintar, ni en /estado ni
+            // en la banda: el `since` compartido es null.
+            since: null,
         });
     });
 
