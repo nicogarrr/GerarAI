@@ -36,8 +36,10 @@ describe('texto del backend en es-ES', () => {
     assert.equal(normalizeVisibleFormat('1,234 USD'), '1.234 USD');
     assert.equal(normalizeVisibleFormat('$44'), '$44');
     assert.equal(normalizeVisibleFormat('15/12/2.026'), '15/12/2026');
-    assert.equal(createFormatters('es').formatYear(2026), '2026');
-    assert.equal(createFormatters('es').formatYear(null), 'N/D');
+    const { formatYear } = createFormatters('es');
+    assert.ok(formatYear, 'createFormatters debe ligar formatYear');
+    assert.equal(formatYear(2026), '2026');
+    assert.equal(formatYear(null), 'N/D');
   });
 
   it('procedencia: medianoche en 24 h y día imposible sin fecha', () => {

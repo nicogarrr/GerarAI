@@ -10,6 +10,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+// @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 import { safeHttpUrl } from '../lib/safe-http-url.ts';
 
 const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');

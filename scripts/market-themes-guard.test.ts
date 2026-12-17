@@ -82,17 +82,17 @@ describe('lógica de vista de temas', () => {
     assert.deepEqual(
       m1Window({ m1_from: '2026-09-11', m1_from_earliest: '2026-09-10', m1_from_latest: '2026-09-11', m1_to: '2026-10-12', as_of: '2026-10-12' }),
       { from: '2026-09-11', to: '2026-10-12', earliest: '2026-09-10', latest: '2026-09-11' });
-    assert.equal(m1Window({}), null);
-    assert.equal(m1Window({ m1_from: null, m1_to: '2026-10-12' }), null);
-    assert.equal(m1Window({ m1_from: '2026-10-12', m1_to: '2026-09-12' }), null);
-    assert.equal(m1Window({ m1_from: 'hace un mes', m1_to: '2026-10-12' }), null);
+    assert.equal(m1Window({ as_of: null }), null);
+    assert.equal(m1Window({ m1_from: null, m1_to: '2026-10-12', as_of: null }), null);
+    assert.equal(m1Window({ m1_from: '2026-10-12', m1_to: '2026-09-12', as_of: null }), null);
+    assert.equal(m1Window({ m1_from: 'hace un mes', m1_to: '2026-10-12', as_of: null }), null);
     // Incoherencias que no se pintan: fin distinto de la sesión declarada,
     // longitud que no es un mes, fecha imposible y rango que no contiene
     // la base declarada.
     assert.equal(m1Window({ m1_from: '2026-09-11', m1_to: '2026-10-12', as_of: '2026-10-09' }), null);
-    assert.equal(m1Window({ m1_from: '2026-08-12', m1_to: '2026-10-12' }), null);
-    assert.equal(m1Window({ m1_from: '2026-02-31', m1_to: '2026-03-31' }), null);
-    assert.equal(m1Window({ m1_from: '2026-09-11', m1_from_earliest: '2026-09-14', m1_from_latest: '2026-09-15', m1_to: '2026-10-12' }), null);
+    assert.equal(m1Window({ m1_from: '2026-08-12', m1_to: '2026-10-12', as_of: null }), null);
+    assert.equal(m1Window({ m1_from: '2026-02-31', m1_to: '2026-03-31', as_of: null }), null);
+    assert.equal(m1Window({ m1_from: '2026-09-11', m1_from_earliest: '2026-09-14', m1_from_latest: '2026-09-15', m1_to: '2026-10-12', as_of: null }), null);
   });
 
   it('la cobertura se declara como n/N', () => {
