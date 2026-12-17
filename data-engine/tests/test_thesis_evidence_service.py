@@ -23,6 +23,7 @@ from app.models.entities import (
     FinancialFact,
     MarketPrice,
 )
+from app.services.canonical_close import close_basis
 from app.services.thesis_evidence_service import ThesisEvidenceService, _facts_monetary_currency
 
 
@@ -696,9 +697,8 @@ def test_ingest_market_quote_sin_volumen_deja_null_no_cero(db):
     assert row.volume is None
 
 
-def test_ingest_market_spot_no_pisa_adjusted_autentico(db):
-    """La via OHLCV sembro una barra con adjusted real; una ingesta spot del
-    mismo dia actualiza el close y no toca adj_close ni OHLC."""
+def test_ingest_market_spot_does_not_change_legacy_adjusted_bar(db):
+    """La fuente legacy no es canónica: conservar la barra sin mezclarla."""
     friday = datetime(2026, 9, 25, 20, 0, tzinfo=UTC)
     company = _company(db)
     db.add(
@@ -721,13 +721,14 @@ def test_ingest_market_spot_no_pisa_adjusted_autentico(db):
         quote={"c": 190.5, "t": int(friday.timestamp())},
         profile=None,
     )
-    service._ingest_market(db, company)
+    result = service._ingest_market(db, company)
     db.commit()
 
     rows = db.scalars(select(MarketPrice).where(MarketPrice.company_id == company.id)).all()
     assert len(rows) == 1
     row = rows[0]
-    assert row.close == Decimal("190.5")
+    assert row.close == Decimal("189.0")
+    assert result["status"] == "ok" and result["price"] == 190.5
     assert row.adj_close == Decimal("181.75")
     assert row.open == Decimal("185.0")
     assert row.high == Decimal("191.0")
@@ -823,20 +824,28 @@ def test_finnhub_usd_spot_refreshes_twice_on_same_provider_date(db):
     assert db.scalar(select(func.count()).select_from(MarketPrice).where(MarketPrice.company_id == company.id)) == 1
 
 
-def test_finnhub_usd_refresh_preserves_real_adjusted_bar(db):
+@pytest.mark.parametrize("adjusted", [None, Decimal("185")])
+def test_finnhub_spot_is_separate_from_official_close(db, adjusted):
     company = _company(db)
     company.exchange = 'NASDAQ'
     friday = datetime(2026, 9, 25, 20, tzinfo=UTC)
     row = MarketPrice(company_id=company.id, date=friday.date(), open=180, high=200, low=175,
-                      close=190, adj_close=185, quote_currency='USD', source='yfinance')
+                      close=190, adj_close=adjusted, volume=123, quote_currency='USD', source='yfinance')
     db.add(row)
     db.commit()
     service = ThesisEvidenceService()
-    _stub_market(service, quote={'c': 195, 't': int(friday.timestamp())}, profile=None)
+    _stub_market(service, quote={'c': 195, 't': int(friday.timestamp()), 'v': 999}, profile=None)
     result = service._ingest_market(db, company)
-    assert result['status'] == 'ok'
-    assert row.close == Decimal(195)
-    assert (row.open, row.high, row.low, row.adj_close) == (180, 200, 175, 185)
+    db.commit()
+    row = db.scalars(select(MarketPrice).where(MarketPrice.company_id == company.id)).one()
+    assert (row.open, row.high, row.low, row.close, row.volume) == (180, 200, 175, 190, 123)
+    assert row.adj_close == adjusted
+    assert row.quote_currency == 'USD' and row.source == 'yfinance'
+    assert close_basis(row.source) == 'official_close'
+    assert result['status'] == 'ok' and result['price'] == 195
+    assert result['price_as_of'] == friday.date().isoformat()
+    assert result['source'] == 'Finnhub' and result['close_basis'] == 'spot_quote'
+    assert result['quote_currency'] == 'USD'
 
 
 def test_non_us_listing_never_fetches_finnhub_spot_or_overwrites_gbx(db):

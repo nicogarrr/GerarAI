@@ -16,7 +16,6 @@ from app.core.errors import redact_secrets
 from app.models import Company, Document, FinancialFact, FinancialStatement, MarketPrice
 from app.services.canonical_close import (
     bare_ticker_spot_allowed,
-    spot_preserves_official_identity,
     spot_symbol_matches,
 )
 from app.services.company_identity_verification import names_compatible, sec_identity_mismatch
@@ -35,6 +34,7 @@ from app.services.fiscal_label import dei_label_offset
 from app.services.number_parsing import parse_machine_decimal as _decimal
 from app.services.price_units import price_in_currency
 from app.services.source_documents import get_or_create_source_document
+from app.services.spot_price_persistence import preserves_daily_bar, update_spot_price
 from app.services.ttm_fundamentals import (
     NON_ADDITIVE_FLOWS,
     PeriodValue,
@@ -5005,6 +5005,8 @@ class FinancialIngestionService:
             select(MarketPrice).where(MarketPrice.company_id == company.id, MarketPrice.date == quote_date)
         )
         if existing:
+            if preserves_daily_bar(existing):
+                return
             if existing.quote_currency != (item.get("currency") or None):
                 price = (
                     price_in_currency(price, quote_currency=item.get("currency"),
@@ -5013,16 +5015,8 @@ class FinancialIngestionService:
                 )
                 if price is None:
                     return
-            # La fila existente es una barra real: se actualiza solo el close
-            # y se preservan OHLC y el adjusted autentico de esa fecha. Si es
-            # la barra oficial canonica, tambien su fuente: cambiarla a FMP
-            # borraba la fecha de la serie oficial y la alerta evaluaba la
-            # foto rotulandola cierre mientras la ficha fechaba otro cierre.
-            existing.close = price
-            if volume is not None:
-                existing.volume = volume
-            if not spot_preserves_official_identity(existing.source):
-                existing.source = "FMP"
+            update_spot_price(db, existing, price=price, source="FMP", volume=volume,
+                              quote_currency=existing.quote_currency)
             return
         # Una quote spot no es una barra ajustada: adj_close queda NULL en vez
         # de copiar close, que afirmaria un ajuste nunca realizado y

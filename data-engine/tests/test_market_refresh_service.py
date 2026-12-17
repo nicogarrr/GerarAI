@@ -17,6 +17,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.entities import Base, Company, MarketPrice, Portfolio, Position
+from app.services.canonical_close import close_basis
 from app.services.connectors.ecb import ECBRates
 from app.services.market_refresh_service import (
     MarketRefreshService,
@@ -714,7 +715,7 @@ def test_reconstruction_converts_explicit_price_unit(db):
 
 
 @pytest.mark.parametrize("adjusted", [None, Decimal("4200")])
-def test_refresh_preserves_adjusted_series_unit(db, adjusted):
+def test_same_session_yahoo_spot_preserves_official_gbx_bar_and_valuation(db, adjusted):
     from app.services.portfolio_ledger_service import PortfolioLedgerService
 
     day = date(2026, 10, 26)
@@ -722,24 +723,53 @@ def test_refresh_preserves_adjusted_series_unit(db, adjusted):
     ledger.create_transaction(db, ticker="CGEO.L", action="buy", quantity=Decimal("100"),
                               price=Decimal("42.55"), currency="GBP", trade_date=day)
     company = ledger.ensure_company(db, "CGEO.L")
-    db.add(MarketPrice(company_id=company.id, date=day, close=Decimal("4250"),
-                       adj_close=adjusted, quote_currency="GBX", source="yfinance"))
+    db.add(MarketPrice(company_id=company.id, date=day, open=4200, high=4300, low=4150, close=4250,
+                       adj_close=adjusted, volume=123, quote_currency="GBX", source="yfinance"))
     db.commit()
 
     class Prices:
         async def fetch(self, companies, *, as_of):
-            return {"CGEO.L": PriceObservation("CGEO.L", Decimal("42.55"), day, "test", quote_currency="GBP")}, []
+            return {"CGEO.L": PriceObservation(
+                "CGEO.L", Decimal("42.55"), day, "yahoo_finance_intraday", volume=999, quote_currency="GBP",
+            )}, []
 
-    asyncio.run(MarketRefreshService(Prices(), _FakeFXProvider()).refresh(db, as_of=day))
-    price = db.scalar(select(MarketPrice).where(MarketPrice.company_id == company.id))
-    assert price.close == Decimal("4255")
+    result = asyncio.run(MarketRefreshService(Prices(), _FakeFXProvider()).refresh(db, as_of=day))
+    price = db.scalars(select(MarketPrice).where(MarketPrice.company_id == company.id)).one()
+    assert (price.open, price.high, price.low, price.close, price.volume) == (4200, 4300, 4150, 4250, 123)
     assert price.adj_close == adjusted
-    assert price.quote_currency == "GBX"
+    assert price.quote_currency == "GBX" and price.source == "yfinance"
+    assert close_basis(price.source) == "official_close"
+    assert result["stages"][0]["status"] == "ok" and result["stages"][0]["updated"] == 0
+    position = db.scalars(select(Position).where(Position.company_id == company.id)).one()
+    assert (position.as_of, position.market_price) == (day, Decimal("42.50"))
 
 
-@pytest.mark.parametrize("unit,expected", [("GBP", Decimal("4255")), (None, Decimal("4250"))])
+def test_same_session_spot_only_row_keeps_refreshing_with_spot_provenance(db):
+    _seed(db, 1)
+    company = db.scalars(select(Company)).one()
+    day = date(2026, 9, 22)
+    db.add(MarketPrice(company_id=company.id, date=day, close=98, volume=33,
+                       source="FMP", quote_currency="USD"))
+    db.commit()
+
+    class Prices:
+        async def fetch(self, companies, *, as_of):
+            return {company.ticker: PriceObservation(
+                company.ticker, Decimal("100"), day, "yahoo_finance_intraday", quote_currency="USD",
+            )}, []
+
+    result = asyncio.run(MarketRefreshService(Prices(), _FakeFXProvider()).refresh(db, as_of=day))
+    row = db.scalars(select(MarketPrice).where(MarketPrice.company_id == company.id, MarketPrice.date == day)).one()
+    assert (row.close, row.volume, row.adj_close, row.quote_currency) == (100, 33, None, "USD")
+    assert row.source == "yahoo_finance_intraday" and close_basis(row.source) == "spot_quote"
+    assert result["stages"][0]["updated"] == 1
+    position = db.scalars(select(Position).where(Position.company_id == company.id)).one()
+    assert (position.as_of, position.market_price) == (day, Decimal("100"))
+
+
+@pytest.mark.parametrize("unit", ["GBP", None])
 @pytest.mark.parametrize("adjusted", [None, Decimal("4200")])
-def test_financial_spot_preserves_all_ohlc_unit(db, unit, expected, adjusted):
+def test_financial_spot_preserves_all_ohlc_unit(db, unit, adjusted):
     from app.services.financial_ingestion_service import FinancialIngestionService
 
     day = date(2026, 9, 25)
@@ -758,7 +788,7 @@ def test_financial_spot_preserves_all_ohlc_unit(db, unit, expected, adjusted):
     service = FinancialIngestionService.__new__(FinancialIngestionService)
     asyncio.run(service._add_spot_price(db, company, FMP(), company.ticker))
     assert (bar.open, bar.high, bar.low) == (4200, 4300, 4150)
-    assert bar.close == expected
+    assert bar.close == 4250
     assert bar.quote_currency == "GBX"
     assert bar.adj_close == adjusted
 

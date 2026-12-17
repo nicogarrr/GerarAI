@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Protocol
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session, aliased
 
 from app.core.config import get_settings
@@ -24,7 +24,7 @@ from app.services.alert_rule_service import AlertRuleService
 from app.services.canonical_close import (
     NON_US_TICKER_SUFFIXES,
     bare_ticker_spot_allowed,
-    spot_preserves_official_identity,
+    is_official_close_source,
     spot_symbol_matches,
 )
 from app.services.connectors.base import UpstreamRateLimited
@@ -40,6 +40,7 @@ from app.services.propicks_price_service import yahoo_symbol
 from app.services.risk_service import RiskService
 from app.services.screener_alerts import notify_new_matches
 from app.services.screener_service import ScreenerService
+from app.services.spot_price_persistence import preserves_daily_bar
 from app.services.us_market_session import regular_session_date
 from app.valuation.currency import normalize_currency, reporting_currencies
 
@@ -578,15 +579,23 @@ class MarketRefreshService:
             existing_prices = {
                 (price.company_id, price.date): price
                 for price in db.scalars(
-                    select(MarketPrice).where(
-                        MarketPrice.company_id.in_([company.id for company, _ in observed]),
-                        MarketPrice.date.in_([obs.price_date for _, obs in observed]),
-                    )
+                    select(MarketPrice)
+                    .where(tuple_(MarketPrice.company_id, MarketPrice.date).in_(
+                        [(company.id, obs.price_date) for company, obs in observed]
+                    ))
+                    .order_by(MarketPrice.company_id, MarketPrice.date)
+                    # El sync de cierres puede escribir en paralelo. Mantener
+                    # la lectura y escritura por tanda, sin un UPDATE por fila.
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
                 ).all()
             }
         written_prices = 0
         for company, observation in observed:
             market = existing_prices.get((company.id, observation.price_date))
+            if is_official_close_source(observation.source):
+                price_errors.append({"ticker": company.ticker, "reason": "official_source_for_spot"})
+                continue
             if market is None:
                 # A SPOT price is not a daily bar. Writing one overwrote the
                 # real open/high/low/close of that session and set
@@ -609,15 +618,13 @@ class MarketRefreshService:
                     quote_currency=observation.quote_currency,
                 )
                 db.add(market)
-            elif spot_preserves_official_identity(market.source) and observation.price_date < as_of:
-                # Barra de una sesion YA cerrada con el cierre oficial del
-                # OHLCV: un spot tardio del proveedor (0,01 % de deriva) no la
-                # pisa ni le cambia la fuente.
+            elif preserves_daily_bar(market):
+                # Cartera se revalúa con la fila persistida. El spot de la
+                # misma sesión no reemplaza ni el cierre oficial ni su volumen.
                 continue
             else:
-                # An existing row is a real bar from the OHLCV path: update
-                # only the close, never the session's open/high/low.
                 close = observation.price
+                quote_currency = market.quote_currency
                 if market.quote_currency != observation.quote_currency:
                     # Una fila legacy sin divisa no se puede convertir por
                     # magnitud. Pero si la barra nueva coincide con la divisa
@@ -629,12 +636,12 @@ class MarketRefreshService:
                         new_unit = normalize_currency(observation.quote_currency)[0]
                         company_unit = normalize_currency(company.currency)[0]
                         if new_unit and new_unit == company_unit:
-                            market.quote_currency = observation.quote_currency
+                            quote_currency = observation.quote_currency
                             close = observation.price
                         else:
                             close = None
                     else:
-                        # Preserve adjusted history in its stored unit.
+                        # No mezclar magnitudes dentro de la fila spot.
                         close = (
                             price_in_currency(
                                 observation.price, quote_currency=observation.quote_currency,
@@ -645,14 +652,8 @@ class MarketRefreshService:
                         price_errors.append({"ticker": company.ticker, "reason": "incompatible_bar_unit"})
                         continue
                 market.close = close
-                # Barra oficial de hoy: el spot refresca el close pero no le
-                # cambia la fuente; si no, la fecha salia de la serie
-                # canonica y alerta/ficha fechaban cierres distintos.
-                if not spot_preserves_official_identity(market.source):
-                    market.source = observation.source
-                # OHL and adjusted values keep their original unit.
-                # El volumen solo se toca cuando el proveedor trae uno nuevo:
-                # un None intradia nunca pisa el volumen real de la barra.
+                market.source = observation.source
+                market.quote_currency = quote_currency
                 if observation.volume is not None:
                     market.volume = observation.volume
             written_prices += 1
