@@ -557,3 +557,15 @@ def test_knowledge_runs_two_coded_replicas_without_container_name():
     service = _load_compose()["services"]["worker-knowledge"]
     assert service["deploy"]["replicas"] == 2
     assert "container_name" not in service
+
+
+def test_knowledge_replicas_cpu_aggregate_leaves_half_the_host_to_the_web():
+    """2 replicas x techo por replica <= 2,00 CPU (host de 4): al codificar
+    la segunda replica el techo de 2,50 no se dividio y el agregado quedo
+    en 5,00, hambreando backend/postgres/frontend (17-dic-2026: load
+    7,7-9,8, peticiones de 6-16 s y timeouts del frontend sin reinicios).
+    El indexado es lote; el camino interactivo manda."""
+    service = _load_compose()["services"]["worker-knowledge"]
+    replicas = int(service["deploy"]["replicas"])
+    cpus = float(service["deploy"]["resources"]["limits"]["cpus"])
+    assert replicas * cpus <= 2.0, (replicas, cpus)
