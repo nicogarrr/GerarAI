@@ -27,6 +27,14 @@ async function show(overrides: Partial<CatalystCalendar>, locale = 'es') {
     expect(document.body).not.toHaveTextContent('detalle interno');
 }
 
+// La lista también anuncia un resumen. Selecciona el aviso por su texto,
+// sin confundirlo con ese resumen ni con otro aviso de distinto alcance.
+function announcedNotice(text: RegExp) {
+    const matches = screen.getAllByRole('status').filter((node) => text.test(node.textContent ?? ''));
+    expect(matches).toHaveLength(1);
+    return matches[0]!;
+}
+
 describe('cobertura del calendario por fuente', () => {
     it.each(['ok', 'partial', 'unavailable'] as const)('no confunde ausencia de datos y cero eventos (%s)', async status => {
         request.locale = 'es';
@@ -39,44 +47,41 @@ describe('cobertura del calendario por fuente', () => {
         const host = document.createElement('div');
         host.innerHTML = await new Response(stream).text();
         expect(host.textContent?.includes('0 eventos')).toBe(status === 'ok');
-        expect(host.textContent?.includes('Sin eventos en este rango')).toBe(status === 'ok');
+        expect(host.textContent?.includes('Sin eventos de tu cartera ni de tu watchlist')).toBe(status === 'ok');
         expect(host.querySelector('ol')).toBeNull();
     });
     it('un fallo exclusivo de SEC no culpa a NASDAQ ni oculta pagos importados', async () => {
         await show({ incomplete_sources: ['filings'] });
         openInfoTips();
-        const status = screen.getByRole('status');
-        expect(status).toHaveTextContent('10-Q/10-K (SEC)');
-        expect(status).not.toHaveTextContent('NASDAQ');
+        announcedNotice(/10-Q\/10-K \(SEC\)/);
+        expect(screen.getAllByRole('status').every((notice) => !/\bNASDAQ\b/.test(notice.textContent ?? ''))).toBe(true);
         expect(screen.getByText('Historial importado')).toBeVisible();
         expect(screen.getByText('0,5000 EUR por acción')).toBeVisible();
     });
     it('una caída total conserva el pago y distingue los días con copia guardada', async () => {
         await show({ status: 'unavailable', incomplete_sources: ['earnings', 'dividends', 'filings'], stale_days: ['2026-11-10'] });
         openInfoTips();
-        const notices = screen.getAllByRole('status');
-        expect(notices).toHaveLength(2);
-        expect(notices[0]).toHaveTextContent('Resultados (NASDAQ)');
-        expect(notices[0]).toHaveTextContent('Ex-dividendo (NASDAQ)');
-        expect(notices[0]).toHaveTextContent('10-Q/10-K (SEC)');
-        expect(notices[1]).toHaveTextContent(/Copia guardada de .*10.* con más de una hora/);
+        const coverage = announcedNotice(/Resultados \(NASDAQ\)/);
+        expect(coverage).toHaveTextContent('Ex-dividendo (NASDAQ)');
+        expect(coverage).toHaveTextContent('10-Q/10-K (SEC)');
+        const stale = announcedNotice(/Copia guardada de .*10.* con más de una hora/);
+        expect(stale).not.toBe(coverage);
         expect(screen.getByText('Pago de dividendo')).toBeVisible();
         expect(document.body).not.toHaveTextContent('no se pueden mostrar');
     });
     it('la versión antigua de la API no identifica por error al proveedor', async () => {
         await show({ status: 'unavailable', events: [], count: 0 });
-        openInfoTips();
-        const notice = screen.getByRole('status');
-        expect(notice).toHaveTextContent('no responde');
+        // El vacío degradado se anuncia en el cuerpo, sin abrir una viñeta.
+        const notice = announcedNotice(/no responde/);
+        expect(notice).toBeVisible();
         expect(notice).not.toHaveTextContent(/NASDAQ|SEC/);
-        expect(document.body).not.toHaveTextContent('Sin eventos en este rango');
+        expect(document.body).not.toHaveTextContent('Sin eventos de tu cartera ni de tu watchlist');
     });
     it('en inglés solo nombra la cobertura afectada', async () => {
         await show({ incomplete_sources: ['earnings'] }, 'en');
         openInfoTips();
-        const status = screen.getByRole('status');
-        expect(status).toHaveTextContent('Earnings (NASDAQ)');
-        expect(status).not.toHaveTextContent(/SEC|Ex-dividend/);
+        announcedNotice(/Earnings \(NASDAQ\)/);
+        expect(screen.getAllByRole('status').every((notice) => !/\bSEC\b|\bEx-dividend\b/.test(notice.textContent ?? ''))).toBe(true);
         expect(screen.getByText('Imported history')).toBeVisible();
     });
 });
