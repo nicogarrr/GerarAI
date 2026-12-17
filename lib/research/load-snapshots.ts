@@ -125,9 +125,12 @@ export async function readSnapshotBatches<S>(
         // limitador o nunca despachados): son los únicos re-leíbles. Un
         // timeout ya tuvo su reintento partido y un `missing` es definitivo.
         const pressured = new Set<string>();
-        let roundPressure: SnapshotPressure | null = null;
+        // Holder y no `let`: la presión se asigna dentro del closure de
+        // fetchBatches y TS estrechaba la variable a null, dejando
+        // pressure.retryAfterSeconds en never al salir de la ronda.
+        const roundState: { pressure: SnapshotPressure | null } = { pressure: null };
         const batches = await fetchBatches(pending, batchSize, async (batch) => {
-            if (roundPressure) {
+            if (roundState.pressure) {
                 batch.forEach((ticker) => pressured.add(ticker));
                 return null;
             }
@@ -136,7 +139,7 @@ export async function readSnapshotBatches<S>(
             } catch (error) {
                 const found = snapshotPressure(error);
                 if (found) {
-                    roundPressure ??= found;
+                    roundState.pressure ??= found;
                     batch.forEach((ticker) => pressured.add(ticker));
                     return null;
                 }
@@ -145,7 +148,7 @@ export async function readSnapshotBatches<S>(
                 const snapshots: Record<string, S> = {};
                 const missing: string[] = [];
                 for (const half of [batch.slice(0, mid), batch.slice(mid)]) {
-                    if (roundPressure) {
+                    if (roundState.pressure) {
                         missing.push(...half);
                         half.forEach((ticker) => pressured.add(ticker));
                         continue;
@@ -159,7 +162,7 @@ export async function readSnapshotBatches<S>(
                     } catch (halfError) {
                         const halfPressure = snapshotPressure(halfError);
                         if (halfPressure) {
-                            roundPressure ??= halfPressure;
+                            roundState.pressure ??= halfPressure;
                             half.forEach((ticker) => pressured.add(ticker));
                         }
                         missing.push(...half);
@@ -171,7 +174,7 @@ export async function readSnapshotBatches<S>(
         batches.forEach((part, index) => {
             parts.push({ tickers: pending.slice(index * batchSize, (index + 1) * batchSize), part });
         });
-        pressure = roundPressure;
+        pressure = roundState.pressure;
         const retryAfterMs = pressure?.retryAfterSeconds != null
             ? Math.ceil(pressure.retryAfterSeconds * 1000)
             : null;

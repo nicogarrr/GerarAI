@@ -108,9 +108,12 @@ export function navExactMatch(haystacks: readonly string[], term: string): boole
  */
 export function mergeNavGroups<G extends { sectionTitle: string; items: readonly { item: { href: string } }[] }>(
     groups: readonly G[],
-): G[] {
-    const out: G[] = [];
-    const byTitle = new Map<string, G>();
+): Array<Omit<G, 'items'> & { items: G['items'][number][] }> {
+    // El retorno declara lo que de verdad se construye (el grupo sin su
+    // items original y con la lista fusionada mutable): afirmar `as G`
+    // sobre el spread no era demostrable para un G genérico.
+    const out: Array<Omit<G, 'items'> & { items: G['items'][number][] }> = [];
+    const byTitle = new Map<string, (typeof out)[number]>();
     const seenHrefs = new Set<string>();
     for (const group of groups) {
         const fresh = group.items.filter(({ item }) => {
@@ -122,12 +125,12 @@ export function mergeNavGroups<G extends { sectionTitle: string; items: readonly
         const titleKey = group.sectionTitle ? normalizeNavSearchTerm(group.sectionTitle) : '';
         const existing = titleKey ? byTitle.get(titleKey) : undefined;
         if (!existing) {
-            const copy = { ...group, items: [...fresh] } as G;
+            const copy: (typeof out)[number] = { ...group, items: [...fresh] };
             out.push(copy);
             if (titleKey) byTitle.set(titleKey, copy);
             continue;
         }
-        (existing as { items: { item: { href: string } }[] }).items.push(...fresh);
+        existing.items.push(...fresh);
     }
     return out;
 }

@@ -302,7 +302,13 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     }
                     return { data: { ...user, ...legalAcceptanceStamp(), ...chosen, ...accountStatus } };
                 },
-                after: async (createdUser: { id: string; email?: string | null; name?: string | null }, ctx?: { path?: string; params?: Record<string, unknown> }) => {
+                // Sin anotaciones en los parámetros: anotar `ctx` con una forma
+                // propia no encajaba con GenericEndpointContext | null y TS
+                // degradaba la inferencia de Options de betterAuth, con lo que
+                // los endpoints del plugin twoFactor desaparecían de auth.api
+                // (enableTwoFactor/verifyTOTP/disableTwoFactor). Inferidos, el
+                // usuario creado y el contexto llegan con su tipo real.
+                after: async (createdUser, ctx) => {
                     if (autoApprove) return;
                     // Alta OAuth: ya nació aprobada; no se crea registro
                     // de aprobación ni se avisa a Nico como pendiente.

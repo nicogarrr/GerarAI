@@ -64,7 +64,10 @@ export async function fetchAlertsOverview(
     // Sin signal compartida: abortar el overview no debe matar la bandeja,
     // que tiene su propio plazo en fetchAlertInbox.
     let pending = true;
-    let delivered: AlertsInboxArrival | null = null;
+    // Holder y no `let`: la asignación ocurre en el .then de la bandeja y
+    // TS estrechaba la variable a null (nunca ve la asignación del closure),
+    // dejando `delivered` en never al leer accessStatus.
+    const inboxState: { delivered: AlertsInboxArrival | null } = { delivered: null };
     const inbox = fetchAlertInbox(0, true, undefined, search)
         .then((value) => ({ value }), (error: unknown) => ({ error }))
         .finally(() => { pending = false; });
@@ -75,9 +78,9 @@ export async function fetchAlertsOverview(
             // expiró) dejaba la página sin total y la campana en blanco
             // hasta el siguiente refresco, con el dato ya en la mano. La
             // secuencia del gestor descarta llegadas de cargas superadas.
-            if (delivered) return;
-            delivered = arrivalOf(read);
-            onInbox(delivered);
+            if (inboxState.delivered) return;
+            inboxState.delivered = arrivalOf(read);
+            onInbox(inboxState.delivered);
         });
     }
     try {
@@ -95,33 +98,33 @@ export async function fetchAlertsOverview(
             // cerrado (ni apague «Calculando…») antes de esa llegada.
             return {
                 result, telegramStatus, recent: [],
-                ...(pending && !delivered ? { inboxPending: true } : {}),
-                ...(delivered && 'inboxError' in delivered ? { inboxError: true } : {}),
+                ...(pending && !inboxState.delivered ? { inboxPending: true } : {}),
+                ...(inboxState.delivered && 'inboxError' in inboxState.delivered ? { inboxError: true } : {}),
             };
         }
-        if (delivered) {
+        if (inboxState.delivered) {
             // La bandeja ya se pintó: ni preview con la muestra ni un
             // segundo onInbox. Un acceso retirado sigue mandando.
-            if ('accessStatus' in delivered) {
-                throw new Error(`alerts overview http ${delivered.accessStatus}`);
+            if ('accessStatus' in inboxState.delivered) {
+                throw new Error(`alerts overview http ${inboxState.delivered.accessStatus}`);
             }
             return {
                 result, telegramStatus, recent, page: null,
                 inboxPending: true, inboxDelivered: true,
-                ...('inboxError' in delivered ? { inboxError: true } : {}),
+                ...('inboxError' in inboxState.delivered ? { inboxError: true } : {}),
             };
         }
         if (pending) {
             onPreview?.({ result, telegramStatus, recent });
             void inbox.then((read) => {
-                if (delivered) return;
-                delivered = arrivalOf(read);
-                onInbox?.(delivered);
+                if (inboxState.delivered) return;
+                inboxState.delivered = arrivalOf(read);
+                onInbox?.(inboxState.delivered);
             });
             return { result, telegramStatus, recent, page: null, inboxPending: true };
         }
         const read = await inbox;
-        delivered = arrivalOf(read);
+        inboxState.delivered = arrivalOf(read);
         if ('error' in read) {
             const status = read.error instanceof Error
                 ? /^alert inbox http (401|403|429)$/.exec(read.error.message)?.[1] : undefined;
