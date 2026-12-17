@@ -182,15 +182,27 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
     return null;
   }
 
-  const methodFromInit = (init) => {
+  const literalMethods = (expression) => {
+    if (ts.isStringLiteralLike(expression)) return [expression.text.toLowerCase()];
+    if (ts.isParenthesizedExpression(expression)) return literalMethods(expression.expression);
+    if (ts.isConditionalExpression(expression)) {
+      const yes = literalMethods(expression.whenTrue);
+      const no = literalMethods(expression.whenFalse);
+      if (yes && no) return [...new Set([...yes, ...no])];
+    }
+    return null;
+  };
+
+  const methodsFromInit = (init) => {
     if (init && ts.isObjectLiteralExpression(init)) {
       for (const prop of init.properties) {
-        if (ts.isPropertyAssignment(prop) && prop.name.getText() === 'method' && ts.isStringLiteral(prop.initializer)) {
-          return prop.initializer.text.toLowerCase();
+        if (ts.isPropertyAssignment(prop) && prop.name.getText() === 'method') {
+          // Keep the prior fallback for expressions this scanner cannot resolve.
+          return literalMethods(prop.initializer) ?? ['get'];
         }
       }
     }
-    return 'get';
+    return ['get'];
   };
 
   const enclosingFunction = (node) => {
@@ -355,24 +367,31 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
             const matches = matchSpecPath(pat);
             const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
             const lineNo = line + 1;
+            const methods = helper.fixedMethod ? [helper.fixedMethod] : methodsFromInit(
+              helper.initIndex != null ? node.arguments[helper.initIndex] : undefined,
+            );
             if (!matches.length) {
               if (pat.startsWith('/')) {
-                const method = helper.fixedMethod ?? methodFromInit(helper.initIndex != null ? node.arguments[helper.initIndex] : undefined);
                 const item = { file: rel, line: lineNo, pattern: pat.replace(/\0/g, '${...}') };
                 stats.unmatched.push({ ...item, reason: pat.includes('\0') ? 'dynamic-unresolved' : 'static-missing' });
-                if (!pat.includes('\0')) findings.push({ kind: 'ENDPOINT_NOT_IN_SPEC', ...item, endpoint: `${method.toUpperCase()} ${pat.split('?')[0]}` });
+                if (!pat.includes('\0')) {
+                  for (const method of methods) findings.push({ kind: 'ENDPOINT_NOT_IN_SPEC', ...item, endpoint: `${method.toUpperCase()} ${pat.split('?')[0]}` });
+                }
               }
-            } else {
-              const specPath = matches[0];
-              const method = helper.fixedMethod ?? methodFromInit(helper.initIndex != null ? node.arguments[helper.initIndex] : undefined);
+            }
+            const specPath = matches[0];
+            const typeNode = node.typeArguments?.[0];
+            if (specPath && methods.some((method) => spec.paths[specPath]?.[method])) {
+              if (typeNode) stats.typed++;
+              else stats.untyped++;
+            }
+            for (const method of specPath ? methods : []) {
               const op = spec.paths[specPath]?.[method];
               const ctx = { file: rel, line: lineNo, endpoint: `${method.toUpperCase()} ${specPath}` };
               if (!op) {
                 findings.push({ kind: 'METHOD_NOT_IN_SPEC', ...ctx, available: Object.keys(spec.paths[specPath] ?? {}) });
               } else {
-                const typeNode = node.typeArguments?.[0];
                 if (typeNode) {
-                  stats.typed++;
                   const t = checker.getTypeFromTypeNode(typeNode);
                   if (!(t.flags & ts.TypeFlags.Any) && !(t.flags & ts.TypeFlags.Unknown)) {
                     const rs = successSchema(op);
@@ -390,7 +409,7 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
                       }
                     }
                   }
-                } else stats.untyped++;
+                }
                 const q = queryNamesFromArg(node.arguments[0]);
                 const fnNode = enclosingFunction(node);
                 let holeCalls = 0;
