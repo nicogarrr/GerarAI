@@ -1139,7 +1139,13 @@ export function marginOfSafetyDisplay(
     // cifra normal en ninguna superficie (tesis, memo, pública, PDF).
     if (m < -4 * (1 + 1e-9) || m > 0.8 * (1 + 1e-9)) return naFor(locale);
     if (m < -1) return `≤ ${formatPercent(-1, {}, naFor(locale), locale)}`;
-    return formatPercent(m, {}, naFor(locale), locale);
+    // Un margen no nulo nunca se trunca a «0,0 %»: decimales hasta ver
+    // la primera cifra significativa (el 0 exacto sigue «0,0 %»).
+    const percent = Math.abs(m * 100);
+    const digits = percent === 0 || percent >= 0.05
+      ? 1
+      : Math.min(6, Math.ceil(-Math.log10(percent)));
+    return formatPercent(m, { digits }, naFor(locale), locale);
 }
 
 
