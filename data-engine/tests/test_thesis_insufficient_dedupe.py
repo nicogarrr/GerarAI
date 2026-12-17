@@ -20,6 +20,18 @@ def _cleanup():
     base._clean_asts_evidence()
 
 
+@pytest.fixture(autouse=True)
+def _sin_cache_incremental(monkeypatch):
+    # Estos tests ejercitan el dedupe QA-6 de la generación COMPLETA. El
+    # atajo incremental (research_cache, activo por defecto) devuelve la
+    # versión cacheada sin correr el motor de valoración, así que un cambio
+    # de motivo/método/inputs del motor no le llega; su contrato lo cubre
+    # tests/test_research_incremental_cache.py.
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "research_incremental_enabled", False)
+
+
 def _versions():
     db = SessionLocal()
     try:
