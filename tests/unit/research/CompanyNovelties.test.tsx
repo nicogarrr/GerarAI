@@ -68,7 +68,7 @@ describe('CompanyNovelties', () => {
     it('sin items: N/D con motivo y sin lista', async () => {
         fetchMock.mockResolvedValueOnce(json({ dias: 14, total_historias: 0, items: [], motivo_nd: 'sin_noticias_guardadas_en_la_ventana' }));
         render(<CompanyNovelties ticker="AST" />);
-        await screen.findByText(/N\/D: no hay noticias guardadas en los últimos 14 días/);
+        await screen.findByText(/N\/D: no hay novedades verificadas de esta empresa en los últimos 14 días/);
         expect(screen.queryByRole('list')).toBeNull();
     });
 
@@ -76,7 +76,7 @@ describe('CompanyNovelties', () => {
         fetchMock.mockRejectedValueOnce(new Error('x'));
         const { unmount } = render(<CompanyNovelties ticker="AST" />);
         await screen.findByText(/Novedades no disponibles ahora/);
-        expect(screen.queryByText(/N\/D: no hay noticias/)).toBeNull();
+        expect(screen.queryByText(/N\/D: no hay novedades verificadas/)).toBeNull();
         unmount();
         fetchMock.mockResolvedValueOnce(json({ status: 'unavailable' }, 502));
         render(<CompanyNovelties ticker="AST" />);
@@ -109,6 +109,6 @@ describe('CompanyNovelties', () => {
         fetchMock.mockResolvedValueOnce(json(body));
         render(<CompanyNovelties ticker="AST" />);
         await screen.findByText(/Novedades no disponibles ahora/);
-        expect(screen.queryByText(/N\/D: no hay noticias/)).toBeNull();
+        expect(screen.queryByText(/N\/D: no hay novedades verificadas/)).toBeNull();
     });
 });
