@@ -2,11 +2,12 @@
 
 import { useEffect, useState, type ComponentType } from 'react';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
+import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { useT } from '@/lib/i18n/client';
 import ChartLoadRecovery from './ChartLoadRecovery';
 import { CHART_LOAD_LIMIT_MS, loadTechnicalChart } from './technical-chart-chunks';
 
-type ChartProps = { snapshot: CompanyMarketSnapshot; defaultRange?: '1D' | '5D' | '1M' | '1A'; defaultChartType?: 'line' | 'candles' };
+type ChartProps = { snapshot: CompanyMarketSnapshot; defaultRange?: '1D' | '5D' | '1M' | '1A'; defaultChartType?: 'line' | 'candles'; headerQuote?: ExtendedQuote | null };
 type ChartState = { kind: 'loading' | 'failed' } | { kind: 'ready'; Chart: ComponentType<ChartProps> };
 
 export function CompanyTechnicalWorkspace(props: ChartProps) {
