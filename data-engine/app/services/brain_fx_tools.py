@@ -370,7 +370,10 @@ def _answer_with_rate(
     """Compone la respuesta: tipo en ambos sentidos, fecha, fuente y aviso."""
     inverse = Decimal("1") / rate
     age = (date.today() - rate_date).days
-    # En una consulta histórica el tipo viejo es lo pedido, no un aviso.
+    # El respaldo guardado llega aquí capado a MAX_FX_AGE_DAYS (fail-closed
+    # en la consulta), pero el tipo VIVO no valida edad: si el XML oficial
+    # llega atrasado, el desfase se declara en vez de ocultarse. En una
+    # consulta histórica el tipo viejo es lo pedido, no un aviso.
     stale = not historical and age > MAX_FX_AGE_DAYS
     parts: list[str] = []
     if english:
