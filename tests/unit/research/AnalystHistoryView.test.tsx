@@ -30,7 +30,7 @@ const es = (ui: React.ReactNode) => render(<LocaleProvider locale="es">{ui}</Loc
 const en = (ui: React.ReactNode) => render(<LocaleProvider locale="en">{ui}</LocaleProvider>);
 
 describe('AnalystHistoryView', () => {
-  it('opens on the best horizon, says which, and lists top/bottom firms with the simple consensus', () => {
+  it('opens on the best horizon, says which, and lists top/bottom firms without a second analyst target', () => {
     es(<AnalystHistoryView data={available} />);
     expect(screen.getByText('Historial de analistas')).toBeInTheDocument();
     expect(screen.getByTestId('analyst-history-best')).toHaveTextContent('Mejor horizonte para este valor: 6 meses');
@@ -40,7 +40,9 @@ describe('AnalystHistoryView', () => {
     expect(screen.getByText('9,2 pts menos de error que sus pares')).toBeInTheDocument();
     expect(screen.getByText('45,2 pts más de error que sus pares')).toBeInTheDocument();
     expect(screen.getByTestId('analyst-history-small-sample')).toHaveTextContent('13 firmas');
-    expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('Media del historial (240 objetivos acumulados, no es el consenso vigente)');
+    // Fuente única: sin media del historial compitiendo con el consenso canónico.
+    expect(screen.queryByTestId('analyst-history-consensus')).not.toBeInTheDocument();
+    expect(screen.queryByText(/223,68|Media del historial/)).not.toBeInTheDocument();
     expect(screen.queryByText(/inteligente|ponderado/i)).not.toBeInTheDocument();
     expect(screen.getByTestId('analyst-history-rating-note')).toHaveTextContent('No es una señal validada');
     fireEvent.click(screen.getByRole('button', { name: /12 meses/ }));
@@ -55,7 +57,8 @@ describe('AnalystHistoryView', () => {
     expect(screen.getByText('Most accurate')).toBeInTheDocument();
     expect(screen.getByText('9.2 pts less error than peers')).toBeInTheDocument();
     expect(screen.getByText('45.2 pts more error than peers')).toBeInTheDocument();
-    expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('History mean (240 accumulated targets, not the current consensus)');
+    expect(screen.queryByTestId('analyst-history-consensus')).not.toBeInTheDocument();
+    expect(screen.queryByText(/223\.68|History mean/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Historial|Consenso|meses|firmas|Mejor/)).not.toBeInTheDocument();
   });
 
@@ -79,7 +82,7 @@ describe('AnalystHistoryView', () => {
   });
 
 
-  it('jerarquía móvil: stats clave destacadas y consenso con media y potencial prominentes', () => {
+  it('jerarquía móvil: stats clave destacadas, sin segunda cifra de analistas', () => {
     es(<AnalystHistoryView data={available} />);
     const stats = screen.getByTestId('analyst-history-stats');
     expect(stats).toHaveTextContent('50 %'); // dirección acertada (0.5)
@@ -88,37 +91,20 @@ describe('AnalystHistoryView', () => {
     expect(stats).toHaveTextContent('Dirección acertada');
     expect(stats).toHaveTextContent('Error mediano');
     expect(stats).toHaveTextContent('Objetivos vencidos');
-    const consensus = screen.getByTestId('analyst-history-consensus');
-    expect(screen.getByTestId('analyst-history-consensus-mean')).toHaveTextContent('223,68');
-    expect(consensus).toHaveTextContent('potencial +27,5 %');
-    expect(consensus).toHaveTextContent('media de 22 firmas');
-    expect(consensus).toHaveTextContent('frente a 175,4');
+    expect(screen.queryByTestId('analyst-history-consensus')).not.toBeInTheDocument();
     // Las advertencias de veracidad siguen presentes
     expect(screen.getByTestId('analyst-history-rating-note')).toHaveTextContent('No es una señal validada');
     expect(screen.queryByText(/Fuente:/)).not.toBeInTheDocument();
   });
 
-  it('con cotización de la cabecera, la media del historial usa ese precio (no el de referencia del backend)', () => {
-    // Vivo 2026-12-11: el historial decía «frente a 125,28» y el consenso
-    // «frente a 126,00/126,30». Media 223,68 frente a cabecera 200 → +11,8 %,
-    // no el +27,5 % del backend contra 175,4.
+  it('ni con cotización de cabecera pinta una media propia (fuente única de analistas)', () => {
+    // BRK.B: la media simple del historial (564) competía con la media del
+    // consenso canónico (628) en la misma ficha. El historial es acierto
+    // de objetivos vencidos; el objetivo vigente vive en Vistazo/panel.
     es(<AnalystHistoryView data={available} headerQuote={quote(200)} />);
-    const consensus = screen.getByTestId('analyst-history-consensus');
-    expect(consensus).toHaveTextContent('potencial +11,8 %');
-    expect(consensus).toHaveTextContent('frente a 200,00');
-    expect(consensus).toHaveTextContent('cotización de la cabecera');
-    expect(consensus).not.toHaveTextContent('175,4');
-  });
-
-  it('sin cotización válida (o en otra divisa sin tipo de cambio), conserva el potencial del backend', () => {
-    const first = es(<AnalystHistoryView data={available} headerQuote={quote(null)} />);
-    const consensus = screen.getByTestId('analyst-history-consensus');
-    expect(consensus).toHaveTextContent('potencial +27,5 %');
-    expect(consensus).toHaveTextContent('frente a 175,4');
-    first.unmount();
-    const { unmount } = es(<AnalystHistoryView data={available} headerQuote={quote(150, 'EUR')} />);
-    expect(screen.getByTestId('analyst-history-consensus')).toHaveTextContent('frente a 175,4');
-    unmount();
+    expect(screen.queryByTestId('analyst-history-consensus')).not.toBeInTheDocument();
+    expect(screen.queryByText(/223,68|potencial \+27,5|media de 22 firmas/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('analyst-history-stats')).toBeInTheDocument();
   });
 
   it('loading skeleton announces itself', () => {
@@ -135,9 +121,9 @@ describe('AnalystHistoryView fallback branches', () => {
     expect(screen.queryByTestId('analyst-history-stats')).not.toBeInTheDocument();r.unmount();
     es(<AnalystHistoryView data={{...available,status:'unavailable'}}/>);expect(screen.getByRole('status')).toHaveTextContent('No se pudo consultar');
   });
-  it.each([-10,0,null])('formats sparse horizon data and consensus upside %s', (upside) => {
+  it.each([-10,0,null])('formats sparse horizon data and ignores consensus upside %s', (upside) => {
     es(<AnalystHistoryView data={{...available,currency:' ',best_horizon:null,source:null,rating_changes:{window_days:null,upgrades:null,downgrades:1},horizons:[{...available.horizons[0],horizon:'12m',direction_hit_rate:null,median_abs_error_pct:null,small_sample_firms:0,top:[{...firm('Sparse',0),relative_error:null}],bottom:[]}],consensus:{...available.consensus!,upside_percent:upside,reference_price:0}} as unknown as AnalystHistory}/>);
-    expect(screen.getByTestId('analyst-history-consensus')).toBeInTheDocument();expect(screen.getByText('Sparse')).toBeInTheDocument();
+    expect(screen.queryByTestId('analyst-history-consensus')).not.toBeInTheDocument();expect(screen.getByText('Sparse')).toBeInTheDocument();
   });
   it('accepts a payload without horizons, rating changes or currency',()=>{
     es(<AnalystHistoryView data={{...available,horizons:undefined,best_horizon:null,currency:null,consensus:null,rating_changes:null} as unknown as AnalystHistory}/>);
