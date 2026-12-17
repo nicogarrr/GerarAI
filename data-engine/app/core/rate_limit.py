@@ -240,9 +240,14 @@ async def _record_hit(
     ``degraded`` es True cuando el store global no respondio y el hit se
     conto en el deque local del proceso: ahi el limite efectivo se divide
     entre los workers (_local_worker_divisor) para que el agregado no se
-    multiplique. Redis-only ``retain_first`` reports the attempted count but
-    retains only the accepted hits, so a denied retry cannot extend an MCP
-    window.
+    multiplique. ``retain_first`` reports the attempted count but retains
+    only the accepted hits, so a denied retry cannot extend the window:
+    sin esto, un cliente que reintenta durante el 429 (la UI reintenta
+    sola) renueva su propio bloqueo y no se recupera nunca hasta parar
+    60 s seguidos (17-dic-2026: 364 respuestas 429 en ~15 min de retest,
+    un tercio del trafico, con la ficha reintentando en bucle). El
+    limitador de fallos de auth NO lo usa: ahi el reintento denegado si
+    debe seguir contando contra el atacante.
     """
     now = _now()
     if use_redis:
@@ -286,6 +291,14 @@ async def _record_hit(
         cutoff = now - window_seconds
         while hits and hits[0] <= cutoff:
             hits.popleft()
+        if retain_first is not None:
+            # Mismo reparto que el limite efectivo degradado de los
+            # llamantes: cada proceso retiene su cuota, no el total.
+            retain = max(1, retain_first // _local_worker_divisor())
+            if len(hits) >= retain:
+                # Denegado: se informa el intento pero no se retiene, para
+                # que reintentar no empuje la ventana (ver docstring).
+                return len(hits) + 1, _retry_after(hits[0], now, window_seconds), True
         hits.append(now)
         return len(hits), _retry_after(hits[0], now, window_seconds), True
 
@@ -334,6 +347,7 @@ async def enforce_rate_limit(
                 f"method={request.method} path={request.url.path} "
                 f"ticker={ticker_from_path(request.url.path) or '-'} tier={tier}"
             ),
+            retain_first=limit,
         )
     except RateLimitBackendUnavailable as exc:
         # Sin este log el 503 solo existia en el access log (rafaga AMZN del
@@ -405,6 +419,7 @@ async def enforce_llm_test_rate_limit(
             use_redis=not settings.is_local_environment,
             redis_url=settings.redis_url,
             degrade_to_local=not settings.is_production,
+            retain_first=limit,
         )
     except RateLimitBackendUnavailable as exc:
         logger.warning(
@@ -547,6 +562,7 @@ async def _enforce_ip_bucket(request: Request, bucket: str, limit: int) -> None:
             use_redis=not settings.is_local_environment,
             redis_url=settings.redis_url,
             degrade_to_local=not settings.is_production,
+            retain_first=limit,
         )
     except RateLimitBackendUnavailable as exc:
         logger.warning(
