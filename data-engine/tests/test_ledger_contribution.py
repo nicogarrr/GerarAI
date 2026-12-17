@@ -211,6 +211,7 @@ def test_missing_end_value_in_base_is_honest_null_not_total_loss(db):
     _usd_base(db)
     company = _company(db)
     position = _position(db, company, qty=10, price=150)
+    position.currency = "GBP"  # La cartera es USD; el valor nativo no sustituye una conversión ausente.
     position.market_value_base = None
     db.commit()
     _tx(db, company, "buy", 10, 100, date(2025, 6, 1))
