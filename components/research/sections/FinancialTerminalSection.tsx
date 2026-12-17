@@ -15,6 +15,7 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import { formatProvenanceValue } from '@/lib/research/provenance-format';
+import { hasUnverifiedResearchMoneyUnit } from '@/lib/research/monetary-unit';
 import { annualSummary, precedingThreeAnnualCloses } from '@/lib/research/terminal-summary';
 import { sortTerminalSeries, terminalMetricProvenance, terminalSourceCategory, type TerminalSourceCategory } from '@/lib/research/terminal-provenance';
 import FundamentalOverlayChart from '@/components/research/FundamentalOverlayChart';
@@ -123,9 +124,13 @@ function label(value: string | null | undefined, t: TranslateFn): string {
 }
 
 function value(raw: string | number | null, unit: string, t: TranslateFn, locale: Locale) {
-  if (raw === null || !Number.isFinite(Number(raw))) return naFor(locale);
+  if (raw === null || String(raw).trim() === '' || !Number.isFinite(Number(raw))) return naFor(locale);
   if (!unit?.trim()) return t('research.terminalSection.noUnit');
-  return formatProvenanceValue(raw, unit, locale);
+  const amount = formatProvenanceValue(raw, unit, locale);
+  return hasUnverifiedResearchMoneyUnit(unit) ? <>
+    <span>{amount}</span>
+    <span className="mt-1 block text-xs font-medium text-amber-200">{t('research.monetaryUnitUnverified')}</span>
+  </> : amount;
 }
 
 /**

@@ -4,6 +4,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { naFor } from '@/lib/format';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { formatResearchMetric } from '@/lib/research/metric-value';
+import { hasUnverifiedResearchMoneyUnit } from '@/lib/research/monetary-unit';
 import {
   type ResearchTtm,
   ttmHasData,
@@ -49,6 +50,8 @@ export function TtmPanel({ ttm, locale = DEFAULT_LOCALE }: { ttm: ResearchTtm | 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {metrics.map((metric) => {
           const quarters = ttmQuartersText(metric.quarters, locale);
+          const unitUnverified = metric.value !== null && String(metric.value).trim() !== ''
+            && Number.isFinite(Number(metric.value)) && hasUnverifiedResearchMoneyUnit(metric.unit);
           return (
             <div className="rounded-lg border border-gray-800 p-4" key={metric.metric}>
               <div className="flex items-center justify-between gap-3">
@@ -62,6 +65,7 @@ export function TtmPanel({ ttm, locale = DEFAULT_LOCALE }: { ttm: ResearchTtm | 
               <div className="mt-2 text-xl text-teal-300">
                 {metric.value === null ? naFor(locale) : formatResearchMetric(metric.value, metric.unit ?? '', locale)}
               </div>
+              {unitUnverified ? <p className="mt-1 text-xs font-medium text-amber-200">{t('research.monetaryUnitUnverified')}</p> : null}
               <div className="mt-2 text-xs text-gray-500">{ttmPeriodText(metric, locale)}</div>
               {quarters ? <div className="mt-1 text-xs leading-5 text-gray-500">{t('research.ttm.sumOf', { quarters })}</div> : null}
               {metric.note ? <div className="mt-1 text-xs leading-5 text-gray-400/80">{ttmNoteText(metric.note, locale)}</div> : null}

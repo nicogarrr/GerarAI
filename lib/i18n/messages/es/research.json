@@ -2879,6 +2879,7 @@
   },
   "assistantMetaTitle": "Asistente de investigación",
   "assistantMetaDescription": "La guía de investigación vive en el Cerebro.",
+  "monetaryUnitUnverified": "Unidad no verificada",
   "metricPerShare": "{amount}/acción",
   "debateErrors": {
     "freeExhausted": "LLM gratuito agotado, vuelve más tarde",
