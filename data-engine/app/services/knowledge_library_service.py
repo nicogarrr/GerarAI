@@ -2085,7 +2085,17 @@ class KnowledgeLibraryService:
 
     @staticmethod
     def community_theses(db: Session, *, limit: int = 50, ticker: str | None = None) -> list[dict]:
-        """Tesis propias publicas de la comunidad (ultima version, con autor)."""
+        return KnowledgeLibraryService.community_theses_page(
+            db, limit=limit, ticker=ticker)["items"]
+
+    @staticmethod
+    def community_theses_page(db: Session, *, limit: int = 50,
+                              ticker: str | None = None) -> dict:
+        """Tesis propias publicas de la comunidad (ultima version, con autor).
+
+        Con ``total``: la lista corta a ``limit`` y quien la pinta debe
+        declarar el truncado en vez de presentar 50 como todas.
+        """
         rows = KnowledgeLibraryService._shared_public_documents(
             db, document_type="own_thesis", ticker=ticker,
         )
@@ -2116,7 +2126,7 @@ class KnowledgeLibraryService:
                 row, shared=True, freshness=freshness, viewer_tenant_id=tenant_id)
             item["mine"] = row.tenant_id == tenant_id
             items.append(item)
-        return items
+        return {"items": items, "total": len(rows)}
 
     @staticmethod
     def _community_source(db: Session, document_id: int) -> KnowledgeDocument | None:
