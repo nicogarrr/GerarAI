@@ -17,19 +17,22 @@ import {
 import MetodologiaToc from '@/components/landing/MetodologiaToc';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { Button } from '@/components/ui/button';
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { publicPageMetadata } from '@/lib/public/public-pages';
 import { isPublicSignedIn } from '@/lib/auth/public-session';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT();
-  return {
+  const [t, locale] = await Promise.all([getT(), getLocale()]);
+  // Helper común: antes esta página declaraba solo canónico y heredaba
+  // la tarjeta social genérica de la portada al compartirla.
+  return publicPageMetadata({
     title: t('landing.metodologia.metaTitle'),
     description: t('landing.metodologia.metaDescription'),
-    robots: { index: true, follow: true },
-    alternates: { canonical: '/metodologia' },
-  };
+    path: '/metodologia',
+    locale,
+  });
 }
 
 export default async function MetodologiaPage() {

@@ -217,6 +217,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
 
                 <InputField
                     name="email"
+                    autoComplete="email"
                     label={t('auth.signIn.emailLabel')}
                     placeholder={t('auth.signIn.emailPlaceholder')}
                     register={register}

@@ -532,7 +532,7 @@
     "title": "GerarAI public API",
     "intro": "Read your GerarAI data from your scripts, your spreadsheet or your LLM. Read-only, with one key per user and per-block permissions: each key only sees its own account's data.",
     "createKeyTitle": "1. Create your key",
-    "createKeyText": "Under Settings → Connections → Public API you choose what each key can read (companies, valuation, theses, portfolio, watchlist or screener) and when it expires. The secret is shown once; GerarAI only stores its hash. You can revoke it at any time.",
+    "createKeyText": "Under Settings → Connections → Public API you choose what each key can read (companies, valuation, theses, portfolio, watchlist, screener or community) and when it expires. The secret is shown once; GerarAI only stores its hash. You can revoke it at any time.",
     "createKeyCta": "Create my key",
     "authTitle": "2. Authenticate",
     "authText": "Send the key as a Bearer token or in the X-API-Key header. Never put it in a URL or share it: whoever holds it can read the blocks you granted, including your portfolio if you enabled that permission.",
