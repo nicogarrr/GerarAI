@@ -22,8 +22,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 export function NewsLoadingSkeleton() {
     const t = useT();
     return (
-        <div className="w-full min-w-0 h-full bg-surface-1 rounded-lg border border-gray-800 p-4 sm:p-6">
-            <span className="sr-only" role="status">{t('common.states.loading')}</span>
+        // La etiqueta de carga nombra la sección: con el genérico
+        // «Cargando…» el lector de pantalla no distinguía este bloque
+        // del resto de esqueletos del inicio que cargan a la vez.
+        <div aria-busy="true" aria-label={t('home.news.title')} className="w-full min-w-0 h-full bg-surface-1 rounded-lg border border-gray-800 p-4 sm:p-6" role="region">
+            <span className="sr-only" role="status">{t('home.news.loading')}</span>
             <div aria-hidden>
                 <Skeleton className="h-8 w-48 max-w-full mb-4 sm:mb-6" />
                 <div className="space-y-3 sm:space-y-4">
