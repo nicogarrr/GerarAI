@@ -1762,6 +1762,8 @@
   },
   "auditDetail": {
     "viewThesis": "View thesis",
+    "versionNotPublished": "Thesis v{version} · unpublished version",
+    "versionUnknown": "Audit with no identified thesis version",
     "moreItems": "and {count} more",
     "blockedWeakOnly": "Blocked by low-confidence claims (details below).",
     "blockedNoReason": "This audit did not record why it was blocked. Regenerate the thesis to get the reason.",
