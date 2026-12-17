@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { countActionableTriggered, displaySeverity, groupTriggeredAlerts, hasVerifiableHeadline, triageTriggeredView, TRIAGE_DEFAULT_MAX } from '@/lib/alerts/triggered-groups';
+import { countActionableTriggered, displaySeverity, groupTriggeredAlerts, hasVerifiableHeadline, triageTriggeredView, TRIAGE_DEFAULT_MAX, type TriggeredDedupable } from '@/lib/alerts/triggered-groups';
 
 const alert = (id: number, severity: string, ticker: string | null,
   alert_type = 'price', triggeredAt = '2026-12-14T10:00:00Z') => ({
   id, severity, ticker, alert_type, triggeredAt,
   createdAt: '2026-12-14T09:00:00Z',
 });
+
+// Fixture completa del contrato de dedupe: groupedCount/portfolioWeightPct
+// viven en TriggeredDedupable, no en el literal mínimo de `alert`.
+type FullAlert = TriggeredDedupable & {
+  status?: string;
+  companyId?: number | null;
+  eventHeadline?: string | null;
+};
 
 describe('groupTriggeredAlerts', () => {
   it('agrupa por ticker y ordena por importancia', () => {
@@ -57,7 +65,7 @@ describe('groupTriggeredAlerts', () => {
 import { dedupeTriggeredAlerts, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 
 describe('dedupeTriggeredAlerts', () => {
-  const full = (id: number, over: Record<string, unknown> = {}) => ({
+  const full = (id: number, over: Partial<FullAlert> = {}): FullAlert => ({
     ...alert(id, 'high', 'ASTS', 'filing'),
     title: 'ASTS 8-K', sourceUrl: 'https://sec.gov/doc', eventForm: '8-K',
     eventDate: '2026-12-14', ...over,
@@ -609,7 +617,7 @@ describe('ruido/severidad: positivo sin dirección, dedup por sufijo y peso', ()
   });
 
   it('el representante plegado conserva el peso en cartera de sus copias', () => {
-    const full = (id: number, over: Record<string, unknown> = {}) => ({
+    const full = (id: number, over: Partial<FullAlert> = {}): FullAlert => ({
       ...alert(id, 'high', 'ASTS', 'filing'), title: 'ASTS 8-K',
       sourceUrl: 'https://sec.gov/doc', eventForm: '8-K',
       eventDate: '2026-12-14', status: 'open', ...over,

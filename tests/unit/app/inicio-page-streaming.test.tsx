@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 const { tickerContext } = vi.hoisted(() => ({ tickerContext: vi.fn() }));
 vi.mock('@/lib/actions/ticker-context.actions', () => ({ getTickerContext: tickerContext }));
 vi.mock('next/server', () => ({ after: () => {} }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: () => { throw new Error('redirect'); } }));
 vi.mock('@/lib/i18n/server', () => ({ getT: async () => (key: string) => key }));
@@ -24,7 +25,7 @@ describe('/inicio sin esperar a los tickers de la cartera', () => {
     tickerContext.mockReturnValue(new Promise(() => {}));
     const { default: Home } = await import('@/app/(root)/inicio/page');
     const page = await Promise.race([
-      Home(),
+      Home({ searchParams: Promise.resolve({ panel: '1' }) }),
       new Promise((resolve) => setTimeout(() => resolve('bloqueada'), 300)),
     ]);
     expect(page).not.toBe('bloqueada');
@@ -36,7 +37,7 @@ describe('/inicio sin esperar a los tickers de la cartera', () => {
     followedEarnings.mockReturnValue(new Promise(() => {}));
     const { default: Home } = await import('@/app/(root)/inicio/page');
     const page = await Promise.race([
-      Home(),
+      Home({ searchParams: Promise.resolve({ panel: '1' }) }),
       new Promise((resolve) => setTimeout(() => resolve('bloqueada'), 300)),
     ]);
     expect(page).not.toBe('bloqueada');
@@ -47,7 +48,7 @@ describe('/inicio sin esperar a los tickers de la cartera', () => {
     tickerContext.mockResolvedValue({ portfolioTickers: [], watchlistTickers: [], availability: { portfolio: true, watchlist: true } });
     const { default: Home } = await import('@/app/(root)/inicio/page');
     const { default: Strip } = await import('@/components/market/HomeMarketStrip');
-    const page = (await Home()) as ReactElement<{ children?: ReactNode }>;
+    const page = (await Home({ searchParams: Promise.resolve({ panel: '1' }) })) as ReactElement<{ children?: ReactNode }>;
     // La tira va en el slot afterToday del resumen (tras «Qué ha cambiado»),
     // en su propio Suspense.
     const overview = Children.toArray(page.props.children).find(

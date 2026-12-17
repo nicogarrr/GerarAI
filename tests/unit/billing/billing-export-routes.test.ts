@@ -133,7 +133,7 @@ describe('POST /api/billing/checkout', () => {
     });
 
     it('error de Stripe: 502 sin filtrar detalle; otro error se propaga', async () => {
-        mocks.createCheckoutSession.mockRejectedValue(new StripeApiError('detalle interno'));
+        mocks.createCheckoutSession.mockRejectedValue(new StripeApiError(502, 'detalle interno'));
         const res = await checkout(post('https://app.example/api/billing/checkout', { plan: 'pro', interval: 'monthly' }));
         expect(res.status).toBe(502);
         expect(await res.json()).toEqual({ error: 'stripe_error' });

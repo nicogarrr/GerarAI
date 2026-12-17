@@ -116,7 +116,7 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
     it.each(['close', 'handoff'] as const)('does not dispatch a manual send when preflight resolves after %s', async change => {
         let release!: (result: { kind: 'known'; status: AiAvailability }) => void;
         const pending = new Promise<{ kind: 'known'; status: AiAvailability }>(resolve => { release = resolve; });
-        const available = { feature: 'chat', state: 'available', can_start: true, reason: null } as AiAvailability;
+        const available: AiAvailability = { feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null };
         const refresh = vi.fn().mockReturnValueOnce(pending).mockResolvedValue({ kind: 'known', status: available });
         avail.current.refreshStatus = refresh;
         render(<GlobalBrain userId="u1" />);
