@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { parseLocalizedNumberDetailed } from '@/lib/format';
+import { paginateAll } from '@/lib/paginate-all';
 import { parsePriceEurToCents } from '@/lib/research/community-thesis-input';
 import { researchRequest } from '@/lib/research/client';
 import { AppError, ValidationError, isNextRedirectError } from '@/lib/types/errors';
@@ -428,22 +429,22 @@ export async function getKnowledgeDocuments() {
   return researchRequest<KnowledgeDocument[]>('/api/knowledge/documents?limit=500');
 }
 
-/** Cartas listas: filtrar antes de paginar para no ocultarlas tras otros documentos. */
+/** Cartas listas: filtrar antes de paginar para no ocultarlas tras otros documentos.
+ *  Oleadas paralelas de paginateAll (antes página a página en serie); la
+ *  guarda de duplicados se mantiene sobre el total, no solo el primer id. */
 export async function getKnowledgeLetters() {
-  const letters: KnowledgeDocument[] = [];
-  const seen = new Set<number>();
   const limit = 500;
-  for (let offset = 0; ; offset += limit) {
-    const page = await researchRequest<KnowledgeDocument[]>(
+  const letters = await paginateAll(
+    (offset) => researchRequest<KnowledgeDocument[]>(
       `/api/knowledge/documents?document_type=fund_letter&status=ready&limit=${limit}&offset=${offset}`,
-    );
-    if (page.some(doc => seen.has(doc.id))) {
-      throw new Error('No se pudo completar el listado de cartas: páginas repetidas.');
-    }
-    for (const doc of page) seen.add(doc.id);
-    letters.push(...page);
-    if (page.length < limit) return letters;
+    ),
+    limit,
+    (doc) => String(doc.id),
+  );
+  if (new Set(letters.map((doc) => doc.id)).size !== letters.length) {
+    throw new Error('No se pudo completar el listado de cartas: páginas repetidas.');
   }
+  return letters;
 }
 
 export type KnowledgeDocumentDetail = KnowledgeDocument & { chunk_count: number };
@@ -494,14 +495,18 @@ export async function getKnowledgeDocumentChunks(documentId: number | null) {
   if (!documentId) return [];
   const id = assertPositiveInt(documentId, 'documentId');
   // Leer completa: paginar hasta agotar en vez de cortar en silencio a
-  // 300 fragmentos (una tesis larga se leía truncada sin aviso).
-  const all: KnowledgeChunk[] = [];
-  for (let offset = 0; offset < 10_000; offset += 1000) {
-    const page = await researchRequest<KnowledgeChunk[]>(
+  // 300 fragmentos (una tesis larga se leía truncada sin aviso). Oleadas
+  // paralelas de paginateAll con su guarda de página repetida; el tope de
+  // 10.000 ya no trunca en silencio: si se supera, error explícito.
+  const all = await paginateAll(
+    (offset) => researchRequest<KnowledgeChunk[]>(
       `/api/knowledge/documents/${id}/chunks?limit=1000&offset=${offset}`,
-    );
-    all.push(...page);
-    if (page.length < 1000) break;
+    ),
+    1000,
+    (chunk) => String(chunk.id),
+  );
+  if (all.length > 10_000) {
+    throw new Error('No se pudo completar la lectura del documento: supera los 10.000 fragmentos.');
   }
   return all;
 }
