@@ -252,18 +252,18 @@ describe('PersonalFinanceView', () => {
         vi.mocked(getPersonalFinance).mockReturnValueOnce(request.promise).mockResolvedValueOnce({ ok: true, data: next });
         renderDom(<LocaleProvider locale={locale}><PersonalFinanceView initialData={last} initialRange={{ from: '2026-07-01', to: '2026-12-17' }} /></LocaleProvider>);
         expect(screen.getByText('Nómina')).toBeVisible();
-        fireEvent.click(screen.getByRole('button', { name: rangeLabel, exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: rangeLabel }));
         fireEvent.change(screen.getByLabelText(fromLabel), { target: { value: '2026-12-01' } });
         fireEvent.change(screen.getByLabelText(toLabel), { target: { value: '2026-12-03' } });
-        fireEvent.click(screen.getByRole('button', { name: apply, exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: apply }));
         expect(screen.getByRole('status')).toHaveTextContent(loading);
         expect.soft(screen.queryByText('Nómina')).not.toBeInTheDocument();
         await act(async () => { request.resolve({ ok: false }); });
-        const retry = await screen.findByRole('button', { name: retryLabel, exact: true });
+        const retry = await screen.findByRole('button', { name: retryLabel });
         expect(retry).toBeEnabled();
         expect.soft(screen.queryByText('Nómina')).not.toBeInTheDocument();
         expect.soft(screen.queryByRole('heading', { name: flows })).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: rangeLabel, exact: true })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: rangeLabel })).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByLabelText(fromLabel)).toHaveValue('2026-12-01');
         expect(screen.getByLabelText(toLabel)).toHaveValue('2026-12-03');
         fireEvent.click(retry);
@@ -289,12 +289,12 @@ describe('PersonalFinanceView', () => {
             entries: [{ ...RAW.entries[0], category }],
         });
         renderDom(<PersonalFinanceView initialData={data('Movimiento de A')} initialRange={rangeA} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar', exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
         expect(savePersonalFinanceSettings).toHaveBeenCalled();
-        fireEvent.click(screen.getByRole('button', { name: 'Rango', exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'Rango' }));
         fireEvent.change(screen.getByLabelText('Desde'), { target: { value: rangeB.from } });
         fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: rangeB.to } });
-        fireEvent.click(screen.getByRole('button', { name: 'Aplicar', exact: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
         expect(get).toHaveBeenNthCalledWith(1, rangeB.from, rangeB.to);
         if (ordering === 'save-after-range') {
             await act(async () => { first.resolve({ ok: true, data: data('Movimiento de B antes de guardar') }); });
@@ -347,7 +347,7 @@ describe('horizontes y gastos pendientes', () => {
         renderDom(<PersonalFinanceView initialData={normalizePersonalFinance({ ...RAW, settings: null })} />);
         const select = screen.getByLabelText('Meses de colchón');
         expect(select).toHaveValue('');
-        const save = screen.getByRole('button', { name: 'Guardar', exact: true });
+        const save = screen.getByRole('button', { name: 'Guardar' });
         fireEvent.change(screen.getByLabelText('Saldo fuera del bróker'), { target: { value: '1200' } });
         fireEvent.change(screen.getByLabelText('Gastos esenciales al mes'), { target: { value: '350' } });
         fireEvent.click(save);

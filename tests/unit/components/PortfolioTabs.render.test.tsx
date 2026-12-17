@@ -45,7 +45,7 @@ const counts = () => [h.summary, h.notice, h.allocation, h.tearsheet].map((fn) =
 const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ value, error });
 // Las lecturas tolerantes son promesas desenvueltas con use() en <Suspense>:
 // hay que vaciar la cola de microtareas para asertar los paneles resueltos.
-const base = { history: stream({ items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all', offset: 0, limit: 50 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null), moves: stream(null), wealth: stream(null), xray: stream(null) };
+const base = { history: stream({ items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all' as const, offset: 0, limit: 50 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null), moves: stream(null), wealth: stream(null) };
 
 describe('Resumen: cambiar el periodo del gráfico', () => {
     beforeEach(() => vi.clearAllMocks());
