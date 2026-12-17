@@ -222,3 +222,19 @@ def test_recuperacion_rapida_reemplaza_el_fallo_compartido_sin_esperar_otro_tick
     now += 1
     reg.record_success("yahoo_finance")
     assert fake.hash["yahoo_finance"] == published
+
+
+def test_aggregate_affected_nombra_proveedor_y_motivo_sin_ttl(registry):
+    # El detalle publico de /estado y la banda: que proveedor del
+    # agregado falla y por que, fusionando local y compartido. Sin
+    # fuentes fuera del agregado y sin TTL/conteos/errores.
+    reg, fake = registry
+    now = time.time()
+    fake.hash["sec_edgar"] = f"failing|open|{now:.0f}"
+    fake.hash["alpha_vantage"] = f"failing|open|{now:.0f}"
+    reg.sources["yahoo_finance"].state = dsh.CircuitState.HALF_OPEN
+    affected = reg.aggregate_affected()
+    assert affected == [
+        {"key": "sec_edgar", "name": "SEC EDGAR", "reason": "circuit_open"},
+        {"key": "yahoo_finance", "name": "Yahoo Finance", "reason": "probing"},
+    ]
