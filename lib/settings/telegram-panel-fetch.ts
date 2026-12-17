@@ -6,6 +6,15 @@ export type TelegramPanelData = {
     subscriptions: TelegramSubscription[] | null;
 };
 
+/** Lo que de verdad viaja en el cuerpo {data, error} de la ruta: en error de
+ *  sección el fallback es {status: null, subscriptions: null} junto a la
+ *  clave de error. Ese null NO es «Telegram sin configurar» — eso llega como
+ *  un status presente con configured/enabled a false y el panel lo pinta —
+ *  sino «no se pudo leer», y fetchTelegramPanel lo convierte en lanzo. */
+export type TelegramPanelWireData =
+    | TelegramPanelData
+    | { status: null; subscriptions: null };
+
 /** Lectura de montaje del panel de Telegram en /settings: UNA GET propia
  *  (estado + suscripciones en paralelo en el servidor) en vez de las dos
  *  server actions de cliente, que se ejecutan EN SERIE (medido en prod,
@@ -18,7 +27,7 @@ export async function fetchTelegramPanel(): Promise<TelegramPanelData> {
     // hallazgo 13): a los 15 s el error visible con reintento toma el relevo.
     const res = await fetch('/api/settings/telegram', { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`telegram panel http ${res.status}`);
-    const body = (await res.json()) as { data?: TelegramPanelData; error?: string | null };
+    const body = (await res.json()) as { data?: TelegramPanelWireData; error?: string | null };
     if (body.error || !body.data || !body.data.status) {
         throw new Error(body.error ?? 'telegram panel: estado ausente');
     }

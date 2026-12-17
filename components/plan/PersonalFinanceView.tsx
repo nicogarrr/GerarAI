@@ -385,13 +385,13 @@ function SettingsForm({
         };
         const field = validateSettings(input);
         if (field) {
-            const key = {
+            const key = ({
                 cash: 'plan.personalFinance.settings.errorCash',
                 essential: 'plan.personalFinance.settings.errorEssential',
                 cushion: 'plan.personalFinance.settings.errorCushion',
                 date: 'plan.personalFinance.settings.errorDate',
                 currency: 'plan.personalFinance.settings.error',
-            }[field];
+            } as const)[field];
             setError(t(key));
             requestAnimationFrame(() => firstErrorRef.current?.focus());
             return;
@@ -657,12 +657,12 @@ function EntryForm({
         };
         const field = validateEntry(input);
         if (field) {
-            const key = {
+            const key = ({
                 kind: 'plan.personalFinance.entries.error',
                 category: 'plan.personalFinance.entries.errorCategory',
                 date: 'plan.personalFinance.entries.errorDate',
                 amount: 'plan.personalFinance.entries.errorAmount',
-            }[field];
+            } as const)[field];
             setError(t(key));
             requestAnimationFrame(() => errorRef.current?.focus());
             return;
