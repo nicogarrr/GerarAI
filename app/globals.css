@@ -422,6 +422,12 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --panel-shadow: 0 1px 2px 0 rgb(32 39 46 / 0.13);
 }
 
+/* El tinte de la opción clara por sí solo no destaca el foco por teclado. */
+[data-appearance-preview="light"] [data-slot="select-item"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;
