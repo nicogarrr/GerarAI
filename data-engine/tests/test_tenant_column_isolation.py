@@ -99,7 +99,9 @@ def _thesis(db: Session, tenant: Tenant, company: Company, version: int, value: 
             thesis_markdown=f"v{version}",
             executive_summary=f"v{version}",
             expected_value=value,
-            valuation_basis={},
+            # A21: divisa y base por accion verificadas o la lectura
+            # canonica retiene el valor justo.
+            valuation_basis={"value_currency": "USD", "value_per_share_basis": "ordinary_share"},
         )
     )
     # Tesis publicada: su valor justo exige el modelo publicable vigente del
