@@ -216,6 +216,20 @@ def test_tir_ponderada_exige_que_las_probabilidades_sumen_uno():
     )
 
 
+def test_tir_ponderada_renormaliza_el_redondeo_admitido():
+    # La tolerancia suma-1 es ±0,05: 0,35/0,35/0,35 (suma 1,05) es un
+    # reparto válido por redondeo y debe renormalizarse como el valor
+    # ponderado por escenarios. Sin renormalizar, la ponderada quedaba
+    # escalada un 5 % y podía salir del rango [mín, máx] de las TIR.
+    resultados = _resultados_tir()
+    probs = {"bear": 0.35, "base": 0.35, "bull": 0.35}
+    ponderada = E.weighted(resultados, probs, 5)
+    esperado = sum(probs[k] * resultados[k][5].irr for k in probs) / sum(probs.values())
+    assert ponderada == pytest.approx(esperado)
+    tirs = [resultados[k][5].irr for k in probs]
+    assert min(tirs) <= ponderada <= max(tirs)
+
+
 def test_juegos_de_probabilidades_suman_uno_y_no_se_mutan():
     for clave in R.PROBABILITY_SETS:
         nombre, probs = R.probabilities(clave)
