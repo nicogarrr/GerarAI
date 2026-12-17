@@ -31,7 +31,7 @@ vi.mock('@/components/corporate-actions/CorporateActionsView', () => ({
 
 import CorporateActionsPage from '@/app/(root)/corporate-actions/page';
 
-const params = (ticker?: string) => Promise.resolve(ticker ? { ticker } : {});
+const params = (ticker?: string | string[]) => Promise.resolve(ticker === undefined ? {} : { ticker });
 
 beforeEach(() => {
     viewProps = {};
@@ -61,6 +61,24 @@ describe('página de acciones corporativas', () => {
         render(await CorporateActionsPage({ searchParams: params('tsla') }));
         expect(screen.getByText('1 evento')).toBeInTheDocument();
         expect(viewProps.ticker).toBe('TSLA');
+    });
+
+    it('acepta la misma empresa repetida sin ampliar el alcance', async () => {
+        getCorporateActions.mockResolvedValue([{ ticker: 'FOO&B' }, { ticker: 'AAPL' }]);
+        render(await CorporateActionsPage({ searchParams: params([' foo&b ', 'FOO&B']) }));
+        expect(viewProps.ticker).toBe('FOO&B');
+        expect(screen.getByText('1 evento')).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Volver a FOO&B' })).toHaveAttribute('href', '/research/FOO%26B');
+    });
+
+    it.each([['AAPL', 'MSFT'], ['AAPL', ' '], ['']])('un filtro ambiguo o vacío no abre otra empresa ni lee eventos (%s, %s)', async (...query) => {
+        getCorporateActions.mockResolvedValue([{ ticker: 'AAPL' }]);
+        render(await CorporateActionsPage({ searchParams: params(query.length === 1 ? query[0] : query) }));
+        expect(screen.getByRole('alert')).toHaveTextContent('El enlace debe indicar una sola empresa.');
+        expect(screen.getByRole('link', { name: 'Abrir sin filtro de empresa' })).toHaveAttribute('href', '/corporate-actions');
+        expect(screen.queryByText('vista de acciones')).not.toBeInTheDocument();
+        expect(getCorporateActions).not.toHaveBeenCalled();
+        expect(getCorporateActionsSyncStatus).not.toHaveBeenCalled();
     });
 
     it('vacío con ?ticker: el mensaje nombra el ticker y enlaza de vuelta a su ficha', async () => {
