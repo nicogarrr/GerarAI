@@ -27,6 +27,7 @@
  * Modulo PURO: sin imports de servidor, para probarlo con node --test.
  */
 
+import { IBEX_35_PRICE_SESSION_CALENDAR, isIbexPriceSession, previousIbexPriceSession } from './ibex-session-calendar.ts';
 import type { LiveQuoteInstrumentKey } from './live-quote-instrument-keys.generated.ts';
 
 
@@ -233,9 +234,21 @@ export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null
     const timezone = typeof meta.exchangeTimezoneName === 'string' && meta.exchangeTimezoneName.trim()
         ? meta.exchangeTimezoneName.trim()
         : null;
-    const reference = best.session === 'post'
+    const candidateReference = best.session === 'post'
         ? postReferenceFromBars(bars, best.time, timezone)
         : referenceFromBars(bars, best.time, timezone);
+    let reference = candidateReference;
+    if (spec.kind === 'indice' && spec.symbol === IBEX_35_PRICE_SESSION_CALENDAR.symbol) {
+        // El calendario SIBE acredita la fecha esperada, no sustituye el precio de Yahoo.
+        // Si la barra falta entera o llega sin cierre, no se puede retroceder otra sesión.
+        const day = best.time !== null && timezone === IBEX_35_PRICE_SESSION_CALENDAR.timezone
+            ? marketDayKey(best.time, timezone)
+            : null;
+        const expected = day === null ? null : best.session === 'post'
+            ? (isIbexPriceSession(day) ? day : null)
+            : previousIbexPriceSession(day);
+        if (expected === null || reference?.date !== expected) reference = null;
+    }
     const prevClose = reference?.close ?? null;
     const change = prevClose === null ? null : best.price - prevClose;
     const changePercent = prevClose === null ? null : (best.price - prevClose) / prevClose * 100;
