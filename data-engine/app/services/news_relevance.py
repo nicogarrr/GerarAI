@@ -384,6 +384,11 @@ def company_is_central(
     terms = _company_terms(ticker, name)
     if not terms:
         return False
+    # Noticia de la clase hermana (BRK.A en la ficha de BRK.B, GOOG en la
+    # de GOOGL): cita al emisor, pero no a ESTA cotización; no es central
+    # para ella aunque nombre al emisor muchas veces.
+    if headline_sibling_class_only(ticker, name, headline):
+        return False
     tk = re.escape((ticker or "").upper())
 
     def _strip(value: str) -> str:
@@ -392,7 +397,9 @@ def company_is_central(
     head = _strip_place_mentions(_strip(headline or ""), terms)
     if head and _count_mentions(terms, head) > 0:
         return True
-    return _count_mentions(terms, _strip_place_mentions(_strip(text), terms)) >= min_mentions
+    if _count_mentions(terms, _strip_place_mentions(_strip(text), terms)) < min_mentions:
+        return False
+    return not headline_sibling_class_only(ticker, name, text)
 
 
 # Palabras del nombre que NO citan a la empresa sueltas: «Banco de España»
@@ -409,6 +416,15 @@ _GENERIC_NAME_WORDS = {
     "inmobiliaria", "fidelity", "paramount", "patterson", "mueller",
     "lineage", "american", "general", "united", "national", "first",
     "new", "royal", "standard", "premier", "summit", "pinnacle",
+    # Sector/forma societaria que sola cita a cualquiera: «Whole Foods»
+    # no es Ebro Foods, «property prices» no es Camden Property Trust,
+    # «trust in banks» no cita a ningún trust. La frase completa
+    # («Ebro Foods») y el token distintivo («Ebro», «Camden») siguen
+    # citando; lo genérico suelto, no.
+    "foods", "food", "beverages", "beverage", "brands", "brand",
+    "products", "product", "stores", "retail", "property", "estate",
+    "trust", "mortgage", "clase", "serie", "series", "common",
+    "preferred", "ordinary", "units", "unit",
 }
 _FINANCE_CONTEXT = re.compile(
     r"\b(?:shares?|stock|acciones|bolsa|earnings|resultados|beneficio|"
@@ -471,6 +487,17 @@ _US_STATE_ABBR = (
     "MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|"
     "VT|VA|WA|WV|WI|WY|DC"
 )
+# «Santander, Cantabria», «Ebro, Zaragoza»: la región tras coma marca
+# lugar, como el estado tras coma en EE. UU.
+_ES_PLACES = (
+    "España|Cantabria|Asturias|Galicia|Andalucía|Cataluña|Catalunya|"
+    "Valencia|Aragón|Navarra|La Rioja|País Vasco|Castilla y León|"
+    "Castilla-La Mancha|Extremadura|Murcia|Baleares|Canarias|Madrid|"
+    "Zaragoza|Sevilla|Bilbao|Málaga|Alicante|Córdoba|Valladolid|Vigo|"
+    "Gijón|Oviedo|Granada|Pamplona|Almería|Burgos|Salamanca|Logroño|"
+    "Badajoz|Huelva|Lleida|Tarragona|León|Cádiz|Jaén|Ourense|Girona|"
+    "Lugo|Cáceres|Melilla|Ceuta"
+)
 _PLACE_SUFFIX = (
     r"(?:city council|town council|school district|police(?: department)?|"
     r"fire department|mayor|town hall|city hall|high school|public library|"
@@ -489,7 +516,31 @@ def _strip_place_mentions(text: str, terms: list[str]) -> str:
     for term in sorted({t for t in terms if len(t) >= 4}, key=len, reverse=True):
         t = re.escape(term)
         out = re.sub(
-            rf"\b(?:city|town|village|borough|municipality|county|ciudad|pueblo)\s+of\s+{t}\b",
+            rf"\b(?:city|town|village|borough|municipality|county|ciudad|pueblo|"
+            rf"municipio|provincia|comarca|ayuntamiento|alcalde|alcaldesa|concejo)"
+            rf"\s+(?:of|de|del)\s+{t}\b",
+            " ", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b{t}\s*,\s*(?:{_ES_PLACES})\b", " ", out, flags=re.IGNORECASE)
+        # Hidrónimo homónimo: «río Ebro», «cuenca del Ebro», «Ebro River»,
+        # «crecida del Ebro», «el Ebro se desborda / a su paso por…» hablan
+        # del río, no de Ebro Foods (ni «Amazon River» de Amazon). Solo se
+        # retira la mención con forma geográfica; «Ebro Foods presenta
+        # resultados» no casa ninguna de estas formas y sigue citando.
+        out = re.sub(
+            rf"\b(?:r[ií]o|river|cuenca|valle|delta|cauce|afluente|desembocadura|"
+            rf"ribera|orilla|embalse|presa|canal|bah[ií]a|golfo|estrecho)"
+            rf"\s+(?:de|del|of\s+the|of)?\s*{t}\b",
+            " ", out, flags=re.IGNORECASE)
+        out = re.sub(
+            rf"\b{t}\s+(?:river|r[ií]o|delta|valley|basin)\b",
+            " ", out, flags=re.IGNORECASE)
+        out = re.sub(
+            rf"\b(?:crecida|caudal|desbordamiento|inundaci[oó]n|inundaciones|nivel)"
+            rf"\s+(?:de|del|en\s+el|en\s+la)\s+{t}\b",
+            " ", out, flags=re.IGNORECASE)
+        out = re.sub(
+            rf"\b{t},?\s+(?:se\s+desborda|desborda|inunda|a\s+su\s+paso\s+por|"
+            rf"baja\s+con\s+fuerza|crece\s+con\s+fuerza)\b",
             " ", out, flags=re.IGNORECASE)
         out = re.sub(rf"\b{t}\s*,\s*(?:{_US_STATES})\b", " ", out, flags=re.IGNORECASE)
         # Abreviatura solo en mayúsculas: «Brookfield, WI» sí; «…, in» no.
@@ -507,6 +558,10 @@ def _strip_place_mentions(text: str, terms: list[str]) -> str:
         # Lugar al cierre: «New restaurant opens in Brookfield» (con
         # continuación financiera —«shares in Brookfield rose»— no se toca).
         out = re.sub(rf"\b(?:in|near|outside)\s+{t}\s*(?=[.!?]|$)", " ", out, flags=re.IGNORECASE)
+        # Equivalente en español: «abre un restaurante en Santander».
+        out = re.sub(
+            rf"\b(?:en|cerca\s+de|a\s+las\s+afueras\s+de)\s+{t}\s*(?=[.!?]|$)",
+            " ", out, flags=re.IGNORECASE)
     return out
 
 
@@ -525,6 +580,145 @@ def headline_place_only(
     if not terms or _count_mentions(terms, text) == 0:
         return False
     return _count_mentions(terms, _strip_place_mentions(text, terms)) == 0
+
+
+# --- Clase de acción hermana: otra cotización del mismo emisor ---
+# «BRK.A shares top $700,000» salía en la ficha de BRK.B y «Alphabet
+# Class C (GOOG)…» en la de GOOGL: el token del emisor (Berkshire,
+# Alphabet) citaba igual para todas sus clases, aunque el titular
+# especificara otra cotización con otro precio y otro voto. Regla
+# general, sin mapa por ticker: si el texto especifica una clase o un
+# ticker hermano (misma raíz con otro sufijo de clase, o raíz que difiere
+# en la letra de clase) y nunca especifica ESTA clase ni ESTE ticker, no
+# es noticia de esta cotización. Si nombra ambas clases, o al emisor sin
+# especificar clase («Berkshire Hathaway earnings beat»), sigue valiendo
+# para todas: el hecho es del emisor.
+_CLASS_WORD = r"(?:[Cc]lass|[Cc]lase|[Ss]erie|[Ss]eries)"
+
+
+def _own_share_class(ticker: str | None, name: str | None) -> str | None:
+    """Clase propia según el nombre («Alphabet Inc. Class A») o el sufijo
+    del ticker («BRK.B», «BF/A»); None si ninguna fuente la declara."""
+    match = re.search(rf"\b{_CLASS_WORD}\s+(?-i:([A-Z]))\b", name or "")
+    if match:
+        return match.group(1)
+    match = re.match(r"^[A-Z]{1,6}[.\-/]([A-Z])$", (ticker or "").strip().upper())
+    return match.group(1) if match else None
+
+
+def _cited_share_classes(text: str) -> set[str]:
+    """Clases especificadas en el texto: «Class A», «clase C»,
+    «Class A and B shares» (ambas). La letra debe ir en mayúscula:
+    «class a citizen» no especifica ninguna cotización."""
+    classes: set[str] = set()
+    for match in re.finditer(
+        rf"\b{_CLASS_WORD}\s+(?-i:([A-Z]))(?:\s+(?:and|y|&)\s+(?-i:([A-Z])))?\b",
+        text or "",
+    ):
+        classes.add(match.group(1))
+        if match.group(2):
+            classes.add(match.group(2))
+    return classes
+
+
+def _ticker_context_tokens(text: str) -> tuple[set[str], set[str]]:
+    """Tokens en contexto de ticker: (fuertes, débiles).
+
+    Fuertes: cashtag, «NASDAQ: GOOG» o «(GOOG)» — citan una cotización
+    concreta. Débiles: «GOOG shares» o el token que abre el titular.
+    Solo cuentan tokens en mayúsculas: «Alphabet shares» es el nombre,
+    no un ticker.
+    """
+    token = r"([A-Z]{1,6}(?:[.\-/][A-Z])?)"
+    strong: set[str] = set()
+    for pattern in (
+        rf"\${token}\b",
+        rf"\b(?:NYSE|NASDAQ|AMEX|BME|LSE|EPA|ETR|MCE)\s*:\s*{token}\b",
+        rf"\({token}\)",
+    ):
+        strong.update(m.group(1) for m in re.finditer(pattern, text or ""))
+    weak: set[str] = set()
+    for match in re.finditer(
+        rf"\b{token}\s+(?:shares?|stock|acciones)\b", text or "", flags=re.IGNORECASE,
+    ):
+        if match.group(1) == match.group(1).upper():
+            weak.add(match.group(1))
+    leading = re.match(rf"^\s*\$?{token}\b", text or "")
+    if leading and leading.group(1) == leading.group(1).upper():
+        weak.add(leading.group(1))
+    return strong, weak
+
+
+def _sibling_ticker_relation(own: str, token: str) -> str | None:
+    """Cómo se relaciona `token` con el ticker propio si parece otra
+    clase del mismo emisor: «suffix» (BRK.A/BRK.B, HEI/HEI.A), «prefix»
+    (GOOG/GOOGL, FOX/FOXA, UA/UAA) o «last» (LBRDA/LBRDK, DISCA/DISCK:
+    misma raíz, difiere la letra de clase). La raíz desnuda de un ticker
+    con sufijo («BRK» a secas) es ambigua entre clases y no excluye."""
+    own = own.replace("-", ".").replace("/", ".")
+    token = token.replace("-", ".").replace("/", ".")
+    if not own or token == own:
+        return None
+    own_base, _, own_suffix = own.partition(".")
+    token_base, _, token_suffix = token.partition(".")
+    if own_suffix and token_suffix and own_base == token_base:
+        return "suffix"
+    if token_suffix and not own_suffix and token_base == own:
+        return "suffix"
+    if "." in own or "." in token:
+        return None
+    if token == own[:-1] or own == token[:-1]:
+        return "prefix"
+    if len(own) == len(token) >= 4 and own[:-1] == token[:-1]:
+        return "last"
+    return None
+
+
+def headline_sibling_class_only(
+    ticker: str | None, name: str | None, headline: str | None,
+) -> bool:
+    """El texto especifica solo la clase hermana, nunca esta cotización.
+
+    Para cerrar el bypass del vínculo «sobre» en lectura, como
+    `headline_place_only`: que la ingesta vinculara la fila a BRK.B por
+    el alias «Berkshire» no convierte la noticia de BRK.A en noticia de
+    BRK.B. Sin clase propia conocida, una forma débil («GOOG shares»)
+    no basta para excluir —podría ser otro emisor—; hace falta la cita
+    fuerte de la cotización («NASDAQ: GOOG», «$GOOG», «(GOOG)») o la
+    clase declarada en el nombre propio.
+    """
+    text = (headline or "").strip()
+    own = (ticker or "").strip().upper()
+    if not text or not own:
+        return False
+    # La etiqueta de feed («BRK.B: …», «BRK.B BRK.A …») no es cita propia:
+    # se retira antes de buscar el ticker propio en el resto del texto.
+    body = re.sub(rf"^\s*\$?{re.escape(own)}\s*[:\-–]\s*", "", text, flags=re.IGNORECASE)
+    body = re.sub(
+        rf"^\s*{re.escape(own)}\s+(?=[A-Z]{{2,6}}(?:[.\-/][A-Z])?\b)", "", body,
+    )
+    # La raíz propia dentro del ticker hermano («HEI» en «HEI.A») no es
+    # cita propia: el sufijo de clase que sigue la convierte en la otra
+    # cotización.
+    if re.search(
+        rf"(?<![\w$]){re.escape(own)}(?![\w]|[.\-/][A-Z]\b)",
+        body, flags=re.IGNORECASE,
+    ):
+        return False
+    own_class = _own_share_class(ticker, name)
+    cited = _cited_share_classes(text)
+    if own_class and own_class in cited:
+        return False
+    if own_class and cited - {own_class}:
+        return True
+    strong, weak = _ticker_context_tokens(text)
+    for token in strong | weak:
+        relation = _sibling_ticker_relation(own, token)
+        if relation == "suffix":
+            return True
+        if relation in ("prefix", "last") and (own_class or token in strong):
+            return True
+    return False
 
 
 # --- Titular genérico de mercado: contexto, no hecho material ---
@@ -592,6 +786,11 @@ def headline_cites_company(
     text = (headline or "").strip()
     if not text:
         return False
+    # Especifica solo la clase hermana (BRK.A para BRK.B, GOOG/Class C
+    # para GOOGL): el token del emisor no la convierte en cita de esta
+    # cotización.
+    if headline_sibling_class_only(ticker, name, text):
+        return False
     tk = (ticker or "").upper()
     if tk:
         if re.search(rf"\${re.escape(tk)}\b", text, flags=re.IGNORECASE):
@@ -609,7 +808,11 @@ def headline_cites_company(
     terms = distinctive_terms(ticker, name, aliases)
     if terms and _count_mentions(terms, _strip_place_mentions(text, terms)) > 0:
         return True
-    if tk and re.search(rf"(?<![\w$]){re.escape(tk)}(?![\w])", text, flags=re.IGNORECASE):
+    # Ticker suelto solo en mayúsculas: si el ticker es también una
+    # palabra homónima (EBRO/el río Ebro, AENA), su forma natural en el
+    # titular es el nombre o el topónimo, no la cotización; la cita por
+    # nombre ya pasó por el filtro de topónimos de arriba.
+    if tk and re.search(rf"(?<![\w$]){re.escape(tk)}(?![\w])", text):
         # Ticker corto o palabra corriente: solo con contexto financiero.
         # Ticker largo distintivo (NVDA, ASTS) cita por sí solo.
         if len(tk) >= 4 and tk.lower() not in _GENERIC_NAME_WORDS:
@@ -649,7 +852,12 @@ def company_is_relevant(
     # la nombre tres veces después (auditoría 2026-12-14: Nintendo→NVDA,
     # Danone→BN heredadas bajo el ticker equivocado).
     lead = body[:240]
-    return _count_mentions(terms, lead) >= 1
+    if _count_mentions(terms, lead) < 1:
+        return False
+    # Protagonista del resumen, pero especificando solo la clase hermana
+    # («Alphabet Class C shares…» tres veces, nunca GOOGL/Class A): es
+    # noticia de la otra cotización, no de esta ficha.
+    return not headline_sibling_class_only(ticker, name, body)
 
 
 # --- Ruido no financiero asociado a una empresa (auditoría 2026-12-15) ---
