@@ -259,7 +259,7 @@ export function CompanyHeaderQuote({
     // skeleton junto a un gráfico con velas hasta que respondía la
     // cotización). El precio sí sigue en skeleton: aún no hay cotización.
     const currency: string = (useFallback || (loading && metrics.source === 'chart') ? fallbackCurrency : quoteCurrency) ?? '';
-    const datedPrevious = metrics.previousDate !== null || metrics.previousFromQuote;
+    const datedPrevious = metrics.previousDate !== null || (metrics.previousFromQuote && !!quote?.previous_close_timestamp);
     // Una sola línea de trazabilidad para la tira: sesión del OHLC y, si
     // la serie va por detrás de la cabecera más de lo normal, ambas
     // fechas. Con fallback el precio ya rotula la vela: no se duplica.
@@ -282,10 +282,11 @@ export function CompanyHeaderQuote({
                         : null;
     return (
         <div className="flex w-full flex-col gap-4" data-testid="company-header-quote">
-            <div data-testid="company-header-price-block">
-                <p className="text-sm font-medium text-gray-400">{showPrice ? label : useFallback ? `${lastIsClose ? t('research.headerQuote.chartClose') : t('research.headerQuote.chartLastCandle')} · ${formatMarketDate(last!.date)}` : loading ? '\u00a0' : NA}</p>
+            <div className="@container/quote" data-testid="company-header-price-block">
+                {/* A delayed session label can wrap to two lines on mobile. */}
+                <p className="min-h-12 text-sm font-medium text-gray-400 sm:min-h-5">{showPrice ? label : useFallback ? `${lastIsClose ? t('research.headerQuote.chartClose') : t('research.headerQuote.chartLastCandle')} · ${formatMarketDate(last!.date)}` : loading ? '\u00a0' : NA}</p>
                 {priceProvenanceEnabled() ? (
-                    <div className="min-h-7">
+                    <div className="min-h-12 @min-[21rem]/quote:min-h-7">
                         {showPrice && quote ? <PriceProvenanceLine provenance={{ source: quote.source, timestamp: quote.timestamp }} />
                             : useFallback && last ? <PriceProvenanceLine provenance={{ date: last.date }} /> : null}
                     </div>
@@ -298,9 +299,9 @@ export function CompanyHeaderQuote({
                         </>
                     ) : NA}
                 </div>
-                {/* Reserve the variation row while loading, flat or unavailable.
-                    Late quotes must not move content or trigger scroll anchoring. */}
-                <div className="flow-root min-h-9 max-[360px]:min-h-16" data-testid="company-header-quote-status">
+                {/* Mobile: badge (2rem), two close lines (2rem) and top gap (.25rem).
+                    On wider screens the badge and the close fit on one row. */}
+                <div className="flow-root min-h-17 sm:min-h-9" data-testid="company-header-quote-status">
                     {basis && quote ? (
                         <div data-testid={basis.regular ? 'regular-change' : 'extended-change'} className="mt-1 flex flex-wrap items-center gap-x-2 text-sm tabular-nums">
                             <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 font-medium ${signBase > 0 ? 'bg-emerald-500/10 text-emerald-300' : signBase < 0 ? 'bg-red-500/10 text-red-300' : 'bg-gray-800 text-gray-300'}`}>
@@ -351,7 +352,7 @@ export function CompanyHeaderQuote({
                                 : metricLabel === 'Cierre anterior' && metrics.previousCloseLabel === 'series-previous'
                                     ? t('research.headerQuote.previousSeriesClose')
                                     : t(METRIC_KEYS[String(metricLabel) as keyof typeof METRIC_KEYS])}</dt>
-                            <dd className={`mt-1 break-words text-base font-medium text-gray-100 ${metricLabel === 'Cierre anterior' && !datedPrevious ? 'pb-5' : ''}`}>{loading && value == null ? <span aria-hidden="true" className="inline-block h-4 w-16 animate-pulse rounded bg-gray-800 align-middle" /> : value == null || !isValidCurrencyCode(currency) ? NA : headerMoney(fmt, value as number, currency)}</dd>
+                            <dd className={`mt-1 break-words text-base font-medium text-gray-100 ${metricLabel === 'Cierre anterior' && !datedPrevious ? 'pb-6 sm:pb-5' : ''}`}>{loading && value == null ? <span aria-hidden="true" className="inline-block h-4 w-16 animate-pulse rounded bg-gray-800 align-middle" /> : value == null || !isValidCurrencyCode(currency) ? NA : headerMoney(fmt, value as number, currency)}</dd>
                             {metricLabel === 'Cierre anterior' && metrics.previousFromQuote && quote?.previous_close_timestamp ? <dd className="break-words text-sm text-gray-400">{`${quoteDate(quote.previous_close_timestamp, locale)} · ${quoteTime(quote.previous_close_timestamp, locale)}`}</dd>
                                 : metricLabel === 'Cierre anterior' && metrics.previousDate ? <dd className="break-words text-sm text-gray-400">{quoteSessionDate(metrics.previousDate, locale)}</dd> : null}
                         </div>
