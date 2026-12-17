@@ -23,6 +23,7 @@ import ts from 'typescript';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readPrivateContract } from './contract-drift-private.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -141,8 +142,9 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
     postJson: { fixedMethod: 'post', initIndex: null, bodyIndex: 2 },
     postForm: { fixedMethod: 'post', initIndex: null, bodyIndex: 2, form: true },
   };
-  const findings = [];
-  const stats = { calls: 0, typed: 0, untyped: 0, unmatched: [] };
+  const privateContract = readPrivateContract(root, spec.paths);
+  const findings = [...privateContract.problems];
+  const stats = { calls: 0, typed: 0, untyped: 0, unmatched: [], privateChecked: [] };
 
   function queryNamesFromArg(arg) {
     const names = new Set();
@@ -372,10 +374,22 @@ export function scanContract({ root = ROOT, openapiPath } = {}) {
             );
             if (!matches.length) {
               if (pat.startsWith('/')) {
+                const pathOnly = pat.split('?')[0];
                 const item = { file: rel, line: lineNo, pattern: pat.replace(/\0/g, '${...}') };
-                stats.unmatched.push({ ...item, reason: pat.includes('\0') ? 'dynamic-unresolved' : 'static-missing' });
-                if (!pat.includes('\0')) {
-                  for (const method of methods) findings.push({ kind: 'ENDPOINT_NOT_IN_SPEC', ...item, endpoint: `${method.toUpperCase()} ${pat.split('?')[0]}` });
+                if (pat.includes('\0')) {
+                  stats.unmatched.push({ ...item, reason: 'dynamic-unresolved' });
+                } else {
+                  let unresolved = false;
+                  for (const method of methods) {
+                    const endpoint = `${method.toUpperCase()} ${pathOnly}`;
+                    if (privateContract.operations.has(endpoint)) {
+                      stats.privateChecked.push({ ...item, endpoint });
+                    } else {
+                      unresolved = true;
+                      findings.push({ kind: 'ENDPOINT_NOT_IN_SPEC', ...item, endpoint });
+                    }
+                  }
+                  if (unresolved) stats.unmatched.push({ ...item, reason: 'static-missing' });
                 }
               }
             }
@@ -494,11 +508,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     calls: stats.calls, typed: stats.typed, untyped: stats.untyped,
     unmatchedPatterns: stats.unmatchedCount, findings: findings.length,
     allowlisted: findings.length - open.length, open: open.length,
+    privateChecked: stats.privateChecked.length,
   };
-  if (args.json) console.log(JSON.stringify({ summary, findings, open, unmatched: stats.unmatched }, null, 1));
+  if (args.json) console.log(JSON.stringify({ summary, findings, open, unmatched: stats.unmatched, privateChecked: stats.privateChecked }, null, 1));
   else {
     console.log('contract-drift:', JSON.stringify(summary));
-    for (const f of open) console.log(`  ${f.kind} ${f.file}:${f.line} ${f.endpoint} ${f.field ?? ''} ${f.values ? JSON.stringify(f.values) : ''}`.trim());
+    for (const f of open) console.log(`  ${f.kind} ${f.file}:${f.line ?? ''} ${f.endpoint ?? ''} ${f.field ?? ''} ${f.detail ?? ''} ${f.values ? JSON.stringify(f.values) : ''}`.trim());
+    for (const p of stats.privateChecked) console.log(`  PRIVATE_CONTRACT_VERIFIED ${p.file}:${p.line} ${p.endpoint}`);
     if (stats.unmatchedCount) console.log('  (patrones no resueltos, limitacion conocida: query en hueco de template)');
   }
   process.exit(open.length ? 1 : 0);
