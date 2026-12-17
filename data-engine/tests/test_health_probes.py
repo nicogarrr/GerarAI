@@ -703,6 +703,42 @@ def test_database_probe_uses_dedicated_health_engine(monkeypatch):
     assert statements == ["SELECT 1"]
 
 
+def test_health_engine_pool_cubre_las_tres_sondas_concurrentes(monkeypatch):
+    """El pool de salud no puede ser mas pequeno que sus consumidores.
+
+    Regresion: /health/ready sondea database y schema en paralelo y
+    /api/backend-status cruza /api/health (tercera sonda sobre el mismo
+    health_engine) con /health/ready. Con pool 1+1 el tercer checkout
+    esperaba el pool_timeout (0,5 s) y bajo carga salia
+    error:TimeoutError: readiness degradaba la BD con Postgres sano.
+    La capacidad debe cubrir a los tres consumidores mas los hilos que
+    vencieron su deadline y aun retienen conexion.
+    """
+    from app.core import database as database_module
+
+    captured = {}
+
+    def _fake_create_engine(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(database_module, "_HEALTH_ENGINE", None)
+    monkeypatch.setattr(
+        database_module,
+        "settings",
+        SimpleNamespace(
+            database_url="postgresql+psycopg://u:p@db:5432/x",
+            db_pool_recycle=900,
+        ),
+    )
+    monkeypatch.setattr(database_module, "create_engine", _fake_create_engine)
+    database_module.health_engine()
+    assert captured["pool_size"] >= 3
+    assert captured["pool_size"] + captured["max_overflow"] >= 5
+    assert captured["pool_timeout"] == 0.5
+
+
 def test_scheduler_readiness_keeps_the_five_minute_future_boundary():
     from datetime import UTC, datetime, timedelta
 

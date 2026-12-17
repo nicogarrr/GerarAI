@@ -183,6 +183,22 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expi
 
 _HEALTH_ENGINE = None
 _HEALTH_ENGINE_LOCK = threading.Lock()
+# Capacidad del pool de salud: hay TRES consumidores legitimos que pueden
+# pedir conexion a la vez -- la sonda database y la sonda schema de
+# /health/ready corren en paralelo, y /api/backend-status cruza
+# /api/health (tercera sonda) con /health/ready en un Promise.all. Con el
+# 1+1 anterior el tercer checkout esperaba el pool_timeout (0,5 s) y, si
+# las dos primeras sondas retenian mas que eso bajo carga (pre_ping,
+# reconexion, CPU saturada), salia error:TimeoutError y readiness
+# degradaba la BD (503 si el que perdia era database) con Postgres sano:
+# la misma clase de falso degradado que el engine dedicado vino a evitar,
+# recreada dentro del propio pool de salud. 3 conexiones base cubren a
+# los tres consumidores y el overflow absorbe hilos que vencieron su
+# deadline de 1 s en asyncio.wait_for (cancela la espera, no el hilo) y
+# siguen reteniendo hasta el statement_timeout de servidor. Techo total
+# 5, despreciable frente a max_connections=200.
+_HEALTH_POOL_SIZE = 3
+_HEALTH_MAX_OVERFLOW = 2
 
 
 def health_engine():
@@ -195,7 +211,7 @@ def health_engine():
     (2026-12-15: readiness en 503 y backend-status down mientras Postgres
     iba al 2,5 % de CPU). La presion del pool de peticiones ya se reporta
     aparte como degraded sin 503 (_probe_pool); la sonda de BD debe medir
-    la BD, no la cola del pool. Pool propio 1+1 con checkout fail-fast
+    la BD, no la cola del pool. Pool propio 3+2 (ver _HEALTH_POOL_SIZE) con checkout fail-fast
     (0,5 s) y statement_timeout de servidor de 1 s. Perezoso: solo el
     proceso HTTP que sondea lo crea; los workers no pagan conexiones.
     En sqlite (tests/dev) se reutiliza el engine principal.
@@ -217,8 +233,8 @@ def health_engine():
                     settings.database_url,
                     connect_args=connect_args,
                     pool_pre_ping=True,
-                    pool_size=1,
-                    max_overflow=1,
+                    pool_size=_HEALTH_POOL_SIZE,
+                    max_overflow=_HEALTH_MAX_OVERFLOW,
                     pool_timeout=0.5,
                     pool_recycle=settings.db_pool_recycle,
                 )
