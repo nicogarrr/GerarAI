@@ -262,26 +262,33 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         />
                         <span>
                             {t('auth.signUp.acceptTermsPrefix')}{' '}
+                            {t('auth.signUp.termsLink')}{' '}
+                            {t('auth.signUp.acceptTermsMiddle')}{' '}
+                            {t('auth.signUp.privacyLink')}{t('auth.signUp.acceptTermsSuffix')}
+                        </span>
+                    </label>
+                    <ul className="grid gap-2 min-[480px]:grid-cols-2">
+                        <li>
                             <a
-                                className="text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                                className="flex min-h-11 items-center rounded-lg border border-input px-3 py-2 text-sm text-accent-ink underline underline-offset-2 hover:bg-surface-2"
                                 href="/terminos"
                                 target="_blank"
                                 rel="noreferrer"
                             >
                                 {t('auth.signUp.termsLink')}
-                            </a>{' '}
-                            {t('auth.signUp.acceptTermsMiddle')}{' '}
+                            </a>
+                        </li>
+                        <li>
                             <a
-                                className="text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                                className="flex min-h-11 items-center rounded-lg border border-input px-3 py-2 text-sm text-accent-ink underline underline-offset-2 hover:bg-surface-2"
                                 href="/privacidad"
                                 target="_blank"
                                 rel="noreferrer"
                             >
                                 {t('auth.signUp.privacyLink')}
                             </a>
-                            {t('auth.signUp.acceptTermsSuffix')}
-                        </span>
-                    </label>
+                        </li>
+                    </ul>
                     {errors.acceptTerms ? (
                         <p id="acceptTerms-error" className="mt-1.5 text-sm leading-5 text-red-400" role="alert">{errors.acceptTerms.message}</p>
                     ) : null}

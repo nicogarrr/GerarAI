@@ -24,6 +24,21 @@ describe('Alta: foco al primer campo inválido', () => {
         signUpWithEmail.mockResolvedValue({ success: true, accountStatus: 'pending' });
     });
 
+    it('el consentimiento y ambos enlaces legales tienen destinos y controles separados', () => {
+        render(<SignUpForm signUpOpen />);
+        const checkbox = screen.getByRole('checkbox', { name: /acepto los Términos de uso y la Política de privacidad/i });
+        const label = checkbox.closest('label');
+        expect(label).toHaveClass('min-h-11');
+        for (const [name, href] of [['Términos de uso', '/terminos'], ['Política de privacidad', '/privacidad']]) {
+            const link = screen.getByRole('link', { name });
+            expect(link).toHaveAttribute('href', href);
+            expect(link).toHaveAttribute('target', '_blank');
+            expect(link).toHaveClass('min-h-11');
+            expect(label).not.toContainElement(link);
+        }
+        expect(checkbox).not.toBeChecked();
+    });
+
     it('submit vacío: el foco va a Nombre completo, no al checkbox de términos', async () => {
         render(<SignUpForm signUpOpen />);
         fireEvent.click(screen.getByRole('button', { name: 'Solicitar acceso' }));
