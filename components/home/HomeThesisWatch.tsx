@@ -1,0 +1,107 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight, Flag } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useT } from '@/lib/i18n/client';
+import {
+  sortThesisWatchSummaries,
+  summarizeThesisWatch,
+  type ThesisWatchSummary,
+  type ThesisWatchTimeline,
+} from '@/lib/home/thesis-watch-summary';
+
+/** Tope de lecturas por visita: Inicio es una mirada, la ficha es el detalle. */
+const MAX_TICKERS = 8;
+
+/**
+ * Hitos de tus tesis en Inicio, con la MISMA lectura que pinta la ficha
+ * (ThesisWatchPanel en Cambios). Sin hitos ni cambios pendientes no pinta
+ * nada: no es una tarjeta vacía más. Cada fila enlaza al ancla de hitos
+ * de su ficha, donde se decide mantener/actualizar/descartar.
+ */
+export default function HomeThesisWatch() {
+  const t = useT();
+  const [rows, setRows] = useState<ThesisWatchSummary[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+    (async () => {
+      try {
+        const home = await fetch('/api/home/thesis', { cache: 'no-store', signal });
+        if (!home.ok) return;
+        const { tickers } = (await home.json()) as { tickers?: string[] | null };
+        if (!Array.isArray(tickers) || tickers.length === 0) return;
+        const summaries = await Promise.all(
+          tickers.slice(0, MAX_TICKERS).map(async (ticker) => {
+            try {
+              const response = await fetch(
+                `/api/companies/${encodeURIComponent(ticker)}/thesis-watch`,
+                { cache: 'no-store', signal },
+              );
+              if (!response.ok) return null;
+              return summarizeThesisWatch(ticker, (await response.json()) as ThesisWatchTimeline);
+            } catch {
+              return null;
+            }
+          }),
+        );
+        if (active) {
+          setRows(sortThesisWatchSummaries(summaries.filter((row): row is ThesisWatchSummary => row !== null)));
+        }
+      } catch {
+        // Bloque secundario: un fallo no pinta un «no disponible» falso en
+        // Inicio; los hitos siguen en la ficha de cada empresa.
+      }
+    })();
+    return () => { active = false; controller.abort(); };
+  }, []);
+
+  if (rows.length === 0) return null;
+  return (
+    <Card className="border-teal-800/60">
+      <CardHeader className="border-b border-gray-700/50 pb-3">
+        <CardTitle as="h2" className="flex items-center gap-2 text-lg text-gray-100">
+          <Flag aria-hidden="true" className="h-5 w-5 text-teal-300" />
+          {t('home.thesisWatch.title')}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 pt-4">
+        <ul className="space-y-3">
+          {rows.map((row) => (
+            <li key={row.ticker} className="rounded-lg border border-gray-700 bg-gray-900/40 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-white">{row.ticker}</span>
+                <span className="text-xs text-gray-400">
+                  {t('home.thesisWatch.version', { version: row.version })}
+                  {' · '}
+                  {row.itemCount === 1
+                    ? t('home.thesisWatch.oneItem')
+                    : t('home.thesisWatch.items', { count: row.itemCount })}
+                </span>
+                {row.pending ? (
+                  <span className="rounded border border-amber-700 px-2 py-0.5 text-xs text-amber-200">
+                    {t('home.thesisWatch.pending')}
+                  </span>
+                ) : null}
+              </div>
+              {row.firstLabel ? (
+                <p className="mt-2 break-words text-sm leading-relaxed text-gray-300">{row.firstLabel}</p>
+              ) : null}
+              <Link
+                href={`/research/${encodeURIComponent(row.ticker)}?view=fuentes#cambios`}
+                className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm text-teal-300 hover:underline"
+              >
+                {t('home.thesisWatch.open', { ticker: row.ticker })}
+                <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
