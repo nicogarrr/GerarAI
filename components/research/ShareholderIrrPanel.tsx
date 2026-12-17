@@ -43,6 +43,9 @@ export type IrrCanonicalFairValue = {
   currency?: string | null;
   share_basis?: 'ordinary_share' | 'adr' | null;
   label?: string | null;
+  publishable?: boolean;
+  stale?: boolean;
+  reason?: string | null;
 } | null;
 
 export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFairValue = null }: { data: ShareholderIrrResponse | null; locale?: Locale; canonicalFairValue?: IrrCanonicalFairValue }) {
@@ -87,20 +90,42 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
   const hasIrrBasis = typeof entryPrice === 'number' && Number.isFinite(entryPrice) && entryPrice > 0
     && typeof terminalPrice === 'number' && Number.isFinite(terminalPrice) && terminalPrice > 0;
   const shownIrr = hasIrrBasis ? data.base_irr_10 : null;
+  // Ponderado oficial de este motor solo si cuadra: escenarios ×
+  // probabilidades reproducen el publicado, o la reconciliación del backend
+  // lo declara oficial con la misma cifra. Un ponderado de otra corrida
+  // junto a estos escenarios no se pinta como cifra oficial.
+  const reconciliationOfficial = data.reconciliation?.official_fair_value;
+  const weightedVerified = probabilitiesFoot
+    || (typeof reconciliationOfficial === 'number' && Number.isFinite(reconciliationOfficial)
+      && typeof data.weighted_value_per_share === 'number'
+      && Math.abs(reconciliationOfficial - data.weighted_value_per_share) <= 1e-6 * Math.max(1, Math.abs(reconciliationOfficial)));
+  const shownWeighted = weightedVerified ? data.weighted_value_per_share : null;
+  const canonicalPublishable = Boolean(canonicalFairValue?.value && canonicalFairValue.publishable && !canonicalFairValue.stale);
   const crossEngine = crossEngineReconciliation({
     canonicalValue: canonicalFairValue?.value,
-    secondaryValue: data.weighted_value_per_share,
+    secondaryValue: shownWeighted,
     sameCurrencyAndBasis: sameBasis && Boolean(irrCurrency && canonicalCurrency && irrCurrency === canonicalCurrency),
   });
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm text-gray-200">{t('research.shareholderIrr.weighted')}</span>
-        <span className="text-xl tabular-nums text-teal-300">{formatPlain(data.weighted_value_per_share, locale)}</span>
+        <span className="text-xl tabular-nums text-teal-300">{formatPlain(shownWeighted, locale)}</span>
       </div>
       <p className="text-xs leading-5 text-gray-500" data-testid="irr-weighted-note">
         {t('research.shareholderIrr.weightedNote')}
       </p>
+      {!weightedVerified && data.weighted_value_per_share !== null && data.weighted_value_per_share !== undefined ? (
+        <p className="text-xs leading-5 text-gray-300" data-testid="irr-weighted-unverified">
+          {t('research.shareholderIrr.weightedUnverified')}
+        </p>
+      ) : null}
+      {canonicalFairValue && !canonicalPublishable ? (
+        <p className="text-xs leading-5 text-gray-300" data-testid="irr-canonical-blocked">
+          {t('research.shareholderIrr.canonicalBlocked')}
+          {canonicalFairValue.reason ? <> {canonicalFairValue.reason}</> : null}
+        </p>
+      ) : null}
       {crossEngine.state !== 'unknown' && canonicalFairValue?.value ? (
         <p
           className={`text-xs leading-5 ${crossEngine.state === 'conflict' ? 'text-gray-200' : 'text-gray-400'}`}
@@ -109,7 +134,7 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
         >
           {t(CROSS_ENGINE_KEYS[crossEngine.state], {
             canonical: formatPlain(canonicalFairValue.value, locale),
-            weighted: formatPlain(data.weighted_value_per_share, locale),
+            weighted: formatPlain(shownWeighted, locale),
             gap: formatPct((crossEngine.gap ?? 0) * 100, locale),
           })}
         </p>
@@ -140,7 +165,12 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
           <span className="text-gray-400"> · {t('research.shareholderIrr.discountRate', { rate: formatPct(data.discount_rate * 100, locale) })}</span>
         ) : null}
       </p>
-      {sensitivity && sensitivity.growths.length > 0 && sensitivity.multiples.length > 0 ? (
+      {sensitivity && sensitivity.growths.length > 0 && sensitivity.multiples.length > 0 && !hasIrrBasis ? (
+        <p className="text-sm text-gray-400" data-testid="irr-sensitivity-no-basis">
+          {t('research.shareholderIrr.sensitivityNoBasis')}
+        </p>
+      ) : null}
+      {sensitivity && sensitivity.growths.length > 0 && sensitivity.multiples.length > 0 && hasIrrBasis ? (
         <div>
           <p className="text-sm font-medium text-gray-200">{t('research.shareholderIrr.sensitivity')}</p>
           <div className="mt-2 scroll-affordance-x overflow-x-auto" role="region" aria-label={t('research.shareholderIrr.sensitivity')} tabIndex={0}>
