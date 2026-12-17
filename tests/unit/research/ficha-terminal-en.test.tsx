@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/actions/research.actions', () => ({ refreshCompanyFinancialsSEC: vi.fn() }));
 vi.mock('@/components/forms/MutationForm', () => ({ MutationForm: ({ children, successMessage }: { children: React.ReactNode; successMessage: string }) => <form data-success={successMessage}>{children}</form> }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { FinancialTerminalSection, type FinancialTerminalData } from '@/components/research/sections/FinancialTerminalSection';
 import { CompanyPaperTrades } from '@/components/research/CompanyPaperTrades';
@@ -49,18 +50,20 @@ describe('ficha en inglés: terminal financiero, dilución y avisos de carga', (
     });
 
     it('dilución y recompras vacía y aviso de sección caída en inglés', () => {
-        render(<><ShareCapitalSection data={null} locale="en" ticker="AAPL" /><SectionLoadError locale="en" retryHref="/research/AAPL#noticias" title="News" /></>);
+        render(<><ShareCapitalSection data={null} locale="en" ticker="AAPL" /><SectionLoadError locale="en" title="News" /></>);
         expect(screen.getByRole('button', { name: 'Refresh SEC data' })).toBeInTheDocument();
         expect(screen.getByRole('status')).toHaveTextContent('No dilution or buyback data loaded yet');
         expect(screen.getByText("Couldn't load News.")).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Retry' })).toHaveAttribute('href', '/research/AAPL#noticias');
+        // Reintento = botón router.refresh, no enlace-ancla a la misma URL.
+        expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Retry' })).not.toBeInTheDocument();
     });
 
     it('en español los avisos no cambian', () => {
-        render(<><ShareCapitalSection data={null} ticker="AAPL" /><SectionLoadError retryHref="/x" title="Noticias" /></>);
+        render(<><ShareCapitalSection data={null} ticker="AAPL" /><SectionLoadError title="Noticias" /></>);
         expect(screen.getByRole('button', { name: 'Actualizar SEC' })).toBeInTheDocument();
         expect(screen.getByText('No se pudo cargar Noticias.')).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Reintentar' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     });
 
     it('formatos auxiliares por idioma', () => {
