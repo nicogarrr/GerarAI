@@ -386,19 +386,11 @@ class RelativeMultiplesEngine(ValuationEngine):
         own_fundamentals = _fundamentals(
             context.db, company.id, cutoff=context_split_cutoff(context), as_of=context.as_of,
         )
-        shares = own_fundamentals.get("shares_diluted")
-        if shares is None or shares <= 0:
-            return _insufficient(
-                context,
-                missing=["shares_diluted"],
-                reason=(
-                    "A relative multiple needs diluted shares: without them the "
-                    "enterprise-value side and the per-share value are both "
-                    "unavailable, and a P/E is the only reading left, which is "
-                    "not enough to run a screen."
-                ),
-                extra_trace={"own_fundamentals_available": sorted(own_fundamentals)},
-            )
+        # Sin shares_diluted el PER sigue siendo calculable (precio/BPA y
+        # multiplo de pares x BPA no usan acciones): la pantalla corre y
+        # cada multiplo agregado/EV sale N/D con su motivo en derive/
+        # implied, en vez de tumbar tambien el PER calculable. Si ni el
+        # PER tiene denominador, el headline vacio declara insuficiente.
         if context.current_price is None or context.current_price <= 0:
             return _insufficient(
                 context,
@@ -836,7 +828,14 @@ class RelativeMultiplesEngine(ValuationEngine):
                 continue
             price = bundle.price
             shares = bundle.fundamentals.get("shares_diluted")
-            if price is None or shares is None or not math.isfinite(shares) or shares <= 0:
+            spec = MULTIPLE_KINDS[kind]
+            needs_shares = not (
+                spec["side"] == "equity" and spec["denominator_basis"] == "per_share"
+            )
+            if price is None or (
+                needs_shares
+                and (shares is None or not math.isfinite(shares) or shares <= 0)
+            ):
                 # Acciones no positivas: el lado equity daba un múltiplo
                 # negativo «baratísimo» y el lado EV lanzaba
                 # RelativeMultipleError sin capturar, tumbando la
@@ -853,7 +852,7 @@ class RelativeMultiplesEngine(ValuationEngine):
             reading = derive_multiple(
                 kind,
                 price=price,
-                shares=bundle.fundamentals["shares_diluted"],
+                shares=shares,
                 fundamentals=bundle.fundamentals,
                 total_debt=bundle.fundamentals.get("total_debt"),
                 cash=bundle.fundamentals.get("cash_and_equivalents"),
@@ -895,7 +894,7 @@ class RelativeMultiplesEngine(ValuationEngine):
         return derive_multiple(
             kind,
             price=price,
-            shares=fundamentals["shares_diluted"],
+            shares=fundamentals.get("shares_diluted"),
             fundamentals=fundamentals,
             total_debt=fundamentals.get("total_debt"),
             cash=fundamentals.get("cash_and_equivalents"),
@@ -931,7 +930,7 @@ class RelativeMultiplesEngine(ValuationEngine):
                     fundamentals=fundamentals,
                     # nosemgrep: gerarai-money-none-to-zero -- derive_multiple devuelve lectura no disponible con price <= 0; un precio desconocido no produce multiplo
                     price=float(self._comparable_price(context) or 0.0),
-                    shares=fundamentals["shares_diluted"],
+                    shares=fundamentals.get("shares_diluted"),
                     total_debt=fundamentals.get("total_debt"),
                     cash=fundamentals.get("cash_and_equivalents"),
                     net_debt=fundamentals.get("net_debt"),
