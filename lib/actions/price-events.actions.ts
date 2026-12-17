@@ -77,7 +77,7 @@ export async function getChartEvents(ticker: string, desde: string, hasta: strin
     const eventsNotice = timelineNotice === BACKEND_TIMELINE_NOTICE
         ? t('research.chart.eventsTruncatedNotice')
         : timelineNotice ?? (timeline?.truncated && typeof timeline?.total === 'number' && timeline.total > events.length
-            ? t('research.chart.eventsNotice', { shown: events.length, total: timeline.total })
+            ? t(timeline.total === 1 ? 'research.chart.eventsNoticeOne' : 'research.chart.eventsNotice', { shown: events.length, total: timeline.total })
             : null);
     const mean = targets?.consensus?.mean;
     return {

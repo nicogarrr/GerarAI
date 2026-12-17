@@ -70,30 +70,42 @@ export function CompanyHeaderQuote({
     // desde el cliente. Sin ella (null/undefined) todo sigue como antes.
     const serverRead = initialQuote ? use(initialQuote) : null;
     const serverQuote = headerQuoteOrNull(serverRead);
-    const serverQuoteRef = useRef(serverQuote);
+    // Resolve the actual listing, never a naked non-US ticker's US namesake.
+    const symbol = quoteSymbolFor({ exchange: snapshot.exchange ?? undefined, currency: snapshot.currency ?? undefined }, snapshot.ticker);
+    const recoverListing = !symbol;
+    const requestTicker = symbol ?? snapshot.ticker;
+    // La semilla va atada a SU símbolo y NO se consume al primer efecto:
+    // consumirla hacía que el doble montaje de React (StrictMode) o un
+    // re-efecto en arranque frío la descartara, pintara N/D un instante y
+    // relanzara la lectura que el servidor ya había hecho (carrera de
+    // arranque frío en la ficha). Un cambio de símbolo sí la descarta.
+    const serverQuoteRef = useRef<{ ticker: string; quote: ExtendedQuote | null }>({ ticker: requestTicker, quote: serverQuote });
     const [quote, setQuote] = useState<ExtendedQuote | null>(serverQuote);
     // false hasta que la primera lectura termina (con precio o sin él): antes
     // de eso no hay «N/D» que declarar, solo una carga en curso.
     const [settled, setSettled] = useState(serverQuote !== null);
     // Pasados 4 s sin cotización, la cabecera cae al último cierre del gráfico.
     const [slow, setSlow] = useState(false);
-    // Resolve the actual listing, never a naked non-US ticker's US namesake.
-    const symbol = quoteSymbolFor({ exchange: snapshot.exchange ?? undefined, currency: snapshot.currency ?? undefined }, snapshot.ticker);
-    const recoverListing = !symbol;
-    const requestTicker = symbol ?? snapshot.ticker;
     useEffect(() => {
         let disposed = false;
         let inFlight = false;
         let lastRead = 0;
         let activeSession = true;
         const controller = new AbortController();
-        // Solo la primera ejecucion para este simbolo puede usar la lectura de
-        // servidor (ya sirve de lectura inicial); un cambio de simbolo la descarta.
-        const seeded = serverQuoteRef.current;
-        serverQuoteRef.current = null;
+        // Solo la lectura de servidor de ESTE símbolo sirve de semilla; un
+        // cambio de símbolo la descarta. No se consume: ver serverQuoteRef.
+        const seeded = serverQuoteRef.current.ticker === requestTicker ? serverQuoteRef.current.quote : null;
         if (seeded) {
-            lastRead = Date.now();
+            // La edad manda desde que el servidor leyó el dato (fetched_at),
+            // no desde el montaje: con la edad reiniciada al montar y un
+            // sondeo de 5 min, la hora de premercado se quedaba 5-10 min
+            // vieja en pantalla aunque el backend cachea solo 60 s.
+            lastRead = typeof seeded.fetched_at === 'number' && seeded.fetched_at > 0
+                ? Math.min(Date.now(), seeded.fetched_at * 1000)
+                : Date.now();
             activeSession = seeded.session === 'regular' || seeded.session === 'pre' || seeded.session === 'post';
+            setQuote((current) => current ?? seeded);
+            setSettled(true);
         } else {
             setQuote(null);
             setSettled(false);
@@ -103,7 +115,9 @@ export function CompanyHeaderQuote({
             // headless browser) must not stay on N/D forever. Only the polling
             // pauses while hidden.
             if (!requestTicker || (!initial && document.visibilityState !== 'visible') || inFlight) return;
-            if (!initial && Date.now() - lastRead < 300_000) return;
+            // 55 s: la caché del backend es de 60 s; sondear cada 5 min dejaba
+            // la hora de premercado antigua en pantalla (ASTS/BRK.B).
+            if (!initial && Date.now() - lastRead < 55_000) return;
             lastRead = Date.now();
             inFlight = true;
             try {
@@ -111,25 +125,37 @@ export function CompanyHeaderQuote({
                     cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
                 });
                 const value = response.ok ? await response.json() as ExtendedQuote : null;
-                activeSession = value?.session === 'regular' || value?.session === 'pre' || value?.session === 'post';
+                if (value) activeSession = value.session === 'regular' || value.session === 'pre' || value.session === 'post';
                 if (!disposed) {
-                    setQuote(headerQuoteOrNull(value));
+                    // HTTP fallido = error transitorio: se conserva el último
+                    // precio fechado (ver catch). Respuesta válida manda,
+                    // incluido su «unavailable» explícito.
+                    if (value) setQuote(headerQuoteOrNull(value));
                     setSettled(true);
                 }
             } catch {
                 if (!disposed) {
-                    setQuote(null); // No stale-on-error price.
+                    // Un error transitorio (arranque frío del motor) no borra
+                    // el último precio bueno: su etiqueta ya lo fecha con su
+                    // hora real, y borrarlo dejaba un N/D persistente junto
+                    // a un gráfico con velas. Solo una respuesta explícita
+                    // «unavailable» del proveedor limpia el precio (arriba).
                     setSettled(true);
                 }
             } finally { inFlight = false; }
         };
-        if (!seeded) void refresh(true);
+        // Sin semilla se lee ya; con semilla vieja (fetched_at de hace más
+        // de 55 s, p. ej. HTML cacheado) también, sin esperar al intervalo.
+        if (!seeded || Date.now() - lastRead >= 55_000) void refresh(true);
         // Closed sessions need a low-frequency recovery read: no exchange
         // calendar is supplied by the API, so never guess opening hours or
-        // freeze a tab forever after a weekend/error.
+        // freeze a tab forever after a weekend/error. El intervalo es de
+        // 60 s para que en sesión activa (pre/regular/post) la hora pintada
+        // nunca pase de ~1 min sin refrescar; en cerrado, refresh() solo
+        // sale cada 30 min por la guarda de lastRead de abajo.
         const interval = window.setInterval(() => {
             if (activeSession || Date.now() - lastRead >= 1_800_000) void refresh();
-        }, 300_000);
+        }, 60_000);
         const onVisibility = () => { if (document.visibilityState === 'visible') void refresh(); };
         document.addEventListener('visibilitychange', onVisibility);
         return () => {

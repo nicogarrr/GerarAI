@@ -114,7 +114,9 @@ it('on a failed read uses a dated chart fallback without pretending it is live',
 });
 
 it('an initial server quote uses the same slots and does not issue another initial fetch', async () => {
-    const initialQuote = Promise.resolve(live);
+    // fetched_at fresco: una semilla vieja sí se refresca al montar (hora
+    // de premercado antigua, ficha ASTS/BRK.B); la de SSR llega recién leída.
+    const initialQuote = Promise.resolve({ ...live, fetched_at: Math.floor(Date.now() / 1000) });
     await act(async () => { render(<Suspense fallback="loading"><CompanyHeaderQuote snapshot={snapshot} initialQuote={initialQuote} compact /></Suspense>); });
     expect(screen.getByTestId('company-header-price-block')).toHaveTextContent('336,56');
     expect(fetchMock).not.toHaveBeenCalled();

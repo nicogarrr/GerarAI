@@ -19,6 +19,7 @@ import { fetchChartEvents } from '@/lib/research/chart-events-fetch';
 import type { ChartEvents } from '@/lib/actions/price-events.actions';
 import { useChartCanvasColors, useForcedColors, withAlpha, type ChartColorKey } from '@/lib/charts/chart-colors';
 import { barDayChange, chartClickDay, barsSince, detectMovements, eventsInRange, markerSize, markersForBars, movementEvents, markersByDay, targetDistancePercent, volumeSpikeFlags, type PriceEventKind } from '@/lib/market/price-events';
+import { isClosedCandle } from '@/lib/market/candle-close';
 import { PriceDataTable } from './PriceDataTable';
 import { PriceEventsPanel } from '@/components/research/PriceEventsPanel';
 import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
@@ -213,7 +214,14 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
     // Simple: en 5A/Máx cruzaban todo el historial como ruido.
     const chartLevels = !isSimple && daily.currency === visibleCurrency && ['1D', '5D', '1M', '6M'].includes(range) ? levels : [];
     const selectedDayPrice = selectedDay ? barDayChange(visible, selectedDay) : null;
-    const dayPriceText = selectedDayPrice ? `${t('research.chart.dayClose', { close: price(selectedDayPrice.close, visibleCurrency, fmt) })}${selectedDayPrice.changePct != null ? ` · ${t('research.chart.dayChange', { change: fmt.formatPercent(selectedDayPrice.changePct, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}` : ''}` : null;
+    // El diálogo del día rotulaba «Cierre» también la vela de la sesión en
+    // curso (premercado/regular de hoy, aún sin cerrar): el precio es el
+    // último de una sesión abierta, no un cierre. Solo es cierre si la
+    // sesión de ese día ya cerró en su plaza (isClosedCandle).
+    const selectedDayClosed = selectedDay
+        ? isClosedCandle(selectedDay, { symbol: snapshot.ticker, currency: snapshot.currency })
+        : true;
+    const dayPriceText = selectedDayPrice ? `${t(selectedDayClosed ? 'research.chart.dayClose' : 'research.chart.dayLastPrice', { close: price(selectedDayPrice.close, visibleCurrency, fmt) })}${selectedDayPrice.changePct != null ? ` · ${t('research.chart.dayChange', { change: fmt.formatPercent(selectedDayPrice.changePct, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}` : ''}` : null;
     const technicalDetail = (
         <>
 
@@ -266,7 +274,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' 
                             <p>{t('research.chart.rangeError')}</p>
                             <button type="button" className="mt-2 min-h-11 rounded-md border border-gray-700 px-4 text-gray-200 hover:bg-gray-800" onClick={() => setRetry((count) => count + 1)}>{t('common.actions.retry')}</button>
                         </div>
-                    </div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} hourly={hourly} spikes={spikes} markers={showMarkers && !isSimple ? markers : []} simple={isSimple} priceLines={priceLines} focusDate={focusDate} onSelectDay={(date) => { if (hourly) return; setFocusDate(date); setSelectedDay(date); }} />}
+                    </div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} listingSymbol={snapshot.ticker} listingCurrency={snapshot.currency} hourly={hourly} spikes={spikes} markers={showMarkers && !isSimple ? markers : []} simple={isSimple} priceLines={priceLines} focusDate={focusDate} onSelectDay={(date) => { if (hourly) return; setFocusDate(date); setSelectedDay(date); }} />}
                     {eventsNotice ? <p className="mb-3 text-xs text-gray-400" role="status" data-testid="chart-events-notice">{eventsNotice}</p> : null}
                     {holdingNotice ? <p className="mb-3 text-xs text-gray-400/90" role="status" data-testid="chart-holding-notice">{holdingNotice}</p> : null}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -395,12 +403,15 @@ export function pickAxisLabels(prices: readonly number[], reference: number | nu
     return prices.map((_, index) => kept.has(index));
 }
 
-function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = false, spikes = [], markers = [], priceLines = [], focusDate = null, onSelectDay, simple = false }: {
+function PriceCanvas({ bars, levels, currency, listingSymbol = null, listingCurrency = null, candleMode = false, hourly = false, spikes = [], markers = [], priceLines = [], focusDate = null, onSelectDay, simple = false }: {
     bars: CompanyChartBar[];
     candleMode?: boolean;
     hourly?: boolean;
     levels: { label: string; price: number; kind: string }[];
     currency: string | null;
+    /** Listado para saber si la sesión del día enfocado ya cerró. */
+    listingSymbol?: string | null;
+    listingCurrency?: string | null;
     spikes?: boolean[];
     markers?: CanvasMarker[];
     priceLines?: CanvasPriceLine[];
@@ -728,10 +739,10 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         {/* min-h, no h fija con overflow-hidden: al envolver a dos líneas
             (panel estrecho, OHLC/volumen) la segunda quedaba recortada. */}
         <p className="mb-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm tabular-nums text-gray-400" data-testid="chart-readout">
-            {readout ? <><span className="font-medium text-gray-200">{fmt.formatMarketDate(readout.date)}</span><span className="font-semibold text-gray-50">{price(readout.close, currency, fmt)}</span>{readoutChange != null ? <span className={readoutChange >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{fmt.formatPercent(readoutChange, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}{candleMode && readout.open != null ? <span className="hidden sm:inline">O {price(readout.open, currency, fmt)} · H {price(readout.high ?? readout.close, currency, fmt)} · L {price(readout.low ?? readout.close, currency, fmt)}</span> : null}{!simple && typeof readout.volume === 'number' ? <span className="hidden md:inline">Vol {fmt.formatNumber(readout.volume, { notation: 'compact', maximumFractionDigits: 1 })}</span> : null}{readoutMarker && onSelectDay ? <button type="button" className="inline-flex min-h-6 items-center gap-1 rounded-full border border-gray-700 px-2 text-xs text-teal-300 hover:bg-gray-800" data-testid="chart-readout-events" onClick={() => onSelectDay(readoutMarker.date)}>{t('research.chart.dayChipAria', { date: fmt.formatMarketDate(readoutMarker.date), count: readoutMarker.count })}</button> : null}</> : null}
+            {readout ? <><span className="font-medium text-gray-200">{fmt.formatMarketDate(readout.date)}</span><span className="font-semibold text-gray-50">{price(readout.close, currency, fmt)}</span>{readoutChange != null ? <span className={readoutChange >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{fmt.formatPercent(readoutChange, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}{candleMode && readout.open != null ? <span className="hidden sm:inline">O {price(readout.open, currency, fmt)} · H {price(readout.high ?? readout.close, currency, fmt)} · L {price(readout.low ?? readout.close, currency, fmt)}</span> : null}{!simple && typeof readout.volume === 'number' ? <span className="hidden md:inline">Vol {fmt.formatNumber(readout.volume, { notation: 'compact', maximumFractionDigits: 1 })}</span> : null}{readoutMarker && onSelectDay ? <button type="button" className="inline-flex min-h-6 items-center gap-1 rounded-full border border-gray-700 px-2 text-xs text-teal-300 hover:bg-gray-800" data-testid="chart-readout-events" onClick={() => onSelectDay(readoutMarker.date)}>{t(readoutMarker.count === 1 ? 'research.chart.dayChipAriaOne' : 'research.chart.dayChipAria', { date: fmt.formatMarketDate(readoutMarker.date), count: readoutMarker.count })}</button> : null}</> : null}
         </p>
         <div ref={container} className="h-[340px] w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 sm:h-[440px] xl:h-[520px]" role="figure" tabIndex={keyboardDay ? 0 : undefined} onKeyDown={onCanvasKeyDown} aria-label={keyboardDay ? `${canvasLabel}. ${t('research.chart.canvasKeyboardHint')}` : canvasLabel} data-testid="technical-price-canvas" />
-        {focusedBar ? <p className="sr-only" role="status">{fmt.formatMarketDate(focusedBar.date)} · {t('research.chart.dayClose', { close: price(focusedBar.close, currency, fmt) })}</p> : null}
+        {focusedBar ? <p className="sr-only" role="status">{fmt.formatMarketDate(focusedBar.date)} · {t(isClosedCandle(focusedBar.date, { symbol: listingSymbol, currency: listingCurrency }) ? 'research.chart.dayClose' : 'research.chart.dayLastPrice', { close: price(focusedBar.close, currency, fmt) })}</p> : null}
         {bars.length < 2 && (
             <p role="status" className="absolute inset-0 grid place-items-center bg-surface-1 text-sm text-gray-500">{t('research.chart.notEnoughData')}</p>
         )}
