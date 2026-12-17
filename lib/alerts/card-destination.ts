@@ -5,8 +5,10 @@
  * ninguno, la tarjeta no es navegable. El CTA secundario queda por encima
  * (z-10) y conserva su propio destino.
  */
-import { researchHref } from '@/lib/research/research-href';
-import { safeHttpUrl } from '@/lib/safe-http-url';
+// @ts-expect-error TS5097: Node strip-types requires an explicit relative extension.
+import { researchHref } from '../research/research-href.ts';
+// @ts-expect-error TS5097: Node strip-types requires an explicit relative extension.
+import { safeHttpUrl } from '../safe-http-url.ts';
 
 export type AlertCardDestination = { href: string; external: boolean };
 
