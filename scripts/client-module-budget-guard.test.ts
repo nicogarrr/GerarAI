@@ -83,7 +83,13 @@ function ceiling(pinned: number): number {
     return pinned + Math.max(3, Math.ceil(pinned * 0.15));
 }
 
-const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
+// Sobre b263b6f4 el shell gana dos módulos respecto a b56e51af: las
+// preferencias de lectura heredadas (#9996, 7033f26e) y la señal de 404
+// del banner PWA (#10037, efc0eeda). /screeners cuenta el mismo shell.
+// Remedir el pin no aumenta el techo anterior (134 + margen = 155).
+const shellBudget = { pinned: 136, max: 155 };
+
+const CEILINGS: Array<{ name: string; entries: string[]; pinned: number; max?: number }> = [
     // 90 -> 93 (2026-12-07, medido con el propio caminante): +3 módulos cliente legítimos
     // desde el pin: lib/brain/doctrine-route.ts (#6869, GlobalBrainPanel) y
     // components/errors/ClientErrorListeners.tsx + lib/report-client-error.ts (#6906).
@@ -168,10 +174,10 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // b56e51af: la sanidad del caminante contaba 134 y el pin seguia en
     // 135). Direccion favorable; /screeners cuenta solo el shell y baja
     // con el. El resto de pines no se toca: su conteo sigue bajo su techo.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 134 },
+    { name: 'shell (app + (root) layout)', entries: SHELL, ...shellBudget },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 195 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 262 },
-    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 134 }, // redirect a /screener: cuenta solo el shell
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], ...shellBudget }, // redirect a /screener: cuenta solo el shell
     { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 176 },
     { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 268 },
     { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 214 },
@@ -182,15 +188,16 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
 
 describe('client-module-budget-guard', () => {
     it('el shell compartido coincide con el número pineado (sanidad del caminante)', () => {
-        // El pin se lee de CEILINGS (fuente única): subir el techo del shell
-        // por crecimiento legítimo también actualiza esta sanidad.
+        // El pin medido del shell es independiente de su techo aprobado.
         const shellPin = CEILINGS.find((c) => c.name.startsWith('shell'))!.pinned;
         assert.equal(shellCount, shellPin, `el caminante cuenta ${shellCount} módulos en el shell y el pin es ${shellPin}; si el código del caminante no cambió, actualiza el pin en CEILINGS (ver cabecera)`);
     });
-    for (const { name, entries, pinned } of CEILINGS) {
-        it(`${name}: <= ${ceiling(pinned)} módulos cliente (pineado ${pinned} +15%)`, () => {
+    for (const { name, entries, pinned, max } of CEILINGS) {
+        const limit = max ?? ceiling(pinned);
+        const margin = max === undefined ? ' +15%' : ', techo fijo';
+        it(`${name}: <= ${limit} módulos cliente (pineado ${pinned}${margin})`, () => {
             const count = countClientModules(entries);
-            assert.ok(count <= ceiling(pinned), `${name} tiene ${count} módulos cliente y el techo es ${ceiling(pinned)} (pin ${pinned}). Si el crecimiento es legítimo, sube el pin en CEILINGS con justificación en la PR.`);
+            assert.ok(count <= limit, `${name} tiene ${count} módulos cliente y el techo es ${limit} (pin ${pinned}). Justifica en la PR cualquier aumento de techo.`);
         });
     }
 });
