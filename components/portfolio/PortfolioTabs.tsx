@@ -319,7 +319,9 @@ const TAB_ALIASES: Record<string, PortfolioTab> = { estrategia: 'factores' };
 const TAB_TRIGGER_CLASS = 'flex min-h-12 shrink-0 flex-none items-center gap-2 whitespace-nowrap px-4 py-2.5 text-base focus-visible:ring-inset sm:px-4 sm:py-2 sm:text-sm';
 
 function normalizeTab(value: string | null): PortfolioTab {
-    if (value && value in TAB_ALIASES) return TAB_ALIASES[value];
+    // hasOwn, no `in`: ?tab=toString/constructor heredaba del prototipo y
+    // devolvía una función como pestaña activa (título y Tabs rotos).
+    if (value && Object.hasOwn(TAB_ALIASES, value)) return TAB_ALIASES[value];
     return (VALID_TABS as readonly string[]).includes(value ?? '') ? (value as PortfolioTab) : 'resumen';
 }
 

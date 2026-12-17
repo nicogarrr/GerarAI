@@ -15,7 +15,8 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
   const { formatCompact, formatMarketDate, formatNumber, formatPercent, formatPrice, formatUserDateTime, na: NA } = await getFormat();
   const formatPct = (value: number | null): string => {
     // `value == null` y no `!value`: un 0,00 % es un dato, no una ausencia.
-    if (value == null) return NA;
+    // Una caída < -100 % es imposible (error de unidad/escala): N/D.
+    if (value == null || !Number.isFinite(value) || value < -100) return NA;
     // signDisplay: 'always' imprime el + en es-ES sin concatenarlo a mano
     return formatPercent(value, { fromRatio: false, digits: 2, signDisplay: 'always' });
   };
@@ -58,7 +59,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                 {/* Nombre siempre: sin nombre declarado va N/D, no un hueco
                     con solo el ticker (auditoria 15-dic-2026). */}
                 <div className="ml-auto max-w-44 truncate text-sm text-gray-400 md:ml-0 md:max-w-56" title={companyDisplayName(row.name, row.ticker, locale)}>{companyDisplayName(row.name, row.ticker, locale)}</div>
-                {showVolume ? <div className="mt-1 text-xs text-gray-500 md:hidden">{t('movers.table.volShort')} {row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</div> : null}
+                {showVolume ? <div className="mt-1 text-xs text-gray-500 md:hidden">{t('movers.table.volShort')} {row.volume == null || !Number.isFinite(row.volume) || row.volume < 0 ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</div> : null}
                 <TickerContextBadges
                   portfolioTickers={tickerSets.portfolioTickers}
                   ticker={row.ticker}
@@ -71,7 +72,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                 <div className="min-w-0 text-right">
                 {/* Sin divisa valida el precio se muestra sin simbolo, nunca como USD inventado (regla de lib/format).
                     Sin precio (divisa no declarada) va N/D con su motivo. */}
-                <span className="whitespace-nowrap">{row.price == null ? NA : isValidCurrencyCode(row.currency) ? formatPrice(row.price, row.currency) : formatNumber(row.price)}</span>
+                <span className="whitespace-nowrap">{row.price == null || !Number.isFinite(row.price) || row.price <= 0 ? NA : isValidCurrencyCode(row.currency) ? formatPrice(row.price, row.currency) : formatNumber(row.price)}</span>
                 {row.price == null && row.price_note ? <div className="ml-auto max-w-[7.5rem] text-xs text-gray-500">{t('movers.table.currencyUndeclared')}</div> : null}
                 {row.date ? (
                   <div className="ml-auto max-w-[7.5rem] text-xs text-gray-500 max-md:wrap-anywhere">
@@ -81,11 +82,11 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                 ) : null}
                 </div>
               </td>
-              <td className={`flex items-center justify-between gap-3 py-1 px-0 text-right whitespace-nowrap font-medium md:table-cell md:py-3 md:px-2 ${changeToneClass(row.change_pct)}`}>
+              <td className={`flex items-center justify-between gap-3 py-1 px-0 text-right whitespace-nowrap font-medium md:table-cell md:py-3 md:px-2 ${changeToneClass(row.change_pct != null && Number.isFinite(row.change_pct) && row.change_pct >= -100 ? row.change_pct : null)}`}>
                 <span aria-hidden="true" className="shrink-0 text-xs font-normal text-gray-500 md:hidden">{t('movers.table.change')}</span>
                 <span>{formatPct(row.change_pct)}</span>
               </td>
-              {showVolume ? <td className="hidden py-3 pl-2 text-right whitespace-nowrap text-gray-400 md:table-cell">{row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</td> : null}
+              {showVolume ? <td className="hidden py-3 pl-2 text-right whitespace-nowrap text-gray-400 md:table-cell">{row.volume == null || !Number.isFinite(row.volume) || row.volume < 0 ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</td> : null}
             </tr>
           ))}
         </tbody>

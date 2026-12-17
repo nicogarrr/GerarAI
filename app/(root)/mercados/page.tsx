@@ -54,6 +54,11 @@ const FREE_SOURCE_KEYS: Record<string, TranslationKey> = {
     'ecb-eurusd': 'markets.horizon.sourceCopy.frankfurterEcb.name',
 };
 
+// hasOwn: un id «toString»/«constructor» heredaba del prototipo y pasaba
+// una función como clave de traducción.
+const freeSourceKey = (id: string): TranslationKey | null =>
+    Object.hasOwn(FREE_SOURCE_KEYS, id) ? FREE_SOURCE_KEYS[id] : null;
+
 async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHorizon | null; t: TranslateFn; fmt: Formatters }) {
     const free = await getFreeIndicators(horizon).catch(() => ({ enabled: false, indicators: [] }));
     if (!free.enabled) return null;
@@ -96,7 +101,7 @@ async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHori
                             {!singleAsOf && item.date ? (
                                 <>{' · '}<time dateTime={item.date}>{fmt.formatUserDate(item.date)}</time></>
                             ) : null}
-                            {FREE_SOURCE_KEYS[item.id] ? <>{' · '}{t(FREE_SOURCE_KEYS[item.id])}</> : null}
+                            {freeSourceKey(item.id) ? <>{' · '}{t(freeSourceKey(item.id) as TranslationKey)}</> : null}
                         </span>
                     </li>
                 ))}

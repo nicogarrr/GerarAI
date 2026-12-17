@@ -38,6 +38,13 @@ describe('portfolio tab param guard (F137)', () => {
     assert.equal(source.includes("useState('resumen')"), false, 'el estado ya no nace fijo ignorando la URL');
   });
 
+  it('un ?tab= heredado del prototipo (toString/constructor) cae a resumen', () => {
+    // `value in TAB_ALIASES` era true para toString/constructor/__proto__
+    // y normalizeTab devolvía una función como pestaña activa.
+    assert.match(source, /Object\.hasOwn\(TAB_ALIASES, value\)/, 'el alias se lee con hasOwn');
+    assert.equal(source.includes('value in TAB_ALIASES'), false, 'sin `in` sobre el record de alias');
+  });
+
   it('atrás/adelante sigue sincronizando el estado desde la URL', () => {
     // Ajuste durante el render al cambiar tabParam (sin setState síncrono
     // dentro de un efecto: react-hooks/set-state-in-effect).

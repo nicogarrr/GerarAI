@@ -98,7 +98,7 @@ export default async function DiscoverRecommendations() {
                         const why = pick.confidenceReasons[0];
                         // Fuerza de la señal y puntuación del embudo son métricas
                         // distintas: la segunda no completa una fuerza ausente.
-                        const confidence = typeof pick.confidence === 'number' && Number.isFinite(pick.confidence) && pick.confidenceLevel != null
+                        const confidence = typeof pick.confidence === 'number' && Number.isFinite(pick.confidence) && pick.confidence >= 0 && pick.confidence <= 100 && pick.confidenceLevel != null
                             ? `${t(CONFIDENCE_KEYS[pick.confidenceLevel])} (${fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)`
                             : null;
                         return (
@@ -119,7 +119,7 @@ export default async function DiscoverRecommendations() {
                                         </span>
                                     </span>
                                     <span className="shrink-0 rounded-lg border border-teal-500/20 bg-teal-500/10 px-2.5 py-1 text-right">
-                                        <span className="block text-2xl font-bold tabular-nums text-teal-300">{fmt.formatNumber(pick.score, { maximumFractionDigits: 1 })}</span>
+                                        <span className="block text-2xl font-bold tabular-nums text-teal-300">{Number.isFinite(pick.score) && pick.score >= 0 && pick.score <= 100 ? fmt.formatNumber(pick.score, { maximumFractionDigits: 1 }) : fmt.na}</span>
                                         <span className="block text-sm text-gray-400">{t('discover.recommendations.scoreLabel')} · {pick.grade}</span>
                                     </span>
                                 </Link>

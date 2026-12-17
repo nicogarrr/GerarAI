@@ -43,6 +43,16 @@ describe('sortExploreRows', () => {
       .toEqual(['AAPL', 'AMZN', 'NVDA', 'MSFT']);
   });
 
+  it('valores imposibles son N/D al final, no extremos: precio/cap <= 0 y caída < -100 %', () => {
+    const impossible = [
+      { symbol: 'CERO', price: 0, changePercent: -150, marketCap: 0 },
+      { symbol: 'REAL', price: 10, changePercent: -2, marketCap: 100 },
+    ];
+    expect(sortExploreRows(impossible, { key: 'precio', dir: 'asc' }).map((r) => r.symbol)).toEqual(['REAL', 'CERO']);
+    expect(sortExploreRows(impossible, { key: 'cambio', dir: 'asc' }).map((r) => r.symbol)).toEqual(['REAL', 'CERO']);
+    expect(sortExploreRows(impossible, { key: 'cap', dir: 'asc' }).map((r) => r.symbol)).toEqual(['REAL', 'CERO']);
+  });
+
   it('cap desc con N/D al final; ticker asc alfabético', () => {
     expect(sortExploreRows(rows, { key: 'cap', dir: 'desc' }).map((r) => r.symbol))
       .toEqual(['NVDA', 'AAPL', 'MSFT', 'AMZN']);

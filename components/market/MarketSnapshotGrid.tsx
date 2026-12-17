@@ -96,7 +96,7 @@ export function MarketSnapshotGrid({
             {!hasDatedRows ? unavailable : <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-gray-700/60 bg-gray-700/40 sm:grid-cols-3 xl:grid-cols-5">
                 {rows.map(({ spec, quote, quoteMs }) => {
                     const name = t(LIVE_QUOTE_INSTRUMENT_KEYS[spec!.nameKey]);
-                    const changePercent = quote && Number.isFinite(quote.changePercent) ? quote.changePercent : null;
+                    const changePercent = quote?.changePercent != null && Number.isFinite(quote.changePercent) && quote.changePercent >= -100 ? quote.changePercent : null;
                     const quoteTime = quoteMs !== null
                         ? `${dayFormatter.format(quoteMs) !== dayFormatter.format(fetchedAt) ? `${dayFormatter.format(quoteMs)} ` : ''}${timeFormatter.format(quoteMs)}`
                         : null;

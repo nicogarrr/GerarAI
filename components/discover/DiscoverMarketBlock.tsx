@@ -29,8 +29,8 @@ function MoverList({
                     {/* Hoja cliente: en Simple destaca el nombre de la empresa;
                         en el servidor la fila no cambia ni espera lecturas. */}
                     <MoverName name={row.name ?? null} ticker={row.ticker} />
-                    <span className={`shrink-0 font-mono text-lg font-bold tabular-nums ${changeToneClass(row.change_pct)}`}>
-                        {row.change_pct === null
+                    <span className={`shrink-0 font-mono text-lg font-bold tabular-nums ${changeToneClass(row.change_pct !== null && Number.isFinite(row.change_pct) && row.change_pct >= -100 ? row.change_pct : null)}`}>
+                        {row.change_pct === null || !Number.isFinite(row.change_pct) || row.change_pct < -100
                             ? fmt.na
                             : fmt.formatPercent(row.change_pct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                     </span>

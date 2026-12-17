@@ -33,7 +33,12 @@ export function parseExploreSort(
 
 function sortValue(row: ExploreSortableRow, key: ExploreSortKey): number | null {
   const value = key === 'precio' ? row.price : key === 'cambio' ? row.changePercent : row.marketCap;
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  // Imposible = sin dato, no extremo: un precio/cap <= 0 no es «lo más
+  // barato» y una caída < -100 % no existe; ordenarlos como cifra real
+  // los ponía primeros en asc contradiciendo su celda N/D.
+  if (key === 'cambio') return value >= -100 ? value : null;
+  return value > 0 ? value : null;
 }
 
 /**
