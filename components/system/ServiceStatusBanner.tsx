@@ -169,6 +169,14 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
         confirmTimer.current = null;
       }
     }
+    // Recuperado (o caído, que no se puede cerrar): el cierre guardado
+    // era de ESE incidente. Sin retirarlo, un degradado nuevo horas
+    // después, con la misma firma, nacía ya cerrado por el cierre del
+    // anterior y la banda no volvía a avisar en toda la sesión.
+    if (next.status === 'ok' || next.status === 'down') {
+      setDismissed(null);
+      try { window.sessionStorage.removeItem(DISMISS_KEY); } catch { /* sin storage, vale para esta visita */ }
+    }
     setStatus(next.status);
     setProvidersOnly(next.providersOnly);
     setProviderIssues(next.providerIssues);
@@ -202,9 +210,13 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   // degradado genérico a proveedores) vuelve a pintarse. Una caída
   // real no se puede cerrar.
   // La firma incluye QUE proveedores fallan: cerrar el aviso de Yahoo no
-  // esconde un fallo nuevo de SEC EDGAR que aparezca después.
+  // esconde un fallo nuevo de SEC EDGAR que aparezca después. Y el
+  // `since` del servidor: cerrar el degradado de las 10:00 no esconde
+  // el de las 18:00 aunque sea del mismo tipo, ni siquiera si la
+  // recuperación ocurrió con la pestaña cerrada y el cierre quedó en
+  // sessionStorage (el mismo incidente sondea siempre con su since).
   const issueSignature = providerIssues.map((issue) => `${issue.key}:${issue.reason}`).join(',');
-  const signature = status === 'degraded' ? `degraded:${providersOnly ? 'providers' : 'generic'}:${issueSignature}`
+  const signature = status === 'degraded' ? `degraded:${providersOnly ? 'providers' : 'generic'}:${issueSignature}:${since ?? ''}`
     : status === 'unknown' ? 'unknown' : null;
   // Con detalle real se nombra el proveedor y el motivo («Yahoo Finance
   // (límite de peticiones) con limitaciones…»); sin detalle, el mensaje
