@@ -239,10 +239,17 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
     }, [applyCount, current, refresh]);
 
     const badge = badgeLabel(count);
+    // Concordancia por cifra: «1 eventos por revisar de 1 eventos
+    // abiertos» salía con un solo evento crítico. Cada mitad elige su
+    // singular/plural (pending puede ser 1 con total mayor, y 0 con
+    // total 1), como rulesActiveOne/Other en Inicio.
+    const pending = count ? actionableCount(count) : 0;
     const ariaLabel = count
-        ? t('shell.header.alertsOpen', {
-            label, pending: formatNumber(actionableCount(count)), count: formatNumber(count.open),
-        })
+        ? `${t(pending === 1 ? 'shell.header.alertsOpenPendingOne' : 'shell.header.alertsOpenPendingOther', {
+            label, pending: formatNumber(pending),
+        })} ${t(count.open === 1 ? 'shell.header.alertsOpenTotalOne' : 'shell.header.alertsOpenTotalOther', {
+            count: formatNumber(count.open),
+        })}`
         : label;
 
     return (
