@@ -4,8 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, event, insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.routes import alerts as routes
 from app.api.routes.alerts import alert_inbox, list_alerts, open_alerts_count
 from app.models.entities import Base, Company, NewsEvent, ResearchAlert
 
@@ -86,6 +87,60 @@ def test_open_count_no_hereda_cache_de_otra_bd_con_mismo_tenant(db):
         assert open_alerts_count(db=other).open == 0
 
     assert open_alerts_count(db=db).open == 1
+
+
+@pytest.mark.parametrize("layer", ["bell", "projection"])
+def test_background_refresh_stays_on_request_bind_and_tenant(db, monkeypatch, layer):
+    tenant = db.info["tenant_id"]
+    global_engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(global_engine)
+    global_sessions = sessionmaker(bind=global_engine)
+    with global_sessions(info={"tenant_id": tenant}) as other:
+        for i in range(31):
+            _alert(other, f"global-{i}")
+        other.commit()
+
+    # Unrelated tenant on the same alternate engine must not enter the count.
+    with Session(db.get_bind(), info={"tenant_id": "tenant-other"}) as unrelated:
+        _alert(unrelated, "unrelated")
+        unrelated.commit()
+    for i in range(2):
+        _alert(db, f"alternate-{i}")
+    db.commit()
+
+    monkeypatch.setattr(routes, "SessionLocal", global_sessions)
+    pending = []
+    clock = [0.0]
+    if layer == "bell":
+        monkeypatch.setattr(routes, "_OPEN_COUNT_CACHE", routes._SingleFlightTTLCache(
+            ttl_s=120.0, clock=lambda: clock[0], spawn=pending.append,
+        ))
+        read = lambda session: open_alerts_count(db=session).open
+    else:
+        monkeypatch.setattr(routes, "_projection_spawn", pending.append)
+        monkeypatch.setattr(routes, "_PROJECTION_SWR_MIN_COMPUTE_S", -1.0)
+        read = lambda session: alert_inbox(db=session).open_count.open
+
+    assert read(db) == 2
+    with global_sessions(info={"tenant_id": tenant}) as other:
+        assert read(other) == 31
+    assert not pending
+    _alert(db, "alternate-new")
+    db.commit()
+    clock[0] += 120.0
+    if layer == "projection":
+        key = (db.get_bind(), tenant, "open")
+        with routes._projection_guard:
+            fingerprint, ts, rows, duration, generation = routes._projection_cache[key]
+            routes._projection_cache[key] = (fingerprint, ts - 121.0, rows, duration, generation)
+    assert [read(db), read(db)] == [2, 2]
+    assert len(pending) == 1
+    pending.pop()()
+    assert read(db) == 3
+    assert not pending
+    with global_sessions(info={"tenant_id": tenant}) as other:
+        assert read(other) == 31
+    global_engine.dispose()
 
 
 def _feed(db, status=None):
