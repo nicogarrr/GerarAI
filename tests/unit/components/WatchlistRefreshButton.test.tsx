@@ -89,7 +89,7 @@ describe('WatchlistRefreshButton', () => {
         expect(refresh).toHaveBeenCalledTimes(2);
     });
 
-    it('muestra la hora solo de una actualización completada (24 h, sin AM/PM)', async () => {
+    it('muestra la hora de fin del intento sin atribuir éxito ni frescura (24 h)', async () => {
         vi.setSystemTime(new Date('2026-12-01T21:53:00'));
         let settle!: () => void;
         refresh.mockReturnValue(new Promise<void>((done) => { settle = done; }));
@@ -99,9 +99,13 @@ describe('WatchlistRefreshButton', () => {
         fireEvent.click(screen.getByRole('button', { name: /actualizar/i }));
         // En vuelo todavía no hay hora nueva.
         expect(screen.queryByRole('status')).toBeNull();
+        vi.setSystemTime(new Date('2026-12-01T21:54:00'));
+        // router.refresh no expone el resultado: al terminar solo sabemos
+        // que hubo un intento, igual con datos nuevos, copia o un fallo.
         await act(async () => { settle(); });
         const status = screen.getByRole('status');
-        expect(status.textContent).toContain('Última actualización: 21:53');
+        expect(status).toHaveTextContent('Último intento: 21:54');
+        expect(status).not.toHaveTextContent('Última actualización');
         expect(status.textContent).not.toMatch(/AM|PM/i);
     });
 
@@ -113,6 +117,7 @@ describe('WatchlistRefreshButton', () => {
         fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
         await act(async () => { settle(); });
         // en-US pinta 12 h: sin el marcador el test no distingue en-US de es-ES.
-        expect(screen.getByRole('status').textContent).toContain('Last updated: 09:53 PM');
+        expect(screen.getByRole('status')).toHaveTextContent('Last attempt: 09:53 PM');
+        expect(screen.getByRole('status')).not.toHaveTextContent('Last updated');
     });
 });

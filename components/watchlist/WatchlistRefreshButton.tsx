@@ -17,7 +17,7 @@ const AUTO_REFRESH_MS = 60_000;
  * a resolver las server actions de la página; el botón manual usa la misma
  * transición para enseñar el estado pendiente. Con una lectura en vuelo no
  * se apila otra (ni el intervalo ni un doble clic). La hora que se muestra
- * es la de la última actualización COMPLETADA en este navegador; los
+ * es la de fin del último intento en este navegador; los
  * precios con cierre diario solo cambian una vez por sesión, lo que se
  * revalida cada minuto es la fecha y el resto de métricas.
  */
@@ -33,14 +33,14 @@ export default function WatchlistRefreshButton() {
     // más de un minuto oculta se refresca al momento, sin esperar al
     // siguiente tick del intervalo con precios ya viejos en pantalla.
     const lastRefreshAtRef = useRef(Date.now());
-    const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+    const [lastAttemptAt, setLastAttemptAt] = useState<Date | null>(null);
 
     useEffect(() => {
         // Límite conocido: la hora se fija al TERMINAR la transición aunque el
         // backend haya fallado — router.refresh() no informa del resultado de
         // las lecturas que relanza. La hora dice «cuándo se revalidó», no
         // «cuándo hubo dato nuevo»; la fila sin dato ya declara su propio N/D.
-        if (pendingRef.current && !pending) setLastUpdatedAt(new Date());
+        if (pendingRef.current && !pending) setLastAttemptAt(new Date());
         pendingRef.current = pending;
     }, [pending]);
 
@@ -64,8 +64,8 @@ export default function WatchlistRefreshButton() {
         return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVisible); };
     }, [refresh]);
 
-    const timeText = lastUpdatedAt
-        ? new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-ES', { hour: '2-digit', minute: '2-digit' }).format(lastUpdatedAt)
+    const timeText = lastAttemptAt
+        ? new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-ES', { hour: '2-digit', minute: '2-digit' }).format(lastAttemptAt)
         : null;
 
     return (
@@ -84,7 +84,7 @@ export default function WatchlistRefreshButton() {
             </Button>
             {timeText ? (
                 <span role="status" className="text-xs text-gray-500">
-                    {t('watchlist.page.lastUpdated', { time: timeText })}
+                    {t('watchlist.page.lastRefreshAttempt', { time: timeText })}
                 </span>
             ) : null}
         </div>
