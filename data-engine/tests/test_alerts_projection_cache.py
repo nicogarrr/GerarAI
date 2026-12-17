@@ -168,7 +168,6 @@ def test_expensive_projection_serves_dated_copy_under_churn(db, monkeypatch):
     db.commit()
     calls = _counting(monkeypatch)
     spawned = _expensive(monkeypatch)
-    monkeypatch.setattr(routes, "_projection_session", lambda: Session(db.get_bind()))
 
     first = alert_inbox(db=db)
     assert first.stale is False and first.as_of is not None
@@ -212,7 +211,6 @@ def test_expensive_backlog_projection_refreshes_in_background(db, monkeypatch):
     db.commit()
     calls = _counting(monkeypatch)
     spawned = _expensive(monkeypatch)
-    monkeypatch.setattr(routes, "_projection_session", lambda: Session(db.get_bind()))
 
     first = alert_backlog_summary(db=db)
     assert first["open_facts"] == 3
@@ -267,7 +265,6 @@ def test_action_on_another_copy_removes_cached_representative(db, monkeypatch, a
     db.commit()
     calls = _counting(monkeypatch)
     spawned = _expensive(monkeypatch)
-    monkeypatch.setattr(routes, "_projection_session", lambda: Session(db.get_bind()))
 
     first = alert_inbox(db=db)
     assert first.open_count.high == 2
@@ -303,10 +300,10 @@ def test_failed_projection_refresh_keeps_dated_copy_and_backs_off(db, monkeypatc
     calls = _counting(monkeypatch)
     spawned = _expensive(monkeypatch)
 
-    def broken_session():
+    def broken_session(_bind):
         raise RuntimeError("motor caído")
 
-    monkeypatch.setattr(routes, "_projection_session", broken_session)
+    monkeypatch.setattr(routes, "_alerts_refresh_session", broken_session)
     first = alert_inbox(db=db)
     _alert(db, "fallo-nueva", severity="high")
     db.commit()
@@ -383,7 +380,6 @@ def test_fresh_window_and_refresh_cadence_under_constant_churn(db, monkeypatch):
     monkeypatch.setattr(routes, "_PROJECTION_SWR_MIN_COMPUTE_S", -1.0)
     spawned = []
     monkeypatch.setattr(routes, "_projection_spawn", spawned.append)
-    monkeypatch.setattr(routes, "_projection_session", lambda: Session(db.get_bind()))
 
     first = alert_inbox(db=db)
     assert first.stale is False and first.open_count.open == 3

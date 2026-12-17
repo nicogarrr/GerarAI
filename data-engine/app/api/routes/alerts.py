@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import case, desc, func, or_, select
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1054,9 +1055,9 @@ def _store_projection(key, fingerprint, computed_at_ts, representatives, compute
         return True
 
 
-def _projection_session():
-    """Sesión propia para el refresco de fondo (costura para tests)."""
-    return SessionLocal()
+def _alerts_refresh_session(bind: Engine | Connection) -> Session:
+    """Sesión del mismo motor; nunca reutiliza la conexión de la petición."""
+    return SessionLocal(bind=bind.engine)
 
 
 def _projection_spawn(target) -> None:
@@ -1101,7 +1102,7 @@ def _refresh_projection_background(key, tenant_id, cache_scope, generation) -> N
         if cache_scope not in _PROJECTION_REFRESHABLE_SCOPES:
             return
         now = datetime.now(UTC)
-        with _projection_session() as session:
+        with _alerts_refresh_session(key[0]) as session:
             session.info["tenant_id"] = tenant_id
             statement = _projection_statement(session, now, cache_scope)
             fingerprint = _projection_fingerprint(session, statement)
@@ -1570,17 +1571,17 @@ def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
         # compartida mezclaria alcances distintos.
         return _count(db)
 
+    key = _open_count_cache_key(db)
+
     def _refresh() -> OpenAlertsCountOut:
         # Sesion propia: la de la request muere al responder y una Session
         # no es thread-safe. El alcance de tenant viaja en info, igual que
         # lo pone get_db, asi que el triaje ve exactamente las mismas filas.
-        with SessionLocal() as session:
+        with _alerts_refresh_session(key[0]) as session:
             session.info["tenant_id"] = tenant_id
             return _count(session)
 
-    return _OPEN_COUNT_CACHE.get_or_compute(
-        _open_count_cache_key(db), lambda: _count(db), refresh=_refresh,
-    )
+    return _OPEN_COUNT_CACHE.get_or_compute(key, lambda: _count(db), refresh=_refresh)
 
 
 @router.get("/inbox", response_model=AlertInboxPageOut)
