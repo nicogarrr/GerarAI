@@ -165,3 +165,19 @@ def test_feed_solo_trae_columnas_que_lee():
     assert "companies.factor_tags" not in joined
     assert "news_events.affected_thesis" not in joined
     assert "news_events.dedup_key" not in joined
+
+
+def test_noticia_con_fecha_futura_no_encabeza_el_feed():
+    # Una fecha de publicacion futura (zona horaria mal etiquetada en el
+    # RSS) no es la noticia mas reciente: se sirve cuando su fecha llega,
+    # no encabeza el flujo cronologico con un «hace -2 dias».
+    client, db = _client_with_db()
+    db.add(NewsEvent(tenant_id=1, company_id=None, title="futura",
+                     source="rss", url="https://p.example/futura",
+                     date=NOW + timedelta(days=2),
+                     metadata_={"news_lane": "macro", "macro_theme": "x"}))
+    db.commit()
+    body = client.get("/api/news", params={"limit": 10}).json()
+    assert body and all(r["title"] != "futura" for r in body)
+    macro = client.get("/api/news", params={"lane": "macro", "limit": 10}).json()
+    assert macro and all(r["title"] != "futura" for r in macro)
