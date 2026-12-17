@@ -134,17 +134,15 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
     // detrás y venir de otra fuente). En pre/post/nocturna la vela
     // regular no se pisa: ese precio se declara aparte con su sesión.
     // Intradía (1D/5D) no se reescribe: se declara igual si difiere.
-    const headerQuoteInput: HeaderChartQuote | null = headerQuote ? {
+    const headerQuoteInput = useMemo<HeaderChartQuote | null>(() => headerQuote ? {
         price: headerQuote.price, currency: headerQuote.currency, source: headerQuote.source,
         timestamp: headerQuote.timestamp, tradingDate: headerQuote.trading_date,
         priceSession: headerQuote.price_session, open: headerQuote.open,
         high: headerQuote.high, low: headerQuote.low, metricsSession: headerQuote.metrics_session,
-    } : null;
+    } : null, [headerQuote]);
     const reconciled = useMemo(
         () => hourly ? null : reconcileChartWithHeader(rangeVisible, headerQuoteInput, visibleCurrency),
-        // headerQuoteInput se reconstruye por render; manda la cotización.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [hourly, rangeVisible, headerQuote, visibleCurrency],
+        [hourly, rangeVisible, headerQuoteInput, visibleCurrency],
     );
     const reconciledVisible = reconciled?.bars ?? rangeVisible;
     const visible = useMemo(() => sinceBuy ? barsSince(reconciledVisible, chartEvents?.data.firstBuyDate) : reconciledVisible, [reconciledVisible, sinceBuy, chartEvents]);
@@ -163,8 +161,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
             readingRemote.length ? mergeDailyBars(bars, readingRemote) : bars,
             headerQuoteInput, readingCurrency,
         ).bars,
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [bars, readingRemote, headerQuote, readingCurrency],
+        [bars, readingRemote, headerQuoteInput, readingCurrency],
     );
     const candlesAvailable = preferCandlesticks(visible, hourly);
     // «Precio y eventos»: eventos guardados del tramo visible (solo base de datos) sobre las mismas velas.
