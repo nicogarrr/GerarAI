@@ -8,6 +8,9 @@ describe('Pro Picks en inglés: motivos y detalle de señales', () => {
         ['Marco de calidad 7/9 criterios superados según fundamentales auditados',
             'Quality framework: 7/9 criteria passed on audited fundamentals'],
         ['CFROI 18,4 % vs WACC 8,1 %: spread de 10,3 puntos', 'CFROI 18.4% vs WACC 8.1%: spread of 10.3 points'],
+        ['CFROI -2.5% vs WACC 8.1%: spread de -10.6 puntos', 'CFROI -2.5% vs WACC 8.1%: spread of -10.6 points'],
+        ['Rentabilidad del capital en caja 18,4 % frente a coste del capital 8,1 %: diferencia de 10,3 puntos',
+            'Cash return on capital 18.4% vs cost of capital 8.1%: difference of 10.3 points'],
         ['Crecimiento anualizado de ingresos: 50,2 %', 'Annualized revenue growth: 50.2%'],
         ['Crecimiento anualizado de ingresos: 8,8 % (2021-2025 (5 ejercicios))',
             'Annualized revenue growth: 8.8% (2021-2025 (5 fiscal years))'],
@@ -43,5 +46,7 @@ describe('Pro Picks en inglés: motivos y detalle de señales', () => {
     });
     it('un motivo desconocido no se toca', () => {
         expect(reasonDisplayText('Algo nuevo del backend', 'en')).toBe('Algo nuevo del backend');
+        const annotated = 'CFROI 18,4 % vs WACC 8,1 %: spread de 10,3 puntos según una estimación externa';
+        expect(reasonDisplayText(annotated, 'en')).toBe(annotated);
     });
 });

@@ -256,6 +256,11 @@ const pluralEn = (count: string, one: string, many: string) => `${n(count)} ${co
 const SIGNAL_REASONS_EN: Array<[RegExp, (m: RegExpExecArray) => string]> = [
     [/^Marco de calidad (\d+)\/(\d+) criterios superados según fundamentales auditados$/,
         (m) => `Quality framework: ${m[1]}/${m[2]} criteria passed on audited fundamentals`],
+    // Historical JSON snapshots retain the funnel wording from before #9388.
+    [/^CFROI ([+-]?[\d.]+(?:,\d+)?) % vs WACC ([+-]?[\d.]+(?:,\d+)?) %: spread de ([+-]?[\d.]+(?:,\d+)?) puntos$/,
+        (m) => `CFROI ${n(m[1])}% vs WACC ${n(m[2])}%: spread of ${n(m[3])} points`],
+    [/^CFROI ([+-]?\d+(?:\.\d+)?)% vs WACC ([+-]?\d+(?:\.\d+)?)%: spread de ([+-]?\d+(?:\.\d+)?) puntos$/,
+        (m) => `CFROI ${m[1]}% vs WACC ${m[2]}%: spread of ${m[3]} points`],
     [/^Rentabilidad del capital en caja (\S+) % frente a coste del capital (\S+) %: diferencia de (\S+) puntos$/,
         (m) => `Cash return on capital ${n(m[1])}% vs cost of capital ${n(m[2])}%: difference of ${n(m[3])} points`],
     [/^Margen FCF medio del (\S+) % \(5 años\)$/, (m) => `Average FCF margin of ${n(m[1])}% (5 years)`],

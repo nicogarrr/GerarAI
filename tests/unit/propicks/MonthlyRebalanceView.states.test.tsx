@@ -48,6 +48,22 @@ describe('MonthlyRebalanceView: sin historial', () => {
 });
 
 describe('MonthlyRebalanceView: carga del snapshot anterior', () => {
+    it.each([
+        ['es', 'CFROI 18,4 % vs WACC 8,1 %: spread de 10,3 puntos'],
+        ['en', 'CFROI 18.4% vs WACC 8.1%: spread of 10.3 points'],
+    ] as const)('pinta el motivo histórico al cargar un snapshot (%s)', async (locale, expected) => {
+        const { container } = render(
+            <LocaleProvider locale={locale}>
+                <MonthlyRebalanceView currentPicks={[pick('KEEP')]} month="2026-09" strategyId="adaptive" />
+            </LocaleProvider>,
+        );
+        const previous = buildMonthlySnapshot([pick('KEEP'), pick('GONE', {
+            confidenceReasons: [{ metric: 'spread_cfroi_wacc', value: 10.3, text: 'CFROI 18,4 % vs WACC 8,1 %: spread de 10,3 puntos' }],
+        })], 'adaptive', '2026-08');
+        await upload(container, JSON.stringify(previous));
+        expect(await screen.findByText(expected)).toBeInTheDocument();
+    });
+
     it('un snapshot valido del mes anterior activa el diff: entran, salen y se mantienen', async () => {
         const { container } = render(
             <MonthlyRebalanceView currentPicks={[pick('KEEP'), pick('NEW')]} month="2026-09" strategyId="adaptive" />,
