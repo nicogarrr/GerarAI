@@ -14,16 +14,19 @@ export function CompanyTechnicalWorkspace(props: ChartProps) {
     const t = useT();
     const [state, setState] = useState<ChartState>({ kind: 'loading' });
     useEffect(() => {
-        let live = true;
+        let mounted = true;
+        // Pasado el límite se ofrece recargar, pero una importación lenta
+        // que llega después SÍ se pinta: descartarla dejaba la primera
+        // visita con el gráfico vacío hasta recargar a mano, aunque el
+        // módulo ya estuviera en el navegador.
         const timer = setTimeout(() => {
-            live = false;
-            setState({ kind: 'failed' });
+            setState((current) => (current.kind === 'loading' ? { kind: 'failed' } : current));
         }, CHART_LOAD_LIMIT_MS);
         void loadTechnicalChart().then(
-            ({ default: Chart }) => { if (live) { clearTimeout(timer); setState({ kind: 'ready', Chart }); } },
-            () => { if (live) { clearTimeout(timer); setState({ kind: 'failed' }); } },
+            ({ default: Chart }) => { if (mounted) { clearTimeout(timer); setState({ kind: 'ready', Chart }); } },
+            () => { if (mounted) { clearTimeout(timer); setState({ kind: 'failed' }); } },
         );
-        return () => { live = false; clearTimeout(timer); };
+        return () => { mounted = false; clearTimeout(timer); };
     }, []);
     if (state.kind === 'ready') return <state.Chart {...props} />;
     const frame = 'h-[400px] rounded-xl border border-gray-800 bg-surface-1';
