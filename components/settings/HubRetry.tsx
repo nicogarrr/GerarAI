@@ -18,7 +18,7 @@ export default function HubRetry() {
     <button
       type="button"
       onClick={() => router.refresh()}
-      className="min-h-11 self-start rounded border border-teal-600 px-4 text-sm text-teal-300"
+      className="min-h-11 self-start rounded border border-teal-600 px-4 text-base text-teal-300"
     >
       {t('settings.common.retry')}
     </button>
