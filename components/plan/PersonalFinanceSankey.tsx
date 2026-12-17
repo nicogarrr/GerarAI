@@ -1,5 +1,3 @@
-'use client';
-
 import { useFormat, useT } from '@/lib/i18n/client';
 import type { SankeyFlow } from '@/lib/plan/personal-finance';
 
