@@ -1,11 +1,21 @@
 import Link from 'next/link';
 import type { CriptoSenalItem, CriptoSenalesResult } from '@/lib/actions/cripto.actions';
-import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
+import type { TranslationKey, TranslationVars } from '@/lib/i18n/t';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
-const esT: TiFn = t;
 
 type Fmt = { dateTime: (iso: string) => string; number: (value: string) => string | null };
+
+function signalTypeLabel(type: string, t: TiFn): string {
+    switch (type) {
+        case 'rsi_sobreventa': return t('markets.cripto.signalTypes.rsiOversold');
+        case 'rsi_sobrecompra': return t('markets.cripto.signalTypes.rsiOverbought');
+        case 'volumen_anomalo': return t('markets.cripto.signalTypes.unusualVolume');
+        case 'funding_extremo': return t('markets.cripto.signalTypes.extremeFunding');
+        case 'oi_salto': return t('markets.cripto.signalTypes.openInterestJump');
+        default: return t('markets.cripto.signalTypes.unknown');
+    }
+}
 
 function SenalRow({ item, value, threshold, ti, fmt }: {
     item: CriptoSenalItem; value: string | null; threshold: string | null; ti: TiFn; fmt: Fmt;
@@ -14,7 +24,7 @@ function SenalRow({ item, value, threshold, ti, fmt }: {
         <li className="flex flex-col gap-1 px-4 py-3">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="flex-1 text-sm font-medium text-gray-100">
-                    {item.simbolo}: {item.tipo}
+                    {item.simbolo}: {signalTypeLabel(item.tipo, ti)}
                 </span>
                 {value !== null ? (
                     <span className="text-lg font-semibold text-gray-100">{value}</span>
@@ -34,8 +44,8 @@ function SenalRow({ item, value, threshold, ti, fmt }: {
     );
 }
 
-export function SenalesSection({ data, ti = esT, fmt }: {
-    data: CriptoSenalesResult | null; ti?: TiFn; fmt: Fmt;
+export function SenalesSection({ data, ti, fmt }: {
+    data: CriptoSenalesResult | null; ti: TiFn; fmt: Fmt;
 }) {
     const senales = (data?.senales ?? []).map((item) => ({
         item,

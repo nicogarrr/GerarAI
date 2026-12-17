@@ -317,6 +317,14 @@
         "signalsUnavailable": "Signals could not be loaded right now. That does not mean there are none.",
         "signalsRestricted": "Crypto signals are for personal use under their sources' terms and are not available for your account. No figure is shown.",
         "signalStale": "Stale: no figure is shown.",
+        "signalTypes": {
+          "rsiOversold": "Oversold RSI",
+          "rsiOverbought": "Overbought RSI",
+          "unusualVolume": "Unusual volume",
+          "extremeFunding": "Extreme funding rate",
+          "openInterestJump": "Sharp change in open interest",
+          "unknown": "Unrecognized signal type"
+        },
         "signalThreshold": "Declared threshold: {value}",
         "signalDataAt": "data at {date}",
         "paperTitle": "Paper trading (simulated)",

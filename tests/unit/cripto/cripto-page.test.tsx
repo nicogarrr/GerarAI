@@ -273,8 +273,8 @@ describe('/cripto no convierte texto vacío ni otros formatos en cifras', () => 
         ] });
         render(await CriptoPage());
         const signals = within(screen.getByRole('region', { name: 'Señales del escáner' }));
-        expect(within(signals.getByText('BTC: rsi_sobreventa').closest('li')!).getByText(t('common.na'))).toBeVisible();
+        expect(within(signals.getByText(/^BTC:/).closest('li')!).getByText(t('common.na'))).toBeVisible();
         expect(signals.getByText(t('markets.cripto.signalsCounts', { vigentes: 1, total: 2 }))).toBeVisible();
-        expect(within(signals.getByText('ETH: rsi_sobreventa').closest('li')!).getByText('0')).toBeInTheDocument();
+        expect(within(signals.getByText(/^ETH:/).closest('li')!).getByText('0')).toBeInTheDocument();
     });
 });
