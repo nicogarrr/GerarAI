@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // @ts-expect-error Node type stripping requires the extension.
-import { cleanBars, dailyPivots, sma, adx, structure, fibonacci, rangeBars } from '../lib/market/technical.ts';
+import { cleanBars, dailyPivots, sma, adx, structure, fibonacci, rangeBars, contiguousOhlcSuffix } from '../lib/market/technical.ts';
 const bars = Array.from({ length: 60 }, (_, i) => ({ date: new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10), open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i, volume: null }));
 test('pivots use the observed last bar and no quote', () => {
     const levels = dailyPivots([{ date: '2026-01-01', open: 10, high: 15, low: 9, close: 12, volume: null }]);
@@ -50,4 +50,25 @@ test('total market unavailability never hides the workspace', async () => {
     const header = readFileSync('components/research/CompanyHeaderQuote.tsx', 'utf8');
     assert.doesNotMatch(header, /if \(!showPrice && history.length === 0\) return null/);
     assert.match(header, /CompanyTechnicalWorkspace snapshot=\{snapshot\}/);
+});
+
+test('lectura técnica usa el tramo OHLC contiguo reciente, no todo el historial', () => {
+    // ASTS: cierres antiguos sin OHLC + velas recientes completas. El tramo
+    // reciente basta para ADX/Fibonacci; antes una sola barra sin OHLC en
+    // la ventana de 100 anulaba la lectura entera.
+    const closeOnly = bars.slice(0, 40).map((v) => ({ date: v.date, close: v.close, volume: null }));
+    const mixed = [...closeOnly, ...bars.slice(40)];
+    assert.equal(contiguousOhlcSuffix(mixed).length, 20);
+    assert.equal(adx(mixed), null); // 20 < 28: el tramo manda, no se rellena
+    const enough = [...closeOnly, ...bars];
+    assert.equal(adx(enough), 100);
+    assert.equal(fibonacci(enough)[2].price, fibonacci(bars)[2].price);
+    // Hueco en la última barra: tramo caducado, sin lectura.
+    const stale = [...bars, { date: '2026-03-05', close: 200, volume: null }];
+    assert.deepEqual(contiguousOhlcSuffix(stale), []);
+    assert.equal(adx(stale), null);
+    assert.deepEqual(fibonacci(stale), []);
+    // Hueco en mitad: solo cuenta lo posterior al hueco.
+    const gapped = [...bars.slice(0, 50), { date: '2026-02-20', close: 150, volume: null }, ...bars.slice(50)];
+    assert.equal(contiguousOhlcSuffix(gapped).length, 10);
 });
