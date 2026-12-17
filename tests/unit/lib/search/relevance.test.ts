@@ -25,6 +25,16 @@ describe('searchRelevanceRank: la empresa exacta primero', () => {
         expect(searchRelevanceRank('TEF', 'Telefónica, S.A.', 'TELEFONICA')).toBe(1);
     });
 
+    it('plural español casa como palabra exacta, en los dos sentidos', () => {
+        expect(searchRelevanceRank('TEF.MC', 'Telefonica SA', 'telefonicas')).toBe(1);
+        expect(searchRelevanceRank('TEF.MC', 'Telefónica, S.A.', 'telefónicas')).toBe(1);
+        expect(searchRelevanceRank('SAN.MC', 'Banco Santander SA', 'bancos')).toBe(2);
+        expect(searchRelevanceRank('ANE.MC', 'Corporacion Acciona Energias Renovables SA', 'energia')).toBe(2);
+        expect(searchRelevanceRank('XXX', 'Accion Energia', 'acciones')).toBe(2);
+        // «acciones» no es Acciona: el plural no inventa coincidencias.
+        expect(searchRelevanceRank('ANA.MC', 'Acciona SA', 'acciones')).toBe(7);
+    });
+
     it('palabras en cualquier orden y con guion en el nombre', () => {
         expect(searchRelevanceRank('SAN', 'Banco Santander SA', 'banco santander')).toBe(1);
         expect(searchRelevanceRank('SAN', 'Banco Santander SA', 'santander banco')).toBe(3);
@@ -78,5 +88,15 @@ describe('rankSearchResults y dedupe por entidad', () => {
         ];
         expect(dedupeStocksBySymbol(rows).map((r) => r.symbol))
             .toEqual(['SAN', 'ASML', 'ALM', 'ALM.MC', 'BRK.A', 'BRK.B']);
+    });
+
+    it('ITX/ITX.MC y TEF/TEF.MC no salen dos veces en la paleta', () => {
+        const rows = [
+            { symbol: 'ITX', name: 'Industria de Diseño Textil SA' },
+            { symbol: 'ITX.MC', name: 'Inditex (Industria de Diseño Textil)' },
+            { symbol: 'TEF.MC', name: 'TELEFONICA, S.A.' },
+            { symbol: 'TEF', name: 'Telefónica SA' },
+        ];
+        expect(dedupeStocksBySymbol(rows).map((r) => r.symbol)).toEqual(['ITX', 'TEF.MC']);
     });
 });
