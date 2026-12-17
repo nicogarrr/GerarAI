@@ -399,6 +399,12 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [triggered, setTriggered] = useState<TriggeredAlertDelivery[]>([]);
     const [page, setPage] = useState<AlertInboxMeta | null>(null);
     const [pageBusy, setPageBusy] = useState(false);
+    /** Refresco con bandeja exacta ya pintada y la nueva aún en vuelo:
+     *  se conserva la exacta (contadores incluidos) hasta que llegue la
+     *  nueva, sin degradar a la muestra del overview, pero el triaje
+     *  espera: actuar sobre la copia que va a ser sustituida resucitaba
+     *  tarjetas y descuadraba el contador al llegar la exacta. */
+    const [inboxRefreshing, setInboxRefreshing] = useState(false);
     const [inboxError, setInboxError] = useState(false);
     const pageSeq = useRef(0);
     const failedPage = useRef<{ offset: number; priorityOnly: boolean } | null>(null);
@@ -432,7 +438,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // local solo se utiliza en una copia antigua o sin el nuevo contrato.
     // Una muestra o copia antigua tampoco debe abrir el historial entre
     // dos lecturas ni tras un fallo. No inferir un cero de esas muestras.
-    const previewOnly = !page && (pageBusy || inboxError || showingCache);
+    const previewOnly = inboxRefreshing || (!page && (pageBusy || inboxError || showingCache));
     const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(previewOnly ? triggered.filter(isActionable) : triggered);
     const showInbox = page !== null || (!loading && distinctTriggered.length > 0);
     const triggeredView = page
@@ -613,6 +619,17 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         }
         initialLoadStarted.current = true;
         pendingInboxInvalidated.current = false;
+        // Bandeja exacta ya pintada: un refresco no la degrada a la
+        // muestra del overview mientras la exacta nueva llega. Antes,
+        // si el overview (ligero) ganaba a la bandeja (pesada), la
+        // página pasaba a null, los contadores desaparecían, salía
+        // «Muestra de avisos recientes. Calculando el total…» y al
+        // llegar la exacta todo volvía: parpadeo en cada refresco de
+        // fondo, y si la bandeja fallaba los contadores se perdían
+        // hasta reintentar aunque ya se conocían.
+        const hadExactPage = page !== null;
+        let inboxArrived = false;
+        let overviewThrew = false;
         if (!background) setLoading(!cachedShown);
         setLoadError(null);
         let inboxPending = false;
@@ -625,12 +642,25 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 if (background || cachedShown || !activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
                 setAlerts(preview.result.alerts);
                 setTelegram(preview.telegramStatus);
-                setTriggered(preview.recent);
-                setPage(null);
-                setPageBusy(true);
+                if (hadExactPage) {
+                    // Reglas frescas ya; la bandeja exacta anterior se
+                    // queda hasta que llegue la nueva (sin muestra).
+                    setPageBusy(true);
+                    setInboxRefreshing(true);
+                } else {
+                    setTriggered(preview.recent);
+                    setPage(null);
+                    setPageBusy(true);
+                }
                 setLoading(false);
             }, (arrival) => {
+                inboxArrived = true;
                 if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
+                // Una lectura de página posterior (paginar, triar, sondeo
+                // de frescura) ya sustituyó a esta: su respuesta manda y
+                // esta llegada tardía no debe resetear la vista a la
+                // primera página ni resucitar lo triado.
+                if (request !== pageSeq.current) return;
                 if ('accessStatus' in arrival) {
                     if (arrival.accessStatus === 429) {
                         // Límite transitorio: se conserva lo pintado y el
@@ -673,6 +703,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 }
                 refreshInFlight.current = false;
                 setPageBusy(false);
+                setInboxRefreshing(false);
             });
             inboxPending = (pending ?? false) && !inboxDelivered;
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
@@ -703,6 +734,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         : result.cause === 'rate'
                             ? cardT('common.states.alertsLoadErrorRate')
                             : cardT('common.states.alertsLoadError');
+                if (inboxPending && hadExactPage) {
+                    setPageBusy(true);
+                    setInboxRefreshing(true);
+                }
                 setLoadError({ message, cause: result.cause });
                 return;
             }
@@ -715,13 +750,25 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 // La bandeja exacta ya está pintada; la muestra del
                 // overview no la sustituye ni reabre el total.
                 setPageBusy(false);
+                setInboxRefreshing(false);
+            } else if (inboxPending && hadExactPage) {
+                // La exacta anterior se queda (contadores incluidos)
+                // hasta que onInbox traiga la nueva; la muestra del
+                // overview no se pinta ni un instante.
+                setPageBusy(true);
+                setInboxRefreshing(true);
             } else {
                 setTriggered(recent);
                 acceptPage(firstPage ?? null);
                 if (inboxPending) setPageBusy(true);
-                setInboxError(failed ?? false);
             }
             if (failed) failedPage.current = { offset: 0, priorityOnly: true };
+            // Con la exacta conservada y la nueva en vuelo, el error
+            // anterior no se borra hasta que la bandeja llegue:
+            // borrarlo y que luego falle era otro parpadeo del estado.
+            if (!(inboxPending && hadExactPage) && !inboxDelivered) {
+                setInboxError(failed ?? false);
+            }
             setShowAllTriggered(false);
             setCachedAt(null);
             if (userId && !failed && !inboxPending) {
@@ -739,6 +786,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 writeCachedAlertsOverview(cache, userId, snapshot);
             }
         } catch (error) {
+            overviewThrew = true;
             if (isNextRedirectError(error)) throw error;
             if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
             setTelegram(null);
@@ -766,9 +814,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         } finally {
             if (activeMount.current && seq === loadSeq.current) {
                 setOverviewSettled(true);
-                if (request === pageSeq.current && !inboxPending) {
+                // Si la bandeja sigue en vuelo, su llegada (onInbox)
+                // apaga busy/refreshing; apagarlo aquí porque el
+                // overview ya resolvió o falló dejaba la vista como
+                // asentada con la exacta aún por llegar.
+                if (request === pageSeq.current && (inboxArrived || (!inboxPending && !overviewThrew))) {
                     refreshInFlight.current = false;
                     setPageBusy(false);
+                    setInboxRefreshing(false);
                 }
                 setLoading(false);
             }
@@ -827,6 +880,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         } finally {
             if (request === pageSeq.current) {
                 refreshInFlight.current = false;
+                setInboxRefreshing(false);
                 if (activeMount.current) setPageBusy(false);
             }
         }

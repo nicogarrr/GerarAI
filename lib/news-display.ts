@@ -226,6 +226,16 @@ export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
     return out;
 }
 
+/** Composición única de toda lista de noticias pintada (portada y ficha):
+ *  primero orden cronológico estricto y después deduplicar, para que el
+ *  representante de cada historia sea su copia más reciente. Componerlo
+ *  en cada superficie divergió: la portada ordenaba y la ficha no, y en
+ *  la ficha salían fechas que subían y bajaban con el duplicado viejo
+ *  como representante (auditoría 2026-12-17). */
+export function orderedDedupedNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
+    return dedupeNewsEvents(sortNewsChronological(events));
+}
+
 /** Noticias de la guía que ya se ven en otra lista de la misma página: la
  *  guía no las repite en «Últimas noticias atribuidas». En la ficha, el flujo
  *  de noticias (#noticias) y la guía (#cambios) viven en la misma pestaña
