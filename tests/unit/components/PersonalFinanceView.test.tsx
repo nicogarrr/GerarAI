@@ -182,6 +182,43 @@ describe('personal-finance: normalización del contrato', () => {
         expect(data.withdrawalsFlow).toBe(400);
         expect(data.flows).toEqual([{ id: 'essential', label: 'Gastos esenciales', value: 3400 }]);
     });
+
+    it('déficit del periodo entra como fuente del saldo previo', () => {
+        // Gastos 1300 sobre ingresos 1000: sin la fuente de déficit los
+        // destinos sumaban más que la fuente (% > 100 %).
+        const data = normalizePersonalFinance({
+            ...RAW,
+            sankey: {
+                nodes: [
+                    { id: 'income', label: 'Ingresos', kind: 'income' },
+                    { id: 'deficit', label: 'Del saldo previo', kind: 'deficit' },
+                    { id: 'essential', label: 'Gastos esenciales', kind: 'essential_expense' },
+                ],
+                links: [
+                    { source: 'deficit', target: 'income', value: 300 },
+                    { source: 'income', target: 'essential', value: 1300 },
+                ],
+            },
+        });
+        expect(data.deficitFlow).toBe(300);
+        expect(data.flows).toEqual([{ id: 'essential', label: 'Gastos esenciales', value: 1300 }]);
+
+        // Sin sankey del backend se deriva igual del summary.
+        const derived = normalizePersonalFinance({
+            ...RAW,
+            summary: {
+                ...RAW.summary,
+                income: 1000, expenses: 1300, essential_expenses: 900,
+                nonessential_expenses: 400, savings: -300,
+                contributions: 0, withdrawals: 0,
+                net_contributions: 0, remainder: -300,
+            },
+            sankey: undefined,
+        });
+        expect(derived.deficitFlow).toBe(300);
+        const total = derived.flows.reduce((sum, f) => sum + f.value, 0);
+        expect(total).toBe(1000 + derived.deficitFlow);
+    });
 });
 
 describe('PersonalFinanceView', () => {
