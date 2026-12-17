@@ -543,6 +543,15 @@ def test_contexto_del_chat_no_crece_con_la_cartera(chat_runs, question, record_p
         f"N+1 en el chat «{question}»: {len(small)} consultas con {SMALL} posiciones y {len(large)} con {LARGE}. "
         f"Crecen: {_growth(small, large)}"
     )
+    for size in ("small", "large", "warm"):
+        statements = run[f"stmts_{size}"]
+        record_property(f"perf.{size}_sql", len(statements))
+        if question in {"¿Qué opinas de {lead}?", "Resume la tesis de {lead}"}:
+            # Una única selección de tesis, incluso si no existe. La lectura
+            # de cartera es común a la posición citada y al contexto permanente.
+            for table in ("thesis_versions", "positions"):
+                reads = [sql for sql in statements if re.search(rf"\bFROM {table}\b", sql, re.IGNORECASE)]
+                assert len(reads) == 1, f"{question} {size}: {len(reads)} lecturas de {table}"
     budget = CHAT_BUDGETS[question]
     assert len(large) <= _allowed(budget), (
         f"chat «{question}» hace {len(large)} consultas (presupuesto {budget}, máximo {_allowed(budget)})"

@@ -23,6 +23,8 @@ empresa. Sin dato no hay cifra inventada.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import cache
 from typing import Any
 from urllib.parse import quote
 
@@ -56,30 +58,46 @@ def _view_dict(view: Any) -> dict[str, Any] | None:
     return out
 
 
-def _portfolio(db: Session, tenant: int | None, company: Company | None) -> dict[str, Any]:
+def turn_position_reader(db: Session) -> Callable[[], list[Position]]:
+    """One ordered read of nonzero positions, lazy and private to this turn."""
+    tenant = session_tenant_id(db)
+
+    @cache
+    def read() -> list[Position]:
+        if tenant is None:
+            return []
+        return list(db.scalars(
+            select(Position)
+            .where(Position.tenant_id == tenant, Position.quantity != 0)
+            .order_by(Position.id)
+        ).all())
+
+    return read
+
+
+def _portfolio(
+    db: Session,
+    tenant: int | None,
+    company: Company | None,
+    read_positions: Callable[[], list[Position]] | None,
+) -> dict[str, Any]:
     if tenant is None:
         return {"status": "sin_tenant"}
-    rows = list(
-        db.execute(
-            select(Position, Company)
-            .join(Company, Company.id == Position.company_id)
-            .where(Position.tenant_id == tenant, Position.quantity != 0)
-        ).all()
-    )
+    rows = (read_positions or turn_position_reader(db))()
     if company is None:
         return {"status": "ok", "positions": len(rows)}
-    mine = [pos for pos, comp in rows if comp.id == company.id]
+    mine = [pos for pos in rows if pos.company_id == company.id]
     if not mine:
         return {"status": "sin_posicion", "ticker": company.ticker, "positions": len(rows)}
     # Peso solo si todas las posiciones comparten divisa base valorable:
     # mezclar bases daría un porcentaje falso.
-    bases = {(pos.base_currency or "EUR") for pos, _ in rows}
+    bases = {(pos.base_currency or "EUR") for pos in rows}
     weight_pct: float | None = None
     value_base: float | None = None
     base_currency: str | None = None
     if len(bases) == 1:
         base_currency = next(iter(bases))
-        values = [position_base_value(pos, base_currency) for pos, _ in rows]
+        values = [position_base_value(pos, base_currency) for pos in rows]
         mine_values = [position_base_value(pos, base_currency) for pos in mine]
         if all(v is not None for v in values) and all(v is not None for v in mine_values):
             value_base = float(sum(mine_values))  # type: ignore[arg-type]
@@ -142,6 +160,7 @@ def build_permanent_context(
     company: Company | None = None,
     page: Any = None,
     view: Any = None,
+    read_positions: Callable[[], list[Position]] | None = None,
 ) -> dict[str, Any]:
     """Foto permanente del turno. ``page`` es ResolvedPageContext o su eco."""
     tenant = session_tenant_id(db)
@@ -160,7 +179,7 @@ def build_permanent_context(
         {"ticker": company.ticker, "name": company.name, "currency": company.currency}
         if company is not None else None
     )
-    cartera = _portfolio(db, tenant, company)
+    cartera = _portfolio(db, tenant, company, read_positions)
     decision = _decision(db, tenant, company)
 
     lines: list[str] = []
