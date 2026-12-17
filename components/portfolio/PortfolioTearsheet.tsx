@@ -7,7 +7,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, riskHistoryProgress, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import TwrRebuildSection from '@/components/portfolio/TwrRebuildSection';
 import { InfoTip } from '@/components/ui/info-tip';
-import type { TranslateFn } from '@/lib/i18n/translate';
+import { headlineReturnReasonText } from '@/lib/portfolio/headline-return-reason';
 
 type Props = {
     tearsheet: PortfolioTearsheet | null;
@@ -51,22 +51,11 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
         ...(performance.mwrr_xirr === null ? [] : [{ label: ti('portfolio.tearsheetExtra.mwrrLabel'), value: formatRatioPercent(performance.mwrr_xirr, 2, 'always') }]),
         ...(performance.timing_effect === null ? [] : [{ label: ti('portfolio.tearsheetExtra.timingLabel'), value: formatRatioPercent(performance.timing_effect, 2, 'always') }]),
     ] : [];
-    const performanceReasonKeys: Record<string, Parameters<TranslateFn>[0]> = {
-        sin_tramo_continuo: 'portfolio.tearsheetExtra.performanceReasons.noContinuousStretch',
-        sin_foto_base: 'portfolio.tearsheetExtra.performanceReasons.noBaseSnapshot',
-        tramo_sin_duracion: 'portfolio.tearsheetExtra.performanceReasons.noDuration',
-        divisa_base_cambiante: 'portfolio.tearsheetExtra.performanceReasons.currencyChanged',
-        flujos_ambiguos: 'portfolio.tearsheetExtra.performanceReasons.ambiguousFlows',
-        nav_inicial_no_positivo: 'portfolio.tearsheetExtra.performanceReasons.nonPositiveStart',
-        xirr_sin_raiz: 'portfolio.tearsheetExtra.performanceReasons.noRoot',
-    };
     const missingLabels = performance ? [
         ...(performance.twrr_cumulative === null ? [ti('portfolio.tearsheetExtra.twrrLabel')] : []),
         ...(performance.mwrr_xirr === null ? [ti('portfolio.tearsheetExtra.mwrrLabel')] : []),
     ] : [];
-    const missingReason = performance?.reason === 'tramo_corto_sin_anualizar' && performance.days !== null
-        ? ti('portfolio.tearsheetExtra.performanceShort', { days: performance.days })
-        : ti((performance?.reason && performanceReasonKeys[performance.reason]) || 'portfolio.tearsheetExtra.performanceReasons.unavailable');
+    const missingReason = headlineReturnReasonText(ti, performance?.reason, performance?.days);
     const performanceRow = (
         <div className="mt-3" data-testid="tearsheet-performance">
             {performanceCells.length ? (
@@ -93,7 +82,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
                 <p className="mt-2 text-sm text-gray-300" data-testid="tearsheet-performance-missing">
                     {ti('portfolio.tearsheetExtra.performanceMissing', {
                         labels: `${ti('portfolio.tearsheetExtra.twrrLabel')} · ${ti('portfolio.tearsheetExtra.mwrrLabel')}`,
-                        reason: ti('portfolio.tearsheetExtra.performanceReasons.unavailable'),
+                        reason: headlineReturnReasonText(ti, null, null),
                     })}
                 </p>
             ) : null}
