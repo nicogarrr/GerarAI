@@ -418,12 +418,17 @@ export function AlertsList(props: Props) {
             : '';
     const total = visibleCount === 1 ? ti('alerts.view.totalOne') : `${ti('alerts.view.total', { total: visibleCount })}${groupsSuffix}`;
     const fired = firedCount === 1 ? ti('alerts.view.firedOne') : ti('alerts.view.fired', { fired: firedCount });
-    // Desglose por origen solo cuando clasifica: con 741 reglas, «741
-    // reglas · X disparadas» no decía que casi ninguna era del usuario.
-    // Sin origen conocido en ninguna (heredadas) no se afirma nada.
-    const originSummary = visibleOrigins.mine + visibleOrigins.automatic > 0 && visibleCount > 1
-        ? ` · ${ti('alerts.view.originSummary', { mine: visibleOrigins.mine, automatic: visibleOrigins.automatic })}`
-        : '';
+    // Desglose por origen de las MISMAS reglas filtradas que el total:
+    // mine + automatic + unknown = visibleCount siempre. Omitir las
+    // heredadas sin origen dejaba una suma menor que el total al filtrar
+    // (p. ej. «10 reglas · 3 tuyas · 5 automáticas»), y pintar un 0 del
+    // origen excluido por el propio chip era ruido incoherente.
+    const originParts = visibleCount > 1 ? [
+        visibleOrigins.mine > 0 ? ti('alerts.view.originMine', { mine: visibleOrigins.mine }) : null,
+        visibleOrigins.automatic > 0 ? ti('alerts.view.originAutomatic', { automatic: visibleOrigins.automatic }) : null,
+        visibleOrigins.unknown > 0 ? ti('alerts.view.originUnknown', { unknown: visibleOrigins.unknown }) : null,
+    ].filter(Boolean) : [];
+    const originSummary = originParts.length > 0 ? ` · ${originParts.join(' · ')}` : '';
     const chip = (value: AlertListFilter, text: string) => (
         <button
             key={value}
@@ -618,8 +623,8 @@ export function AlertsList(props: Props) {
                                                 {[
                                                     ti('alerts.view.groupTitle', { symbol: entry.symbol, count: groupRuleCount(entry) }),
                                                     groupTypeCounts(entry).map(({ kind, count }) => `${typeLabels[kind]} ×${count}`).join(' · '),
-                                                    groupCount(entry.alerts.filter(({ alert }) => isFiredAlert(alert)).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
-                                                    groupCount(entry.alerts.filter(({ alert }) => isSnoozed(alert)).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
+                                                    groupCount(entry.alerts.reduce((n, { alert, duplicates }) => n + (isFiredAlert(alert) ? 1 + duplicates : 0), 0), ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
+                                                    groupCount(entry.alerts.reduce((n, { alert, duplicates }) => n + (isSnoozed(alert) ? 1 + duplicates : 0), 0), ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
                                                 ]
                                                     .filter(Boolean)
                                                     .join(' · ')
