@@ -1874,7 +1874,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     ) : pageBusy ? null : (() => {
                         const openItems = distinctTriggered.filter((item) => item.status === 'open');
                         if (openItems.length === 0) return null;
-                        const severities = openItems.map(displaySeverity);
+                        // Array.map passes the index as its second argument; displaySeverity expects a clock.
+                        const nowMs = Date.now();
+                        const severities = openItems.map((item) => displaySeverity(item, nowMs));
                         const counts = (['critical', 'high', 'medium', 'low', 'info'] as const)
                             .map((severity) => [severity, severities.filter((level) => level === severity).length] as const)
                             .filter(([, n]) => n > 0);
