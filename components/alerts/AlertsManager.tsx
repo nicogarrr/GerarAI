@@ -55,6 +55,7 @@ import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, isActionable, triageTriggeredView } from '@/lib/alerts/triggered-groups';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
+import { alertPriceView } from '@/lib/alerts/price-view';
 import { AlertsList } from '@/components/alerts/AlertsList';
 import { runBulk } from '@/lib/alerts/bulk-run';
 
@@ -107,25 +108,6 @@ function observationPrecision(value: number): Intl.NumberFormatOptions {
         : { maximumFractionDigits: 4 };
 }
 
-/** Última observación del motor: precio de cierre o variación porcentual. */
-function alertPriceView(alert: Alert): { value: number; distance: number } | null {
-    if (alert.type !== 'price_above' && alert.type !== 'price_below' && alert.type !== 'price_change') {
-        return null;
-    }
-    const raw = alert.lastValue;
-    if (raw == null || String(raw).trim() === '' || !String(alert.condition.value ?? '').trim()) return null;
-    const value = Number(raw);
-    const threshold = Number(alert.condition.value);
-    if (!Number.isFinite(value) || !Number.isFinite(threshold)) return null;
-    if (alert.type === 'price_change') {
-        // En una regla de cambio el umbral son puntos porcentuales: la
-        // distancia es la resta, no un cociente.
-        return { value, distance: Math.abs(value - threshold) };
-    }
-    if (threshold === 0) return null;
-    return { value, distance: Math.abs((value - threshold) / threshold) * 100 };
-}
-
 /**
  * Campos del formulario que comparten el alta y la edición (símbolo, tipo,
  * operador y umbral). Los ids se pasan para que cada diálogo conserve sus
@@ -135,10 +117,13 @@ function AlertFormFields({
     ids,
     value,
     onChange,
+    onQuoteChange,
 }: {
     ids: { symbol: string; type: string; operator: string; value: string };
     value: CreateAlertInput;
     onChange: (next: CreateAlertInput) => void;
+    /** Cotización comprobada para el símbolo actual (null = sin precio). */
+    onQuoteChange?: (symbol: string, quote: AlertTickerQuote | null, checked: boolean) => void;
 }) {
     const ti = useT();
     const f = useFormat();
@@ -147,6 +132,9 @@ function AlertFormFields({
         loading: boolean;
         quote: AlertTickerQuote | null;
     }>({ symbol: '', loading: false, quote: null });
+    const [quoteRetry, setQuoteRetry] = useState(0);
+    const onQuoteChangeRef = useRef(onQuoteChange);
+    onQuoteChangeRef.current = onQuoteChange;
 
     const cleanSymbol = value.symbol.trim().toUpperCase();
     const validSymbol = ALERT_SYMBOL_PATTERN.test(cleanSymbol);
@@ -173,11 +161,17 @@ function AlertFormFields({
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [cleanSymbol, validSymbol]);
+    }, [cleanSymbol, validSymbol, quoteRetry]);
 
     const currentQuote = validSymbol && quoteState.symbol === cleanSymbol ? quoteState.quote : null;
     const quoteLoading = validSymbol && quoteState.symbol === cleanSymbol && quoteState.loading;
     const quoteChecked = validSymbol && quoteState.symbol === cleanSymbol && !quoteState.loading;
+    // El alta necesita saber si hay precio evaluado para ESTE símbolo:
+    // sin este aviso el botón «Crear alerta» no podía distinguir una
+    // cotización cargada de un «Precio actual: N/D».
+    useEffect(() => {
+        onQuoteChangeRef.current?.(cleanSymbol, currentQuote, quoteChecked);
+    }, [cleanSymbol, currentQuote, quoteChecked]);
 
     const alertTypeLabels: Record<AlertType, string> = {
         price_above: ti('alerts.types.priceAbove'),
@@ -212,7 +206,14 @@ function AlertFormFields({
                             ) : null}
                         </p>
                     ) : quoteChecked ? (
-                        <p className="mt-1.5 text-sm text-gray-400">{ti('alerts.form.currentPriceUnavailable')}</p>
+                        <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-gray-400">
+                            {ti('alerts.form.currentPriceUnavailable')}
+                            <Button type="button" variant="outline" size="sm"
+                                onClick={() => setQuoteRetry((retry) => retry + 1)}
+                                className="min-h-[44px] px-3 text-sm">
+                                {ti('alerts.form.retryQuote')}
+                            </Button>
+                        </p>
                     ) : null
                 ) : null}
             </div>
@@ -478,8 +479,16 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // Relee únicamente el estado de canales, sin perder el formulario,
     // reenviar una mutación ni aceptar la respuesta de una apertura anterior.
     const retryChannels = () => setChannelCheck(check => check + 1);
+    /** Precio actual comprobado en el diálogo de alta, por símbolo. */
+    const [createQuote, setCreateQuote] = useState<{
+        symbol: string;
+        quote: AlertTickerQuote | null;
+        checked: boolean;
+    }>({ symbol: '', quote: null, checked: false });
     const openCreateDialog = () => {
         if (!mayMutate()) return;
+        // Sin precio de una apertura anterior: cada alta evalúa el suyo.
+        setCreateQuote({ symbol: '', quote: null, checked: false });
         setChannelCheck(check => check + 1);
         setOpen(true);
     };
@@ -992,6 +1001,21 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const editChannelSummary = editData ? summarizeAlertChannels(telegram, channelsData, editData.type) : null;
     const editSummary = editChannelSummary && (editChannelSummary.typeOnlyApp || (channelsChecked && channelsData !== null)) ? editChannelSummary : null;
 
+    // Una alerta de precio no se crea a ciegas: sin precio actual
+    // evaluado para el símbolo no hay forma de saber si el umbral ya se
+    // cumple o queda a un 1 % o a un 90 %. Noticias/resultados no
+    // comparan un precio y no se bloquean por esto. La edición tampoco:
+    // la regla ya existe y bloquearla por una cotización caída la
+    // dejaría intocable.
+    const createNeedsQuote = formData.type === 'price_above'
+        || formData.type === 'price_below' || formData.type === 'price_change';
+    const createSymbol = formData.symbol.trim().toUpperCase();
+    const createQuoteForSymbol = createQuote.symbol === createSymbol ? createQuote : null;
+    const createQuoteMissing = createNeedsQuote
+        && ALERT_SYMBOL_PATTERN.test(createSymbol)
+        && Boolean(createQuoteForSymbol?.checked)
+        && !createQuoteForSymbol?.quote;
+
     const handleCreateAlert = async () => {
         if (!mayMutate()) return;
         if (creating) return;
@@ -999,7 +1023,25 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         try {
             const input = buildAlertInput(formData);
             if (!input) return;
+            // Antes de esperar nada (cotización incluida): dos clics
+            // no pueden colarse mientras se evalúa el precio.
             setCreating(true);
+            if (createNeedsQuote) {
+                // Clic antes de que la cotización del diálogo resuelva
+                // (deep-link, tecleo rápido): se evalúa el precio ahora
+                // y solo se crea si hay uno. Si el diálogo ya comprobó
+                // que no hay precio, no se reintenta en silencio: el
+                // botón está deshabilitado y el reintento es visible.
+                let quote = createQuoteForSymbol?.quote ?? null;
+                if (!quote && !createQuoteForSymbol?.checked) {
+                    const fetchQuote = optionalAction(() => getAlertTickerQuote);
+                    quote = fetchQuote ? await fetchQuote(input.symbol).catch(() => null) : null;
+                }
+                if (!quote) {
+                    toast.error(ti('alerts.form.priceQuoteRequired'));
+                    return;
+                }
+            }
             const result = await createAlertResult({
                 ...input,
             });
@@ -1510,6 +1552,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 ids={{ symbol: 'symbol', type: 'type', operator: 'operator', value: 'value' }}
                                 value={formData}
                                 onChange={setFormData}
+                                onQuoteChange={(symbol, quote, checked) => setCreateQuote((prev) => (
+                                    prev.symbol === symbol && prev.quote === quote && prev.checked === checked
+                                        ? prev
+                                        : { symbol, quote, checked }
+                                ))}
                             />
                             <AlertChannelSummary
                                 id="alerts-create-channel-summary"
@@ -1542,9 +1589,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     </Button>
                                 </div>
                             ) : null}
-                            <Button onClick={handleCreateAlert} disabled={creating} aria-busy={creating}
-                                aria-describedby={createAllOff || channelsUnknown ? 'alerts-create-channel-summary' : undefined}
-                                title={creating ? ti('alerts.disabledBusy') : undefined}
+                            {createQuoteMissing ? (
+                                <p id="alerts-create-quote-required" role="status" className="text-sm text-gray-300">
+                                    {ti('alerts.form.priceQuoteRequired')}
+                                </p>
+                            ) : null}
+                            <Button onClick={handleCreateAlert} disabled={creating || createQuoteMissing} aria-busy={creating}
+                                aria-describedby={createQuoteMissing ? 'alerts-create-quote-required' : createAllOff || channelsUnknown ? 'alerts-create-channel-summary' : undefined}
+                                title={creating ? ti('alerts.disabledBusy') : createQuoteMissing ? ti('alerts.form.priceQuoteRequired') : undefined}
                                 className="w-full min-h-[44px] text-sm">
                                 {ti('alerts.create')}
                             </Button>
