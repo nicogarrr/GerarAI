@@ -22,6 +22,7 @@ import {
     type AlertListFilter,
     type AlertListKind,
 } from '@/lib/alerts/list-view';
+import { parseAlertListUrlState, serializeAlertListUrlState } from '@/lib/alerts/list-url-state';
 
 export type AlertListActions = {
     onEdit: (alert: Alert) => void;
@@ -84,23 +85,21 @@ const LIST_FILTERS: readonly AlertListFilter[] = [
  * trabajo entero otra vez. Se escribe con replaceState (sin navegación
  * ni remontaje: el foco y el scroll no se mueven) y se lee al montar.
  * Solo estos parámetros se tocan; el resto de la URL (symbol/type/value
- * del alta) queda intacto.
+ * del alta) queda intacto. La codificación (única, con lectura de los
+ * enlaces antiguos doble codificados y sin lanzar ante un % suelto)
+ * vive en lib/alerts/list-url-state.
  */
 function readListUrlState(): {
     query: string; filter: AlertListFilter; openRows: Set<string>; openGroups: Set<string>;
 } {
     const empty = { query: '', filter: 'all' as AlertListFilter, openRows: new Set<string>(), openGroups: new Set<string>() };
     if (typeof window === 'undefined' || !window.location.pathname.endsWith('/alerts')) return empty;
-    const params = new URLSearchParams(window.location.search);
-    const filter = params.get('filter');
-    const ids = (name: string) => new Set(
-        (params.get(name) ?? '').split(',').map((id) => decodeURIComponent(id)).filter(Boolean),
-    );
+    const parsed = parseAlertListUrlState(window.location.search);
     return {
-        query: params.get('q') ?? '',
-        filter: LIST_FILTERS.includes(filter as AlertListFilter) ? filter as AlertListFilter : 'all',
-        openRows: ids('open'),
-        openGroups: ids('groups'),
+        query: parsed.query,
+        filter: LIST_FILTERS.includes(parsed.filter as AlertListFilter) ? parsed.filter as AlertListFilter : 'all',
+        openRows: parsed.openRows,
+        openGroups: parsed.openGroups,
     };
 }
 
@@ -108,17 +107,8 @@ function writeListUrlState(state: {
     query: string; filter: AlertListFilter; openRows: ReadonlySet<string>; openGroups: ReadonlySet<string>;
 }) {
     if (typeof window === 'undefined' || !window.location.pathname.endsWith('/alerts')) return;
-    const params = new URLSearchParams(window.location.search);
-    const put = (name: string, value: string) => {
-        if (value) params.set(name, value);
-        else params.delete(name);
-    };
-    put('q', state.query.trim());
-    put('filter', state.filter === 'all' ? '' : state.filter);
-    put('open', [...state.openRows].map(encodeURIComponent).join(','));
-    put('groups', [...state.openGroups].map(encodeURIComponent).join(','));
-    const search = params.toString();
-    const url = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+    const search = serializeAlertListUrlState(window.location.search, state);
+    const url = `${window.location.pathname}${search}${window.location.hash}`;
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
         window.history.replaceState(window.history.state, '', url);
     }
