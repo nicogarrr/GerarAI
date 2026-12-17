@@ -74,4 +74,18 @@ describe('demoteEvidenceGaps (huecos «sin evidencia» en el núcleo)', () => {
         expect(isEvidenceGapParagraph('Sin evidencia en el 10-K. Fuente: https://www.sec.gov/Archives/x.htm')).toBe(false);
         expect(isEvidenceGapParagraph('Insufficient evidence on churn.')).toBe(true);
     });
+
+    it.each([
+        'Retiene al 94 % de sus clientes, aunque sin datos verificables sobre el nuevo segmento.',
+        'Sin evidencia sobre la expansión internacional. Los ingresos locales subieron un 18 %.',
+        'Insufficient evidence on churn, but gross margins improved from 41% to 45%.',
+        'No hay datos disponibles del segmento nuevo; la deuda neta cayó en el último trimestre.',
+        'Sin evidencia sobre la expansión internacional, los ingresos locales subieron un 18 %.',
+        'No data available for enterprise churn, gross margins improved from 41% to 45%.',
+    ])('mantiene íntegro un párrafo con una afirmación y una salvedad: %s', (parrafo) => {
+        expect(demoteEvidenceGaps([{ titulo: 'Evidencia', parrafos: [parrafo] }])).toEqual({
+            sections: [{ titulo: 'Evidencia', parrafos: [parrafo] }], gapCount: 0,
+        });
+    });
+
 });

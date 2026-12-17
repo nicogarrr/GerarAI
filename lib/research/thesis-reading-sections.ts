@@ -64,19 +64,22 @@ export function readingSections(thesis: ReadingThesis): ReadingSection[] {
 /**
  * Hueco de evidencia en el núcleo narrativo («sin evidencia de…», «no hay
  * datos disponibles»): un párrafo cuyo contenido ES la ausencia, no una
- * afirmación sobre la empresa. Solo se degrada si es corto o si la frase de
- * hueco lo abre; un párrafo largo que menciona un límite dentro de un
- * análisis sustantivo se conserva entero (quitarlo perdería la afirmación).
+ * afirmación sobre la empresa. La frase debe abrir el párrafo. Si contiene
+ * además otra oración o una cláusula separada incluso por coma, se conserva entero:
+ * perder una afirmación es peor que mantener una nota de cautela visible.
  */
 const EVIDENCE_GAP =
   /\b(sin evidencia|no hay evidencia|evidencia (insuficiente|no disponible|escasa)|no se (encontr[oó]|hall[oó]|localiz[oó]) evidencia|sin datos (suficientes|disponibles|verificables)|no hay datos (suficientes|disponibles)|no evidence|insufficient evidence|evidence (is )?(missing|unavailable|insufficient)|no (reliable )?data (is )?available)\b/i;
 
 export function isEvidenceGapParagraph(text: string): boolean {
   const trimmed = text.trim();
-  if (!trimmed || !EVIDENCE_GAP.test(trimmed)) return false;
+  const evidenceGap = EVIDENCE_GAP.exec(trimmed);
+  if (evidenceGap?.index !== 0) return false;
   // Con enlace a fuente el párrafo afirma algo comprobable: no es un hueco.
   if (/https?:\/\//.test(trimmed)) return false;
-  return trimmed.length <= 280 || EVIDENCE_GAP.test(trimmed.slice(0, 120));
+  const afterGap = trimmed.slice(evidenceGap[0].length);
+  const followingClause = /[,.!?;:]\s+\S|\b(?:pero|aunque|sin embargo|no obstante|en cambio|mientras que|but|although|however|whereas|nevertheless|yet)\b/i;
+  return !followingClause.test(afterGap);
 }
 
 /**
