@@ -189,6 +189,7 @@
     "reviewEmpty": "No hay alertas por revisar.",
     "orderNote": "Orden: severidad (crítica primero); a igual nivel, tus posiciones por peso y luego lo más reciente.",
     "asOf": "Datos de las {time} ({age}); actualizando…",
+    "asOfSettled": "Datos de las {time} ({age})",
     "showHistory": "Ver historial",
     "loadingReview": "Calculando el total de la bandeja…",
     "busyReason": "Espera a que termine la actualización de la bandeja.",

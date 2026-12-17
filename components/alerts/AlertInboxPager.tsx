@@ -41,10 +41,13 @@ function formatAge(asOf: string, locale: string): string {
 
 const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-50 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-pressed:border-teal-400 aria-pressed:bg-teal-950/50 aria-pressed:text-teal-200';
 
-export default function AlertInboxPager({ page, busy, stale, onChange }: {
+export default function AlertInboxPager({ page, busy, stale, updating = true, onChange }: {
     page: AlertInboxMeta;
     busy: boolean;
     stale: boolean;
+    /** false cuando el sondeo de frescura se agotó: ya no se anuncia
+     *  «actualizando…» y se ofrece reintentar la misma página. */
+    updating?: boolean;
     onChange: (offset: number, priorityOnly: boolean) => void;
 }) {
     const t = useT();
@@ -134,8 +137,14 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
             bajen en orden se leía como un orden incoherente. */}
         <p className="mt-2 text-sm text-gray-400">{t('alerts.triggered.orderNote')}</p>
         {page.stale && page.asOf ? (
-            <p className="mt-1 text-sm tabular-nums text-gray-400" role="status">
-                {t('alerts.triggered.asOf', { time: formatAsOf(page.asOf, locale), age: formatAge(page.asOf, locale) })}
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm tabular-nums text-gray-400" role="status">
+                {t(updating ? 'alerts.triggered.asOf' : 'alerts.triggered.asOfSettled', { time: formatAsOf(page.asOf, locale), age: formatAge(page.asOf, locale) })}
+                {!updating ? (
+                    <button className={button} type="button" aria-busy={busy}
+                        onClick={() => onChange(offset, priorityOnly)}>
+                        {t('common.actions.retry')}
+                    </button>
+                ) : null}
             </p>
         ) : null}
     </>;

@@ -19,6 +19,14 @@ export const ALERTS_RATE_RETRY_MS = 61_000;
 export const ALERTS_STALE_POLL_MS = 15_000;
 export const ALERTS_STALE_POLL_MAX = 12;
 
+/** ¿Sigue sondeando la bandeja fechada? Agotado el tope ya no hay
+ *  refresco en curso que anunciar: la etiqueta pasa de «actualizando…»
+ *  a la fecha declarada a secas (con reintento manual), en vez de
+ *  prometer una actualización que nadie está haciendo. */
+export function alertsStaleUpdating(attempt: number): boolean {
+    return attempt < ALERTS_STALE_POLL_MAX;
+}
+
 /** Metadatos de la misma lectura que las filas. No estimarlos desde la página. */
 export type AlertInboxMeta = {
     total: number;
