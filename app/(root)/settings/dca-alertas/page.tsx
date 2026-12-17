@@ -31,9 +31,22 @@ export default async function SettingsDcaAlertsPage() {
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.dcaAlerts.title')}</h1>
+      {/* El titulo visible es el del Panel (con su (i)); el h1 queda para
+          lector de pantalla sin duplicar el mismo texto en pantalla. */}
+      <h1 className="sr-only">{t('settings.pages.dcaAlerts.title')}</h1>
       <SettingsNav />
-      <Panel aria-label={t('settings.dca.title')}>
+      <Panel
+        title={t('settings.dca.title')}
+        description={(
+          <>
+            <p>{t('settings.dca.intro')}</p>
+            <p>{t('settings.dca.noScheduler')}</p>
+            <p>{t('settings.dca.defaultModeHint')}</p>
+            <p>{t('settings.dca.rule')}</p>
+            <p>{t('settings.dca.trims')}</p>
+          </>
+        )}
+      >
         {dca ? <DcaAlertsForm initial={dca} /> : <SectionRetry />}
       </Panel>
     </main>
