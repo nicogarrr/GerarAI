@@ -22,12 +22,12 @@ describe('canonico por ruta', () => {
         assert.ok(!/alternates\s*:\s*\{[^}]*canonical/.test(rootLayout), 'app/layout.tsx no debe declarar alternates.canonical');
     });
     it('cada pagina publica indexable declara su canonico', () => {
-        assert.match(landing, /alternates:\s*\{\s*canonical:\s*'\/'\s*\}/);
-        assert.match(metodologia, /alternates:\s*\{\s*canonical:\s*'\/metodologia'\s*\}/);
+        assert.match(landing, /canonical: locale === 'en' \? '\/en' : '\/'/);
+        assert.match(metodologia, /publicPageMetadata\(\{[\s\S]*?path: '\/metodologia'/);
         // Forma vigente: el canónico lo declara el helper publicPageMetadata
         // (alternates.canonical = path) con la ruta de cada página.
         assert.match(help, /publicPageMetadata\(\{[\s\S]*?path: '\/help'/);
         const helper = readFileSync('lib/public/public-pages.ts', 'utf8');
-        assert.match(helper, /alternates: \{ canonical: path \}/);
+        assert.match(helper, /alternates: \{\s*canonical,/);
     });
 });
