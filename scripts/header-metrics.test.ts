@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-import { reconcileHeaderMetrics } from '../lib/market/header-metrics.ts';
+import { cleanHeaderHistory, reconcileHeaderMetrics } from '../lib/market/header-metrics.ts';
 
 const bar = (date: string, close: number) => ({
     date, open: close - 1, high: close + 2, low: close - 2, close,
@@ -212,4 +212,23 @@ void test('sesión regular y postmercado: el cierre de ayer sí es «anterior»'
         assert.equal(metrics.previousClose, 505, priceSession);
         assert.equal(metrics.previousCloseLabel, 'previous', priceSession);
     }
+});
+
+void test('serie desordenada, duplicada o con cierre corrupto: misma limpieza que el gráfico', () => {
+    const history = [
+        bar('2026-12-15', 72),
+        bar('2026-12-14', 70),
+        // Duplicada: gana la última aparición, como en cleanBars.
+        bar('2026-12-15', 73),
+        // Cierre corrupto con OHLC: el gráfico la descarta; la tira también.
+        { date: '2026-12-16', open: 99, high: 100, low: 98, close: 0 },
+        { date: '2026-12-17', open: 99, high: 100, low: 98, close: Number.NaN },
+    ];
+    assert.deepEqual(cleanHeaderHistory(history).map((b) => [b.date, b.close]),
+        [['2026-12-14', 70], ['2026-12-15', 73]]);
+    const metrics = reconcileHeaderMetrics({ quote: null, history, chartCurrency: 'USD' });
+    assert.equal(metrics.source, 'chart');
+    assert.equal(metrics.sessionDate, '2026-12-15');
+    assert.deepEqual([metrics.open, metrics.high, metrics.low], [72, 75, 71]);
+    assert.equal(metrics.previousClose, 70);
 });
