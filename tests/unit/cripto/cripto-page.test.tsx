@@ -41,10 +41,10 @@ const marketOk = () => ({
     items: [
         { simbolo: 'BTC', nombre: 'Bitcoin', rank: 1 as number | null, precio_usd: 50266.2 as number | null, precio_procedencia: 'OFICIAL',
           volumen_usd_24h: 427787296.53 as number | null, volumen_procedencia: 'INFERIDO',
-          precio_contraste_usd: 50271.47, divergencia_pct: 0.01, estado: 'ok', aviso: null as string | null },
+          precio_contraste_usd: 50271.47 as number | null, divergencia_pct: 0.01, estado: 'ok', aviso: null as string | null },
         { simbolo: 'ETH', nombre: 'Ethereum', rank: 2 as number | null, precio_usd: 1505.48 as number | null, precio_procedencia: 'OFICIAL',
           volumen_usd_24h: 95868536.1 as number | null, volumen_procedencia: 'INFERIDO',
-          precio_contraste_usd: 1505.07, divergencia_pct: -0.027, estado: 'ok', aviso: null as string | null },
+          precio_contraste_usd: 1505.07 as number | null, divergencia_pct: -0.027, estado: 'ok', aviso: null as string | null },
     ],
 });
 
@@ -127,6 +127,7 @@ describe('/cripto con Fear & Greed', () => {
     it('moneda sin dato en Kraken: sin cifra y sin puesto; Coinbase caido avisa', async () => {
         const m = marketOk();
         m.items[1] = { ...m.items[1], rank: null, precio_usd: null, volumen_usd_24h: null, estado: 'sin_datos', aviso: 'x' };
+        m.items[0].precio_contraste_usd = null;
         m.aviso = 'Coinbase no responde: sin precio de contraste.';
         getCriptoMarket.mockResolvedValue(m);
         render(await CriptoPage());
@@ -134,6 +135,35 @@ describe('/cripto con Fear & Greed', () => {
         expect(screen.getByText(t('markets.cripto.marketNoContrastNote'))).toBeInTheDocument();
         expect(screen.getByText('Ethereum (ETH)')).toBeInTheDocument();
     });
+    it.each([
+        ['es', 'Hay precio de contraste de Coinbase para algunas monedas, no para todas.', 'sin contraste', '50.271,47'],
+        ['en', 'Coinbase cross-check prices are available for some coins, not all.', 'no cross-check', '50,271.47'],
+    ] as const)('el aviso y las filas distinguen cobertura parcial de Coinbase (%s)', async (locale, note, unavailable, formatted) => {
+        state.locale = locale;
+        const m = marketOk();
+        m.status = 'partial';
+        m.items[1].precio_contraste_usd = null;
+        m.aviso = 'Coinbase no devuelve contraste para ETH: esas filas van sin precio de contraste.';
+        getCriptoMarket.mockResolvedValue(m);
+        render(await CriptoPage());
+        const btc = screen.getByText('1. Bitcoin (BTC)').closest('li')!;
+        const eth = screen.getByText('2. Ethereum (ETH)').closest('li')!;
+        expect(within(btc).getByText((text) => text.includes(formatted))).toBeVisible();
+        expect(within(eth).getByText(unavailable, { exact: true })).toBeVisible();
+        expect(screen.getByText(note, { exact: true })).toBeVisible();
+        expect(screen.queryByText(/Coinbase (?:no responde|is not responding)/i)).not.toBeInTheDocument();
+    });
+    it('una fila sin cifra Kraken no degrada la cobertura visible de Coinbase', async () => {
+        const m = marketOk();
+        m.status = 'partial';
+        m.items[1] = { ...m.items[1], volumen_usd_24h: null, precio_contraste_usd: null };
+        m.aviso = 'Coinbase no devuelve contraste para ETH: esas filas van sin precio de contraste.';
+        getCriptoMarket.mockResolvedValue(m);
+        render(await CriptoPage());
+        expect(screen.getByText(t('markets.cripto.marketNoFigure'))).toBeVisible();
+        expect(screen.queryByText(/Coinbase no responde|precio de contraste de Coinbase/)).not.toBeInTheDocument();
+    });
+
     it('precio sin volumen: la fila va sin cifra y el conteo no la cuenta con datos', async () => {
         const m = marketOk();
         m.items[1] = { ...m.items[1], volumen_usd_24h: null };
