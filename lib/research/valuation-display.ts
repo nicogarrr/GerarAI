@@ -248,3 +248,75 @@ export function dcfReconciliationView(reconciliation: unknown): DcfReconciliatio
     baseRelation: !finitePositive(base) ? 'unavailable' : official === base ? 'same' : 'different',
   };
 }
+
+/**
+ * Motivos de una valoración bloqueada/no publicable, de TODAS las copias que
+ * el motor deja: bloqueos e inputs en el nivel superior y en la traza, nota
+ * del escenario esperado y razón/aviso. Antes Valoración solo leía
+ * `trace.publication_blockers` + `missing_inputs` superior y decía
+ * «bloqueada» sin razones habiendo motivos en el nivel superior (el backend
+ * los declara ahí; la copia en traza es posterior y no siempre viaja).
+ */
+export type ValuationBlockerReasons = {
+  blockers: string[];
+  missingInputs: string[];
+  notes: string[];
+};
+
+type ValuationLike = {
+  publication_blockers?: unknown;
+  missing_inputs?: unknown;
+  scenario_notes?: Record<string, unknown> | null;
+  valuation_notes?: unknown;
+  trace?: Record<string, unknown> | null;
+};
+
+const stringList = (raw: unknown): string[] =>
+  Array.isArray(raw) ? raw.map((item) => String(item).trim()).filter(Boolean) : [];
+
+const dedupe = (items: string[]): string[] => [...new Set(items)];
+
+export function valuationBlockerReasons(valuation: ValuationLike | null | undefined): ValuationBlockerReasons {
+  if (!valuation || typeof valuation !== 'object') return { blockers: [], missingInputs: [], notes: [] };
+  const trace = valuation.trace && typeof valuation.trace === 'object' ? valuation.trace : {};
+  const notes: string[] = [];
+  for (const container of [valuation, trace] as Record<string, unknown>[]) {
+    for (const key of ['reason', 'notice']) {
+      const value = container[key];
+      if (typeof value === 'string' && value.trim()) notes.push(value.trim());
+    }
+    const scenarioNotes = container.scenario_notes;
+    if (scenarioNotes && typeof scenarioNotes === 'object') {
+      const expected = (scenarioNotes as Record<string, unknown>).expected;
+      if (typeof expected === 'string' && expected.trim()) notes.push(expected.trim());
+    }
+  }
+  notes.push(...stringList(valuation.valuation_notes));
+  return {
+    blockers: dedupe([...stringList(valuation.publication_blockers), ...stringList(trace.publication_blockers)]),
+    missingInputs: dedupe([...stringList(valuation.missing_inputs), ...stringList(trace.missing_inputs)]),
+    notes: dedupe(notes),
+  };
+}
+
+export function hasValuationBlockerReasons(reasons: ValuationBlockerReasons): boolean {
+  return reasons.blockers.length > 0 || reasons.missingInputs.length > 0 || reasons.notes.length > 0;
+}
+
+/**
+ * Cuarentena canónica única: extremo no publicable fuera de la banda
+ * 0,2x–5x no se pinta como cifra en NINGUNA superficie. La tarjeta del
+ * Resumen ya lo aplicaba; el banner de Valoración pintaba la misma cifra
+ * retenida como «Valor justo» sin cuarentena ni explicación.
+ */
+export function canonicalFairValueQuarantined(reading: {
+  value?: number | null;
+  publishable?: boolean;
+  plausibility_warning?: { ratio_to_price?: number } | null;
+} | null | undefined): boolean {
+  if (!reading || typeof reading.value !== 'number' || !Number.isFinite(reading.value) || reading.value <= 0) return false;
+  if (reading.publishable || !reading.plausibility_warning) return false;
+  const ratio = reading.plausibility_warning.ratio_to_price;
+  return typeof ratio !== 'number' || !Number.isFinite(ratio)
+    || ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9);
+}
