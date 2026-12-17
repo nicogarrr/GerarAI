@@ -13,6 +13,7 @@ import { formatNumberForInput, formatUserDate } from '@/lib/format';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { sourceDisplay } from '@/lib/research/source-display';
 import { metricLabel } from '@/lib/research/metric-labels';
+import { formatProvenanceValue } from '@/lib/research/provenance-format';
 import { SOTP_EXTRA_DILUTION, SOTP_EXTRA_PARTS, SOTP_EXTRA_SCENARIOS, getSotp, type SotpCompaniesHouse, type SotpModel, type SotpResponse, type SotpSource, type SotpVariantKey, type SotpWhy } from '@/lib/research/sotp';
 import { safeHttpUrl } from '@/lib/safe-http-url';
 
@@ -303,7 +304,7 @@ export function SotpBreakdownView({ data, t, fmt, locale, ticker, editable = tru
           ))}
         </section>
       ) : null}
-      {data.companies_house?.length ? <SotpCompaniesHouseAccounts rows={data.companies_house} t={t} fmt={fmt} locale={locale} /> : null}
+      {data.companies_house?.length ? <SotpCompaniesHouseAccounts rows={data.companies_house} t={t} locale={locale} /> : null}
       {editable ? <SotpAgentsButton hasProposal={(data.variants ?? []).some((v) => v.key === 'agents' && v.available)} ticker={ticker} /> : null}
       {editable ? <SotpEditor model={model} t={t} locale={locale} ticker={ticker} saved={data.origin === 'saved'} versions={data.saved?.versions ?? 0} fromAgents={data.origin === 'agents'} /> : null}
     </>
@@ -339,7 +340,7 @@ const CH_METRIC_KEYS = {
 const CH_METRICS = Object.keys(CH_METRIC_KEYS) as (keyof typeof CH_METRIC_KEYS)[];
 
 /** Cuentas británicas escaneadas del grupo: cada cifra con su página, la línea literal y su comprobación. */
-function SotpCompaniesHouseAccounts({ rows, t, fmt, locale }: { rows: SotpCompaniesHouse[]; t: T; fmt: F; locale: 'es' | 'en' }) {
+function SotpCompaniesHouseAccounts({ rows, t, locale }: { rows: SotpCompaniesHouse[]; t: T; locale: 'es' | 'en' }) {
   return (
     <section className={`${BOX} space-y-2`} data-testid="sotp-companies-house">
       <h4 className="text-sm font-semibold text-gray-200">{t('research.sotp.chTitle')}</h4>
@@ -355,10 +356,10 @@ function SotpCompaniesHouseAccounts({ rows, t, fmt, locale }: { rows: SotpCompan
               {CH_METRICS.flatMap((metric) => row.figures.filter((f) => f.metric === metric)).map((f) => (
                 <li key={f.metric} title={f.line ?? undefined}>
                   <span className="text-gray-400">{t(CH_METRIC_KEYS[f.metric as keyof typeof CH_METRIC_KEYS])}: </span>
-                  {fmt.formatNumber(f.value, { maximumFractionDigits: 1 })} {f.unit ?? f.currency ?? ''}
+                  {formatProvenanceValue(f.value, f.unit ?? f.currency ?? undefined, locale)}
                   {f.page ? <>{' · '}{f.page_url ? <a className="underline" href={safeHttpUrl(f.page_url) ?? undefined} rel="noopener noreferrer" target="_blank">{t('research.sotp.chPage', { page: f.page })}</a> : t('research.sotp.chPage', { page: f.page })}</> : null}
                   {f.line ? <span className="text-gray-500">{` «${f.line}»`}</span> : null}
-                  {f.basis ? <span className="text-gray-500">{` — ${f.basis}`}</span> : null}
+                  {f.basis && !/^[A-Za-z0-9]+(_[A-Za-z0-9]+)+$/.test(f.basis) ? <span className="text-gray-500">{` — ${f.basis}`}</span> : null}
                 </li>
               ))}
             </ul>

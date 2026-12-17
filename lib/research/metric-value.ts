@@ -23,6 +23,11 @@ export function formatResearchMetric(
   if (perShare) return createTranslator(locale)('research.metricPerShare', { amount: fixedMoney(perShare[1]) });
   if (/^[A-Z]{3}$/.test(unit) && Math.abs(parsed) < 1e6) return fixedMoney(unit);
   // Unknown storage tokens are not verified units. Do not infer scaling/currency.
-  const known = /^[A-Z]{3}$/.test(unit) || ['decimal', 'ratio', 'fraction', '%', 'pct', 'percent', 'percentage', 'shares', 'share', 'pure', 'unitless', 'dimensionless', 'x'].includes(unit.toLowerCase());
+  const known = /^[A-Za-z]{3}$/.test(unit)
+    || /^[$€£¥](?:k|m|bn|b)$/i.test(unit)
+    || /^[A-Za-z]{3}_(?:thousands|millions|billions|per_share|per_unit)$/i.test(unit)
+    || /^(?:thousands|millions|billions)(?:OfShares|_shares|_acciones)$/i.test(unit)
+    || ['decimal', 'ratio', 'fraction', '%', 'pct', 'percent', 'percentage', 'shares', 'share', 'pure', 'unitless', 'dimensionless', 'x', 'gbpence'].includes(unit.toLowerCase())
+    || ['GBp', 'GBX', 'GBx'].includes(unit);
   return formatProvenanceValue(parsed, known ? unit : '', locale);
 }
