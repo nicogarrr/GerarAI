@@ -46,49 +46,63 @@ function amountText(value: number | null): string {
 export default function PersonalFinanceView({
     initialData,
     initialWindow = '6m',
+    initialRange,
 }: {
     initialData: PersonalFinanceData | null;
     initialWindow?: Exclude<PersonalFinanceWindow, 'custom'>;
+    initialRange?: ReturnType<typeof windowRange>;
 }) {
     const t = useT();
     const f = useFormat();
     const locale = useLocale();
     const uid = useId();
-    const [data, setData] = useState<PersonalFinanceData | null>(initialData);
     const [window_, setWindow] = useState<PersonalFinanceWindow>(initialWindow);
-    const [range, setRange] = useState(() => windowRange(initialWindow));
+    const [range, setRange] = useState(() => initialRange ?? windowRange(initialWindow));
+    const [loaded, setLoaded] = useState(() => initialData ? { data: initialData, range } : null);
+    const data = loaded?.data ?? null;
+    const hasSelectedRange = loaded?.range.from === range.from && loaded?.range.to === range.to;
     const [customFrom, setCustomFrom] = useState(range.from);
     const [customTo, setCustomTo] = useState(range.to);
     const [loadFailed, setLoadFailed] = useState(initialData === null);
-    const [pending, startTransition] = useTransition();
+    const [pending, setPending] = useState(false);
+    const selectedRange = useRef(range);
+    const latestRequest = useRef(0);
 
-    const reload = useCallback((from: string, to: string) => {
-        startTransition(async () => {
-            const result = await getPersonalFinance(from, to);
-            if (result.ok) {
-                setData(result.data);
-                setLoadFailed(false);
-            } else {
-                setLoadFailed(true);
-            }
-        });
+    const reload = useCallback(async (nextRange: ReturnType<typeof windowRange>) => {
+        const request = ++latestRequest.current;
+        setPending(true);
+        try {
+            const result = await getPersonalFinance(nextRange.from, nextRange.to);
+            if (request !== latestRequest.current) return;
+            if (result.ok) setLoaded({ data: result.data, range: nextRange });
+            setLoadFailed(!result.ok);
+        } catch {
+            if (request === latestRequest.current) setLoadFailed(true);
+        } finally {
+            if (request === latestRequest.current) setPending(false);
+        }
     }, []);
 
-    const chooseWindow = (next: Exclude<PersonalFinanceWindow, 'custom'>) => {
-        const nextRange = windowRange(next);
-        setWindow(next);
+    const selectRange = (nextRange: ReturnType<typeof windowRange>) => {
+        selectedRange.current = nextRange;
         setRange(nextRange);
-        reload(nextRange.from, nextRange.to);
+        void reload(nextRange);
+    };
+
+    const chooseWindow = (next: Exclude<PersonalFinanceWindow, 'custom'>) => {
+        setWindow(next);
+        selectRange(windowRange(next));
     };
 
     const applyCustom = () => {
         if (!customFrom || !customTo || customFrom > customTo) return;
         setWindow('custom');
-        setRange({ from: customFrom, to: customTo });
-        reload(customFrom, customTo);
+        selectRange({ from: customFrom, to: customTo });
     };
 
-    const refresh = useCallback(() => reload(range.from, range.to), [reload, range]);
+    // Una mutación puede terminar tras cambiar de periodo: releer el filtro
+    // vigente aquí, no el que tenía el formulario al iniciar la operación.
+    const refresh = useCallback(() => { void reload(selectedRange.current); }, [reload]);
 
     if (!data) {
         return (
@@ -177,7 +191,7 @@ export default function PersonalFinanceView({
             {loadFailed ? (
                 <p role="alert" className="text-sm text-rose-300">
                     {t('plan.personalFinance.loadError')}{' '}
-                    <button type="button" onClick={refresh} className="min-h-11 font-medium underline">
+                    <button type="button" disabled={pending} onClick={refresh} className="min-h-11 font-medium underline disabled:opacity-60">
                         {t('plan.personalFinance.retry')}
                     </button>
                 </p>
@@ -238,22 +252,28 @@ export default function PersonalFinanceView({
                 onSaved={refresh}
             />
 
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle as="h2" className="text-lg text-gray-100">
-                        {t('plan.personalFinance.flows.title')}
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <PersonalFinanceSankey income={summary.income} withdrawals={data.withdrawalsFlow} flows={data.flows} currency={currency} />
-                </CardContent>
-            </Card>
+            {/* No atribuir el flujo ni los movimientos guardados a un rango
+                distinto que todavía no ha respondido o acaba de fallar. */}
+            {hasSelectedRange ? (
+                <>
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle as="h2" className="text-lg text-gray-100">
+                                {t('plan.personalFinance.flows.title')}
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <PersonalFinanceSankey income={summary.income} withdrawals={data.withdrawalsFlow} flows={data.flows} currency={currency} />
+                        </CardContent>
+                    </Card>
 
-            <AdvancedDetail title={t('plan.personalFinance.monthly.title')}>
-                <MonthlyTable data={data} currency={currency} />
-            </AdvancedDetail>
+                    <AdvancedDetail title={t('plan.personalFinance.monthly.title')}>
+                        <MonthlyTable data={data} currency={currency} />
+                    </AdvancedDetail>
 
-            <EntriesSection entries={data.entries} currency={currency} locale={locale} canMarkPending={!!summary.capacity} onChanged={refresh} />
+                    <EntriesSection entries={data.entries} currency={currency} locale={locale} canMarkPending={!!summary.capacity} onChanged={refresh} />
+                </>
+            ) : null}
         </div>
     );
 }
