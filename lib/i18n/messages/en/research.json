@@ -2731,7 +2731,14 @@
     "evRevenue": "EV/Sales",
     "median": "Median",
     "points": "{points} years · {complete} complete",
-    "definitions": "Definitions (engine)",
+    "definitions": "Definitions",
+    "definitionPe": "Price / EPS (EPS of the listed class; net income / shares when the reported EPS is another class/scale or missing)",
+    "definitionEvEbitda": "(price * shares + net debt) / EBITDA (derived from components when not tagged)",
+    "definitionPriceToFcf": "(price * shares) / FCF",
+    "definitionPriceToRevenue": "(price * shares) / revenue",
+    "definitionPriceToBook": "Price / (total equity / shares)",
+    "definitionEvToFcf": "(price * shares + net debt) / FCF (operating cash flow - capex when FCF is not tagged)",
+    "definitionEvToRevenue": "(price * shares + net debt) / revenue",
     "splitNote": "Splits applied: {count}"
   },
   "fairValueHistory": {

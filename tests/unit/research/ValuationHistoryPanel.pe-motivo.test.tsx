@@ -28,6 +28,21 @@ describe('PER histórico: motivo del N/D', () => {
         expect(screen.getAllByText('BPA ≤ 0')).toHaveLength(2);
     });
 
+    it('las definiciones se pintan en español, no tal cual del backend en inglés', () => {
+        const { container } = render(<ValuationHistoryPanel data={data([point(2025, 2, 25)])} />);
+        expect(container.textContent).toContain('Precio / BPA (BPA de la clase cotizada');
+        expect(container.textContent).toContain('(precio × acciones + deuda neta) / ingresos');
+        expect(container.textContent).not.toContain('Price / EPS');
+        expect(container.textContent).not.toContain('net debt');
+        expect(container.textContent).not.toContain('Definiciones (motor)');
+    });
+
+    it('en inglés las definiciones conservan el texto del backend', () => {
+        const { container } = render(<ValuationHistoryPanel data={data([point(2025, 2, 25)])} locale="en" />);
+        expect(container.textContent).toContain('Price / EPS (EPS of the listed class');
+        expect(container.textContent).toContain('(price * shares + net debt) / revenue');
+    });
+
     it('sin BPA o con PER presente no inventa motivo', () => {
         render(<ValuationHistoryPanel data={data([point(2024, null, null), point(2025, 2, 25)])} />);
         expect(screen.queryByText('BPA ≤ 0')).toBeNull();
