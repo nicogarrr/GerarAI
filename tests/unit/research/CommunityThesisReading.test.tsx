@@ -40,14 +40,14 @@ const full = { ...thesis, corrections: [], chunks: [{ chunk_index: 0, content: '
 
 beforeEach(() => {
   vi.clearAllMocks();
-  feed.mockResolvedValue([]);
+  feed.mockResolvedValue({ items: [], total: 0, offset: 0, hasMore: false, nextOffset: null });
   notifications.mockResolvedValue(null);
   detail.mockResolvedValue(full);
-  comments.mockResolvedValue([{ id: 7, author: 'lector', body: 'Mi comentario' }]);
+  comments.mockResolvedValue({ items: [{ id: 7, author: 'lector', body: 'Mi comentario' }], total: 1, offset: 0, hasMore: false, nextOffset: null });
 });
 
 it('enlaza a cada tarjeta sin perder la consulta ni pedir comentarios del listado', async () => {
-  feed.mockResolvedValue([thesis, { ...thesis, id: 9 }]);
+  feed.mockResolvedValue({ items: [thesis, { ...thesis, id: 9 }], total: 2, offset: 0, hasMore: false, nextOffset: null });
   render(await CommunityTheses({ query: 'A & B' }));
   expect(screen.getAllByRole('link', { name: 'research.fichaReadFullThesis' })[1])
     .toHaveAttribute('href', '/comunidad?tesis=A%20%26%20B&leer=9#community-thesis-9');
@@ -56,7 +56,7 @@ it('enlaza a cada tarjeta sin perder la consulta ni pedir comentarios del listad
   expect(detail).not.toHaveBeenCalled();
 });
 
-it.each([{ result: [] }, { result: null }])('conserva lectura y conversación fuera de la lista ($result)', async ({ result }) => {
+it.each([{ result: { items: [], total: 0, offset: 0, hasMore: false, nextOffset: null } }, { result: null }])('conserva lectura y conversación fuera de la lista ($result)', async ({ result }) => {
   feed.mockResolvedValue(result);
   render(await CommunityTheses({ query: 'otro', selectedId: 8 }));
   expect(screen.getByRole('status')).toHaveTextContent(
@@ -69,11 +69,11 @@ it.each([{ result: [] }, { result: null }])('conserva lectura y conversación fu
   expect(card.getByRole('textbox', { name: 'research.communityTheses.comments' }))
     .toHaveAttribute('id', 'community-comment-8');
   expect(comments).toHaveBeenCalledTimes(1);
-  expect(comments).toHaveBeenCalledWith(8);
+  expect(comments).toHaveBeenCalledWith(8, 0);
 });
 
 it('la fila de detalle sustituye la del listado y no revela texto de pago', async () => {
-  feed.mockResolvedValue([thesis]);
+  feed.mockResolvedValue({ items: [thesis], total: 1, offset: 0, hasMore: false, nextOffset: null });
   detail.mockResolvedValue({ ...full, can_read_full: false, visibility: 'paid', price_cents: 1930, currency: 'EUR' });
   render(await CommunityTheses({ selectedId: 8 }));
   expect(screen.getAllByText('Tesis elegida')).toHaveLength(1);
@@ -114,10 +114,13 @@ it('solo sugiere subir la primera en una lista vacía sin consulta ni lectura', 
 });
 
 it('CT-12: reporta en la tesis elegida, sin confundir su id con el del comentario propio', async () => {
-  comments.mockResolvedValue([
-    { id: 7, mine: false, author: 'lector', body: 'Opinión ajena' },
-    { id: 11, mine: true, author: 'yo', body: 'Propio' },
-  ]);
+  comments.mockResolvedValue({
+    items: [
+      { id: 7, mine: false, author: 'lector', body: 'Opinión ajena' },
+      { id: 11, mine: true, author: 'yo', body: 'Propio' },
+    ],
+    total: 2, offset: 0, hasMore: false, nextOffset: null,
+  });
   report.mockResolvedValue({ ok: true, data: { reported: true } });
   render(await CommunityTheses({ query: 'otra', selectedId: 8 }));
   expect(screen.getAllByRole('button', { name: /Reportar/ })).toHaveLength(1);

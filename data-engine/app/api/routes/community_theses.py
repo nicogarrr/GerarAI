@@ -94,6 +94,14 @@ class CommunityThesisCorrectionsOut(CommunityThesisDetailOut):
 class CommunityThesisFeedOut(BaseModel):
     items: list[CommunityThesisOut]
     paywall_status: str
+    # Paginación real del servicio: sin estos campos el response_model
+    # los recortaba y el feed se truncaba en silencio a 50 tesis.
+    total: int
+    returned: int
+    limit: int
+    offset: int
+    has_more: bool
+    next_offset: int | None
 
 
 class CommunityThesisCheckoutOut(BaseModel):
@@ -122,6 +130,12 @@ class CommunityThesisCommentOut(BaseModel):
 
 class CommunityThesisCommentsOut(BaseModel):
     items: list[CommunityThesisCommentOut]
+    total: int
+    returned: int
+    limit: int
+    offset: int
+    has_more: bool
+    next_offset: int | None
 
 
 class CommunityThesisDeletedOut(BaseModel):
@@ -196,9 +210,11 @@ def public_summary() -> dict:
 
 
 @router.get("", response_model=CommunityThesisFeedOut)
-def feed(limit: int = 50, q: str | None = None,
+def feed(limit: int = Query(50, ge=1, le=100),
+         offset: int = Query(0, ge=0, le=1_000_000_000),
+         q: str | None = None,
          db: Session = Depends(get_db)) -> dict:
-    return _call(service.feed, db, limit=limit, query=q)
+    return _call(service.feed, db, limit=limit, offset=offset, query=q)
 
 
 @router.post("/upload", response_model=CommunityThesisDetailOut)
@@ -326,9 +342,11 @@ def comment_review_queue(response: Response, state: Literal["pending", "removed"
 
 
 @router.get("/{publication_id}/comments", response_model=CommunityThesisCommentsOut)
-def comments(publication_id: int, limit: int = 100,
+def comments(publication_id: int, limit: int = Query(100, ge=1, le=200),
+             offset: int = Query(0, ge=0, le=1_000_000_000),
              db: Session = Depends(get_db)) -> dict:
-    return _call(service.list_comments, db, publication_id, limit=limit)
+    return _call(service.list_comments, db, publication_id,
+                 limit=limit, offset=offset)
 
 
 @router.post("/{publication_id}/comments", response_model=CommunityThesisCommentOut)

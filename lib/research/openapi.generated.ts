@@ -12613,8 +12613,20 @@ export interface components {
         };
         /** CommunityThesisCommentsOut */
         CommunityThesisCommentsOut: {
+            /** Has More */
+            has_more: boolean;
             /** Items */
             items: components["schemas"]["CommunityThesisCommentOut"][];
+            /** Limit */
+            limit: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Offset */
+            offset: number;
+            /** Returned */
+            returned: number;
+            /** Total */
+            total: number;
         };
         /** CommunityThesisCorrectionOut */
         CommunityThesisCorrectionOut: {
@@ -12774,10 +12786,22 @@ export interface components {
         };
         /** CommunityThesisFeedOut */
         CommunityThesisFeedOut: {
+            /** Has More */
+            has_more: boolean;
             /** Items */
             items: components["schemas"]["CommunityThesisOut"][];
+            /** Limit */
+            limit: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Offset */
+            offset: number;
             /** Paywall Status */
             paywall_status: string;
+            /** Returned */
+            returned: number;
+            /** Total */
+            total: number;
         };
         /** CommunityThesisLikeOut */
         CommunityThesisLikeOut: {
@@ -26707,6 +26731,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                offset?: number;
                 q?: string | null;
             };
             header?: {
@@ -27132,6 +27157,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                offset?: number;
             };
             header?: {
                 "x-cavaai-user"?: string | null;

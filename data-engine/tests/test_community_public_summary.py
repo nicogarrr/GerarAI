@@ -87,3 +87,25 @@ def test_public_summary_vacio_es_cero_real_no_inventado():
             "public_profiles": 0,
         }
     eng.dispose()
+
+
+def test_public_summary_no_cuenta_perfiles_aparcados():
+    eng = sa.create_engine("sqlite://", poolclass=StaticPool,
+                           connect_args={"check_same_thread": False})
+    app.core.database.Base.metadata.create_all(eng)
+    factory = sessionmaker(bind=eng, autoflush=False, expire_on_commit=False)
+    with factory() as session:
+        session.add_all([
+            CommunityProfile(
+                tenant_id=1, user_id="user-luz", username="luz",
+                profile_public=True, portfolio_public=False),
+            # Nombre liberado y tomado por otra cuenta: la fila queda
+            # aparcada con «~…», no resuelve y no debe contar como
+            # perfil abierto en la puerta pública.
+            CommunityProfile(
+                tenant_id=2, user_id="user-marco", username="~aparcado123",
+                profile_public=True, portfolio_public=True),
+        ])
+        session.commit()
+        assert service.public_summary(session)["public_profiles"] == 1
+    eng.dispose()
