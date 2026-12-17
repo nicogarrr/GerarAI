@@ -54,6 +54,19 @@ CLASS_MEMBER_PREFERENCE: dict[str, str] = {
 # del consolidado (FIX5-9).
 CLASS_AXIS_SUFFIXES = ("ClassAxis", "ClassMemberAxis", "ClassOfStockAxis")
 CLASS_MEMBER_RE = re.compile(r"Class[A-Z]Member")
+# Ticker con clase US y separador Yahoo/SEC/prensa (BRK-B, BRK/B): la clave
+# de los mapas de clase usa el punto del master (BRK.B). Sin normalizar, una
+# fila guardada con guion no casaba la clase preferida ni el ratio de
+# conversión y la suma de clases salía en bruto (A+B sin ponderar).
+_CLASS_TICKER_RE = re.compile(r"^([A-Z0-9]{1,5})[-/]([AB])$")
+
+
+def _class_map_key(ticker: str | None) -> str:
+    """Clave de mapa de clase: mayúsculas y separador de clase a punto."""
+    key = (ticker or "").strip().upper()
+    match = _CLASS_TICKER_RE.fullmatch(key)
+    return f"{match.group(1)}.{match.group(2)}" if match else key
+
 
 _SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 _ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/"
@@ -230,12 +243,12 @@ def backfill_class_based_eps(
         return ClassEpsResult(company.ticker, 0, None, (), skipped_reason="sin hechos dimensionados")
     # A preferred class inside a segment/geography is not the class total.
     # Filter before member selection and tag priority, not only before writes.
-    preferred = CLASS_MEMBER_PREFERENCE.get(company.ticker.upper())
+    preferred = CLASS_MEMBER_PREFERENCE.get(_class_map_key(company.ticker))
     facts = [fact for fact in facts if _class_only(fact, preferred)]
-    member = pick_member(facts, CLASS_MEMBER_PREFERENCE.get(company.ticker.upper()))
+    member = pick_member(facts, CLASS_MEMBER_PREFERENCE.get(_class_map_key(company.ticker)))
     if member is None:
         any_class = any(
-            _is_class_member(axis, m, CLASS_MEMBER_PREFERENCE.get(company.ticker.upper()))
+            _is_class_member(axis, m, CLASS_MEMBER_PREFERENCE.get(_class_map_key(company.ticker)))
             for f in facts
             for axis, m in f.members
         )
@@ -440,7 +453,7 @@ def backfill_class_shares_outstanding(
     if not by_member:
         return ClassSharesResult(company.ticker, False, None, (), None,
                                  skipped_reason="sin ECSO dimensionado por clase")
-    ticker_key = (company.ticker or "").upper()
+    ticker_key = _class_map_key(company.ticker)
     if ticker_key in CLASS_RATIOS_UNREVIEWED:
         return ClassSharesResult(company.ticker, False, None, tuple(sorted(by_member)), None,
                                  skipped_reason="ratio de conversion entre clases sin revisar")

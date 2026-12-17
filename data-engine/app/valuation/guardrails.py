@@ -518,7 +518,13 @@ def _scenario_integrity_issue(
 
     El orden se juzga por pares presentes: un N/D retenido no absuelve un
     bajista por encima del base (o un alcista por debajo) que sí se
-    publica. El cuadre sí exige las tres cifras. Sin probabilidades
+    publica. El esperado tampoco puede quedar fuera del rango presente:
+    un ponderado (o una mediana declarada) de la misma tabla cae entre el
+    bajista y el alcista publicados; fuera de ahí es de otra corrida, de
+    otra escala de clase/ADR o de otro modelo. Solo se juzga contra los
+    extremos presentes (contra el base no: con el bajista retenido en
+    negativo el esperado legítimo queda bajo el base). El cuadre sí exige
+    las tres cifras. Sin probabilidades
     utilizables solo se juzga el orden: el cuadre ya
     lo bloquea ``scenario_probabilities_invalid`` y un esperado que es
     mediana declarada (respaldo sectorial) no lleva probabilidades.
@@ -559,6 +565,18 @@ def _scenario_integrity_issue(
                 "bull": bull,
             }
         expected = values["expected"]
+        if expected is not None and (
+            (bear is not None and expected < bear - max(0.01, abs(bear) * 0.001))
+            or (bull is not None and expected > bull + max(0.01, abs(bull) * 0.001))
+        ):
+            return {
+                "code": "scenario_order_inverted",
+                "basis": basis,
+                "bear": bear,
+                "base": base,
+                "bull": bull,
+                "expected": expected,
+            }
         if probabilities is None or expected is None:
             continue
         if bear is None or base is None or bull is None:
@@ -740,17 +758,32 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
             def _shown(value: Any) -> str:
                 return f"{value:.2f}" if isinstance(value, (int, float)) else "N/D"
 
-            warn(
-                "scenario_order_inverted",
-                "Los escenarios no están ordenados en la base "
-                f"{integrity_issue['basis']}: bajista "
-                f"{_shown(integrity_issue['bear'])}, base "
-                f"{_shown(integrity_issue['base'])}, alcista "
-                f"{_shown(integrity_issue['bull'])} por acción. Un bajista por "
-                "encima del base (o un alcista por debajo) es una etiqueta "
-                "falsa: se muestra como orientación en revisión, no como "
-                "valoración firme, hasta recalcular los escenarios.",
-            )
+            expected_outside = integrity_issue.get("expected")
+            if expected_outside is not None:
+                detail = (
+                    "El valor esperado no cae dentro del rango de escenarios "
+                    f"en la base {integrity_issue['basis']}: esperado "
+                    f"{_shown(expected_outside)}, bajista "
+                    f"{_shown(integrity_issue['bear'])}, base "
+                    f"{_shown(integrity_issue['base'])}, alcista "
+                    f"{_shown(integrity_issue['bull'])} por acción. Un ponderado "
+                    "de la misma tabla cae entre el bajista y el alcista; "
+                    "fuera de ahí el esperado es de otra corrida, escala o "
+                    "modelo: se muestra como orientación en revisión, no "
+                    "como valoración firme, hasta recalcular los escenarios."
+                )
+            else:
+                detail = (
+                    "Los escenarios no están ordenados en la base "
+                    f"{integrity_issue['basis']}: bajista "
+                    f"{_shown(integrity_issue['bear'])}, base "
+                    f"{_shown(integrity_issue['base'])}, alcista "
+                    f"{_shown(integrity_issue['bull'])} por acción. Un bajista por "
+                    "encima del base (o un alcista por debajo) es una etiqueta "
+                    "falsa: se muestra como orientación en revisión, no como "
+                    "valoración firme, hasta recalcular los escenarios."
+                )
+            warn("scenario_order_inverted", detail)
             block("scenario_order_inverted")
         else:
             warn(
