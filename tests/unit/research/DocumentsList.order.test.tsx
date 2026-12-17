@@ -47,6 +47,22 @@ describe('DocumentsList orden', () => {
         expect(link.className).toContain('min-h-11');
         expect(link.className).toContain('items-center');
         expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('href', 'https://www.sec.gov/example');
+    });
+
+    it('conserva el título sin href cuando una fila carece de URL absoluta HTTP(S)', () => {
+        const documents = [
+            row({ id: 1, title: 'Ruta relativa', url: '/filing' }),
+            row({ id: 2, title: 'Dirección de contacto', url: 'mailto:research@example.test' }),
+            row({ id: 3, title: 'Sin URL' }),
+        ];
+        render(<DocumentsList documents={documents} />);
+        expect(screen.queryAllByRole('link')).toHaveLength(0);
+        for (const { title } of documents) {
+            expect(screen.getByText(title)).toBeVisible();
+            expect(screen.getByText(title).closest('a[href]')).toBeNull();
+        }
     });
 
     it('dentro del mismo tier ordena por fecha descendente y sin fecha al final', () => {
