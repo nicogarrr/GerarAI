@@ -100,4 +100,12 @@ describe('filasRebalanceo', () => {
         expect(filasRebalanceo([{ label: '', current_pct: 'x', target_pct: 20, band_pct: 5 }], 10_000)).toEqual([]);
         expect(filasRebalanceo([], 10_000)).toEqual([]);
     });
+
+    it('un peso desconocido (null) no se convierte en 0 % con compra del objetivo entero', () => {
+        // Number(null) === 0: sin guardia, la fila salía como 0 % actual y
+        // el ajuste sugería comprar el 20 % de la cartera.
+        expect(filasRebalanceo([{ label: 'NVDA', current_pct: null, target_pct: 20, band_pct: 5 }], 10_000)).toEqual([]);
+        expect(filasRebalanceo([{ label: 'NVDA', current_pct: 30, target_pct: null, band_pct: 5 }], 10_000)).toEqual([]);
+        expect(filasRebalanceo([{ label: 'NVDA', current_pct: '', target_pct: 20, band_pct: 5 }], 10_000)).toEqual([]);
+    });
 });

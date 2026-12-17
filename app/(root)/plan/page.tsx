@@ -110,7 +110,12 @@ export default async function PlanPage({
             </header>
             <PlanTabs tab={tab} planLabel={t('plan.personalFinance.tabPlan')} gastosLabel={t('plan.personalFinance.tab')} />
 
-            {isObjetivosFireEnabled() && drift && typeof drift.portfolio_value_base === 'number' ? (
+            {/* Con FX incompleto el backend retira las sugerencias porque
+                pesos y total son parciales (suggestions_blocked): la tarjeta
+                no debe resucitar importes de compra/venta ni un progreso
+                FIRE calculados sobre ese total parcial. */}
+            {isObjetivosFireEnabled() && drift && typeof drift.portfolio_value_base === 'number'
+                && drift.suggestions_blocked !== true && drift.status !== 'incomplete_fx' ? (
                 <ObjetivosFireCard
                     patrimonio={drift.portfolio_value_base}
                     currency={typeof drift.base_currency === 'string' ? drift.base_currency : 'EUR'}

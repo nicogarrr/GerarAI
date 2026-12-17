@@ -15,6 +15,7 @@ vi.mock('@/components/system/BackendOffline', () => ({ default: () => null }));
 
 import PlanPage, { generateMetadata } from '@/app/(root)/plan/page';
 import PlanView from '@/components/plan/PlanView';
+import { ObjetivosFireCard } from '@/components/plan/ObjetivosFireCard';
 import BackendOffline from '@/components/system/BackendOffline';
 
 type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
@@ -104,4 +105,28 @@ describe('/plan: capability del contrato de divisa', () => {
 
 it('metadata usa las traducciones de plan', async () => {
     expect(await generateMetadata()).toEqual({ title: 'plan.meta.title', description: 'plan.meta.description' });
+});
+
+describe('/plan: tarjeta FIRE con cobertura FX parcial', () => {
+    const driftBase = {
+        plan_exists: true, base_currency: 'EUR', portfolio_value_base: 10_000,
+        deviations: [{ label: 'NVDA', current_pct: 30, target_pct: 20, band_pct: 5 }],
+    };
+
+    it('con FX incompleto no se pinta: ni progreso FIRE ni compras sobre el total parcial', async () => {
+        m.plan.mockResolvedValue({ id: 1, monthly_contribution: 300, horizon_years: 20 });
+        m.drift.mockResolvedValue({ ...driftBase, status: 'incomplete_fx', suggestions_blocked: true });
+        const tree = await PlanPage({ searchParams: Promise.resolve({}) });
+        expect(findByType(tree, ObjetivosFireCard)).toBeNull();
+    });
+
+    it('con drift sano la tarjeta recibe patrimonio y desviaciones', async () => {
+        m.plan.mockResolvedValue({ id: 1, monthly_contribution: 300, horizon_years: 20 });
+        m.drift.mockResolvedValue({ ...driftBase, status: 'ok', suggestions_blocked: false });
+        const tree = await PlanPage({ searchParams: Promise.resolve({}) });
+        const card = findByType(tree, ObjetivosFireCard);
+        expect(card).not.toBeNull();
+        expect(card!.props.patrimonio).toBe(10_000);
+        expect(card!.props.deviations).toEqual(driftBase.deviations);
+    });
 });

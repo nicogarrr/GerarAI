@@ -129,9 +129,15 @@ export function filasRebalanceo(
     const rows: RebalanceRow[] = [];
     for (const deviation of deviations) {
         const label = typeof deviation.label === 'string' ? deviation.label.trim() : '';
-        const currentPct = Number(deviation.current_pct);
-        const targetPct = Number(deviation.target_pct);
-        const bandPct = Number(deviation.band_pct);
+        // Number(null) y Number('') son 0: un peso desconocido se pintaría
+        // como 0 % y el ajuste sugeriría comprar el objetivo entero.
+        const pct = (value: unknown): number =>
+            typeof value === 'number' || (typeof value === 'string' && value.trim())
+                ? Number(value)
+                : Number.NaN;
+        const currentPct = pct(deviation.current_pct);
+        const targetPct = pct(deviation.target_pct);
+        const bandPct = pct(deviation.band_pct);
         if (!label || ![currentPct, targetPct, bandPct].every(Number.isFinite)) continue;
         rows.push({
             label,
