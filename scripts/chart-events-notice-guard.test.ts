@@ -20,7 +20,7 @@ test('la accion propaga el aviso de recorte como eventsNotice', () => {
     assert.match(ACTION, /total\?: number \| null;/, 'lee total del timeline');
     assert.match(ACTION, /BACKEND_TIMELINE_NOTICE/, 'reconoce el notice fijo del backend');
     assert.match(ACTION, /t\('research\.chart\.eventsTruncatedNotice'\)/, 'sirve el notice fijo traducido');
-    assert.match(ACTION, /t\('research\.chart\.eventsNotice', \{ shown: events\.length, total: timeline\.total \}\)/, 'fallback compuesto con shown/total');
+    assert.match(ACTION, /t\(timeline\.total === 1 \? 'research\.chart\.eventsNoticeOne' : 'research\.chart\.eventsNotice', \{ shown: events\.length, total: timeline\.total \}\)/, 'singular/plural fallback keeps shown and total');
 });
 
 test('el grafico muestra el aviso sin confundirlo con el holdingNotice', () => {
@@ -36,5 +36,6 @@ test('el copy existe en es y en', () => {
     assert.match(ES.eventsNotice, /\{total\}/);
     assert.match(ES.eventsNotice, /\{shown\}/);
     assert.match(EN.eventsNotice, /\{total\}/);
+    assert.match(EN.eventsNotice, /\{shown\}/);
     assert.notEqual(ES.eventsTruncatedNotice, EN.eventsTruncatedNotice, 'no es el mismo texto en los dos idiomas');
 });
