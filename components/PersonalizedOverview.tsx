@@ -1585,11 +1585,17 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // Solo con hechos abiertos: «0 hechos abiertos» bajo tarjetas ya
     // cerradas/reconocidas se leía como «sin avisos» contra la propia
     // muestra, y es ruido cuando la bandeja está a cero verificado.
+    // Concordancia por cifra: con un solo hecho salía «1 hechos
+    // abiertos · 1 requieren acción hoy». Cada mitad elige su
+    // singular/plural, como rulesActiveOne/Other justo debajo.
     const alertsBacklogNote = alertBacklog && alertBacklog.openFacts > 0
-        ? t(alertBacklog.actionRequired > 0 ? 'home.alerts.backlogAction' : 'home.alerts.backlogNoAction', {
+        ? `${t(alertBacklog.openFacts === 1 ? 'home.alerts.backlogOpenOne' : 'home.alerts.backlogOpenOther', {
             open: formatNumber(alertBacklog.openFacts),
-            action: formatNumber(alertBacklog.actionRequired),
-        })
+        })} · ${alertBacklog.actionRequired > 0
+            ? t(alertBacklog.actionRequired === 1 ? 'home.alerts.backlogActionOne' : 'home.alerts.backlogActionOther', {
+                action: formatNumber(alertBacklog.actionRequired),
+            })
+            : t(alertBacklog.openFacts === 1 ? 'home.alerts.backlogNoActionOne' : 'home.alerts.backlogNoActionOther')}`
         : null;
 
     // 2 · Alertas: la sección que faltaba en el inicio pese a existir /alerts.
