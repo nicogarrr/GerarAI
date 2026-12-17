@@ -548,7 +548,10 @@ class PortfolioIntelligenceService:
         # «Hoy» del usuario (Europe/Madrid), no el día UTC del servidor.
         cutoff = local_today() - timedelta(days=365 * years)
         fx = PortfolioFXService()
-        base_currency = fx.base_currency(db)
+        # Una misma lectura de la cartera predeterminada para este build.
+        # No se comparte estado entre sesiones ni se cachean tipos FX.
+        portfolio = fx.portfolio(db)
+        base_currency = (portfolio.base_currency if portfolio else "EUR").upper()
         rows = list(
             db.execute(select(Position, Company).join(Company, Position.company_id == Company.id)).all()
         )
@@ -657,7 +660,6 @@ class PortfolioIntelligenceService:
         # retornos). history() sigue intacto para el endpoint paginado;
         # hidratar ~1250 snapshots enteros eran ~40 de ~190 ms del build
         # (medido 2026-10-31 con 19 posiciones x 1250 dias).
-        portfolio = fx.portfolio(db)
         if portfolio is None:
             snapshots: list[Any] = []
         else:
@@ -739,7 +741,7 @@ class PortfolioIntelligenceService:
             if annualized_return is not None and drawdown["max_drawdown"] not in {None, 0}
             else None
         )
-        xirr, xirr_trace = self._xirr(db, rows)
+        xirr, xirr_trace = self._xirr(db, rows, base_currency=base_currency)
         correlations, correlation_observations = self._correlations(returns, rows)
         benchmark_returns, missing_components, benchmark_conversion = (
             _benchmark_returns_and_conversion(
@@ -755,8 +757,8 @@ class PortfolioIntelligenceService:
             conversion=benchmark_conversion,
         )
         exposures = self._exposures(rows, total_value, base_values)
-        attribution = self._attribution(db, rows, weights, price_series, cutoff)
-        ledger_contribution = self._ledger_contribution(db, rows, cutoff)
+        attribution = self._attribution(db, rows, weights, price_series, cutoff, base_currency=base_currency)
+        ledger_contribution = self._ledger_contribution(db, rows, cutoff, base_currency=base_currency)
         accounting = self._accounting_attribution(db, rows, cutoff, base_currency)
         complete_price_series = sum(len(price_series[company.id]) >= 2 for _, company in rows)
         today_ = local_today()
@@ -1172,7 +1174,9 @@ class PortfolioIntelligenceService:
         return var, cvar
 
     def _xirr(
-        self, db: Session, positions: list[tuple[Position, Company]]
+        self, db: Session, positions: list[tuple[Position, Company]],
+        *,
+        base_currency: str | None = None,
     ) -> tuple[float | None, dict[str, Any]]:
         """Rentabilidad ponderada por dinero (XIRR) con UNA sola perspectiva.
 
@@ -1195,7 +1199,7 @@ class PortfolioIntelligenceService:
           interno o desconocido, no una inversión.
         """
         fx = PortfolioFXService()
-        base = fx.base_currency(db)
+        base = base_currency if base_currency is not None else fx.base_currency(db)
         cashflows: list[tuple[date, float]] = []
         ambiguous_cash_excluded = 0
         missing_fx: list[dict[str, Any]] = []
@@ -1576,7 +1580,9 @@ class PortfolioIntelligenceService:
         )
 
     def _ledger_contribution(
-        self, db: Session, rows: list[tuple[Position, Company]], cutoff: date
+        self, db: Session, rows: list[tuple[Position, Company]], cutoff: date,
+        *,
+        base_currency: str | None = None,
     ) -> dict[str, Any]:
         """Per-position P&L contribution over the horizon from the full ledger.
 
@@ -1590,7 +1596,7 @@ class PortfolioIntelligenceService:
         null contribution with an explicit reason instead of an estimate.
         """
         fx = PortfolioFXService()
-        base = fx.base_currency(db)
+        base = base_currency if base_currency is not None else fx.base_currency(db)
         groups = _company_lots(rows)
         company_ids = list(groups)
         empty = {
@@ -2215,6 +2221,8 @@ class PortfolioIntelligenceService:
         weights: dict[int, float],
         price_series: dict[int, list[MarketPrice]],
         cutoff: date,
+        *,
+        base_currency: str | None = None,
     ) -> dict[str, Any]:
         positions = []
         # Totales null-propagantes: un componente desconocido en cualquier
@@ -2223,7 +2231,8 @@ class PortfolioIntelligenceService:
         totals: dict[str, float | None] = {}
         company_ids = [company.id for _, company in rows]
         fx = PortfolioFXService()
-        base_currency = fx.base_currency(db)
+        if base_currency is None:
+            base_currency = fx.base_currency(db)
         # Lote FX: una tabla para todo el horizonte (anti N+1), resuelta en
         # memoria igual que _ledger_contribution.
         fx_table = (
