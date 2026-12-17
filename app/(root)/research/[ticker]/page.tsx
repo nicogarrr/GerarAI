@@ -192,6 +192,7 @@ import {
 } from '@/lib/actions/research.actions';
 import { getCompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 import { getCompanyHolders, getFundHolders, getInstitutionalHolders } from '@/lib/actions/investors.actions';
+import { overlapText } from '@/lib/ownership/overlap-text';
 import { FundHoldersPanel } from '@/components/research/FundHoldersPanel';
 import { InstitutionalActivitySection } from '@/components/research/InstitutionalActivitySection';
 import { InstitutionalHoldersPanel } from '@/components/research/InstitutionalHoldersPanel';
@@ -2081,7 +2082,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         {holders === null ? (
           <EmptyState title={t('research.fichaHoldersLoadError')} />
         ) : holders.status === 'sin_identificador' ? (
-          <EmptyState title={holders.identity_source ?? t('research.fichaNoCusipIdentity')} />
+          <EmptyState title={overlapText(holders.identity_source, locale) ?? t('research.fichaNoCusipIdentity')} />
         ) : holders.status === 'sin_datos' ? (
           <EmptyState title={t('research.fichaNo13fSynced')} />
         ) : (

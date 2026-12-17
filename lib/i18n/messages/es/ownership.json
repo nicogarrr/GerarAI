@@ -1,5 +1,7 @@
 {
   "backendText": {
+    "sameShareClassConflict": "Identidad en conflicto: las referencias de la misma clase no coinciden.",
+    "sharedCusipConflict": "Identidad en conflicto: dos clases de acciones comparten el mismo CUSIP.",
     "optionNotional": "Opción (put/call): importe nocional, no posición en acciones.",
     "quarterDiff": "Diferencia entre dos 13F trimestrales (fecha = cierre del trimestre, no del trade).",
     "codeG": "Código G (donación/transferencia): no es compra ni venta en mercado.",

@@ -1,5 +1,7 @@
 {
   "backendText": {
+    "sameShareClassConflict": "Identity conflict: the references for the same share class do not match.",
+    "sharedCusipConflict": "Identity conflict: two share classes share the same CUSIP.",
     "optionNotional": "Option (put/call): notional amount, not a share position.",
     "quarterDiff": "Difference between two quarterly 13Fs (date = quarter end, not the trade date).",
     "codeG": "Code G (gift/transfer): not an open-market purchase or sale.",

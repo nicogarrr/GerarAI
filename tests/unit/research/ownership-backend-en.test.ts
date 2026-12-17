@@ -42,6 +42,15 @@ describe('Insiders y 13F: lectura y motivos del backend en inglés', () => {
         expect(holdersLines({ status: 'sin_datos', detail: universe }, 'es')).toEqual([universe]);
     });
 
+    it('traduce también el motivo del CUSIP compartido, de un literal partido en Python', () => {
+        const literal = OVERLAP.match(/"Identidad en conflicto: dos clases de acciones "\s*"comparten el mismo CUSIP\."/)?.[0];
+        expect(literal).toBeDefined();
+        const reason = join(literal!);
+        const block = { status: 'sin_datos' as const, detail: reason };
+        expect(holdersLines(block, 'en')).toEqual(['Identity conflict: two share classes share the same CUSIP.']);
+        expect(holdersLines(block, 'es')).toEqual([reason]);
+    });
+
     it('un texto desconocido pasa tal cual', () => {
         expect(ownershipText('Otro motivo', 'en')).toBe('Otro motivo');
     });
