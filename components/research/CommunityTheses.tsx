@@ -74,7 +74,7 @@ export async function CommunityTheses(
   const hasDemo = rows.some(isDemoThesis);
   const demoBadge = (
     <span
-      className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-xs font-semibold uppercase tracking-wide text-teal-300"
+      className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-sm font-semibold uppercase tracking-wide text-teal-300"
       data-testid="community-demo-badge"
     >
       {t('research.communityTheses.demoBadge')}
