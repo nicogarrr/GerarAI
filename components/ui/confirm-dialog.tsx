@@ -40,8 +40,8 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-gray-100">{title}</DialogTitle>
-          <DialogDescription className="text-gray-400">{description}</DialogDescription>
+          <DialogTitle className="text-ink-heading">{title}</DialogTitle>
+          <DialogDescription className="text-foreground">{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

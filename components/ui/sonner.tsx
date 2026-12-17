@@ -2,12 +2,12 @@
 
 import { Toaster as Sonner, ToasterProps } from "sonner"
 
-// Sin next-themes a proposito: el layout fuerza `class="dark"` y sonner
-// funciona sin provider. Tema fijo oscuro para no arrastrar dependencia.
-const Toaster = ({ ...props }: ToasterProps) => {
+// El shell pasa su apariencia explícita; sin selección, se conserva oscuro.
+// No depender de la preferencia del SO ni de un provider adicional.
+const Toaster = ({ theme = 'dark', ...props }: ToasterProps) => {
   return (
     <Sonner
-      theme="dark"
+      theme={theme}
       position="top-center"
       className="toaster group"
       style={
