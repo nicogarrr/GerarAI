@@ -21,7 +21,7 @@ import re
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy import case, delete, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -204,6 +204,14 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     if username in _RESERVED_USERNAMES:
         raise CommentError(
             422, "Ese nombre de usuario está reservado: elige otro en Ajustes.")
+    # El prefijo demo_* es del seed etiquetado: una cuenta real con ese
+    # nombre saldría marcada Demo y fuera de los conteos públicos. Solo
+    # se tolera si ya era suyo antes de reservarlo (fila existente).
+    if username.startswith("demo_"):
+        existing = _mine(db, tenant_id, user_id)
+        if existing is None or existing.username != username:
+            raise CommentError(
+                422, "Ese nombre de usuario está reservado: elige otro en Ajustes.")
     bio = (bio or "").strip()
     if len(bio) > 280:
         raise CommentError(422, "La descripción supera 280 caracteres.")
@@ -230,17 +238,30 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     return _settings(row, username)
 
 
+def _not_demo_follower():
+    """Los follows del seed demo (user_id demo-user-*) se ven en su
+    perfil etiquetado, pero nunca cuentan como seguidores reales."""
+    return ~ThesisInvestorFollow.user_id.like("demo-user-%")
+
+
 def _follow_counts(db: Session, tenant_id: int, user_id: str) -> tuple[int, int]:
     followers = db.scalar(
         select(func.count(ThesisInvestorFollow.id)).where(
             ThesisInvestorFollow.followed_tenant_id == tenant_id,
             ThesisInvestorFollow.followed_user_id == user_id,
+            _not_demo_follower(),
         ).execution_options(include_all_tenants=True)) or 0
+    # Seguir a un perfil demo es elección real y cuenta; los follows
+    # sembrados entre perfiles demo, no.
+    following_stmt = select(func.count(ThesisInvestorFollow.id)).where(
+        ThesisInvestorFollow.tenant_id == tenant_id,
+        ThesisInvestorFollow.user_id == user_id,
+    )
+    if user_id.startswith("demo-user-"):
+        following_stmt = following_stmt.where(
+            ~ThesisInvestorFollow.followed_user_id.like("demo-user-%"))
     following = db.scalar(
-        select(func.count(ThesisInvestorFollow.id)).where(
-            ThesisInvestorFollow.tenant_id == tenant_id,
-            ThesisInvestorFollow.user_id == user_id,
-        ).execution_options(include_all_tenants=True)) or 0
+        following_stmt.execution_options(include_all_tenants=True)) or 0
     return int(followers), int(following)
 
 
@@ -378,7 +399,8 @@ def _follower_counts(db: Session, pairs: set[tuple[int, str]]) -> dict[tuple[int
     follow = ThesisInvestorFollow
     rows = db.execute(
         select(follow.followed_tenant_id, follow.followed_user_id, func.count(follow.id))
-        .where(tuple_(follow.followed_tenant_id, follow.followed_user_id).in_(sorted(pairs)))
+        .where(tuple_(follow.followed_tenant_id, follow.followed_user_id).in_(sorted(pairs)),
+               _not_demo_follower())
         .group_by(follow.followed_tenant_id, follow.followed_user_id)
         .execution_options(include_all_tenants=True)
     )
@@ -423,7 +445,13 @@ def discover(db: Session) -> dict:
             CommunityProfile.username.not_like("~%"))
         # Por alta, no por edición: guardar la bio cada hora no debe
         # mantener un perfil clavado arriba del descubrimiento (spam).
-        .order_by(CommunityProfile.created_at.desc(), CommunityProfile.id.desc())
+        # Los perfiles demo se ven etiquetados, pero tras los reales:
+        # nunca ocupan el sitio de una persona en el descubrimiento.
+        .order_by(
+            case((or_(CommunityProfile.username.is_(None),
+                      ~CommunityProfile.username.like("demo\\_%", escape="\\")), 0),
+                 else_=1),
+            CommunityProfile.created_at.desc(), CommunityProfile.id.desc())
         .limit(DISCOVER_PAGE)
         .execution_options(include_all_tenants=True)).all()
     if not rows:
