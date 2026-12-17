@@ -19,7 +19,7 @@ from app.core.database import SessionLocal, get_db
 from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
 from app.models import AlertDelivery, AlertRule, Company, NewsEvent, Position, ResearchAlert
-from app.models.entities import InsiderFiling, InsiderTransaction
+from app.models.entities import InsiderFiling, InsiderTransaction, ThesisWatchEvent, ThesisWatchItem
 from app.schemas import (
     AlertAnalysisReadOut,
     AlertRuleOut,
@@ -58,6 +58,7 @@ logger = logging.getLogger(__name__)
 from app.services.company_resolver import resolve_company
 from app.services.notification_service import NotificationService
 from app.services.review_alert_service import ReviewAlertService
+from app.services.thesis_watch import watch_reading
 
 router = APIRouter()
 
@@ -1557,6 +1558,72 @@ def list_alerts(
     ).items
 
 
+def _watch_alert_evidence(
+    db: Session, alerts: list[ResearchAlert],
+) -> dict[int, tuple[ThesisWatchEvent, ThesisWatchItem]]:
+    """Solo una lectura para los hitos de la página, después del triaje."""
+    selected = {row.id: row for row in alerts if row.alert_type == "thesis_watch"}
+    if not selected:
+        return {}
+    rows = db.execute(
+        select(ThesisWatchEvent, ThesisWatchItem)
+        .join(ThesisWatchItem, ThesisWatchItem.id == ThesisWatchEvent.watch_item_id)
+        .where(ThesisWatchEvent.alert_id.in_(selected.keys()))
+    )
+    result = {}
+    for event, item in rows:
+        if event.alert_id is None:
+            continue
+        alert = selected[event.alert_id]
+        metadata = alert.metadata_ or {}
+        if (
+            event.tenant_id == item.tenant_id == alert.tenant_id
+            and event.company_id == item.company_id == alert.company_id
+            and metadata.get("watch_item_id", item.id) == item.id
+            and metadata.get("evidence_identity", event.evidence_identity) == event.evidence_identity
+            and metadata.get("quote", event.quote) == event.quote
+            and metadata.get("state_before", event.state_before) == event.state_before
+            and metadata.get("state_after", event.state_after) == event.state_after
+        ):
+            result[alert.id] = (event, item)
+    return result
+
+
+def _present_watch_alert(
+    out: ResearchAlertOut, evidence: tuple[ThesisWatchEvent, ThesisWatchItem] | None,
+) -> None:
+    """Solo cambia el DTO. No tocar el aviso guardado, su triaje ni sus entregas."""
+    label = ""
+    quote = out.metadata.get("quote")
+    reading = "unverified"
+    details = []
+    if evidence:
+        event, item = evidence
+        out.source_url = out.source_url or _safe_http_url(event.source_url)
+        reading = watch_reading(item, event)
+        if reading is None:
+            return
+        label, quote = item.label, event.quote
+        if reading == "unchanged":
+            details.append(f"Sin cambio de estado: {event.state_after}.")
+        version = out.metadata.get("thesis_version")
+        if type(version) is int and version > 0:
+            details.append(f"Supuesto publicado (v{version}): «{item.source_quote}»")
+        if event.observed_date:
+            details.append(f"Fecha registrada: {event.observed_date.isoformat()}.")
+    if reading == "unverified":
+        details.insert(0, "No se puede verificar el cambio del hito.")
+    out.metadata.update(watch_reading=reading, watch_label=label)
+    qualifier = "Hito por revisar" if reading == "unverified" else "Hito sin cambio de estado"
+    out.title = (f"{out.ticker}: " if out.ticker else "") + qualifier + (f" — {label}" if label else "")
+    if isinstance(quote, str) and quote.strip():
+        details.append(f"Cita: «{quote}»")
+    position = out.metadata.get("position")
+    if isinstance(position, dict) and position.get("label"):
+        details.append(f"Posición: {position['label']}.")
+    out.message = "\n".join(details)
+
+
 def _inbox_page(
     db, *, limit, offset=0, priority_only=False, ticker=None, status=None,
     include_snoozed=False, sample=False,
@@ -1650,6 +1717,7 @@ def _inbox_page(
             "error": row.last_error,
         }
     _t5 = time.monotonic()
+    watch_evidence = _watch_alert_evidence(db, alerts)
     result: list[ResearchAlertOut] = []
     for alert in alerts:
         out = ResearchAlertOut.model_validate(alert)
@@ -1718,6 +1786,8 @@ def _inbox_page(
         )
         if isinstance(declared_source, str) and declared_source.strip():
             out.metadata["source_name"] = declared_source.strip()[:80]
+        if alert.alert_type == "thesis_watch":
+            _present_watch_alert(out, watch_evidence.get(alert.id))
         if alert.status == "snoozed" and _snooze_expired(alert.snoozed_until, now):
             out.status = "open"
             out.snoozed_until = None
