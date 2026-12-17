@@ -679,18 +679,19 @@ export async function setKnowledgeDocumentVisibility(documentId: number, formDat
 /** Tesis propias publicas de la comunidad (ultima version de cada autor).
  * Con total: la lista corta a 50 y sin declararlo parecía completa. */
 export async function getCommunityTheses(): Promise<{
-  items: KnowledgeDocument[]; total: number;
+  items: KnowledgeDocument[]; total: number | null;
 } | null> {
   try {
-    const data = await researchRequest<
-      { items?: KnowledgeDocument[]; total?: number } | KnowledgeDocument[]
-    >('/api/knowledge/community/theses?limit=50');
-    // Backend anterior devolvía solo la lista: total = lo recibido,
-    // sin afirmar que no hubiera más allá del corte.
-    if (Array.isArray(data)) return { items: data, total: data.length };
-    if (!Array.isArray(data?.items)) return null;
-    const total = Number.isSafeInteger(data.total) && (data.total as number) >= data.items.length
-      ? data.total as number : data.items.length;
+    // El tipo de transporte sigue el contrato publicado. La respuesta en
+    // runtime también puede venir de un motor anterior que sólo enviaba la lista.
+    const data: unknown = await researchRequest<components['schemas']['CommunityLibraryThesesOut']>(
+      '/api/knowledge/community/theses?limit=50',
+    );
+    if (Array.isArray(data)) return { items: data, total: null };
+    if (!data || typeof data !== 'object' || !('items' in data) || !Array.isArray(data.items)) return null;
+    const candidate = 'total' in data ? data.total : undefined;
+    const total = typeof candidate === 'number' && Number.isSafeInteger(candidate) && candidate >= data.items.length
+      ? candidate : null;
     return { items: data.items, total };
   } catch (error) {
     if (isNextRedirectError(error)) throw error;

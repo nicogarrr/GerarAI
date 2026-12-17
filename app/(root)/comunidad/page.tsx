@@ -344,7 +344,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
             {communityTheses === null ? t('ui.sectionError.generic') : t('knowledge.communityThesesEmpty')}
           </p>
         )}
-        {communityThesesPage && communityThesesPage.total > communityThesesPage.items.length ? (
+        {communityThesesPage && communityThesesPage.total !== null && communityThesesPage.total > communityThesesPage.items.length ? (
           <p className="mt-3 text-sm text-gray-400 [overflow-wrap:anywhere]" role="status">
             {t('knowledge.communityThesesTruncated', {
               shown: fmt.formatNumber(communityThesesPage.items.length),
