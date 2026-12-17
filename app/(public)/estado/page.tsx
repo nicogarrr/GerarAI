@@ -47,7 +47,7 @@ export default async function EstadoPage() {
                 </InfoTip>
             </h1>
             <div className="mt-8 rounded-lg border border-gray-700/50 bg-gray-800/60 p-4 sm:p-6">
-                <ServiceStatus initialStatus={initial.status} initialComponents={initial.components} initialFreshness={initial.freshness} initialHistory={initial.history} initialProviderIssues={initial.providerIssues} />
+                <ServiceStatus initialStatus={initial.status} initialComponents={initial.components} initialFreshness={initial.freshness} initialHistory={initial.history} initialProviderIssues={initial.providerIssues} initialSince={initial.since} />
             </div>
         </main>
     );
