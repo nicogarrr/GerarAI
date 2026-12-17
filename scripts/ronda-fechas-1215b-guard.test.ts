@@ -82,16 +82,18 @@ describe('divisas: código delante, minúsculas y escala inglesa', () => {
   });
 });
 
-describe('Hoy: as-of único', () => {
-  it('sesión y dato más reciente en un solo bloque', () => {
+describe('Hoy: una sola sesión medida, con la última observación identificada', () => {
+  it('fecha de la sesión y última hora del proveedor no se duplican ni se sustituyen entre sí', () => {
     const page = source('app/(root)/hoy/page.tsx');
-    assert.ok(page.includes('As-of único'), 'as-of único declarado');
-    assert.equal(page.match(/markets\.hoy\.sesion/g)?.length, 1);
-    assert.equal(page.match(/markets\.hoy\.actualizado/g)?.length, 1);
-    // Un solo párrafo para ambas fechas; la nota de fuente puede tener el suyo.
     const paragraphs = [...page.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(([, text]) => text);
-    const dateParagraphs = paragraphs.filter((text) => /markets\.hoy\.(?:sesion|actualizado)/.test(text));
-    assert.equal(dateParagraphs.length, 1, 'un solo <p> de as-of');
-    assert.match(dateParagraphs[0], /markets\.hoy\.sesion[\s\S]*markets\.hoy\.actualizado/);
+    const session = paragraphs.filter(text => text.includes("t('markets.hoy.sesion'"));
+    const observation = paragraphs.filter(text => text.includes("t('markets.hoy.actualizado'"));
+    assert.equal(page.match(/markets\.hoy\.sesion\b/g)?.length, 1);
+    assert.equal(page.match(/markets\.hoy\.actualizado\b/g)?.length, 1);
+    assert.equal(session.length, 1);
+    assert.equal(observation.length, 1);
+    assert.match(session[0], /fmt\.formatMarketDate\(pulso\.fechaSesion\)[\s\S]*textoBases\(pulso, t, fmt\.formatMarketDate\)/);
+    assert.match(observation[0], /pulso\.actualizadoEn !== null[\s\S]*t\('markets\.hoy\.actualizado'[\s\S]*fmt\.formatUserDateTime\(pulso\.actualizadoEn \* 1000,/);
+    assert.equal(page.match(/markets\.hoy\.fuente\b/g)?.length, 1);
   });
 });

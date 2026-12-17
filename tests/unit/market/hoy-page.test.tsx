@@ -71,6 +71,7 @@ describe('/hoy: fallo honesto, ausencia legítima y lectura normal', () => {
         expect(html).toContain('>Reintentar<');
         expect(html).toContain('href="/hoy"');
         expect(html).not.toContain('Todavía no hay índices');
+        expect(html).not.toContain('Dato más reciente del proveedor');
     });
 
     it('el proveedor responde sin cambios medibles: ausencia legítima «sin datos»', async () => {
@@ -78,6 +79,33 @@ describe('/hoy: fallo honesto, ausencia legítima y lectura normal', () => {
         const html = await renderHtml();
         expect(html).toContain('Todavía no hay índices');
         expect(html).not.toContain('No se han podido cargar las cotizaciones');
+        expect(html).not.toContain('Dato más reciente del proveedor');
+    });
+
+    it.each([
+        ['es', /^Cotizaciones del .*30.*nov.*2026.*hora de Madrid/i, /Dato más reciente del proveedor: .*30.*nov.*2026.*00:55.*hora de Madrid/i, /Fuera de la mediana.*: 2/, /^Fuente: cotizaciones de Yahoo Finance/],
+        ['en', /^Quotes for .*Nov.*30.*2026.*Madrid time/i, /Latest provider data: .*Nov.*30.*2026.*12:55\s*AM.*Madrid time/i, /Excluded from the median.*: 2/, /^Source: Yahoo Finance quotes/],
+    ] as const)('distingue sesión de Madrid, exclusiones y hora real de la observación (%s)', async (locale, session, observation, excluded, source) => {
+        mocks.locale = locale;
+        const unix = (value: string) => Date.parse(value) / 1000;
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([
+            quote('MADRID_YESTERDAY', -90, unix('2026-11-29T22:50:00Z')),
+            quote('SAME_MADRID_SESSION_A', 1, unix('2026-11-29T23:30:00Z')),
+            quote('SAME_MADRID_SESSION_B', 3, unix('2026-11-29T23:55:00Z')),
+            quote('UNDATED', -80, null),
+            quote('^VIX', 10, unix('2026-11-30T02:45:00Z')),
+        ]));
+        const doc = new DOMParser().parseFromString(await renderHtml(), 'text/html');
+        const section = doc.querySelector('main > section');
+        expect(section).not.toBeNull();
+        const paragraphs = [...section!.querySelectorAll('p')].map(p => p.textContent ?? '');
+        expect(paragraphs.filter(p => session.test(p))).toHaveLength(1);
+        expect(paragraphs.filter(p => observation.test(p))).toHaveLength(1);
+        expect(paragraphs.filter(p => excluded.test(p))).toHaveLength(1);
+        expect(paragraphs.filter(p => source.test(p))).toHaveLength(1);
+        expect(section!.textContent).toContain(locale === 'es' ? '+2,00 %' : '+2.00%');
+        expect(section!.textContent).not.toMatch(/-90|-80|03:45/);
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledExactlyOnceWith('indice');
     });
 
     it('lectura normal: el pulso agregado se pinta con la sesión medida', async () => {
