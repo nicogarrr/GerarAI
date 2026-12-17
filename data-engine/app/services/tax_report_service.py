@@ -49,7 +49,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from dateutil.relativedelta import relativedelta
-from sqlalchemy import extract, select
+from sqlalchemy import Integer, extract, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -1951,7 +1951,8 @@ class TaxReportService:
         active_years = []
         if declared_pending is None:
             first = fiscal_year - 2 * CARRYFORWARD_WINDOW_YEARS
-            year = extract("year", Transaction.trade_date)
+            # PostgreSQL entrega EXTRACT como Decimal: date() exige un entero.
+            year = extract("year", Transaction.trade_date).cast(Integer)
             active_years = db.scalars(
                 select(year).distinct().where(Transaction.trade_date >= date(first, 1, 1),
                                               Transaction.trade_date < date(fiscal_year, 1, 1),

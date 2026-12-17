@@ -5,18 +5,20 @@ Run from data-engine/:
     pytest tests/test_taxes_routes.py -v
 """
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import Numeric, create_engine, extract
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.routes import taxes
 from app.core.database import Base, get_db
-from app.models import TaxReport, Tenant
+from app.models import Company, Portfolio, TaxReport, Tenant, Transaction
+from app.services import tax_harvest_service, tax_report_service
 
 
 @pytest.fixture()
@@ -171,3 +173,37 @@ def test_harvest_get_does_not_persist(env):
     assert client.get("/taxes/harvest/2026").status_code in (200, 400)
     with factory() as s:
         assert s.query(TaxReport).count() == 0
+
+
+def test_harvest_with_postgres_numeric_year_keeps_prior_losses_on_retry(env, monkeypatch):
+    client, factory = env
+    monkeypatch.setattr(tax_harvest_service, "local_today", lambda: date(2026, 12, 16))
+    # PostgreSQL EXTRACT devuelve NUMERIC (Decimal en psycopg). Reproducir
+    # ese tipo en SQLite sin simular el informe, la consulta ni el escaneo.
+    monkeypatch.setattr(
+        tax_report_service, "extract", lambda field, col: extract(field, col).cast(Numeric(4, 0)),
+    )
+    with factory() as db:
+        db.info["tenant_id"] = db.query(Tenant).one().id
+        portfolio = Portfolio(name="P", base_currency="EUR", is_default=True)
+        company = Company(ticker="SCAN", name="Scan", exchange="XETRA", currency="EUR",
+                          company_type="holding", valuation_model="unassigned")
+        db.add_all([portfolio, company])
+        db.flush()
+        for year, buy, sell in [(2025, 150, 120), (2026, 130, 200)]:
+            for month, action, price in [(1, "buy", buy), (6, "sell", sell)]:
+                db.add(Transaction(
+                    company_id=company.id, portfolio_id=portfolio.id, trade_date=date(year, month, 5),
+                    action=action, quantity=Decimal(1), price=Decimal(price), fees=Decimal(0), currency="EUR",
+                ))
+        db.commit()
+
+    for suffix in ("", "", "?force=true"):
+        response = client.get(f"/taxes/harvest/2026{suffix}")
+        assert response.status_code == 200, response.text
+        realized = response.json()["realized"]
+        assert realized["net_gyp_base"] == 70
+        assert realized["prior_losses_applied_base"] == 30
+        assert realized["compensable_gains_base"] == 40
+    with factory() as db:
+        assert db.query(TaxReport).count() == 0
