@@ -37,6 +37,11 @@ export type AlertInboxMeta = {
     /** Fecha de la proyección del motor; stale = copia fechada en refresco. */
     asOf: string | null;
     stale: boolean;
+    /** Búsqueda por ticker que el servidor aplicó a toda la bandeja
+     *  (null = sin filtrar). total/openCount siguen siendo globales;
+     *  filteredTotal es el tamaño de la vista filtrada que se pagina. */
+    query?: string | null;
+    filteredTotal?: number | null;
 };
 
 export type AlertInbox = {
@@ -45,12 +50,13 @@ export type AlertInbox = {
 };
 
 export function inboxSize(page: AlertInboxMeta): number {
+    if (page.filteredTotal != null) return page.filteredTotal;
     return page.priorityOnly ? actionableCount(page.openCount) : page.total;
 }
 
 export function parseInboxPage(value: unknown, length: number): AlertInboxMeta | null {
     if (!value || typeof value !== 'object') return null;
-    const { total, offset, limit, priority_only: priorityOnly, open_count, as_of: asOf, stale } = value as Record<string, unknown>;
+    const { total, offset, limit, priority_only: priorityOnly, open_count, as_of: asOf, stale, query, filtered_total: filteredTotal } = value as Record<string, unknown>;
     const openCount = parseOpenAlertsCount(open_count);
     if (!openCount || typeof priorityOnly !== 'boolean'
         || typeof total !== 'number' || !Number.isSafeInteger(total) || total < openCount.open
@@ -59,7 +65,19 @@ export function parseInboxPage(value: unknown, length: number): AlertInboxMeta |
     // Motor anterior sin fechar: asOf null y stale false, sin inventar fecha.
     if ((asOf !== undefined && asOf !== null && (typeof asOf !== 'string' || Number.isNaN(Date.parse(asOf))))
         || (stale !== undefined && typeof stale !== 'boolean')) return null;
-    const page = { total, offset, limit, priorityOnly, openCount, asOf: typeof asOf === 'string' ? asOf : null, stale: stale === true };
+    // Motor anterior sin búsqueda en servidor: query/filteredTotal
+    // ausentes = sin filtrar. Si vienen, deben cuadrar entre sí: una
+    // búsqueda sin su total filtrado paginaría contra el global.
+    if ((query !== undefined && query !== null && (typeof query !== 'string' || !query.trim() || query.length > 20))
+        || (filteredTotal !== undefined && filteredTotal !== null
+            && (typeof filteredTotal !== 'number' || !Number.isSafeInteger(filteredTotal) || filteredTotal < 0))
+        || (typeof query === 'string') !== (typeof filteredTotal === 'number')) return null;
+    const page = {
+        total, offset, limit, priorityOnly, openCount,
+        asOf: typeof asOf === 'string' ? asOf : null, stale: stale === true,
+        query: typeof query === 'string' ? query : null,
+        filteredTotal: typeof filteredTotal === 'number' ? filteredTotal : null,
+    };
     const size = inboxSize(page);
     if (offset > Math.max(0, size - 1) || length !== Math.min(limit, size - offset)) return null;
     return page;
