@@ -37,12 +37,12 @@ function HubCard({ href, title, description, status }: {
   return (
     <Link
       href={href}
-      className="group flex min-h-12 flex-col rounded-2xl border border-gray-700/70 bg-surface-1/80 p-4 transition-colors hover:border-teal-500/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-teal-400 sm:p-6"
+      className="group flex min-h-12 flex-col rounded-2xl border border-theme-separator/70 bg-surface-1/80 p-4 transition-colors hover:border-accent-border/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-nav-active sm:p-6"
     >
-      <span className="flex items-center justify-between gap-3 text-lg font-semibold text-gray-100">{title}<span aria-hidden="true" className="text-xl leading-none text-gray-500 transition-colors group-hover:text-teal-300">›</span></span>
-      <span className="mt-1.5 block text-base leading-snug text-gray-400 sm:mt-2 sm:leading-relaxed">{description}</span>
+      <span className="flex items-center justify-between gap-3 text-lg font-semibold text-ink-heading">{title}<span aria-hidden="true" className="text-xl leading-none text-muted-foreground transition-colors group-hover:text-accent-ink">›</span></span>
+      <span className="mt-1.5 block text-base leading-snug text-foreground sm:mt-2 sm:leading-relaxed">{description}</span>
       {status ? (
-        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'font-semibold text-gray-50' : 'text-gray-200'}`}>
+        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'font-semibold text-ink-maximum' : 'text-ink-emphasis'}`}>
           {status.text}
         </span>
       ) : null}
@@ -125,7 +125,7 @@ export default async function SettingsPage() {
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-10 sm:gap-6">
       <SettingsLegacyHashRedirect />
-      <h1 className="flex items-center gap-1 text-3xl font-bold tracking-tight text-gray-100 sm:text-4xl">{t('settings.title')}<InfoTip label={t('settings.title')}><p>{t('settings.hub.intro')}</p></InfoTip></h1>
+      <h1 className="flex items-center gap-1 text-3xl font-bold tracking-tight text-ink-heading sm:text-4xl">{t('settings.title')}<InfoTip label={t('settings.title')}><p>{t('settings.hub.intro')}</p></InfoTip></h1>
       {/* Sin SettingsNav aquí: las tarjetas de abajo YA son la navegación;
           las pastillas la duplicaban destino por destino. Las subpáginas
           conservan su nav. Seguridad y Ayuda también tienen tarjeta: quien
@@ -178,10 +178,10 @@ export default async function SettingsPage() {
       </div>
       {/* Lectura y botones, visible sin entrar en ninguna subpágina: quien
           necesita la letra más grande no debe cazarla dentro de Perfil. */}
-      <section aria-labelledby="settings-accessibility" className="rounded-2xl border border-gray-700/70 bg-surface-1/80 p-4 sm:p-6">
+      <section aria-labelledby="settings-accessibility" className="rounded-2xl border border-theme-separator/70 bg-surface-1/80 p-4 sm:p-6">
         {/* Una sola (i): descripcion y pistas de cada grupo viven ahi, no
             como parrafos entre los controles (ruido en movil). */}
-        <h2 id="settings-accessibility" className="flex items-center gap-1 text-lg font-semibold text-gray-100">
+        <h2 id="settings-accessibility" className="flex items-center gap-1 text-lg font-semibold text-ink-heading">
           {t('shell.accessibility.title')}
           <InfoTip label={t('shell.accessibility.title')}>
             <p>{t('shell.accessibility.description')}</p>
@@ -195,7 +195,7 @@ export default async function SettingsPage() {
         </div>
       </section>
       {hasAppVersion() ? (
-        <p className="text-center text-base text-gray-400">
+        <p className="text-center text-base text-foreground">
           GerarAI
           <AppVersion />
         </p>

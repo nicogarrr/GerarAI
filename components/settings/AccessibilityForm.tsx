@@ -72,7 +72,7 @@ export default function AccessibilityForm() {
         <div className="flex flex-col gap-6">
             {groups.map((group) => (
                 <fieldset key={group.key}>
-                    <legend className="text-base font-semibold text-gray-100">{t(group.legendKey)}</legend>
+                    <legend className="text-base font-semibold text-ink-heading">{t(group.legendKey)}</legend>
                     <div className="mt-2 flex flex-wrap gap-2">
                         {group.options.map((option) => {
                             const checked = prefs[group.key] === option.value;
@@ -81,8 +81,8 @@ export default function AccessibilityForm() {
                                     key={option.value}
                                     className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-2 text-base transition-colors ${
                                         checked
-                                            ? 'border-teal-500/60 bg-teal-400/10 font-semibold text-gray-50'
-                                            : 'border-gray-700/70 bg-surface-1 text-gray-300 hover:border-gray-500'
+                                            ? 'border-accent-border/60 bg-nav-active/10 font-semibold text-ink-maximum'
+                                            : 'border-theme-separator/70 bg-surface-1 text-chrome-ink hover:border-muted-foreground'
                                     }`}
                                 >
                                     <input
@@ -91,7 +91,7 @@ export default function AccessibilityForm() {
                                         value={option.value}
                                         checked={checked}
                                         onChange={() => update({ [group.key]: option.value } as Partial<AccessibilityPreferences>)}
-                                        className="size-5 shrink-0 accent-teal-400"
+                                        className="size-5 shrink-0 accent-nav-active"
                                     />
                                     {t(option.labelKey)}
                                 </label>
@@ -101,7 +101,7 @@ export default function AccessibilityForm() {
                 </fieldset>
             ))}
             {savedOnDevice !== null ? (
-                <p role="status" className="text-base font-medium text-teal-200">
+                <p role="status" className="text-base font-medium text-chrome-level">
                     {savedOnDevice
                         ? t('shell.accessibility.savedDevice')
                         : t('shell.accessibility.savedSessionOnly')}

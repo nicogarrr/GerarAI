@@ -41,15 +41,15 @@ export default function SettingsNav() {
         aria-controls={listId}
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-gray-700 bg-surface-1 px-3 text-base font-medium text-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 @2xl:hidden [@media(scripting:none)]:hidden"
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-choice-border bg-surface-1 px-3 text-base font-medium text-ink-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink @2xl:hidden [@media(scripting:none)]:hidden"
       >
-        <List aria-hidden="true" className="size-4 shrink-0 text-teal-300" />
+        <List aria-hidden="true" className="size-4 shrink-0 text-accent-ink" />
         {t('settings.navAria')}
         <ChevronDown aria-hidden="true" className={`ml-auto size-4 shrink-0 ${expanded ? 'rotate-180' : ''}`} />
       </button>
       <div
         id={listId}
-        className={`${expanded ? 'flex' : 'hidden'} mt-2 flex-col gap-1 rounded-xl border border-gray-700/70 bg-surface-1 p-0.5 @2xl:mt-0 @2xl:flex @2xl:flex-row @2xl:flex-wrap [@media(scripting:none)]:flex`}
+        className={`${expanded ? 'flex' : 'hidden'} mt-2 flex-col gap-1 rounded-xl border border-theme-separator/70 bg-surface-1 p-0.5 @2xl:mt-0 @2xl:flex @2xl:flex-row @2xl:flex-wrap [@media(scripting:none)]:flex`}
       >
         {links.map(({ href, label }) => {
           const active = pathname === href;
@@ -58,10 +58,10 @@ export default function SettingsNav() {
               key={href}
               href={href}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-11 min-w-11 items-center rounded-lg px-3 text-base font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 @2xl:grow @2xl:justify-center @2xl:px-2 ${
+              className={`flex min-h-11 min-w-11 items-center rounded-lg px-3 text-base font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink @2xl:grow @2xl:justify-center @2xl:px-2 ${
                 active
-                  ? 'bg-teal-400/10 font-semibold text-teal-300 underline decoration-2 underline-offset-4'
-                  : 'text-gray-300 hover:bg-surface-2 hover:text-teal-300'
+                  ? 'bg-nav-active/10 font-semibold text-accent-ink underline decoration-2 underline-offset-4'
+                  : 'text-chrome-ink hover:bg-surface-2 hover:text-accent-ink'
               }`}
             >
               {label}

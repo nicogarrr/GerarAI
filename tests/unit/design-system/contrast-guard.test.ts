@@ -54,7 +54,7 @@ describe('contraste de tokens del sistema', () => {
         for (const ink of ['--foreground', '--muted-foreground', '--color-ink-heading', '--color-ink-emphasis', '--color-ink-maximum', '--color-accent-ink', '--color-chrome-ink', '--color-chrome-level']) {
             expect(ratio(token(ink, light), bg), `${ink} sobre ${surface}`).toBeGreaterThanOrEqual(4.5);
         }
-        for (const role of ['--color-border-strong', '--ring', '--color-nav-active']) {
+        for (const role of ['--color-border-strong', '--ring', '--color-nav-active', '--color-choice-border', '--color-accent-border-strong']) {
             expect(ratio(token(role, light), bg), `${role} sobre ${surface}`).toBeGreaterThanOrEqual(3);
         }
     });

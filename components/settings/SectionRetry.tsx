@@ -39,12 +39,12 @@ function RetryView({ controller }: { controller: ReturnType<typeof useRetryContr
   const { pending, active, retry } = controller;
   return (
     <div className="space-y-3">
-      <p className="text-base text-gray-400">{t('settings.unavailable')}</p>
+      <p className="text-base text-foreground">{t('settings.unavailable')}</p>
       <button
         type="button"
         aria-disabled={pending}
         onClick={() => retry(id)}
-        className="min-h-11 rounded border border-teal-600 px-4 text-base text-teal-300 aria-disabled:opacity-70"
+        className="min-h-11 rounded border border-accent-border-strong px-4 text-base text-accent-ink aria-disabled:opacity-70"
       >
         <span aria-live="polite">{t(pending && active?.id === id ? 'ui.rateLimit.retrying' : 'settings.common.retry')}</span>
       </button>

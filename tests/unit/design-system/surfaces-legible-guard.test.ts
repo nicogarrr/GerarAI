@@ -45,7 +45,9 @@ describe('superficies legibles: ajustes, landing, precios, ayuda', () => {
 
     it('ajustes: tarjeta con titulo grande, estado legible y affordance', () => {
         const s = src('app/(root)/settings/page.tsx');
-        expect(s).toContain('text-lg font-semibold text-gray-100');
-        expect(s).toContain('aria-hidden="true"');
+        const card = s.slice(s.indexOf('function HubCard'), s.indexOf('export default async function SettingsPage'));
+        expect(card).toContain('text-lg font-semibold text-ink-heading');
+        expect(card).toContain('text-base leading-snug text-foreground');
+        expect(card).toContain('aria-hidden="true"');
     });
 });

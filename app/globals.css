@@ -308,6 +308,9 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-chrome-level-border: var(--color-teal-700);
     --color-overlay-help-ink: var(--color-teal-100);
     --color-overlay-warning-ink: var(--color-warn);
+    --color-choice-border: var(--color-theme-separator);
+    --color-accent-border: var(--color-teal-500);
+    --color-accent-border-strong: var(--color-teal-600);
 
     /* Estados semanticos. El acento teal se reserva a acciones y datos
      * positivos; el rojo nunca es decoracion. El amarillo salio de la app
@@ -418,6 +421,9 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     --color-chrome-level-border: #0f766e;
     --color-overlay-help-ink: #164e49;
     --color-overlay-warning-ink: #475569;
+    --color-choice-border: #697682;
+    --color-accent-border: #0f766e;
+    --color-accent-border-strong: #0f766e;
     --bottom-nav-shadow: 0 -8px 24px rgb(32 39 46 / 0.12);
     --panel-shadow: 0 1px 2px 0 rgb(32 39 46 / 0.13);
 }

@@ -56,7 +56,7 @@ export function InfoTip({
                             setMode('pinned');
                         }
                     }}
-                    className="-my-2 flex size-11 cursor-pointer items-center justify-center rounded-full text-gray-500 transition-colors hover:text-teal-300 focus-visible:text-teal-300"
+                    className="-my-2 flex size-11 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-accent-ink focus-visible:text-accent-ink"
                 >
                     <Info aria-hidden="true" className="h-4 w-4" />
                 </PopoverTrigger>
@@ -68,7 +68,7 @@ export function InfoTip({
                     ref={panel}
                     onOpenAutoFocus={(event) => event.preventDefault()}
                     onCloseAutoFocus={(event) => event.preventDefault()}
-                    className="max-h-[min(60dvh,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto rounded-xl border-gray-700 bg-gray-900 p-3.5 text-left text-base font-normal leading-6 text-gray-300 shadow-xl"
+                    className="max-h-[min(60dvh,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto rounded-xl border-theme-separator bg-surface-0 p-3.5 text-left text-base font-normal leading-6 text-chrome-ink shadow-xl"
                 >
                     {children}
                 </PopoverContent>
