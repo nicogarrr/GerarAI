@@ -7,6 +7,7 @@
  */
 const KNOWN: ReadonlyArray<readonly [RegExp, string]> = [
   // Rutas
+  [/^Solo el propietario puede moderar\.$/, 'Only the owner can moderate.'],
   [/^El parámetro offset solo tiene efecto junto a limit\.?$/, 'The offset parameter only works together with limit.'],
   [/^El parámetro offset no aplica aquí; usa \/transactions\/page o page\/page_size\.?$/, 'The offset parameter does not apply here; use /transactions/page or page/page_size.'],
   [/^rango máximo: (\d+) días$/i, 'Maximum range: $1 days.'],

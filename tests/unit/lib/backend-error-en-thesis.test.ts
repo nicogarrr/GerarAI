@@ -16,3 +16,10 @@ describe('thesis criteria, export and official-source engine messages in English
     expect(backendMessage('Criterio 2: métrica no soportada «roe».', 'es')).toBe('Criterio 2: métrica no soportada «roe».');
   });
 });
+
+it('translates the exact owner-only moderation denial', () => {
+    const denial = 'Solo el propietario puede moderar.';
+    expect(backendMessage(denial, 'en')).toBe('Only the owner can moderate.');
+    expect(backendMessage(denial, 'es')).toBe(denial);
+    expect(backendMessage('Otro rechazo de moderación.', 'en')).toBe('Otro rechazo de moderación.');
+});
