@@ -45,11 +45,15 @@ describe('Reintentar conserva la vista validada, sin reenviar otros parámetros'
     });
     it('respeta ambas tablas desplegadas y los años de análisis', async () => {
         render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({ years: '3', contribucion: 'todas', atribucion: 'todas' }) }));
-        expectRetry('/portfolio/intelligence?years=3&contribucion=todas&atribucion=todas');
+        expectRetry('/portfolio/intelligence?years=3&benchmark=sp500&contribucion=todas&atribucion=todas');
+    });
+    it('conserva el benchmark válido elegido, no lo sustituye por el predeterminado', async () => {
+        render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({ years: '3', benchmark: 'nasdaq100', atribucion: 'todas' }) }));
+        expectRetry('/portfolio/intelligence?years=3&benchmark=nasdaq100&atribucion=todas');
     });
     it('no reenvía estados de tabla desconocidos ni años fuera de rango', async () => {
-        render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({ years: '99', contribucion: 'otra', atribucion: 'todas' }) }));
-        expectRetry('/portfolio/intelligence?years=20&atribucion=todas');
+        render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({ years: '99', benchmark: 'no-es-un-benchmark&bc1=QQQ', contribucion: 'otra', atribucion: 'todas' }) }));
+        expectRetry('/portfolio/intelligence?years=20&benchmark=sp500&atribucion=todas');
     });
     it.each(['modelo720', 'irpf', 'cosecha'])('mantiene ejercicio y pestaña fiscal %s', async tab => {
         render(await TaxesPage({ searchParams: Promise.resolve({ year: '2025', tab }) }));
