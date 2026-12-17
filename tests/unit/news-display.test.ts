@@ -7,6 +7,7 @@ import {
     excludeShownGuideNews,
     newsDedupeKeys,
     newsDisplayTitle,
+    type NewsDedupeEvent,
     orderedDedupedNewsEvents,
     sortNewsChronological,
     stripLeadingTicker,
@@ -224,7 +225,7 @@ describe('orden cronológico y agrupación de reescrituras', () => {
             ticker: 'BN', source: 'Reuters', url: 'https://a.example/3',
             date: '2026-12-15T11:00:00Z', coverage_count: null, coverage: null,
         };
-        const out = dedupeNewsEvents([a, b, c]);
+        const out = dedupeNewsEvents<NewsDedupeEvent>([a, b, c]);
         expect(out).toHaveLength(2);
         expect(out[0].coverage_count).toBe(2);
         expect(out[0].coverage?.[0].source).toBe('MarketWatch');
