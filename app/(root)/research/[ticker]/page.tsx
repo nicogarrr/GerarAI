@@ -66,7 +66,8 @@ import { cache, Suspense, type ComponentProps, type CSSProperties } from 'react'
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { canonicalRedirectTicker, canonicalResearchCompanyHref } from '@/lib/research/canonical-ticker';
-import { adrBasis, canonicalEpsTtm, canonicalPer } from '@/lib/research/canonical-metrics';
+import { adrBasis, canonicalEpsTtm, canonicalPer, type AdrBasis } from '@/lib/research/canonical-metrics';
+import { LiveCanonicalPer } from '@/components/research/LiveCanonicalPer';
 import {
   ArrowLeft,
   MessagesSquare,
@@ -1159,7 +1160,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // La prosa de la tesis sigue citando su instantánea con su fecha; el
   // pie ya no finge que sea la cifra vigente.
   const overviewCanonicalPerPromise = activeView === 'overview'
-    ? (async (): Promise<{ value: number | null; note: string | null }> => {
+    ? (async (): Promise<{
+      value: number | null; note: string | null;
+      eps: { value: number; currency: string } | null; adr: AdrBasis; epsPeriodEndNote: string | null;
+    }> => {
       const [ttm, headerQuote, keyStats] = await Promise.all([
         overviewTtmPromise ?? Promise.resolve(null),
         headerQuotePromise,
@@ -1168,21 +1172,41 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         overviewKeyStatsPromise ?? Promise.resolve(null),
       ]);
       const eps = canonicalEpsTtm(ttm);
+      const adr = adrBasis(keyStats);
       const quote = headerPriceOf(headerQuote);
       const value = quote && eps
-        ? canonicalPer({ price: quote.price, currency: quote.currency }, eps, adrBasis(keyStats))
+        ? canonicalPer({ price: quote.price, currency: quote.currency }, eps, adr)
         : null;
-      if (value === null) return { value: null, note: t('research.fichaPerUnavailable') };
       const epsMetric = ttm?.metrics.find((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');
       const periodEnd = epsMetric?.period_end ?? null;
+      const epsPeriodEndNote = periodEnd
+        ? t('research.fichaPerCanonicalNote', { date: formatMarketDate(periodEnd, undefined, undefined, locale) })
+        : null;
+      if (value === null) {
+        // El motivo real, no un genérico persistente: con BPA TTM negativo
+        // (ASTS) no hay PER que consultar, hay pérdidas; sin BPA canónico
+        // falta el denominador; solo si falta el precio (arranque frío)
+        // LiveCanonicalPer reintenta en cliente y el N/D se resuelve solo.
+        const note = eps && eps.value <= 0
+          ? t('research.fichaPerNegativeEps')
+          : !eps
+            ? t('research.fichaPerNoEps')
+            : t('research.fichaPerUnavailable');
+        return { value: null, note, eps, adr, epsPeriodEndNote };
+      }
       return {
         value,
-        note: periodEnd ? [
-          t('research.fichaPerCanonicalNote', { date: formatMarketDate(periodEnd, undefined, undefined, locale) }),
+        eps,
+        adr,
+        epsPeriodEndNote,
+        note: epsPeriodEndNote ? [
+          epsPeriodEndNote,
           quoteObservationLabel(headerQuote, locale),
         ].filter(Boolean).join(' · ') : null,
       };
-    })().catch(() => ({ value: null, note: t('research.fichaPerUnavailable') }))
+    })().catch(() => ({
+      value: null, note: t('research.fichaPerUnavailable'), eps: null, adr: undefined, epsPeriodEndNote: null,
+    }))
     : undefined;
   // La decisión usa la precedencia canónica, pero exige unidad y base verificadas.
   // Se comparte esta lectura entre las dos variantes de la tarjeta.
@@ -1333,11 +1357,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             ) : (
               <ThesisGenerateButton ticker={ticker} label={t('research.fichaGenerateFirstThesis')} emptyCopy={t('research.fichaNoThesisYet')} />
             )}
-          <dl className="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
-            <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.fichaPerTtm')}</dt><dd className="font-semibold tabular-nums text-gray-100">{per.value !== null ? `${fmt.formatNumber(per.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x` : fmt.na}</dd></div>
+          <LiveCanonicalPer
+            symbol={decisionQuoteSymbol}
+            initialValue={per.value}
+            initialNote={per.note}
+            eps={per.eps}
+            adr={per.adr}
+            epsPeriodEndNote={per.epsPeriodEndNote}
+          >
             {snapshot.model_summary ? <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.fichaModel')}</dt><dd className="font-semibold text-gray-100"><Link className="inline-flex min-h-11 min-w-11 items-center underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=valoracion#modelo`}>{valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable) ? t('research.fichaModelPublishable') : t('research.fichaModelBlocked')}</Link></dd></div> : null}
-          </dl>
-          {per.note ? <p className="mt-1 text-xs text-gray-500">{per.note}</p> : null}
+          </LiveCanonicalPer>
           </Panel>
           {/* La tarjeta compacta «Modelo fundamental a largo plazo» solo
               mostraba metadatos internos (framework, versión, motor) y el
