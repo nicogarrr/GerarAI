@@ -20,9 +20,9 @@ def db():
 
 
 def _alert(db, key, *, severity="medium", status="open", alert_type="price_above",
-           snoozed_until=None, metadata=None):
+           snoozed_until=None, metadata=None, company_id=None):
     db.add(ResearchAlert(
-        company_id=None, alert_type=alert_type, severity=severity,
+        company_id=company_id, alert_type=alert_type, severity=severity,
         title=f"Alerta {key} con titular concreto y verificable",
         message="m", fingerprint=f"fp-{key}",
         channels=["in_app"], status=status, snoozed_until=snoozed_until,
@@ -466,3 +466,46 @@ def test_home_sample_generic_criticals_do_not_evict_actionable_with_source(db):
     assert preview[0].source_url == "https://example.test/noticia"
     # La bandeja prioritaria y la muestra coinciden en la primera fila.
     assert alert_inbox(db=db, limit=3).items[0].id == preview[0].id
+
+
+def test_inbox_search_filters_whole_inbox_without_shrinking_badge(db):
+    # Buscar un ticker filtraba solo la página ya cargada: un aviso
+    # del valor en otra página no aparecía y el «sin coincidencias»
+    # era falso. La búsqueda en servidor recorre toda la bandeja
+    # antes de paginar, sin encoger total ni campana globales.
+    companies = [Company(ticker=t, name=t, exchange="NASDAQ", currency="USD",
+                         company_type="holding", valuation_model="unassigned")
+                 for t in ("AAPL", "NVDA")]
+    db.add_all(companies)
+    db.flush()
+    aapl, nvda = [company.id for company in companies]
+    for i in range(3):
+        _alert(db, f"aapl-{i}", severity="high", company_id=aapl)
+    _alert(db, "nvda-alta", severity="high", company_id=nvda)
+    _alert(db, "nvda-media", severity="medium", company_id=nvda)
+    _alert(db, "nvda-reconocida", severity="high", status="acknowledged",
+           company_id=nvda)
+    db.commit()
+
+    # Primera página sin buscar: solo AAPL (el NVDA accionable vive
+    # fuera de ella con limit=2).
+    first = alert_inbox(db=db, limit=2, offset=0)
+    assert [item.ticker for item in first.items] == ["AAPL", "AAPL"]
+    assert first.query is None and first.filtered_total is None
+
+    found = alert_inbox(db=db, limit=2, offset=0, q="nvd")
+    assert found.query == "NVD"
+    assert found.filtered_total == 1
+    assert [item.ticker for item in found.items] == ["NVDA"]
+    # Globales intactos: 5 abiertas (3 AAPL + alta y media NVDA).
+    assert found.open_count == first.open_count
+    assert found.total == first.total == 5
+
+    history = alert_inbox(db=db, limit=15, offset=0, priority_only=False, q="NVDA")
+    assert history.filtered_total == 3
+    assert {item.ticker for item in history.items} == {"NVDA"}
+    assert history.open_count == first.open_count
+
+    none = alert_inbox(db=db, limit=15, offset=0, q="ZZZZ")
+    assert none.filtered_total == 0 and none.items == []
+    assert none.open_count == first.open_count
