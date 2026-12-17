@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, Flag } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useT } from '@/lib/i18n/client';
+import { encodedTickerSegment, researchHref } from '@/lib/research/research-href';
 import {
   selectThesisWatchTickers,
   sortThesisWatchSummaries,
@@ -47,7 +48,7 @@ export default function HomeThesisWatch() {
           selected.map(async (ticker) => {
             try {
               const response = await fetch(
-                `/api/companies/${encodeURIComponent(ticker)}/thesis-watch`,
+                `/api/companies/${encodedTickerSegment(ticker)}/thesis-watch`,
                 { cache: 'no-store', signal },
               );
               if (!response.ok) { failed += 1; return null; }
@@ -105,7 +106,7 @@ export default function HomeThesisWatch() {
                 <p className="mt-2 break-words text-sm leading-relaxed text-gray-300">{row.firstLabel}</p>
               ) : null}
               <Link
-                href={`/research/${encodeURIComponent(row.ticker)}?view=fuentes#cambios`}
+                href={researchHref(row.ticker, '?view=fuentes#cambios')}
                 className="mt-1 inline-flex min-h-11 items-center gap-1 text-sm text-teal-300 hover:underline"
               >
                 {t('home.thesisWatch.open', { ticker: row.ticker })}
