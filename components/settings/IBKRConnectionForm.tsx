@@ -91,19 +91,19 @@ export default function IBKRConnectionForm({ initial }: { initial: IBKRConnectio
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-gray-700/70 bg-gray-900/30 p-4 text-sm">
+      <div className="rounded-lg border border-theme-separator/70 bg-surface-0/30 p-4 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-medium text-gray-100">{connection.connected ? `IBKR · ${connection.account_id}` : t('settings.ibkr.linkAccount')}</p>
-          <span className="rounded-full border border-teal-700/60 px-2 py-1 text-xs text-teal-300">{t('settings.ibkr.readOnly')}</span>
+          <p className="font-medium text-ink-heading">{connection.connected ? `IBKR · ${connection.account_id}` : t('settings.ibkr.linkAccount')}</p>
+          <span className="rounded-full border border-chrome-level-border/60 px-2 py-1 text-xs text-accent-ink">{t('settings.ibkr.readOnly')}</span>
         </div>
-        <p className="mt-2 text-gray-400">{t('settings.ibkr.oneAccount')}</p>
-        {connection.last_success_at ? <p className="mt-2 text-gray-300">{t('settings.ibkr.lastSync', { date: formatDate(connection.last_success_at), statement: connection.statement_date ? formatDate(connection.statement_date) : t('settings.ibkr.noDate') })}</p> : null}
-        <p className="mt-2 text-xs leading-relaxed text-gray-400">{t('settings.ibkr.dailyUpdate')}<br />{t('settings.ibkr.notRealtime')}</p>
+        <p className="mt-2 text-ink-secondary">{t('settings.ibkr.oneAccount')}</p>
+        {connection.last_success_at ? <p className="mt-2 text-chrome-ink">{t('settings.ibkr.lastSync', { date: formatDate(connection.last_success_at), statement: connection.statement_date ? formatDate(connection.statement_date) : t('settings.ibkr.noDate') })}</p> : null}
+        <p className="mt-2 text-xs leading-relaxed text-ink-secondary">{t('settings.ibkr.dailyUpdate')}<br />{t('settings.ibkr.notRealtime')}</p>
       </div>
-      <details className="rounded-lg border border-gray-800 px-4 py-2 text-sm">
-        <summary className="min-h-11 cursor-pointer py-3 text-teal-300">{t('settings.ibkr.howTitle')}</summary>
-        <p className="mt-3 font-medium text-gray-300">{t('settings.ibkr.webOnly')}</p>
-        <ol className="mt-3 list-decimal space-y-3 pl-5 text-gray-300">
+      <details className="rounded-lg border border-surface-2 appearance-light:border-border px-4 py-2 text-sm">
+        <summary className="min-h-11 cursor-pointer py-3 text-accent-ink">{t('settings.ibkr.howTitle')}</summary>
+        <p className="mt-3 font-medium text-chrome-ink">{t('settings.ibkr.webOnly')}</p>
+        <ol className="mt-3 list-decimal space-y-3 pl-5 text-chrome-ink">
           <li>{t('settings.ibkr.step1')}</li>
           <li>{t('settings.ibkr.step2')}</li>
           <li>{t('settings.ibkr.step3')}</li>
@@ -112,34 +112,34 @@ export default function IBKRConnectionForm({ initial }: { initial: IBKRConnectio
           <li>{t('settings.ibkr.step6')}</li>
           <li>{t('settings.ibkr.step7')}</li>
         </ol>
-        <p className="mt-3 text-xs leading-relaxed text-gray-400">{t('settings.ibkr.flexNote')}</p>
+        <p className="mt-3 text-xs leading-relaxed text-ink-secondary">{t('settings.ibkr.flexNote')}</p>
         <div className="mt-3 flex flex-col gap-2">
-          <a className="inline-flex min-h-11 items-center text-teal-300 underline" href="https://www.interactivebrokers.com/docs/web-api/flex-web-service/client-portal-configuration/create-a-flex-query.md" target="_blank" rel="noreferrer">{t('settings.ibkr.guideQuery')}</a>
-          <a className="inline-flex min-h-11 items-center text-teal-300 underline" href="https://ibkrguides.com/clientportal/performanceandstatements/flex-web-service.htm" target="_blank" rel="noreferrer">{t('settings.ibkr.guideToken')}</a>
+          <a className="inline-flex min-h-11 items-center text-accent-ink underline" href="https://www.interactivebrokers.com/docs/web-api/flex-web-service/client-portal-configuration/create-a-flex-query.md" target="_blank" rel="noreferrer">{t('settings.ibkr.guideQuery')}</a>
+          <a className="inline-flex min-h-11 items-center text-accent-ink underline" href="https://ibkrguides.com/clientportal/performanceandstatements/flex-web-service.htm" target="_blank" rel="noreferrer">{t('settings.ibkr.guideToken')}</a>
         </div>
-        <p className="mt-2 text-xs text-gray-400">{t('settings.ibkr.tokenNote')}</p>
+        <p className="mt-2 text-xs text-ink-secondary">{t('settings.ibkr.tokenNote')}</p>
       </details>
       {!connection.connected ? (
-        <form className="space-y-4 rounded-lg border border-gray-800 p-4" method="post" onSubmit={connect} aria-label={t('settings.ibkr.formAria')}>
-          <p className="text-sm font-medium text-gray-100">{t('settings.ibkr.connectionData')}</p>
-          <label className="block space-y-1 text-sm text-gray-300" htmlFor="ibkr-token">
+        <form className="space-y-4 rounded-lg border border-surface-2 appearance-light:border-border p-4" method="post" onSubmit={connect} aria-label={t('settings.ibkr.formAria')}>
+          <p className="text-sm font-medium text-ink-heading">{t('settings.ibkr.connectionData')}</p>
+          <label className="block space-y-1 text-sm text-chrome-ink" htmlFor="ibkr-token">
             <span>{t('settings.ibkr.tokenLabel')}</span>
             <Input ref={tokenRef} aria-describedby={failed ? 'ibkr-message' : undefined} className="h-11" autoComplete="new-password" id="ibkr-token" type="password" value={token} onChange={event => setToken(event.target.value)} disabled={busy} required />
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block space-y-1 text-sm text-gray-300" htmlFor="ibkr-query">
+            <label className="block space-y-1 text-sm text-chrome-ink" htmlFor="ibkr-query">
               <span>Query ID</span>
               <Input className="h-11" autoComplete="off" id="ibkr-query" inputMode="numeric" value={query} onChange={event => setQuery(event.target.value)} disabled={busy} required />
             </label>
-            <label className="block space-y-1 text-sm text-gray-300" htmlFor="ibkr-account">
+            <label className="block space-y-1 text-sm text-chrome-ink" htmlFor="ibkr-account">
               <span>{t('settings.ibkr.accountLabel')}</span>
               <Input className="h-11" autoComplete="off" id="ibkr-account" placeholder="U1234567" value={account} onChange={event => setAccount(event.target.value)} disabled={busy || Boolean(connection.account_id)} required />
             </label>
           </div>
-          <details className="text-sm text-gray-400">
-            <summary className="min-h-11 cursor-pointer py-3 text-gray-300">{t('settings.ibkr.syncOptions')}</summary>
-          <label className="flex min-h-11 items-start gap-3 pb-3 text-sm text-gray-300">
-            <input className="mt-0.5 size-5 shrink-0 accent-teal-500" type="checkbox" checked={complete} onChange={event => setComplete(event.target.checked)} disabled={busy} />
+          <details className="text-sm text-ink-secondary">
+            <summary className="min-h-11 cursor-pointer py-3 text-chrome-ink">{t('settings.ibkr.syncOptions')}</summary>
+          <label className="flex min-h-11 items-start gap-3 pb-3 text-sm text-chrome-ink">
+            <input className="mt-0.5 size-5 shrink-0 accent-chrome-avatar" type="checkbox" checked={complete} onChange={event => setComplete(event.target.checked)} disabled={busy} />
             <span>{t('settings.ibkr.completeQuery')}</span>
           </label>
           </details>
@@ -152,14 +152,14 @@ export default function IBKRConnectionForm({ initial }: { initial: IBKRConnectio
         </div>
       )}
       {confirmDisconnect ? (
-        <div role="alert" className="space-y-3 rounded-lg border border-gray-600/50 p-3 text-sm text-gray-300">
+        <div role="alert" className="space-y-3 rounded-lg border border-chrome-search-border/50 p-3 text-sm text-chrome-ink">
           <p>{t('settings.ibkr.disconnectWarning')}</p>
           <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void disconnect()}>{t('settings.ibkr.confirmDisconnect')}</Button><Button variant="outline" disabled={busy} onClick={() => setConfirmDisconnect(false)}>{t('settings.ibkr.cancel')}</Button></div>
         </div>
       ) : null}
       {failed && message
-        ? <p id="ibkr-message" role="alert" className="text-sm leading-relaxed text-red-300">{message}</p>
-        : <p role="status" aria-live="polite" className="text-sm leading-relaxed text-gray-300">{message || (connection.connected || connection.status !== 'not_connected' ? serverText(connection.message) : '')}</p>}
+        ? <p id="ibkr-message" role="alert" className="text-sm leading-relaxed text-feedback-error-ink">{message}</p>
+        : <p role="status" aria-live="polite" className="text-sm leading-relaxed text-chrome-ink">{message || (connection.connected || connection.status !== 'not_connected' ? serverText(connection.message) : '')}</p>}
     </div>
   );
 }

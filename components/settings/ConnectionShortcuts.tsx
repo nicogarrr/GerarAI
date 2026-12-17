@@ -64,14 +64,14 @@ export default function ConnectionShortcuts() {
   return (
     <nav
       aria-label={t('settings.pages.connections.title')}
-      className="sticky top-[var(--shell-top)] z-10 grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-xl border border-gray-700 bg-surface-1 p-1"
+      className="sticky top-[var(--shell-top)] z-10 grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-xl border border-theme-separator bg-surface-1 p-1"
     >
       {ids.map(id => (
         <a
           key={id}
           href={`#${id}`}
           aria-current={current === `#${id}` ? 'location' : undefined}
-          className="flex min-h-11 items-center justify-center rounded-lg px-1 text-center text-base font-medium leading-tight text-gray-300 hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 aria-[current=location]:bg-teal-400/10 aria-[current=location]:text-teal-300 aria-[current=location]:underline aria-[current=location]:underline-offset-4"
+          className="flex min-h-11 items-center justify-center rounded-lg px-1 text-center text-base font-medium leading-tight text-chrome-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-ink aria-[current=location]:bg-nav-active/10 aria-[current=location]:text-accent-ink aria-[current=location]:underline aria-[current=location]:underline-offset-4"
         >
           {labels[id]}
         </a>

@@ -320,17 +320,17 @@ export default function TelegramLinkPanel() {
     if (!status && !statusError) {
         return (
             <section {...regionProps}>
-                <p className="text-base text-gray-400" role="status">{t('settings.telegram.loading')}</p>
+                <p className="text-base text-ink-secondary" role="status">{t('settings.telegram.loading')}</p>
             </section>
         );
     }
     if (statusError || !status) {
         return (
             <section {...regionProps} className="space-y-3">
-                <p className="text-base text-gray-400" role="alert">{t('settings.telegram.statusError')}</p>
+                <p className="text-base text-ink-secondary" role="alert">{t('settings.telegram.statusError')}</p>
                 <button
                     ref={retry}
-                    className="min-h-11 rounded border border-teal-600 px-4 text-base text-teal-300"
+                    className="min-h-11 rounded border border-accent-border-strong px-4 text-base text-accent-ink"
                     onClick={() => {
                         region.current?.focus({ preventScroll: true });
                         retryStatus();
@@ -345,15 +345,15 @@ export default function TelegramLinkPanel() {
 
     return (
         <section {...regionProps} className="space-y-4">
-            {phase === 'confirmed' ? null : <p className="text-base text-gray-300">{t('settings.telegram.intro')}</p>}
+            {phase === 'confirmed' ? null : <p className="text-base text-chrome-ink">{t('settings.telegram.intro')}</p>}
             {phase === 'idle' || phase === 'expired' ? (
                 <div className="space-y-3">
                     {phase === 'expired' ? (
-                        <p className="text-base text-gray-400" role="status">{t('settings.telegram.expired')}</p>
+                        <p className="text-base text-ink-secondary" role="status">{t('settings.telegram.expired')}</p>
                     ) : null}
                     <button
                         aria-busy={starting}
-                        className="min-h-11 rounded border border-teal-600 px-4 text-base text-teal-300 disabled:opacity-50"
+                        className="min-h-11 rounded border border-accent-border-strong px-4 text-base text-accent-ink disabled:opacity-50"
                         disabled={starting}
                         onClick={() => void start()}
                         type="button"
@@ -368,18 +368,18 @@ export default function TelegramLinkPanel() {
             ) : null}
 
             {link && (phase === 'waiting' || phase === 'ready') ? (
-                <div className="space-y-3 rounded-lg border border-gray-700/60 bg-gray-900/40 p-3">
+                <div className="space-y-3 rounded-lg border border-theme-separator/60 bg-surface-0/40 p-3">
                     <div>
-                        <p className="text-base font-medium uppercase tracking-wide text-gray-400">
+                        <p className="text-base font-medium uppercase tracking-wide text-ink-secondary">
                             {t('settings.telegram.commandTitle')}
                         </p>
-                        <code className="mt-1 block break-all rounded bg-gray-950 px-3 py-2 text-base text-gray-100">
+                        <code className="mt-1 block break-all rounded bg-recessed-surface px-3 py-2 text-base text-ink-heading">
                             {link.command}
                         </code>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <button
-                            className="min-h-11 rounded border border-gray-600 px-4 text-base text-gray-200"
+                            className="min-h-11 rounded border border-chrome-search-border px-4 text-base text-ink-emphasis"
                             onClick={() => void copyCommand()}
                             type="button"
                         >
@@ -387,7 +387,7 @@ export default function TelegramLinkPanel() {
                         </button>
                         {telegramUrl ? (
                             <a
-                                className="inline-flex min-h-11 items-center rounded border border-gray-600 px-4 text-base text-teal-300 hover:underline"
+                                className="inline-flex min-h-11 items-center rounded border border-chrome-search-border px-4 text-base text-accent-ink hover:underline"
                                 href={telegramUrl}
                                 rel="noopener noreferrer"
                                 target="_blank"
@@ -397,7 +397,7 @@ export default function TelegramLinkPanel() {
                         ) : (
                             <span className="inline-flex min-h-11 flex-col justify-center gap-1">
                                 <button
-                                    className="min-h-11 self-start rounded border border-gray-600 px-4 text-base text-teal-300"
+                                    className="min-h-11 self-start rounded border border-chrome-search-border px-4 text-base text-accent-ink"
                                     onClick={retryStatus}
                                     type="button"
                                 >
@@ -406,19 +406,19 @@ export default function TelegramLinkPanel() {
                             </span>
                         )}
                     </div>
-                    <p className="text-base text-gray-400">
+                    <p className="text-base text-ink-secondary">
                         {t('settings.telegram.expiresAt', {
                             time: fmt.formatUserDateTime(link.expires_at, { hour: '2-digit', minute: '2-digit' }),
                         })}
                     </p>
                     {phase === 'waiting' ? (
-                        <p className="text-base text-gray-300" role="status">{t('settings.telegram.waiting')}</p>
+                        <p className="text-base text-chrome-ink" role="status">{t('settings.telegram.waiting')}</p>
                     ) : (
                         <div className="space-y-2">
-                            <p className="text-base text-gray-300" role="status">{t('settings.telegram.found')}</p>
+                            <p className="text-base text-chrome-ink" role="status">{t('settings.telegram.found')}</p>
                             <button
                                 aria-busy={confirming}
-                                className="min-h-11 rounded border border-teal-600 px-4 text-base text-teal-300 disabled:opacity-50"
+                                className="min-h-11 rounded border border-accent-border-strong px-4 text-base text-accent-ink disabled:opacity-50"
                                 disabled={confirming}
                                 onClick={() => void confirm()}
                                 type="button"
@@ -432,12 +432,12 @@ export default function TelegramLinkPanel() {
 
             {phase === 'confirmed' ? (
                 <div className="space-y-4">
-                    <p className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-3 text-base text-teal-200" role="status">
+                    <p className="rounded-lg border border-teal-800/50 appearance-light:border-accent-border bg-teal-950/30 appearance-light:bg-accent p-3 text-base text-chrome-level" role="status">
                         {t('settings.telegram.confirmed')}
                     </p>
                     {subscriptions ? (
-                        <div className="space-y-3 rounded-lg border border-gray-700/60 bg-surface-2 p-4">
-                            <h3 className="text-base font-semibold text-gray-200">
+                        <div className="space-y-3 rounded-lg border border-theme-separator/60 bg-surface-2 p-4">
+                            <h3 className="text-base font-semibold text-ink-emphasis">
                                 {t('settings.telegram.subscriptionsTitle')}
                             </h3>
                             <fieldset className="space-y-1.5" disabled={togglingType !== null}>
@@ -448,7 +448,7 @@ export default function TelegramLinkPanel() {
                                     return (
                                         <label
                                             key={sub.event_type}
-                                            className="flex min-h-11 items-center gap-3 text-base text-gray-200"
+                                            className="flex min-h-11 items-center gap-3 text-base text-ink-emphasis"
                                         >
                                             <input
                                                 type="checkbox"
@@ -463,36 +463,36 @@ export default function TelegramLinkPanel() {
                                     );
                                 })}
                             </fieldset>
-                            <div className="space-y-2 border-t border-gray-700/60 pt-3">
-                                <h4 className="text-base font-semibold text-gray-200">{t('settings.telegram.quietTitle')}</h4>
+                            <div className="space-y-2 border-t border-theme-separator/60 pt-3">
+                                <h4 className="text-base font-semibold text-ink-emphasis">{t('settings.telegram.quietTitle')}</h4>
                                 <div className="flex flex-wrap items-end gap-3">
-                                    <label className="text-base text-gray-300">
+                                    <label className="text-base text-chrome-ink">
                                         {t('settings.telegram.quietStart')}
-                                        <input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-base" />
+                                        <input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} className="mt-1 block min-h-11 rounded border border-chrome-search-border bg-transparent px-2 text-base" />
                                     </label>
-                                    <label className="text-base text-gray-300">
+                                    <label className="text-base text-chrome-ink">
                                         {t('settings.telegram.quietEnd')}
-                                        <input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-base" />
+                                        <input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} className="mt-1 block min-h-11 rounded border border-chrome-search-border bg-transparent px-2 text-base" />
                                     </label>
-                                    <label className="text-base text-gray-300">
+                                    <label className="text-base text-chrome-ink">
                                         {t('settings.telegram.maxPerHour')}
-                                        <input type="number" min={1} max={200} value={maxPerHour} onChange={(e) => setMaxPerHour(Number(e.target.value))} className="mt-1 block min-h-11 w-24 rounded border border-gray-600 bg-transparent px-2 text-base" />
+                                        <input type="number" min={1} max={200} value={maxPerHour} onChange={(e) => setMaxPerHour(Number(e.target.value))} className="mt-1 block min-h-11 w-24 rounded border border-chrome-search-border bg-transparent px-2 text-base" />
                                     </label>
-                                    <button type="button" onClick={() => void savePreferences()} className="min-h-11 rounded border border-teal-600 px-3 text-base text-teal-300">
+                                    <button type="button" onClick={() => void savePreferences()} className="min-h-11 rounded border border-accent-border-strong px-3 text-base text-accent-ink">
                                         {t('settings.telegram.quietSave')}
                                     </button>
                                 </div>
-                                {!quietStart && !quietEnd ? <p className="text-base text-gray-400">{t('settings.telegram.quietOff')}</p> : null}
-                                {prefsMsg ? <p className="text-base text-gray-300" role="status">{prefsMsg}</p> : null}
+                                {!quietStart && !quietEnd ? <p className="text-base text-ink-secondary">{t('settings.telegram.quietOff')}</p> : null}
+                                {prefsMsg ? <p className="text-base text-chrome-ink" role="status">{prefsMsg}</p> : null}
                             </div>
                         </div>
                     ) : null}
                     {subsError ? (
                         <div className="space-y-2">
-                            <p className="text-base text-gray-300" role="alert">{subsError}</p>
+                            <p className="text-base text-chrome-ink" role="alert">{subsError}</p>
                             <button
                                 type="button"
-                                className="min-h-11 rounded border border-teal-600 px-4 text-base text-teal-300"
+                                className="min-h-11 rounded border border-accent-border-strong px-4 text-base text-accent-ink"
                                 onClick={retryStatus}
                             >
                                 {t('settings.telegram.retry')}
@@ -504,22 +504,22 @@ export default function TelegramLinkPanel() {
                     <div className="flex flex-wrap gap-2">
                         <button
                             aria-busy={starting}
-                            className="min-h-11 rounded border border-gray-600 px-3 text-base text-gray-300 hover:text-white disabled:opacity-50"
+                            className="min-h-11 rounded border border-chrome-search-border px-3 text-base text-chrome-ink hover:text-ink-maximum disabled:opacity-50"
                             disabled={starting}
                             onClick={() => void start()}
                             type="button"
                         >
                             {starting ? t('settings.telegram.starting') : t('settings.telegram.reconnect')}
                         </button>
-                        <button type="button" disabled={unlinking} onClick={() => void unlink()} className="min-h-11 rounded border border-red-800 px-3 text-base text-red-300 disabled:opacity-50">
+                        <button type="button" disabled={unlinking} onClick={() => void unlink()} className="min-h-11 rounded border border-red-800 appearance-light:border-destructive px-3 text-base text-feedback-error-ink disabled:opacity-50">
                             {unlinking ? t('settings.telegram.unlinking') : t('settings.telegram.unlink')}
                         </button>
                     </div>
                 </div>
             ) : null}
 
-            {pollError ? <p className="text-base text-gray-400" role="alert">{pollError}</p> : null}
-            {error ? <p className="text-base text-gray-400" role="alert">{error}</p> : null}
+            {pollError ? <p className="text-base text-ink-secondary" role="alert">{pollError}</p> : null}
+            {error ? <p className="text-base text-ink-secondary" role="alert">{error}</p> : null}
         </section>
     );
 }

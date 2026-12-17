@@ -13,9 +13,9 @@ import { useThesisMutation } from './useThesisMutation';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 import { InfoTip } from '@/components/ui/info-tip';
 
-const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400';
-const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
-const ghost = 'inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 hover:border-teal-500/40 hover:text-teal-200 disabled:opacity-50';
+const input = 'min-h-11 w-full rounded-lg border border-theme-separator appearance-light:border-input bg-surface-0 px-3 text-base text-ink-heading placeholder:text-ink-secondary focus-visible:ring-2 focus-visible:ring-nav-active';
+const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-action-strong px-4 text-sm font-medium text-white hover:bg-action-strong-hover disabled:opacity-50';
+const ghost = 'inline-flex min-h-11 items-center rounded-lg border border-theme-separator px-3 text-sm font-medium text-ink-heading hover:border-accent-border/40 hover:text-chrome-level disabled:opacity-50';
 
 type Failure = { status?: number; message?: string };
 
@@ -73,12 +73,12 @@ export function InvestorProfileSettings() {
   });
 
   if (load === 'loading') {
-    return <p className="text-sm text-gray-400" role="status">{t('common.states.loading')}</p>;
+    return <p className="text-sm text-ink-secondary" role="status">{t('common.states.loading')}</p>;
   }
   if (load !== 'ready') {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm text-gray-300" role="alert">{failureText(t, load)}</p>
+        <p className="text-sm text-chrome-ink" role="alert">{failureText(t, load)}</p>
         <button type="button" className={ghost} onClick={() => {
           setLoad('loading');
           setAttempt((value) => value + 1);
@@ -90,7 +90,7 @@ export function InvestorProfileSettings() {
   }
   if (!username) {
     return (
-      <p className="text-sm text-gray-400">
+      <p className="text-sm text-ink-secondary">
         {t('research.investorProfile.usernameNeeded')}
       </p>
     );
@@ -101,17 +101,17 @@ export function InvestorProfileSettings() {
       onChange={() => { setNotice(null); setError(null); }}
       onSubmit={(event) => { event.preventDefault(); void save(); }}
     >
-      <label className="block text-sm text-gray-300">
+      <label className="block text-sm text-chrome-ink">
         {t('research.investorProfile.bioLabel')}
         <textarea
           className={`${input} py-2`} value={bio} maxLength={280} readOnly={busy} rows={2}
           onChange={(event) => setBio(event.target.value)}
         />
         {bio.length >= 240 && (
-          <span className="mt-1 block text-sm tabular-nums text-gray-400">{bio.length}/280</span>
+          <span className="mt-1 block text-sm tabular-nums text-ink-secondary">{bio.length}/280</span>
         )}
       </label>
-      <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
+      <label className="flex min-h-11 items-center gap-2 text-sm text-chrome-ink">
         <input
           type="checkbox" checked={profilePublic} disabled={busy}
           onChange={(event) => {
@@ -123,7 +123,7 @@ export function InvestorProfileSettings() {
         />
         {t('research.investorProfile.profilePublic')}
       </label>
-      <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
+      <label className="flex min-h-11 items-center gap-2 text-sm text-chrome-ink">
         <input
           type="checkbox" checked={portfolioPublic} disabled={busy || !profilePublic}
           onChange={(event) => setPortfolioPublic(event.target.checked)}
@@ -140,8 +140,8 @@ export function InvestorProfileSettings() {
           </Link>
         )}
       </div>
-      {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
-      <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
+      {error ? <p role="alert" className="text-sm text-feedback-error-ink">{error}</p> : null}
+      <p role="status" className="text-sm text-accent-ink empty:hidden">{notice}</p>
     </form>
   );
 }
@@ -154,33 +154,33 @@ function ProfileRow({ profile, onToggle, busy }: {
   const t = useT();
   const f = useFormat();
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-surface-2 appearance-light:border-border bg-surface-1 px-4 py-2">
       <Link
         href={investorProfileHref(profile.username)} prefetch={false}
-        className="inline-flex min-h-11 min-w-0 items-center font-semibold text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
+        className="inline-flex min-h-11 min-w-0 items-center font-semibold text-accent-ink hover:text-chrome-level [overflow-wrap:anywhere]"
       >
         @{profile.username}
       </Link>
       {profile.username.startsWith('demo_') && (
         <span
-          className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-sm font-semibold uppercase tracking-wide text-teal-300"
+          className="inline-flex min-h-6 items-center rounded-full border border-accent-border/40 px-2 text-sm font-semibold uppercase tracking-wide text-accent-ink"
           data-testid="community-demo-badge"
         >
           {t('research.communityTheses.demoBadge')}
         </span>
       )}
       {profile.mine && (
-        <span className="text-sm text-gray-400">
+        <span className="text-sm text-ink-secondary">
           {t('research.investorProfile.you')}
         </span>
       )}
       {profile.portfolio_public && (
-        <span className="text-sm text-gray-400">
+        <span className="text-sm text-ink-secondary">
           {t('research.investorProfile.publicPortfolioBadge')}
         </span>
       )}
       {(profile.bio || profile.followers > 0) && (
-        <span className="min-w-0 basis-full text-sm text-gray-400 [overflow-wrap:anywhere] sm:flex-1">
+        <span className="min-w-0 basis-full text-sm text-ink-secondary [overflow-wrap:anywhere] sm:flex-1">
           {profile.bio}
           {profile.bio && profile.followers > 0 ? ' · ' : ''}
           {profile.followers > 0
@@ -266,17 +266,17 @@ export function InvestorDiscoverPanel() {
   if (discover === undefined && following === undefined) {
     return (
       <section aria-labelledby="investor-discover-title" data-testid="investor-discover-loading">
-        <h2 id="investor-discover-title" className="text-base font-semibold text-gray-100">
+        <h2 id="investor-discover-title" className="text-base font-semibold text-ink-heading">
           {t('research.investorProfile.discoverTitle')}
         </h2>
-        <p className="mt-2 text-sm text-gray-400" role="status">{t('common.states.loading')}</p>
+        <p className="mt-2 text-sm text-ink-secondary" role="status">{t('common.states.loading')}</p>
       </section>
     );
   }
   return (
     <section aria-labelledby="investor-discover-title" className="space-y-4">
       <div>
-        <h2 id="investor-discover-title" className="text-base font-semibold text-gray-100">
+        <h2 id="investor-discover-title" className="text-base font-semibold text-ink-heading">
           {t('research.investorProfile.discoverTitle')}
         </h2>
         {/* CTA de compartir: el interruptor vivia solo en Ajustes y desde
@@ -293,12 +293,12 @@ export function InvestorDiscoverPanel() {
               que nace privado: repetirlo aquí era el mismo aviso dos
               veces seguidas. */}
           {!(Array.isArray(discover) && discover.length === 0) && (
-            <p className="min-w-0 flex-1 text-sm text-gray-400">
+            <p className="min-w-0 flex-1 text-sm text-ink-secondary">
               {t('research.investorProfile.shareNote')}
             </p>
           )}
         </div>
-        {error ? <p role="alert" className="mt-2 text-sm text-red-300">{error}</p> : null}
+        {error ? <p role="alert" className="mt-2 text-sm text-feedback-error-ink">{error}</p> : null}
         {discover === null || following === null ? (
           <button type="button" className={ghost} disabled={retrying} onClick={() => {
             setRetrying(true);
@@ -308,11 +308,11 @@ export function InvestorDiscoverPanel() {
           </button>
         ) : null}
         {discoverRows === null ? (
-          <p className="mt-2 text-sm text-gray-400" role="status">
+          <p className="mt-2 text-sm text-ink-secondary" role="status">
             {t('research.investorProfile.unavailable')}
           </p>
         ) : discoverRows === undefined ? (
-          <p className="mt-2 text-sm text-gray-400" role="status">
+          <p className="mt-2 text-sm text-ink-secondary" role="status">
             {t('common.states.loading')}
           </p>
         ) : discoverRows.length === 0 ? (
@@ -320,7 +320,7 @@ export function InvestorDiscoverPanel() {
           // perfil»: son los de Seguidos (debajo) o el tuyo. Solo el
           // vacío real se anuncia.
           Array.isArray(discover) && discover.length === 0 ? (
-            <p className="mt-2 text-sm text-gray-400">
+            <p className="mt-2 text-sm text-ink-secondary">
               {t('research.investorProfile.discoverEmpty')}
             </p>
           ) : null
@@ -340,15 +340,15 @@ export function InvestorDiscoverPanel() {
       {Array.isArray(discoverRows) && discoverRows.length === 0
         && Array.isArray(following) && following.length === 0 ? null : (
       <div>
-        <h3 className="text-sm font-semibold text-gray-100">
+        <h3 className="text-sm font-semibold text-ink-heading">
           {t('research.investorProfile.followingTitle')}
         </h3>
         {following === null ? (
-          <p className="mt-2 text-sm text-gray-400" role="status">
+          <p className="mt-2 text-sm text-ink-secondary" role="status">
             {t('research.investorProfile.unavailable')}
           </p>
         ) : following === undefined || following.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-sm text-ink-secondary">
             {following === undefined ? t('common.states.loading') : t('research.investorProfile.followingEmpty')}
           </p>
         ) : (
@@ -435,8 +435,8 @@ export function InvestorProfileActions({ username, initialFollowing, canCopy }: 
           </>
         )}
       </div>
-      {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
-      <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
+      {error ? <p role="alert" className="text-sm text-feedback-error-ink">{error}</p> : null}
+      <p role="status" className="text-sm text-accent-ink empty:hidden">{notice}</p>
     </div>
   );
 }
