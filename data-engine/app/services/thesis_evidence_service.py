@@ -47,7 +47,6 @@ from app.core.errors import redact_secrets
 from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import Company, Document, FinancialFact, MarketPrice, NewsEvent, Transcript
-from app.services.canonical_close import spot_preserves_official_identity
 from app.services.company_identity_verification import sec_identity_mismatch, sec_name_related_to_card
 from app.services.connectors import earnings_calendar as earnings_calendar_connector
 from app.services.connectors import sec_edgar as sec_edgar_connector
@@ -57,6 +56,7 @@ from app.services.date_format import format_date_es
 from app.services.fact_deletion import delete_financial_facts
 from app.services.number_parsing import parse_machine_decimal as _decimal
 from app.services.source_documents import get_or_create_source_document
+from app.services.spot_price_persistence import preserves_daily_bar, update_spot_price
 from app.valuation.currency import ISO_4217_CODES
 
 logger = logging.getLogger(__name__)
@@ -1208,16 +1208,9 @@ class ThesisEvidenceService:
                 if existing and existing.quote_currency not in (None, "USD"):
                     result.update({"status": "unknown_price_unit", "detail": "Quote sin unidad verificable para esta barra ajustada."})
                 elif existing:
-                    # Barra real ya persistida: se actualiza solo el close y se
-                    # preservan OHLC y el adjusted autentico de esa fecha.
-                    existing.close = price
-                    if volume is not None:
-                        existing.volume = volume
-                    # Barra oficial canonica: conserva fuente y unidad; solo
-                    # se refresca el close (ver canonical_close).
-                    if not spot_preserves_official_identity(existing.source):
-                        existing.source = "Finnhub"
-                        existing.quote_currency = "USD"
+                    if not preserves_daily_bar(existing):
+                        update_spot_price(db, existing, price=price, source="Finnhub",
+                                          volume=volume, quote_currency="USD")
                 else:
                     # Spot no es barra ajustada: adj_close NULL, nunca una copia
                     # de close que afirme un ajuste no realizado.
@@ -1236,7 +1229,10 @@ class ThesisEvidenceService:
                         )
                     )
                 if result["status"] != "unknown_price_unit":
-                    result.update({"status": "ok", "price": float(price), "price_as_of": quote_date.isoformat()})
+                    # La evidencia lleva su propia procedencia aunque ya haya
+                    # una barra oficial y no se guarde la foto en market_prices.
+                    result.update({"status": "ok", "price": float(price), "price_as_of": quote_date.isoformat(),
+                                   "close_basis": "spot_quote", "quote_currency": "USD"})
         else:
             result["detail"] = result.get("detail") or "Quote sin precio util (c<=0 o vacio)."
         try:

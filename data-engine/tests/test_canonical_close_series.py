@@ -17,7 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.orm import Session
 
 from app.models.entities import Base, Company, CorporateAction, MarketPrice, ResearchAlert
@@ -25,7 +25,7 @@ from app.services.alert_rule_service import AlertRuleService
 from app.services.canonical_close import (
     bare_ticker_spot_allowed,
     close_basis,
-    spot_preserves_official_identity,
+    is_official_close_source,
     spot_symbol_matches,
 )
 from app.services.financial_ingestion_service import FinancialIngestionService
@@ -69,9 +69,9 @@ def test_close_basis_declares_official_vs_spot():
     assert close_basis("Finnhub") == "spot_quote"
     assert close_basis("yahoo_finance_intraday") == "spot_quote"
     assert close_basis(None) == "spot_quote"
-    assert spot_preserves_official_identity("yfinance") is True
-    assert spot_preserves_official_identity("FMP") is False
-    assert spot_preserves_official_identity(None) is False
+    assert is_official_close_source("yfinance") is True
+    assert is_official_close_source("FMP") is False
+    assert is_official_close_source(None) is False
 
 
 def test_alert_observation_declares_official_series(db):
@@ -99,14 +99,17 @@ def test_alert_observation_declares_spot_series(db):
     assert result["observation"]["source"] == "FMP"
 
 
-def test_spot_writer_preserves_official_identity(db):
+@pytest.mark.parametrize("adjusted", [None, "49.5"])
+def test_fmp_spot_cannot_overwrite_official_close(db, adjusted):
     company = _company(db)
-    today = date(2026, 12, 17)
-    _price(db, company, day=today, close="50", adj="49.5")
+    day = date(2026, 9, 25)
+    bar = _price(db, company, day=day, close="50", adj=adjusted)
+    bar.open, bar.high, bar.low, bar.volume = 48, 52, 46, 123
+    db.commit()
 
     class _Fmp:
         async def quote(self, ticker):
-            ts = int(datetime(today.year, today.month, today.day, 20, tzinfo=UTC).timestamp())
+            ts = int(datetime(day.year, day.month, day.day, 20, tzinfo=UTC).timestamp())
             return [{"symbol": ticker, "price": 23.02, "timestamp": ts, "volume": 10, "currency": "USD"}]
 
     asyncio.run(
@@ -114,13 +117,11 @@ def test_spot_writer_preserves_official_identity(db):
     )
     db.commit()
 
-    row = db.scalar(select(MarketPrice).where(MarketPrice.company_id == company.id))
-    # El spot refresca el close del dia, pero la fila sigue siendo la barra
-    # oficial: misma fecha en la serie canonica, adj_close intacto. Antes la
-    # fuente pasaba a FMP y la ficha fechaba el cierre anterior.
-    assert row.close == Decimal("23.02")
-    assert row.adj_close == Decimal("49.5")
-    assert row.source == "yfinance"
+    row = db.scalars(select(MarketPrice).where(MarketPrice.company_id == company.id)).one()
+    assert (row.open, row.high, row.low, row.close, row.volume) == (48, 52, 46, 50, 123)
+    assert row.adj_close == (Decimal(adjusted) if adjusted is not None else None)
+    assert row.source == "yfinance" and row.quote_currency == "USD"
+    assert close_basis(row.source) == "official_close"
 
 
 def test_spot_writer_updates_spot_row(db):
@@ -140,7 +141,35 @@ def test_spot_writer_updates_spot_row(db):
 
     row = db.scalar(select(MarketPrice).where(MarketPrice.company_id == company.id))
     assert row.close == Decimal("51")
-    assert row.source == "FMP"
+    assert row.source == "FMP" and row.adj_close is None
+    assert close_basis(row.source) == "spot_quote"
+
+
+@pytest.mark.parametrize("official_source", [
+    "yfinance", "  YFINANCE  ", "\tYfInAnCe\t", "\r\n yfinance\v\f", "\u00a0yfinance\u2009\u3000",
+    "\x1cyfinance\x1f", "\u2028YFINANCE\u205f",
+])
+def test_fmp_spot_cannot_clobber_a_bar_promoted_after_its_local_read(db, official_source):
+    company = _company(db)
+    day = date(2026, 9, 25)
+    stale_spot = _price(db, company, day=day, close="48", source="FMP")
+    assert stale_spot.source == "FMP"
+    # Simulate an official write already visible to SQL, but not to the
+    # cached ORM instance used by the earlier spot read.
+    db.execute(update(MarketPrice).where(MarketPrice.id == stale_spot.id).values(
+        close=50, adj_close=None, volume=123, source=official_source,
+    ).execution_options(synchronize_session=False))
+    assert stale_spot.source == "FMP"
+
+    class _Fmp:
+        async def quote(self, ticker):
+            return [{"symbol": ticker, "price": 51, "volume": 999, "currency": "USD",
+                     "timestamp": int(datetime(2026, 9, 25, 20, tzinfo=UTC).timestamp())}]
+
+    asyncio.run(FinancialIngestionService()._add_spot_price(db, company, _Fmp(), company.ticker))
+    db.commit()
+    assert close_basis(official_source) == "official_close"
+    assert (stale_spot.close, stale_spot.adj_close, stale_spot.volume, stale_spot.source) == (50, None, 123, official_source)
 
 
 def test_split_after_last_close_abstains_price_alert(db):
