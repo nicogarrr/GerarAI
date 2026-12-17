@@ -140,6 +140,8 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     try { return window.sessionStorage.getItem(DISMISS_KEY); } catch { return null; }
   });
   const pending = useRef<AbortController | null>(null);
+  const statusRef = useRef<Status | null>(null);
+  const unknownStreak = useRef(0);
 
   const check = useCallback(async () => {
     if (pending.current || !navigator.onLine || document.visibilityState !== 'visible') return;
@@ -151,6 +153,22 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     window.clearTimeout(timeout);
     if (pending.current !== controller) return;
     pending.current = null;
+    // Un solo sondeo ilegible (timeout de 5 s con el motor lento, un
+    // 4xx transitorio) no sustituye el último estado conocido: la
+    // banda alternaba degradado -> «sin comprobar» -> degradado en
+    // sondeos consecutivos. El segundo desconocido seguido sí se
+    // pinta: ya no es un parpadeo, es que no se puede comprobar.
+    // Sin estado previo el desconocido se pinta al instante.
+    if (next.status === 'unknown' && statusRef.current !== null && statusRef.current !== 'unknown') {
+      unknownStreak.current += 1;
+      if (unknownStreak.current < 2) {
+        setChecking(false);
+        return;
+      }
+    } else {
+      unknownStreak.current = 0;
+    }
+    statusRef.current = next.status;
     setStatus(next.status);
     setProvidersOnly(next.providersOnly);
     setProviderIssues(next.providerIssues);
