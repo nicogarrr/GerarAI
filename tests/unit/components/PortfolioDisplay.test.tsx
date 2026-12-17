@@ -225,9 +225,10 @@ describe('DcaLevelChip y FairValueLine', () => {
         expect(b.container.textContent).toBe('…');
     });
 
-    it('motor DCA no disponible: Sin nivel con su explicacion', () => {
+    it('DCA sin evaluar no afirma que el motor esté inactivo', () => {
         render(<DcaLevelChip symbol="A" signals={{ fairValues: {}, dca: null }} />);
-        expect(screen.getByText('Sin nivel')).toHaveAttribute('title', expect.stringContaining('aún no está activo'));
+        expect(screen.getByText('Sin nivel')).toHaveAttribute('title', 'Este ticker aún no tiene nivel DCA evaluado.');
+        expect(screen.queryByText('Señales no disponibles')).not.toBeInTheDocument();
     });
 
     it('ticker sin nivel evaluado', () => {
@@ -242,9 +243,25 @@ describe('DcaLevelChip y FairValueLine', () => {
         expect(chip.getAttribute('title')).toContain('cierre');
     });
 
-    it('sin valor justo: lo dice', () => {
+    it('sin valor justo: guion visible y motivo en etiqueta accesible y título', () => {
         render(<FairValueLine symbol="A" price={10} priceCurrency="USD" signals={{ fairValues: {}, dca: null }} />);
-        expect(screen.getByText('Sin valor justo')).toBeInTheDocument();
+        const missing = screen.getByLabelText('Sin tesis publicada ni valoración del motor');
+        expect(missing).toHaveTextContent(/^—$/);
+        expect(missing).toHaveAttribute('title', 'Sin tesis publicada ni valoración del motor');
+        expect(screen.queryByText('Señales no disponibles')).not.toBeInTheDocument();
+    });
+
+    it('una lectura fallida se distingue de una lectura sin señales', () => {
+        const absent = { fairValues: {}, dca: null };
+        render(<>
+            <DcaLevelChip symbol="A" signals={absent} failed />
+            <FairValueLine symbol="A" price={10} priceCurrency="USD" signals={absent} failed />
+        </>);
+        const failures = screen.getAllByText('Señales no disponibles');
+        expect(failures).toHaveLength(2);
+        for (const status of failures) expect(status).toHaveAttribute('title', expect.stringContaining('Recarga la página para reintentarlo.'));
+        expect(screen.queryByText('Sin nivel')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Sin tesis publicada ni valoración del motor')).not.toBeInTheDocument();
     });
 
     const fair = (over = {}): any => ({ value: 120, source: 'tesis', label: 'Tesis v3', asOf: '2026-10-01', currency: 'USD', publishable: true, ...over });
