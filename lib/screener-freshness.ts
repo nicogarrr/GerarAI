@@ -132,7 +132,7 @@ export type ScreenDataDates = {
   oldest: string | null;
   /** Dato más reciente declarado entre todas las filas (YYYY-MM-DD). */
   latest: string | null;
-  /** Filas sin ninguna fecha declarada. */
+  /** Filas sin fecha válida: ninguna declarada, imposible o par invertido. */
   undated: number;
   /** Filas con fecha reciente pero sin la del dato más viejo. */
   partial: number;
@@ -143,7 +143,14 @@ export type ScreenDataDates = {
 const dayOf = (value: string | null | undefined): string | null => {
   if (!value) return null;
   const day = value.slice(0, 10);
-  return DATE_RE.test(day) ? day : null;
+  if (!DATE_RE.test(day)) return null;
+  // Fecha de calendario real, misma regla que la evidencia de precio de
+  // arriba: «2026-11-31» o «2026-02-30» cumplen el formato pero no
+  // existen; declararlas en el rango de la cabecera (con undated = 0)
+  // presentaba como fechado un dato roto. Sin exigir día laborable: un
+  // cierre fiscal puede caer en fin de semana.
+  const calendar = new Date(`${day}T12:00:00Z`);
+  return calendar.toJSON()?.slice(0, 10) === day ? day : null;
 };
 
 export function summarizeScreenDataDates(
@@ -157,7 +164,11 @@ export function summarizeScreenDataDates(
   for (const row of rows) {
     const rowLatest = dayOf(row.latest_data_at);
     const rowOldest = dayOf(row.oldest_data_at);
-    if (!rowLatest && !rowOldest) {
+    // Par invertido (el dato «más viejo» posterior al «más reciente»): al
+    // menos un extremo es erróneo y no se sabe cuál; la fila cuenta como
+    // sin fecha y ninguno de los dos entra en el rango, en vez de
+    // declarar un rango al revés como completo.
+    if ((!rowLatest && !rowOldest) || (rowLatest && rowOldest && rowOldest > rowLatest)) {
       undated += 1;
       continue;
     }
