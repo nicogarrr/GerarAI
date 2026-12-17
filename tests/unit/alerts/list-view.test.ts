@@ -84,6 +84,19 @@ describe('groupAlertEntries', () => {
         expect(entries[1].kind === 'single' && entries[1].duplicates).toBe(0);
     });
 
+    it('no pliega una activa con su copia silenciada, pausada o de otro canal', () => {
+        // Plegarlas dejaba la copia oculta disparando tras pausar la visible.
+        const entries = groupAlertEntries([
+            make('1', 'BKNG'),
+            make('2', 'BKNG', { snoozedUntil: '2099-01-01T00:00:00Z' }),
+            make('3', 'BKNG', { isActive: false }),
+            make('4', 'BKNG', { channels: ['email'] }),
+        ]);
+        const group = entries[0];
+        expect(group.kind === 'group' && group.alerts.map(({ alert }) => alert._id)).toEqual(['1', '2', '3', '4']);
+        expect(group.kind === 'group' && group.alerts.every(({ duplicates }) => duplicates === 0)).toBe(true);
+    });
+
     it('el recuento del grupo suma las copias plegadas', () => {
         const entries = groupAlertEntries([
             make('1', 'BKNG'),
