@@ -47,6 +47,23 @@ describe('AlertsList (lote 47)', () => {
         expect(screen.getByTestId('alerts-showing').textContent).toBe('Filas 1-2 de 2 valores');
     });
 
+    it('el desglose por origen cuenta las reglas filtradas, como el total', () => {
+        setup([
+            mk('a1', 'SAN', { source: 'user' }),
+            mk('a2', 'SAN', { source: 'thesis', condition: { operator: '>', value: 200 } }),
+            mk('a3', 'NVDA', { source: 'thesis' }),
+            mk('a4', 'ASTS', { source: 'thesis' }),
+        ]);
+        // Sin filtrar: el desglose suma el total (1 tuya + 3 automaticas = 4).
+        expect(screen.getByTestId('alerts-summary').textContent)
+            .toBe('4 reglas en 3 valores · 0 disparadas · 1 tuyas · 3 automáticas');
+        // Buscando SAN quedan 2: el desglose baja con el filtro en vez de
+        // seguir sumando las 4 de partida.
+        fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'SAN' } });
+        expect(screen.getByTestId('alerts-summary').textContent)
+            .toBe('2 reglas en 1 valor · 0 disparadas · 1 tuyas · 1 automáticas');
+    });
+
     it('chip de disparadas filtra y queda marcado; chip de silenciadas muestra las silenciadas', () => {
         setup([mk('a1', 'SAN'), mk('a2', 'ASTS', { lastTriggered: '2026-12-09T10:00:00Z' }), mk('a3', 'NVDA', { snoozedUntil: '2026-12-20T00:00:00Z' })]);
         fireEvent.click(screen.getByRole('button', { name: 'Disparadas' }));

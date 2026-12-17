@@ -34,8 +34,12 @@ CHAT_SOURCE_SYNTHESIS = (
     "each section you may cite ONLY the IDs listed in that same section of "
     "deterministic_sections (an ID that is valid elsewhere is rejected in a "
     "section whose own list does not contain it). "
+    "Compact output (latency: every generated token is waited on): each "
+    "section `body` at most 220 characters, one or two sentences with the "
+    "data and its period, never repeating the context; keep all 8 sections "
+    "and every exact citation that supports each claim. "
     "Also write `answer`: the user-facing reply, natural and brief Spanish "
-    "prose (under 900 characters). Clean format: the FIRST sentence answers "
+    "prose (under 700 characters). Clean format: the FIRST sentence answers "
     "the question directly (what, with the key figure in bold like "
     "**18,4 %**); then, only if it helps, a short '- ' list for the why. "
     "For any buy, sell, hold, valuation, allocation or thesis question the "
@@ -379,8 +383,12 @@ CHAT_SOURCE_SYNTHESIS_EN = (
     "each section you may cite ONLY the IDs listed in that same section of "
     "deterministic_sections (an ID that is valid elsewhere is rejected in a "
     "section whose own list does not contain it). "
+    "Compact output (latency: every generated token is waited on): each "
+    "section `body` at most 220 characters, one or two sentences with the "
+    "data and its period, never repeating the context; keep all 8 sections "
+    "and every exact citation that supports each claim. "
     "Also write `answer`: the user-facing reply, natural and brief English "
-    "prose (under 900 characters). Clean format: the FIRST sentence answers "
+    "prose (under 700 characters). Clean format: the FIRST sentence answers "
     "the question directly (what, with the key figure in bold like "
     "**18.4%**); then, only if it helps, a short '- ' list for the why. "
     "For any buy, sell, hold, valuation, allocation or thesis question the "
@@ -769,7 +777,7 @@ PROMPTS: dict[str, PromptDef] = {
         ),
         PromptDef(
             name="chat_source_synthesis",
-            version="source-aware-synthesis-v8",
+            version="source-aware-synthesis-v9",
             task="chat",
             text=CHAT_SOURCE_SYNTHESIS,
             text_en=CHAT_SOURCE_SYNTHESIS_EN,
