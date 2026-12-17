@@ -78,6 +78,15 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
   const canonicalCurrency = canonicalFairValue?.currency ?? null;
   const irrBasis = data.starting_point?.share_basis;
   const sameBasis = (irrBasis === 'adr' || irrBasis === 'ordinary_share') && irrBasis === canonicalFairValue?.share_basis;
+  // Coherencia TIR: una TIR sin precio de entrada ni valor terminal
+  // visibles no se puede auditar (salía 20,9 % con terminal/entrada N/D en
+  // otra superficie). Entrada y terminal viajan en el payload; si faltan o
+  // no son positivos, la TIR se declara N/D en vez de pintarse huérfana.
+  const entryPrice = data.starting_point?.price;
+  const terminalPrice = data.scenarios?.base?.horizons?.['10']?.exit_price;
+  const hasIrrBasis = typeof entryPrice === 'number' && Number.isFinite(entryPrice) && entryPrice > 0
+    && typeof terminalPrice === 'number' && Number.isFinite(terminalPrice) && terminalPrice > 0;
+  const shownIrr = hasIrrBasis ? data.base_irr_10 : null;
   const crossEngine = crossEngineReconciliation({
     canonicalValue: canonicalFairValue?.value,
     secondaryValue: data.weighted_value_per_share,
@@ -125,8 +134,8 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
           {t('research.shareholderIrr.probabilitySource', { choice: PROBABILITY_CHOICE_KEYS[data.probabilities.choice] ? t(PROBABILITY_CHOICE_KEYS[data.probabilities.choice]) : data.probabilities.choice })}
         </p>
       ) : null}
-      <p className="text-sm text-gray-300">
-        {t('research.shareholderIrr.irr10')}: {data.base_irr_10 !== null && data.base_irr_10 !== undefined ? formatPct(data.base_irr_10 * 100, locale) : t('research.shareholderIrr.notAvailable')}
+      <p className="text-sm text-gray-300" data-testid="irr-basis">
+        {t('research.shareholderIrr.irr10', { entry: formatPlain(hasIrrBasis ? entryPrice : null, locale), terminal: formatPlain(hasIrrBasis ? terminalPrice : null, locale) })}: {shownIrr !== null && shownIrr !== undefined ? formatPct(shownIrr * 100, locale) : t('research.shareholderIrr.notAvailable')}
         {data.discount_rate !== null && data.discount_rate !== undefined ? (
           <span className="text-gray-400"> · {t('research.shareholderIrr.discountRate', { rate: formatPct(data.discount_rate * 100, locale) })}</span>
         ) : null}
