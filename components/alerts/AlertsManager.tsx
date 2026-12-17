@@ -5,6 +5,7 @@ import { usePrivateViewCache } from '@/components/PrivateViewCacheScope';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Bell, Check, EyeOff, FileSearch, History, Plus, RefreshCcw, Send } from 'lucide-react';
 // Espejo de la validación de createAlert (lib/actions/alerts.actions.ts).
@@ -15,7 +16,7 @@ import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import { decrementOpenCount } from '@/lib/alerts/badge';
-import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, ALERTS_STALE_POLL_MAX, ALERTS_STALE_POLL_MS, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
+import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, ALERTS_STALE_POLL_MAX, ALERTS_STALE_POLL_MS, alertsStaleUpdating, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
@@ -772,7 +773,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         // El sondeo de frescura no marca busy: deshabilitar filtros y
         // paginación cada 15 s mientras el motor refresca en fondo
         // convertía el «actualizando…» en una bandeja inutilizable.
-        if (!quiet) setPageBusy(true);
+        if (!quiet) {
+            setPageBusy(true);
+            // Recarga pedida a mano (paginación, filtro o reintento de la
+            // copia fechada): el sondeo de frescura vuelve a contar desde
+            // cero, o tras agotarse el tope la bandeja quedaba fechada
+            // para siempre aunque el usuario reintentara.
+            setStalePollAttempt(0);
+        }
         try {
             const next = await fetchAlertInbox(offset, priorityOnly);
             if (!mayMutate() || request !== pageSeq.current) return;
@@ -1742,7 +1750,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         ) : null}
                     </h3>
                     {page ? (
-                        <AlertInboxPager page={page} busy={pageBusy || triaging.size > 0} stale={inboxError || !!loadError}
+                        <AlertInboxPager page={page} busy={pageBusy || triaging.size > 0} stale={inboxError || !!loadError} updating={alertsStaleUpdating(stalePollAttempt)}
                             onChange={(offset, priorityOnly) => void loadPage(offset, priorityOnly)} />
                     ) : pageBusy ? null : (() => {
                         const openItems = distinctTriggered.filter((item) => item.status === 'open');
@@ -1925,10 +1933,18 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 </div>
             ) : null}
             {loading ? (
-                <div className="space-y-3 py-8">
-                    {/* Un único texto de carga accesible; el spinner es decorativo. */}
-                    <div aria-hidden="true" className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-gray-700 border-t-teal-300" />
-                    <div className="text-center text-sm text-gray-500">{cardT('common.states.loadingAlerts')}</div>
+                <div className="space-y-3 py-4" role="status" aria-busy="true">
+                    {/* Mismo esqueleto de filas que el loading.tsx de ruta:
+                        antes la ruta mostraba esqueleto y al montar el
+                        gestor caía a un spinner suelto sobre vacío, dos
+                        cargas distintas para la misma espera. Un único
+                        texto accesible; las filas son decorativas. */}
+                    <span className="sr-only">{cardT('common.states.loadingAlerts')}</span>
+                    <div aria-hidden="true" className="space-y-3">
+                        {Array.from({ length: 4 }).map((_, index) => (
+                            <Skeleton className="h-14 w-full" key={index} />
+                        ))}
+                    </div>
                 </div>
             ) : loadError && !cachedAt ? (
                 <SectionLoadError
