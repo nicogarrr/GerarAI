@@ -9,17 +9,17 @@ const stats = { median: null, percentile_10: null, percentile_25: null, percenti
 function data(series: ValuationHistoryResponse['series']): ValuationHistoryResponse {
     return {
         ticker: 'ASTS', currency: 'USD', adr_ratio: null, years_requested: 3, series,
-        statistics: { pe: stats, ev_to_fcf: stats, ev_to_revenue: stats },
+        statistics: { pe: stats, ev_to_ebitda: stats, price_to_fcf: stats, price_to_revenue: stats, price_to_book: stats, ev_to_fcf: stats, ev_to_revenue: stats },
         coverage: { points: series.length, complete_valuation_points: 0, missing_by_metric: {} },
         split_basis: { rule: '', splits: [], price_basis_unknown_years: [] },
         point_in_time: { as_of: '2026-12-17', price_rule: '', fact_rule: '', restatements: '', excluded_not_public: [] },
-        definitions: { price: '', fcf_per_share: '', revenue_per_share: '', pe: 'Price / EPS', ev_to_fcf: '', ev_to_revenue: '' },
+        definitions: { price: '', fcf_per_share: '', revenue_per_share: '', pe: 'Price / EPS', ev_to_ebitda: '', price_to_fcf: '', price_to_revenue: '', price_to_book: '', ev_to_fcf: '', ev_to_revenue: '' },
     };
 }
 
 const point = (year: number, eps: number | null, pe: number | null) => ({
     year, price: 50, eps, fcf_per_share: null, revenue_per_share: null,
-    pe, ev_to_fcf: null, ev_to_revenue: null, source_ids: {},
+    pe, ev_to_ebitda: null, price_to_fcf: null, price_to_revenue: null, price_to_book: null, ev_to_fcf: null, ev_to_revenue: null, source_ids: {},
 });
 
 describe('PER histórico: motivo del N/D', () => {
