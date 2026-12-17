@@ -3,6 +3,7 @@ import os
 import re
 import threading
 import time
+from dataclasses import replace as _replace_row
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -1150,34 +1151,64 @@ def _maybe_spawn_projection_refresh(key, tenant_id, cache_scope) -> None:
 
 
 def _projection_note_user_action(db, affected_ids: set[int], action: str) -> None:
-    """La acción del usuario se refleja ya en la copia, sin re-triar todo.
+    """La acción del usuario se refleja ya en las copias, sin re-triar todo.
 
     Reconocer/resolver/silenciar retira el representante de la copia
     abierta (la acción cierra también las copias plegadas del mismo
-    hecho, así que el refresco de fondo no promueve ninguna).
-    Reabrir no puede inventar su fila de triaje: marca generación y el
-    refresco la trae (la generación distinta refresca al instante y la
-    copia se declara por su edad, ver _PROJECTION_FRESH_S). La fecha
-    as_of no se toca.
+    hecho, así que el refresco de fondo no promueve ninguna). La copia
+    de backlog se actualiza igual: reconocer pasa el representante a
+    reconocido (fuera del conteo abierto y de «por revisar», con la
+    severidad efectiva capada a media como en el triaje) y
+    resolver/silenciar lo retira. Sin esto el resumen de backlog
+    (Inicio y panel «Qué cambió», que no declara fecha) seguía
+    contando el hecho ya descartado como abierto y por revisar hasta
+    que la cadencia de refresco lo convergía, mientras la campana y
+    la bandeja ya lo habían bajado: las superficies no cuadraban.
+    Reabrir no puede inventar su fila de triaje: marca generación en
+    ambas copias y el refresco la trae (la generación distinta
+    refresca al instante y la copia se declara por su edad, ver
+    _PROJECTION_FRESH_S). La fecha as_of no se toca.
     """
     tenant_id = db.info.get("tenant_id") if hasattr(db, "info") else None
     if tenant_id is None:
         return
-    key = (db.get_bind(), tenant_id, "open")
+    refresh = []
     with _projection_guard:
-        generation = _projection_generations.get(key, 0) + 1
-        _projection_generations[key] = generation
-        entry = _projection_cache.get(key)
-        if entry is not None and action in ("acknowledge", "resolve", "snooze"):
-            # La muestra de Inicio puede haber elegido otra copia del hecho
-            # antes del refresco: retirar también el representante anterior.
-            representatives = [row for row in entry[2] if row.id not in affected_ids]
-            _projection_cache[key] = (
-                entry[0], entry[1], representatives, entry[3], generation,
-            )
-            entry = _projection_cache[key]
-    if entry is not None and _projection_expensive(entry):
-        _maybe_spawn_projection_refresh(key, tenant_id, "open")
+        for scope in ("open", "backlog"):
+            key = (db.get_bind(), tenant_id, scope)
+            generation = _projection_generations.get(key, 0) + 1
+            _projection_generations[key] = generation
+            entry = _projection_cache.get(key)
+            if entry is None:
+                continue
+            if action in ("acknowledge", "resolve", "snooze"):
+                if scope == "backlog" and action == "acknowledge":
+                    representatives = [
+                        _replace_row(
+                            row, status="acknowledged",
+                            effective_severity=(
+                                "medium"
+                                if row.effective_severity in ("critical", "high")
+                                else row.effective_severity
+                            ),
+                        ) if row.id in affected_ids else row
+                        for row in entry[2]
+                    ]
+                else:
+                    # La muestra de Inicio puede haber elegido otra copia
+                    # del hecho antes del refresco: retirar también el
+                    # representante anterior.
+                    representatives = [
+                        row for row in entry[2] if row.id not in affected_ids
+                    ]
+                entry = (
+                    entry[0], entry[1], representatives, entry[3], generation,
+                )
+                _projection_cache[key] = entry
+            if _projection_expensive(entry):
+                refresh.append((key, scope))
+    for key, scope in refresh:
+        _maybe_spawn_projection_refresh(key, tenant_id, scope)
 
 
 def _alert_projection_meta(db, statement, now, *, cache_scope=None):
@@ -2062,6 +2093,12 @@ def archive_alert_backlog(
             archived += 1
         db.commit()
         _OPEN_COUNT_CACHE.invalidate(_open_count_cache_key(db))
+        # Archivar es resolver en bloque: sin reflejarlo en las copias,
+        # la bandeja y el resumen seguían contando los archivados como
+        # abiertos (y como candidatos a archivar) hasta el refresco.
+        _projection_note_user_action(
+            db, {alert.id for alert in candidates}, "resolve",
+        )
     return {
         "dry_run": payload.dry_run,
         "scanned": scanned,
