@@ -155,8 +155,8 @@ def run_job(run_id: int, *, reasoner=None, session_factory=None) -> None:
     import contextlib
 
     from app.models.entities import Company
-    from app.services.company_resolver import resolve_company
     from app.services.async_bridge import run_from_any_context
+    from app.services.company_resolver import resolve_company
     from app.services.expert_team.service import build_team, run_context
     from app.services.expert_team.thesis_store import prepare_team_report
 

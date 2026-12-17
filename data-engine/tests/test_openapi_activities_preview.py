@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 
-
 SPEC_PATH = Path(__file__).resolve().parents[1] / "openapi.json"
 PREVIEW = "/api/portfolio/activities/import/preview"
 

@@ -21,8 +21,8 @@ from app.models.community_thesis import (
     CommunityThesisLike,
     CommunityThesisPublication,
 )
-from app.services import company_forum as forum
 from app.services import community_thesis_service as service
+from app.services import company_forum as forum
 from app.services.community_demo_seed import (
     cleanup_community_demo,
     seed_community_demo,

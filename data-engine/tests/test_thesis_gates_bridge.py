@@ -62,7 +62,6 @@ import pytest
 # El aislamiento vive SOLO en el subproceso hijo: este módulo no parchea
 # nada global (un parche de socket al importarse no se restauraría y
 # afectaría a la recolección y a tests ajenos) ni importa app.
-
 from evals.gates import GATES  # noqa: E402
 
 DATA_ENGINE_ROOT = Path(__file__).resolve().parents[1]

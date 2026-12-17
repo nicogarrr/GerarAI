@@ -9,8 +9,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.services.connectors.yahoo import YahooFinanceClient
 from app.services import extended_quote_service as ext_svc
+from app.services.connectors.yahoo import YahooFinanceClient
 from app.services.extended_quote_service import ExtendedQuoteService, parse_extended_chart
 
 START = 1791466200  # 2026-10-08 13:30 UTC, regular US open.
