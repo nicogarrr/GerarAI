@@ -110,3 +110,19 @@ test('pure remains unitless outside the dedicated margin overlay', () => {
         }
     }
 });
+
+
+test('keeps source rate aliases and localized monetary suffixes distinct', () => {
+    for (const format of renderers) {
+        for (const unit of ['fraccion', 'fracción']) {
+            assert.match(format(0.25, unit, 'es'), /^25,0\s?%$/);
+            assert.equal(format(0.25, unit, 'en'), '25.0%');
+        }
+        assert.equal(format(12.5, 'USD_per_unit', 'es'), '12,5 USD por unidad');
+        assert.equal(format(12.5, 'USD_per_unit', 'en'), '12.5 USD per unit');
+        assert.equal(format(118.25, 'GBp_per_share', 'es'), '118,25 p/acción');
+        assert.equal(format(118.25, 'GBp_per_share', 'en'), 'p118.25/share');
+    }
+    assert.equal(formatProvenanceValue(3.1, 'USD/share', 'es'), '3,10 US$/acción');
+    assert.equal(formatProvenanceValue(3.1, 'USD/share', 'en'), '3.1 USD/share');
+});
