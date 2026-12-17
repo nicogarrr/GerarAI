@@ -139,11 +139,27 @@ def test_other_tenant_never_reads_cached_projection(db, monkeypatch):
 
 
 def _expensive(monkeypatch):
-    """Toda proyección cuenta como cara: el SWR fechado se activa."""
+    """Toda proyección cuenta como cara: el SWR fechado se activa.
+
+    La cadencia mínima de refresco se anula para que estos tests
+    observen el refresco inmediato; la cadencia y la ventana de
+    frescura tienen su propio test con las constantes reales.
+    """
     monkeypatch.setattr(routes, "_PROJECTION_SWR_MIN_COMPUTE_S", -1.0)
+    monkeypatch.setattr(routes, "_PROJECTION_REFRESH_MIN_S", 0.0)
     spawned = []
     monkeypatch.setattr(routes, "_projection_spawn", spawned.append)
     return spawned
+
+
+def _age_projection(db, seconds):
+    """Envejece la copia cacheada de este tenant sin tocar su huella."""
+    with routes._projection_guard:
+        for key, entry in list(routes._projection_cache.items()):
+            if key[1] == db.info["tenant_id"]:
+                routes._projection_cache[key] = (
+                    entry[0], entry[1] - seconds, entry[2], entry[3], entry[4],
+                )
 
 
 def test_expensive_projection_serves_dated_copy_under_churn(db, monkeypatch):
@@ -163,7 +179,10 @@ def test_expensive_projection_serves_dated_copy_under_churn(db, monkeypatch):
     _alert(db, "swr-nueva", severity="high")
     db.commit()
     second = alert_inbox(db=db)
-    assert second.stale is True
+    # La copia tiene segundos: se sirve vigente aunque la huella se
+    # haya movido por churn (antes stale=True permanente en /alerts,
+    # «actualizando…» sin fin) y el refresco va en fondo.
+    assert second.stale is False
     assert second.as_of == first.as_of
     assert second.open_count.open == 3
     assert len(calls) == 1
@@ -229,9 +248,10 @@ def test_user_action_reflected_in_dated_copy_without_retriage(db, monkeypatch):
 
     second = alert_inbox(db=db)
     # La reconocida no resucita en la copia y nadie pagó otro triaje.
+    # La copia es joven y ya refleja la acción: vigente, con su fecha.
     assert second.open_count.open == 2
     assert target not in [item.id for item in second.items]
-    assert second.stale is True
+    assert second.stale is False
     assert second.as_of == first.as_of
     assert len(calls) == 1
 
@@ -266,7 +286,7 @@ def test_action_on_another_copy_removes_cached_representative(db, monkeypatch, a
     )
 
     page = alert_inbox(db=db)
-    assert page.stale and page.as_of == first.as_of
+    assert not page.stale and page.as_of == first.as_of
     assert [item.id for item in page.items] == [latest[1].id]
     assert page.open_count.high == page.total == 1
     assert routes.open_alerts_count(db=db) == page.open_count
@@ -290,14 +310,22 @@ def test_failed_projection_refresh_keeps_dated_copy_and_backs_off(db, monkeypatc
     first = alert_inbox(db=db)
     _alert(db, "fallo-nueva", severity="high")
     db.commit()
-    assert alert_inbox(db=db).stale is True
+    # Copia joven: vigente mientras el refresco en fondo lo intenta.
+    assert alert_inbox(db=db).stale is False
     spawned[0]()
     again = alert_inbox(db=db)
-    assert again.stale is True
     assert again.as_of == first.as_of
     assert again.open_count.open == 1
     assert len(spawned) == 1
     assert len(calls) == 1
+    # Si el refresco sigue fallando y la copia supera la ventana de
+    # frescura, se declara fechada (stale) y el backoff impide
+    # relanzar el triaje en cada lectura.
+    _age_projection(db, routes._PROJECTION_FRESH_S + 60)
+    aged = alert_inbox(db=db)
+    assert aged.stale is True
+    assert aged.as_of == first.as_of
+    assert len(spawned) == 1
 
 
 def test_projection_of_thousands_of_facts_counts_as_expensive():
@@ -338,3 +366,43 @@ def test_store_projection_rejects_stale_generation_atomically():
     assert routes._projection_cache[key][2] == ["vieja"]
     assert routes._store_projection(key, ("fp2",), 2.0, ["nueva"], 2.0, 1)
     assert routes._projection_cache[key][2] == ["nueva"]
+
+
+def test_fresh_window_and_refresh_cadence_under_constant_churn(db, monkeypatch):
+    """Churn constante no deja la bandeja «actualizando…» para siempre.
+
+    Con las constantes reales: una copia joven con la huella movida se
+    sirve vigente y NO relanza el triaje entero en cada lectura; al
+    superar la cadencia mínima se refresca en fondo una vez y la
+    copia nueva ya incluye el churn.
+    """
+    for i in range(3):
+        _alert(db, f"cadencia-{i}", severity="high")
+    db.commit()
+    calls = _counting(monkeypatch)
+    monkeypatch.setattr(routes, "_PROJECTION_SWR_MIN_COMPUTE_S", -1.0)
+    spawned = []
+    monkeypatch.setattr(routes, "_projection_spawn", spawned.append)
+    monkeypatch.setattr(routes, "_projection_session", lambda: Session(db.get_bind()))
+
+    first = alert_inbox(db=db)
+    assert first.stale is False and first.open_count.open == 3
+
+    _alert(db, "cadencia-nueva", severity="high")
+    db.commit()
+    young = alert_inbox(db=db)
+    assert young.stale is False
+    assert young.open_count.open == 3
+    assert spawned == []
+
+    # Pasada la cadencia mínima (pero dentro de la ventana de
+    # frescura) la siguiente lectura refresca en fondo una sola vez.
+    _age_projection(db, routes._PROJECTION_REFRESH_MIN_S + 1)
+    due = alert_inbox(db=db)
+    assert due.stale is False
+    assert len(spawned) == 1
+    spawned[0]()
+    fresh = alert_inbox(db=db)
+    assert fresh.stale is False
+    assert fresh.open_count.open == 4
+    assert len(calls) == 2

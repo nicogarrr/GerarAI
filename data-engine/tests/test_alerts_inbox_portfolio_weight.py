@@ -1,8 +1,9 @@
-"""Bandeja priorizada por peso en cartera (741 reglas, 534 valores).
+"""Orden determinista de la bandeja: severidad, cartera, fecha.
 
-Dentro de cada banda: primero empresas en cartera, después severidad
-efectiva, después peso en posiciones y por último recencia. Sin
-posiciones el orden es el anterior (severidad/recencia).
+Dentro de cada banda de estado: severidad efectiva primero (una
+crítica ajena nunca queda tras una alta propia), a igual severidad
+empresas en cartera, después recencia, peso e id como desempate
+total. Es el criterio declarado en la UI de /alerts.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -53,30 +54,29 @@ def _position(db, company, value_base, *, quantity="10", hold=None):
     ))
 
 
-def test_inbox_prioriza_cartera_severidad_y_peso(db):
+def test_inbox_ordena_severidad_cartera_y_fecha(db):
     grande = _company(db, "GRANDE")   # 75 % de las posiciones
     chica = _company(db, "CHICA")     # 25 %
     fuera = _company(db, "FUERA")     # sin posición
     _position(db, grande, "750")
     _position(db, chica, "250")
-    # Crítica sin posición y más reciente: no encabeza sobre la cartera.
+    # Crítica sin posición y más reciente: la severidad manda sobre la
+    # cartera, pero a igual severidad la posición desempata antes que
+    # la fecha, así que la crítica chica encabeza.
     _alert(db, fuera, "fuera-crit", "critical", hours_ago=0)
-    # Alta de la mayor posición antes que crítica de la posición chica:
-    # dentro de cartera manda severidad, así que la crítica chica va
-    # antes que la alta grande; ambas antes que la crítica sin posición.
     _alert(db, grande, "grande-alta", "high", hours_ago=2)
     _alert(db, chica, "chica-crit", "critical", hours_ago=3)
-    # A igual severidad en cartera manda el peso, no la recencia.
+    # A igual severidad y ambas en cartera manda la recencia, no el peso.
     _alert(db, chica, "chica-alta", "high", hours_ago=0)
     db.commit()
 
     page = alert_inbox(limit=15, offset=0, priority_only=True, db=db)
 
     assert [item.ticker for item in page.items] == [
-        "CHICA", "GRANDE", "CHICA", "FUERA",
+        "CHICA", "FUERA", "CHICA", "GRANDE",
     ]
     weights = [item.metadata.get("portfolio_weight_pct") for item in page.items]
-    assert weights == [25.0, 75.0, 25.0, None]
+    assert weights == [25.0, None, 25.0, 75.0]
 
 
 def test_sin_posiciones_orden_anterior(db):

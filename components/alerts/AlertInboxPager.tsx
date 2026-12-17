@@ -12,6 +12,20 @@ const LABELS = {
     info: 'alerts.triggered.groupSeverityInfo',
 } as const;
 
+// Hora de la copia fechada; con día y mes si no es de hoy en Madrid:
+// «Datos de las 23:41» de ayer se leía como de hoy.
+function formatAsOf(asOf: string, locale: string): string {
+    const date = new Date(asOf);
+    const day = new Intl.DateTimeFormat('en-CA', {
+        year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Madrid',
+    });
+    const sameDay = day.format(date) === day.format(new Date());
+    return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-ES', {
+        ...(sameDay ? {} : { day: 'numeric', month: 'short' }),
+        hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid',
+    }).format(date);
+}
+
 const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300 disabled:opacity-50 aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-pressed:border-teal-400 aria-pressed:bg-teal-950/50 aria-pressed:text-teal-200';
 
 export default function AlertInboxPager({ page, busy, stale, onChange }: {
@@ -99,13 +113,13 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
                 </nav>
             ) : null}
         </div>
+        {/* Criterio de orden a la vista, una línea: sin él, que una
+            alta propia vaya tras una crítica ajena o que las fechas no
+            bajen en orden se leía como un orden incoherente. */}
+        <p className="mt-2 text-sm text-gray-400">{t('alerts.triggered.orderNote')}</p>
         {page.stale && page.asOf ? (
-            <p className="mt-2 text-sm tabular-nums text-gray-400" role="status">
-                {t('alerts.triggered.asOf', {
-                    time: new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-ES', {
-                        hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid',
-                    }).format(new Date(page.asOf)),
-                })}
+            <p className="mt-1 text-sm tabular-nums text-gray-400" role="status">
+                {t('alerts.triggered.asOf', { time: formatAsOf(page.asOf, locale) })}
             </p>
         ) : null}
     </>;

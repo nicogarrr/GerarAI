@@ -10,6 +10,15 @@ export const INBOX_PAGE_SIZE = 15;
  *  60 s el badge volvía coherente, pero solo tras recargar a mano). */
 export const ALERTS_RATE_RETRY_MS = 61_000;
 
+/** Sondeo mientras la bandeja se declara fechada (page.stale): el motor
+ *  refresca la proyección en fondo y sin sondeo el «actualizando…»
+ *  quedaba fijo hasta recargar a mano aunque el refresco hubiera
+ *  terminado segundos después. 15 s deja terminar un refresco típico
+ *  (~11 s medidos) sin martillear; el tope acota el sondeo a ~3 min y
+ *  después manda la fecha declarada, sin bucle infinito. */
+export const ALERTS_STALE_POLL_MS = 15_000;
+export const ALERTS_STALE_POLL_MAX = 12;
+
 /** Metadatos de la misma lectura que las filas. No estimarlos desde la página. */
 export type AlertInboxMeta = {
     total: number;

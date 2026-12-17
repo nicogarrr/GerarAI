@@ -63,4 +63,18 @@ describe('AlertInboxPager', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Ver historial' }));
         expect(onChange).toHaveBeenCalledExactlyOnceWith(0, false);
     });
+
+    it('declara el criterio de orden y fecha la copia fechada con día si no es de hoy', () => {
+        render(
+            <LocaleProvider locale="es">
+                <AlertInboxPager
+                    page={{ ...page, stale: true, asOf: '2026-12-10T22:41:00Z' }}
+                    busy={false} stale={false} onChange={vi.fn()}
+                />
+            </LocaleProvider>,
+        );
+        expect(screen.getByText(/Orden: severidad \(crítica primero\)/)).toBeVisible();
+        // 10 dic 23:41 en Madrid: con día, no solo la hora.
+        expect(screen.getByRole('status')).toHaveTextContent(/10 dic.*23:41.*actualizando/);
+    });
 });
