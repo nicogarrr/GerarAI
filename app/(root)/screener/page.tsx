@@ -84,6 +84,9 @@ function screenerMarketCap(value: number, currency: string | null | undefined, l
 
 // Solo el proveedor confirma la divisa, nunca se infiere del ticker.
 function screenerPrice(price: number, currency: string | null | undefined, locale: Locale = 'es'): string {
+  // Precio no positivo/no finito = N/D, nunca «0,00 US$» (misma regla que
+  // la watchlist): un cero del proveedor no es una cotización.
+  if (!Number.isFinite(price) || price <= 0) return naFor(locale);
   return isValidCurrencyCode(currency)
     ? formatPrice(price, currency, {}, undefined, locale)
     : formatNumber(price, { minimumFractionDigits: 2, maximumFractionDigits: 2 }, undefined, locale);
@@ -416,7 +419,10 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
   };
   const capNoteOf = (row: (typeof rows)[number]) => (row.marketCap != null && row.marketCap > 0 && row.marketCapSource
     ? `${row.marketCapSource}|${row.marketCapAsOf ?? ''}` : null);
-  const modalCapNote = modeOf(rows.map(capNoteOf));
+  // La nota de procedencia describe la tabla VISIBLE: con ?q= la moda de
+  // las filas ocultas declaraba una fuente/fecha que ninguna fila mostrada
+  // tenía (y marcaba como excepción a la única visible).
+  const modalCapNote = modeOf(visibleRows.map(capNoteOf));
   const uniformCapNote = modalCapNote ? modalCapNote.split('|') : null;
   const allCurrencyMissing = visibleRows.length > 0 && visibleRows.every((row) => !isValidCurrencyCode(row.currency));
   // Solo se trasladan el sector y el orden validados. Un reintento no
@@ -458,7 +464,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
     );
   };
   // Un indice sin precio real (fallo del proveedor) no se pinta como $0.00.
-  const validIndices = indicesResult.data.filter((i) => i.price > 0);
+  const validIndices = indicesResult.data.filter((i) => Number.isFinite(i.price) && i.price > 0);
   // «Desconectado» solo lo decide el error PROPIO de índices (5xx o sin red
   // según el helper común, no un 4xx): antes se miraba el fallo del screener,
   // así una ruta caída apagaba la tarjeta de la otra y viceversa. Con la
@@ -697,8 +703,8 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
                         </td>
                         <td data-col="change" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colChange')}</span>
-                          <span className={`text-base font-semibold tabular-nums ${changeToneClass(r.changePercent ?? null)}`}>
-                            {r.changePercent == null ? naFor(locale) : formatPercent(r.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, undefined, locale)}
+                          <span className={`text-base font-semibold tabular-nums ${changeToneClass(r.changePercent != null && Number.isFinite(r.changePercent) && r.changePercent >= -100 ? r.changePercent : null)}`}>
+                            {r.changePercent == null || !Number.isFinite(r.changePercent) || r.changePercent < -100 ? naFor(locale) : formatPercent(r.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, undefined, locale)}
                           </span>
                         </td>
                         <td data-col="mktcap" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4 md:text-right">
@@ -815,7 +821,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
 
       <ValuationSummaryGrid quotes={visibleRows.map(s => ({
         symbol: s.symbol,
-        price: s.price,
+        price: Number.isFinite(s.price) && s.price > 0 ? s.price : null,
         currency: s.currency ?? null,
         // Misma sesión que declara la fila de la tabla, también en la tarjeta.
         priceAsOf: s.priceDate ?? (s.priceTimestampKind === 'quote' && s.priceAsOf ? sessionDateEt(s.priceAsOf) : null),
