@@ -39,6 +39,7 @@ from app.services import thesis_comments as community
 from app.services.community_thesis_rules import looks_like_ticker
 from app.services.position_value import position_base_value
 from app.services.thesis_comments import CommentError
+from app.services.thesis_social_copy import public_alias
 from app.valuation.currency import normalize_currency
 
 TOKEN_PREFIX = "gls_"
@@ -159,7 +160,8 @@ def _public(row: SharedList, *, mine: bool = False) -> dict:
     return {
         "id": row.id, "kind": row.kind, "title": row.title,
         "description": row.description, "visibility": row.visibility,
-        "author": row.author_username, "items": row.items or [],
+        # Alias aparcado («~…»): interno; sin nombre público viaja vacío.
+        "author": public_alias(row.author_username) or "", "items": row.items or [],
         "created_at": community._aware(row.created_at),
         "revoked": row.revoked_at is not None, "mine": mine,
     }

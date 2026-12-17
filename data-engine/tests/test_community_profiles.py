@@ -604,6 +604,69 @@ def test_released_alias_parks_without_disclosing_profile_id_or_listing_old_profi
     assert restored["username"] == "luz_nueva" and restored["portfolio_public"] is True
 
 
+def test_parked_alias_never_paints_as_author_in_community(api, sessions):
+    """Al liberar luz_3 y reclamarlo otra cuenta, el contenido del autor
+    anterior queda aparcado con «~token» en BD: ese valor interno no puede
+    salir como autor en tesis, comentarios, foro, hub ni listas."""
+    from app.models import CompanyPost
+    from app.models.community_thesis import CommunityThesisComment
+    from app.services import community_thesis_service, company_forum, shared_lists
+
+    tenant_id = _seed(api, sessions)
+    assert _opt_in(api).status_code == 200
+    created = api("/api/community/lists", {
+        "kind": "model", "title": "Cartera modelo", "visibility": "community"})
+    assert created.status_code == 201, created.text
+    with sessions() as db:
+        company = db.scalar(sa.select(Company).where(Company.ticker == "NVDA"))
+        doc = KnowledgeDocument(
+            tenant_id=tenant_id, title="Tesis", document_type="own_thesis",
+            ticker="NVDA", language="es", status="ready", metadata_={})
+        db.add(doc)
+        db.flush()
+        pub = CommunityThesisPublication(
+            tenant_id=tenant_id, user_id="account-a", author_username="luz_3",
+            document_id=doc.id, title="Tesis", ticker="NVDA",
+            visibility="public", version=1)
+        db.add(pub)
+        db.flush()
+        db.add_all([
+            CommunityThesisComment(
+                tenant_id=tenant_id, user_id="account-a",
+                author_username="luz_3", publication_id=pub.id, body="nota"),
+            CompanyPost(tenant_id=tenant_id, user_id="account-a",
+                        company_id=company.id, author_username="luz_3",
+                        body="foro"),
+        ])
+        db.commit()
+        pub_id = pub.id
+    opened = api("/api/community/profile/me",
+                 {"bio": "Cuenta nueva", "profile_public": True},
+                 actor="account-b", alias="luz_3", method="PUT")
+    assert opened.status_code == 200, opened.text
+    assert api("/api/community/profiles", actor="account-c",
+               alias="mar").status_code == 200
+    with sessions() as db:
+        parked = db.scalar(sa.select(
+            CommunityThesisPublication.author_username).where(
+                CommunityThesisPublication.id == pub_id))
+        assert parked.startswith("~")
+        tenant_c = db.scalar(sa.select(Tenant.id).where(
+            Tenant.external_id == "account-c"))
+        db.info.update(tenant_id=tenant_c, user_id="account-c", username="mar")
+        feed = community_thesis_service.feed(db)
+        comments = community_thesis_service.list_comments(db, pub_id)
+        forum = company_forum.feed(db, "NVDA")
+        hub = company_forum.hub(db)
+        library = shared_lists.community_library(db)
+    assert [item["author"] for item in feed["items"]] == [None]
+    assert [item["author"] for item in comments["items"]] == [None]
+    assert [post["author"] for post in forum["posts"]] == [""]
+    assert [post["author"] for post in hub["recent"]] == [""]
+    assert [row["author"] for row in library["lists"]] == [""]
+    assert "~" not in repr((feed, comments, forum, hub, library))
+
+
 def test_failed_alias_claim_does_not_commit_parking_of_previous_profile(api, sessions, monkeypatch):
     from app.services import community_profiles
 
