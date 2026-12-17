@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { RATING_KEYS } from '@/lib/research/rating-keys';
+import { isPublicShareLimited } from '@/lib/research/public-share-fetch';
 import { getPublicThesis } from '@/lib/research/public-thesis';
 import { cn } from '@/lib/utils';
 
@@ -30,7 +31,7 @@ async function readPublicThesis(token: string) {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { token } = await params;
   const [thesis, t] = await Promise.all([readPublicThesis(token), getT()]);
-  if (!thesis || typeof thesis === 'string') {
+  if (!thesis || thesis === 'offline' || isPublicShareLimited(thesis)) {
     return { title: t('researchShared.publicThesis.unavailableTitle'), robots: { index: false, follow: false }, referrer: 'no-referrer' };
   }
   return {
@@ -45,7 +46,8 @@ export default async function PublicThesisPage({ params }: PageProps) {
   const { token } = await params;
   const [thesis, t, f, locale] = await Promise.all([readPublicThesis(token), getT(), getFormat(), getLocale()]);
   if (thesis === null) notFound();
-  if (typeof thesis === 'string') return <PublicShareRetry limited={thesis === 'limited'} />;
+  if (thesis === 'offline') return <PublicShareRetry limited={false} />;
+  if (isPublicShareLimited(thesis)) return <PublicShareRetry limited retryAfterSeconds={thesis.retryAfterSeconds} />;
 
   const published = thesis.published_at
     ? f.formatUserDate(thesis.published_at, { dateStyle: 'long' }, '')

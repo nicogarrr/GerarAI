@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { fetchPublicShare, type PublicShareRead } from './public-share-fetch';
+import { fetchPublicShare, isPublicShareLimited, type PublicShareRead } from './public-share-fetch';
 
 import type { components } from '@/lib/research/openapi.generated';
 
@@ -24,5 +24,5 @@ export async function getPublicSharedList(
       && list.items.every((item) => typeof item?.symbol === 'string'),
   );
   // Un 200 con una revocación explícita tampoco debe mostrar la instantánea.
-  return list && typeof list !== 'string' && list.revoked ? null : list;
+  return list && list !== 'offline' && !isPublicShareLimited(list) && list.revoked ? null : list;
 }

@@ -50,6 +50,7 @@
     "invalidTicker": "Enter a valid ticker.",
     "invalidAlertId": "Invalid alert ID.",
     "rateLimit": "Too many requests. Wait a moment and try again.",
+    "rateLimitWait": "Too many requests. Wait {seconds} seconds before retrying.",
     "unexpected": "An unexpected error occurred.",
     "unknown": "The operation couldn't be completed. Please try again.",
     "reload": "Reload"

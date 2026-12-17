@@ -80,7 +80,7 @@ describe('/t/[token]', () => {
     });
 
     it.each(['limited', 'offline'])('%s admite reintento sin mostrar la tesis ni su token', async (state) => {
-        mocks.getPublicThesis.mockResolvedValue(state);
+        mocks.getPublicThesis.mockResolvedValue(state === 'limited' ? { kind: 'limited', retryAfterSeconds: null } : state);
         const page = await PublicThesisPage({ params: params('gts_local') });
         const { prelude } = await prerender(page);
         const html = await new Response(prelude).text();
@@ -91,6 +91,16 @@ describe('/t/[token]', () => {
         const meta = await generateMetadata({ params: params('gts_local') });
         expect(meta.referrer).toBe('no-referrer');
         expect(meta.robots).toEqual({ index: false, follow: false });
+    });
+
+    it('incorpora el Retry-After de la tesis al aviso inicial y no imprime el token', async () => {
+        mocks.getPublicThesis.mockResolvedValue({ kind: 'limited', retryAfterSeconds: 30 });
+        const page = await PublicThesisPage({ params: params('gts_local') });
+        const { prelude } = await prerender(page);
+        const html = await new Response(prelude).text();
+        expect(html).toContain('errors.friendly.rateLimitWait');
+        expect(html).toContain('disabled');
+        expect(html).not.toContain('gts_local');
     });
 
     it('metadata: noindex siempre, con y sin tesis', async () => {
