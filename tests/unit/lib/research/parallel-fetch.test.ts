@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    degradedReasons, launchResearchBatch, pick, researchFailureReason, settleResearchBatch, splitSettleByEntry, type ResearchSettled,
+    degradedReasons, isTransientResearchFailure, launchResearchBatch, pick, researchFailureReason, settleResearchBatch, splitSettleByEntry, type ResearchSettled,
 } from '@/lib/research/parallel-fetch';
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -25,6 +25,38 @@ describe('settleResearchBatch', () => {
         ]);
         expect(out[0]).toEqual({ key: 'a', ok: true, value: 1 });
         expect(out[1]).toMatchObject({ key: 'b', ok: false, reason: 'x' });
+    });
+    it('un fallo transitorio se reintenta solo una vez y recupera (TIR en frio)', async () => {
+        const retry = vi.fn(async () => 42);
+        const err = Object.assign(new Error('motor 503'), { code: 'RESEARCH_API_ERROR', statusCode: 503 });
+        const p = settleResearchBatch([{ key: 'tir', promise: Promise.reject(err), retry }], 12_000);
+        await vi.advanceTimersByTimeAsync(401);
+        expect(await p).toEqual([{ key: 'tir', ok: true, value: 42 }]);
+        expect(retry).toHaveBeenCalledTimes(1);
+    });
+    it('un 4xx no se reintenta: no se arregla solo', async () => {
+        const retry = vi.fn(async () => 42);
+        const err = Object.assign(new Error('no encontrado'), { code: 'RESEARCH_API_ERROR', statusCode: 404 });
+        const out = await settleResearchBatch([{ key: 'x', promise: Promise.reject(err), retry }], 12_000);
+        expect(out[0]).toMatchObject({ key: 'x', ok: false, reason: 'no encontrado' });
+        expect(retry).not.toHaveBeenCalled();
+    });
+    it('el primer intento colgado deja sitio al reintento dentro del presupuesto', async () => {
+        const retry = vi.fn(async () => 7);
+        const p = settleResearchBatch(
+            [{ key: 'slow', promise: new Promise<number>(() => {}), retry }],
+            12_000,
+        );
+        await vi.advanceTimersByTimeAsync(8_401);
+        expect(await p).toEqual([{ key: 'slow', ok: true, value: 7 }]);
+        expect(retry).toHaveBeenCalledTimes(1);
+    });
+    it('isTransientResearchFailure distingue transitorio de permanente', () => {
+        expect(isTransientResearchFailure(Object.assign(new Error('x'), { statusCode: 429 }))).toBe(true);
+        expect(isTransientResearchFailure(Object.assign(new Error('x'), { code: 'EXTERNAL_API_ERROR' }))).toBe(true);
+        expect(isTransientResearchFailure(new DOMException('t', 'TimeoutError'))).toBe(true);
+        expect(isTransientResearchFailure(Object.assign(new Error('x'), { statusCode: 400 }))).toBe(false);
+        expect(isTransientResearchFailure(new Error('boom'))).toBe(false);
     });
     it('una tarea colgada se corta por presupuesto como timeout', async () => {
         const hang = new Promise<number>(() => {});
