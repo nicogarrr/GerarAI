@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { isPublicShareLimited } from '@/lib/research/public-share-fetch';
 import { getPublicSharedList } from '@/lib/research/public-shared-list';
+import { communityPublicAlias } from '@/lib/research/community-public-alias';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +40,7 @@ export default async function PublicSharedListPage({ params }: PageProps) {
   if (list === null) notFound();
   if (list === 'offline') return <PublicShareRetry limited={false} />;
   if (isPublicShareLimited(list)) return <PublicShareRetry limited retryAfterSeconds={list.retryAfterSeconds} />;
+  const author = communityPublicAlias(list.author);
   return (
     <main className="container max-w-3xl py-8 sm:py-12" id="content">
       <div className="flex flex-wrap items-center gap-2">
@@ -58,7 +60,9 @@ export default async function PublicSharedListPage({ params }: PageProps) {
         <p className="mt-2 text-base leading-6 text-gray-300">{list.description}</p>
       )}
       <p className="mt-2 text-sm text-gray-400">
-        {t('research.sharedLists.publicNote', { author: list.author })}
+        {author
+          ? t('research.sharedLists.publicNote', { author })
+          : t('research.sharedLists.publicNoteWithoutAuthor')}
       </p>
       <ul className="mt-6 divide-y divide-gray-800 rounded-xl border border-gray-800 bg-surface-1 px-4">
         {list.items.map((item) => (

@@ -6,6 +6,7 @@ import { CommunityHubJump } from '@/components/research/CommunityHubJump';
 import { CommunityTheses } from '@/components/research/CommunityTheses';
 import { InvestorDiscoverPanel } from '@/components/research/InvestorProfilePanel';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
+import { communityPublicAlias } from '@/lib/research/community-public-alias';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
 import UsernameForm from '@/components/settings/UsernameForm';
@@ -228,6 +229,11 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
     </p>
   ) : null;
 
+  const postAuthor = (value: ForumHubPost['author']) => {
+    const author = communityPublicAlias(value);
+    return author ? <> · <span className="font-medium text-teal-300">@{author}</span></> : null;
+  };
+
   // Una sola tarjeta de comentario para Descubrir y para tus seguidas:
   // eran dos copias identicas del mismo JSX (autor, puntos, util, tesis
   // vinculada, evidencia) que podian divergir en silencio.
@@ -240,8 +246,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
       >
         <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
           <span className="font-semibold text-gray-100">{post.ticker}</span>
-          {' · '}
-          {post.author ? <span className="font-medium text-teal-300">@{post.author}</span> : null}
+          {postAuthor(post.author)}
           {isDemoPost(post) ? demoBadge : null}
           {' · '}
           <time dateTime={post.created_at}>

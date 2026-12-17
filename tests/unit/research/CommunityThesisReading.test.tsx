@@ -4,9 +4,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { CommunityTheses } from '@/components/research/CommunityTheses';
 import { createFormatters } from '@/lib/format';
+import { createTranslator } from '@/lib/i18n/translate';
 
-const { feed, detail, comments, report, notifications } = vi.hoisted(() => ({
+const { feed, detail, comments, report, notifications, translation } = vi.hoisted(() => ({
   feed: vi.fn(), detail: vi.fn(), comments: vi.fn(), report: vi.fn(), notifications: vi.fn(),
+  translation: { locale: undefined as 'es' | 'en' | undefined },
 }));
 
 vi.mock('@/lib/actions/community-comment-review.actions', () => ({ reportUploadedComment: report }));
@@ -16,7 +18,7 @@ vi.mock('@/components/forms/MutationForm', () => ({
   MutationForm: ({ children }: { children: ReactNode }) => <form>{children}</form>,
 }));
 vi.mock('@/lib/i18n/server', () => ({
-  getT: async () => (key: string) => key,
+  getT: async () => translation.locale ? createTranslator(translation.locale) : (key: string) => key,
   getFormat: async () => createFormatters('es'),
 }));
 vi.mock('@/lib/actions/community-theses.actions', () => ({
@@ -40,6 +42,7 @@ const full = { ...thesis, corrections: [], chunks: [{ chunk_index: 0, content: '
 
 beforeEach(() => {
   vi.clearAllMocks();
+  translation.locale = undefined;
   feed.mockResolvedValue({ items: [], total: 0, offset: 0, hasMore: false, nextOffset: null });
   notifications.mockResolvedValue(null);
   detail.mockResolvedValue(full);
@@ -152,4 +155,30 @@ it('cada aviso de actividad enlaza a su tesis y el comentario a la conversación
   expect(links[2]).toHaveAttribute(
     'href', '/comunidad?tesis=A%20%26%20B&leer=10#community-thesis-10',
   );
+});
+
+
+it.each([
+  ['es', 'Nuevo comentario en «Tesis 100»', 'Nuevo «me gusta» en la tesis «Tesis 111»', 'Se ha creado una copia de «Tesis 112»', '@lector ha comentado «Tesis 101»'],
+  ['en', 'New comment on “Tesis 100”', 'New like on “Tesis 111”', 'A copy of “Tesis 112” was created', '@lector commented on “Tesis 101”'],
+] as const)('avisa sin autor en la lista principal y plegada (%s)', async (locale, comment, like, fork, named) => {
+  translation.locale = locale;
+  notifications.mockResolvedValue({ items: Array.from({ length: 13 }, (_, i) => ({
+    kind: i === 0 || i === 1 ? 'comment' : i === 12 ? 'fork' : 'like',
+    publication_id: 100 + i, publication_title: `Tesis ${100 + i}`,
+    actor: i === 1 ? 'lector' : i === 12 ? '~parked-fixture' : null,
+    excerpt: i === 0 ? 'Extracto' : null, created_at: null,
+  })) });
+  render(await CommunityTheses({ query: 'A & B' }));
+  const links = screen.getAllByTestId('community-thesis-notification-link');
+  expect(links).toHaveLength(13);
+  expect(links[0]).toHaveTextContent(comment);
+  expect(links[0]).toHaveTextContent('Extracto');
+  expect(links[0]).toHaveAttribute('href', '/comunidad?tesis=A%20%26%20B&leer=100#community-thesis-comments-100');
+  expect(links[1]).toHaveTextContent(named);
+  expect(links[11].closest('details')).not.toBeNull();
+  expect(links[11]).toHaveTextContent(like);
+  expect(links[12]).toHaveTextContent(fork);
+  expect(links[12]).toHaveAttribute('href', '/comunidad?tesis=A%20%26%20B&leer=112#community-thesis-112');
+  for (const link of [links[0], links[11], links[12]]) expect(link).not.toHaveTextContent(/@|~parked-fixture/);
 });
