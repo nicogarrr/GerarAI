@@ -9,7 +9,7 @@
  * - La biblioteca de listas no repite las tuyas (van en Tus listas) y
  *   una subsección vacía junto a la otra con contenido no se pinta.
  * - La sección tranquila no repite Cartas/Aprender/Inversores: ya van
- *   en el índice del hub (HubChildren).
+ *   en el acordeón del lateral.
  * - Copiar cartera, pesos de la cartera pública y canales de aviso:
  *   explicación en la (i) junto al botón/título.
  * - Perfil inversor sin contadores a cero.
@@ -45,7 +45,7 @@ test('listas compartidas: la biblioteca no repite las tuyas ni anuncia vacíos',
 
 test('comunidad tranquila sin navegación duplicada', () => {
   const hub = source('app/(root)/comunidad/page.tsx');
-  assert.match(hub, /<HubChildren hubHref="\/comunidad" compact \/>/);
+  assert.doesNotMatch(hub, /HubChildren/); // sin subnav duplicada del lateral
   assert.doesNotMatch(hub, /community-quiet-reading/);
   assert.doesNotMatch(hub, /hubQuietReading/);
 });
