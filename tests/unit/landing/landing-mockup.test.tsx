@@ -33,6 +33,19 @@ describe('LandingMockup: marco inicial según el viewport', () => {
         expect(screen.getByRole('button', { name: 'Ver en tablet' })).toHaveAttribute('aria-pressed', 'true');
     });
 
+    it('la captura de ordenador no se precarga y el marco reserva su alto', () => {
+        const { container } = render(<LandingMockup />);
+        const img = container.querySelector('img');
+        // Sin priority/fetchPriority alto: en móvil esa captura se
+        // sustituye al hidratar y precargarla competía con el primer
+        // pintado para acabar descartada.
+        expect(img).toHaveAttribute('loading', 'lazy');
+        expect(img?.getAttribute('fetchpriority')).not.toBe('high');
+        const frame = container.querySelector('[data-landing-mockup-frame]');
+        expect(frame?.className).toContain('min-h-[25.5rem]');
+        expect(frame?.className).toContain('lg:min-h-0');
+    });
+
     it('viewport de escritorio conserva la maqueta de ordenador', () => {
         vi.stubGlobal('matchMedia', fakeMatchMedia(null));
         render(<LandingMockup />);
