@@ -17,19 +17,27 @@ export function MonthlyReportCard() {
     if (busy || !/^\d{4}-\d{2}$/.test(month)) return;
     setBusy(true);
     setNotice(null);
-    const result = await getMonthlyReport(month);
-    setBusy(false);
-    if (!result.ok) {
+    try {
+      const result = await getMonthlyReport(month);
+      if (!result.ok) {
+        setNotice(t('export.monthly.unavailable'));
+        return;
+      }
+      const blob = new Blob([result.data.markdown], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `gerarai-informe-${month}.md`;
+        anchor.click();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch {
       setNotice(t('export.monthly.unavailable'));
-      return;
+    } finally {
+      setBusy(false);
     }
-    const blob = new Blob([result.data.markdown], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `gerarai-informe-${month}.md`;
-    anchor.click();
-    URL.revokeObjectURL(url);
   }
 
   return (
