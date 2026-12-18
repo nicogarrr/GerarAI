@@ -180,14 +180,19 @@ def test_profile_lists_uploaded_community_theses_not_private(api, sessions):
                 ticker=ticker, visibility=visibility, version=1))
         db.commit()
     _opt_in(api)
-    for actor, alias in (("account-b", "norte"), ("account-a", "luz_3")):
+    # La marcada [DEMO] solo la ve su titular en su perfil; para otro
+    # lector queda fuera de la vista, igual que en el feed (#10551).
+    for actor, alias, expected in (
+            ("account-b", "norte", {"De pago"}),
+            ("account-a", "luz_3", {"[DEMO] MSFT", "De pago"})):
         payload = api("/api/community/profiles/luz_3", actor=actor,
                       alias=alias).json()
         uploaded = {t["title"]: t for t in payload["theses"]
                     if t["publication_id"] is not None}
-        assert set(uploaded) == {"[DEMO] MSFT", "De pago"}
-        assert uploaded["[DEMO] MSFT"]["ticker"] == "MSFT"
-        assert uploaded["[DEMO] MSFT"]["visibility"] == "public"
+        assert set(uploaded) == expected
+        if "[DEMO] MSFT" in uploaded:
+            assert uploaded["[DEMO] MSFT"]["ticker"] == "MSFT"
+            assert uploaded["[DEMO] MSFT"]["visibility"] == "public"
         assert uploaded["De pago"]["ticker"] is None
         assert uploaded["De pago"]["visibility"] == "paid"
         # La generada publicada sigue saliendo junto a las subidas.

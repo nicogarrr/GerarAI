@@ -21,13 +21,13 @@ import {
 type Decision = 'approved' | 'rejected';
 type Confirmation = { decision: Decision; ticker: string; versionId: number };
 
-const BLOCK_REASON_KEYS: Record<Exclude<ThesisApproveBlockReason, 'already_published'>, string> = {
+const BLOCK_REASON_KEYS = {
     insufficient_data: 'research.thesisApprove.reason.insufficientData',
     draft_failed_audit: 'research.thesisApprove.reason.failedAudit',
     not_approvable_status: 'research.thesisApprove.reason.notPublishable',
     empty_content: 'research.thesisApprove.reason.emptyContent',
     withheld: 'research.thesisApprove.reason.withheld',
-};
+} as const satisfies Record<Exclude<ThesisApproveBlockReason, 'already_published'>, string>;
 
 /**
  * Aprobacion manual de la ultima tesis (POST /thesis/{ticker}/approve).

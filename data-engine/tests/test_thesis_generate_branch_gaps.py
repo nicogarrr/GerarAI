@@ -381,15 +381,24 @@ def test_sincronizacion_de_blockers_que_falla_no_rompe_la_tesis(db, monkeypatch)
     assert _version_count(db) == 1
 
 
-def test_fingerprint_distinto_crea_nueva_version_sin_forzar(db, monkeypatch):
-    """Sin force: si la huella cambia (p. ej. otra huella del modelo), hay versión nueva."""
+def test_fingerprint_distinto_mismo_contenido_reutiliza_y_estampa(db, monkeypatch):
+    """Sin force: huella distinta con contenido visible idéntico no
+    versiona (puerta de contenido, ASTS v52-v75); la huella nueva queda
+    estampada y solo un contenido distinto crea versión."""
     _company(db)
     service = _service(monkeypatch, VALUATION_OK)
     first = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
+    huella_inicial = first.input_fingerprint
     monkeypatch.setattr(module.LongTermModelService, "build",
                         lambda *a, **k: {"persistence": {"input_fingerprint": "otra-huella"}})
     second = service._generate_atomic(db, "POOL", stored_evidence_only=True)
-    assert second.id != first.id
+    assert second.id == first.id
+    assert _version_count(db) == 1
+    assert second.input_fingerprint != huella_inicial
+    monkeypatch.setattr(service.valuation_service, "value_company",
+                        lambda *a: {**VALUATION_OK, "base_value": 101})
+    third = service._generate_atomic(db, "POOL", stored_evidence_only=True)
+    assert third.id != first.id
     assert _version_count(db) == 2
 
 

@@ -267,10 +267,11 @@ describe('sortPriorityAlerts: cola determinista de Inicio = bandeja', () => {
       item(5, 'high', { status: 'acknowledged' }),
       item(6, 'high', { portfolioWeightPct: 60, triggeredAt: '2026-12-14T11:00:00Z' }),
     ];
-    // Crítica ajena antes que alta propia; a igual severidad y peso,
+    // Ámbito de cartera primero (#10549): las altas propias (60 %) van
+    // separadas antes que la crítica ajena; a igual severidad y peso,
     // recencia y luego id descendente; media abierta antes que alta
     // reconocida (banda de la bandeja).
-    expect(sortPriorityAlerts(input, now).map((i) => i.id)).toEqual([2, 6, 3, 1, 4, 5]);
+    expect(sortPriorityAlerts(input, now).map((i) => i.id)).toEqual([6, 3, 1, 2, 4, 5]);
     expect(input.map((i) => i.id)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
