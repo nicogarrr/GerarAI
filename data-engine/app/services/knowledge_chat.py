@@ -549,9 +549,12 @@ async def ask_library(db: Session, question: str, *, scope: str = "letters",
             analysis = knowledge_analysis.validate(parse_json_response(response.text), sources)
             if analysis is None:
                 return degraded_analysis(result)
+            # Son notas del servidor, no prosa del modelo. No deben hacer que
+            # una respuesta inglesa parezca una mezcla de idiomas.
             analysis_text = " ".join(
-                value
-                for value in _iter_strings(analysis)
+                value for key, field in analysis.items()
+                if key not in {"aviso", "probabilidades"}
+                for value in _iter_strings(field)
             )
             if inspect_text(analysis_text, expected_language=current_language()):
                 return degraded_analysis(result)

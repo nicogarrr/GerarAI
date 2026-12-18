@@ -104,7 +104,7 @@ def _cited(item, sources: dict) -> dict | None:
     name = item.get("nombre")
     if name is not None:
         name = _plain(name, 1, 120)
-        if name is None:
+        if name is None or not quoted_figures_supported(name, quote):
             return None
         out["nombre"] = name
     return out
