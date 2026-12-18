@@ -1,5 +1,5 @@
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
-import type { AlertInboxMeta } from '@/lib/alerts/inbox';
+import { ALERTS_READ_TIMEOUT_MS, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import type { TriggeredAlertDelivery, UserAlertsResult } from '@/lib/actions/alerts.actions';
 
@@ -24,12 +24,14 @@ export type AlertsInboxArrival =
 
 /** Plazo de la lectura de la lista en /alerts. Sin él, con el motor
  *  degradado la GET quedaba colgada y la página enseñaba «Cargando
- *  alertas…» permanente (verificado en vivo 2026-12-11; a las 16:11 la
- *  misma página había cargado 793 reglas en segundos). 15 s es generoso
- *  frente a una carga sana y está muy por debajo del cuelgue observado:
- *  al expirar, el fetch rechaza y AlertsManager pinta su error inline con
- *  reintento, como ante un HTTP 5xx. */
-export const ALERTS_OVERVIEW_TIMEOUT_MS = 15_000;
+ *  alertas…» permanente (verificado en vivo 2026-12-11). Es el mismo
+ *  presupuesto que la bandeja (ALERTS_READ_TIMEOUT_MS): reglas y
+ *  muestra también leen del motor con el tope de 30 s en servidor, y
+ *  abortar a los 15 s descartaba respuestas válidas tardías dejando
+ *  error de carga aunque el dato llegaba. Al expirar, el fetch rechaza
+ *  y AlertsManager pinta su error inline con reintento, como ante un
+ *  HTTP 5xx. La bandeja va en paralelo con su propio plazo. */
+export const ALERTS_OVERVIEW_TIMEOUT_MS = ALERTS_READ_TIMEOUT_MS;
 
 type AlertPreview = Pick<AlertsOverviewData, 'telegramStatus' | 'recent'> & {
     result: Extract<UserAlertsResult, { ok: true }>;
