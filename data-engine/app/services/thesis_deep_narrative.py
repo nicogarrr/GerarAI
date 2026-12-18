@@ -18,8 +18,11 @@ fuente sale y que no sabemos. El anclaje es por construccion:
   para que el despliegue pueda verificar que la tesis usa el modelo Go
   configurado y no otro.
 
-Cualquier fallo (flag, proveedor, presupuesto, red, JSON o validacion) deja la
-narrativa existente intacta: esta capa nunca empeora la capa determinista.
+Cualquier fallo (flag, proveedor, presupuesto, red, JSON o validacion) degrada
+a una sintesis DETERMINISTA estructurada desde el mismo paquete de hechos
+(fundamentales, valoracion de esta corrida, noticias/filings con cita y
+fecha): sin modelo, sin cifras nuevas y etiquetada como factual. Solo sin
+un minimo de hechos anclados se devuelve None.
 """
 
 from __future__ import annotations
@@ -1304,6 +1307,137 @@ def allow_slow_call(db: Session, seconds: int = SLOW_CALL_IDLE_SECONDS) -> None:
         logger.warning("narrativa extensa: no se pudo ampliar el plazo de la transacción", exc_info=True)
 
 
+# ---------------------------------------------------------------------------
+# Fallback determinista: narrativa estructurada SIN modelo de lenguaje.
+# Cada parrafo copia un hecho del paquete (cifra-campo-unidad-periodo ya
+# verificados por el codigo) y su fuente; no se redacta ni se infiere nada
+# nuevo. La hipotesis viaja etiquetada como interpretacion en su seccion.
+# ---------------------------------------------------------------------------
+
+_FALLBACK_REASON_LABELS = {
+    "flag_off": "la narrativa con modelo está desactivada",
+    "provider_unavailable": "el proveedor de modelo no está disponible",
+    "paid_model_risk": "el proveedor configurado no es de coste cero confirmado",
+    "budget_unavailable": "el presupuesto de modelo no permite la llamada",
+    "provider_error": "el proveedor de modelo falló o su cuota está degradada",
+    "validation_failed": "la salida del modelo no superó la validación de anclaje",
+    "deterministic_only": "se genera sin modelo de lenguaje",
+}
+
+
+def _fact_bucket(texto: str) -> str:
+    low = texto.lower()
+    if any(marker in low for marker in (
+        "hipótesis de trabajo", "inputs de valoración ausentes",
+        "datos operativos del marco sin dato", "hueco del barrido",
+        "comparación con la cotización n/d", "escenario pesimista (bear) n/d",
+        "fuera de rango",
+    )):
+        return "huecos"
+    if any(marker in low for marker in (
+        "publicó", "filing", "documento disponible", "biblioteca",
+        "geografía descubierta", "joint venture", "última noticia",
+        "insider", "form 4", "13f",
+    )):
+        return "evidencia"
+    if any(marker in low for marker in (
+        "bloque de fundamentales", "dato reportado",
+        "cifra derivada de partidas", "driver del marco",
+        "estado de reporte",
+    )):
+        return "fundamentales"
+    return "valoracion"
+
+
+def deterministic_sections(facts: list[dict], reason: str) -> list[dict]:
+    """Secciones estructuradas desde hechos ingeridos, sin LLM ni cifras nuevas."""
+    if len(facts) < 3:
+        return []
+    label = _FALLBACK_REASON_LABELS.get(
+        reason, "el análisis automático con modelo no está disponible"
+    )
+    sections: list[dict] = [{
+        "titulo": "Síntesis determinista desde datos ingeridos",
+        "parrafos": [
+            f"Esta síntesis se genera sin modelo de lenguaje porque {label}. "
+            "Ordena solo hechos ya ingeridos y la valoración de esta misma "
+            "corrida: cada párrafo copia un hecho registrado con su fuente, "
+            "sin añadir cifras. Lo que sea interpretación (la hipótesis) va "
+            "etiquetado como tal, nunca como hecho."
+        ],
+    }]
+    buckets: dict[str, list[dict]] = {
+        "valoracion": [], "fundamentales": [], "evidencia": [], "huecos": [],
+    }
+    for fact in facts:
+        buckets[_fact_bucket(str(fact.get("texto") or ""))].append(fact)
+    titles = {
+        "valoracion": "Valoración de esta corrida",
+        "fundamentales": "Fundamentales registrados",
+        "evidencia": "Evidencia reciente y documentos",
+        "huecos": "Hipótesis y huecos",
+    }
+    for key in ("valoracion", "fundamentales", "evidencia", "huecos"):
+        rows = buckets[key]
+        if not rows:
+            continue
+        parrafos = [
+            f"{fact['texto']} Fuente: {fact['fuente']}" for fact in rows[:14]
+        ]
+        if len(rows) > 14:
+            parrafos.append(
+                "Se muestran los primeros hechos registrados de esta "
+                "sección; el resto consta en el memo de la tesis."
+            )
+        sections.append({"titulo": titles[key], "parrafos": parrafos})
+    sections.append(dict(_DISCLAIMER_SECTION))
+    return sections
+
+
+def _deterministic_result(facts: list[dict], reason: str) -> dict | None:
+    sections = deterministic_sections(facts, reason)
+    if not sections:
+        return None
+    return {
+        "sections": sections,
+        "model": None,
+        "requested_model": None,
+        "fallback_trail": [],
+        "provider": "deterministic",
+        "mode": "factual",
+        "fallback_reason": reason,
+    }
+
+
+def deterministic_narrative(
+    db: Session,
+    company: Company,
+    valuation: dict,
+    long_term_model: dict,
+    hypothesis: str | None,
+    news_items: list[dict] | None,
+    *,
+    filing_items: list[dict] | None = None,
+    rag_context: list[dict] | None = None,
+    financial_facts: list[FinancialFact] | None = None,
+    ownership_facts: list[tuple[str, str]] | None = None,
+) -> dict | None:
+    """Narrativa estructurada sin LLM para cuando la capa extensa no corre.
+
+    Mismo paquete de hechos que la narrativa con modelo (fundamentales,
+    valoración de esta corrida, noticias/filings con cita y fecha), sin
+    llamada a ningún proveedor: coste cero y sin cuota que degradar.
+    """
+    facts = fact_pack(
+        company, valuation, long_term_model, hypothesis,
+        list(news_items or []), filing_items, rag_context,
+        financial_facts=financial_facts,
+        fact_locators=_resolve_fact_locators(db, long_term_model),
+        ownership_facts=ownership_facts,
+    )
+    return _deterministic_result(facts, "deterministic_only")
+
+
 def maybe_deep_narrative(
     db: Session,
     company: Company,
@@ -1322,14 +1456,12 @@ def maybe_deep_narrative(
 
     Devuelve {"sections", "model", "provider"}: el modelo ejecutado queda en
     la traza para verificar que la tesis uso el modelo Go configurado y no un
-    fallback. Fail-closed en todo: flag "0", proveedor ausente, presupuesto
-    agotado, error de red, JSON invalido o validacion fallida devuelven None y
-    la tesis conserva solo la narrativa determinista/de noticias.
+    fallback. Con flag "0", proveedor ausente, presupuesto agotado, error de
+    red/cuota, JSON invalido o validacion fallida degrada a la sintesis
+    determinista del mismo paquete de hechos (mode="factual", model=None):
+    la tesis nunca se queda sin contenido real por degradacion del LLM.
+    Solo sin un minimo de hechos anclados devuelve None.
     """
-    # Activada por defecto (decision del dueno: narrativa real, no selector de
-    # plantillas); THESIS_DEEP_NARRATIVE_LLM_ENABLED=0 la apaga sin desplegar.
-    if os.getenv("THESIS_DEEP_NARRATIVE_LLM_ENABLED") == "0":
-        return None
     facts = fact_pack(
         company, valuation, long_term_model, hypothesis,
         list(news_items or []), filing_items, rag_context,
@@ -1380,23 +1512,28 @@ def maybe_deep_narrative(
     if len(facts) < 3:
         # Sin minimo de hechos anclados no hay explicacion honesta que redactar.
         return None
+    # Activada por defecto (decision del dueno: narrativa real, no selector de
+    # plantillas); THESIS_DEEP_NARRATIVE_LLM_ENABLED=0 apaga el LLM sin
+    # desplegar, pero la tesis conserva la sintesis determinista.
+    if os.getenv("THESIS_DEEP_NARRATIVE_LLM_ENABLED") == "0":
+        return _deterministic_result(facts, "flag_off")
     try:
         provider = provider or create_thesis_narrative_provider()
         budget = BudgetController()
-    except Exception:  # noqa: BLE001 - config rota: sin narrativa extensa
-        return None
+    except Exception:  # noqa: BLE001 - config rota: sintesis determinista
+        return _deterministic_result(facts, "provider_unavailable")
     if provider.name == "disabled":
-        return None
+        return _deterministic_result(facts, "provider_unavailable")
     if paid_model_risk(provider, request=_build_request(facts, None)):
         logger.warning("narrativa extensa: proveedor rechazado por riesgo de coste (%s)", provider.name)
-        return None
+        return _deterministic_result(facts, "paid_model_risk")
     hy4_mode = getattr(provider, "name", "") == "hy4-go-zero"
     try:
         # Una llamada de hasta 4000 tokens de salida; margen conservador.
         if not budget.can_spend(db, 0 if hy4_mode else 0.15):
-            return None
-    except Exception:  # noqa: BLE001 - sin contexto de tenant, falla cerrado
-        return None
+            return _deterministic_result(facts, "budget_unavailable")
+    except Exception:  # noqa: BLE001 - sin contexto de tenant: sin LLM, con datos
+        return _deterministic_result(facts, "budget_unavailable")
 
     def _record(response) -> None:
         try:
@@ -1435,10 +1572,10 @@ def maybe_deep_narrative(
             response = run_from_any_context(provider.complete(request))
         except Exception as exc:  # noqa: BLE001 - el fallo del proveedor no degrada la tesis
             logger.warning(
-                "narrativa extensa: fallo del proveedor (%s), sin narrativa",
+                "narrativa extensa: fallo del proveedor (%s), sintesis determinista",
                 type(exc).__name__,
             )
-            return None
+            return _deterministic_result(facts, "provider_error")
         _record(response)
         if getattr(response, "degraded", False):
             # Respuesta degradada del proveedor (warning, truncado, filtro):
@@ -1546,8 +1683,9 @@ def maybe_deep_narrative(
             "requested_model": requested_model,
             "fallback_trail": list(getattr(response, "fallback_trail", ()) or ()),
             "provider": getattr(response, "provider", None) or getattr(provider, "name", "unknown"),
+            "mode": "llm",
         }
-    return None
+    return _deterministic_result(facts, "validation_failed")
 
 
 def is_sin_datos(sections) -> bool:
