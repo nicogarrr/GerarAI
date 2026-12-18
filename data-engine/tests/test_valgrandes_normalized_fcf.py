@@ -215,7 +215,13 @@ def test_amzn_like_gets_labeled_fair_value_instead_of_crushed_margin(db):
     company = _seed(db, "AMZNX", AMZN, shares=10_827 * M, net_debt=-5_233 * M, price=251.36, wacc=0.11141566)
     engine = StandardDCFEngine()
     result = engine.value(engine.build_context(db, company, 251.36))
-    assert result["status"] == "ok" and result["publishable"] is True
+    # Hay valor etiquetado, pero el escenario base queda fuera de la
+    # banda de revisión explícita 1/3x-3x frente al precio: el
+    # guardarraíl lo deja como orientación en revisión (partial, no
+    # publicable) hasta revisión explícita registrada. La cifra no
+    # se borra: se enseña con su aviso.
+    assert result["status"] == "partial" and result["publishable"] is False
+    assert "plausibility_explicit_review_required" in result["publication_blockers"]
     # Prod hoy (margen del último año, 5 años planos): 26,29 US$.
     assert result["expected_value"] > 60.0
     assert CAPEX_LABEL in result["valuation_label"]
@@ -236,7 +242,10 @@ def test_pltr_like_multistage_with_implied_growth_explanation(db):
     company = _seed(db, "PLTRX", PLTR, shares=2_565.2 * M, net_debt=-6_000 * M, price=178.34, wacc=0.1204)
     engine = StandardDCFEngine()
     result = engine.value(engine.build_context(db, company, 178.34))
-    assert result["status"] == "ok" and result["expected_value"] > 0
+    # Igual que AMZN: valor multietapa presente, pero fuera de la
+    # banda 1/3x-3x sin revisión explícita = orientación en revisión.
+    assert result["status"] == "partial" and result["expected_value"] > 0
+    assert "plausibility_explicit_review_required" in result["publication_blockers"]
     assert result["valuation_label"] == MULTISTAGE_LABEL
     projection = result["trace"]["projection"]
     assert projection["stage1_growth_basis"] == "revenue_cagr_3y"
