@@ -348,8 +348,8 @@ _POSITIVE_HEADLINE = re.compile(
     r"|\b(?:share buyback|buyback (?:program|programme|authorization)|repurchase program)\b"
     r"|\b(?:upgrad\w+|price target (?:raised|increased|hiked))\b"
     r"|\b(?:record (?:revenue|profit|earnings|sales)|all-time high (?:revenue|profit))\b"
-    r"|\b(?:supera|bate)\b[^.]{0,40}\b(?:previsiones|estimaciones|consenso)\b"
-    r"|\b(?:sube|eleva|mejora|aumenta)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b"
+    r"|\b(?:supera|bate)\b[^.]{0,40}\b(?:previsi[oó]n(?:es)?|estimaciones|consenso)\b"
+    r"|\b(?:sube|eleva|mejora|aumenta)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|dividendo|gu[ií]a)\b"
     r"|\b(?:recompra de acciones|dividendo extraordinario|beneficio r[eé]cord|ingresos r[eé]cord)\b"
     r"|\bmejora (?:su |la )?recomendaci[oó]n\b"
     # Aprobación regulatoria, contrato ganado y salto de beneficio/
@@ -366,9 +366,9 @@ _POSITIVE_HEADLINE = re.compile(
 _NEUTRAL_HEADLINE = re.compile(
     r"\b(?:in line with|meets?)\b[^.]{0,30}\b(?:estimates?|expectations?|forecasts?|consensus)\b"
     r"|\b(?:reaffirms?|maintains?|keeps?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b"
-    r"|\b(?:en l[ií]nea con|cumple)\b[^.]{0,30}\b(?:previsiones|estimaciones|consenso)\b"
-    r"|\b(?:mantiene|confirma|reitera)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b"
-    r"|\bsin cambios en (?:las )?previsiones\b",
+    r"|\b(?:en l[ií]nea con|cumple)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|estimaciones|consenso)\b"
+    r"|\b(?:mantiene|confirma|reitera)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|dividendo|gu[ií]a)\b"
+    r"|\bsin cambios en (?:las )?previsi[oó]n(?:es)?\b",
     re.IGNORECASE,
 )
 _ADVERSE_HEADLINE = re.compile(
@@ -376,14 +376,29 @@ _ADVERSE_HEADLINE = re.compile(
     r"|\b(?:cuts?|lowers?|reduces?|slashes?|withdraws?|suspends?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b"
     r"|\b(?:downgrad\w+|price target (?:cut|lowered|reduced))\b"
     r"|\b(?:profit warning|warns? on (?:profit|earnings)|guidance cut)\b"
-    r"|\b(?:por debajo de|incumple)\b[^.]{0,40}\b(?:previsiones|estimaciones|consenso)\b"
-    r"|\b(?:recorta|rebaja|reduce|suspende|retira)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b"
+    r"|\b(?:por debajo de|incumple)\b[^.]{0,40}\b(?:previsi[oó]n(?:es)?|estimaciones|consenso)\b"
+    r"|\b(?:recorta|rebaja|reduce|suspende|retira)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|dividendo|gu[ií]a)\b"
     r"|\b(?:aviso de beneficios|profit warning|rebaja (?:su |la )?recomendaci[oó]n)\b"
     r"|\b(?:fda|regulator\w*|ema) (?:reject\w+|denies|refus\w+)\b"
     r"|\bloses?\b[^.]{0,30}\b(?:contract|deal|order|tender)\b"
     r"|\b(?:profit|revenue|sales|earnings|income) (?:falls?|drops?|declines?|slumps?|shrinks?)\b"
     r"|\bpierde\b[^.]{0,30}\b(?:contrato|concurso|licitaci[oó]n|pedido)\b"
-    r"|\b(?:beneficio|ingresos|ventas)\b[^.]{0,30}\b(?:cae\w*|baja\w*|retrocede\w*|se desploma\w*)\b",
+    r"|\b(?:beneficio|ingresos|ventas)\b[^.]{0,30}\b(?:cae\w*|baja\w*|retrocede\w*|se desploma\w*)\b"
+    # Hecho grave inequívoco (misma familia que _ROUTINE_OVERRIDE): la
+    # dimisión/investigación/retraso/retirada o la muerte de un directivo
+    # confirman el lado adverso; sin esto, la regla «crítica solo con
+    # lado adverso» degradaba a alta hechos graves con titular verificado.
+    r"|\b(?:resign\w*|dimite|dimisi[oó]n|fired|sacked|despid\w*|"
+    r"under investigation|investigation into|investigated for|"
+    r"investigada? por|acusad\w*|charged with|indicted|fraud charges?|"
+    r"delay(?:s|ed)?|retras\w*|recall|retirada)\b"
+    r"|\b(?:retira|withdraws?)\b[^.]{0,30}\b(?:producto|product)\b"
+    r"|\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|"
+    r"director general|fundador|presidente|consejero delegado)\b"
+    r"[^.]{0,40}\b(?:dies|died|death|muere|fallece)\b"
+    r"|\b(?:dies|died|muere|fallece)\b[^.]{0,40}\b(?:ceo|chief executive|"
+    r"founder|chair(?:man|woman)?|president|director general|fundador|"
+    r"presidente|consejero delegado)\b",
     re.IGNORECASE,
 )
 

@@ -209,12 +209,14 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(triageTriggeredView([pending]).visible).toEqual([pending]);
     expect(pending.severity).toBe(severity);
   });
-  it('conserva la severidad con titular o formulario SEC', () => {
+  it('titular verificado sin lado adverso encabeza como alta; el filing SEC conserva crítica', () => {
     const url = 'https://example.com/noticia';
-    expect(displaySeverity(news({ eventHeadline: 'Titular real verificable', sourceUrl: url }))).toBe('critical');
-    expect(displaySeverity(news({ publicSourceHeadline: 'Titular público verificable', sourceUrl: url }))).toBe('critical');
+    // Crítica exige lado adverso confirmado (severidad significativa):
+    // titular y fuente acreditan el hecho, no su dirección.
+    expect(displaySeverity(news({ eventHeadline: 'Titular real verificable', sourceUrl: url }))).toBe('high');
+    expect(displaySeverity(news({ publicSourceHeadline: 'Titular público verificable', sourceUrl: url }))).toBe('high');
     expect(displaySeverity(news({ eventForm: '8-K', sourceUrl: url }))).toBe('critical');
-    expect(displaySeverity({ ...news({ sourceUrl: url }), alert_type: 'tracked_news', title: 'Noticia sobre NVDA: resultados trimestrales publicados' })).toBe('critical');
+    expect(displaySeverity({ ...news({ sourceUrl: url }), alert_type: 'tracked_news', title: 'Noticia sobre NVDA: resultados trimestrales publicados' })).toBe('high');
   });
   it('misma regla de fuente que el servidor: sin URL no hay crítica y sin fuente no hay alta', () => {
     // Titular + fuente declarada sin enlace: alta, como alert_triage.
@@ -283,10 +285,11 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
   });
   it('hecho material o muerte de directivo no se degrada por genérica', () => {
     const url = 'https://example.com/noticia';
-    // Genérica de índice + decisión de tipos: manda el hecho (alert_triage).
+    // Genérica de índice + decisión de tipos: manda el hecho (alert_triage)
+    // y no degrada a media; sin lado adverso para la empresa, alta.
     expect(displaySeverity(news({
       eventHeadline: 'Dow rises after the Fed announces a rate cut today', sourceUrl: url,
-    }))).toBe('critical');
+    }))).toBe('high');
     expect(displaySeverity(news({
       eventHeadline: 'Company chief executive dies after a long illness', sourceUrl: url,
     }))).toBe('critical');
