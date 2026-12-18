@@ -64,7 +64,7 @@ export function HeaderExperienceLevel() {
   const mode = useExperienceMode();
   return (
     <Link href="/settings/perfil#nivel" data-testid="header-experience-level" aria-label={`${t('settings.experience.title')}: ${t(`settings.experience.options.${mode}`)}`} className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-theme-separator/60 px-3 text-sm text-chrome-ink transition-colors hover:border-chrome-level-border/60 hover:text-chrome-level sm:inline-flex">
-      <span className="hidden text-muted-foreground lg:inline">{t('settings.experience.title')}</span>
+      <span className="hidden text-muted-foreground lg:inline">{t('settings.experience.title')}</span>{' '}
       <span className="font-semibold text-chrome-level">{t(`settings.experience.options.${mode}`)}</span>
     </Link>
   );
