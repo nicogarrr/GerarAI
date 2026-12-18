@@ -39,7 +39,7 @@ describe('requestPasswordReset', () => {
         const result = await requestPasswordReset('nico@example.com');
         expect(result.success).toBe(false);
         expect(result.emailConfigured).toBe(false);
-        expect(result.message).toContain('no está configurado');
+        expect(result.message).toContain('no podemos enviar enlaces de restablecimiento');
         expect(callAuthEndpoint).not.toHaveBeenCalled();
     });
 

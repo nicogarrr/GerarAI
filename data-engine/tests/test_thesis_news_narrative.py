@@ -543,7 +543,7 @@ def test_news_narrative_request_carries_section_reasoning_effort(context):
 
 def test_compendio_no_enseña_iso_ni_codigos_internos():
     """«(Yahoo Finance, 2026-11-29, fecha: source)» era ISO cruda y un código interno."""
-    from datetime import UTC, datetime, timedelta
+    from datetime import UTC, datetime
 
     from app.services.thesis_news_narrative import compendio_factual, origen_fecha_es
 

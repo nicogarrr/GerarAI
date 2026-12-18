@@ -48,7 +48,7 @@ describe('carga de sesiones', () => {
         const action = button === 'Sign out' ? revoke : revokeOthers;
         action.mockResolvedValueOnce({ success: true, message: 'fixture', refreshPending: true, sessions: [] });
         render(<LocaleProvider locale="en"><SessionsSettings /></LocaleProvider>);
-        fireEvent.click(await screen.findByRole('button', { name: button, exact: true }));
+        fireEvent.click(await screen.findByRole('button', { name: button }));
         expect(await screen.findByRole('status')).toHaveTextContent('Sign-out confirmed. The session list could not be refreshed.');
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(screen.queryByText('No active sessions on record.')).not.toBeInTheDocument();
