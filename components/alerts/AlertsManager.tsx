@@ -1441,12 +1441,19 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // autoridad y pisa este ajuste, también si cambia de vista.
             if (page && item.status === 'open') {
                 inboxCountNeedsVerification.current = true;
-                publishInboxCount(decrementOpenCount(page.openCount, displaySeverity(item)));
+                // Un caducado ya estaba fuera del conteo abierto: descontarlo
+                // otra vez dejaba la campana por debajo del total real.
+                const nextCount = item.staleNoise
+                    ? page.openCount
+                    : decrementOpenCount(page.openCount, displaySeverity(item));
+                publishInboxCount(nextCount);
                 setPage((prev) => {
                     if (!prev) return prev;
                     return {
                         ...prev,
-                        openCount: decrementOpenCount(prev.openCount, displaySeverity(item)),
+                        openCount: item.staleNoise
+                            ? prev.openCount
+                            : decrementOpenCount(prev.openCount, displaySeverity(item)),
                         // La vista filtrada pierde este hecho ya, sin
                         // esperar a la relectura; en historial el hecho
                         // sigue contando y filteredTotal no baja.
