@@ -25,6 +25,8 @@ from app.services.news_related_tickers import related_for_events
 from app.services.news_relevance import (
     company_is_relevant,
     effective_materiality,
+    effective_requires_update,
+    news_genre_tier,
     headline_cites_alias_term,
     headline_cites_company,
     headline_place_only,
@@ -291,6 +293,71 @@ def _effective_materiality(event: NewsEvent) -> float | None:
     )
 
 
+def _served_requires_update(event: NewsEvent) -> bool:
+    """requires_update coherente con la materialidad servida: una fila
+    heredada opinión/lista/analista capada en lectura no abre revisión
+    de tesis sin hecho (ver news_relevance.effective_requires_update)."""
+    persisted = (event.metadata_ or {}).get("assessment") or {}
+    return effective_requires_update(
+        event.requires_update, _effective_materiality(event),
+        headline=original_headline(event),
+        source_tier=persisted.get("source_tier"),
+        portfolio_weight=persisted.get("portfolio_weight"),
+    )
+
+
+def _promote_material_representative(group: StoryGroup, company_by_id: dict) -> None:
+    """Representante de la historia por jerarquía, no solo por recencia.
+
+    La misma historia sindicada llega como hecho y, horas o días
+    después, reescrita como opinión/lista: el barrido cronológico
+    dejaba la opinión de representante (su titular, su score capado y
+    su requires_update) y el hecho quedaba escondido en coverage, en
+    portada, ficha y «Para ti» (cartera+watchlist). Si una copia
+    absorbida es de un género superior (hecho > rumor/analista >
+    opinión/lista), pasa a representante y la opinión queda como
+    cobertura declarada. Dentro del mismo género manda la recencia,
+    como hasta ahora: una actualización posterior no se tapa con la
+    copia vieja por tener más score. Solo se reordena la lectura; las
+    filas no se tocan. La fecha servida pasa a ser la del hecho, así
+    que la republicación tampoco rejuvenece la historia en el flujo
+    cronológico."""
+    if not group.members or len(group.coverage) != len(group.members):
+        return
+
+    def tier(event: NewsEvent) -> int:
+        persisted = (event.metadata_ or {}).get("assessment") or {}
+        return news_genre_tier(original_headline(event), persisted.get("source_tier"))
+
+    rep_tier = tier(group.event)
+    if rep_tier == 0:
+        return
+    candidates = []
+    for member in group.members:
+        event = member.event
+        if event.company_id is not None and event.company_id not in company_by_id:
+            continue
+        if tier(event) < rep_tier:
+            candidates.append(event)
+    if not candidates:
+        return
+    def rank(event: NewsEvent) -> tuple:
+        score = _effective_materiality(event)
+        return (-tier(event), score if score is not None else -1, event.date, event.id or 0)
+
+    best = max(candidates, key=rank)
+    everyone = [group.event, *(member.event for member in group.members)]
+    group.coverage = [
+        {"source": e.source, "url": e.url, "title": original_headline(e)}
+        for e in sorted(
+            (e for e in everyone if e is not best),
+            key=lambda e: (e.date, e.id or 0), reverse=True,
+        )
+    ]
+    group.event = best
+    group.company = company_by_id.get(best.company_id) if best.company_id is not None else None
+
+
 @router.post("/manual", response_model=ManualNewsResponse)
 def manual_news(payload: ManualNewsRequest, db: Session = Depends(get_db)) -> ManualNewsResponse:
     return NewsService().analyze_manual_news(db, payload.text, payload.source, payload.url)
@@ -370,7 +437,8 @@ def news_events(
     ``ticker`` limita a los eventos de esa empresa (ficha de accion).
     Las filas etiquetadas con un ticker que no citan a la empresa se omiten.
     En portada (sin ``ticker``) la misma historia publicada por varios medios
-    se agrupa en la fila mas reciente: ``coverage_count``/``coverage`` declaran
+    se agrupa en una fila (representante por jerarquía: hecho sobre
+    opinión/lista republicada después): ``coverage_count``/``coverage`` declaran
     las fuentes absorbidas (regla determinista, ver news_story_cluster).
     ``tickers`` (csv, max 50) limita a esas empresas: carril «Para ti»
     (cartera + watchlist del usuario, que el cliente ya conoce)."""
@@ -447,6 +515,10 @@ def news_events(
         # primer evento del grupo, también en la ficha por ticker.
         clusters: dict[tuple, dict] = {}
         story_index = StoryClusterIndex()
+        # Empresas vistas en el barrido: la promoción de representante
+        # (hecho sobre opinión/lista) necesita la empresa de la copia
+        # absorbida, que puede ser otro ticker de la misma historia.
+        company_by_id: dict[int, Company] = {}
         # Paginacion keyset entre chunks: la consulta ordenada es siempre
         # (date DESC, id DESC), asi que seguir tras la ultima fila leida es
         # equivalente a OFFSET pero sin releer lo ya barrido (el peor caso
@@ -469,6 +541,8 @@ def news_events(
             scanned += len(chunk)
             last_key = (chunk[-1][0].date, chunk[-1][0].id)
             for event, company in chunk:
+                if company is not None and company.id is not None:
+                    company_by_id[company.id] = company
                 if ticker and editorial_only and not _ficha_editorial_source(event):
                     continue
                 if _is_off_topic(event, company):
@@ -568,6 +642,11 @@ def news_events(
             # Carril con muchos descartes: crecer hasta el chunk clasico
             # para no convertir el barrido profundo en decenas de consultas.
             chunk_size = min(_SCAN_CHUNK, chunk_size * 2)
+        # Jerarquía de representante antes de cortar la página: el
+        # hecho manda sobre la opinión/lista que lo republicó después.
+        for item in visible:
+            if isinstance(item[0], str) and item[0] == "story":
+                _promote_material_representative(item[1], company_by_id)
         return visible[offset:offset + limit], clusters, story_index.groups
 
     # Frescura (solo carril macro): el carril se refresca cada hora
@@ -623,7 +702,8 @@ def news_events(
     # bajar; el lector no podía fiarse de qué era lo último). La
     # materialidad se sigue pintando por fila, no ordena el flujo.
     # El barrido ya viene (date DESC, id DESC) y el representante de
-    # cada historia es su copia más reciente; se reordena igual de
+    # cada historia es su hecho (o su copia más reciente dentro del
+    # mismo género); se reordena igual de
     # forma explícita para que agrupar nunca rompa la cronología.
     def _chronological(item):
         if isinstance(item[0], str) and item[0] == "cluster":
@@ -692,7 +772,7 @@ def news_events(
                 "event_type": "legal_solicitation" if solicitation else event.event_type,
                 "materiality_score": 1 if solicitation else _effective_materiality(event),
                 "impact_direction": event.impact_direction,
-                "requires_update": False if solicitation else event.requires_update,
+                "requires_update": False if solicitation else _served_requires_update(event),
                 "date_source": (event.metadata_ or {}).get("date_source"),
                 # False solo en titulares de display generados por GerarAI
                 # (ausente en filas legacy = titular real de la fuente).
@@ -703,8 +783,8 @@ def news_events(
                 ),
                 "cluster_count": cluster_count if clustered else None,
                 # Misma historia en otros medios, agrupada (portada). La fila
-                # representante es la más reciente; coverage lista fuente/URL
-                # absorbidas, en orden de llegada (más reciente primero).
+                # representante es el hecho (o la copia más reciente del
+                # mismo género); coverage lista fuente/URL absorbidas.
                 "coverage_count": len(story_coverage) + 1 if story_coverage else None,
                 "coverage": story_coverage or None,
                 # Carril macro GDELT (#564): None en eventos de empresa.
