@@ -263,3 +263,24 @@ export function navUnseparatedJumps(
     }
     return jumps;
 }
+
+/**
+ * Reincorpora a la serie acotada los puntos que las notas explican (extremos
+ * de un hueco, fecha de un salto por flujo o sin separar): downsampleNav
+ * podía dejar fuera justo esa foto y la nota citaba una fecha que ni el
+ * gráfico ni su tabla enseñaban, con el sombreado del hueco más ancho que
+ * el hueco real. Solo fotos reales de `source`, sin duplicar fechas.
+ */
+export function preserveNavPoints(
+    sampled: readonly NavPoint[],
+    source: readonly NavPoint[],
+    dates: Iterable<string>,
+): NavPoint[] {
+    const wanted = new Set(dates);
+    if (!wanted.size) return [...sampled];
+    const byDate = new Map(sampled.map((point) => [point.date, point]));
+    for (const point of source) {
+        if (wanted.has(point.date) && !byDate.has(point.date)) byDate.set(point.date, point);
+    }
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
