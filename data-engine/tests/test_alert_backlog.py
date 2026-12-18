@@ -117,9 +117,13 @@ def test_resumen_que_cambio_y_si_requiere_accion():
     assert summary["archive_candidates"] >= 1
     # Lo viejo baja/info ya no cuenta como abierto (caducado declarado
     # aparte): el abierto más viejo es el de hoy, no el de hace 60 días.
-    assert summary["stale_facts"] == 1
+    # Las dos filas viejas comparten titular y URL pero son de empresas
+    # distintas (T3/T4): la dedup exige misma empresa, así que son dos
+    # hechos caducados, no un hecho con una copia agrupada.
+    assert summary["grouped_copies"] == 0
+    assert summary["stale_facts"] == 2
     assert summary["oldest_open_days"] == 0
-    assert summary["open_facts"] == len(rows) - 1
+    assert summary["open_facts"] == len(rows) - 2
 
 
 def test_resumen_sin_accion_cuando_todo_es_viejo():
