@@ -157,7 +157,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                 // leían como la misma foto. Misma etiqueta que la ficha.
                 const session = quoteObservationLabel(quote, locale === 'en' ? 'en' : 'es')
                     ?? (quote.trading_date
-                        ? t("research.sessionDate", { date: formatMarketDate(quote.trading_date) })
+                        ? t("researchShared.sessionDate", { date: formatMarketDate(quote.trading_date) })
                         : t("research.dateMissing"));
                 return (
                     <>
@@ -177,7 +177,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                 const basisLabel = basis
                     ? t("markets.live.changeBase", { date: formatMarketDate(basis.day) })
                     : quote.close_change_date && quote.close_change_previous_date
-                        ? t("research.sessionDateVs", { date: formatMarketDate(quote.close_change_date), previous: formatMarketDate(quote.close_change_previous_date) })
+                        ? t("researchShared.sessionDateVs", { date: formatMarketDate(quote.close_change_date), previous: formatMarketDate(quote.close_change_previous_date) })
                         : null;
                 return (
                     <>
@@ -194,7 +194,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                         {formatPrice(quote.previous_close, quote.currency ?? undefined)}
                         <span className="block text-xs font-normal text-gray-500">
                             {quote.previous_close_date
-                                ? t("research.sessionDate", { date: formatMarketDate(quote.previous_close_date) })
+                                ? t("researchShared.sessionDate", { date: formatMarketDate(quote.previous_close_date) })
                                 : t("research.dateMissing")}
                         </span>
                     </>

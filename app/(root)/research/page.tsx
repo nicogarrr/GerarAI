@@ -436,11 +436,11 @@ function CompanyCard({
                                     {dated?.date
                                         ? dated.previousDate && change !== null
                                             && (Date.parse(dated.date) - Date.parse(dated.previousDate)) > 4 * 86_400_000
-                                            ? t('research.sessionDateVs', {
+                                            ? t('researchShared.sessionDateVs', {
                                                 date: fmt.formatMarketDate(dated.date),
                                                 previous: fmt.formatMarketDate(dated.previousDate),
                                             })
-                                            : t('research.sessionDate', { date: fmt.formatMarketDate(dated.date) })
+                                            : t('researchShared.sessionDate', { date: fmt.formatMarketDate(dated.date) })
                                         : t('research.dateMissing')}
                                 </p>
                             </>

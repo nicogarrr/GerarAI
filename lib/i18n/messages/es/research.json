@@ -597,8 +597,6 @@
   "changeMissingReason": "Variación N/D · sin cierre anterior comparable",
   "changeStaleReason": "Variación N/D · cierre de una sesión anterior",
   "dateMissing": "Fecha N/D",
-  "sessionDate": "Sesión {date}",
-  "sessionDateVs": "Sesión {date} · vs {previous}",
   "margin": "Margen {pct}",
   "marginMissing": "Margen N/D",
   "marginOutOfBand": "Margen no publicado · valor justo fuera de la banda 0,2x–5x del precio",

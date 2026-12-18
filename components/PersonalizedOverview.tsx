@@ -1199,7 +1199,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         // no fecha cada precio.
         if (lastTrade && h.markDate) return `${caption} · ${formatMarketDate(h.markDate)}`;
         return hasPrice
-            ? `${caption} · ${h.asOf ? t('research.sessionDate', { date: formatMarketDate(h.asOf) }) : t('portfolio.holdings.priceUndated')}`
+            ? `${caption} · ${h.asOf ? t('researchShared.sessionDate', { date: formatMarketDate(h.asOf) }) : t('portfolio.holdings.priceUndated')}`
             : caption;
     }
 

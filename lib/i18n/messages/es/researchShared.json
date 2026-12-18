@@ -378,5 +378,7 @@
   "watchReading": {
     "unverified": "Cambio sin verificar",
     "unchanged": "Sin cambio de estado"
-  }
+  },
+  "sessionDate": "Sesión {date}",
+  "sessionDateVs": "Sesión {date} · vs {previous}"
 }

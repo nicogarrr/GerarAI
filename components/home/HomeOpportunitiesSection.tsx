@@ -80,7 +80,7 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
                         // y un cierre de ayer no puede leerse como precio de hoy.
                         const priceSession = op.priceKind === 'close'
                             ? (op.priceAsOf ? t('home.watchlist.close', { date: formatMarketDate(op.priceAsOf) }) : t('home.watchlist.closeNoDate'))
-                            : op.priceAsOf ? t('research.sessionDate', { date: formatMarketDate(op.priceAsOf) }) : null;
+                            : op.priceAsOf ? t('researchShared.sessionDate', { date: formatMarketDate(op.priceAsOf) }) : null;
                         return (
                             <IntentLink key={op.symbol} href={researchHref(op.symbol, '?view=valoracion')}>
                                 <div className="surface-card p-4 bg-surface-1 rounded-xl border border-gray-700/30 hover:border-purple-500/50 hover:bg-surface-2 transition-colors group">

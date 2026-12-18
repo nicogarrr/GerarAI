@@ -575,7 +575,7 @@ export async function CommunityTheses(
                           </MutationForm>
                         ) : null}
                         <span className="min-w-0 text-gray-300 [overflow-wrap:anywhere]">{comment.body}</span>
-                        {isDemoAuthor(comment.author) ? demoBadge : null}
+                        {isCommunityDemoAuthor(comment.author) ? demoBadge : null}
                         {comment.mine === false && (
                           <CommunityCommentReport publicationId={thesis.id} commentId={comment.id} author={comment.author} />
                         )}
