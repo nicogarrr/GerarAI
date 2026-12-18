@@ -8,7 +8,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-import { breakNavGaps, downsampleNav, extendNavToValuation, navGaps, windowNav } from '../lib/portfolio-nav.ts';
+import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, windowNav } from '../lib/portfolio-nav.ts';
 
 const dates = ['2026-11-30', '2026-12-01', '2026-12-02'];
 const nav = [100_000, 101_000, 99_500];
@@ -99,5 +99,51 @@ describe('huecos declarados, no interpolados', () => {
         const kept = downsampleNav(daily, 60);
         assert.ok(kept.length < daily.length);
         assert.equal(breakNavGaps(kept, daily).some((p) => p.value === null), false);
+    });
+});
+
+describe('saltos por flujo explicados, no rentabilidad', () => {
+    const points = [
+        { date: '2026-12-01', value: 100_000 },
+        { date: '2026-12-02', value: 101_000 },
+        { date: '2026-12-03', value: 131_500 },
+        { date: '2026-12-04', value: 120_000 },
+        { date: '2026-12-05', value: 120_400 },
+    ];
+    it('aportación y retirada materiales se declaran con fecha e importe', () => {
+        assert.deepEqual(navFlowJumps(points, {
+            '2026-12-02': 0,
+            '2026-12-03': 30_000,
+            '2026-12-04': -12_000,
+            '2026-12-05': 50,
+        }), [
+            { date: '2026-12-03', previousDate: '2026-12-02', flow: 30_000, change: 30_500 },
+            { date: '2026-12-04', previousDate: '2026-12-03', flow: -12_000, change: -11_500 },
+        ]);
+    });
+    it('sin flujo registrado no se atribuye el salto; el primer punto visible tampoco', () => {
+        assert.deepEqual(navFlowJumps(points, {}), []);
+        assert.deepEqual(navFlowJumps(points, { '2026-12-01': 50_000 }), []);
+        assert.deepEqual(navFlowJumps(points, new Map([['2026-12-03', Number.NaN]])), []);
+    });
+});
+
+describe('fechas de calendario reales', () => {
+    it('31 de febrero y datetimes no son fechas de foto', () => {
+        assert.equal(isNavCalendarDate('2026-12-15'), true);
+        assert.equal(isNavCalendarDate('2026-02-31'), false);
+        assert.equal(isNavCalendarDate('2026-12-15T10:00:00Z'), false);
+        assert.equal(isNavCalendarDate(null), false);
+    });
+    it('una valoración fechada un día inexistente no prolonga la serie', () => {
+        const out = extendNavToValuation(dates, nav, { date: '2027-02-31', value: 1, complete: true });
+        assert.deepEqual(out.dates, dates);
+        assert.equal(out.valuationPoint, false);
+    });
+    it('windowNav omite el punto de fecha inexistente en vez de rodarlo a marzo', () => {
+        assert.deepEqual(
+            windowNav(['2026-02-27', '2026-02-31', '2026-03-02'], [1, 2, 3], 'Todo'),
+            [{ date: '2026-02-27', value: 1 }, { date: '2026-03-02', value: 3 }],
+        );
     });
 });
