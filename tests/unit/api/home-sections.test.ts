@@ -152,7 +152,9 @@ describe('GET /api/home/alerts', () => {
         expect(body.data.openCount).toEqual(openCount);
         expect(h.getAlertInbox).toHaveBeenCalledWith(0, true);
         expect(h.getRecentTriggeredAlerts).not.toHaveBeenCalled();
-        expect(h.getOpenAlertsCount).not.toHaveBeenCalled();
+        // El conteo arranca en paralelo (no paga el timeout de la
+        // cola), pero si la bandeja llega manda su openCount.
+        expect(h.getOpenAlertsCount).toHaveBeenCalledWith('u1');
     });
 
     it('conteo no leído viaja null sin invalidar la sección ni leerse como cero', async () => {
