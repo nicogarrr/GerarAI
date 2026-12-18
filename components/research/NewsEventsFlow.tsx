@@ -261,7 +261,16 @@ function ContextDetail({ event, t, locale }: { event: ResearchNewsEvent; t: Tran
  *  decía cuántos, no cuáles. Solo fuente y enlace del propio medio; sin resumen propio. Sin URL http(s) válida
  *  la fuente se nombra sin enlace. */
 function CoverageList({ event, t, locale }: { event: ResearchNewsEvent; t: TranslateFn; locale: Locale }) {
-  const items = event.coverage ?? [];
+  // La republicación exacta (misma fuente, URL, titular y ticker) no
+  // se lista dos veces: el chip ya declara cuántas copias se
+  // agruparon y repetir la línea es ruido en el desplegable.
+  const seen = new Set<string>();
+  const items = (event.coverage ?? []).filter((item) => {
+    const key = [item.source ?? '', item.url ?? '', item.title ?? '', item.ticker ?? ''].join('\n');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (items.length === 0) return null;
   return (
     <div className="mt-1 max-w-xs break-words rounded-md border border-gray-800 p-2" data-testid="news-coverage-list">
