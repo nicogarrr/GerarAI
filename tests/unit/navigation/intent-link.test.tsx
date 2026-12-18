@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -98,7 +98,7 @@ describe('IntentLink', () => {
         fireEvent.click(link);
         expect(link).toHaveAttribute('data-nav-pending', 'true');
         window.history.pushState({}, '', '/inicio?tab=otra#resumen');
-        vi.advanceTimersByTime(250);
+        act(() => { vi.advanceTimersByTime(250); });
         expect(link).not.toHaveAttribute('data-nav-pending');
     });
 
