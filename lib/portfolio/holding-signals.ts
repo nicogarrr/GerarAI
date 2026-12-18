@@ -84,7 +84,10 @@ export function mapFairValues(raw: unknown): Record<string, HoldingFairValue> {
             label: typeof item.label === 'string' && item.label ? item.label : 'Valor justo',
             asOf: typeof item.as_of === 'string' ? item.as_of : null,
             currency: typeof item.currency === 'string' ? item.currency : null,
-            publishable: item.publishable === true,
+            // Fuente orientativa con publishable=true es la contradicción que
+            // dejaba la fila como firme y la cobertura en 0 de N: manda la
+            // fuente, nunca se presenta un orientativo como publicable.
+            publishable: item.publishable === true && source !== 'motor_orientativo',
             ...(item.stale === true ? { stale: true } : {}),
             ...(warnings.length ? { warnings } : {}),
             ...(plausibilityWarning ? { plausibilityWarning } : {}),
@@ -187,6 +190,20 @@ export function fairValueLabelText(label: string, locale: string = 'es'): string
     return known[label] ?? label;
 }
 
+/** ÚNICA regla de «valor justo publicable vigente» para cartera e inicio:
+ *  publicable declarado, fuente no orientativa, sin aviso de banda y no
+ *  antiguo. Antes cada superficie combinaba las banderas a su manera: la
+ *  cobertura excluía el publicable con aviso de banda (0 de 7) mientras su
+ *  fila lo pintaba sin insignia orientativa, como una cifra firme más. */
+export function isPublishableFairValue(
+    fair: HoldingFairValue | null | undefined,
+): fair is HoldingFairValue {
+    return fair != null && fair.publishable === true
+        && fair.source !== 'motor_orientativo'
+        && !fair.plausibilityWarning && !fair.stale
+        && Number.isFinite(fair.value) && fair.value > 0;
+}
+
 /** Distancia del precio al valor justo en % (positivo = margen al alza).
  *  Solo si ambas cifras están en la MISMA divisa; si no, null (no se mezclan
  *  divisas ni peniques/libras).
@@ -204,11 +221,10 @@ export function fairValueGapPercent(
     // Fuera de banda según el backend: la cifra se enseña etiquetada, pero
     // su potencial no es señal aunque el precio de esta pantalla (otra
     // fecha/divisa) caiga ya dentro de 0,2x-5x.
-    if (fair?.plausibilityWarning) return null;
-    // Tesis antigua (stale): la cifra se enseña etiquetada, pero su potencial
-    // no es señal vigente (misma puerta que safetyMargin en la ficha).
-    if (fair?.stale) return null;
-    if (!fair || fair.publishable !== true || !(fair.value > 0) || !Number.isFinite(fair.value) || price == null || !(price > 0) || !Number.isFinite(price)) return null;
+    // Misma puerta que la cobertura y la insignia de la fila
+    // (isPublishableFairValue): orientativo, antiguo o fuera de banda se
+    // enseña etiquetado, pero su potencial no es señal vigente.
+    if (!isPublishableFairValue(fair) || price == null || !(price > 0) || !Number.isFinite(price)) return null;
     // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Pasar a mayúsculas
     // igualaba 1.200 p con un valor justo de 15 £. El precio va a la unidad
     // mayor; un valor justo rotulado en una subunidad no se compara.
@@ -251,10 +267,7 @@ export function fairValueCoverage(
                 || (Number.isFinite(holding.quantity) && holding.quantity !== 0))
             .map((holding) => holding.symbol.toUpperCase()),
     )].sort();
-    const publishable = (symbol: string): boolean => {
-        const fair = fairValues?.[symbol];
-        return fair?.publishable === true && !fair.plausibilityWarning && !fair.stale;
-    };
+    const publishable = (symbol: string): boolean => isPublishableFairValue(fairValues?.[symbol]);
     const missing = symbols.filter((symbol) => !publishable(symbol));
     const indicative = symbols.filter((symbol) => fairValues?.[symbol] && !publishable(symbol));
     return { withFairValue: symbols.length - missing.length, total: symbols.length, missing, indicative };
