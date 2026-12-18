@@ -3,17 +3,28 @@ import { parseRelatedTickers, tickerBase } from './news-display.ts';
 
 /**
  * F149: insignia de vínculo de un titular de «Noticias destacadas».
- * `article.related` es la compañía QUE MENCIONA el titular según el proveedor
- * (Finnhub...), NO una tenencia del usuario. Solo se afirma vínculo con la
- * cartera cuando el ticker está entre los símbolos reales del usuario.
- * El proveedor manda a veces la lista («AAPL,MSFT»): se atribuye a la
- * primera empresa del usuario que aparezca en ella y, si ninguna es suya,
- * a la primera mencionada; nunca se pinta la lista como un ticker.
+ * `article.related` es la lista del proveedor (Finnhub...): la PRIMERA
+ * empresa es la principal del titular y el resto son relacionadas.
+ * Antes se atribuía el titular a la primera empresa del usuario que
+ * apareciera en la lista, aunque fuera solo relacionada: una noticia
+ * de MSFT con IBE relacionada se pintaba con logo y nombre de IBE,
+ * como si el hecho fuera de Iberdrola. Ahora manda la principal:
+ * - principal en cartera -> `holding` (con el símbolo del usuario).
+ * - principal fuera, relacionada en cartera -> `mentioned` con la
+ *   principal y `relatedHolding` aparte, rotulada como relacionada.
+ * - ninguna en cartera -> `mentioned` con la principal.
+ * Nunca se pinta la lista como un ticker.
  */
 export type NewsBadge =
     | { kind: 'holding'; ticker: string }
-    | { kind: 'mentioned'; ticker: string }
+    | { kind: 'mentioned'; ticker: string; relatedHolding?: string }
     | { kind: 'general' };
+
+function ownSymbol(ticker: string, owned: string[]): string | null {
+    return owned.find(
+        (symbol) => symbol === ticker || tickerBase(symbol) === tickerBase(ticker),
+    ) ?? null;
+}
 
 export function newsBadge(
     article: { related?: string | null },
@@ -24,16 +35,12 @@ export function newsBadge(
     const owned = (userSymbols ?? [])
         .map((symbol) => symbol.trim().toUpperCase())
         .filter(Boolean);
-    const holding = related.find((ticker) => owned.some(
-        (symbol) => symbol === ticker || tickerBase(symbol) === tickerBase(ticker),
-    ));
-    if (holding) {
-        // Se pinta el símbolo tal como lo tiene el usuario (con su sufijo
-        // de bolsa), que es el que enlaza a su ficha.
-        const own = owned.find(
-            (symbol) => symbol === holding || tickerBase(symbol) === tickerBase(holding),
-        );
-        return { kind: 'holding', ticker: own ?? holding };
+    const [principal, ...rest] = related;
+    const principalOwn = ownSymbol(principal, owned);
+    if (principalOwn) return { kind: 'holding', ticker: principalOwn };
+    for (const ticker of rest) {
+        const own = ownSymbol(ticker, owned);
+        if (own) return { kind: 'mentioned', ticker: principal, relatedHolding: own };
     }
-    return { kind: 'mentioned', ticker: related[0] };
+    return { kind: 'mentioned', ticker: principal };
 }
