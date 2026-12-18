@@ -8,7 +8,7 @@ import { CommunityTheses } from '@/components/research/CommunityTheses';
 import { InvestorDiscoverPanel } from '@/components/research/InvestorProfilePanel';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 import { communityPublicAlias } from '@/lib/research/community-public-alias';
-import { isCommunityDemoAuthor, isCommunityDemoBody } from '@/lib/research/community-demo';
+import { isCommunityDemoAuthor, isCommunityDemoBody, isCommunityDemoTitle } from '@/lib/research/community-demo';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
 import UsernameForm from '@/components/settings/UsernameForm';
@@ -183,7 +183,10 @@ async function LibraryThesesSection() {
             {communityTheses.map((thesis) => (
               <li className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3" key={thesis.id}>
                 <div className="min-w-0 flex-1">
-                  <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
+                    {isCommunityDemoAuthor(thesis.author) || isCommunityDemoTitle(thesis.title) ? <span className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-sm font-semibold uppercase tracking-wide text-teal-300" data-testid="community-demo-badge">{t('research.communityTheses.demoBadge')}</span> : null}
+                  </span>
                   <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: fmt.formatNumber(thesis.monetization.price_cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}</div>
                 </div>
                 {!thesis.mine && !thesis.monetization?.price_cents ? (<>
