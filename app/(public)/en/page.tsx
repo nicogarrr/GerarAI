@@ -116,7 +116,7 @@ export default function EnglishLandingPage() {
                         </LocaleBoundaryLink>
                         <LocaleBoundaryLink
                             className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'h-auto min-h-11 max-w-full whitespace-normal py-2 text-center')}
-                            href="/sign-up"
+                            href="/sign-up?lang=en"
                         >
                             <span className="min-w-0">Request free beta access</span>
                         </LocaleBoundaryLink>

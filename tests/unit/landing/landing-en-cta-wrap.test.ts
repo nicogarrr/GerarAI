@@ -47,7 +47,7 @@ describe('landing /en a 320 px con letra muy grande (125%): el CTA de alta tambi
     const page = readFileSync('app/(public)/en/page.tsx', 'utf8');
     const signupCta = [...page.matchAll(/<LocaleBoundaryLink\b[\s\S]*?<\/LocaleBoundaryLink>/g)]
         .map(([link]) => link)
-        .find((link) => link.includes('href="/sign-up"') && link.includes('Request free beta access')) ?? '';
+        .find((link) => link.includes('Request free beta access')) ?? '';
 
     it('limita el ancho, permite dos líneas y conserva el mínimo táctil', () => {
         expect(signupCta).not.toBe('');

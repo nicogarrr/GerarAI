@@ -186,10 +186,14 @@ export function publicDemoPath(locale: string): '/ejemplo' | '/demo?lang=en' {
  * Enlace del shell público conservando el idioma inglés por navegación:
  * con la página en inglés, los enlaces de cabecera/pie llevan `?lang=en`
  * para que las páginas neutras concuerden (lo lee getLocale, sin tocar la
- * cookie). En español quedan limpios, que es el idioma por defecto.
+ * cookie). En español quedan limpios salvo si el usuario llegó con
+ * `?lang=es`: hay que arrastrarlo si la cookie o el navegador prefieren EN.
+ * `href` es una ruta pública sin consulta ni fragmento.
  */
-export function publicNavHref(href: string, locale: string): string {
-    return locale === 'en' ? `${href}?lang=en` : href;
+export function publicNavHref(href: string, locale: string, requestedPath = ''): string {
+    if (locale === 'en') return `${href}?lang=en`;
+    const lang = new URLSearchParams(requestedPath.split('?')[1]).get('lang');
+    return locale === 'es' && lang === 'es' ? `${href}?lang=es` : href;
 }
 
 /**
