@@ -8,7 +8,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, navUnseparatedJumps, windowNav } from '../lib/portfolio-nav.ts';
+import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, navUnseparatedJumps, preserveNavPoints, windowNav } from '../lib/portfolio-nav.ts';
 import { readFileSync } from 'node:fs';
 
 const dates = ['2026-11-30', '2026-12-01', '2026-12-02'];
@@ -204,5 +204,31 @@ describe('saltos sin separar: hueco o valoración sin flujo', () => {
         const signals = readFileSync('components/portfolio/HoldingSignals.tsx', 'utf8');
         assert.ok(signals.includes('data-testid="fair-value-no-margin-reason"'));
         assert.ok(signals.includes('fairValueGapAbsenceReason(price, priceCurrency, fair)'));
+    });
+});
+
+describe('preserveNavPoints: las notas citan fechas que el gráfico enseña', () => {
+    it('reincorpora la foto explicada que el acotado dejó fuera, sin duplicar', () => {
+        const start = Date.parse('2025-01-01T00:00:00Z');
+        const daily = Array.from({ length: 400 }, (_, i) => ({
+            date: new Date(start + i * 86_400_000).toISOString().slice(0, 10),
+            value: 100 + i,
+        }));
+        const kept = downsampleNav(daily, 60);
+        const explained = daily[123].date;
+        const out = preserveNavPoints(kept, daily, [explained, daily[0].date, '2099-01-01']);
+        assert.ok(out.some((point) => point.date === explained));
+        assert.equal(out.filter((point) => point.date === daily[0].date).length, 1);
+        assert.deepEqual(out.map((point) => point.date), [...out.map((point) => point.date)].sort());
+        assert.deepEqual(preserveNavPoints(kept, daily, []), kept);
+    });
+    it('Cartera conserva los puntos explicados y una sola caja de notas', () => {
+        const tabs = readFileSync('components/portfolio/PortfolioTabs.tsx', 'utf8');
+        assert.ok(tabs.includes('preserveNavPoints(downsampleNav(points), points, explainedDates)'));
+        assert.equal(tabs.split('data-testid="nav-chart-gap"').length - 1, 1);
+        assert.ok(!tabs.includes('role="note" className="mt-2 rounded-lg'));
+        const home = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
+        assert.ok(home.includes('fairValueGapAbsenceReason(holding.currentPrice, holding.nativeCurrency, fair)'));
+        assert.ok(home.includes('formatPrice(fair.value, fair.currency)'));
     });
 });
