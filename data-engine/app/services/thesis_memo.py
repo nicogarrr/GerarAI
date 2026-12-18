@@ -347,7 +347,7 @@ def _dedupe_and_reorder_analysis(lines: list[str]) -> list[str]:
     return out
 
 
-def _narrative_lines(narrative: list | None) -> list[str]:
+def narrative_markdown_lines(narrative: list | None, *, heading: str = "###") -> list[str]:
     """Secciones narrativas persistidas (mismo texto que la ficha), sin reescribir."""
     out: list[str] = []
     for section in narrative or []:
@@ -365,7 +365,7 @@ def _narrative_lines(narrative: list | None) -> list[str]:
         ]
         if not titulo or not parrafos:
             continue
-        out.append(f"### {titulo}")
+        out.append(f"{heading} {titulo}")
         # Cada párrafo es un párrafo: con salto simple se fusionaban en uno
         # solo en Markdown y salían pegados en el PDF. Las pistas «Evidencia»
         # consecutivas siguen juntas (una lista, no párrafos separados).
@@ -1701,7 +1701,7 @@ def build_memo_markdown(
             sec for sec in sections
             if sec.title != APPROVAL_SECTION_TITLE and sec.section_key != "expert_team"
         ]
-        narrative = _narrative_lines(thesis.narrative_sections)
+        narrative = narrative_markdown_lines(thesis.narrative_sections)
         if narrative:
             lines.append(tr("## Análisis narrativo", "## Narrative analysis"))
             lines.extend(narrative)

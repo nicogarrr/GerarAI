@@ -42,7 +42,7 @@ from app.services.thesis_epub_service import (
     build_thesis_epub,
 )
 from app.services.thesis_graph_service import ThesisGraphService
-from app.services.thesis_memo import build_memo_markdown
+from app.services.thesis_memo import build_memo_markdown, narrative_markdown_lines
 from app.services.thesis_pdf_service import export_thesis_pdf_for_ticker, sanitize_pdf_filename
 from app.services.thesis_publication_gate import (
     archived_thesis_notice,
@@ -265,15 +265,22 @@ def thesis_epub(ticker: str, db: Session = Depends(get_db), published: bool = Qu
         select(Claim).where(Claim.thesis_version_id == thesis.id)
     ).all()
     reason = thesis_withheld_reason(db, thesis)
+    epub_sections = []
+    if not reason:
+        if thesis.status == "published":
+            narrative = narrative_markdown_lines(thesis.narrative_sections, heading="#")
+            if narrative:
+                epub_sections.append(EpubSection(title="Análisis narrativo", body="\n".join(narrative)))
+        epub_sections.extend(EpubSection(title=s.title, body=s.body or "") for s in sections)
     data = ThesisEpubData(
         ticker=company.ticker,
         company_name=company.name or "",
         version=thesis.version,
         rating="insufficient_data" if reason else thesis.rating or "watch",
         status=thesis.status or "draft",
-        generated_on=local_today(thesis.updated_at).isoformat() if thesis.updated_at else "",
+        generated_on=local_today(thesis.created_at).isoformat() if thesis.created_at else "",
         executive_summary=archived_thesis_notice(thesis, reason) if reason else thesis.executive_summary or "",
-        sections=[] if reason else [EpubSection(title=s.title, body=s.body or "") for s in sections],
+        sections=epub_sections,
         citations=[] if reason else _epub_citations(db, list(claims)),
     )
     content = build_thesis_epub(data)
