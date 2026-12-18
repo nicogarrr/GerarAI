@@ -85,6 +85,15 @@ describe('NewsSection', () => {
         expect(screen.getByText(/Relacionada en tu cartera:/)).toBeInTheDocument();
     });
 
+    it('fecha futura del proveedor no se pinta como «ahora»', async () => {
+        getNews.mockResolvedValue([
+            articulo({ datetime: Math.floor(Date.now() / 1000) + 86400 }),
+        ]);
+        const { container } = render(await NewsSection({ symbols: ['AAPL'] }));
+        expect(screen.queryByText('ahora')).toBeNull();
+        expect(container.textContent).not.toContain('ahora');
+    });
+
     it('titulares duplicados se muestran una sola vez', async () => {
         getNews.mockResolvedValue([
             articulo({ id: 1, url: 'https://example.com/uno' }),
