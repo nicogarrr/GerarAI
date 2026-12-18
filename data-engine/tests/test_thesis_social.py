@@ -1149,3 +1149,39 @@ def test_retired_update_has_no_destination_even_if_the_version_is_republished(en
     # No se borra el vínculo interno ni se reactiva un duplicado al releer.
     row = db.query(ThesisSocialNotification).one()
     assert row.thesis_version_id == new_version
+
+
+def test_demo_e2e_collections_never_look_like_member_activity(engine, monkeypatch):
+    """Colecciones públicas demo/E2E: fuera sin opt-in (autor, nombre o
+    descripción de prueba), detrás y visibles con opt-in; lo propio de
+    prueba tampoco se pinta en la bandeja ni en «guardar en»."""
+    _publish(engine)
+    real = _s(engine, 2, username="ana")
+    ts.create_collection(real, "Calidad Europa", "Tesis sólidas", "public")
+    demo = _s(engine, 3, username="demo_lucia")
+    ts.create_collection(demo, "Cartera modelo", "", "public")
+    prueba = _s(engine, 4, username="prueba_e2e_gerarai")
+    ts.create_collection(prueba, "Seguimiento", "", "public")
+    # Cuenta real probando: el nombre/descripción de prueba también cae.
+    ts.create_collection(real, "[E2E] colección", "", "public")
+    ts.create_collection(real, "Ideas", "E2E probando la bandeja", "public")
+    # «Prueba de dividendos» es contenido real, no una prueba.
+    ts.create_collection(real, "Prueba de dividendos", "", "public")
+    reader = _s(engine, 1, username="lector")
+    shown = ts.list_collections(reader)
+    assert [row["name"] for row in shown["public_collections"]] == [
+        "Prueba de dividendos", "Calidad Europa"]
+    # Lo propio de prueba no se ve; lo propio real sí.
+    mine = ts.list_collections(real)
+    assert [row["name"] for row in mine["collections"]] == [
+        "Calidad Europa", "Prueba de dividendos"]
+    state = ts.social_state(real, "PLTR")
+    assert [row["name"] for row in state["collections"]] == [
+        "Calidad Europa", "Prueba de dividendos"]
+    # Con opt-in demo vuelven, detrás de las reales.
+    monkeypatch.setenv("COMMUNITY_DEMO_VISIBLE", "1")
+    shown = ts.list_collections(reader)
+    names = [row["name"] for row in shown["public_collections"]]
+    assert names[:2] == ["Prueba de dividendos", "Calidad Europa"]
+    assert set(names[2:]) == {
+        "Cartera modelo", "Seguimiento", "[E2E] colección", "Ideas"}
