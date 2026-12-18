@@ -58,8 +58,8 @@ async function ownSessions(): Promise<{ raw: RawSession[]; currentToken: string 
 }
 
 export async function listAccountSessions(): Promise<SessionsResult> {
-    await requireAuthenticatedUser();
     try {
+        await requireAuthenticatedUser();
         const { raw, currentToken } = await ownSessions();
         const sessions = raw
             .filter((s) => typeof s.id === 'string')
