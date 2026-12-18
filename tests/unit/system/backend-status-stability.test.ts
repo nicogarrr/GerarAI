@@ -10,8 +10,10 @@ import {
  * El degradado cambiaba de componente entre sondeos y la banda
  * aparecía/desaparecía: el estado vivo no tenía la histéresis que el
  * historial ya tenía. Estas pruebas fijan la regla general (sin
- * nombres de componente): caída y primer sondeo al instante, el
- * resto confirmado por dos sondeos que abarquen 30 s.
+ * nombres de componente): caída, salida de caída y primer sondeo al
+ * instante; ok/degradado confirmado por dos sondeos que abarquen 30 s.
+ * Retener la salida de una caída dejaba «down» publicado minutos
+ * después de que readiness dijera ready (2026-12-18).
  */
 
 const T0 = Date.parse('2026-12-17T18:00:00Z');
@@ -88,13 +90,30 @@ describe('histéresis del estado publicado', () => {
         expect(recovered.sinceMs).toBeNull();
     });
 
-    it('salir de una caída exige confirmación; volver a caer no', () => {
+    it('salir de una caída se publica al primer sondeo no-caído, sin retener el down', () => {
         const stabilizer = new BackendStatusStabilizer();
         stabilizer.observe(down(), T0);
-        const held = stabilizer.observe(ok(), T0 + 15_000);
-        expect(held.result.body.status).toBe('down');
-        expect(held.result.status).toBe(503);
+        const recovered = stabilizer.observe(ok(), T0 + 15_000);
+        expect(recovered.result.body.status).toBe('ok');
+        expect(recovered.result.status).toBe(200);
+        expect(recovered.sinceMs).toBeNull();
+        // Volver a caer sigue siendo instantáneo, y salir a degradado
+        // también, con since del degradado nuevo (no el de la caída).
         expect(stabilizer.observe(down(), T0 + 30_000).result.body.status).toBe('down');
+        const degraded = stabilizer.observe(providers(), T0 + 45_000);
+        expect(degraded.result.body.status).toBe('degraded');
+        expect(degraded.sinceMs).toBe(T0 + 45_000);
+    });
+
+    it('un sondeo caído intercalado no bloquea la recuperación siguiente', () => {
+        // Secuencia que antes nunca confirmaba: ok (pendiente), down
+        // (reinicia), ok (pendiente)… el down publicado sobrevivía a
+        // readiness ready. Ahora cada salida de caída publica.
+        const stabilizer = new BackendStatusStabilizer();
+        stabilizer.observe(down(), T0);
+        expect(stabilizer.observe(ok(), T0 + 15_000).result.body.status).toBe('ok');
+        expect(stabilizer.observe(down(), T0 + 30_000).result.body.status).toBe('down');
+        expect(stabilizer.observe(ok(), T0 + 45_000).result.body.status).toBe('ok');
     });
 
     it('mientras espera confirmación refresca frescura/versión sin cambiar el diagnóstico', () => {
