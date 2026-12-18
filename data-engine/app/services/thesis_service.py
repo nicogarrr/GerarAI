@@ -1792,7 +1792,10 @@ class ThesisService:
                 [] if is_sin_datos(narrative_sections) or mode == "factual"
                 else list(narrative_sections)
             )
-            narrative_sections = [*base_sections, *({**section, "mode": mode} for section in deep_narrative["sections"])]
+            narrative_sections = [
+                *base_sections,
+                *({**section, "mode": mode} for section in deep_narrative["sections"]),
+            ]
             narrative_model_trace = {
                 "workflow": "thesis_deep_narrative",
                 # Modelo EJECUTADO real (si el adaptador cayo a fallback, este
