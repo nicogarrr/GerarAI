@@ -32,6 +32,15 @@ const HOME_ALERT_QUEUE_PAGE = 15;
  * bandeja aunque el dato exacto llegaba justo después.
  */
 const HOME_ALERT_QUEUE_MS = 6_000;
+/**
+ * Plazo total de la sección en servidor, bajo el corte de 8 s del
+ * cliente (HOME_SECTION_TIMEOUT_MS): reglas y muestra de reserva no
+ * tenían tope y, tras agotar los 6 s de la cola, la respuesta llegaba
+ * pasada la ventana del cliente en la primera carga en frío —error en
+ * Inicio y dato al reintentar, con la caché ya caliente—. Lo cortado
+ * sigue en vuelo y calienta la siguiente lectura.
+ */
+const HOME_ALERT_SECTION_MS = 7_000;
 
 /** Un canal o la cola pueden llegar tarde sin tumbar la lectura principal.
  * Las esperas arrancan juntas: el presupuesto no se suma por canal. */
@@ -66,6 +75,8 @@ async function optionalRead<T>(promise: Promise<T>, ms = HOME_ALERT_AUXILIARY_MS
  * filas); el conteo paralelo solo numera el fallback.
  */
 async function readAlertQueue(userId: string) {
+    const startedAt = Date.now();
+    const remainingMs = () => Math.max(0, HOME_ALERT_SECTION_MS - (Date.now() - startedAt));
     const openCountRead = optionalRead(getOpenAlertsCount(userId), HOME_ALERT_QUEUE_MS);
     const inbox = await optionalRead(getAlertInbox(0, true), HOME_ALERT_QUEUE_MS);
     if (inbox?.page) {
@@ -74,11 +85,23 @@ async function readAlertQueue(userId: string) {
             openCount: inbox.page.openCount,
         };
     }
+    // La muestra de reserva comparte el plazo de la sección: sin tope
+    // sumaba su espera a los 6 s de la cola y la primera carga moría
+    // en el corte del cliente aunque reglas y conteo ya estuvieran.
     const [triggered, openCount] = await Promise.all([
-        getRecentTriggeredAlerts(HOME_ALERT_QUEUE_PAGE),
+        optionalRead(getRecentTriggeredAlerts(HOME_ALERT_QUEUE_PAGE), remainingMs()),
         openCountRead,
     ]);
-    return { triggered, openCount: openCount ?? null };
+    return { triggered: triggered ?? [], openCount: openCount ?? null };
+}
+
+/** Reglas con el plazo de la sección: colgadas, error de timeout
+ *  (reintentable en primera carga) en vez de una respuesta que el
+ *  cliente ya descartó por su corte de 8 s. */
+async function readAlertRules() {
+    const { value, timedOut } = await withinBudget(getUserAlerts(), HOME_ALERT_SECTION_MS);
+    if (timedOut || !value) throw new Error('alert rules timeout');
+    return value;
 }
 
 /**
@@ -101,7 +124,7 @@ async function getHandler() {
     timer.lap('auth');
     return sectionResponse<HomeAlerts>(
         () => Promise.all([
-            getUserAlerts(),
+            readAlertRules(),
             readAlertQueue(id),
             optionalRead(getTelegramStatus()),
             optionalRead(getTelegramSubscriptions()),
