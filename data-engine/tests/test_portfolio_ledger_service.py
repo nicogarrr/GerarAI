@@ -154,3 +154,51 @@ def test_missing_fx_in_a_closed_lot_does_not_blank_the_new_lot(db, monkeypatch):
     assert position.unrealized_pnl_base == Decimal("0")
     assert position.realized_pnl == Decimal("100")            # nativo: (110-100)*10
     assert position.realized_pnl_base is None                 # lote cerrado sin FX
+
+
+def test_price_refresh_never_rewrites_native_cost(db):
+    # El coste nativo guardado es el del ledger/extracto, con comisiones y
+    # precision completa; un refresco de precio solo mueve precio/valor.
+    # Recalcularlo como cantidad x coste medio (6 decimales) derivaba
+    # centimos en cantidades grandes y la G/P dejaba de cuadrar contra el
+    # coste publicado.
+    service = PortfolioLedgerService()
+    company = service.ensure_company(db, "AAPL")
+    position = Position(
+        company_id=company.id, quantity=Decimal("10000"),
+        average_cost=Decimal("10.123457"), currency="EUR", base_currency="EUR",
+        cost_basis_native=Decimal("101234.567891"),
+        cost_basis_base=Decimal("101234.567891"),
+    )
+    db.add(position)
+    db.flush()
+    updated = service.update_market_price(
+        db, company_id=company.id, price=Decimal("12"), position=position,
+        fx_rate=Decimal("1"),
+    )
+    assert updated.market_value == Decimal("120000")
+    assert updated.cost_basis_native == Decimal("101234.567891")
+
+
+def test_price_refresh_keeps_unknown_native_cost_unknown(db):
+    # Foto de captura sin historial: el rebuild deja el coste nativo a
+    # None a proposito (desconocido, no verificado). El primer refresco de
+    # precio lo convertia en cantidad x coste medio, una cifra con pinta
+    # de verificada que export y conciliacion IBKR leen tal cual.
+    service = PortfolioLedgerService()
+    company = service.ensure_company(db, "AAPL")
+    position = Position(
+        company_id=company.id, quantity=Decimal("10"),
+        average_cost=Decimal("100"), currency="EUR", base_currency="EUR",
+        cost_basis_native=None, cost_basis_base=None,
+        source="screenshot_confirmed",
+    )
+    db.add(position)
+    db.flush()
+    updated = service.update_market_price(
+        db, company_id=company.id, price=Decimal("120"), position=position,
+        fx_rate=Decimal("1"),
+    )
+    assert updated.market_value == Decimal("1200")
+    assert updated.cost_basis_native is None
+    assert updated.unrealized_pnl_base is None
