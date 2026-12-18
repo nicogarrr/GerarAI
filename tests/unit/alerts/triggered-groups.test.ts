@@ -915,3 +915,48 @@ describe('alertInboxQueue: cola de Inicio = cola de la bandeja', () => {
     expect(groups[0].items.map((entry) => entry.id)).toEqual([2, 1]);
   });
 });
+
+describe('dedupeTriggeredAlerts: historia reescrita e impacto del clúster', () => {
+  const now = Date.parse('2026-12-18T21:00:00Z');
+  const news = (id: number, headline: string, over: Partial<FullAlert> = {}): FullAlert => ({
+    id, severity: 'high', ticker: 'ASTS', alert_type: 'tracked_news',
+    title: `Noticia sobre ASTS: ${headline}`, eventHeadline: headline,
+    sourceUrl: `https://medio-${id}.example/noticia`, eventForm: null,
+    sourceName: `Medio ${id}`, eventDate: '2026-12-18T18:00:00Z',
+    triggeredAt: '2026-12-18T19:00:00Z', createdAt: '2026-12-18T19:00:00Z',
+    status: 'open', ...over,
+  });
+
+  it('tres copias reescritas son una pieza mixta, no crítica + alta + media', () => {
+    const result = dedupeTriggeredAlerts([
+      news(1, 'AST SpaceMobile and AT&T expand FirstNet satellite coverage for first responders',
+        { severity: 'critical', impactDirection: 'negative' }),
+      news(2, 'AT&T and AST SpaceMobile bring FirstNet satellite coverage to responders',
+        { severity: 'high', impactDirection: 'positive' }),
+      news(3, 'FirstNet first responders gain AST SpaceMobile satellite coverage through AT&T',
+        { severity: 'medium', impactDirection: 'neutral' }),
+      // Hecho distinto de la misma empresa: no se pliega por el tema.
+      news(4, 'AST SpaceMobile launches BlueBird satellite from Cape Canaveral spaceport',
+        { severity: 'high', impactDirection: 'positive' }),
+    ]);
+    expect(result.map((item) => item.id).sort()).toEqual([1, 4]);
+    const cluster = result.find((item) => item.id === 1);
+    expect(cluster?.groupedCount).toBe(2);
+    expect(cluster?.impactDirection).toBe('mixed');
+    // Como en Noticias («Mixto») y en la bandeja del servidor: alta,
+    // nunca crítica por el lado negativo de una sola copia.
+    expect(cluster && displaySeverity(cluster, now)).toBe('high');
+  });
+
+  it('la opinión absorbida no tiñe el hecho ni lo vuelve mixto', () => {
+    const result = dedupeTriggeredAlerts([
+      news(1, 'AST SpaceMobile and AT&T expand FirstNet satellite coverage for first responders',
+        { severity: 'critical', impactDirection: 'negative' }),
+      news(2, 'The bull case for AST SpaceMobile FirstNet satellite coverage responders',
+        { severity: 'critical', impactDirection: 'positive' }),
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0].impactDirection).toBe('negative');
+    expect(displaySeverity(result[0], now)).toBe('critical');
+  });
+});
