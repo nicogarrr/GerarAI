@@ -172,3 +172,24 @@ describe('canonical-metrics (auditoría 6, hallazgo 5)', () => {
     expect(canonicalPayout(5.0, 2.5, 'unknown')).toBeNull();
   });
 });
+
+describe('BPA canónico sin absurdos ni fuentes mezcladas', () => {
+  const eps = {
+    metric: 'eps_diluted', basis: 'TTM', provenance: 'OFICIAL',
+    unit: 'USD/share', value: '7.91', period_end: '2026-09-30', label: 'BPA diluido',
+  } as const;
+  const ttm = (metrics: ResearchTtm['metrics']): ResearchTtm =>
+    ({ ticker: 'FIXTURE', formula: '', as_of: eps.period_end, metrics });
+  it('BPA de millones por acción es N/D en BPA, PER y payout', () => {
+    const absurd = ttm([{ ...eps, value: '17600000' }]);
+    expect(canonicalEpsTtm(absurd)).toBeNull();
+    expect(canonicalEpsTtmPeriodEnd(absurd)).toBeNull();
+    expect(canonicalPer({ price: 125, currency: 'USD' }, { value: 17600000, currency: 'USD' })).toBeNull();
+    expect(canonicalPayout(1, 17600000)).toBeNull();
+  });
+  it('duplicados TTM que discrepan no se resuelven eligiendo el primero', () => {
+    expect(canonicalEpsTtm(ttm([eps, { ...eps, value: '3.10' }]))).toBeNull();
+    expect(canonicalEpsTtm(ttm([eps, { ...eps, period_end: '2026-06-30' }]))).toBeNull();
+    expect(canonicalEpsTtm(ttm([eps, eps]))).toEqual({ value: 7.91, currency: 'USD' });
+  });
+});
