@@ -20,7 +20,7 @@ import { headlineReturnUnavailableText } from '@/lib/portfolio/headline-return-r
 import PortfolioBeginnerRamp from '@/components/portfolio/PortfolioBeginnerRamp';
 import { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
-import { allocationWeightByHolding } from '@/lib/portfolio-allocation';
+import { allocationWeightByHolding, topHoldingsByWeight } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { researchHref } from '@/lib/research/research-href';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
@@ -552,6 +552,9 @@ interface TodayPriorityProps {
     earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
     /** «Ahora» del padre: la tarjeta de Alertas elige con el mismo reloj. */
     nowMs: number;
+    /** La cola traída es un recorte (hay más por revisar que filas):
+     *  el conteo de 24 h se anuncia como «al menos», nunca exacto. */
+    alertsQueueTruncated?: boolean;
 }
 
 /**
@@ -587,10 +590,11 @@ function TodayPriority({
     portfolioStaleAt,
     earningsCalendar,
     nowMs,
+    alertsQueueTruncated = false,
 }: TodayPriorityProps) {
     const t = useT();
     const locale = useLocale();
-    const { formatMarketDate, formatMoney, formatPercent, formatUserDateTime } = useFormat();
+    const { formatMarketDate, formatMoney, formatNumber, formatPercent, formatUserDateTime } = useFormat();
 
     const todayMadrid = homeMadridDay.format(nowMs);
 
@@ -633,7 +637,11 @@ function TodayPriority({
                 && triggeredMs <= nowMs
                 && homeMadridDay.format(triggeredMs) === todayMadrid;
             alertRow = {
-                actionable: !reviewNote && triggeredToday && !alertsStaleAt,
+                // Ya triada (reconocida/silenciada/cerrada) es contexto
+                // fechado, nunca «Decisión de hoy», aunque el disparo
+                // sea de hoy: la bandeja la ordena tras lo abierto.
+                actionable: !reviewNote && triggeredToday && !alertsStaleAt
+                    && item.status !== 'acknowledged' && item.status !== 'snoozed' && item.status !== 'resolved',
                 icon: BellRing,
                 label: t('home.alerts.title'),
                 // Misma cabecera que la tarjeta: sin repetir la fecha del
@@ -647,10 +655,22 @@ function TodayPriority({
                     : copy.sourceHeadline ?? (item.alert_type === 'daily_digest' && item.digest ? copy.summary : null),
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
+                // El titular es uno del conjunto contado (mismo pool de
+                // 24 h en pickTodayTriggeredAlert); si la cola traída es
+                // un recorte de la bandeja, el conteo es un suelo y se
+                // anuncia «al menos», no una cifra exacta de otro
+                // conjunto. Sin recorte la cifra es la del conjunto.
                 extra: inDay > 0
-                    ? t(inDay >= 3 ? 'home.changes.alerts24hAtLeast' : 'home.changes.alerts24h', { n: inDay })
+                    ? t(alertsQueueTruncated ? 'home.changes.alerts24hAtLeast' : 'home.changes.alerts24h', { n: inDay })
                     : undefined,
-                note: [reviewNote, dateNote, alertsStaleNote].filter(Boolean).join(' · '),
+                // Peso con la misma etiqueta y formato que la bandeja:
+                // explica por qué este aviso encabeza a igual severidad
+                // y cuadra con el peso sin caja de Cartera.
+                note: [reviewNote,
+                    item.portfolioWeightPct && item.portfolioWeightPct > 0
+                        ? t('alerts.triggered.groupWeight', { weight: formatNumber(item.portfolioWeightPct, { maximumFractionDigits: 1 }) })
+                        : null,
+                    dateNote, alertsStaleNote].filter(Boolean).join(' · '),
             };
         } else {
             // Sin disparos (o sin reglas) no hay fila: «ninguna alerta» y
@@ -1132,22 +1152,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // (.sort() mutaba el array del estado) y recalcula solo si cambian los datos.
     const sortedHoldings = useMemo(() => {
         if (!portfolioSummary) return [];
-        // Orden: primero G/P mostrable (por |%|), después solo-valor (por
-        // valor) y al final sin dato (p. ej. valoración en suspensión, cuyo
-        // valor guardado es rancio y no debe colarse en el top-4, A21).
-        const rank = (h: PortfolioHolding) => {
-            const mode = holdingDisplayMode(h);
-            return mode === 'gain' ? 0 : mode === 'value' ? 1 : 2;
-        };
-        return [...portfolioSummary.holdings]
-            .sort((a, b) => {
-                const byRank = rank(a) - rank(b);
-                if (byRank !== 0) return byRank;
-                return rank(a) === 0
-                    ? Math.abs(b.gainPercent ?? 0) - Math.abs(a.gainPercent ?? 0)
-                    : a.value === null ? (b.value === null ? 0 : 1) : b.value === null ? -1 : b.value - a.value;
-            })
-            .slice(0, 4);
+        // Orden por peso, el mismo del reparto de Cartera y de la
+        // prioridad de la bandeja: las posiciones que mueven la
+        // cartera primero, con su peso pintado en cada fila y el
+        // criterio declarado en el alcance del recorte. Antes mandaba
+        // |G/P %| sin decirlo: una posición pequeña muy ganadora
+        // encabezaba sobre la mayor y el orden no cuadraba con
+        // ninguna otra pantalla. Sin peso canónico (suspensión, sin
+        // valor) la fila va tras las valoradas (A21).
+        return topHoldingsByWeight(portfolioSummary.holdings, 4);
     }, [portfolioSummary]);
 
     // Peso por fila con el MISMO subconjunto y denominador que Cartera
@@ -1439,9 +1452,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         ) : null}
                         {sortedHoldings.length > 0 ? (
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="home-holding-grid">
-                                {sortedHoldings.map((h) => (
+                                {sortedHoldings.map((h, holdingIndex) => (
                                     <IntentLink
-                                        key={h.symbol}
+                                        // La misma empresa en dos carteras son dos
+                                        // filas con su peso: el símbolo solo
+                                        // repetía la key y React reutilizaba
+                                        // la fila de la otra.
+                                        key={`${h.symbol}-${holdingIndex}`}
                                         href={researchHref(h.symbol)}
                                         className="flex min-h-[44px] flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 bg-gray-800 rounded-lg hover:bg-gray-700 transition-colors border border-gray-700/30"
                                     >
@@ -1454,9 +1471,22 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                             <span className="flex flex-wrap items-center justify-between gap-x-3 leading-5">
                                                 <span className="text-white font-semibold">{h.symbol}</span>
                                                 {holdingDisplayMode(h) === 'gain' ? (
-                                                    <span className={`font-mono ${changeToneClass(h.gainPercent)}`}>
-                                                        {h.quoteMissing && h.pnlBasis === 'last_sell' ? <span className="font-sans text-sm">{t('home.portfolio.estimatedGain')}{' '}</span> : null}
-                                                        {formatPercent(h.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                                    <span className="flex max-w-full min-w-0 flex-wrap justify-end gap-x-1 text-right">
+                                                        <span className={`font-mono ${changeToneClass(h.gainPercent)}`}>
+                                                            {h.quoteMissing && h.pnlBasis === 'last_sell' ? <span className="font-sans text-sm">{t('home.portfolio.estimatedGain')}{' '}</span> : null}
+                                                            {formatPercent(h.gainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                                        </span>
+                                                        {/* El peso también con G/P: es el criterio
+                                                            del orden y solo salía sin base de
+                                                            coste, así que el recorte por peso
+                                                            no se podía leer en la fila. */}
+                                                        {holdingWeights.has(h) ? (
+                                                            <span className="min-w-0 max-w-full text-sm text-gray-300">
+                                                                {'\u00b7\u00a0'}{t('home.portfolio.weightExcludingCash', {
+                                                                    weight: formatPercent(holdingWeights.get(h), { fromRatio: false, digits: 1 }),
+                                                                })}
+                                                            </span>
+                                                        ) : null}
                                                     </span>
                                                 ) : holdingDisplayMode(h) === 'value' && isValidCurrencyCode(h.baseCurrency) ? (
                                                     // Sin base de coste no hay rentabilidad (N/D), pero el valor y el peso
@@ -1620,6 +1650,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         portfolioStaleAt={portfolioStaleAt}
         earningsCalendar={earningsCalendar}
         nowMs={homeNow}
+        alertsQueueTruncated={alertOpenCount
+            ? alertOpenCount.critical + alertOpenCount.high > triggeredAlerts.length
+            : triggeredAlerts.length >= 15}
     />
     );
 
@@ -1725,6 +1758,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 {pending ? <Badge variant="neutral">{t('researchShared.sourceLabels.evidenceStatus.pendingReview')}</Badge> : null}
                                 {(severity === 'critical' || severity === 'high') && (copy.sourceHeadline || sourceLabel) ? <Badge variant="outline">{t(SEVERITY_KEYS[severity])}</Badge> : null}
                                 {sourceLabel && !pending ? <Badge variant="outline" className="min-w-0 max-w-full wrap-anywhere">{t('home.opportunities.source', { label: sourceLabel })}</Badge> : null}
+                                {/* Peso con la misma etiqueta/formato que la
+                                    cabecera de grupo de la bandeja: sin él, que
+                                    una alta antigua pesada vaya antes que una
+                                    reciente ligera se leía como desorden. */}
+                                {item.portfolioWeightPct && item.portfolioWeightPct > 0 ? (
+                                    <span className="text-sm tabular-nums text-teal-300">{t('alerts.triggered.groupWeight', { weight: formatNumber(item.portfolioWeightPct, { maximumFractionDigits: 1 }) })}</span>
+                                ) : null}
                                 <span className="text-sm text-gray-500">{t('home.changes.alertNoticeAt', { time: formatUserDateTime(item.triggeredAt ?? item.createdAt) })}</span>
                             </div>
                             <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
@@ -1751,6 +1791,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         </article>
                         );
                     })}
+                    {/* Criterio de orden a la vista, la misma línea que la
+                        bandeja: Inicio pintaba la cola sin explicarla y el
+                        peso que la ordena no salía en ninguna tarjeta. */}
+                    <p className="text-sm text-gray-500">{t('alerts.triggered.orderNote')}</p>
                     <p className="text-sm text-gray-500">
                         {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t('alerts.triggered.sampleScope')}`}
                     </p>

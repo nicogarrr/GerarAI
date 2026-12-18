@@ -236,7 +236,7 @@
     "cachedAt": "Saved at {time}",
     "refresh": "Refresh portfolio",
     "refreshing": "Refreshing portfolio…",
-    "shownScope": "Showing {n} of {total} positions.",
+    "shownScope": "Showing {n} of {total} positions, by weight excluding cash.",
     "weightExcludingCash": "Weight excluding cash: {weight}",
     "gainExcludedEstimate": "Portfolio P/L only includes positions with a verified quote; the last-sale estimate is only shown per row."
   },

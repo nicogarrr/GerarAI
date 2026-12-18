@@ -4,6 +4,7 @@ import {
     allocationWeightByHolding,
     allocationWeightBySymbol,
     buildAllocationSlices,
+    topHoldingsByWeight,
     valuedOpenHoldings,
     type WeightHolding,
 } from '@/lib/portfolio-allocation';
@@ -94,5 +95,41 @@ describe('allocationWeightBySymbol: peso por empresa, misma cifra en ficha y wat
         expect(weights.has('CERRADA')).toBe(false);
         // Las magnitudes por símbolo suman 100 (sin cortos).
         expect([...weights.values()].reduce((sum, value) => sum + value, 0)).toBe(100);
+    });
+});
+
+describe('topHoldingsByWeight: el recorte de Inicio ordena por peso, como Cartera', () => {
+    it('la posición pesada encabeza aunque otra pequeña gane mucho más', () => {
+        const rows = [
+            holding({ symbol: 'PEQUENA', value: 50, gainPercent: 300 }),
+            holding({ symbol: 'GRANDE', value: 700, gainPercent: 2 }),
+            holding({ symbol: 'MEDIANA', value: 250, gainPercent: -40 }),
+        ];
+        expect(topHoldingsByWeight(rows, 2).map((row) => row.symbol)).toEqual(['GRANDE', 'MEDIANA']);
+        // Mismo orden que el reparto de Cartera sobre el subconjunto canónico.
+        expect(topHoldingsByWeight(rows, 3).map((row) => row.symbol))
+            .toEqual(buildAllocationSlices(valuedOpenHoldings(rows)).map((slice) => slice.symbol));
+    });
+
+    it('el corto pesa por magnitud y sin peso canónico va tras las valoradas', () => {
+        const rows = [
+            holding({ symbol: 'SUSPENDIDA', value: 900, valuationHold: { reason: 'x' } }),
+            holding({ symbol: 'LARGO', value: 100 }),
+            holding({ symbol: 'CORTO', value: -300, quantity: -2 }),
+            holding({ symbol: 'CERRADA', value: 800, quantity: 0 }),
+        ];
+        expect(topHoldingsByWeight(rows, 4).map((row) => row.symbol))
+            .toEqual(['CORTO', 'LARGO', 'SUSPENDIDA', 'CERRADA']);
+    });
+
+    it('símbolo repetido: cada fila compite con su peso y el empate es determinista', () => {
+        const rows = [
+            holding({ symbol: 'BN', value: 100 }),
+            holding({ symbol: 'AAA', value: 300 }),
+            holding({ symbol: 'BN', value: 300 }),
+        ];
+        expect(topHoldingsByWeight(rows, 3).map((row) => `${row.symbol}:${row.value}`))
+            .toEqual(['AAA:300', 'BN:300', 'BN:100']);
+        expect(topHoldingsByWeight(rows, 0)).toEqual([]);
     });
 });

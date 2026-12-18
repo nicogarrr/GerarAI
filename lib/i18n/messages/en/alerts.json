@@ -195,7 +195,7 @@
     "showMorePageOne": "Show 1 more on this page",
     "showFewerPage": "Show fewer",
     "reviewEmpty": "No alerts to review.",
-    "orderNote": "Order: severity first (critical at the top); within a level, your holdings by weight and then the most recent.",
+    "orderNote": "Order: open items to review first, by severity (critical at the top); within a level, your holdings by weight and then the most recent. Notices for the same company stay together.",
     "asOf": "Data as of {time} ({age}); refreshing…",
     "asOfSettled": "Data as of {time} ({age})",
     "showHistory": "View history",

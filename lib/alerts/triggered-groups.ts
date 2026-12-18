@@ -398,26 +398,37 @@ export function isActionable(item: TriggeredGroupable, nowMs: number = Date.now(
 }
 
 /**
+ * Banda de estado de la bandeja: abiertas accionables, abiertas resto,
+ * reconocidas, silenciadas, cerradas. La comparten el orden plano
+ * (comparePriorityAlerts) y el orden por grupos
+ * (groupTriggeredAlerts): si agrupar la ignoraba, una reconocida
+ * pesada encabezaba sobre una abierta ligera en Inicio y en la
+ * bandeja agrupada, contra el orden que declara la UI y el que
+ * ordena el servidor.
+ */
+export function priorityBand(item: TriggeredGroupable, nowMs: number = Date.now()): number {
+  return isOpen(item)
+    ? (isActionable(item, nowMs) ? 0 : 1)
+    : item.status === 'acknowledged' ? 2
+      : item.status === 'snoozed' ? 3 : 4;
+}
+
+/**
  * Orden determinista único de la cola prioritaria, el mismo de la
- * bandeja del servidor (_ordered_inbox): banda de estado (abiertas
- * accionables, abiertas resto, reconocidas, silenciadas, cerradas),
- * severidad pintada, tus posiciones por peso, disparo más reciente e
- * id como desempate total. El reloj viaja explícito: con Date.now()
- * dentro de cada comparación, la misma cola podía ordenarse distinto
- * entre Inicio y la bandeja al cruzar un cap por edad.
+ * bandeja del servidor (_ordered_inbox): banda de estado, severidad
+ * pintada, tus posiciones por peso, disparo más reciente e id como
+ * desempate total. El reloj viaja explícito: con Date.now() dentro de
+ * cada comparación, la misma cola podía ordenarse distinto entre
+ * Inicio y la bandeja al cruzar un cap por edad.
  */
 export function comparePriorityAlerts(
   a: TriggeredGroupable,
   b: TriggeredGroupable,
   nowMs: number = Date.now(),
 ): number {
-  const band = (item: TriggeredGroupable): number => (isOpen(item)
-    ? (isActionable(item, nowMs) ? 0 : 1)
-    : item.status === 'acknowledged' ? 2
-      : item.status === 'snoozed' ? 3 : 4);
   const at = (item: TriggeredGroupable) =>
     Date.parse(item.triggeredAt ?? item.createdAt) || 0;
-  return band(a) - band(b)
+  return priorityBand(a, nowMs) - priorityBand(b, nowMs)
     || severityRank(displaySeverity(a, nowMs)) - severityRank(displaySeverity(b, nowMs))
     || portfolioWeight(b) - portfolioWeight(a)
     || at(b) - at(a)
@@ -757,19 +768,27 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
       statusRank(a) - statusRank(b)
       || severityRank(displaySeverity(a, nowMs)) - severityRank(displaySeverity(b, nowMs))
       || severityRank(a.severity) - severityRank(b.severity)
+      // A igual estado y severidad manda el peso, como declara la UI:
+      // en grupos por tipo (sin ticker) conviven empresas distintas y
+      // la fecha sola ponía la posición ligera sobre la pesada.
+      || portfolioWeight(b) - portfolioWeight(a)
       || (Date.parse(b.triggeredAt ?? b.createdAt) || 0) - (Date.parse(a.triggeredAt ?? a.createdAt) || 0)
       || b.id - a.id);
   }
-  // Severidad del grupo primero; a igual severidad, tus posiciones por
-  // peso y luego lo más reciente: el mismo criterio declarado en la UI
-  // y con el que el servidor ordenó la bandeja, para que agrupar no
-  // reordene la página a otro orden. Sin posición el peso es 0 y manda
-  // la fecha entre las que no tienes. A igualdad total manda la
-  // primera aparición en la entrada (orden del servidor en la bandeja,
-  // orden prioritario en Inicio): el desempate alfabético por clave
-  // cambiaba el head de la bandeja frente al orden del servidor.
+  // Banda de estado del head del grupo primero (la misma del servidor
+  // y de comparePriorityAlerts): sin ella, agrupar reordenaba la
+  // página a otro criterio y una reconocida/resuelta pesada
+  // encabezaba sobre lo abierto por revisar. Dentro de la banda,
+  // severidad del grupo; a igual severidad, tus posiciones por peso
+  // y luego lo más reciente: el criterio declarado en la UI. Sin
+  // posición el peso es 0 y manda la fecha entre las que no tienes.
+  // A igualdad total manda la primera aparición en la entrada (orden
+  // del servidor en la bandeja, orden prioritario en Inicio): el
+  // desempate alfabético por clave cambiaba el head de la bandeja
+  // frente al orden del servidor.
   return [...groups.values()].sort((a, b) =>
-    severityRank(a.severity) - severityRank(b.severity)
+    priorityBand(a.items[0], nowMs) - priorityBand(b.items[0], nowMs)
+    || severityRank(a.severity) - severityRank(b.severity)
     || b.portfolioWeightPct - a.portfolioWeightPct
     || latest(b) - latest(a));
 }

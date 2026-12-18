@@ -674,14 +674,19 @@ describe('PersonalizedOverview', () => {
         expect(await screen.findByText(/la ganancia\/pérdida no incluye las demás/)).toBeInTheDocument();
     });
 
-    it('solo las 4 posiciones principales y con coste primero', async () => {
-        const hs = ['A', 'B', 'C', 'D', 'E'].map((s, i) => holding(s, { gainPercent: i + 1 }));
+    it('solo las 4 posiciones de mayor peso, con el criterio declarado', async () => {
+        // A gana más pero pesa menos: el recorte manda por peso, como
+        // Cartera y la bandeja, no por |G/P %|.
+        const hs = ['A', 'B', 'C', 'D', 'E'].map((s, i) => holding(s, {
+            gainPercent: 50 - i * 10,
+            value: 100 * (i + 1),
+        }));
         setup({ portfolio: summary(hs) });
         await renderHome();
         const grid = screen.getByText('Ver detalles').closest('div')!.parentElement!;
         expect(within(grid).queryByRole('link', { name: /^A\b/ })).not.toBeInTheDocument();
         expect(within(grid).getByRole('link', { name: /^E/ })).toBeInTheDocument();
-        expect(screen.getByText('Mostrando 4 de 5 posiciones.')).toBeInTheDocument();
+        expect(screen.getByText('Mostrando 4 de 5 posiciones, por peso sin caja.')).toBeInTheDocument();
     });
 
     it('error de cartera: mensaje y Reintentar vuelve a pedir solo cartera', async () => {

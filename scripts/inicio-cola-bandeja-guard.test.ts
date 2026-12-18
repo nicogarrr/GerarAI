@@ -137,3 +137,27 @@ test('Inicio consume la cola canónica sin excluir el titular ni filtrar publica
     assert.ok(route.includes('getAlertInbox(0, true)'));
     assert.ok(route.includes('openCount: inbox.page.openCount'));
 });
+
+test('el orden por peso se explica en Inicio con la misma etiqueta que la bandeja', () => {
+    const home = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
+    // Nota de orden compartida y peso por tarjeta/titular: sin ellos la
+    // cola de Inicio se leía desordenada frente a /alerts y Cartera.
+    assert.ok(home.includes("t('alerts.triggered.orderNote')"));
+    assert.ok(home.includes("t('alerts.triggered.groupWeight'"));
+    // El recorte de cartera ordena por peso (topHoldingsByWeight), no
+    // por |G/P %|, y el conteo de 24 h solo es exacto sin recorte.
+    assert.ok(home.includes('topHoldingsByWeight(portfolioSummary.holdings, 4)'));
+    assert.ok(home.includes('alertsQueueTruncated'));
+    assert.ok(home.includes("'home.changes.alerts24hAtLeast'"));
+});
+
+test('agrupar respeta la banda y el titular abierto pertenece al conjunto 24 h', () => {
+    const queue = alertInboxQueue([
+        item(1, { severity: 'critical', ticker: 'PESADA', status: 'acknowledged', portfolioWeightPct: 60, triggeredAt: '2026-12-18T11:00:00Z' }),
+        item(2, { severity: 'high', ticker: 'LIGERA', portfolioWeightPct: 1, triggeredAt: '2026-12-18T09:00:00Z' }),
+    ], NOW);
+    assert.deepEqual(queue.map((entry) => entry.id), [2, 1]);
+    const picked = pickTodayTriggeredAlert(queue, NOW);
+    assert.equal(picked.item?.id, 2);
+    assert.equal(picked.recentCount, 2);
+});
