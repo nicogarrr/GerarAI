@@ -80,7 +80,7 @@ describe('AlertInboxPager', () => {
                 />
             </LocaleProvider>,
         );
-        expect(screen.getByText(/Orden: severidad \(crítica primero\); a igual nivel, tus posiciones por peso y luego lo más reciente/)).toBeVisible();
+        expect(screen.getByText(/Orden: primero lo abierto por revisar, por severidad \(crítica primero\); a igual nivel, tus posiciones por peso y luego lo más reciente\. Los avisos de la misma empresa van juntos\./)).toBeVisible();
         // 10 dic 23:41 en Madrid: con día, no solo la hora.
         expect(screen.getByText(/10 dic.*23:41.*actualizando/)).toBeVisible();
     });
