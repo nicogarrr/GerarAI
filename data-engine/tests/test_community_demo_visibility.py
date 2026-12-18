@@ -100,3 +100,30 @@ def test_not_demo_tenant_por_flag_y_prefijo():
                 not_demo_tenant(lists.c.tenant_id)))}
     # Real, sin tenant y tenant desconocido se ven; demo no.
     assert visible == {1, None, 99}
+
+
+def test_is_demo_tenant_mismo_contrato_que_sql():
+    from sqlalchemy.orm import sessionmaker
+
+    from app.services.community_demo_visibility import is_demo_tenant
+
+    eng = sa.create_engine("sqlite://")
+    tenants = sa.table(
+        "tenants", sa.column("id", sa.Integer),
+        sa.column("external_id", sa.String), sa.column("metadata", sa.String))
+    with eng.begin() as conn:
+        conn.execute(sa.text(
+            "CREATE TABLE tenants (id INTEGER, external_id TEXT, metadata TEXT)"))
+        conn.execute(tenants.insert(), [
+            {"id": 1, "external_id": "user-real", "metadata": "{}"},
+            {"id": 2, "external_id": "e2e-cuenta", "metadata": "{}"},
+            {"id": 3, "external_id": "otro", "metadata": '{"demo": true}'},
+        ])
+    with sessionmaker(bind=eng)() as db:
+        assert not is_demo_tenant(db, 1)
+        assert is_demo_tenant(db, 2)
+        assert is_demo_tenant(db, 3)
+        # Sin tenant o desconocido: no es demo, como not_demo_tenant.
+        assert not is_demo_tenant(db, None)
+        assert not is_demo_tenant(db, 99)
+    eng.dispose()
