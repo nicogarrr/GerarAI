@@ -665,13 +665,18 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
 }
 
 /**
- * La alerta que encabeza «Qué ha cambiado»: dentro de las últimas 24 h
- * se prioriza el primer hecho sobre una noticia sin titular. Sin ningún
- * disparo en ese plazo se conserva la última conocida.
- * Un aviso con reloj adelantado no cuenta como disparado; sin
- * triggeredAt no se afirma la hora del suceso ni entra en el recuento.
- * Inicio usa esta misma elección para no repetir esa alerta en la tarjeta
- * de Alertas de abajo.
+ * La alerta que encabeza «Qué ha cambiado» es el head de la cola de la
+ * bandeja (alertInboxQueue): mismo criterio, mismo orden y mismo
+ * titular que la primera fila de /alerts y que la primera tarjeta de
+ * la cola de Inicio, que lo incluye en vez de excluirlo. Antes el
+ * titular salía de otra elección (ventana de 24 h y pool sin noticias
+ * pendientes de titular) y la tarjeta lo retiraba, así que Inicio
+ * enseñaba una cola distinta de la bandeja aunque el contador ya
+ * fuera el canónico. Sin titular verificable también encabeza si es
+ * el head: se pinta pendiente de revisión, como en la bandeja, y no
+ * pide decisión (la fila lo declara). Un aviso con reloj adelantado
+ * no encabeza el resumen de hoy ni entra en el recuento de 24 h; sin
+ * triggeredAt no se afirma la hora del suceso.
  */
 export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
   alerts: T[],
@@ -683,18 +688,11 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
   });
   const recent = eligible.filter(({ triggeredAt }) =>
     Date.parse(triggeredAt ?? '') >= nowMs - 24 * 60 * 60 * 1000);
-  // Encabeza el hecho que pide revisión, no el primero que trajo la
-  // muestra: accionable, severidad pintada (un positivo «crítico»
-  // guardado ya va capado a alta), tus posiciones por peso a igual
-  // severidad y recencia, el mismo orden de la bandeja. Sin titular verificable
-  // sigue sin encabezar si hay otro hecho reciente que sí lo trae.
-  const pool = recent.filter((entry) => !needsHeadlineReview(entry));
-  const candidates = pool.length > 0 ? pool : recent;
-  // Mismo comparador y mismo reloj que la cola de la bandeja; sin
-  // recientes, la última conocida también sale de ese orden, no del
-  // orden en que la muestra trajo las filas.
-  const item = sortPriorityAlerts(candidates, nowMs)[0]
-    ?? sortPriorityAlerts(eligible, nowMs)[0] ?? null;
+  // Head de la cola en el orden que pinta la bandeja (grupos por
+  // empresa/familia aplanados), no el primero que trajo la muestra ni
+  // el más reciente de 24 h: si el head es anterior, la fila lo fecha
+  // y no lo disfraza de decisión de hoy.
+  const item = groupTriggeredAlerts(sortPriorityAlerts(eligible, nowMs), nowMs)[0]?.items[0] ?? null;
   return {
     item,
     recentCount: new Set(recent.map((entry) => entry.id)).size,
@@ -703,6 +701,7 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
 
 export function groupTriggeredAlerts<T extends TriggeredGroupable>(
   alerts: T[],
+  nowMs: number = Date.now(),
 ): TriggeredGroup<T>[] {
   const groups = new Map<string, TriggeredGroup<T>>();
   for (const item of alerts) {
@@ -713,12 +712,12 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
     if (!group) {
       group = {
         key, ticker, alertType: family,
-        severity: displaySeverity(item), severityCounts: {},
+        severity: displaySeverity(item, nowMs), severityCounts: {},
         portfolioWeightPct: portfolioWeight(item), items: [],
       };
       groups.set(key, group);
     }
-    const shown = displaySeverity(item);
+    const shown = displaySeverity(item, nowMs);
     if (severityRank(shown) < severityRank(group.severity)) {
       group.severity = shown;
     }
@@ -743,7 +742,7 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
   for (const group of groups.values()) {
     group.items.sort((a, b) =>
       statusRank(a) - statusRank(b)
-      || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
+      || severityRank(displaySeverity(a, nowMs)) - severityRank(displaySeverity(b, nowMs))
       || severityRank(a.severity) - severityRank(b.severity)
       || (Date.parse(b.triggeredAt ?? b.createdAt) || 0) - (Date.parse(a.triggeredAt ?? a.createdAt) || 0)
       || b.id - a.id);
@@ -752,10 +751,42 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
   // peso y luego lo más reciente: el mismo criterio declarado en la UI
   // y con el que el servidor ordenó la bandeja, para que agrupar no
   // reordene la página a otro orden. Sin posición el peso es 0 y manda
-  // la fecha entre las que no tienes.
+  // la fecha entre las que no tienes. A igualdad total manda la
+  // primera aparición en la entrada (orden del servidor en la bandeja,
+  // orden prioritario en Inicio): el desempate alfabético por clave
+  // cambiaba el head de la bandeja frente al orden del servidor.
   return [...groups.values()].sort((a, b) =>
     severityRank(a.severity) - severityRank(b.severity)
     || b.portfolioWeightPct - a.portfolioWeightPct
-    || latest(b) - latest(a)
-    || a.key.localeCompare(b.key));
+    || latest(b) - latest(a));
+}
+
+/**
+ * Cola canónica de alertas, la misma en Inicio y en la bandeja:
+ * copias del mismo hecho plegadas (dedupeTriggeredAlerts, como la
+ * vista previa de /alerts; la página exacta ya viene plegada del
+ * servidor con groupedCount), orden prioritario del servidor
+ * (sortPriorityAlerts) y agrupación por empresa/familia aplanada
+ * (groupTriggeredAlerts, el orden en que la bandeja pinta sus
+ * tarjetas). Sin filtro de publicabilidad ni de titular: una noticia
+ * sin titular verificable ni enlace que encabeza la bandeja también
+ * encabeza Inicio, pendiente de revisión, en vez de desaparecer y
+ * dejar otra cola. El head de esta lista es el titular de «Qué ha
+ * cambiado» (pickTodayTriggeredAlert) y la primera tarjeta de la
+ * cola de Inicio lo incluye; el contador que la acompaña es el
+ * canónico compartido (pendingReviewCount en lib/alerts/badge.ts).
+ * Un solo reloj explícito para severidad pintada, orden y grupos:
+ * con Date.now() por pieza, la misma cola podía ordenarse distinto
+ * entre superficies al cruzar un cap por edad.
+ */
+export function alertInboxQueue<T extends TriggeredDedupable>(
+  alerts: T[],
+  nowMs: number = Date.now(),
+  limit?: number,
+): T[] {
+  const queue = groupTriggeredAlerts(
+    sortPriorityAlerts(dedupeTriggeredAlerts(alerts), nowMs),
+    nowMs,
+  ).flatMap((group) => group.items);
+  return limit === undefined ? queue : queue.slice(0, Math.max(0, limit));
 }
