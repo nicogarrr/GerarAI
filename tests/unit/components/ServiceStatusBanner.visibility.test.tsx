@@ -299,4 +299,18 @@ describe('ServiceStatusBanner', () => {
         expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
     });
 
+    it('no aborta a los 5 s: el presupuesto cliente contiene al servidor (8 s)', async () => {
+        // La sonda servidor puede tardar hasta 5 s bajo presión de
+        // pool; abortar justo ahí pintaba «sin comprobar» sobre una
+        // respuesta válida a punto de llegar.
+        const pending = Promise.withResolvers<Response>();
+        probe.mockReturnValueOnce(pending.promise);
+        await show();
+        const signal = probe.mock.calls[0][1]?.signal;
+        await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+        expect(signal?.aborted).toBe(false);
+        await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+        expect(signal?.aborted).toBe(true);
+        await act(async () => { pending.resolve(Response.json({ status: 'ok' })); });
+    });
 });
