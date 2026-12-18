@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { nvidiaWithDuplicate, olderIberdrola } from '../fixtures/finnhub-portfolio';
 const { requireAuthenticatedUser, fetchJSON, researchIdentityHeaders, getNewsWithFallback, searchSecUniverse } = vi.hoisted(() => ({
     requireAuthenticatedUser: vi.fn(),
     fetchJSON: vi.fn(),
@@ -727,4 +728,18 @@ describe('cobertura de ramas de búsqueda y respaldos (Auditor #6018)', () => {
         vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network'); }));
         expect(await getStockQuote('AAPL')).toBeNull();
     });
+});
+
+it('fallback directo Finnhub: aplica el reparto de cartera antes de devolver seis noticias', async () => {
+    const { getNews } = await loadModule('key');
+    getNewsWithFallback.mockResolvedValue([]);
+    fetchJSON.mockImplementation(async (url: string) => {
+        if (url.includes('symbol=NVDA')) return nvidiaWithDuplicate;
+        if (url.includes('symbol=IBE.MC')) return [olderIberdrola];
+        return [];
+    });
+    const news = await getNews(['IBE.MC', 'NVDA']);
+    expect(news).toHaveLength(6);
+    expect(news[0]).toMatchObject({ related: 'IBE.MC', url: olderIberdrola.url });
+    expect(news.filter(({ url }) => url.includes('/nvda-0'))).toHaveLength(1);
 });

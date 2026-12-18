@@ -14,13 +14,22 @@
 
 import { fetchJSON } from '@/lib/upstream/finnhub';
 import { isFinanciallyRelevant } from '@/lib/newsRelevance';
-import { dedupeArticles } from '@/lib/news-display';
+import { selectNewsArticles } from '@/lib/news-display';
 import { formatArticle, getDateRange, validateArticle } from '@/lib/utils';
 import { env } from '@/lib/env';
 
 const FINNHUB_BASE_URL = env.FINNHUB_BASE_URL;
 
 export async function getFinnhubOnlyNews(symbols: string[] | undefined, maxArticles = 6): Promise<MarketNewsArticle[]> {
+    return selectNewsArticles(await getFinnhubNewsCandidates(symbols, maxArticles), symbols, maxArticles);
+}
+
+/**
+ * La fuente conserva sus candidatos acotados para la selección posterior.
+ * No corta a maxArticles ni deduplica localmente: una copia de Finnhub
+ * puede enlazar dos copias de otras fuentes en el dedupe transitivo global.
+ */
+export async function getFinnhubNewsCandidates(symbols: string[] | undefined, maxArticles: number): Promise<MarketNewsArticle[]> {
     // process.env a propósito (no el singleton de @/lib/env): la clave puede
     // fijarse en caliente y los tests la cambian entre casos sin reimportar.
     const token = process.env.FINNHUB_API_KEY;
@@ -74,9 +83,7 @@ export async function getFinnhubOnlyNews(symbols: string[] | undefined, maxArtic
         }
 
         if (collected.length > 0) {
-            // Dedupe transitivo antes de cortar: la misma historia por
-            // dos símbolos/fuentes ocupaba huecos de la lista corta.
-            return dedupeArticles(collected).slice(0, maxArticles);
+            return collected;
         }
         // Sin noticias de empresa: cae a las generales.
     }
@@ -90,6 +97,5 @@ export async function getFinnhubOnlyNews(symbols: string[] | undefined, maxArtic
     const relevant = (general || [])
         .filter((art) => validateArticle(art) && isFinanciallyRelevant(art))
         .slice(0, 60); // cap temprano antes del corte final
-    const formatted = relevant.map((a, idx) => formatArticle(a, false, undefined, idx));
-    return dedupeArticles(formatted).slice(0, maxArticles);
+    return relevant.map((a, idx) => formatArticle(a, false, undefined, idx));
 }

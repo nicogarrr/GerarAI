@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     requireAuthenticatedUser: vi.fn(async () => ({ id: 'u1' })),
-    getFinnhubOnlyNews: vi.fn(async () => [] as unknown[]),
+    getFinnhubNewsCandidates: vi.fn(async () => [] as unknown[]),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: mocks.requireAuthenticatedUser }));
-vi.mock('@/lib/news/finnhub-only-news', () => ({ getFinnhubOnlyNews: mocks.getFinnhubOnlyNews }));
+vi.mock('@/lib/news/finnhub-only-news', () => ({ getFinnhubNewsCandidates: mocks.getFinnhubNewsCandidates }));
 // El filtro vive en su propio modulo (con su cobertura); aqui se pinea que el
 // AGREGADOR lo aplica, no su logica interna.
 vi.mock('@/lib/newsRelevance', () => ({
@@ -33,8 +33,8 @@ function article(id: string, url: string, datetime: number, headline = `Noticia 
 beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
-    mocks.getFinnhubOnlyNews.mockReset();
-    mocks.getFinnhubOnlyNews.mockResolvedValue([]);
+    mocks.getFinnhubNewsCandidates.mockReset();
+    mocks.getFinnhubNewsCandidates.mockResolvedValue([]);
     for (const k of ENV_KEYS) { savedEnv[k] = process.env[k]; delete process.env[k]; }
 });
 afterEach(() => {
@@ -100,7 +100,7 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
         const old_ = '2026-12-01T10:00:00Z';
         const mid = '2026-12-05T10:00:00Z';
         const new_ = '2026-12-10T10:00:00Z';
-        mocks.getFinnhubOnlyNews.mockResolvedValue([
+        mocks.getFinnhubNewsCandidates.mockResolvedValue([
             article('f-dup', 'https://X.io/dup/', 4, 'Banca central sube tipos'),
             article('f-old', 'https://f.io/old', 1),
         ]);
@@ -132,7 +132,7 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
         process.env.MARKETAUX_API_KEY = 'k';
         const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         fetchMock.mockRejectedValue(new Error('red caida'));
-        mocks.getFinnhubOnlyNews.mockResolvedValue([article('f1', 'https://f.io/1', 9)]);
+        mocks.getFinnhubNewsCandidates.mockResolvedValue([article('f1', 'https://f.io/1', 9)]);
         const out = await getNewsWithFallback(undefined, 6);
         expect(out).toHaveLength(1);
         expect(out[0].id).toBe('f1');
@@ -141,7 +141,7 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
         errSpy.mockRestore();
     });
     it('un articulo del agregado sin URL se descarta antes de deduplicar', async () => {
-        mocks.getFinnhubOnlyNews.mockResolvedValue([
+        mocks.getFinnhubNewsCandidates.mockResolvedValue([
             article('sin-url', '', 9),
             article('con-url', 'https://f.io/ok', 8),
         ]);
