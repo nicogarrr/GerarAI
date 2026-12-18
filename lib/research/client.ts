@@ -181,6 +181,15 @@ export type ResearchRequestInit = RequestInit & {
 };
 
 const SCREENER_RUN_PATH = /^\/api\/screeners\/(run|screens\/\d+\/run)$/;
+// DCA pesado (30 s una sola vez, ver DCA_SIGNALS_MS): la lista y sus
+// lecturas por ticker (hit-rates; backtest tiene además el suyo). Fuera
+// quedan las lecturas ligeras con presupuesto global y reintento:
+// manual-runs (sondeo de la evaluación manual, con o sin id) y la card
+// de un ticker (/<ticker>/card; su caller ya pide 20 s explícitos).
+// Una sola constante para timeout y no-reintento: duplicar el patrón
+// fue lo que dejó la card capturada por los 30 s contra su test.
+const DCA_SIGNALS_HEAVY_PATH =
+  /^\/api\/watchlist\/dca-signals(\?|$|\/(?!(?:manual-runs(?:\/|\?|$)|[^/]+\/card(?:\?|$))))/;
 const PROPPICKS_RUN_PATH = /^\/api\/propicks\/runs$/;
 // A14: lecturas pesadas cuyo timeout NO se reintenta nunca, aunque el caller
 // no pase retryOnTimeout:false. El backend no cancela el intento abortado:
@@ -216,8 +225,9 @@ const NO_TIMEOUT_RETRY_PATHS = [
   // presupuesto global con reintento. Las mutaciones no son GET.
   /^\/api\/alerts(\?|$|\/(?!telegram-status(\?|$)))/,
   // DCA: lista/hit-rates/backtest comparten criterio (ver
-  // DCA_SIGNALS_MS); manual-runs es sondeo ligero y queda fuera.
-  /^\/api\/watchlist\/dca-signals(\?|$|\/(?!manual-runs\/))/,
+  // DCA_SIGNALS_HEAVY_PATH); manual-runs y la card de un ticker son
+  // lecturas ligeras y conservan el reintento global.
+  DCA_SIGNALS_HEAVY_PATH,
   // Inversores: presupuesto propio de 30 s (ver INVESTORS_MS); reintentar
   // tras el timeout duplica la lectura justo en carga fría.
   /^\/api\/investors(\/|\?|$)/,
@@ -307,7 +317,7 @@ export function researchTimeoutFor(
   if (method.toUpperCase() === 'GET' && /^\/api\/alerts(\?|$|\/(?!telegram-status(\?|$)))/.test(path)) {
     return RESEARCH_TIMEOUTS.ALERTS_MS;
   }
-  if (method.toUpperCase() === 'GET' && /^\/api\/watchlist\/dca-signals(\?|$|\/(?!manual-runs\/))/.test(path)) {
+  if (method.toUpperCase() === 'GET' && DCA_SIGNALS_HEAVY_PATH.test(path)) {
     return RESEARCH_TIMEOUTS.DCA_SIGNALS_MS;
   }
   // Inversores: presupuesto propio aunque el caller pida fast (ver INVESTORS_MS).
