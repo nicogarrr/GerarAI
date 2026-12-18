@@ -148,6 +148,10 @@ class PortfolioOversellError(ValueError):
     """Venta sin acciones suficientes. La ruta la mapea a 409."""
 
 
+class PortfolioHoldingAmbiguousError(ValueError):
+    """El ticker no identifica una única cartera del tenant."""
+
+
 class PortfolioMixedCurrencyError(ValueError):
     """Posición mult/divisa. La ruta la mapea a 422."""
 
@@ -670,21 +674,45 @@ class PortfolioLedgerService:
         db.flush()
         return self.update_market_price(db, company_id=company_id, price=price, as_of=as_of, position=position)
 
-    def delete_holding(self, db: Session, company_id: int) -> int:
-        tenant_id = db.info.get("tenant_id")
-        if tenant_id is None:
+    def delete_holding(
+        self,
+        db: Session,
+        company_id: int,
+        *,
+        reverse_sale_cash: Callable[[Transaction], None] | None = None,
+    ) -> bool:
+        if db.info.get("tenant_id") is None:
             raise RuntimeError("Tenant context is required")
-        deleted = db.execute(
-            delete(Transaction).where(
-                Transaction.tenant_id == tenant_id,
-                Transaction.company_id == company_id,
-            )
-        ).rowcount
-        position = db.scalar(select(Position).where(Position.company_id == company_id))
-        if position:
+        _lock_ledger_company(db, company_id)
+        tx_scope = (Transaction.company_id == company_id, *tenant_filters(db, Transaction))
+        position_scope = (Position.company_id == company_id, *tenant_filters(db, Position))
+        # La ruta recibe un ticker, no una cartera. Incluye operaciones sin
+        # posición actual y considera NULL como un ámbito legado separado.
+        portfolios = db.execute(
+            select(Position.portfolio_id).where(*position_scope).union(
+                select(Transaction.portfolio_id).where(*tx_scope),
+            ).limit(2)
+        ).scalars().all()
+        if not portfolios:
+            return False
+        if len(portfolios) > 1:
+            raise PortfolioHoldingAmbiguousError("Holding appears in multiple portfolios")
+        (portfolio_id,) = portfolios
+        tx_scope += (Transaction.portfolio_id == portfolio_id,)
+        position_scope += (Position.portfolio_id == portfolio_id,)
+        if reverse_sale_cash is not None:
+            credited = db.scalars(select(Transaction).where(
+                *tx_scope, Transaction.action == "sell", Transaction.credit_cash.is_(True),
+            )).all()
+            for sale in credited:
+                reverse_sale_cash(sale)
+        deleted = db.execute(delete(Transaction).where(*tx_scope)).rowcount
+        positions = db.scalars(select(Position).where(*position_scope)).all()
+        for position in positions:
             db.delete(position)
         db.flush()
-        return int(deleted or 0)
+        # Un extracto puede crear una posición sin ninguna transacción.
+        return bool(positions) or (deleted or 0) > 0
 
     def update_market_price(
         self,
