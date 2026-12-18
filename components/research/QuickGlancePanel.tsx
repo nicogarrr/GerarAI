@@ -7,7 +7,6 @@ import type { ResearchLongTermModel, MoatScoreMetric } from '@/lib/actions/resea
 import type { ShareCapital } from '@/lib/actions/share-capital.actions';
 import type { ManagementCredibility } from '@/components/research/sections/ManagementCredibilitySection';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
-import { isModelCurrency } from '@/lib/research/model-valuation-currency';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { FairValueCard } from '@/components/research/FairValueCard';
@@ -107,22 +106,13 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   // plegados tras un toque, no como filas rivales del titular.
   const reconciliationRows: React.ReactNode[] = [];
 
-  // Escenario base del modelo propio: etiquetado como escenario con su
-  // periodo de datos, nunca como el valor justo canónico ni como consenso
-  // de mercado (regla de la ficha: el valor justo vive en FairValueCard).
+  // Sin fila «escenario base del modelo»: la base oficial es la de la
+  // lectura canónica y ya va en FairValueCard («Esperado · Base, misma
+  // corrida que el valor justo»), de donde también sale el margen. La
+  // base del modelo a largo plazo es OTRA corrida; pintarla aquí, aunque
+  // plegada, dejaba dos «base» distintas en el mismo Resumen (re-test
+  // 18-dic-2026). El modelo sigue en Valoración, con sus escenarios.
   const publishableModel = model && modelIsPublishable(model) ? model : null;
-  const baseValuation = publishableModel?.scenarios?.base?.valuation ?? null;
-  if (baseValuation && Number.isFinite(baseValuation.value_per_share) && isModelCurrency(baseValuation.currency)) {
-    reconciliationRows.push(
-      <Row
-        href={`/research/${tk}?view=valoracion#modelo`}
-        key="modelo"
-        label={model?.as_of_period ? t('research.glance.modelValueWithPeriod', { period: model.as_of_period }) : t('research.glance.modelValue')}
-        explain={t('research.glance.modelExplain')}
-        value={formatPrice(baseValuation.value_per_share, baseValuation.currency)}
-      />,
-    );
-  }
 
   // ROIC del modelo a largo plazo (ronda A11, datos-coherencia):
   // Valoración muestra «ROIC (modelo, proyectado) 142,9% / WACC 15,7%» del
