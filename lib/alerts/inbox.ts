@@ -3,6 +3,24 @@ import { actionableCount, parseOpenAlertsCount, type OpenAlertsCount } from '@/l
 
 export const INBOX_PAGE_SIZE = 15;
 
+/** Presupuesto servidor→motor de las lecturas de alertas (bandeja,
+ *  campana, reglas y muestra): la proyección exacta en frío tria todas
+ *  las abiertas y ya se midió en ~11 s; con carga puede acercarse a
+ *  este tope sin estar caída. Lo consume RESEARCH_TIMEOUTS.ALERTS_MS
+ *  (lib/research/client.ts) para que servidor y navegador no diverjan. */
+export const ALERTS_ENGINE_TIMEOUT_MS = 30_000;
+
+/** Plazo del navegador para esas mismas lecturas: debe SOBREVIVIR al
+ *  presupuesto servidor→motor, con margen para auth y serialización.
+ *  Con 15 s en el navegador frente a 30 s en servidor, toda respuesta
+ *  válida entre 15 y 30 s se abortaba en cliente: la bandeja declaraba
+ *  error («Calculando el total…» sin resolver), Reconocer/Descartar
+ *  quedaban deshabilitados (triageBlocked sin página exacta) y la
+ *  campana conservaba un conteo viejo incoherente con la lista, aunque
+ *  el servidor acababa respondiendo bien y el reintento apilaba otra
+ *  lectura sobre la proyección en curso. */
+export const ALERTS_READ_TIMEOUT_MS = ALERTS_ENGINE_TIMEOUT_MS + 5_000;
+
 /** Espera antes del único reintento automático tras un 429 en /alerts.
  *  La ventana del motor es de 60 s y los rechazos también cuentan en
  *  ella: reintentar antes alarga el bloqueo. 61 s deja salir la ventana

@@ -7,9 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // comparte la petición en vuelo: los tres consumidores (panel de canales,
 // correo y push) montan a la vez y deben hacer UNA sola GET.
 
-import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
+import { ALERTS_OVERVIEW_TIMEOUT_MS, fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
-import { ALERTS_RATE_RETRY_MS } from '@/lib/alerts/inbox';
+import { ALERTS_ENGINE_TIMEOUT_MS, ALERTS_RATE_RETRY_MS, ALERTS_READ_TIMEOUT_MS } from '@/lib/alerts/inbox';
 import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
 
 const fetchMock = vi.fn();
@@ -244,6 +244,38 @@ describe('búsqueda de bandeja en servidor', () => {
         await fetchAlertInbox(15, false);
         expect(fetchMock.mock.calls.at(-1)?.[0])
             .toBe('/api/alerts/inbox?offset=15&priority_only=false');
+    });
+});
+
+describe('plazo de lectura de la bandeja frente al presupuesto del motor', () => {
+    it('el navegador sobrevive al tope servidor→motor (30 s) en bandeja, overview y campana', () => {
+        // Regresión retest 2026-12-18: navegador 15 s frente a servidor
+        // 30 s abortaba respuestas válidas entre 15 y 30 s; la bandeja
+        // quedaba en error/«Calculando el total…», Reconocer/Descartar
+        // deshabilitados y la campana con un conteo viejo.
+        expect(ALERTS_READ_TIMEOUT_MS).toBeGreaterThan(ALERTS_ENGINE_TIMEOUT_MS);
+        expect(ALERTS_OVERVIEW_TIMEOUT_MS).toBe(ALERTS_READ_TIMEOUT_MS);
+    });
+
+    it('una bandeja que responde a los 20 s llega, no se aborta a los 15 s', async () => {
+        vi.useFakeTimers();
+        try {
+            const page = { recent: [], page: { total: 0 } };
+            fetchMock.mockImplementation((_url: string, init: { signal: AbortSignal }) =>
+                new Promise<Response>((resolve, reject) => {
+                    const timer = setTimeout(
+                        () => resolve(jsonResponse({ data: page, error: null })), 20_000);
+                    init.signal.addEventListener('abort', () => {
+                        clearTimeout(timer);
+                        reject(new DOMException('The operation was aborted', 'AbortError'));
+                    });
+                }));
+            const promise = fetchAlertInbox(0, true);
+            await vi.advanceTimersByTimeAsync(20_000);
+            await expect(promise).resolves.toEqual(page);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 
