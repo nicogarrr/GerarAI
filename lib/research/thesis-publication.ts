@@ -21,7 +21,11 @@ export type ThesisApproveBlockReason =
     | 'draft_failed_audit'
     | 'not_approvable_status'
     | 'empty_content'
-    | 'withheld';
+    | 'withheld'
+    | 'inferred_inputs'
+    | 'valuation_not_publishable'
+    | 'missing_inputs'
+    | 'evidence_degraded';
 
 /** Estados que el backend acepta publicar (APPROVABLE_STATUSES sin published). */
 const APPROVABLE_STATUSES = new Set(['draft', 'final', 'changes_requested', 'quema_de_caja']);
@@ -91,12 +95,53 @@ export function thesisContentState(
     return narrativeChars >= MIN_MEANINGFUL_CHARS ? 'present' : 'empty';
 }
 
+/**
+ * Espejo de `valuation_uses_inferred_inputs` (backend): un input inferido
+ * retiene la valoración salvo una tasa (WACC/crecimiento terminal)
+ * documentada con base y fuentes https. Sin esta señal la ficha ofrecía
+ * «Aprobar» sobre una tesis que el backend rechaza con 409.
+ */
+const DOCUMENTED_RATE_INFERENCES = new Set(['wacc', 'terminal_growth']);
+
+function isDocumentedRateInference(item: unknown): boolean {
+    if (!item || typeof item !== 'object') return false;
+    const record = item as Record<string, unknown>;
+    if (typeof record.input_key !== 'string' || !DOCUMENTED_RATE_INFERENCES.has(record.input_key)) return false;
+    if (typeof record.value !== 'number' || !Number.isFinite(record.value)) return false;
+    if (typeof record.base_inferencia !== 'string' || record.base_inferencia.trim().length < 20) return false;
+    const urls = record.urls_inferencia;
+    return Array.isArray(urls) && urls.length > 0 &&
+        urls.every((url) => typeof url === 'string' && url.startsWith('https://'));
+}
+
+export function thesisUsesInferredInputs(
+    valuationBasis: { inferred_inputs_used?: unknown } | null | undefined,
+): boolean {
+    const used = valuationBasis?.inferred_inputs_used;
+    if (!Array.isArray(used) || used.length === 0) return false;
+    return used.some((item) => !isDocumentedRateInference(item));
+}
+
 export function thesisApproveBlockReason(input: {
     status?: string | null;
     contentState?: ThesisContentState;
     withheld?: boolean;
+    /** Inputs inferidos que retienen la valoración (puerta backend). */
+    inferredInputs?: boolean;
+    /** Valoración publicable de la versión/modelo; `false` veta, `null` = sin señal. */
+    valuationPublishable?: boolean | null;
+    /** Inputs del modelo aún pendientes; >0 veta. */
+    missingInputs?: number;
+    /** Búsqueda documental incompleta: evidencia sin verificar. */
+    evidenceDegraded?: boolean;
+    /** Rating del motor: `blocked`/`insufficient_data` no es publicable. */
+    rating?: string | null;
 }): ThesisApproveBlockReason | null {
-    const { status, contentState = 'unknown', withheld = false } = input;
+    const {
+        status, contentState = 'unknown', withheld = false,
+        inferredInputs = false, valuationPublishable = null,
+        missingInputs = 0, evidenceDegraded = false, rating = null,
+    } = input;
     if (status === 'published') return 'already_published';
     if (status === 'insufficient_data') return 'insufficient_data';
     if (status === 'draft_failed_audit') return 'draft_failed_audit';
@@ -105,6 +150,16 @@ export function thesisApproveBlockReason(input: {
     // criterio histórico y manda la puerta de versión del botón.
     if (status && !APPROVABLE_STATUSES.has(status)) return 'not_approvable_status';
     if (withheld) return 'withheld';
+    if (inferredInputs) return 'inferred_inputs';
+    // quema_de_caja es un veredicto veraz sin rango de valoración: que la
+    // valoración no sea publicable o falten inputs del modelo no lo veta
+    // (mismo criterio que el backend). El resto de bloqueos sí aplican.
+    const cashBurnVerdict = status === 'quema_de_caja';
+    if (!cashBurnVerdict && (valuationPublishable === false || rating === 'blocked' || rating === 'insufficient_data')) {
+        return 'valuation_not_publishable';
+    }
+    if (!cashBurnVerdict && missingInputs > 0) return 'missing_inputs';
+    if (evidenceDegraded) return 'evidence_degraded';
     // Sin contenido real verificado no se aprueba ni se rechaza: 'empty' es
     // placeholder/vacío y 'unknown' es que nadie comprobó el contenido de
     // la versión mostrada. Fail-closed, igual que la puerta del backend.

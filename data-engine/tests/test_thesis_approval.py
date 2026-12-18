@@ -12,7 +12,7 @@ import pytest
 
 from app.core.config import Settings
 from app.core.database import SessionLocal, init_db
-from app.models import Company, ProductEvent, ThesisSection, ThesisVersion
+from app.models import Company, FundamentalModelVersion, ProductEvent, ThesisSection, ThesisVersion
 from app.services import thesis_approval_service as approval
 
 
@@ -624,3 +624,117 @@ def test_publishable_content_requires_real_minimum_not_placeholder():
         narrative_sections=[{"titulo": "Lo que sabemos", "parrafos": [
             "Ingresos reportados con periodo y fuente registrada."]}],
     ))
+
+
+def _add_model(db, company_id, *, publishable, snapshot=None):
+    model = FundamentalModelVersion(
+        company_id=company_id,
+        version=1,
+        engine_version="test",
+        algorithm_version="test",
+        framework_key="test",
+        horizon_years=5,
+        status="final" if publishable else "blocked",
+        publishable=publishable,
+        input_fingerprint=f"in-{uuid4().hex}",
+        forecast_fingerprint=f"fc-{uuid4().hex}",
+        market_snapshot_fingerprint=f"mk-{uuid4().hex}",
+        valuation_snapshot_fingerprint=f"va-{uuid4().hex}",
+        model_snapshot=snapshot or {},
+    )
+    db.add(model)
+    db.commit()
+    return model
+
+
+@pytest.mark.parametrize("basis,rating", [
+    ({"valuation_publishable": False}, "watch"),
+    ({"valuation_status": "blocked"}, "watch"),
+    ({"evidence_degraded": True}, "watch"),
+    ({"inferred_inputs_used": [{"input_key": "revenue", "value": 10}]}, "watch"),
+    (None, "blocked"),
+    (None, "insufficient_data"),
+])
+def test_non_publishable_thesis_cannot_be_approved_or_rejected(
+    monkeypatch, db_thesis, basis, rating
+):
+    # Valoración no publicable / inferidos / evidencia degradada: antes
+    # solo eran nota de riesgo en la UI y el backend publicaba igual (y
+    # rechazar blanqueaba a changes_requested).
+    _FakePostClient.calls.clear()
+    monkeypatch.setattr(approval.httpx, "Client", _FakePostClient)
+    monkeypatch.setattr(approval, "get_settings", lambda: _enabled_settings())
+    db, thesis_id, ticker = db_thesis
+    thesis = db.get(ThesisVersion, thesis_id)
+    thesis.status = "draft"
+    thesis.rating = rating
+    thesis.valuation_basis = basis
+    db.commit()
+    for decision in ("approve", "reject"):
+        with pytest.raises(ValueError):
+            approval.apply_approval_decision(db, thesis_id, decision, via="api")
+        db.rollback()
+        db.refresh(thesis)
+        assert thesis.status == "draft"
+    assert (
+        db.query(ThesisSection)
+        .filter(ThesisSection.thesis_version_id == thesis_id)
+        .count()
+        == 0
+    )
+    # Telegram tampoco ofrece botones para decidirla.
+    result = approval.send_thesis_approval_request(db, thesis, ticker)
+    assert result == {"status": "skipped", "reason": "not_publishable"}
+    assert _FakePostClient.calls == []
+
+
+@pytest.mark.parametrize("publishable,snapshot", [
+    (False, {}),
+    (True, {"missing_inputs": ["revenue_growth"]}),
+    (True, {"missing_mandatory_drivers": ["fcf_margin"]}),
+])
+def test_non_publishable_or_incomplete_model_blocks_decision(
+    db_thesis, publishable, snapshot
+):
+    db, thesis_id, _ = db_thesis
+    thesis = db.get(ThesisVersion, thesis_id)
+    thesis.status = "draft"
+    db.commit()
+    _add_model(db, thesis.company_id, publishable=publishable, snapshot=snapshot)
+    for decision in ("approve", "reject"):
+        with pytest.raises(ValueError):
+            approval.apply_approval_decision(db, thesis_id, decision, via="api")
+        db.rollback()
+        db.refresh(thesis)
+        assert thesis.status == "draft"
+
+
+def test_cash_burn_verdict_still_publishes_without_valuation(db_thesis):
+    # quema_de_caja es un veredicto sin rango: valoración no publicable e
+    # inputs del modelo pendientes no lo vetan.
+    db, thesis_id, _ = db_thesis
+    thesis = db.get(ThesisVersion, thesis_id)
+    thesis.status = "quema_de_caja"
+    thesis.rating = "quema_de_caja"
+    thesis.valuation_basis = {"valuation_publishable": False}
+    db.commit()
+    _add_model(
+        db, thesis.company_id, publishable=False,
+        snapshot={"missing_inputs": ["revenue_growth"]},
+    )
+    decided = approval.apply_approval_decision(db, thesis_id, "approve", via="api")
+    assert decided.status == "published"
+
+
+def test_documented_rate_inference_does_not_block(db_thesis):
+    db, thesis_id, _ = db_thesis
+    thesis = db.get(ThesisVersion, thesis_id)
+    thesis.valuation_basis = {"inferred_inputs_used": [{
+        "input_key": "wacc",
+        "value": 0.09,
+        "base_inferencia": "Beta sectorial con fuentes oficiales citadas.",
+        "urls_inferencia": ["https://example.com/fuente"],
+    }]}
+    db.commit()
+    decided = approval.apply_approval_decision(db, thesis_id, "approve", via="api")
+    assert decided.status == "published"

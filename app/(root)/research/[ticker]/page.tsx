@@ -1,7 +1,7 @@
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { getManagementAlignment } from '@/lib/actions/management-alignment.actions';
 import { ManagementAlignmentSection } from '@/components/research/sections/ManagementAlignmentSection';
-import { thesisContentState, thesisIsPublic } from '@/lib/research/thesis-publication';
+import { thesisContentState, thesisIsPublic, thesisUsesInferredInputs } from '@/lib/research/thesis-publication';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { AppError } from '@/lib/types/errors';
 import { engineNoticeText } from '@/lib/research/engine-notice';
@@ -1707,11 +1707,20 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             latestStatus={data.thesis?.status ?? null}
             latestVersion={data.thesis?.version ?? null}
             contentState={data.thesis ? thesisContentState(data.thesis) : 'unknown'}
-            withheld={data.thesis?.margin_of_safety_status === 'withheld'}
+            withheld={data.thesis?.margin_of_safety_status === 'withheld' || Boolean(data.thesis?.valuation_withheld_reason)}
+            inferredInputs={thesisUsesInferredInputs(data.thesis?.valuation_basis)}
+            valuationPublishable={
+              data.thesis?.valuation_basis?.valuation_publishable === false ||
+              (snapshot?.model_summary ? !valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable) : false)
+                ? false
+                : data.thesis?.valuation_basis?.valuation_publishable === true || snapshot?.model_summary
+                  ? true
+                  : null
+            }
+            missingInputs={data.thesis?.missing_inputs?.length ?? 0}
+            evidenceDegraded={data.thesis?.valuation_basis?.evidence_degraded === true}
+            rating={data.thesis?.rating ?? null}
             riskNotes={[
-              ...(snapshot?.model_summary && !valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable) ? [t('research.fichaRiskPartialValuation')] : []),
-              ...(data.thesis?.valuation_basis?.evidence_degraded === true ? [t('research.memo.evidenceDegraded')] : []),
-              ...((data.thesis?.missing_inputs?.length ?? 0) > 0 ? [t('research.fichaRiskMissingInputs', { count: data.thesis?.missing_inputs?.length ?? 0 })] : []),
               ...(typeof data.thesis?.red_team_score === 'number' && data.thesis.red_team_score < 40 ? [t('research.fichaRiskRedTeam', { score: data.thesis.red_team_score })] : []),
             ]}
             olderPublishedVersion={

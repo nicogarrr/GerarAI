@@ -293,6 +293,11 @@ export type ResearchThesis = {
      *  null/ausente = sin fecha conocida: el precio se rotula sin fecha. */
     price_as_of?: string | null;
     evidence_degraded?: boolean;
+    /** Puerta de publicación de la versión: false = valoración no publicable. */
+    valuation_publishable?: boolean;
+    valuation_status?: string | null;
+    /** Inputs inferidos usados; los no documentados retienen la valoración. */
+    inferred_inputs_used?: unknown;
     value_per_share_basis?: string | null;
     adr_ratio?: number | null;
     listed_share_values?: Partial<Record<'bear' | 'base' | 'bull' | 'expected', number>> | null;
@@ -301,6 +306,8 @@ export type ResearchThesis = {
   } | null;
   stale?: boolean;
   latest_data_at?: string | null;
+  /** Motivo de retención de la valoración (inferidos/modelo no publicable). */
+  valuation_withheld_reason?: string | null;
   created_at: string;
 };
 

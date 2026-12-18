@@ -2242,7 +2242,11 @@
       "failedAudit": "it did not pass the source audit",
       "notPublishable": "status is not publishable",
       "emptyContent": "not enough content to publish",
-      "withheld": "valuation withheld, not publishable"
+      "withheld": "valuation withheld, not publishable",
+    "inferredInputs": "the valuation uses unverified inferred inputs",
+    "valuationNotPublishable": "the valuation is not publishable",
+    "missingInputs": "model inputs are still missing",
+    "evidenceDegraded": "the documentary evidence is incomplete, unverified"
     },
     "noVersions": "No thesis versions to approve or reject.",
     "cannotPublish": "v{version} cannot be published: {reason}.",

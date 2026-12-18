@@ -2242,7 +2242,11 @@
       "failedAudit": "no superó la auditoría de fuentes",
       "notPublishable": "estado no publicable",
       "emptyContent": "sin contenido suficiente que publicar",
-      "withheld": "valoración retenida, no publicable"
+      "withheld": "valoración retenida, no publicable",
+    "inferredInputs": "la valoración usa inputs inferidos sin verificar",
+    "valuationNotPublishable": "la valoración no es publicable",
+    "missingInputs": "faltan inputs del modelo por completar",
+    "evidenceDegraded": "la evidencia documental está incompleta, sin verificar"
     },
     "noVersions": "Sin versiones de tesis que aprobar o rechazar.",
     "cannotPublish": "La v{version} no se puede publicar: {reason}.",
