@@ -92,19 +92,31 @@ export function useNativeNavDrawer({
             const r = dialog.getBoundingClientRect();
             return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
         };
-        let pressedOutside = false;
-        const onDown = (e: PointerEvent) => { pressedOutside = outside(e); };
+        // No mezclar la presión de un dedo con la suelta de otro, ni
+        // reutilizar una presión cancelada al comenzar el scroll táctil.
+        let pressedPointer: number | null = null;
+        const onDown = (e: PointerEvent) => {
+            if (e.button !== 0 || !e.isPrimary || pressedPointer !== null) return;
+            if (outside(e)) pressedPointer = e.pointerId;
+        };
+        const onCancel = (e: PointerEvent) => {
+            if (pressedPointer === e.pointerId) pressedPointer = null;
+        };
         const onUp = (e: PointerEvent) => {
-            if (pressedOutside && outside(e)) {
+            if (pressedPointer !== e.pointerId) return;
+            pressedPointer = null;
+            if (outside(e)) {
                 dialog.close();
                 notifyClose();
             }
         };
         dialog.addEventListener('pointerdown', onDown);
         dialog.addEventListener('pointerup', onUp);
+        dialog.addEventListener('pointercancel', onCancel);
         const removeLightDismiss = () => {
             dialog.removeEventListener('pointerdown', onDown);
             dialog.removeEventListener('pointerup', onUp);
+            dialog.removeEventListener('pointercancel', onCancel);
         };
 
         // Cuando desaparece el disparador, no puede quedar un modal invisible.

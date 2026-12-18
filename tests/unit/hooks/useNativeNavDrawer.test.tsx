@@ -96,8 +96,13 @@ describe('useNativeNavDrawer React wiring (not native focus/inert simulation)', 
         // que el navegador honre el light-dismiss.
         // Rectángulo real para distinguir dentro/fuera (jsdom devuelve todo 0).
         const rect = { left: 100, right: 300, top: 100, bottom: 400 } as DOMRect;
-        const down = (x: number, y: number) => act(() => { dialog.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y })); });
-        const up = (x: number, y: number) => act(() => { dialog.dispatchEvent(new MouseEvent('pointerup', { clientX: x, clientY: y })); });
+        const dispatch = (type: string, x: number, y: number, pointerId = 1) => {
+            const event = new MouseEvent(type, { clientX: x, clientY: y });
+            Object.defineProperties(event, { pointerId: { value: pointerId }, isPrimary: { value: pointerId !== 2 } });
+            act(() => { dialog.dispatchEvent(event); });
+        };
+        const down = (x: number, y: number) => dispatch('pointerdown', x, y);
+        const up = (x: number, y: number) => dispatch('pointerup', x, y);
         beforeEach(() => { vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect); });
 
         it('presión y suelta fuera cierran el drawer y propagan a React', () => {
@@ -132,6 +137,20 @@ describe('useNativeNavDrawer React wiring (not native focus/inert simulation)', 
             up(50, 50);
             expect(dialog.open).toBe(true);
             expect(onClose).not.toHaveBeenCalled();
+        });
+        it('no cierra al soltar otro dedo o después de cancelar el gesto', () => {
+            renderHook(() => useNativeNavDrawer(options()));
+            const pointer = (type: string, id: number) => dispatch(type, 50, 50, id);
+            pointer('pointerdown', 1);
+            pointer('pointerup', 2);
+            expect(dialog.open).toBe(true);
+            pointer('pointercancel', 1);
+            pointer('pointerup', 1);
+            expect(dialog.open).toBe(true);
+            pointer('pointerdown', 3);
+            pointer('pointerup', 3);
+            expect(dialog.open).toBe(false);
+            expect(onClose).toHaveBeenCalledTimes(1);
         });
         it('también cierra por fondo cuando closedBy existe (no depende del nativo)', () => {
             Object.defineProperty(HTMLDialogElement.prototype, 'closedBy', { configurable: true, value: 'any' });
