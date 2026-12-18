@@ -6,6 +6,7 @@ import { AppError, ExternalAPIError } from '@/lib/types/errors';
 import { researchErrorCode, researchErrorDetail, researchErrorFields } from '@/lib/research/error-detail';
 import { researchRetryAfterSeconds } from '@/lib/research/rate-limit';
 import { RECOMMENDATIONS_TIMEOUT_MS } from '@/lib/research/recommendations';
+import { ALERTS_ENGINE_TIMEOUT_MS } from '@/lib/alerts/inbox';
 
 // Only pending network reads are coalesced, never settled response data.
 const pendingReads = new Map<string, Promise<Response>>();
@@ -118,7 +119,7 @@ export const RESEARCH_TIMEOUTS = {
   // (amplificador A11). 30 s una sola vez, sin reintento
   // (NO_TIMEOUT_RETRY_PATHS): cabe la proyección fría y el reintento
   // manual ya entra en caliente.
-  ALERTS_MS: 30_000,
+  ALERTS_MS: ALERTS_ENGINE_TIMEOUT_MS,
   // Lista DCA: payload cacheado en Redis 5 min por tenant, pero en
   // frío recalcula watchlist+cartera+estados; con 15 s + reintento el
   // segundo intento competía con el cálculo que iba a llenar la
