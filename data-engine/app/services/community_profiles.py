@@ -217,10 +217,11 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     if username in _RESERVED_USERNAMES:
         raise CommentError(
             422, "Ese nombre de usuario está reservado: elige otro en Ajustes.")
-    # El prefijo demo_* es del seed etiquetado: una cuenta real con ese
-    # nombre saldría marcada Demo y fuera de los conteos públicos. Solo
-    # se tolera si ya era suyo antes de reservarlo (fila existente).
-    if username.startswith("demo_"):
+    # Los alias demo/E2E/prueba son del seed y de las cuentas de
+    # prueba: una cuenta real con ese nombre saldría oculta de
+    # Comunidad y fuera de los conteos. Solo se tolera si ya era suyo
+    # antes de reservarlo (fila existente).
+    if is_demo_author(username):
         existing = _mine(db, tenant_id, user_id)
         if existing is None or existing.username != username:
             raise CommentError(
@@ -267,15 +268,17 @@ def _follow_counts(db: Session, tenant_id: int, user_id: str) -> tuple[int, int]
             ThesisInvestorFollow.followed_user_id == user_id,
             _not_demo_follower(),
         ).execution_options(include_all_tenants=True)) or 0
-    # Seguir a un perfil demo es elección real y cuenta; los follows
-    # sembrados entre perfiles demo, no.
+    # Sin opt-in, seguir a perfiles demo/E2E no suma como actividad
+    # real (la lista de seguidos tampoco los enseña): el contador y
+    # la lista tienen que cuadrar.
     following_stmt = select(func.count(ThesisInvestorFollow.id)).where(
         ThesisInvestorFollow.tenant_id == tenant_id,
         ThesisInvestorFollow.user_id == user_id,
     )
-    if user_id.startswith("demo-user-"):
+    if not demo_visible():
         following_stmt = following_stmt.where(
-            ~ThesisInvestorFollow.followed_user_id.like("demo-user-%"))
+            ~ThesisInvestorFollow.followed_user_id.like("demo-user-%"),
+            ~ThesisInvestorFollow.followed_user_id.like("e2e-user-%"))
     following = db.scalar(
         following_stmt.execution_options(include_all_tenants=True)) or 0
     return int(followers), int(following)
@@ -512,6 +515,14 @@ def following(db: Session) -> dict:
     by_pair = {(row.tenant_id, row.user_id): row for row in rows}
     aliases = _latest_comment_aliases(db, pairs - by_pair.keys())
     public_profiles = {pair: row for pair, row in by_pair.items() if row.profile_public and not row.username.startswith("~")}
+    if not demo_visible():
+        # Sin opt-in, seguidos tampoco enseña identidad demo/E2E/prueba
+        # (perfil ni alias de comentario): era la lista donde la
+        # cuenta de prueba seguía visible como persona real.
+        public_profiles = {pair: row for pair, row in public_profiles.items()
+                           if not is_demo_author(row.username)}
+        aliases = {pair: alias for pair, alias in aliases.items()
+                   if not is_demo_author(alias)}
     followers = _follower_counts(db, set(public_profiles) | aliases.keys())
     profiles = [_summary(row, own_pair=(tenant_id, user_id), followed=pairs,
                          followers=followers) for row in public_profiles.values()]
