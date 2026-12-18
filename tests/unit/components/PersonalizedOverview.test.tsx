@@ -1530,6 +1530,63 @@ describe('PersonalizedOverview', () => {
         }
     });
 
+    it.each([
+        ['2026-07-01T21:59:30Z', '2026-07-01T21:58:00Z', '2026-07-01T22:00:00Z', 'temporizador'],
+        ['2026-12-18T22:59:00Z', '2026-12-18T22:58:00Z', '2026-12-18T23:01:00Z', 'foco'],
+    ])('actualiza el día de Madrid sin recargar Inicio (%s)', async (before, triggeredAt, after, via) => {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(before));
+        const timeout = vi.spyOn(window, 'setTimeout');
+        try {
+            setup({ trig: [triggered({ id: 73, triggeredAt })] });
+            await renderHome();
+            const link = () => within(screen.getByTestId('today-priority'))
+                .getByRole('link', { name: /AST SpaceMobile · 8-K/ });
+            expect(link().closest('li')).toHaveAttribute('data-decision', 'true');
+            clock.mockReturnValue(Date.parse(after));
+            if (via === 'temporizador') {
+                const callback = timeout.mock.calls.findLast(([, wait]) => wait === 30_000)?.[0];
+                if (typeof callback !== 'function') throw new Error('Falta el tick de medianoche');
+                act(() => callback());
+            } else {
+                act(() => window.dispatchEvent(new Event('focus')));
+            }
+            expect(link().closest('li')).not.toHaveAttribute('data-decision');
+            expect(within(link()).getByText('1 en 24 h')).toBeInTheDocument();
+        } finally {
+            timeout.mockRestore();
+            clock.mockRestore();
+        }
+    });
+
+    it('al cambiar de día, fecha la cartera como histórica y cambia el día de resultados', async () => {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-18T22:59:00Z'));
+        const days = [['2026-12-18', 'NVDA'], ['2026-12-19', 'MSFT']].map(([date, ticker]) => ({
+            date, events: [{ date, ticker, company: ticker, origin: 'cartera' as const,
+                session: 'after_market' as const, fiscal_label: null, confirmed: true, source: 'test', source_url: null }],
+        }));
+        const earningsCalendar = Promise.resolve({
+            desde: '2026-12-18', hasta: '2026-12-19', followed_count: 2, count: 2, days,
+        });
+        try {
+            setup({ portfolio: { ...summary([holding('ASTS')]), dailyChange: {
+                snapshotDate: '2026-12-18', previousDate: '2026-12-17', dailyReturn: 0.0123,
+                amountBase: 123.45, baseCurrency: 'EUR', pricingCoverage: 1, netExternalFlowBase: 0, isToday: true,
+            } }, trig: [], opps: [] });
+            await renderHome({ earningsCalendar });
+            const priority = within(screen.getByTestId('today-priority'));
+            expect(priority.getByText(/Foto de hoy frente al/)).toBeInTheDocument();
+            expect(await priority.findByRole('link', { name: /NVDA/ })).toHaveAttribute('href', '/calendar/resultados#d-2026-12-18');
+
+            clock.mockReturnValue(Date.parse('2026-12-18T23:01:00Z'));
+            act(() => document.dispatchEvent(new Event('visibilitychange')));
+            expect(priority.getByText(/Última foto guardada/)).toBeInTheDocument();
+            expect(priority.queryByRole('link', { name: /NVDA/ })).toBeNull();
+            expect(priority.getByRole('link', { name: /MSFT/ })).toHaveAttribute('href', '/calendar/resultados#d-2026-12-19');
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
     it('decisión de hoy: una alerta antigua no tapa la fila de hoy de debajo', async () => {
         setup({
             trig: [triggered({ triggeredAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() })],
@@ -1561,7 +1618,8 @@ describe('PersonalizedOverview', () => {
 
     it('qué ha cambiado hoy: variación diaria de cartera fechada, y foto vieja no se disfraza de hoy', async () => {
         const dailyChange = {
-            snapshotDate: '2026-12-12', previousDate: '2026-12-11', dailyReturn: 0.0123,
+            snapshotDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(Date.now()),
+            previousDate: '2026-12-11', dailyReturn: 0.0123,
             amountBase: 123.45, baseCurrency: 'EUR', pricingCoverage: 0.8,
             netExternalFlowBase: 500, isToday: true,
         };

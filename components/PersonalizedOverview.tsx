@@ -573,11 +573,13 @@ function TodayPriority({
     portfolioLoading,
     portfolioStaleAt,
     earningsCalendar,
-    nowMs: mountedAt,
+    nowMs,
 }: TodayPriorityProps) {
     const t = useT();
     const locale = useLocale();
     const { formatMarketDate, formatMoney, formatPercent, formatUserDateTime } = useFormat();
+
+    const todayMadrid = homeMadridDay.format(nowMs);
 
     // Igual para las alertas: con el motor caído la fila muestra la última
     // alerta guardada, con su fecha, en vez de desaparecer (A12).
@@ -590,7 +592,7 @@ function TodayPriority({
         // sirve para fechar el aviso, nunca el suceso ni el recuento. La
         // elección vive en pickTodayTriggeredAlert: la tarjeta de Alertas
         // usa la misma para no repetir esta alerta debajo.
-        const { item, recentCount: inDay } = pickTodayTriggeredAlert(triggeredAlerts, mountedAt);
+        const { item, recentCount: inDay } = pickTodayTriggeredAlert(triggeredAlerts, nowMs);
         if (item) {
             // Si el único dato comprobable es un enlace, la primera acción
             // es leer la fuente, no pedir una decisión sobre la tesis.
@@ -599,13 +601,13 @@ function TodayPriority({
             const copy = alertCardCopy(item, t, locale);
             const sourceLabel = alertSourceLabel(item);
             const heading = alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale);
-            const noticeAt = [item.triggeredAt, item.createdAt].find(value => value && Date.parse(value) <= mountedAt);
+            const noticeAt = [item.triggeredAt, item.createdAt].find(value => value && Date.parse(value) <= nowMs);
             const dateNote = copy.dateSuffix && heading === copy.heading ? null : noticeAt
                 ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) })
                 : t('home.news.noDate');
             // Severidad pintada, no la guardada: una alta sin titular
             // ya va degradada a media y no pide decisión como alta.
-            const shownSeverity = displaySeverity(item, mountedAt);
+            const shownSeverity = displaySeverity(item, nowMs);
             const urgent = shownSeverity === 'critical' || shownSeverity === 'high';
             const reviewNote = reviewSource
                 ? t('researchShared.sourceLabels.evidenceStatus.pendingReview')
@@ -614,8 +616,8 @@ function TodayPriority({
             // La elección y el contador siguen usando la ventana móvil de 24 h.
             const triggeredMs = Date.parse(item.triggeredAt ?? '');
             const triggeredToday = Number.isFinite(triggeredMs)
-                && triggeredMs <= mountedAt
-                && homeMadridDay.format(triggeredMs) === homeMadridDay.format(mountedAt);
+                && triggeredMs <= nowMs
+                && homeMadridDay.format(triggeredMs) === todayMadrid;
             alertRow = {
                 actionable: !reviewNote && triggeredToday && !alertsStaleAt,
                 icon: BellRing,
@@ -680,7 +682,6 @@ function TodayPriority({
             // Cierre de ayer (o sin fecha) es contexto fechado, no la
             // decisión de hoy; en vivo o con el cierre de hoy sí puede
             // encabezar. La caché guardada tampoco decide hoy.
-            const todayMadrid = homeMadridDay.format(mountedAt);
             const moverIsToday = !watchlistStaleAt && (mover.priceKind === 'live'
                 || (mover.priceKind === 'close' && mover.priceAsOf === todayMadrid));
             watchlistRow = {
@@ -707,8 +708,9 @@ function TodayPriority({
     let portfolioRow: TodayRow | null = null;
     if (portfolioDailyChange) {
         const dc = portfolioDailyChange;
+        const isToday = dc.isToday && dc.snapshotDate === todayMadrid;
         const notes = [
-            dc.isToday
+            isToday
                 ? t('home.changes.portfolioVs', { date: formatMarketDate(dc.previousDate) })
                 : t('home.changes.portfolioLastSnapshot', { date: formatMarketDate(dc.snapshotDate), previous: formatMarketDate(dc.previousDate) }),
             dc.pricingCoverage < 1
@@ -720,7 +722,7 @@ function TodayPriority({
         portfolioRow = {
             // La última foto guardada (no de hoy) o una lectura cacheada
             // es contexto: no se disfraza de decisión de hoy.
-            actionable: dc.isToday && !portfolioStaleAt,
+            actionable: isToday && !portfolioStaleAt,
             icon: Wallet,
             tone: changeToneClass(dc.dailyReturn),
             label: t('home.changes.portfolio'),
@@ -739,7 +741,10 @@ function TodayPriority({
     // promesa. Sin resultados hoy no hay fila: la tira semanal ya cuenta
     // la semana y una fila diaria de «ninguno» sería ruido. Si la lectura
     // falla, la fila no aparece (la tira se omite entera, dueña del dato).
-    const [earningsToday, setEarningsToday] = useState<FollowedEarningsCalendar['days'][number] | null>(null);
+    const [resolvedEarnings, setResolvedEarnings] = useState<{
+        source: NonNullable<typeof earningsCalendar>;
+        calendar: FollowedEarningsCalendar | null;
+    } | null>(null);
     useEffect(() => {
         if (!earningsCalendar) return;
         let alive = true;
@@ -749,14 +754,15 @@ function TodayPriority({
         // y el ErrorBoundary dejaba /inicio caído. Promise.resolve lo
         // asimila a una promesa nativa antes de encadenar.
         Promise.resolve(earningsCalendar).then((calendar) => {
-            if (!alive || !calendar || calendar.followed_count === 0) return;
-            // Mismo «hoy» que la tira y /calendar/resultados: Europe/Madrid.
-            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
-            const day = calendar.days.find((entry) => entry.date === today);
-            if (day && day.events.length > 0) setEarningsToday(day);
+            if (alive) setResolvedEarnings({ source: earningsCalendar, calendar });
         }).catch(() => { /* sin fila: la tira ya omite el bloque */ });
         return () => { alive = false; };
     }, [earningsCalendar]);
+
+    const followedCalendar = resolvedEarnings?.source === earningsCalendar ? resolvedEarnings?.calendar : null;
+    const earningsToday = followedCalendar?.followed_count
+        ? followedCalendar.days.find((day) => day.date === todayMadrid && day.events.length > 0)
+        : undefined;
 
     let earningsRow: TodayRow | null = null;
     if (earningsToday) {
@@ -1206,10 +1212,30 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             : caption;
     }
 
-    // «Ahora» fijado al montar, compartido por la cola de Alertas y
-    // «Qué ha cambiado»: mismo reloj para ordenar y degradar por edad,
-    // como la bandeja ordena con su `now` de proyección.
-    const [homeMountedAt] = useState(() => Date.now());
+    // Reloj compartido por «Qué ha cambiado» y la
+    // tarjeta de Alertas: la alerta que encabeza el resumen no se repite
+    // en la tarjeta de abajo (duplicado verbatim en la misma pantalla).
+    // Si el usuario ocultó el bloque de hoy, la tarjeta lo muestra todo.
+    const [homeNow, setHomeNow] = useState(() => Date.now());
+    useEffect(() => {
+        let timer: number | undefined;
+        function tick() {
+            window.clearTimeout(timer);
+            const now = Date.now();
+            setHomeNow(now);
+            // Alineado al minuto: coincide con medianoche en Madrid, también
+            // cuando la pestaña se montó a mitad de minuto.
+            timer = window.setTimeout(tick, 60_000 - (now % 60_000));
+        }
+        tick();
+        window.addEventListener('focus', tick);
+        document.addEventListener('visibilitychange', tick);
+        return () => {
+            window.clearTimeout(timer);
+            window.removeEventListener('focus', tick);
+            document.removeEventListener('visibilitychange', tick);
+        };
+    }, []);
     // Mismo recorte que pinta HomeOpportunitiesSection (OPPORTUNITY_TILE_LIMIT=3,
     // local a ese chunk): la tarjeta de prioridad mira solo las visibles.
     const visibleOpportunities = opportunities.slice(0, 3);
@@ -1224,7 +1250,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // guardada: Inicio no reordena a otro criterio.
     const publishableTriggered = sortPriorityAlerts(dedupeTriggeredAlerts(triggeredAlerts
         .map((item) => ({ ...item, sourceUrl: safeSourceUrl(item.sourceUrl) }))
-        .filter(alertCardIsPublishable)), homeMountedAt);
+        .filter(alertCardIsPublishable)), homeNow);
 
     // Sin posiciones pero con caja/deuda el total existe y Cartera lo
     // muestra: Inicio no puede decir «vacía» y esconder esa cifra.
@@ -1560,7 +1586,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     const todayAlertShown = visibleHomeBlocks(effectiveLayout).includes('today')
         && !alertsLoading
         && !(alertsError && alerts.length === 0 && publishableTriggered.length === 0)
-        ? pickTodayTriggeredAlert(publishableTriggered, homeMountedAt).item
+        ? pickTodayTriggeredAlert(publishableTriggered, homeNow).item
         : null;
     const cardTriggered = todayAlertShown
         ? publishableTriggered.filter((item) => item.id !== todayAlertShown.id)
@@ -1594,7 +1620,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         portfolioLoading={portfolioLoading}
         portfolioStaleAt={portfolioStaleAt}
         earningsCalendar={earningsCalendar}
-        nowMs={homeMountedAt}
+        nowMs={homeNow}
     />
     );
 
@@ -1675,7 +1701,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         const copy = alertCardCopy(item, t, locale);
                         const sourceLabel = alertSourceLabel(item);
                         const pending = needsHeadlineReview(item);
-                        const severity = displaySeverity(item, homeMountedAt);
+                        const severity = displaySeverity(item, homeNow);
                         const sourceFirst = pending || !item.ticker;
                         const primary = "after:absolute after:inset-0 after:rounded-lg after:content-['']";
                         const secondary = 'relative z-10';
