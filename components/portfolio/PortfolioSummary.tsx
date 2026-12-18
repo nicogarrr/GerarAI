@@ -62,11 +62,17 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
         .filter((message): message is string => typeof message === 'string' && message.length > 0),
     ),
   );
+  const openHoldings = summary.holdings.filter((holding) => holding.quantity !== 0);
+  const onlyMissingQuotes = openHoldings.length > 0 && openHoldings.every(
+    (holding) => holding.quoteMissing && !holding.fxMissing && !holding.valuationHold
+      && typeof holding.cost === 'number' && Number.isFinite(holding.cost) && holding.cost > 0,
+  );
+  const noQuoteReason = onlyMissingQuotes ? ti('portfolio.report.pdf.noteNoQuote') : null;
   const noDataReason =
     noData && !isEmpty
       ? costReview
         ? (reviewMessages[0] ?? ti('portfolio.summary.costReviewNotice'))
-        : ti('portfolio.summary.noDataMissingCost')
+        : (noQuoteReason ?? ti('portfolio.summary.noDataMissingCost'))
       : null;
   const format = (value: number | null) => f.formatMoney(value, summary.baseCurrency, {
     minimumFractionDigits: 2,
@@ -122,8 +128,8 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
           {costInfoTip}
           {noData && !isEmpty ? (
             <span data-testid="portfolio-cost-nodata-reason">
-              {ti(costReview ? 'portfolio.summary.costReviewShort' : 'portfolio.summary.noDataShort')}
-              {!costReview ? (
+              {costReview ? ti('portfolio.summary.costReviewShort') : (noQuoteReason ?? ti('portfolio.summary.noDataShort'))}
+              {!costReview && !noQuoteReason ? (
                 <>{' · '}<Link href="/portfolio?anadir=1" className="font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('home.portfolio.noCostBasisAction')}</Link></>
               ) : null}
             </span>
