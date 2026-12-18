@@ -1,5 +1,7 @@
 // @ts-expect-error TS5097: extensión explícita para los guards de node --experimental-strip-types.
 import { alertSourceForm, alertSourceHeadline, looksEnglishTemplate } from './card-copy.ts';
+// @ts-expect-error TS5097: extensión explícita para los guards de node --experimental-strip-types.
+import { newsGenreTier, sameStoryRewrite } from '../news-display.ts';
 
 /**
  * Alertas disparadas agrupadas por importancia y contexto (P6).
@@ -630,9 +632,54 @@ function stateKey(item: TriggeredDedupable): string | null {
   return null;
 }
 
+/** Titular/fecha/ticker de la alerta como evento de noticia, para el
+ *  mismo criterio de reescritura que agrupa Noticias (sameStoryRewrite)
+ *  y su espejo de servidor (alert_triage._same_story_rewrite). */
+function alertStoryEvent(item: TriggeredDedupable) {
+  return {
+    title: alertSourceHeadline(item) ?? item.eventHeadline
+      ?? item.publicSourceHeadline ?? null,
+    ticker: item.ticker,
+    source: item.sourceName ?? null,
+    date: item.eventDate ?? item.triggeredAt ?? item.createdAt,
+  };
+}
+
+const DIRECTIONAL_REVIEWS = new Set([
+  'news_potential_invalidation', 'news_material_positive',
+]);
+
+/** Impacto de la historia agrupada, espejo de alert_triage._cluster_impact
+ *  y de news._cluster_served_fields: solo contribuyen las copias del
+ *  mejor género presente y positivo + negativo es «mixed», no el signo
+ *  de la copia representante. Sin esto Inicio pintaba «Crítica» la
+ *  historia que Noticias servía «Mixto». */
+function clusterImpactDirection<T extends TriggeredDedupable>(
+  members: T[],
+): string | null {
+  const news = members.filter(
+    (member) => triggeredFamily(member.alert_type) === 'news');
+  if (news.length < 2) return null;
+  const tierOf = (member: T) => newsGenreTier(alertStoryEvent(member).title);
+  const best = Math.min(...news.map(tierOf));
+  const directions = new Set(news
+    .filter((member) => tierOf(member) === best)
+    .map((member) => (member.impactDirection ?? '').trim().toLowerCase())
+    .filter((direction) => ['positive', 'negative', 'mixed'].includes(direction)));
+  if (directions.has('mixed')
+    || (directions.has('positive') && directions.has('negative'))) {
+    return 'mixed';
+  }
+  return directions.size === 1 ? [...directions][0] : null;
+}
+
 export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[]): T[] {
   const seen = new Map<string, number>();
   const result: T[] = [];
+  // Copias originales por representante: la reescritura en cadena casa
+  // contra cualquier miembro absorbido, no solo contra el ganador, y
+  // el impacto de la historia se calcula sobre todas.
+  const members: T[][] = [];
   // Ids ya contados por representante: repetir la misma fila (muestra +
   // bandeja) no es una copia más del hecho; plegar otra fila sí, y se
   // declara en groupedCount para que la tarjeta lo enseñe («N copias
@@ -644,9 +691,38 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
     const doc = documentKey(item);
     const headline = headlineDayKey(item);
     const state = stateKey(item);
-    const index = seen.get(id) ?? (state ? seen.get(state) : undefined)
+    let index = seen.get(id) ?? (state ? seen.get(state) : undefined)
       ?? (doc ? seen.get(doc) : undefined)
       ?? (headline ? seen.get(headline) : undefined);
+    if (index === undefined && triggeredFamily(item.alert_type) === 'news'
+      && companyIdentity(item)) {
+      // Misma historia reescrita por otro medio (URL y titular
+      // propios): la identidad exacta no la encontraba y cada copia
+      // era una tarjeta con su severidad. Mismo ámbito que el
+      // servidor: misma empresa, 48 h, y dos revisiones direccionales
+      // opuestas siguen siendo decisiones distintas.
+      const event = alertStoryEvent(item);
+      const at = Date.parse(event.date ?? '');
+      if (event.title && Number.isFinite(at)) {
+        const found = members.findIndex((group) => group.some((member) => {
+          if (triggeredFamily(member.alert_type) !== 'news'
+            || companyIdentity(member) !== companyIdentity(item)) return false;
+          const types = new Set([
+            item.alert_type.toLowerCase(), member.alert_type.toLowerCase(),
+          ]);
+          if (types.size === 2
+            && [...types].every((type) => DIRECTIONAL_REVIEWS.has(type))) {
+            return false;
+          }
+          const memberEvent = alertStoryEvent(member);
+          const memberAt = Date.parse(memberEvent.date ?? '');
+          return Boolean(memberEvent.title) && Number.isFinite(memberAt)
+            && Math.abs(at - memberAt) <= 48 * 60 * 60 * 1000
+            && sameStoryRewrite(memberEvent, event);
+        }));
+        if (found >= 0) index = found;
+      }
+    }
     seen.set(id, index ?? result.length);
     if (state) seen.set(state, index ?? result.length);
     if (doc) seen.set(doc, index ?? result.length);
@@ -654,11 +730,13 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
     if (index === undefined) {
       result.push(item);
       countedIds.push(new Set([item.id]));
+      members.push([item]);
       continue;
     }
     const previous = result[index];
     const isNewCopy = !countedIds[index].has(item.id);
     countedIds[index].add(item.id);
+    if (isNewCopy) members[index].push(item);
     const groupedCount = isNewCopy
       ? (previous.groupedCount ?? 0) + 1 + (item.groupedCount ?? 0)
       : Math.max(previous.groupedCount ?? 0, item.groupedCount ?? 0);
@@ -676,10 +754,12 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
     // si ganaba la copia sin peso, el hecho perdía su priorización por
     // cartera al plegarse.
     const weight = Math.max(portfolioWeight(previous), portfolioWeight(item));
+    const impact = clusterImpactDirection(members[index]);
     result[index] = {
       ...winner,
       ...(weight > 0 ? { portfolioWeightPct: weight } : {}),
       ...(groupedCount > 0 ? { groupedCount } : {}),
+      ...(impact ? { impactDirection: impact } : {}),
     };
   }
   return result;
