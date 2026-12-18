@@ -34,7 +34,7 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
 
     it('sin texto de tesis no inventa respuestas ni merece panel', () => {
         const summary = plainSummary(null);
-        expect(summary).toEqual({ what: null, how: null, risks: null });
+        expect(summary).toEqual({ what: null, how: null, risks: null, whatSource: null });
         expect(plainSummaryWorthShowing(summary)).toBe(false);
         const onlySummary = plainSummary({ executive_summary: 'Resumen ejecutivo único que ya pinta la tarjeta de última tesis justo debajo de este panel.' });
         expect(plainSummaryWorthShowing(onlySummary)).toBe(false);
@@ -58,10 +58,63 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
         // Sin frontera de palabra dentro del tope no se pinta medio token.
         expect(longToken.what).toBeNull();
         const summary = plainSummary({
-            executive_summary: `${'palabra '.repeat(36)}cotiza a 82,40 dólares por acción y sigue el texto de la tesis con más detalle para el lector.`,
+            narrative_sections: [
+                section('Qué hace', `${'palabra '.repeat(36)}cotiza a 82,40 dólares por acción y sigue el texto de la tesis con más detalle para el lector.`),
+            ],
         });
         expect(summary.what).toMatch(/dólares…$/);
         expect(summary.what).not.toMatch(/\bpor…$/);
+    });
+
+    it('sección combinada «empresa y cómo gana»: dos párrafos, dos respuestas', () => {
+        const summary = plainSummary({
+            narrative_sections: [{
+                titulo: 'La empresa y cómo gana dinero',
+                parrafos: [
+                    'Fabrica satélites de comunicaciones directos al móvil y los opera en órbita baja para dar cobertura donde no llega la red terrestre.',
+                    'Cobra a las operadoras móviles por el tráfico que pasa por su constelación, con acuerdos de reparto de ingresos por país.',
+                ],
+            }, section('Riesgos', 'Necesita lanzar muchos satélites más y financiarlos; si el despliegue se retrasa, los ingresos llegan tarde.')],
+            executive_summary: 'Hipótesis sin confirmar: el valor justo sería muy superior al precio si la constelación se completa a tiempo.',
+        });
+        expect(summary.what).toMatch(/satélites/);
+        expect(summary.what).not.toMatch(/Hipótesis/);
+        expect(summary.how).toMatch(/operadoras/);
+        expect(summary.whatSource).toBe('thesis');
+    });
+
+    it('el resumen ejecutivo de veredicto no responde a «qué hace»; manda la identidad', () => {
+        const summary = plainSummary({
+            executive_summary: 'Hipótesis sin confirmar: está infravalorada y el precio objetivo duplica la cotización actual con margen de seguridad.',
+            narrative_sections: [
+                section('Modelo de negocio', 'Cobra a las operadoras por el tráfico de su constelación, con reparto de ingresos por país y contratos largos.'),
+                section('Riesgos', 'Quema caja hasta desplegar la constelación y depende de financiación externa para completar los lanzamientos.'),
+            ],
+        }, 'AST SpaceMobile opera en Comunicaciones · Servicios de telecomunicaciones.');
+        expect(summary.what).toMatch(/AST SpaceMobile opera en/);
+        expect(summary.whatSource).toBe('identity');
+        expect(plainSummaryWorthShowing(summary)).toBe(true);
+    });
+
+    it('sin «qué hace» no hay panel aunque haya cómo gana y riesgos', () => {
+        const summary = plainSummary({
+            narrative_sections: [
+                section('Modelo de negocio', 'Cobra suscripciones mensuales a empresas por usuario activo, con contratos anuales renovables y pago por adelantado.'),
+                section('Riesgos', 'La competencia puede bajar precios y comprimir el margen si el producto deja de diferenciarse del resto.'),
+            ],
+        });
+        expect(summary.what).toBeNull();
+        expect(plainSummaryWorthShowing(summary)).toBe(false);
+    });
+
+    it('una sección Hipótesis nunca responde a «qué hace»', () => {
+        const summary = plainSummary({
+            narrative_sections: [
+                section('Hipótesis', 'La empresa vende conectividad satelital directa al móvil en zonas sin cobertura terrestre alguna.'),
+                section('Riesgos', 'Quema caja hasta desplegar la constelación y depende de financiación externa para completar los lanzamientos.'),
+            ],
+        });
+        expect(summary.what).toBeNull();
     });
 
     it('las claves del panel y del índice existen en es y en', () => {
@@ -71,6 +124,9 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
             expect(messages.plainSummary.what).toBeTruthy();
             expect(messages.plainSummary.how).toBeTruthy();
             expect(messages.plainSummary.risks).toBeTruthy();
+            expect(messages.fichaSintesis.identityWhat).toBeTruthy();
+            expect(messages.fichaSintesis.techContradiction).toBeTruthy();
+            expect(messages.fichaSintesis.ownershipContradiction).toBeTruthy();
             expect(messages.fichaSecIntro.resumen).toBeTruthy();
         }
     });

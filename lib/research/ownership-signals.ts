@@ -176,3 +176,37 @@ export function holdersLines(block: HoldersOwnershipBlock, locale: OwnershipLoca
   if (block.exited.length) lines.push(t('ownership.signals.holdersExited', { names: block.exited.join(', ') }));
   return lines;
 }
+
+export type OwnershipContradiction = {
+  insiderTone: OwnershipTone;
+  holdersTone: OwnershipTone;
+  insiderWindowDays: number;
+  insiderLastDate: string | null;
+  holdersReportDate: string | null;
+};
+
+/**
+ * Directivos (Form 4, ventana reciente) y fondos (13F trimestral con
+ * retraso) en direcciones opuestas: el panel enseñaba dos insignias
+ * contrarias sin decir que se contradicen ni que las fotos son de fechas
+ * distintas. Devuelve la contradicción con ventana y fechas de cada
+ * fuente para sintetizarla en una línea; si coinciden o falta un bloque,
+ * null y no se añade ruido.
+ */
+export function ownershipContradiction(signals: OwnershipSignals): OwnershipContradiction | null {
+  const { insider, holders } = signals;
+  if (insider.status !== 'ok' || holders.status !== 'ok') return null;
+  const iTone = insiderTone(insider);
+  const hTone = holdersTone(holders);
+  const opposite =
+    (iTone === 'positivo' && hTone === 'negativo') ||
+    (iTone === 'negativo' && hTone === 'positivo');
+  if (!opposite) return null;
+  return {
+    insiderTone: iTone,
+    holdersTone: hTone,
+    insiderWindowDays: insider.window_days,
+    insiderLastDate: insider.last_date,
+    holdersReportDate: holders.report_date,
+  };
+}

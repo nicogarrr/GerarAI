@@ -75,3 +75,43 @@ const EVENT_KEYS: Record<TechnicalEventKind, { alcista: TranslationKey; bajista:
 export function technicalEventKey(event: Pick<TechnicalEvent, 'kind' | 'direction'>): TranslationKey {
     return EVENT_KEYS[event.kind][event.direction];
 }
+
+export type TechnicalContradiction = {
+    dailyBalance: TechnicalBalance;
+    weeklyBalance: TechnicalBalance;
+    dailyBullish: number;
+    dailyBearish: number;
+    weeklyBullish: number;
+    weeklyBearish: number;
+    dailyObservedUntil: string;
+    weeklyObservedUntil: string;
+};
+
+/**
+ * Diario y semanal en direcciones opuestas: la tarjeta enseñaba un solo
+ * periodo por pestaña y la contradicción solo se veía alternando, sin
+ * síntesis ni fechas. Devuelve la contradicción con recuentos y fecha de
+ * velas de cada horizonte para pintarla en una línea; sin contradicción
+ * (o sin datos en un horizonte) devuelve null y no se añade ruido.
+ */
+export function technicalContradiction(card: TechnicalCardView): TechnicalContradiction | null {
+    const { daily, weekly } = card;
+    if (daily.state !== 'ok' || weekly.state !== 'ok') return null;
+    const opposite =
+        (daily.balance === 'bullish' && weekly.balance === 'bearish') ||
+        (daily.balance === 'bearish' && weekly.balance === 'bullish');
+    if (!opposite) return null;
+    const dailyObservedUntil = daily.summary.observedUntil;
+    const weeklyObservedUntil = weekly.summary.observedUntil;
+    if (!dailyObservedUntil || !weeklyObservedUntil) return null;
+    return {
+        dailyBalance: daily.balance,
+        weeklyBalance: weekly.balance,
+        dailyBullish: daily.summary.bullish,
+        dailyBearish: daily.summary.bearish,
+        weeklyBullish: weekly.summary.bullish,
+        weeklyBearish: weekly.summary.bearish,
+        dailyObservedUntil,
+        weeklyObservedUntil,
+    };
+}

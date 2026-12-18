@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    holderChangeLabel, holdersLines, holdersTone, insiderLines, insiderTone, ownershipMoney,
+    holderChangeLabel, holdersLines, holdersTone, insiderLines, insiderTone, ownershipContradiction, ownershipMoney,
     type HoldersOwnershipBlock, type InsiderOwnershipBlock,
 } from '@/lib/research/ownership-signals';
 
@@ -68,5 +68,28 @@ describe('textos', () => {
         expect(lines[2]).toBe('Salen: A, B.');
         expect(holdersLines(holders()).length).toBe(2);
         expect(holdersLines(holders())[0]).not.toContain('por ');
+    });
+});
+
+describe('ownershipContradiction', () => {
+    it('directivos compran y fondos reducen: contradicción con ventana y fechas', () => {
+        const signals = {
+            ticker: 'ASTS',
+            insider: insider({ net_value: 5000, last_date: '2026-12-10' }),
+            holders: holders({ decreased: 2, closed: 1 }, { report_date: '2026-09-30' }),
+        };
+        expect(ownershipContradiction(signals)).toEqual({
+            insiderTone: 'positivo', holdersTone: 'negativo',
+            insiderWindowDays: 90, insiderLastDate: '2026-12-10', holdersReportDate: '2026-09-30',
+        });
+    });
+
+    it('coinciden o falta un bloque: null, sin ruido', () => {
+        expect(ownershipContradiction({
+            ticker: 'X', insider: insider({ net_value: 5 }), holders: holders({ new: 2 }),
+        })).toBeNull();
+        expect(ownershipContradiction({
+            ticker: 'X', insider: { status: 'pendiente' }, holders: holders({ closed: 2 }),
+        })).toBeNull();
     });
 });

@@ -1,4 +1,4 @@
-import { readingSections, type ReadingSection } from '@/lib/research/thesis-reading-sections';
+import { isEvidenceGapParagraph, readingSections, type ReadingSection } from '@/lib/research/thesis-reading-sections';
 import { isPlaceholderThesisText } from '@/lib/research/thesis-placeholder';
 import { headerPriceOf } from '@/lib/research/analyst-upside';
 import { quoteObservationLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
@@ -12,11 +12,25 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
  * vigente (secciones narrativas o memo), nunca con texto inventado aquí.
  * Si la tesis no responde a una pregunta, esa respuesta es null y la
  * vista la omite: sin huecos «sin evidencia» ni relleno.
+ *
+ * «Qué hace» tiene que describir el negocio. Antes caía al resumen
+ * ejecutivo cuando la sección de negocio venía combinada con «cómo gana»
+ * («La empresa y cómo gana dinero» se consumía entera en la segunda
+ * pregunta) y el resumen ejecutivo es veredicto/hipótesis, no negocio:
+ * la primera pantalla respondía a «¿qué hace?» con una hipótesis sin
+ * confirmar (re-test ASTS v77). Ahora cada pregunta se resuelve por
+ * párrafo (una sección combinada puede dar dos respuestas con párrafos
+ * distintos), el resumen ejecutivo solo vale si describe actividad y no
+ * abre con veredicto, y si la tesis no describe el negocio se usa la
+ * identidad ya existente de la empresa (nombre + clasificación
+ * sector/industria del snapshot, sin LLM), declarando su origen.
  */
 export type PlainSummary = {
     what: string | null;
     how: string | null;
     risks: string | null;
+    /** De dónde sale «qué hace»: texto de la tesis o identidad de la empresa. */
+    whatSource: 'thesis' | 'identity' | null;
 };
 
 export type PlainSummaryThesis = {
@@ -34,11 +48,22 @@ const normalize = (text: string) =>
 // «negocio» y caería en la primera pregunta si el orden fuera el inverso.
 const HOW_TITLE = /como gana|modelo de negocio|ingresos|monetiz|how (it|the company) makes|revenue|business model/;
 const RISKS_TITLE = /riesgo|risk|que puede salir mal|what could go wrong|invalid/;
-const WHAT_TITLE = /que hace|negocio|actividad|descripcion|what (it|the company) does|business|company|overview/;
+const WHAT_TITLE = /que hace|negocio|actividad|descripcion|empresa|what (it|the company) does|business|company|overview/;
+// Secciones que nunca responden a «qué hace»: son veredicto, no negocio.
+const VERDICT_TITLE = /hipotesis|hypothesis|resumen ejecutivo|executive summary|valoracion|valuation|decision|veredicto|verdict/;
+// Lenguaje de veredicto/hipótesis: un párrafo así no describe el negocio,
+// aunque viva en una sección con título de negocio.
+const VERDICT_TEXT = /hipotesis|sin confirmar|no confirmad|valor justo|precio objetivo|infravalorad|sobrevalorad|potencial de (subida|revalorizacion)|margen de seguridad|escenario (base|alcista|bajista)|flujo de caja descontado|recomendamos|fair value|price target|undervalued|overvalued|hypothesis|unconfirmed/;
+// Actividad de negocio en el propio párrafo (para secciones combinadas o
+// con título libre del narrador, donde el título no clasifica).
+const BUSINESS_TEXT = /\b(fabrica|produce|opera|vende|ofrece|desarrolla|presta|gestiona|comercializa|distribuye|suministra|construye|alquila|asegura|transporta|extrae|refina|manufactures|operates|sells|provides|develops|offers|manages|supplies|builds|leases|insures)\b|compania de|empresa de|proveedor de|plataforma de|red de|company that|provider of|platform for/;
+const HOW_TEXT = /cobra|ingresos (por|de|proceden)|revenue (from|comes)|suscripcion|cuota mensual|comision|tarifa|clientes pagan|monetiz|charges|subscription|fees from/;
+const RISKS_TEXT = /riesgo|risk|quema caja|burns cash|necesita financiar|depende de|deuda vence|si el despliegue|if deployment/;
 
 /** Primeras frases legibles de un párrafo, con tope: llano es corto. */
 function plainExcerpt(paragraph: string | null | undefined, max = 320): string | null {
     if (isPlaceholderThesisText(paragraph)) return null;
+    if (paragraph && isEvidenceGapParagraph(paragraph)) return null;
     const text = (paragraph ?? '').replace(/\s+/g, ' ').trim();
     if (text.length < 40) return null;
     if (text.length <= max) return text;
@@ -57,42 +82,99 @@ function plainExcerpt(paragraph: string | null | undefined, max = 320): string |
     return `${excerpt}…`;
 }
 
-function answerFrom(sections: ReadingSection[], title: RegExp, used: Set<ReadingSection>): string | null {
+type Candidate = { title: string; paragraph: string; excerpt: string };
+
+function candidates(sections: ReadingSection[]): Candidate[] {
+    const out: Candidate[] = [];
     for (const section of sections) {
-        if (used.has(section) || !title.test(normalize(section.titulo))) continue;
-        const answer = plainExcerpt(section.parrafos.find((paragraph) => paragraph.trim().length >= 40));
-        if (answer) {
-            used.add(section);
-            return answer;
+        const title = normalize(section.titulo);
+        if (VERDICT_TITLE.test(title)) continue;
+        for (const paragraph of section.parrafos) {
+            const excerpt = plainExcerpt(paragraph);
+            if (excerpt) out.push({ title, paragraph, excerpt });
         }
     }
-    return null;
+    return out;
 }
 
-export function plainSummary(thesis: PlainSummaryThesis | null | undefined): PlainSummary {
-    if (!thesis) return { what: null, how: null, risks: null };
-    const sections = readingSections(thesis);
-    const used = new Set<ReadingSection>();
-    const how = answerFrom(sections, HOW_TITLE, used);
-    const risks = answerFrom(sections, RISKS_TITLE, used)
+function pick(
+    pool: Candidate[],
+    used: Set<Candidate>,
+    title: RegExp,
+    textCue: RegExp,
+    gate: (candidate: Candidate) => boolean,
+    excludeTitle?: RegExp,
+): string | null {
+    const usable = pool.filter((c) => !used.has(c) && gate(c) && !(excludeTitle && excludeTitle.test(c.title)));
+    // Título y contenido puntúan: en una sección combinada («La empresa y
+    // cómo gana dinero») el primer párrafo lleva el título de las dos
+    // preguntas, y solo el contenido dice cuál responde cada párrafo.
+    let chosen: Candidate | undefined;
+    let best = 0;
+    for (const candidate of usable) {
+        const score = (title.test(candidate.title) ? 1 : 0)
+            + (textCue.test(normalize(candidate.paragraph)) ? 1 : 0);
+        if (score > best) { best = score; chosen = candidate; }
+    }
+    if (!chosen) return null;
+    used.add(chosen);
+    return chosen.excerpt;
+}
+
+/** ¿Describe actividad, o es veredicto/hipótesis con otro nombre? */
+function describesBusiness(text: string): boolean {
+    const normalized = normalize(text);
+    return BUSINESS_TEXT.test(normalized) && !VERDICT_TEXT.test(normalized.slice(0, 240));
+}
+
+export function plainSummary(
+    thesis: PlainSummaryThesis | null | undefined,
+    identityText?: string | null,
+): PlainSummary {
+    const identity = (identityText ?? '').replace(/\s+/g, ' ').trim();
+    const identityWhat = identity.length >= 8 && !isPlaceholderThesisText(identity) ? identity : null;
+    if (!thesis) {
+        return { what: identityWhat, how: null, risks: null, whatSource: identityWhat ? 'identity' : null };
+    }
+    const pool = candidates(readingSections(thesis));
+    const used = new Set<Candidate>();
+    const how = pick(pool, used, HOW_TITLE, HOW_TEXT, () => true);
+    const risks = pick(pool, used, RISKS_TITLE, RISKS_TEXT, () => true)
         ?? plainExcerpt(thesis.invalidation_criteria?.find((criterion) => criterion.trim().length >= 40));
-    const what = answerFrom(sections, WHAT_TITLE, used)
-        ?? plainExcerpt(thesis.executive_summary);
-    // La misma frase no responde a dos preguntas: si el resumen ejecutivo
-    // coincide con otra respuesta, se queda solo la primera en leerse.
+    // «Qué hace» no sale de una sección de modelo de negocio ni de un
+    // párrafo de veredicto; el resumen ejecutivo solo si describe actividad.
+    const whatFromThesis = pick(
+        pool, used, WHAT_TITLE, BUSINESS_TEXT,
+        (c) => describesBusiness(c.paragraph) || (WHAT_TITLE.test(c.title) && !VERDICT_TEXT.test(normalize(c.paragraph).slice(0, 240))),
+        HOW_TITLE,
+    ) ?? (thesis.executive_summary && describesBusiness(thesis.executive_summary)
+        ? plainExcerpt(thesis.executive_summary)
+        : null);
+    const what = whatFromThesis ?? identityWhat;
+    // La misma frase no responde a dos preguntas: si una respuesta coincide
+    // con otra, se queda solo la primera en leerse.
     const seen = new Set<string>();
     const dedupe = (answer: string | null) => {
         if (!answer || seen.has(answer)) return null;
         seen.add(answer);
         return answer;
     };
-    return { what: dedupe(what), how: dedupe(how), risks: dedupe(risks) };
+    const dedupedWhat = dedupe(what);
+    return {
+        what: dedupedWhat,
+        how: dedupe(how),
+        risks: dedupe(risks),
+        whatSource: dedupedWhat ? (whatFromThesis && dedupedWhat === whatFromThesis ? 'thesis' : 'identity') : null,
+    };
 }
 
-/** ¿Merece panel propio? Con una sola respuesta sería repetir la tarjeta
+ Con una sola respuesta sería repetir la tarjeta
  *  «Última tesis» que va justo debajo; con dos o más, orienta de verdad. */
 export function plainSummaryWorthShowing(summary: PlainSummary): boolean {
-    return [summary.what, summary.how, summary.risks].filter(Boolean).length >= 2;
+    // Sin «qué hace» no hay panel: «cómo gana» + riesgos sin negocio era
+    // justo la primera pantalla que no orientaba. Con negocio y una
+    // respuesta más, orienta; solo negocio repetiría la cabecera.
+    return Boolean(summary.what) && Boolean(summary.how || summary.risks);
 }
 
 export type PlainSummaryPrice = {

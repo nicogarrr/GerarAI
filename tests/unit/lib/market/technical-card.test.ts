@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MACD_BARS_NEEDED, MIN_CLOSED_BARS_FOR_SIGNALS, buildTechnicalCard, technicalEventKey } from '@/lib/market/technical-card';
+import { MACD_BARS_NEEDED, MIN_CLOSED_BARS_FOR_SIGNALS, buildTechnicalCard, technicalContradiction, technicalEventKey } from '@/lib/market/technical-card';
 import type { TechnicalBar } from '@/lib/market/technical';
 
 /**
@@ -118,5 +118,28 @@ describe('technicalEventKey', () => {
         const kinds = ['macd_signal_cross', 'rsi_band_exit', 'stochastic_zone_cross', 'momentum_zero_cross', 'kst_signal_cross', 'cci_band_exit', 'williams_band_exit', 'ma_cross_short', 'ma_cross_long'] as const;
         const keys = kinds.flatMap((kind) => (['alcista', 'bajista'] as const).map((direction) => technicalEventKey({ kind, direction })));
         expect(new Set(keys).size).toBe(18);
+    });
+});
+
+describe('technicalContradiction', () => {
+    const view = (balance: 'bullish' | 'bearish' | 'even' | 'none', over: Record<string, unknown> = {}) => ({
+        state: 'ok', balance, windowUsed: 63, shortHistory: false,
+        summary: { bullish: balance === 'bullish' ? 5 : 1, bearish: balance === 'bearish' ? 6 : 2, events: [], confirmedBars: 120, windowBars: 63, observedUntil: '2026-11-27' },
+        ...over,
+    }) as never;
+
+    it('diario y semanal opuestos: contradicción con recuentos y fechas', () => {
+        const card = { daily: view('bearish'), weekly: view('bullish', { summary: { bullish: 4, bearish: 1, events: [], confirmedBars: 23, windowBars: 26, observedUntil: '2026-11-20' } }) } as never;
+        expect(technicalContradiction(card)).toEqual({
+            dailyBalance: 'bearish', weeklyBalance: 'bullish',
+            dailyBullish: 1, dailyBearish: 6, weeklyBullish: 4, weeklyBearish: 1,
+            dailyObservedUntil: '2026-11-27', weeklyObservedUntil: '2026-11-20',
+        });
+    });
+
+    it('sin oposición o sin datos en un horizonte: null, sin ruido', () => {
+        expect(technicalContradiction({ daily: view('bullish'), weekly: view('bullish') } as never)).toBeNull();
+        expect(technicalContradiction({ daily: view('even'), weekly: view('bearish') } as never)).toBeNull();
+        expect(technicalContradiction({ daily: view('bearish', { state: 'no-data' }), weekly: view('bullish') } as never)).toBeNull();
     });
 });

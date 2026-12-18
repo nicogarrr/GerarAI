@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { formatCountEs } from '@/lib/format';
+import { createFormatters, formatCountEs } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 
@@ -11,6 +11,7 @@ import {
   holdersTone,
   insiderLines,
   insiderTone,
+  ownershipContradiction,
   ownershipMoney,
   ownershipText,
   type OwnershipSignals,
@@ -39,6 +40,8 @@ export function OwnershipSignalsPanel({ ticker, signals, locale = DEFAULT_LOCALE
     );
   }
   const { insider, holders } = signals;
+  const contradiction = ownershipContradiction(signals);
+  const { formatMarketDate } = createFormatters(locale);
   return (
     <Panel
       actions={<Link className="inline-flex min-h-[44px] sm:min-h-0 items-center text-sm text-teal-300" href={holdersHref}>{t('research.ownershipSignals.viewOwners')}</Link>}
@@ -74,6 +77,25 @@ export function OwnershipSignalsPanel({ ticker, signals, locale = DEFAULT_LOCALE
           ) : null}
         </section>
       </div>
+      {contradiction ? (
+        <p role="note" className="mt-3 text-sm leading-6 text-gray-300" data-testid="ownership-signals-contradiction">
+          {t('research.fichaSintesis.ownershipContradiction', {
+            insider: t(contradiction.insiderTone === 'positivo'
+              ? 'research.fichaSintesis.insiderNetBuy'
+              : 'research.fichaSintesis.insiderNetSell'),
+            days: contradiction.insiderWindowDays,
+            insiderDate: contradiction.insiderLastDate
+              ? formatMarketDate(contradiction.insiderLastDate)
+              : t('research.fichaSintesis.noDate'),
+            holders: t(contradiction.holdersTone === 'positivo'
+              ? 'research.fichaSintesis.holdersNetIncrease'
+              : 'research.fichaSintesis.holdersNetDecrease'),
+            holdersDate: contradiction.holdersReportDate
+              ? formatMarketDate(contradiction.holdersReportDate)
+              : t('research.fichaSintesis.noDate'),
+          })}
+        </p>
+      ) : null}
       <p className="mt-3 text-xs text-gray-500">{t('research.ownershipSignals.footer')}</p>
     </Panel>
   );
