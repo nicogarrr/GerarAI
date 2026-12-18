@@ -20,8 +20,21 @@ const market = readFileSync('lib/actions/market-workspace.actions.ts', 'utf8');
 const chart = readFileSync('components/research/CompanyTechnicalChart.tsx', 'utf8');
 
 test('la identidad de listado se reintenta una vez ante fallo transitorio', () => {
-    assert.match(market, /for \(let attempt = 0; attempt < 2; attempt\+\+\)/);
-    assert.match(market, /response\.status === 429 \|\| response\.status >= 500/);
+    // #10431: techos 4 s + 12 s (el segundo cubre el arranque en frío
+    // ~10 s); el bucle se acota por la longitud del array, no por un 2
+    // literal. Se acota a getResearchCompanyBasics para que el 4 s único
+    // del lote de watchlist (getResearchCompaniesBasics) no lo tape.
+    const basics = market.slice(
+        market.indexOf('export async function getResearchCompanyBasics'),
+        market.indexOf('export async function getResearchCompaniesBasics'),
+    );
+    assert.ok(basics.length > 0, 'getResearchCompanyBasics no encontrada');
+    assert.match(basics, /const attemptTimeoutsMs = \[4000, 12000\];/);
+    assert.match(basics, /for \(let attempt = 0; attempt < attemptTimeoutsMs\.length; attempt\+\+\)/);
+    assert.match(basics, /signal: AbortSignal\.timeout\(attemptTimeoutsMs\[attempt\]!\),/);
+    assert.doesNotMatch(basics, /AbortSignal\.timeout\(4000\)/);
+    assert.match(basics, /if \(attempt === 0 && \(response\.status === 429 \|\| response\.status >= 500\)\) continue;/);
+    assert.match(basics, /if \(attempt === 1\) return null;/);
 });
 
 test('un motor de gráfico tardío se pinta y limpia el error', () => {
