@@ -23,6 +23,8 @@ from app.models import (
 from app.services import thesis_comments as community
 from app.services.community_demo_visibility import (
     demo_visible,
+    is_demo_author,
+    is_demo_body,
     not_demo_author,
     not_demo_body,
 )
@@ -99,6 +101,7 @@ def _points(db: Session, authors: set[tuple[int | None, str]]) -> dict[tuple[int
         select(CompanyPost.tenant_id, CompanyPost.user_id, func.count(CompanyPostVote.id))
         .join(CompanyPostVote, CompanyPostVote.post_id == CompanyPost.id)
         .where(CompanyPost.status == "visible",
+               _real_post(),
                tuple_(CompanyPost.tenant_id, CompanyPost.user_id).in_(authors))
         .group_by(CompanyPost.tenant_id, CompanyPost.user_id)
         .execution_options(include_all_tenants=True)
@@ -204,6 +207,11 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
     actor = community._identity(db)
     company = _company(db, ticker)
     parent = _visible(db, company.id, reply_to) if reply_to is not None else None
+    if parent is not None and not demo_visible() and (
+            (parent.tenant_id, parent.user_id) != actor) and (
+            is_demo_author(parent.author_username) or is_demo_body(parent.body)):
+        # El hilo directo a un mensaje demo oculto es el mismo 404.
+        raise CommentError(404, "Comentario no disponible.")
     own = and_(CompanyPost.tenant_id == actor[0], CompanyPost.user_id == actor[1])
     query = select(CompanyPost).where(
         CompanyPost.company_id == company.id,
@@ -227,6 +235,12 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
         select(CompanyPost).where(
             CompanyPost.company_id == company.id, CompanyPost.id.in_(parent_ids),
             CompanyPost.status == "visible",
+            # La cita del padre no puede colar el debate demo que el
+            # listado oculta (lo propio sí, como en el feed).
+            *(() if demo_visible() else (or_(
+                and_(CompanyPost.tenant_id == actor[0],
+                     CompanyPost.user_id == actor[1]),
+                _real_post()),)),
         ).execution_options(include_all_tenants=True)
     )} if parent_ids else {}
     reported = set(db.scalars(select(CompanyPostReport.post_id).where(
@@ -405,6 +419,9 @@ def follow_post_author(db: Session, ticker: str, post_id: int) -> dict:
     visibles de esta empresa; lo oculto o de otra cotizada es un 404."""
     company = _company(db, ticker)
     row = _visible(db, company.id, post_id)
+    if not demo_visible() and (is_demo_author(row.author_username)
+                               or is_demo_body(row.body)):
+        raise CommentError(404, "Comentario no disponible.")
     return community.follow_author_identity(
         db, row.tenant_id, row.user_id, row.author_username)
 
@@ -429,8 +446,7 @@ def _reputation_hub(db: Session, actor: tuple[int, str]) -> dict:
         select(CompanyPost.tenant_id, CompanyPost.user_id,
                func.count(CompanyPostVote.id).label("points"))
         .join(CompanyPostVote, CompanyPostVote.post_id == CompanyPost.id)
-        .where(CompanyPost.status == "visible",
-               _not_demo(CompanyPost.author_username))
+        .where(CompanyPost.status == "visible", _real_post())
         .group_by(CompanyPost.tenant_id, CompanyPost.user_id)
         .order_by(func.count(CompanyPostVote.id).desc(), CompanyPost.tenant_id)
         .limit(HUB_LEADERS)
@@ -445,14 +461,14 @@ def _reputation_hub(db: Session, actor: tuple[int, str]) -> dict:
             (tenant_id, user_id): count
             for tenant_id, user_id, count in db.execute(
                 select(CompanyPost.tenant_id, CompanyPost.user_id, func.count(CompanyPost.id))
-                .where(CompanyPost.status == "visible",
+                .where(CompanyPost.status == "visible", _real_post(),
                        tuple_(CompanyPost.tenant_id, CompanyPost.user_id).in_(authors))
                 .group_by(CompanyPost.tenant_id, CompanyPost.user_id)
                 .execution_options(include_all_tenants=True)
             ).all()
         }
         latest = select(func.max(CompanyPost.id)).where(
-            CompanyPost.status == "visible",
+            CompanyPost.status == "visible", _real_post(),
             tuple_(CompanyPost.tenant_id, CompanyPost.user_id).in_(authors),
         ).group_by(CompanyPost.tenant_id, CompanyPost.user_id)
         alias = {
@@ -681,8 +697,7 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
             func.count(func.distinct(CompanyPost.author_username)),
             func.max(CompanyPost.created_at),
         ).join(Company, Company.id == CompanyPost.company_id)
-        .where(visible, CompanyPost.created_at >= since,
-               _not_demo(CompanyPost.author_username))
+        .where(visible, CompanyPost.created_at >= since, _real_post())
         .group_by(Company.ticker)
         .order_by(func.count(CompanyPost.id).desc(), func.max(CompanyPost.created_at).desc())
         .limit(HUB_ACTIVE).execution_options(include_all_tenants=True)
@@ -701,8 +716,7 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
                 func.count(CompanyPost.id),
                 func.max(CompanyPost.created_at),
             ).join(Company, Company.id == CompanyPost.company_id)
-            .where(visible, Company.ticker.in_(tickers),
-                   _not_demo(CompanyPost.author_username))
+            .where(visible, Company.ticker.in_(tickers), _real_post())
             .group_by(Company.ticker).execution_options(include_all_tenants=True)
         ).all()
         followed = [{
