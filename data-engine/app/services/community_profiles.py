@@ -21,7 +21,7 @@ import re
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import and_, case, delete, func, or_, select, tuple_, update
+from sqlalchemy import and_, case, delete, func, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -45,7 +45,12 @@ from app.models.community_thesis import (
 )
 from app.services import shared_lists
 from app.services import thesis_comments as community
-from app.services.community_demo_visibility import demo_visible, not_demo_author
+from app.services.community_demo_visibility import (
+    demo_visible,
+    is_demo_author,
+    not_demo_author,
+    not_demo_title,
+)
 from app.services.thesis_comments import CommentError
 
 _USERNAME_RE = re.compile(r"[a-z0-9_]{3,20}")
@@ -160,14 +165,21 @@ def _sync_my_username(db: Session, tenant_id: int,
     return row
 
 
-def _public_profile(db: Session, username: str) -> CommunityProfile:
-    """Perfil solo si su titular lo abrió; privado e inexistente: mismo 404."""
+def _public_profile(db: Session, username: str,
+                    actor: tuple[int, str] | None = None) -> CommunityProfile:
+    """Perfil solo si su titular lo abrió; privado e inexistente: mismo 404.
+
+    Sin opt-in demo, el enlace directo a un perfil demo/E2E también es
+    ese 404 (descubrir ya lo ocultaba): el seed sigue en la base, no se
+    borra en silencio, y su dueño/opt-in lo siguen viendo etiquetado.
+    """
     row = db.scalar(
         select(CommunityProfile).where(
             CommunityProfile.username == _clean_username(username),
             CommunityProfile.profile_public.is_(True),
         ).execution_options(include_all_tenants=True))
-    if row is None:
+    if row is None or (not demo_visible() and is_demo_author(row.username)
+                       and (row.tenant_id, row.user_id) != actor):
         raise CommentError(404, NOT_FOUND)
     return row
 
@@ -275,7 +287,8 @@ def _is_following(db: Session, tenant_id: int, user_id: str,
         db, tenant_id, user_id, followed_tenant_id, followed_user_id) is not None
 
 
-def _published_theses(db: Session, tenant_id: int, user_id: str) -> list[dict]:
+def _published_theses(db: Session, tenant_id: int, user_id: str,
+                      *, include_demo: bool = False) -> list[dict]:
     """Tesis publicadas del titular: generadas y subidas a Comunidad.
 
     Generadas: solo estado ``published`` (un borrador nunca sale por el
@@ -324,6 +337,10 @@ def _published_theses(db: Session, tenant_id: int, user_id: str) -> list[dict]:
             CommunityThesisPublication.tenant_id == tenant_id,
             CommunityThesisPublication.user_id == user_id,
             CommunityThesisPublication.visibility.in_(("public", "paid")),
+            # Una tesis «E2E …» de una cuenta real no sale por su perfil
+            # sin opt-in, igual que no sale en el feed.
+            *(() if include_demo or demo_visible() else (
+                not_demo_title(CommunityThesisPublication.title),)),
         ).order_by(CommunityThesisPublication.updated_at.desc(),
                    CommunityThesisPublication.id.desc())
         .limit(MAX_THESES)
@@ -338,13 +355,16 @@ def _published_theses(db: Session, tenant_id: int, user_id: str) -> list[dict]:
     return theses[:MAX_THESES]
 
 
-def _community_lists(db: Session, row: CommunityProfile) -> list[dict]:
+def _community_lists(db: Session, row: CommunityProfile,
+                     *, include_demo: bool = False) -> list[dict]:
     rows = db.scalars(
         select(SharedList).where(
             SharedList.tenant_id == row.tenant_id,
             SharedList.user_id == row.user_id,
             SharedList.visibility == "community",
             SharedList.revoked_at.is_(None),
+            *(() if include_demo or demo_visible() else (
+                not_demo_title(SharedList.title),)),
         ).order_by(SharedList.id.desc()).limit(MAX_LISTS)
         .execution_options(include_all_tenants=True)).all()
     return [
@@ -358,7 +378,7 @@ def _community_lists(db: Session, row: CommunityProfile) -> list[dict]:
 def get_profile(db: Session, username: str) -> dict:
     tenant_id, user_id = _actor(db)
     _sync_my_username(db, tenant_id, user_id)
-    row = _public_profile(db, username)
+    row = _public_profile(db, username, actor=(tenant_id, user_id))
     mine = (row.tenant_id, row.user_id) == (tenant_id, user_id)
     followers, following_count = _follow_counts(db, row.tenant_id, row.user_id)
     portfolio = None
@@ -391,8 +411,9 @@ def get_profile(db: Session, username: str) -> dict:
         "following_count": following_count,
         "portfolio_public": bool(row.portfolio_public),
         "portfolio": portfolio,
-        "theses": _published_theses(db, row.tenant_id, row.user_id),
-        "lists": _community_lists(db, row),
+        "theses": _published_theses(db, row.tenant_id, row.user_id,
+                                    include_demo=mine),
+        "lists": _community_lists(db, row, include_demo=mine),
         "updated_at": community._aware(row.updated_at),
     }
 
@@ -458,9 +479,7 @@ def discover(db: Session) -> dict:
         # Por alta, no por edición: guardar la bio cada hora no debe
         # mantener un perfil clavado arriba del descubrimiento (spam).
         .order_by(
-            case((or_(CommunityProfile.username.is_(None),
-                      ~CommunityProfile.username.like("demo\\_%", escape="\\")), 0),
-                 else_=1),
+            case((not_demo_author(CommunityProfile.username), 0), else_=1),
             CommunityProfile.created_at.desc(), CommunityProfile.id.desc())
         .limit(DISCOVER_PAGE)
         .execution_options(include_all_tenants=True)).all()
@@ -506,7 +525,7 @@ def following(db: Session) -> dict:
 
 def follow(db: Session, username: str) -> dict:
     tenant_id, user_id = _actor(db)
-    row = _public_profile(db, username)
+    row = _public_profile(db, username, actor=(tenant_id, user_id))
     if (row.tenant_id, row.user_id) == (tenant_id, user_id):
         raise CommentError(422, "No puedes seguirte a ti mismo.")
     if _is_following(db, tenant_id, user_id, row.tenant_id, row.user_id):
@@ -587,8 +606,8 @@ def copy_portfolio(db: Session, username: str) -> dict:
     Sin órdenes: no crea posiciones ni envía nada a ningún bróker. Los
     pesos viajan en la respuesta para replicarla a mano si quieres.
     """
-    _actor(db)
-    row = _public_profile(db, username)
+    tenant_id, user_id = _actor(db)
+    row = _public_profile(db, username, actor=(tenant_id, user_id))
     if not row.portfolio_public:
         raise CommentError(404, "Ese inversor no comparte su cartera.")
     items, items_total = shared_lists._model_items_with_total(
