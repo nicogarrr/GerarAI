@@ -18,7 +18,12 @@ defensible:
    peer-implied price and the intrinsic value is the single most informative
    number in a relative screen, and it is published as
    ``trace["dcf_vs_relative_divergence"]`` with a sentence naming the two
-   possible explanations rather than resolving the tie silently.
+   possible explanations rather than resolving the tie silently. The gap
+   only *blocks* publication when the DCF it disagrees with is itself firm
+   (``status="ok"``, publishable, no publication blockers): an orientative
+   DCF — tag-default WACC, extreme upside without strong evidence, partial
+   table — is a diagnostic, not a veto over an otherwise publishable
+   relative reading.
 
 Multiple arithmetic is **not** reimplemented: ``app/valuation/relative_multiples.py``
 holds the pure primitives and reuses the exact formulas of
@@ -578,7 +583,7 @@ class RelativeMultiplesEngine(ValuationEngine):
         if undeclared:
             blockers.append("peer_multiple_source_undeclared")
         divergence = self._divergence(context, base_value)
-        if divergence.get("warning"):
+        if divergence.get("blocking_warning"):
             blockers.append("dcf_relative_divergence")
 
         own = headline["own"]
@@ -965,19 +970,27 @@ class RelativeMultiplesEngine(ValuationEngine):
         winner.
         """
         if not context.snapshot.coherent:
-            return divergence_report(
-                intrinsic_value=None,
-                relative_value=relative_value,
-                current_price=context.current_price,
-            )
+            return {
+                **divergence_report(
+                    intrinsic_value=None,
+                    relative_value=relative_value,
+                    current_price=context.current_price,
+                ),
+                "dcf_firm": False,
+                "blocking_warning": False,
+            }
         try:
             intrinsic = StandardDCFEngine().value(context)
         except Exception:  # noqa: BLE001 - a sanity check must never break a valuation
-            return divergence_report(
-                intrinsic_value=None,
-                relative_value=relative_value,
-                current_price=context.current_price,
-            )
+            return {
+                **divergence_report(
+                    intrinsic_value=None,
+                    relative_value=relative_value,
+                    current_price=context.current_price,
+                ),
+                "dcf_firm": False,
+                "blocking_warning": False,
+            }
         intrinsic_value = intrinsic.get("expected_value")
         if intrinsic_value is None:
             report = divergence_report(
@@ -989,6 +1002,15 @@ class RelativeMultiplesEngine(ValuationEngine):
                 f"The FCFF DCF on this same snapshot returned "
                 f"status={intrinsic.get('status')} with no expected value."
             )
+            report["dcf_status"] = intrinsic.get("status")
+            report["dcf_publishable"] = intrinsic.get("publishable") is True
+            report["dcf_publication_blockers"] = [
+                str(item).strip()
+                for item in (intrinsic.get("publication_blockers") or [])
+                if str(item).strip()
+            ]
+            report["dcf_firm"] = False
+            report["blocking_warning"] = False
             return report
         report = divergence_report(
             intrinsic_value=float(intrinsic_value),
@@ -996,8 +1018,32 @@ class RelativeMultiplesEngine(ValuationEngine):
             current_price=context.current_price,
             threshold=DIVERGENCE_THRESHOLD,
         )
+        dcf_blockers = [
+            str(item).strip()
+            for item in (intrinsic.get("publication_blockers") or [])
+            if str(item).strip()
+        ]
+        # Firme = la cifra que el propio DCF publica como final: estado
+        # ok, publicable y sin bloqueos, con esperado positivo. Cualquier
+        # otra cosa (orientativo por WACC de tags, potencial extremo sin
+        # evidencia fuerte, tabla parcial) se declara en la traza pero no
+        # veta los múltiplos: disentir de una orientación no convierte en
+        # orientación una lectura de pares que sí sostiene publicación.
+        dcf_firm = (
+            intrinsic.get("status") == "ok"
+            and intrinsic.get("publishable") is True
+            and not dcf_blockers
+            and float(intrinsic_value) > 0
+            and math.isfinite(float(intrinsic_value))
+        )
         report["dcf_status"] = intrinsic.get("status")
-        report["dcf_traceable_wacc"] = intrinsic.get("publication_blockers", [])
+        report["dcf_publishable"] = intrinsic.get("publishable") is True
+        report["dcf_publication_blockers"] = dcf_blockers
+        # Nombre histórico de la traza (guardaba la lista de bloqueos, no
+        # un booleano): se conserva para lectores existentes.
+        report["dcf_traceable_wacc"] = dcf_blockers
+        report["dcf_firm"] = dcf_firm
+        report["blocking_warning"] = bool(report.get("warning")) and dcf_firm
         return report
 
     def _evidence_confidence(
