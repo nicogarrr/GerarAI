@@ -8,15 +8,19 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { requestPasswordReset } from '@/lib/actions/password.actions';
-import { EMAIL_INVALID_MESSAGE, EMAIL_REQUIRED_MESSAGE, isValidEmail, normalizeEmailInput } from '@/lib/validation/email';
+import { recoveryHref } from '@/lib/auth/recovery-links';
+import type { Locale } from '@/lib/i18n/locale';
+import { isValidEmail, normalizeEmailInput } from '@/lib/validation/email';
 import { useT } from '@/lib/i18n/client';
 
 export default function ForgotPasswordForm({
     emailConfigured,
     supportEmail,
+    navigationLocale,
 }: {
     emailConfigured: boolean;
     supportEmail: string;
+    navigationLocale?: Locale;
 }) {
     const t = useT();
     const [email, setEmail] = useState('');
@@ -44,7 +48,7 @@ export default function ForgotPasswordForm({
 
     const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        // Validación ES en cliente, como el resto de formularios de acceso:
+        // Validación localizada por la app, no por el navegador:
         // la bubble nativa del navegador aparece en el idioma del navegador
         // («Please fill out this field.»), no en el de la app (medido en
         // prod a 375px, 3-dic-2026). Tras el error el foco vuelve al campo.
@@ -52,13 +56,13 @@ export default function ForgotPasswordForm({
         //  puede testear ahí; la normalización definitiva la hace el servidor)
         const trimmed = normalizeEmailInput(email);
         if (!trimmed) {
-            setMessage(EMAIL_REQUIRED_MESSAGE);
+            setMessage(t('auth.forgotPassword.emailRequired'));
             setIsError(true);
             document.getElementById('forgot-email')?.focus();
             return;
         }
         if (!isValidEmail(trimmed)) {
-            setMessage(EMAIL_INVALID_MESSAGE);
+            setMessage(t('security.password.invalidEmail'));
             setIsError(true);
             document.getElementById('forgot-email')?.focus();
             return;
@@ -100,7 +104,7 @@ export default function ForgotPasswordForm({
                 {busy ? t('auth.forgotPassword.submitting') : t('auth.forgotPassword.submit')}
             </Button>
             <AuthFormResult id="forgot-result" message={message} isError={isError} />
-            <AuthFormFooterLink href="/sign-in">{t('auth.forgotPassword.backToSignIn')}</AuthFormFooterLink>
+            <AuthFormFooterLink href={recoveryHref('/sign-in', navigationLocale)}>{t('auth.forgotPassword.backToSignIn')}</AuthFormFooterLink>
         </form>
     );
 }

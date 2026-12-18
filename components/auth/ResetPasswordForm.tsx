@@ -9,17 +9,22 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { resetPasswordWithToken } from '@/lib/actions/password.actions';
+import { recoveryHref } from '@/lib/auth/recovery-links';
+import type { Locale } from '@/lib/i18n/locale';
 import { useT } from '@/lib/i18n/client';
 
 export default function ResetPasswordForm({
     token,
     linkError,
+    navigationLocale,
 }: {
     token: string;
     linkError: boolean;
+    navigationLocale?: Locale;
 }) {
     const t = useT();
     const router = useRouter();
+    const signInHref = recoveryHref('/sign-in', navigationLocale);
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [busy, setBusy] = useState(false);
@@ -37,18 +42,15 @@ export default function ResetPasswordForm({
     if (!token || linkError) {
         return (
             <AuthFormNotice title={t('auth.resetPassword.invalidLinkTitle')}>
-                {t('auth.resetPassword.invalidLinkPrefix')} <Link className="inline-flex min-h-11 items-center underline" href="/forgot-password">{t('auth.resetPassword.invalidLinkLink')}</Link>.
+                {t('auth.resetPassword.invalidLinkPrefix')} <Link className="inline-flex min-h-11 items-center underline" href={recoveryHref('/forgot-password', navigationLocale)}>{t('auth.resetPassword.invalidLinkLink')}</Link>.
             </AuthFormNotice>
         );
     }
 
     const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        // Validación ES en cliente (convención del repo: la bubble nativa del
-        // navegador aparece en el idioma del navegador, no de la app; medido
-        // en prod a 375px, 3-dic-2026). Solo vacío y longitud: la
-        // discrepancia la sigue validando el servidor (mensaje ES y foco ya
-        // cubiertos por el canal existente). Foco al primer campo que falla.
+        // Validación en el idioma de la app. El servidor vuelve a comprobar
+        // los valores; en el formulario enfocamos el campo que hay que corregir.
         if (!newPassword) {
             setMessage(t('auth.resetPassword.required'));
             setIsError(true);
@@ -67,6 +69,12 @@ export default function ResetPasswordForm({
             confirmPasswordRef.current?.focus();
             return;
         }
+        if (newPassword !== confirmPassword) {
+            setMessage(t('security.password.mismatch'));
+            setIsError(true);
+            confirmPasswordRef.current?.focus();
+            return;
+        }
         setBusy(true);
         try {
             const result = await resetPasswordWithToken({
@@ -81,7 +89,7 @@ export default function ResetPasswordForm({
                 setDone(true);
                 setNewPassword('');
                 setConfirmPassword('');
-                setTimeout(() => router.push('/sign-in'), 1200);
+                setTimeout(() => router.push(signInHref), 1200);
             }
         } catch {
             setMessage(t('auth.resetPassword.saveError'));
@@ -131,7 +139,7 @@ export default function ResetPasswordForm({
                 {busy ? t('auth.resetPassword.submitting') : done ? t('auth.resetPassword.updated') : t('auth.resetPassword.submit')}
             </Button>
             <AuthFormResult id="reset-result" message={message} isError={isError} />
-            <AuthFormFooterLink href="/sign-in">{t('auth.resetPassword.goToSignIn')}</AuthFormFooterLink>
+            <AuthFormFooterLink href={signInHref}>{t('auth.resetPassword.goToSignIn')}</AuthFormFooterLink>
         </form>
     );
 }

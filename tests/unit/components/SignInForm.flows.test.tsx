@@ -11,6 +11,7 @@ import { signInWithEmail, verifyTwoFactorTotp } from '@/lib/actions/auth.actions
 import { reloadPage } from '@/lib/reload-page';
 import { toast } from 'sonner';
 import SignInForm from '@/components/forms/SignInForm';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const mockSignIn = vi.mocked(signInWithEmail);
 const mockVerify = vi.mocked(verifyTwoFactorTotp);
@@ -44,6 +45,11 @@ async function expectExplicitReload() {
 }
 
 describe('SignInForm: flujos de entrada', () => {
+    it('con navegación pública en inglés conserva el idioma al abrir recuperación', () => {
+        const props = { passwordResetAvailable: true, navigationLocale: 'en' as const };
+        render(<LocaleProvider locale="en"><SignInForm {...props} /></LocaleProvider>);
+        expect(screen.getByRole('link', { name: /forgot your password/i })).toHaveAttribute('href', '/forgot-password?lang=en');
+    });
     beforeEach(() => {
         vi.clearAllMocks();
         mockSignIn.mockResolvedValue({ success: true });

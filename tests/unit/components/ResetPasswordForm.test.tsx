@@ -7,6 +7,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/lib/actions/password.actions', () => ({ resetPasswordWithToken }));
 
 import ResetPasswordForm from '@/components/auth/ResetPasswordForm';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const fillAndSubmit = (next: string, confirm: string) => {
     fireEvent.change(screen.getByLabelText('Contraseña nueva'), { target: { value: next } });
@@ -61,12 +62,13 @@ describe('ResetPasswordForm: validación ES en cliente (sin bubble nativa)', () 
         expect(document.activeElement).toBe(screen.getByLabelText('Repite la contraseña nueva'));
     });
 
-    it('la discrepancia sigue yendo al servidor (mensaje ES, canal ya cubierto)', async () => {
+    it('una discrepancia enfoca la confirmación y no envía el formulario', async () => {
         resetPasswordWithToken.mockResolvedValue({ success: false, message: 'Las contraseñas no coinciden.' });
         render(<ResetPasswordForm token="tok123" linkError={false} />);
         fillAndSubmit('abcdefgh', 'otra-cosa');
         expect(await screen.findByRole('alert')).toHaveTextContent('Las contraseñas no coinciden.');
-        expect(resetPasswordWithToken).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Repite la contraseña nueva')).toHaveFocus();
+        expect(resetPasswordWithToken).not.toHaveBeenCalled();
     });
 });
 
@@ -79,6 +81,12 @@ describe('ResetPasswordForm: enlace inválido', () => {
         // Auditoría 375px (30-nov-2026, prod): medía 151,05x19 px en la noticia de enlace inválido.
         expect(retry).toHaveClass('inline-flex', 'min-h-11', 'items-center');
         expect(screen.queryByLabelText('Contraseña nueva')).not.toBeInTheDocument();
+    });
+
+    it('un enlace inválido en una ruta explícitamente inglesa conserva el idioma al volver', () => {
+        const props = { token: '', linkError: true, navigationLocale: 'en' as const };
+        render(<LocaleProvider locale="en"><ResetPasswordForm {...props} /></LocaleProvider>);
+        expect(screen.getByRole('link', { name: 'reset password' })).toHaveAttribute('href', '/forgot-password?lang=en');
     });
 
     it('con linkError tampoco muestra el formulario aunque haya token', () => {
@@ -108,11 +116,11 @@ describe('ResetPasswordForm: con token válido', () => {
     });
 
     it('envía token y ambas contraseñas a la acción', async () => {
-        resetPasswordWithToken.mockResolvedValue({ success: false, message: 'Las contraseñas no coinciden.' });
+        resetPasswordWithToken.mockResolvedValue({ success: false, message: 'El enlace ha caducado.' });
         render(<ResetPasswordForm token="tok 123" linkError={false} />);
-        fillAndSubmit('abcdefgh', 'abcdefgi');
-        expect(await screen.findByRole('alert')).toHaveTextContent('Las contraseñas no coinciden.');
-        expect(resetPasswordWithToken).toHaveBeenCalledWith({ token: 'tok 123', newPassword: 'abcdefgh', confirmPassword: 'abcdefgi' });
+        fillAndSubmit('abcdefgh', 'abcdefgh');
+        expect(await screen.findByRole('alert')).toHaveTextContent('El enlace ha caducado.');
+        expect(resetPasswordWithToken).toHaveBeenCalledWith({ token: 'tok 123', newPassword: 'abcdefgh', confirmPassword: 'abcdefgh' });
     });
 
     it('tras guardar con éxito bloquea el formulario y redirige a /sign-in', async () => {

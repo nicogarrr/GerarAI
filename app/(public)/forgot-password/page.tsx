@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import ForgotPasswordForm from '@/components/auth/ForgotPasswordForm';
 import { isPasswordResetEmailConfigured } from '@/lib/auth/email';
 import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/support-contact';
+import { isLocale } from '@/lib/i18n/locale';
 import { getT } from '@/lib/i18n/server';
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +17,8 @@ export async function generateMetadata(): Promise<Metadata> {
     };
 }
 
-export default async function ForgotPasswordPage() {
-    const t = await getT();
+export default async function ForgotPasswordPage({ searchParams }: { searchParams: Promise<{ lang?: string | string[] }> }) {
+    const [t, { lang }] = await Promise.all([getT(), searchParams]);
     const emailConfigured = isPasswordResetEmailConfigured();
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-lg px-4 py-12">
@@ -33,6 +34,7 @@ export default async function ForgotPasswordPage() {
             )}
             <div className="mt-8">
                 <ForgotPasswordForm
+                    navigationLocale={isLocale(lang) ? lang : undefined}
                     emailConfigured={emailConfigured}
                     supportEmail={SUPPORT_EMAIL_DISPLAY}
                 />
