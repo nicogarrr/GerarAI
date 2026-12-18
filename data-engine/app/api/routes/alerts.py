@@ -677,6 +677,17 @@ def _triage_row(alert, company, event):
         created_at=alert.created_at,
         snoozed_until=alert.snoozed_until,
         user_rule=metadata.get("alert_rule_id") is not None,
+        # Estado sin empresa: las entradas de un screener guardado se
+        # pliegan por screener (el día es el valor, no la identidad);
+        # sin id declarado no se adivina y cada aviso cuenta.
+        state_identity=(
+            ("screen", metadata["screen"]["saved_screen_id"])
+            if alert.alert_type == "screen_new_matches"
+            and isinstance(metadata.get("screen"), dict)
+            and isinstance(metadata["screen"].get("saved_screen_id"), int)
+            and not isinstance(metadata["screen"].get("saved_screen_id"), bool)
+            else None
+        ),
         price_rule_event=price_rule_event(alert.alert_type, alert.id, metadata, observation),
         observation_source=str(observation_source) if observation_source else None,
         observation_date=observation_date,
@@ -1325,7 +1336,10 @@ def _alert_projection(db, statement, now, *, cache_scope=None):
 def _open_counts(representatives, now):
     counts = dict.fromkeys(SEVERITIES, 0)
     for row in representatives:
-        if is_open(row, now):
+        # El ruido informativo caducado (baja/info 30+ días) ya no es un
+        # abierto que contar: sigue en el historial y en el resumen del
+        # backlog como caducado/archivable, no inflando el total.
+        if is_open(row, now) and not row.stale_noise:
             counts[row.effective_severity] += 1
     return OpenAlertsCountOut(open=sum(counts.values()), **counts)
 
@@ -1840,7 +1854,7 @@ def _inbox_page(
             )
         if missing_rows:
             for row in missing_rows.values():
-                if is_open(row, now):
+                if is_open(row, now) and not row.stale_noise:
                     open_count.open = max(0, open_count.open - 1)
                     severity = row.effective_severity
                     if severity in SEVERITIES:
@@ -1925,6 +1939,10 @@ def _inbox_page(
             out.severity = triage_row.effective_severity
             if triage_row.grouped_count:
                 out.metadata["grouped_count"] = triage_row.grouped_count
+            if triage_row.stale_noise:
+                # Fuera del conteo abierto: la UI no debe descontarlo otra
+                # vez al reconocer/descartar desde el historial.
+                out.metadata["stale_noise"] = True
             # Peso en posiciones que ordenó la bandeja: la UI lo declara
             # en la cabecera del grupo; sin posición no se pinta nada.
             if alert.company_id in weights:
