@@ -271,14 +271,21 @@ _COST_OF_EQUITY_ENGINES = frozenset({"ddm", "fcfe"})
 _SOURCED_COST_OF_EQUITY = frozenset({"financial_facts", "capm_traceable"})
 
 
+#: Fuentes de WACC que sostienen publicación: métrica calculada fechada,
+#: input inferido documentado (base + URLs, validado al guardarse y al
+#: leerse) o input declarado por analista con fuente. El supuesto por
+#: tags (``tag_default``) no es ninguna de las tres: sin dato real detrás
+#: no hay ancla, y el potencial extremo sigue bloqueado.
+PUBLISHABLE_WACC_SOURCES = frozenset(
+    {"calculated_metric", "inferred_input", "declared_input"}
+)
+
+
 def _wacc_anchor(trace: Mapping[str, Any]) -> str | None:
     wacc = _finite(trace.get("wacc"))
-    if (
-        wacc is not None
-        and wacc > 0
-        and trace.get("wacc_source") == "calculated_metric"
-    ):
-        return "wacc_calculated_metric"
+    source = trace.get("wacc_source")
+    if wacc is not None and wacc > 0 and source in PUBLISHABLE_WACC_SOURCES:
+        return f"wacc_{source}"
     return None
 
 
