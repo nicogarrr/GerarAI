@@ -172,7 +172,7 @@ function AccountTabs({ userId }: { userId: string }) {
     return (
         <nav aria-label={ti('watchlist.tabs.openTabs')} className="mb-1 min-w-0">
             <div className="flex min-h-11 items-center gap-1">
-                <span className="flex items-center text-sm font-medium text-gray-300 xl:shrink-0">
+                <span className="flex items-center text-sm font-medium text-gray-300 appearance-light:text-ink-emphasis xl:shrink-0">
                     <span className={tabs.length ? 'hidden xl:inline' : undefined}>
                         {ti('watchlist.tabs.title')}
                     </span>
@@ -190,8 +190,8 @@ function AccountTabs({ userId }: { userId: string }) {
                                 key={tab.id}
                                 className={`inline-flex max-w-full shrink-0 items-center rounded-lg text-sm ring-1 ring-inset ${
                                     tab.id === activeId
-                                        ? 'bg-surface-2 text-teal-200 ring-teal-500/60'
-                                        : 'bg-surface-1 text-gray-200 ring-gray-700'
+                                        ? 'bg-surface-2 text-teal-200 appearance-light:text-accent-ink ring-teal-500/60 appearance-light:ring-accent-border'
+                                        : 'bg-surface-1 text-gray-200 appearance-light:text-ink-emphasis ring-gray-700 appearance-light:ring-border-strong'
                                 }`}
                             >
                                 {tab.tipo === 'accion' ? (
@@ -199,7 +199,7 @@ function AccountTabs({ userId }: { userId: string }) {
                                         href={`/research/${encodeURIComponent(tab.tickers[0])}`}
                                         aria-current={tab.id === activeId ? 'page' : undefined}
                                         title={tab.titulo}
-                                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md pl-3 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
+                                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md pl-3 pr-1 font-medium hover:text-teal-200 appearance-light:hover:text-accent-ink focus-visible:outline-offset-[-2px]"
                                     >
                                         <span className="truncate">{tab.titulo}</span>
                                     </Link>
@@ -211,10 +211,10 @@ function AccountTabs({ userId }: { userId: string }) {
                                         aria-controls={openListId === tab.id ? panelId : undefined}
                                         title={tab.titulo}
                                         onClick={() => setOpenListId(openListId === tab.id ? null : tab.id)}
-                                        className="inline-flex min-h-12 min-w-12 items-center gap-2 rounded-md pl-3 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px] aria-expanded:text-teal-300"
+                                        className="inline-flex min-h-12 min-w-12 items-center gap-2 rounded-md pl-3 pr-1 font-medium hover:text-teal-200 appearance-light:hover:text-accent-ink focus-visible:outline-offset-[-2px] aria-expanded:text-teal-300 appearance-light:aria-expanded:text-accent-ink"
                                     >
                                         <span className="truncate">{tab.titulo}</span>
-                                        <span aria-hidden="true" className="shrink-0 rounded-full bg-gray-700 px-1.5 text-xs tabular-nums text-gray-300">
+                                        <span aria-hidden="true" className="shrink-0 rounded-full bg-gray-700 appearance-light:bg-surface-2 px-1.5 text-xs tabular-nums text-gray-300 appearance-light:text-ink-emphasis">
                                             {tab.tickers.length}
                                         </span>
                                         <span className="sr-only">
@@ -235,7 +235,7 @@ function AccountTabs({ userId }: { userId: string }) {
                                         setTabs((previous) => eliminarPestana(previous, tab.id));
                                         if (openListId === tab.id) setOpenListId(null);
                                     }}
-                                    className="inline-flex size-12 shrink-0 items-center justify-center rounded-md text-gray-300 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
+                                    className="inline-flex size-12 shrink-0 items-center justify-center rounded-md text-gray-300 appearance-light:text-ink-emphasis hover:text-gray-100 appearance-light:hover:text-ink-heading focus-visible:outline-offset-[-2px]"
                                 >
                                     <X aria-hidden="true" className="size-5" />
                                 </button>
@@ -251,7 +251,7 @@ function AccountTabs({ userId }: { userId: string }) {
                     aria-expanded={showForm}
                     aria-controls={showForm ? formId : undefined}
                     title={ti('watchlist.tabs.newList')}
-                    className="min-h-11 min-w-11 shrink-0 text-gray-300 hover:text-teal-200 has-[>svg]:px-2"
+                    className="min-h-11 min-w-11 shrink-0 text-gray-300 appearance-light:text-ink-emphasis hover:text-teal-200 appearance-light:hover:text-accent-ink has-[>svg]:px-2"
                     onClick={() => {
                         setError(null);
                         setShowForm((value) => !value);
@@ -263,7 +263,7 @@ function AccountTabs({ userId }: { userId: string }) {
             </div>
 
             {listFull && (
-                <p id={`${panelId}-limit`} role="status" className="mt-1 text-sm text-gray-400">
+                <p id={`${panelId}-limit`} role="status" className="mt-1 text-sm text-gray-400 appearance-light:text-ink-secondary">
                     {ti('watchlist.tabs.fullList', { limit: MAX_TICKERS_POR_LISTA, ticker: currentTicker })}
                 </p>
             )}
@@ -273,10 +273,10 @@ function AccountTabs({ userId }: { userId: string }) {
                     role="group"
                     aria-label={openList.titulo}
                     aria-describedby={listFull ? `${panelId}-limit` : undefined}
-                    className="mt-1 flex min-w-0 items-center gap-1.5 rounded-lg border border-gray-700/60 bg-surface-1 p-1.5"
+                    className="mt-1 flex min-w-0 items-center gap-1.5 rounded-lg border border-gray-700/60 appearance-light:border-border-strong bg-surface-1 p-1.5"
                 >
                     {openList.tickers.length === 0 && !currentTicker && (
-                        <p className="px-2 py-1 text-sm text-gray-400">{ti('watchlist.tabs.empty')}</p>
+                        <p className="px-2 py-1 text-sm text-gray-400 appearance-light:text-ink-secondary">{ti('watchlist.tabs.empty')}</p>
                     )}
                     {canOfferCurrent && !listFull && (
                         <Button
@@ -285,7 +285,7 @@ function AccountTabs({ userId }: { userId: string }) {
                             size="sm"
                             aria-label={ti('watchlist.tabs.addCurrent', { ticker: currentTicker })}
                             title={ti('watchlist.tabs.addCurrent', { ticker: currentTicker })}
-                            className="min-h-11 min-w-11 max-w-[48%] shrink-0 text-teal-300 hover:text-teal-200"
+                            className="min-h-11 min-w-11 max-w-[48%] shrink-0 text-teal-300 appearance-light:text-accent-ink hover:text-teal-200 appearance-light:hover:text-accent-ink"
                             onClick={() => {
                                 openListButton.current?.focus();
                                 setTabs((previous) => anadirTicker(previous, openList.id, currentTicker));
@@ -300,11 +300,11 @@ function AccountTabs({ userId }: { userId: string }) {
                         {openList.tickers.map((ticker) => (
                             <span
                                 key={ticker}
-                                className="inline-flex shrink-0 items-center rounded-md bg-surface-2 text-sm text-gray-200"
+                                className="inline-flex shrink-0 items-center rounded-md bg-surface-2 text-sm text-gray-200 appearance-light:text-ink-emphasis"
                             >
                                 <Link
                                     href={`/research/${encodeURIComponent(ticker)}`}
-                                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md pl-3 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
+                                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md pl-3 pr-1 font-medium hover:text-teal-200 appearance-light:hover:text-accent-ink focus-visible:outline-offset-[-2px]"
                                 >
                                     {ticker}
                                 </Link>
@@ -315,7 +315,7 @@ function AccountTabs({ userId }: { userId: string }) {
                                         focusNeighbour(event.currentTarget, openListButton.current);
                                         setTabs((previous) => quitarTicker(previous, openList.id, ticker));
                                     }}
-                                    className="inline-flex size-11 items-center justify-center rounded text-gray-400 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
+                                    className="inline-flex size-11 items-center justify-center rounded text-gray-400 appearance-light:text-ink-secondary hover:text-gray-100 appearance-light:hover:text-ink-heading focus-visible:outline-offset-[-2px]"
                                 >
                                     <X aria-hidden="true" className="size-5" />
                                 </button>
@@ -339,10 +339,10 @@ function AccountTabs({ userId }: { userId: string }) {
                         setShowForm(false);
                         newListButton.current?.focus();
                     }}
-                    className="mt-2 grid gap-3 rounded-lg border border-gray-700/60 bg-surface-1 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                    className="mt-2 grid gap-3 rounded-lg border border-gray-700/60 appearance-light:border-border-strong bg-surface-1 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
                 >
                     <div>
-                        <Label htmlFor="tabs-list-name" className="text-gray-300">
+                        <Label htmlFor="tabs-list-name" className="text-gray-300 appearance-light:text-ink-emphasis">
                             {ti('watchlist.tabs.listName')}
                         </Label>
                         <Input
@@ -355,17 +355,17 @@ function AccountTabs({ userId }: { userId: string }) {
                                 setListName(event.target.value);
                             }}
                             placeholder={ti('watchlist.tabs.listNamePlaceholder')}
-                            className="mt-1.5 h-11 bg-surface-2 text-base text-gray-100 sm:text-sm"
+                            className="mt-1.5 h-11 bg-surface-2 text-base text-gray-100 appearance-light:text-ink-heading sm:text-sm"
                         />
                     </div>
                     <div>
                         <div className="flex items-center justify-between gap-2">
-                            <Label htmlFor="tabs-list-tickers" className="text-gray-300">
+                            <Label htmlFor="tabs-list-tickers" className="text-gray-300 appearance-light:text-ink-emphasis">
                                 {ti('watchlist.tabs.listTickers')}
                             </Label>
                             <output
                                 htmlFor="tabs-list-tickers"
-                                className={`relative shrink-0 text-xs tabular-nums text-gray-400`}
+                                className={`relative shrink-0 text-xs tabular-nums text-gray-400 appearance-light:text-ink-secondary`}
                             >
                                 <span aria-hidden="true">{count}/{MAX_TICKERS_POR_LISTA}</span>
                                 <span id={countId} className="sr-only">
@@ -383,24 +383,24 @@ function AccountTabs({ userId }: { userId: string }) {
                                 setListTickers(event.target.value);
                             }}
                             placeholder={currentTicker ?? 'AAPL, MSFT'}
-                            className="mt-1.5 h-11 bg-surface-2 text-base text-gray-100 sm:text-sm"
+                            className="mt-1.5 h-11 bg-surface-2 text-base text-gray-100 appearance-light:text-ink-heading sm:text-sm"
                         />
                     </div>
                     <Button type="submit" disabled={tabsFull || tooMany} className="min-h-11">
                         {ti('watchlist.tabs.createList')}
                     </Button>
                     {tabsFull && (
-                        <p id={tabsLimitId} role="status" className="text-sm text-gray-400 sm:col-span-3">
+                        <p id={tabsLimitId} role="status" className="text-sm text-gray-400 appearance-light:text-ink-secondary sm:col-span-3">
                             {ti('watchlist.tabs.tabLimit', { count: tabs.length, limit: MAX_PESTANAS })}
                         </p>
                     )}
                     {tooMany && (
-                        <p id={limitId} role="status" className="text-sm text-gray-400 sm:col-span-3">
+                        <p id={limitId} role="status" className="text-sm text-gray-400 appearance-light:text-ink-secondary sm:col-span-3">
                             {ti('watchlist.tabs.tickerLimit', { limit: MAX_TICKERS_POR_LISTA })}
                         </p>
                     )}
                     {error && (
-                        <p role="alert" className="text-sm text-red-300 sm:col-span-3">{error}</p>
+                        <p role="alert" className="text-sm text-red-300 appearance-light:text-feedback-error-ink sm:col-span-3">{error}</p>
                     )}
                 </form>
             )}
