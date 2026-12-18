@@ -12,7 +12,7 @@ import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance, { PortfolioNetWorth } from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
 import { InfoTip } from '@/components/ui/info-tip';
-import { breakNavGaps, downsampleNav, extendNavToValuation, navGaps, windowNav, type NavValuation } from '@/lib/portfolio-nav';
+import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, windowNav, type NavValuation } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
@@ -167,7 +167,7 @@ function navValuationOf(summary: PortfolioSummaryType): NavValuation {
         summary.cashAsOf,
         freshness?.positionsNewest,
         freshness?.cashNewest,
-    ].filter((date): date is string => Boolean(date));
+    ].filter((date): date is string => isNavCalendarDate(date));
     return {
         date: componentDates.sort().at(-1) ?? null,
         value: summary.totalValue,
@@ -231,6 +231,13 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
     const effectivePeriod = periodData[chartPeriod].length >= 2 ? chartPeriod : 'Todo';
     const points = periodData[effectivePeriod];
     const gaps = navGaps(points);
+    // Saltos del total por aportación/retirada en la ventana visible: se
+    // declaran con fecha e importe para que no se lean como rentabilidad
+    // (el TWR los excluye; la línea del total, no).
+    const flowByDate = Object.fromEntries(
+        (scores.history?.dates ?? []).map((date, index) => [date, scores.history?.flows?.[index] ?? Number.NaN]),
+    );
+    const flowJumps = navFlowJumps(points, flowByDate);
     const valuationShown = valuation.complete && valuation.date != null && points.at(-1)?.date === valuation.date && points.at(-1)?.value === valuation.value;
     // La fecha viaja ISO hasta el gráfico, que es quien formatea ejes,
     // tabla y resumen accesible. Aquí se le pasaba ya formateada
@@ -279,6 +286,9 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
                 {!valuationShown && valuation.date && valuation.date > points.at(-1)!.date
                     ? ` ${ti('portfolio.tabs.chartCutoffMismatch', { valuedAt: f.formatMarketDate(valuation.date) })}`
                     : ''}
+                {!valuationShown && valuation.date && valuation.date < points.at(-1)!.date
+                    ? ` ${ti('portfolio.tabs.chartValuationBeforeSnapshot', { valuedAt: f.formatMarketDate(valuation.date) })}`
+                    : ''}
             </p>
         ) : null}
         {realChartPoints.length >= 2 && gaps.length ? (
@@ -287,6 +297,14 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
                     from: f.formatMarketDate(gap.from),
                     to: f.formatMarketDate(gap.to),
                     days: gap.days,
+                })).join(' ')}
+            </p>
+        ) : null}
+        {realChartPoints.length >= 2 && flowJumps.length ? (
+            <p role="note" className="mt-2 rounded-lg border border-gray-700/60 bg-gray-900/60 p-3 text-sm font-medium text-gray-200" data-testid="nav-chart-flow-jump">
+                {flowJumps.map((jump) => ti(jump.flow > 0 ? 'portfolio.tabs.chartFlowContribution' : 'portfolio.tabs.chartFlowWithdrawal', {
+                    date: f.formatMarketDate(jump.date),
+                    amount: f.formatMoney(Math.abs(jump.flow), baseCurrency),
                 })).join(' ')}
             </p>
         ) : null}
