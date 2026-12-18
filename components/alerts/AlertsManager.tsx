@@ -58,6 +58,7 @@ import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/li
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { alertPriceView } from '@/lib/alerts/price-view';
 import { AlertsList } from '@/components/alerts/AlertsList';
+import { ALERT_SEVERITIES, DEFAULT_ALERT_SEVERITY, normalizeAlertSeverity, type AlertSeverity } from '@/lib/alerts/severity';
 import { matchesTickerQuery } from '@/lib/alerts/list-view';
 import { runBulk } from '@/lib/alerts/bulk-run';
 import { researchHref } from '@/lib/research/research-href';
@@ -113,8 +114,10 @@ function observationPrecision(value: number): Intl.NumberFormatOptions {
 
 /**
  * Campos del formulario que comparten el alta y la edición (símbolo, tipo,
- * operador y umbral). Los ids se pasan para que cada diálogo conserve sus
- * etiquetas accesibles (`htmlFor`) sin colisiones cuando los dos existen.
+ * operador, umbral y prioridad). Los ids se pasan para que cada diálogo
+ * conserve sus etiquetas accesibles (`htmlFor`) sin colisiones cuando los
+ * dos existen. La prioridad elegida se guarda en la regla y cada disparo
+ * la hereda: la bandeja y los contadores leen esa severidad efectiva.
  */
 function AlertFormFields({
     ids,
@@ -122,7 +125,7 @@ function AlertFormFields({
     onChange,
     onQuoteChange,
 }: {
-    ids: { symbol: string; type: string; operator: string; value: string };
+    ids: { symbol: string; type: string; operator: string; value: string; severity: string };
     value: CreateAlertInput;
     onChange: (next: CreateAlertInput) => void;
     /** Cotización comprobada para el símbolo actual (null = sin precio). */
@@ -257,6 +260,31 @@ function AlertFormFields({
                         ))}
                     </SelectContent>
                 </Select>
+            </div>
+            <div>
+                <Label htmlFor={ids.severity} className="text-gray-300">{ti('alerts.form.severity')}</Label>
+                <Select
+                    value={normalizeAlertSeverity(value.severity)}
+                    onValueChange={(severity: AlertSeverity) => onChange({ ...value, severity })}
+                >
+                    <SelectTrigger id={ids.severity} className="bg-surface-2 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-surface-2 border-gray-600">
+                        {ALERT_SEVERITIES.map((severity) => (
+                            <SelectItem key={severity} value={severity}>
+                                {ti(severity === 'critical'
+                                    ? 'alerts.triggered.groupSeverityCritical'
+                                    : severity === 'high'
+                                      ? 'alerts.triggered.groupSeverityHigh'
+                                      : severity === 'medium'
+                                        ? 'alerts.triggered.groupSeverityMedium'
+                                        : 'alerts.triggered.groupSeverityLow')}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <p className="mt-1 text-sm text-gray-400">{ti('alerts.form.severityNote')}</p>
             </div>
             {(value.type === 'price_above' || value.type === 'price_below' || value.type === 'price_change') && (
                 <>
@@ -603,7 +631,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [formData, setFormData] = useState<CreateAlertInput>(() => {
         const symbol = searchParams.get('symbol');
         if (!symbol) {
-            return { symbol: '', type: defaultAlertType, condition: { operator: '>', value: '' } };
+            return { symbol: '', type: defaultAlertType, condition: { operator: '>', value: '' }, severity: DEFAULT_ALERT_SEVERITY };
         }
         const type = searchParams.get('type');
         return {
@@ -613,6 +641,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 operator: type === 'price_below' || type === 'price_change' ? '<' : '>',
                 value: searchParams.get('value') ?? '',
             },
+            severity: DEFAULT_ALERT_SEVERITY,
         };
     });
     /** Regla que se esta editando y sus valores en el formulario. */
@@ -1269,6 +1298,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     operator: '>',
                     value: '',
                 },
+                severity: DEFAULT_ALERT_SEVERITY,
             });
             loadAlerts(true);
         } catch (error) {
@@ -1291,7 +1321,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const openEdit = (alert: Alert) => {
         if (!mayMutate()) return;
         setEditError(null);
-        setEditData({ symbol: alert.symbol, type: alert.type, condition: { ...alert.condition } });
+        setEditData({ symbol: alert.symbol, type: alert.type, condition: { ...alert.condition }, severity: normalizeAlertSeverity(alert.severity) });
         setChannelCheck(check => check + 1);
         setEditing(alert);
     };
@@ -1666,6 +1696,15 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             ? ti('alerts.list.lastTriggered', { date: f.formatUserDateTime(alert.lastTriggered) })
                                             : cardT('common.states.neverTriggered')}
                                     </p>
+                                        <span className="text-sm text-gray-400" data-testid="alert-rule-severity">
+                                            {ti('alerts.form.severity')}: {ti(normalizeAlertSeverity(alert.severity) === 'critical'
+                                                ? 'alerts.triggered.groupSeverityCritical'
+                                                : normalizeAlertSeverity(alert.severity) === 'high'
+                                                  ? 'alerts.triggered.groupSeverityHigh'
+                                                  : normalizeAlertSeverity(alert.severity) === 'medium'
+                                                    ? 'alerts.triggered.groupSeverityMedium'
+                                                    : 'alerts.triggered.groupSeverityLow')}
+                                        </span>
                                         {skipNote ? <span className="text-sm text-gray-400">{skipNote}</span> : null}
                                     </summary>
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">
@@ -1784,7 +1823,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         </DialogHeader>
                         <div className="space-y-4 mt-4">
                             <AlertFormFields
-                                ids={{ symbol: 'symbol', type: 'type', operator: 'operator', value: 'value' }}
+                                ids={{ symbol: 'symbol', type: 'type', operator: 'operator', value: 'value', severity: 'severity' }}
                                 value={formData}
                                 onChange={setFormData}
                                 onQuoteChange={(symbol, quote, checked) => setCreateQuote((prev) => (
@@ -1859,7 +1898,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         {editData ? (
                             <div className="space-y-4 mt-4">
                                 <AlertFormFields
-                                    ids={{ symbol: 'edit-symbol', type: 'edit-type', operator: 'edit-operator', value: 'edit-value' }}
+                                    ids={{ symbol: 'edit-symbol', type: 'edit-type', operator: 'edit-operator', value: 'edit-value', severity: 'edit-severity' }}
                                     value={editData}
                                     onChange={setEditData}
                                 />

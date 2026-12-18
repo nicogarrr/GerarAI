@@ -74,7 +74,9 @@
     "goToChannels": "Go to Delivery channels",
     "channelStepEnable": "Enable in Delivery channels",
     "priceQuoteRequired": "Without a current price you cannot create a price alert. Check the symbol or retry the quote.",
-    "retryQuote": "Retry quote"
+    "retryQuote": "Retry quote",
+    "severity": "Priority when it triggers",
+    "severityNote": "Medium by default. Critical and high count in “To review” and the bell when it triggers; for news, opinion or generic market pieces with no material event are downgraded in the inbox even if you choose critical."
   },
   "errors": {
     "invalidSymbol": "Enter a valid symbol (letters, numbers, dot or dash; maximum 20)",

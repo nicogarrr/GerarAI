@@ -494,6 +494,23 @@
             ],
             "title": "Operator"
           },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
           "snoozed_until": {
             "anyOf": [
               {
@@ -17901,6 +17918,17 @@
               "=="
             ],
             "title": "Operator",
+            "type": "string"
+          },
+          "severity": {
+            "default": "medium",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity",
             "type": "string"
           },
           "spec": {

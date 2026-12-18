@@ -102,6 +102,21 @@ _EVENT_KINDS = frozenset({"news_event", "earnings_run"})
 # preferencia por tipo de aviso del usuario (Ajustes): aqui no se aceptan.
 _RULE_CHANNELS = frozenset({"in_app", "telegram"})
 
+# Severidades que el usuario puede elegir para su regla (formulario de
+# /alerts). «info» no es elegible: es el suelo del triaje para ruido
+# caducado, no una prioridad que se pida. El defecto es «medium» en
+# todas las superficies (formulario, API y modelo): una regla nueva no
+# nace crítica/alta ni alimenta «por revisar» hasta que el usuario lo
+# elige expresamente.
+RULE_SEVERITIES = frozenset({"critical", "high", "medium", "low"})
+DEFAULT_RULE_SEVERITY = "medium"
+
+
+def _validate_severity(severity: str) -> str:
+    if severity not in RULE_SEVERITIES:
+        raise ValueError(f"Unsupported alert severity: {severity!r}")
+    return severity
+
 
 def _validate_condition(rule_type: str, operator: str, value: Any) -> tuple[str, Any]:
     """Operador y umbral que se guardan para ``rule_type`` (o ``ValueError``).
@@ -247,7 +262,9 @@ class AlertRuleService:
         value: float | str,
         cooldown_seconds: int = 3600,
         spec: dict[str, Any] | None = None,
+        severity: str = DEFAULT_RULE_SEVERITY,
     ) -> AlertRule:
+        severity = _validate_severity(severity)
         operator, value = _validate_condition(rule_type, operator, value)
         condition, name, target = self._condition_payload(
             company.ticker, rule_type, operator, value, spec
@@ -264,7 +281,7 @@ class AlertRuleService:
         rule.rule_type = rule_type
         rule.condition = condition
         rule.target = target
-        rule.severity = "medium"
+        rule.severity = severity
         rule.channels = ["in_app"]
         settings = get_settings()
         if settings.telegram_enabled and settings.telegram_bot_token and settings.telegram_chat_id:
@@ -288,6 +305,7 @@ class AlertRuleService:
         channels: list[str],
         active: bool,
         spec: dict[str, Any] | None = None,
+        severity: str | None = None,
     ) -> AlertRule:
         """Edita una regla existente sin pasar por el alta.
 
@@ -297,6 +315,8 @@ class AlertRuleService:
         cambia de tenant (se cargo con el filtro de la sesion) ni acepta un
         ``company_id`` del cliente.
         """
+        if severity is not None:
+            severity = _validate_severity(severity)
         operator, value = _validate_condition(rule_type, operator, value)
         unknown = sorted(set(channels) - _RULE_CHANNELS)
         if unknown:
@@ -312,6 +332,10 @@ class AlertRuleService:
         # La app siempre es un canal de la regla: sin el, la regla no tendria
         # donde verse aunque el motor la evaluase.
         rule.channels = ["in_app", *[c for c in dict.fromkeys(channels) if c != "in_app"]]
+        # Ausente = conservar la guardada (silenciar/reactivar pasa por
+        # aquí y no debe resetear la severidad elegida a un defecto).
+        if severity is not None:
+            rule.severity = severity
         rule.active = active
         rule.metadata_ = {**(rule.metadata_ or {}), "ticker": company.ticker}
         db.commit()

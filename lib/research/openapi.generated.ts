@@ -11335,6 +11335,8 @@ export interface components {
             channels?: ("in_app" | "telegram")[] | null;
             /** Operator */
             operator?: (">" | "<" | ">=" | "<=" | "==") | null;
+            /** Severity */
+            severity?: ("critical" | "high" | "medium" | "low") | null;
             /** Snoozed Until */
             snoozed_until?: string | null;
             /** Spec */
@@ -17166,6 +17168,12 @@ export interface components {
              * @enum {string}
              */
             operator: ">" | "<" | ">=" | "<=" | "==";
+            /**
+             * Severity
+             * @default medium
+             * @enum {string}
+             */
+            severity: "critical" | "high" | "medium" | "low";
             /** Spec */
             spec?: {
                 [key: string]: unknown;

@@ -14,8 +14,11 @@ import type { components } from '@/lib/research/openapi.generated';
 import { parseDailyDigest, type DailyDigestData } from '@/lib/alerts/daily-digest';
 import { actionableCount } from '@/lib/alerts/badge';
 import { INBOX_PAGE_SIZE, parseInboxPage, type AlertInbox } from '@/lib/alerts/inbox';
+import { ALERT_SEVERITIES, normalizeAlertSeverity, type AlertSeverity } from '@/lib/alerts/severity';
 
 export type AlertType = 'price_above' | 'price_below' | 'price_change' | 'news' | 'earnings';
+
+export type { AlertSeverity } from '@/lib/alerts/severity';
 
 export interface Alert {
     _id: string;
@@ -61,12 +64,18 @@ export interface Alert {
      *  dato la lista mezclaba cientos de reglas automáticas con las
      *  propias y no había forma de filtrar el ruido. */
     source?: string | null;
+    /** Prioridad guardada de la regla (la que hereda cada disparo).
+     *  Ausente solo en copias/fixture anteriores a exponerla: el
+     *  formulario de edición cae entonces al defecto «medium». */
+    severity?: AlertSeverity;
 }
 
 export interface CreateAlertInput {
     symbol: string;
     type: AlertType;
     condition: Alert['condition'];
+    /** Prioridad elegida; ausente = «medium» (atajos sin selector). */
+    severity?: AlertSeverity;
 }
 
 type ResearchAlertRule = {
@@ -74,6 +83,7 @@ type ResearchAlertRule = {
     active: boolean;
     name?: string | null;
     rule_type: Alert['type'];
+    severity?: string | null;
     target?: { description?: string | null; metric?: string | null } | null;
     condition: Alert['condition'];
     channels: string[];
@@ -142,6 +152,10 @@ function toAlert(alert: ResearchAlertRule): Alert {
         source: typeof alert.metadata?.source === 'string' && alert.metadata.source.trim()
             ? alert.metadata.source.trim()
             : null,
+        // La API ya devolvía severity en AlertRuleOut y aquí se
+        // descartaba: la lista/edición no podían enseñar ni conservar
+        // la prioridad guardada.
+        severity: normalizeAlertSeverity(alert.severity),
     };
 }
 
@@ -151,6 +165,9 @@ function toAlert(alert: ResearchAlertRule): Alert {
  * comparar, igual que no puede nacer asi.
  */
 function validateAlertInput(input: CreateAlertInput): void {
+    if (input.severity !== undefined && !ALERT_SEVERITIES.includes(input.severity)) {
+        throw new ValidationError('Prioridad de alerta no válida', 'severity');
+    }
     const symbol = input.symbol.trim().toUpperCase();
     if (!/^[A-Z0-9.\-]{1,20}$/.test(symbol)) {
         throw new ValidationError('Introduce un ticker válido', 'symbol');
@@ -178,6 +195,7 @@ export async function createAlert(input: CreateAlertInput): Promise<Alert> {
             alert_type: input.type,
             operator: input.condition.operator,
             value: input.condition.value,
+            severity: normalizeAlertSeverity(input.severity),
         }),
     });
     await invalidateAlertCaches();
@@ -203,6 +221,9 @@ export async function updateAlert(alertId: string, input: CreateAlertInput): Pro
         alert_type: input.type,
         operator: input.condition.operator,
         value: input.condition.value,
+        // Sin severidad en la entrada se conserva la guardada: editar
+        // el umbral desde un atajo no debe resetear la prioridad.
+        ...(input.severity ? { severity: input.severity } : {}),
     });
 }
 
@@ -272,6 +293,7 @@ export type CompoundCondition =
 export async function createCompoundAlertResult(input: {
     symbol: string;
     spec: CompoundCondition;
+    severity?: AlertSeverity;
 }): Promise<CreateAlertResult> {
     const symbol = input.symbol.trim().toUpperCase();
     if (!/^[A-Z0-9.\-]{1,20}$/.test(symbol)) {
@@ -290,6 +312,7 @@ export async function createCompoundAlertResult(input: {
                 operator: '==',
                 value: 1,
                 spec: input.spec,
+                severity: normalizeAlertSeverity(input.severity),
             }),
         });
         await invalidateAlertCaches();
