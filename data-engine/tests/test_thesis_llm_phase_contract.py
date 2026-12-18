@@ -228,7 +228,8 @@ def context(monkeypatch):
 
 def _qrvo_payload(facts, extra_clause=""):
     ids = [fact["id"] for fact in facts]
-    mos = percent_es(-0.221987)
+    hypothesis_id = next(f["id"] for f in facts if "Hipótesis de trabajo registrada" in f["texto"])
+    news_id = next(f["id"] for f in facts if "Yahoo Finance publicó" in f["texto"])
     growth = percent_es(0.068)
     return {
         "secciones": [
@@ -236,10 +237,9 @@ def _qrvo_payload(facts, extra_clause=""):
                 "id": "que_sabemos",
                 "titulo": "Lo que sabemos",
                 "parrafos": [
-                    "Qorvo Inc cotiza a 114.17 USD frente a un escenario base del modelo de 80.83 USD por accion, "
-                    "con un rango que va del escenario pesimista de 34.73 USD al optimista de 178.28 USD y un valor "
-                    f"esperado de 88.83 USD. Ese cruce deja un margen de seguridad del {mos} respecto del escenario "
-                    "base registrado en esta tesis, siempre con los supuestos del motor interno."
+                    "El escenario base del modelo interno es 80.83 por accion, con un rango que va del escenario "
+                    "pesimista de 34.73 al optimista de 178.28 y un valor esperado de 88.83. Las cifras son "
+                    "provisionales y no se comparan con un precio sin una unidad común verificable."
                     + extra_clause
                 ],
                 "fact_ids": ids[:7],
@@ -252,7 +252,7 @@ def _qrvo_payload(facts, extra_clause=""):
                     f"del {growth} anual; esa exigencia se interpreta dentro del marco RF semiconductor supplier, que "
                     "ordena los drivers de contenido de radiofrecuencia por dispositivo."
                 ],
-                "fact_ids": ids[7:10],
+                "fact_ids": [ids[7], hypothesis_id],
             },
             {
                 "id": "fuentes_y_anclaje",
@@ -262,7 +262,7 @@ def _qrvo_payload(facts, extra_clause=""):
                     "lo publico Yahoo Finance el 6 de octubre de 2026; un titular acredita su publicacion, no que sea "
                     "cierto, y la disponibilidad de un filing no implica la verificacion de su contenido."
                 ],
-                "fact_ids": ids[10:12],
+                "fact_ids": [ids[2], news_id],
             },
             {
                 "id": "lo_que_no_sabemos",
@@ -272,7 +272,7 @@ def _qrvo_payload(facts, extra_clause=""):
                     "con cifras inventadas, y ningun chunk de documento entra en la explicacion: solo su titulo y su "
                     "localizador verificable."
                 ],
-                "fact_ids": ids[12:14],
+                "fact_ids": [ids[6]],
             },
         ]
     }
@@ -281,7 +281,7 @@ def _qrvo_payload(facts, extra_clause=""):
 def test_llm_phase_pack_medido_qrvo_prosa_anclada_se_acepta(context):
     probe = _Provider({"secciones": []})
     facts, _ = _qrvo_call(context, probe)
-    assert len(facts) == 124  # el pack medido en seco: 9.229 tokens de prompt
+    assert len(facts) >= 120  # pack amplio aun si la guardia de divisa retira hechos
     provider = _Provider(_qrvo_payload(facts))
     _, result = _qrvo_call(context, provider)
     assert result is not None
@@ -332,6 +332,7 @@ def test_validador_exige_al_menos_tres_hechos_citados_distintos():
     ids = [fact["id"] for fact in facts]
     for seccion in payload["secciones"]:
         seccion["fact_ids"] = ids[:2]  # solo 2 hechos distintos en total
+        seccion["parrafos"] = ["La explicación mantiene las limitaciones del modelo interno y no supone datos que no estén publicados. " * 3]
     assert _validate(payload, facts) == "anclaje_insuficiente"
 
 

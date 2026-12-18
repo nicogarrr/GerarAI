@@ -169,8 +169,9 @@ def test_deep_cifra_con_puntuacion_final_se_ancla() -> None:
     """
     pack = _facts() + [{"id": "fD", "texto": "Precio: 642.62 USD. Escenario base: 567.34 USD.",
                         "fuente": "generica://mercado/precio"}]
-    sections, rule = _validate_sections(
-        _parsed("Base 567.34 USD; precio de referencia 642.62, según el pack."), pack)
+    payload = _parsed("Base 567.34 USD; precio de referencia 642.62, según el pack.")
+    payload["secciones"][0]["fact_ids"].append("fD")
+    sections, rule = _validate_sections(payload, pack)
     assert rule is None
 
 
@@ -205,10 +206,11 @@ def test_deep_porcentaje_con_puntuacion_natural_ancla() -> None:
     """«22,9%,» y «22,9 %.» tokenizan sin puntuación dentro del token."""
     pack = _facts() + [{"id": "fD", "texto": "Margen FCF: 22,9 %.",
                         "fuente": "generica://finanzas/margen"}]
-    sections, rule = _validate_sections(_parsed("El margen fue 22,9%, según el pack."), pack)
-    assert rule is None
-    sections, rule = _validate_sections(_parsed("El margen fue 22,9 %. Luego sigue."), pack)
-    assert rule is None
+    for text in ("El margen fue 22,9%, según el pack.", "El margen fue 22,9 %. Luego sigue."):
+        payload = _parsed(text)
+        payload["secciones"][0]["fact_ids"].append("fD")
+        _, rule = _validate_sections(payload, pack)
+        assert rule is None
 
 
 def test_deep_token_malformado_no_ancla_por_prefijo() -> None:

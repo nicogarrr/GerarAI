@@ -293,6 +293,8 @@ def test_markup_emphasis_is_normalized_not_rejected(context):
         "## Fuentes\nEl escenario base de 800.00 USD sale del motor interno "
         "de valoracion registrado en la seccion 13 del memo de esta tesis."
     ]
+    marked["secciones"][1]["fact_ids"] += ["fB", "fC"]
+    marked["secciones"][2]["fact_ids"] += ["fC"]
     provider = Provider(payload=marked)
     result = _call(context, provider)
     assert result is not None
@@ -664,7 +666,7 @@ def test_validate_sections_rejects_cjk_paragraph_with_language_code():
     assert reason == "idioma_o_corrupcion"
 
 
-def test_uncited_figures_are_measured_per_section_without_changing_acceptance():
+def test_uncited_figures_reject_section_even_if_number_is_in_full_pack():
     facts = _facts()
     ok = _model_output(facts)
     assert svc.sections_with_uncited_figures(ok, facts) == []
@@ -672,9 +674,8 @@ def test_uncited_figures_are_measured_per_section_without_changing_acceptance():
     loose = _model_output(facts)
     loose["secciones"][0]["fact_ids"] = ["fJ", "fK"]  # sin cifras: el parrafo cita 733.12, 800.00...
     assert svc.sections_with_uncited_figures(loose, facts) == ["que_sabemos"]
-    # La medicion no cambia la regla: el validador sigue aceptandola.
     sections, reason = svc._validate_sections(loose, facts)
-    assert sections is not None and reason is None
+    assert sections is None and reason == "cifra_no_citada_en_seccion"
 
 
 def test_uncited_figures_flag_each_section_and_only_figures_not_cited(context):
@@ -685,17 +686,16 @@ def test_uncited_figures_flag_each_section_and_only_figures_not_cited(context):
     assert svc.sections_with_uncited_figures(out, facts) == ["que_sabemos", "como_se_construye"]
 
 
-def test_acceptance_logs_greppable_token_without_content(context, caplog):
+def test_uncited_figure_rejection_logs_rule_without_content(context, caplog):
     import logging
 
     facts = _facts()
     loose = _model_output(facts)
     loose["secciones"][0]["fact_ids"] = ["fJ", "fK"]
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, Provider(payload=loose)) is not None
+        assert _call(context, Provider(payload=loose)) is None
     msgs = [r.getMessage() for r in caplog.records if "cifra_no_citada_en_seccion" in r.getMessage()]
-    assert len(msgs) == 1
-    assert "que_sabemos" in msgs[0] and "733.12" not in msgs[0] and "Meta Platforms" not in msgs[0]
+    assert msgs and all("733.12" not in msg and "Meta Platforms" not in msg for msg in msgs)
 
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
@@ -741,7 +741,7 @@ def test_measurement_failure_never_breaks_an_accepted_narrative(context, caplog,
     def boom(parsed, facts):
         raise RuntimeError("fallo de medicion")
 
-    monkeypatch.setattr(svc, "sections_with_uncited_figures", boom)
+    monkeypatch.setattr(svc, "sections_with_unit_mismatched_figures", boom)
     facts = _facts()
     with caplog.at_level(logging.ERROR, logger="app.services.thesis_deep_narrative"):
         result = _call(context, Provider(payload=_model_output(facts)))
@@ -1075,9 +1075,8 @@ def test_unanchored_months_log_does_not_change_acceptance_and_has_no_content(con
     assert not [r for r in caplog.records if "mes_no_anclado" in r.getMessage()]
 
 
-def test_unanchored_months_measurement_failure_keeps_figure_series(context, caplog, monkeypatch):
-    """La medicion de meses va la ultima: si lanza, la serie
-    cifra_no_citada_en_seccion de esta corrida ya quedo registrada."""
+def test_unanchored_months_measurement_failure_keeps_accepted_narrative(context, caplog, monkeypatch):
+    """Un error en la medición de meses no modifica el resultado validado."""
     import logging
 
     def boom(_parsed, _facts):
@@ -1085,13 +1084,11 @@ def test_unanchored_months_measurement_failure_keeps_figure_series(context, capl
 
     monkeypatch.setattr(svc, "sections_with_unanchored_months", boom)
     facts = _facts()
-    loose = _model_output(facts)
-    loose["secciones"][0]["fact_ids"] = ["fJ", "fK"]  # dispara cifra_no_citada_en_seccion
+    valid = _model_output(facts)
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        result = _call(context, Provider(payload=loose))
+        result = _call(context, Provider(payload=valid))
     assert result is not None and result["sections"]
     msgs = [r.getMessage() for r in caplog.records]
-    assert any("cifra_no_citada_en_seccion" in m for m in msgs)
     # Mensaje de error exacto: fija el literal, el modelo y sus argumentos.
     assert "narrativa extensa: medicion_cifras_fallo modelo=deepseek-v4.1-flash" in msgs
 
@@ -1248,6 +1245,7 @@ def test_currency_mismatch_log_does_not_change_acceptance_and_has_no_content(con
     facts = _facts()
     out = _model_output(facts)
     out["secciones"][1]["parrafos"] = ["Con los supuestos de este modelo, el precio de 733.12 EUR registrado ilustra la exigencia de crecimiento, interpretada en el marco Advertising / attention platform del motor interno de valoracion."]
+    out["secciones"][1]["fact_ids"].append("fB")
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
         assert _call(context, Provider(payload=out)) is not None
     msgs = [r.getMessage() for r in caplog.records if "divisa_no_anclada" in r.getMessage()]
@@ -1413,6 +1411,7 @@ def test_field_figure_log_fires_for_fundamental_crossing(context, caplog):
     out["secciones"][0]["parrafos"][0] = (
         "El margen de FCF de META es del 12,5 % segun las cuentas reportadas de la empresa."
     )
+    out["secciones"][0]["fact_ids"].append("fH")
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
         assert _call(context, Provider(payload=out), financial_facts=ffs) is not None
     msgs = [r.getMessage() for r in caplog.records if "campo_cifra_no_anclada" in r.getMessage()]
@@ -1627,3 +1626,27 @@ def test_fact_pack_labels_real_gbx_to_gbp_conversion():
     assert "42.55 GBP" in joined
     assert "GBX" not in joined
     assert "4255" not in joined
+
+
+@pytest.mark.parametrize(('title', 'reason'), [
+    ('Beneficio confirmado de 987654 USD', 'cifra_no_anclada'),
+    ('Exigencia de crecimiento del 12,5 %', 'cifra_no_citada_en_seccion'),
+    ('Escenario base de 800.00 USD', None),
+])
+def test_deep_title_obeys_same_figure_and_citation_gate_as_paragraphs(title, reason):
+    facts = _facts()
+    payload = _model_output(facts)
+    payload['secciones'][0]['titulo'] = title
+    sections, got = svc._validate_sections(payload, facts)
+    assert got == reason
+    assert (sections is None) == (reason is not None)
+
+
+def test_deep_section_cannot_use_an_unprinted_seventh_locator():
+    facts = _facts()
+    extras = [dict(id=f'extra{n}', texto='Registro sin cifras.', fuente=f'Registro sintético {name}.')
+              for n, name in enumerate(('alfa', 'beta', 'gamma', 'delta', 'épsilon', 'zeta'))]
+    payload = _model_output(facts)
+    section = payload['secciones'][0]
+    section['fact_ids'] = [*(fact['id'] for fact in extras), *section['fact_ids']]
+    assert svc._validate_sections(payload, [*facts, *extras])[1] == 'cifra_no_citada_en_seccion'
