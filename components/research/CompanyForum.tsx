@@ -200,13 +200,16 @@ export function CompanyForum({ ticker, initial, username: initialUsername, selec
     });
   }
 
-  const listProps = { inThread: !!parent, busy, prompt, setPrompt, reply, load, remove, report, vote, toggleFollow };
+  const listProps = { ticker, inThread: !!parent, busy, prompt, setPrompt, reply, load, remove, report, vote, toggleFollow };
   return (
     <div ref={top} tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-4 focus:outline-none">
       {selected ? (
         <div ref={focusCard} tabIndex={-1} role="region" aria-current="true"
-          aria-label={t('research.forum.by', { name: selected.author })}
+          aria-label={t(selected.is_reply ? 'research.forum.selectedReply' : 'research.forum.selectedThread', { ticker })}
           className="scroll-mt-32 rounded-xl border border-teal-500/50 bg-surface-1 px-4 pt-4 focus-visible:ring-2 focus-visible:ring-teal-400">
+          <p className="pb-2 text-sm font-medium text-teal-300" data-testid="forum-selected-context">
+            {t(selected.is_reply ? 'research.forum.selectedReply' : 'research.forum.selectedThread', { ticker })}
+          </p>
           <PostList posts={[selected]} {...listProps} />
         </div>
       ) : selectedId && feed && !parent ? (
@@ -342,7 +345,8 @@ export function CompanyForum({ ticker, initial, username: initialUsername, selec
   );
 }
 
-function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote, toggleFollow }: {
+function PostList({ ticker, posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote, toggleFollow }: {
+  ticker: string;
   posts: ForumPost[];
   inThread: boolean;
   busy: boolean;
@@ -410,7 +414,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                     lectura abre la última publicada, no la citada. */}
                 {post.thesis_version != null && (
                   <span className="rounded-md border border-gray-700 px-2 py-1 text-gray-300">
-                    {t('research.forum.linkedThesis', { version: post.thesis_version })}
+                    {t('research.forum.linkedThesis', { ticker, version: post.thesis_version })}
                   </span>
                 )}
                 {post.evidence_url && (
