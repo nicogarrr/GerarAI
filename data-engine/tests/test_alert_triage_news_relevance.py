@@ -155,7 +155,11 @@ def test_history_does_not_spend_the_company_critical_slot():
     rows = triage([
         _row(1, status="resolved", source_url="https://example.com/closed", triggered_at=NOW),
         _row(2),
-        _row(3, source_url="https://example.com/older", triggered_at=NOW - timedelta(days=1)),
+        # Hecho distinto del día anterior (titular propio): con el
+        # titular literal de la fila 2 sería la misma historia
+        # republicada y se plegaría en una pieza, no dos huecos.
+        _row(3, headline="Nvidia anuncia una recompra de acciones",
+             source_url="https://example.com/older", triggered_at=NOW - timedelta(days=1)),
     ], NOW)
     assert {row.id: row.effective_severity for row in rows if row.status == "open"} == {
         2: "critical", 3: "high",

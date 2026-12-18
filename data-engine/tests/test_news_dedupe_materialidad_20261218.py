@@ -397,14 +397,16 @@ def test_cluster_materialidad_e_impacto_de_la_historia_no_de_la_copia():
         "https://b.example/2", score=9, impact="positive", requires=True,
         date=NOW - timedelta(days=1),
     )
-    assert _cluster_served_fields([reciente, material]) == (9, "positive", True)
+    assert _cluster_served_fields([reciente, material]) == (
+        9, "positive", True, "general_news")
     # La opinión absorbida no sube ni tiñe el hecho: solo contribuye el
     # mejor género presente.
     opinion = _scored(
         "Why I sold Acme after the satellite agreement headlines",
         "https://c.example/3", score=9, impact="negative", requires=True,
     )
-    assert _cluster_served_fields([reciente, opinion]) == (5, "neutral", False)
+    assert _cluster_served_fields([reciente, opinion]) == (
+        5, "neutral", False, "general_news")
 
 
 def test_cluster_analistas_impacto_mixto_no_el_de_la_primera_nota():
@@ -422,7 +424,18 @@ def test_cluster_analistas_impacto_mixto_no_el_de_la_primera_nota():
     # «2 notas de analistas» con impacto positivo era la primera nota
     # disfrazada de conjunto; con desacuerdo el impacto es mixto y la
     # materialidad sigue capada como nota de analista (<=6).
-    assert _cluster_served_fields([subida, bajada]) == (6, "mixed", False)
+    assert _cluster_served_fields([subida, bajada]) == (
+        6, "mixed", False, "general_news")
+    # Tipo de la historia: si las copias contribuyentes discrepan de
+    # tipo específico, ninguno describe el conjunto («Mixto · Demanda»
+    # cuando la otra copia era un contrato); si lo comparten, se sirve.
+    subida.event_type = "contract"
+    bajada.event_type = "regulatory"
+    assert _cluster_served_fields([subida, bajada])[3] == "general_news"
+    bajada.event_type = "contract"
+    assert _cluster_served_fields([subida, bajada])[3] == "contract"
+    bajada.event_type = "general_news"
+    assert _cluster_served_fields([subida, bajada])[3] == "contract"
 
 
 def test_cobertura_conserva_atribucion_cross_ticker():
