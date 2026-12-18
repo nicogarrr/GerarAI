@@ -198,7 +198,10 @@
     "chartRange": "Datos del gráfico: {start} – {end} (última foto verificada).",
     "chartCutoffMismatch": "La valoración de arriba es del {valuedAt}: las sesiones posteriores sin retorno verificado no se dibujan ni se prolongan.",
     "chartRangeValuation": "Datos del gráfico: {start} – {end} (último punto: valoración actual, la misma cifra que el resumen).",
-    "chartGap": "Hueco de {days} días sin fotos verificadas entre el {from} y el {to} (zona sombreada): la línea se corta ahí, no se interpola ni se prolonga el último valor."
+    "chartGap": "Hueco de {days} días sin fotos verificadas entre el {from} y el {to} (zona sombreada): la línea se corta ahí, no se interpola ni se prolonga el último valor.",
+    "chartValuationBeforeSnapshot": "La valoración del resumen es del {valuedAt}, anterior a la última foto verificada: el último punto del gráfico es esa foto, no la cifra actual del resumen.",
+    "chartFlowContribution": "Salto explicado: el {date} entró una aportación neta de {amount}; el valor total sube por ese flujo, no por rentabilidad (el TWR lo excluye).",
+    "chartFlowWithdrawal": "Salto explicado: el {date} salió una retirada neta de {amount}; el valor total baja por ese flujo, no por rentabilidad (el TWR lo excluye)."
   },
   "glance": {
     "title": "De un vistazo",
