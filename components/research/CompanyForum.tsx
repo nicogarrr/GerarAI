@@ -13,6 +13,7 @@ import { useFormat, useT } from '@/lib/i18n/client';
 import { EmptyState } from '@/components/ui/empty-state';
 import UsernameForm from '@/components/settings/UsernameForm';
 import { safeHttpUrl } from '@/lib/safe-http-url';
+import { isCommunityDemoAuthor, isCommunityDemoBody } from '@/lib/research/community-demo';
 
 const action = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
@@ -374,7 +375,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                 {post.author ? <span className="[overflow-wrap:anywhere]">@{post.author}</span> : null}
                 {/* Debate demo del seed: etiquetado y sin reputación a
                     la vista, nunca como actividad real. */}
-                {(post.author?.startsWith('demo_') || post.body.startsWith('[DEMO]')) && (
+                {(isCommunityDemoAuthor(post.author) || isCommunityDemoBody(post.body)) && (
                   <span
                     className="ml-2 inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 align-middle text-sm font-semibold uppercase tracking-wide text-teal-300"
                     data-testid="community-forum-demo-badge"
@@ -382,7 +383,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                     {t('research.communityTheses.demoBadge')}
                   </span>
                 )}
-                {!post.author?.startsWith('demo_') && post.author_points > 0 && (
+                {!isCommunityDemoAuthor(post.author) && !isCommunityDemoBody(post.body) && post.author_points > 0 && (
                   <span className="ml-2 font-normal text-gray-400">
                     {t('research.community.myPoints', {
                       points: post.author_points,
