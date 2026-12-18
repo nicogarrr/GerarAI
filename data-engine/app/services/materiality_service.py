@@ -219,6 +219,25 @@ _NAME_NOISE = {
 # empresa decide si la noticia es sobre ella. Filings, IR, transcripciones y
 # notas del usuario nunca se degradan.
 _GENERIC_SOURCE_TIERS = {"tier_4_reputable_media", "tier_5_data_provider", "tier_unknown"}
+# Jerarquía de materialidad (auditoría 2026-12-18: todo salía alto y no
+# discriminaba). Antes: base 3 + 2 por CADA tipo de keyword que el texto
+# mencionara (un resumen largo toca earnings+contract+regulatory+
+# dividend y llegaba a 10 sin hecho crítico), +2 extra por dilución
+# (doble conteo del mismo tipo) y hasta +4 de contexto (especulativa,
+# fuente, peso en cartera, negativo): un titular genérico sin evento
+# salía 7/10 «alto». Ahora manda el hecho, no el vocabulario:
+# - Nivel A (cambia valoración/tesis por sí solo): base 7.
+# - Nivel B (operativo relevante): base 5.
+# - Sin evento concreto: base 3.
+# - Tipos adicionales: +1 en total, no +2 por tipo mencionado.
+# - Contexto (fuente/cartera/especulativa/signo): capado a [-1, +1] en
+#   total; el contexto modula, nunca crea materialidad de la nada.
+# - Crítico (quiebra/fraude/halt/default): 10, como antes.
+# El event_type es el de mayor jerarquía, no el primero del diccionario.
+MATERIALITY_TIER_A = frozenset({"dilution", "earnings", "regulatory", "financiacion", "cliente"})
+MATERIALITY_TIER_B = frozenset({
+    "contract", "capital_allocation", "produccion", "lanzamiento", "permiso", "capacidad",
+})
 UNRELATED_NEWS_MAX_MATERIALITY = 6
 SOCIAL_NEWS_MAX_MATERIALITY = 2
 
@@ -314,20 +333,27 @@ class MaterialityService:
             for event_type, keywords in MATERIAL_KEYWORDS.items()
             if any(_has_term(lower_text, keyword) for keyword in keywords)
         ]
+        # Tipo principal por jerarquía (A antes que B; dentro del nivel,
+        # orden del catálogo), no por posición en el diccionario.
+        matched_types.sort(key=lambda t: 0 if t in MATERIALITY_TIER_A else 1)
         event_type = matched_types[0] if matched_types else "general_news"
         source_tier = classify_source(source, url)
         portfolio_weight = self.portfolio_weight(db, company) if company else 0.0
 
-        materiality = 3
-        reasons = ["base_score=3"]
-
+        if any(t in MATERIALITY_TIER_A for t in matched_types):
+            materiality, tier = 7, "A"
+        elif matched_types:
+            materiality, tier = 5, "B"
+        else:
+            materiality, tier = 3, "sin_evento"
+        reasons = [f"jerarquia={tier} base={materiality}"]
         if matched_types:
-            keyword_points = 2 * len(matched_types)
-            materiality += keyword_points
-            reasons.append(f"matched_event_types={','.join(matched_types)} +{keyword_points}")
-        if "dilution" in matched_types:
-            materiality += 2
-            reasons.append("dilution +2")
+            reasons.append(f"matched_event_types={','.join(matched_types)}")
+            if len(matched_types) > 1:
+                # Hechos adicionales corroboran; mencionar vocabulario de
+                # otro tipo en el resumen no suma por tipo.
+                materiality += 1
+                reasons.append("tipos_adicionales +1 (tope)")
         critical_hits = [word for word in CRITICAL_TERMS if _has_term(lower_text, word)]
         # Un aviso de reanudación («Trade Resumption», «trading resumes»)
         # siempre convive con la palabra «halt»: el crítico es el halt, no la
@@ -340,22 +366,30 @@ class MaterialityService:
         if critical_hits:
             materiality = max(materiality, 10)
             reasons.append("critical_term => 10")
+        context_points = 0
         if company and ("pre_fcf" in company.factor_tags or "speculative" in company.factor_tags):
-            materiality += 1
-            reasons.append("speculative/pre_fcf company +1")
+            context_points += 1
+            reasons.append("speculative/pre_fcf company +1 contexto")
         source_adjustment = self._source_adjustment(source_tier)
         if source_adjustment:
-            materiality += source_adjustment
-            reasons.append(f"{source_tier.key} {source_adjustment:+d}")
+            context_points += source_adjustment
+            reasons.append(f"{source_tier.key} {source_adjustment:+d} contexto")
         portfolio_adjustment = self._portfolio_adjustment(portfolio_weight)
         if portfolio_adjustment:
-            materiality += portfolio_adjustment
-            reasons.append(f"portfolio_weight={portfolio_weight:.4f} {portfolio_adjustment:+d}")
-
+            context_points += portfolio_adjustment
+            reasons.append(f"portfolio_weight={portfolio_weight:.4f} {portfolio_adjustment:+d} contexto")
         impact_direction = self._impact_direction(lower_text)
         if impact_direction == "negative" and portfolio_weight >= 0.05:
-            materiality += 1
-            reasons.append("negative event on meaningful position +1")
+            context_points += 1
+            reasons.append("negative event on meaningful position +1 contexto")
+        # El contexto modula +-1 en total: sin este tope, cartera+fuente+
+        # especulativa convertían un titular genérico en 7/10 «alto».
+        capped_context = max(-1, min(1, context_points))
+        if critical_hits and capped_context < 0:
+            capped_context = 0  # un crítico no baja por contexto
+        if capped_context != context_points:
+            reasons.append(f"contexto {context_points:+d} => {capped_context:+d} (tope)")
+        materiality += capped_context
 
         if use_jev:
             # nosemgrep: gerarai-broad-except-pass -- triage opcional de Jev; nunca rompe la ingesta
