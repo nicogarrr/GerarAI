@@ -44,6 +44,20 @@ export function actionableCount(count: OpenAlertsCount): number {
     return count.critical + count.high;
 }
 
+/**
+ * Definición canónica única del contador de alertas en TODAS las
+ * superficies (Inicio, campana y bandeja «Por revisar»): eventos
+ * abiertos de severidad efectiva crítica o alta, del mismo
+ * OpenAlertsCount de GET /api/alerts/open-count. Ninguna superficie
+ * numera con otra fuente (p. ej. el resumen de backlog, cuyo alcance
+ * incluye reconocidas y puede divergir: Inicio decía «3 requieren
+ * acción hoy» mientras la campana decía 74 por revisar, re-test
+ * 2026-12-18 sobre 308a2adc).
+ */
+export function pendingReviewCount(count: OpenAlertsCount): number {
+    return actionableCount(count);
+}
+
 /** La campana numera lo mismo que la bandeja llama «por revisar»
  * (crítica+alta, actionableCount): con solo críticas el badge decía 14
  * mientras la bandeja decía «61 por revisar», y descartar o reconocer
@@ -52,7 +66,7 @@ export function actionableCount(count: OpenAlertsCount): number {
  * Sin crítica ni alta no hay badge, aunque queden miles de media/baja/info. */
 export function badgeLabel(count: OpenAlertsCount | null): string | null {
     if (!count) return null;
-    const actionable = actionableCount(count);
+    const actionable = pendingReviewCount(count);
     if (actionable <= 0) return null;
     return actionable > 999 ? '999+' : String(actionable);
 }
