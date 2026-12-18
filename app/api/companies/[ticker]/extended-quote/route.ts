@@ -38,7 +38,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
             if (!resolved) return Response.json({ status: 'unavailable' }, { headers: { 'Cache-Control': 'no-store' } });
             symbol = resolved;
         }
-        const quote = await researchRequest<ExtendedQuote>(`/api/companies/${encodeURIComponent(symbol)}/extended-quote`, { signal });
+        // Un solo intento con toda la ventana de la ruta (18 s): con el
+        // presupuesto global (15 s) + reintento tras timeout, el segundo
+        // intento nacía a los 16 s recortado por esta misma señal y
+        // apilaba otra descarga sobre la primera, que el backend no
+        // cancela. La cabecera espera 20 s: cabe la ventana entera.
+        const quote = await researchRequest<ExtendedQuote>(
+            `/api/companies/${encodeURIComponent(symbol)}/extended-quote`,
+            { signal, timeoutMs: 18000, retryOnTimeout: false },
+        );
         return Response.json(quote, { headers: { 'Cache-Control': 'no-store' } });
     } catch {
         return Response.json({ status: 'unavailable' }, { status: 502, headers: { 'Cache-Control': 'no-store' } });

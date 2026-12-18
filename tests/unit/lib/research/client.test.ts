@@ -232,7 +232,7 @@ describe('researchRequest', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     it('timeout en lectura pesada (deep-value/insider) NO reintenta: no apilar trabajo en el motor (A14/A11)', async () => {
-        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified', '/api/propicks/track-record', '/api/thesis-track-record', '/api/decision-ledger?limit=50', '/api/risk/dashboard', '/api/companies/AAPL/metrics/calculated', '/api/companies/ASTS/snapshot', '/api/valuation/ASTS', '/api/companies/ASTS/long-term-model']) {
+        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified', '/api/propicks/track-record', '/api/thesis-track-record', '/api/decision-ledger?limit=50', '/api/risk/dashboard', '/api/companies/AAPL/metrics/calculated', '/api/companies/ASTS/snapshot', '/api/valuation/ASTS', '/api/companies/ASTS/long-term-model', '/api/companies/ASTS/novedades?days=14', '/api/companies/ASTS/changes-since?since=2026-12-01T00:00:00Z', '/api/companies/ASTS/extended-quote']) {
             fetchMock.mockClear();
             fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
             await expect(researchRequest(path, { fast: true })).rejects.toMatchObject({ name: 'ExternalAPIError' });
