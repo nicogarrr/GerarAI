@@ -541,8 +541,8 @@
     "excludedPositionMany": "{n} positions",
     "gainTitle": "Gain/Loss",
     "headlineReturnTitle": "Return (MWRR/XIRR)",
-    "headlineReturnHelp": "The headline return is MWRR/XIRR: the annual IRR of your money with your contributions and withdrawals dated. Below it is the gain over the cost of current positions, which is not an annual return. The TWRR detail lives in History.",
-    "headlineReturnPeriod": "{start} – {end}",
+    "headlineReturnHelp": "The headline return is MWRR/XIRR: the annual IRR of your money with your contributions and withdrawals dated, computed over the continuous stretch of verified snapshots shown in the period line (not since your first investment if there were gaps). Below it is the gain over the cost of current positions, which is not an annual return. The TWRR detail lives in History.",
+    "headlineReturnPeriod": "Continuous stretch: {start} – {end} ({days} days)",
     "gainOnCostTitle": "Gain over cost",
     "gainOnCostLine": "Gain over cost: {amount} ({pct})",
     "gainOnCostAmountLine": "Gain over cost: {amount}",
@@ -799,6 +799,8 @@
       "noDuration": "the verified stretch has no duration",
       "currencyChanged": "the base currency changed within the stretch",
       "ambiguousFlows": "there are ambiguous or unexplained cash flows in the stretch",
+      "unknownFlow": "an external flow is missing for a snapshot in the stretch and is not invented as zero",
+      "incompleteSnapshot": "a snapshot in the stretch is incomplete (stale cash or unvalued positions) and its net worth is not comparable",
       "nonPositiveStart": "net worth at the start of the stretch is not positive",
       "noRoot": "the IRR does not converge with the recorded flows",
       "unavailable": "verified snapshots or dated flows are insufficient"
@@ -1308,6 +1310,8 @@
       "missingFx": "exchange rates or values needed to include every cash flow and the final value are missing",
       "ambiguousCash": "there are ambiguous cash flows in the record",
       "missingCashBalance": "contributions are recorded but the account's cash balance is missing",
+      "staleCashBalance": "the cash snapshot predates later movements and is no longer today's cash",
+      "shortPeriod": "the period with cash flows is under 30 days and annualizing it would not be comparable",
       "insufficientCashflows": "cash flows are missing from the transaction record",
       "noRoot": "it does not converge with the recorded cash flows",
       "default": "not enough cash flows in the transaction record"
