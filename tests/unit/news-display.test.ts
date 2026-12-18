@@ -415,3 +415,93 @@ describe('dedupe general: titular, URL y contenido (FirstNet ASTS)', () => {
         expect(dedupeArticles([a, b])).toEqual([a]);
     });
 });
+
+describe('dedupe transitivo: la copia absorbida sigue identificando la historia', () => {
+    it('cadena exacta sin contrato coverage: C idéntica a B absorbida no se pinta', () => {
+        const a = {
+            title: 'Acme wins satellite contract for rural broadband network',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T10:00:00Z',
+        };
+        const b = {
+            title: 'Acme wins satellite contract for rural broadband',
+            ticker: 'ACME', source: 'Yahoo', url: 'https://b.example/2',
+            date: '2026-12-17T09:00:00Z',
+        };
+        const c = { ...b, source: 'MarketWatch', url: 'https://c.example/3', date: '2026-12-15T09:00:00Z' };
+        expect(dedupeNewsEvents([a, b, c])).toEqual([a]);
+    });
+
+    it('la URL de una copia en coverage absorbe su republicación con titular nuevo', () => {
+        const a = {
+            title: 'Acme wins satellite contract for rural broadband network expansion',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T10:00:00Z', coverage_count: 2,
+            coverage: [{
+                source: 'Yahoo', url: 'https://yahoo.example/story-1',
+                title: 'Acme satellite deal brings broadband to rural towns',
+            }],
+        };
+        const c = {
+            title: 'Quarterly outlook raised after strong demand across regions',
+            ticker: 'ACME', source: 'Yahoo',
+            url: 'https://www.yahoo.example/story-1?utm_source=feed',
+            date: '2026-12-14T10:00:00Z',
+        };
+        const out = dedupeNewsEvents([a, c]);
+        expect(out).toHaveLength(1);
+        expect(out[0].coverage_count).toBe(3);
+    });
+
+    it('reescritura desde el titular absorbido en coverage, lejos del representante', () => {
+        const a = {
+            title: 'Acme wins satellite contract for rural broadband network expansion',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T10:00:00Z', coverage_count: 2,
+            coverage: [{
+                source: 'Yahoo', url: 'https://yahoo.example/story-1',
+                title: 'Acme satellite deal brings broadband to rural towns',
+            }],
+        };
+        const c = {
+            title: 'Acme satellite deal brings broadband to rural communities',
+            ticker: 'ACME', source: 'MarketWatch', url: 'https://c.example/3',
+            date: '2026-12-16T10:00:00Z',
+        };
+        expect(dedupeNewsEvents([a, c])).toHaveLength(1);
+    });
+
+    it('cadena de reescrituras A~B~C: C se parece a B absorbida, ya no a A', () => {
+        const a = {
+            title: 'Acme wins satellite contract rural broadband network expansion',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T10:00:00Z',
+        };
+        const b = {
+            title: 'Acme wins satellite contract rural broadband towns schools',
+            ticker: 'ACME', source: 'Yahoo', url: 'https://b.example/2',
+            date: '2026-12-17T09:00:00Z',
+        };
+        const c = {
+            title: 'Acme satellite contract rural broadband towns schools hospitals',
+            ticker: 'ACME', source: 'MarketWatch', url: 'https://c.example/3',
+            date: '2026-12-17T08:00:00Z',
+        };
+        expect(dedupeNewsEvents([a, b, c])).toEqual([a]);
+    });
+
+    it('coverage no junta historias distintas ni la raíz del dominio identifica', () => {
+        const a = {
+            title: 'Acme wins satellite contract for rural broadband network expansion',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T10:00:00Z', coverage_count: 2,
+            coverage: [{ source: 'Yahoo', url: 'https://yahoo.example/', title: 'Acme satellite deal' }],
+        };
+        const c = {
+            title: 'Quarterly outlook raised after strong demand across regions',
+            ticker: 'ACME', source: 'Yahoo', url: 'https://yahoo.example/',
+            date: '2026-12-17T09:00:00Z',
+        };
+        expect(dedupeNewsEvents([a, c])).toHaveLength(2);
+    });
+});
