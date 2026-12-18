@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
     getPortfolioTearsheet: vi.fn(),
     getUserAlerts: vi.fn(),
     getRecentTriggeredAlerts: vi.fn(),
+    getAlertInbox: vi.fn(),
     getOpenAlertsCount: vi.fn(),
     getTelegramStatus: vi.fn(),
     getTelegramSubscriptions: vi.fn(),
@@ -20,7 +21,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireAuthenticatedUser }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: h.getPortfolioSummary, getPortfolioTearsheet: h.getPortfolioTearsheet }));
-vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts }));
+vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts, getAlertInbox: h.getAlertInbox }));
 vi.mock('@/lib/alerts/open-count', () => ({ getOpenAlertsCount: h.getOpenAlertsCount }));
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: h.getTelegramStatus, getTelegramSubscriptions: h.getTelegramSubscriptions }));
 vi.mock('@/lib/actions/email-alerts.actions', () => ({ getEmailAlertStatus: h.getEmailAlertStatus }));
@@ -46,6 +47,9 @@ beforeEach(() => {
     h.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
     h.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
     h.getOpenAlertsCount.mockResolvedValue({ open: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 });
+    // Por defecto la bandeja exacta no trae página (motor anterior o
+    // fuera de presupuesto): la ruta cae a muestra + conteo canónico.
+    h.getAlertInbox.mockResolvedValue({ recent: [], page: null });
 });
 
 describe('GET /api/home/portfolio', () => {
@@ -125,6 +129,26 @@ describe('GET /api/home/alerts', () => {
         expect(body.data.openCount).toEqual({ open: 4660, critical: 20, high: 54, medium: 2000, low: 1500, info: 1086 });
         expect(body.data).not.toHaveProperty('backlog');
         expect(h.getOpenAlertsCount).toHaveBeenCalledWith('u1');
+    });
+
+    it('cola y contador salen de la misma página prioritaria de la bandeja', async () => {
+        // Inicio pintaba una muestra reciente con otro orden/filtro y
+        // numeraba con otra lectura: su cola no coincidía con la
+        // bandeja. Ahora son las 3 primeras filas «por revisar» y el
+        // openCount de esa misma proyección, sin leer muestra ni
+        // conteo aparte.
+        const openCount = { open: 4660, critical: 20, high: 54, medium: 2000, low: 1500, info: 1086 };
+        h.getUserAlerts.mockResolvedValue([]);
+        h.getAlertInbox.mockResolvedValue({
+            recent: [{ id: 5 }, { id: 4 }, { id: 3 }, { id: 2 }],
+            page: { total: 4660, offset: 0, limit: 15, priorityOnly: true, openCount, asOf: null, stale: false },
+        });
+        const body = await (await alertsGET()).json();
+        expect(body.data.triggered).toEqual([{ id: 5 }, { id: 4 }, { id: 3 }]);
+        expect(body.data.openCount).toEqual(openCount);
+        expect(h.getAlertInbox).toHaveBeenCalledWith(0, true);
+        expect(h.getRecentTriggeredAlerts).not.toHaveBeenCalled();
+        expect(h.getOpenAlertsCount).not.toHaveBeenCalled();
     });
 
     it('conteo no leído viaja null sin invalidar la sección ni leerse como cero', async () => {
