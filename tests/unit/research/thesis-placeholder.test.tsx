@@ -1,0 +1,64 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { isPlaceholderThesisText } from '@/lib/research/thesis-placeholder';
+import { ThesisSummary } from '@/components/research/ThesisSummary';
+import { plainSummary } from '@/lib/research/plain-summary';
+
+describe('isPlaceholderThesisText', () => {
+  it.each([
+    'Tesis de ASTS no publicable todavía: faltan ingresos. Ningún valor justo debe considerarse fiable.',
+    'Tesis provisional de XYZ: faltan datos financieros basicos.',
+    'Sin hipótesis comprobable todavía: hay precio de mercado, pero la valoración no es calculable.',
+    'Hipótesis en formación: esta generación no tiene un cierre comparable.',
+    'Pendiente: genera una nueva versión para registrar criterios de invalidación.',
+    'Sin evidencia de clientes recurrentes en esta versión.',
+    'Resumen [placeholder] de la empresa.',
+    'Lorem ipsum dolor sit amet.',
+  ])('marca plantilla: %s', (text) => {
+    expect(isPlaceholderThesisText(text)).toBe(true);
+  });
+
+  it.each([
+    'AST SpaceMobile vende conectividad satelital directa al móvil; el riesgo es la financiación.',
+    'La compañía crece, aunque sin evidencia de márgenes estables todavía, según https://example.com/filing.',
+    '',
+    null,
+    undefined,
+  ])('no marca texto real ni vacío: %s', (text) => {
+    expect(isPlaceholderThesisText(text)).toBe(false);
+  });
+});
+
+describe('ThesisSummary con placeholder', () => {
+  it('borrador plantilla: estado corto, sin cuerpo plantilla', () => {
+    render(<ThesisSummary thesis={{ status: 'draft', version: 76, executive_summary: 'Tesis de ASTS no publicable todavía: faltan ingresos.' }} model={{ publishable: false }} />);
+    expect(screen.getByRole('note')).toHaveTextContent('v76');
+    expect(screen.queryByText(/no publicable todavía: faltan/)).not.toBeInTheDocument();
+  });
+
+  it('publicada plantilla tampoco se presenta como análisis real', () => {
+    render(<ThesisSummary thesis={{ status: 'published', version: 3, executive_summary: 'Pendiente: completar la tesis.' }} model={{ publishable: true }} />);
+    expect(screen.getByRole('note')).toHaveTextContent('v3');
+    expect(screen.queryByText(/Pendiente: completar/)).not.toBeInTheDocument();
+  });
+
+  it('borrador real se sigue leyendo con aviso corto de borrador', () => {
+    const summary = 'La empresa vende conectividad satelital y quema caja hasta desplegar la constelación.';
+    render(<ThesisSummary thesis={{ status: 'draft', version: 76, executive_summary: summary }} model={{ publishable: false }} />);
+    expect(screen.getByText(summary)).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('Borrador v76 sin publicar');
+  });
+});
+
+describe('plainSummary con placeholder', () => {
+  it('las respuestas plantilla no salen en «En llano»', () => {
+    const summary = plainSummary({
+      executive_summary: 'Tesis de ASTS no publicable todavía: faltan ingresos y margen FCF.',
+      narrative_sections: [
+        { titulo: 'Qué hace', parrafos: ['Pendiente: describir el negocio cuando haya evidencia suficiente.'] },
+        { titulo: 'Riesgos', parrafos: ['Sin evidencia de demanda recurrente en esta versión del borrador.'] },
+      ],
+    });
+    expect(summary).toEqual({ what: null, how: null, risks: null });
+  });
+});
