@@ -233,3 +233,100 @@ describe('«qué hace» nunca es la hipótesis, en cualquier empresa', () => {
         }
     });
 });
+
+describe('«qué hace» describe el negocio real en cada tipo de empresa', () => {
+    const riesgos = section('Riesgos', 'Depende de la demanda y de los costes; si ambos empeoran a la vez, el margen se comprime con rapidez.');
+    const identidad = 'Empresa Ejemplo opera en Sector · Industria.';
+
+    it('pre-revenue: rescata la frase de actividad y corta la hipótesis del mismo párrafo', () => {
+        const summary = plainSummary({
+            narrative_sections: [
+                section('La empresa', 'Constelación de satélites en despliegue para dar conectividad directa al móvil a clientes de operadoras, aún sin ingresos comerciales. Hipótesis sin confirmar: si completa el despliegue, el valor justo sería muy superior al precio actual.'),
+                riesgos,
+            ],
+        }, identidad);
+        expect(summary.what).toMatch(/Constelación de satélites/);
+        expect(summary.what).toMatch(/sin ingresos comerciales/);
+        expect(summary.what).not.toMatch(/Hipótesis|valor justo/);
+        expect(summary.whatSource).toBe('thesis');
+    });
+
+    it('banco: descripción nominal con clientes y actividad responde', () => {
+        const negocio = 'Banco comercial español que capta depósitos de particulares y concede préstamos a familias y pequeñas empresas.';
+        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] }, identidad);
+        expect(summary.what).toBe(negocio);
+    });
+
+    it('banco: «barata frente a comparables» es veredicto aunque nombre la franquicia', () => {
+        const summary = plainSummary({
+            narrative_sections: [
+                section('La empresa', 'Está barata frente a comparables: su franquicia de depósitos vale más de lo que paga el mercado por ella hoy.'),
+                section('Modelo de negocio', 'Cobra intereses a familias y empresas por los préstamos concedidos y comisiones por las cuentas de sus clientes.'),
+                riesgos,
+            ],
+        }, identidad);
+        expect(summary.what).toBe(identidad);
+        expect(summary.whatSource).toBe('identity');
+        expect(summary.how).toMatch(/intereses/);
+    });
+
+    it('farma: biotecnológica en fase clínica sin verbo de la lista antigua responde', () => {
+        const negocio = 'Biotecnológica en fase clínica con un fármaco oncológico en fase III dirigido a hospitales de Europa y Estados Unidos.';
+        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] }, identidad);
+        expect(summary.what).toBe(negocio);
+    });
+
+    it('retail: cadena de supermercados sin verbo de la lista antigua responde', () => {
+        const negocio = 'Cadena de supermercados de proximidad con tiendas en España y marca propia de alimentación para hogares.';
+        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] }, identidad);
+        expect(summary.what).toBe(negocio);
+    });
+
+    it('europea en inglés: banco minorista descrito en inglés responde', () => {
+        const negocio = 'Spanish retail bank that takes deposits from households and lends to small businesses across Spain.';
+        const summary = plainSummary({ narrative_sections: [section('Company overview', negocio), riesgos] }, identidad);
+        expect(summary.what).toBe(negocio);
+    });
+
+    it('placeholder en la sección de negocio no responde; manda la identidad etiquetada', () => {
+        const summary = plainSummary({
+            narrative_sections: [
+                section('Qué hace', 'Pendiente: describir la actividad, los clientes y cómo gana dinero la empresa cuando haya fuentes.'),
+                section('Modelo de negocio', 'Cobra a sus clientes por el servicio prestado, con contratos recurrentes y tarifas revisables cada año.'),
+                riesgos,
+            ],
+        }, identidad);
+        expect(summary.what).toBe(identidad);
+        expect(summary.whatSource).toBe('identity');
+    });
+
+    it('una identidad que es hipótesis no se pinta como negocio', () => {
+        const summary = plainSummary(null, 'Hipótesis sin confirmar: está infravalorada y el precio objetivo duplica la cotización actual.');
+        expect(summary.what).toBeNull();
+        expect(summary.whatSource).toBeNull();
+    });
+
+    it('cómo gana tampoco arrastra la hipótesis del mismo párrafo', () => {
+        const summary = plainSummary({
+            narrative_sections: [
+                section('Qué hace', 'Opera una red de tiendas de alimentación de proximidad en ciudades medianas, con marca propia y logística centralizada.'),
+                section('Modelo de negocio', 'Cobra a los hogares por la compra en tienda y por la entrega a domicilio con cuota mensual. Nuestra tesis es que cotiza barata frente a comparables.'),
+                riesgos,
+            ],
+        }, identidad);
+        expect(summary.how).toMatch(/Cobra a los hogares/);
+        expect(summary.how).not.toMatch(/tesis|barata/);
+    });
+    it('cómo gana por título sin cue textual sigue valiendo, sin veredicto', () => {
+        const summary = plainSummary({
+            narrative_sections: [
+                section('Qué hace', 'Opera una red de tiendas de alimentación de proximidad en ciudades medianas, con marca propia y logística centralizada.'),
+                section('Ingresos', 'El 60 % viene de España y el 40 % de Portugal, con contratos anuales renovables con distribuidores locales. Nuestra tesis es que cotiza barata frente a comparables.'),
+                riesgos,
+            ],
+        }, identidad);
+        expect(summary.how).toMatch(/60 % viene de España/);
+        expect(summary.how).not.toMatch(/tesis|barata/);
+    });
+
+});
