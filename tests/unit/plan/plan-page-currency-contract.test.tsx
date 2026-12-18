@@ -17,15 +17,18 @@ import PlanPage, { generateMetadata } from '@/app/(root)/plan/page';
 import PlanView from '@/components/plan/PlanView';
 import { ObjetivosFireCard } from '@/components/plan/ObjetivosFireCard';
 import BackendOffline from '@/components/system/BackendOffline';
+import { PlanCachedView } from '@/components/plan/PlanCachedView';
 
-type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
+type El = { type: unknown; props: Record<string, unknown> & { children?: unknown; fallback?: unknown } };
 
 function findByType(node: unknown, type: unknown): El | null {
     if (!node || typeof node !== 'object') return null;
     const el = node as El;
     if (el.type === type) return el;
-    const children = el.props?.children;
-    for (const child of Array.isArray(children) ? children : [children]) {
+    // BackendOffline ya no cuelga de children: va en el `fallback` de
+    // PlanCachedView (copia guardada si la hay, error honesto si no).
+    const nested = [el.props?.children, el.props?.fallback];
+    for (const child of nested.flatMap((n) => (Array.isArray(n) ? n : [n]))) {
         const found = findByType(child, type);
         if (found) return found;
     }
@@ -89,7 +92,10 @@ describe('/plan: capability del contrato de divisa', () => {
     it('backend caído -> BackendOffline con reintento a /plan; otros errores se propagan', async () => {
         m.plan.mockImplementation(() => Promise.reject(new Error('down')));
         m.offline.mockReturnValue(true);
-        const offline = findByType(await PlanPage({ searchParams: Promise.resolve({}) }), BackendOffline)!;
+        const tree = await PlanPage({ searchParams: Promise.resolve({}) });
+        const cached = findByType(tree, PlanCachedView)!;
+        expect(cached.props.userId).toBe('user-test');
+        const offline = findByType(tree, BackendOffline)!;
         expect(offline.props.retryHref).toBe('/plan');
         expect(offline.props.feature).toBe('plan.offlineFeature');
         m.offline.mockReturnValue(false);
