@@ -20,6 +20,9 @@ describe('Related ticker strip presentation', () => {
         expect(within(first).getByText('+2,50 %')).toHaveClass('text-emerald-300');
         expect(screen.getByText('-1,50 %')).toHaveClass('text-red-300');
         expect(screen.getByText('0,00 %')).toHaveClass('text-gray-300');
+        // La fecha del cierre se ve siempre que hay precio (también con
+        // variación) y en formato «31 ene»: el dd/mm numérico era ambiguo.
+        expect(within(first).getByText('cierre 31 ene')).toBeVisible();
         expect(screen.queryByText(/cierre 31\/01/)).not.toBeInTheDocument();
     });
     it('does not invent zero changes or currencies when prices lack comparable closes', () => {
@@ -27,7 +30,7 @@ describe('Related ticker strip presentation', () => {
             item({ ticker: 'MISSING', price: null, date: null, change_pct: null }),
             item({ ticker: 'INVALID', currency: null, price: Infinity, change_pct: NaN })]} />);
         const dated = screen.getByRole('link', { name: 'GBX' }).closest('li')!;
-        expect(dated).toHaveTextContent('cierre 31/01');
+        expect(dated).toHaveTextContent('cierre 31 ene');
         expect(within(dated).getByText('N/D')).toHaveClass('text-gray-500');
         const missing = screen.getByRole('link', { name: 'MISSING' }).closest('li')!;
         expect(missing).toHaveAttribute('title', 'Synthetic · sin cierre disponible');
@@ -53,6 +56,6 @@ describe('Related ticker strip presentation', () => {
         expect(screen.getByText('UNKNOWN').closest('li')).toHaveTextContent('N/D');
         // Con variacion medible se muestra y la fecha corta del cierre tambien.
         expect(screen.getAllByText(/\+2,50\s?%/).length).toBeGreaterThan(0);
-        expect(screen.getByText('ETF').closest('li')).toHaveTextContent('cierre 31/01');
+        expect(screen.getByText('ETF').closest('li')).toHaveTextContent('cierre 31 ene');
     });
 });
