@@ -743,15 +743,15 @@ describe('PersonalizedOverview', () => {
             ],
         });
         await renderHome();
-        // Cola de Inicio = bandeja: la crítica accionable encabeza
-        // «Qué ha cambiado» (antes mandaba la disparada más reciente)
-        // y no se repite en la tarjeta de Alertas.
+        // Cola de Inicio = bandeja: la crítica accionable es el head,
+        // encabeza «Qué ha cambiado» y es la primera tarjeta de la cola
+        // (titular incluido, mismo orden que /alerts).
         const today = within(screen.getByTestId('today-priority'));
         expect(today.getByRole('link', { name: /ZZZ/ })).toHaveAttribute(
             'href', '/research/ZZZ?view=fuentes#thesis-alert-3');
         expect(screen.queryByText('baja')).not.toBeInTheDocument();
         const alertsCard = cardWithHeading('Alertas');
-        expect(within(alertsCard).queryByText('ZZZ recorta su previsión anual')).not.toBeInTheDocument();
+        expect(within(alertsCard).getByText('ZZZ recorta su previsión anual')).toBeInTheDocument();
         expect(within(alertsCard).getByText(/AST SpaceMobile · 8-K/)).toBeInTheDocument();
         expect(screen.getByText('2 reglas activas · muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas')).toBeInTheDocument();
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
@@ -777,7 +777,8 @@ describe('PersonalizedOverview', () => {
         expect(link).not.toHaveTextContent(decision);
         expect(link).not.toHaveTextContent(critical);
         expect(link.closest('li')).not.toHaveAttribute('data-decision');
-        expect(screen.getAllByText(/AST SpaceMobile ·/)).toHaveLength(1);
+        // Titular en «Qué ha cambiado» y primera fila de la cola de Alertas.
+        expect(screen.getAllByText(/AST SpaceMobile ·/)).toHaveLength(2);
     });
 
     it.each([
@@ -832,7 +833,7 @@ describe('PersonalizedOverview', () => {
         expect(link.closest('li')).not.toHaveAttribute('data-decision');
     });
 
-    it('conserva ambos avisos: titular en Hoy y fuente por contrastar en Alertas, sin duplicados', async () => {
+    it('conserva ambos avisos: titular en Hoy y en la cola, fuente por contrastar después', async () => {
         const recent = new Date(Date.now() - 60000).toISOString();
         setup({ trig: [
             triggered({ id: 8, alert_type: 'news_material_update', eventForm: null, severity: 'critical',
@@ -845,7 +846,10 @@ describe('PersonalizedOverview', () => {
         expect(today.getByText('Decisión de hoy')).toBeVisible();
         expect(today.getByText('2 en 24 h')).toBeVisible();
         expect(today.getByRole('link', { name: /Beta publica resultados/ })).toHaveAttribute('href', '/research/BBB?view=fuentes#thesis-alert-9');
-        const article = within(cardWithHeading('Alertas')).getByRole('article');
+        const articles = within(cardWithHeading('Alertas')).getAllByRole('article');
+        expect(articles).toHaveLength(2);
+        expect(articles[0]).toHaveTextContent('Beta publica resultados');
+        const article = articles[1];
         expect(article).toHaveTextContent('Pendiente de revisión');
         expect(article).not.toHaveTextContent(/crítica|Noticia sobre AST SpaceMobile/);
         expect(article).toHaveTextContent('Agencia');
@@ -853,7 +857,8 @@ describe('PersonalizedOverview', () => {
         expect(source).toHaveAttribute('href', 'https://example.test/informe');
         expect(source).toHaveClass('after:inset-0');
         expect(within(article).getByRole('link', { name: /Revisar tesis/ })).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-8');
-        expect(screen.getAllByText(/Beta publica resultados/)).toHaveLength(1);
+        // Titular en Hoy y primera fila de la cola; la pendiente va detrás.
+        expect(screen.getAllByText(/Beta publica resultados/)).toHaveLength(2);
     });
 
     it('la copia local sin enlace utilizable no ofrece una falsa salida externa ni pierde titulares', async () => {
@@ -870,16 +875,16 @@ describe('PersonalizedOverview', () => {
 
     it('links the real headline, not the generic or filing summary', async () => {
         setup({ trig: [
-            triggered({ id: 20, alert_type: 'tracked_news', title: 'News about ASTS: Backup', eventHeadline: 'Titular de origen', eventForm: null, sourceUrl: 'https://example.com/source' }),
+            triggered({ id: 20, alert_type: 'tracked_news', severity: 'critical', triggeredAt: new Date(Date.now() - 60000).toISOString(), title: 'News about ASTS: Backup', eventHeadline: 'Titular de origen', eventForm: null, sourceUrl: 'https://example.com/source' }),
             triggered({ id: 21, alert_type: 'tracked_news', title: 'News about META:', companyName: 'Meta', eventHeadline: null, eventForm: null, sourceUrl: 'https://example.com/generic' }),
             triggered({ id: 22, alert_type: 'tracked_news', title: 'News about NOD: Titular sin enlace', ticker: null, companyName: null, eventHeadline: null, eventForm: null, sourceUrl: null }),
             triggered({ id: 23, alert_type: 'tracked_news', title: 'News about ASTS: Filing', eventHeadline: 'Not the filing summary', eventForm: '8-K', sourceUrl: 'https://example.com/filing' }),
         ] });
         await renderHome();
-        // La más reciente encabeza «Qué ha cambiado» (enlace a su tesis) y
-        // no se repite en la tarjeta: el titular real se lee una sola vez.
+        // El head de la cola encabeza «Qué ha cambiado» (enlace a su
+        // tesis) y es la primera fila de la tarjeta de Alertas.
         expect(await screen.findByText('Titular de origen')).toBeInTheDocument();
-        expect(screen.getAllByText('Titular de origen')).toHaveLength(1);
+        expect(screen.getAllByText('Titular de origen')).toHaveLength(2);
         expect(screen.queryByText('Backup')).not.toBeInTheDocument();
         expect(screen.getByText('Pendiente de revisión')).toBeInTheDocument();
         expect(screen.queryByText('Noticia sobre Meta.')).not.toBeInTheDocument();
@@ -888,7 +893,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.queryByRole('link', { name: 'Not the filing summary' })).not.toBeInTheDocument();
     });
 
-    it('una alerta de noticias sin titular verificable ni enlace no se publica', async () => {
+    it('una alerta de noticias sin titular verificable ni enlace se enseña pendiente, como en la bandeja', async () => {
         setup({
             alerts: [rule('1')],
             trig: [
@@ -897,12 +902,15 @@ describe('PersonalizedOverview', () => {
             ],
         });
         await renderHome();
-        expect(screen.queryByText(/Noticia sobre VOYAGER/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Noticia sobre Zzz/)).not.toBeInTheDocument();
-        // Sin disparadas publicables, la tarjeta cae al listado de reglas,
-        // pero los avisos existen: no puede decir «sin avisos».
-        expect(within(cardWithHeading('Alertas')).getByText(
-            '1 regla activa · muestra de avisos recientes; el total de eventos abiertos está en la bandeja de Alertas.',
+        // Sin filtro de publicabilidad: si encabezan la bandeja, también
+        // están en la cola de Inicio, pendientes de revisión y sin
+        // insignia de severidad que no tienen acreditada.
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByText(/Voyager/)).toBeInTheDocument();
+        expect(within(alertsCard).getByText(/Zzz/)).toBeInTheDocument();
+        expect(within(alertsCard).getAllByText('Pendiente de revisión')).toHaveLength(2);
+        expect(within(alertsCard).getByText(
+            '1 regla activa · muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas',
         )).toBeVisible();
     });
 
@@ -910,10 +918,11 @@ describe('PersonalizedOverview', () => {
         setup({ trig: [triggered({ eventDate: '2026-10-27T10:00:00Z', eventForm: '10-K' }), triggered({ id: 2, eventDate: '2025-01-05T10:00:00Z', eventForm: '10-Q', sourceUrl: 'https://sec.gov/doc?doc=10-q-2025' })], alerts: [rule('1')] });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
-        // La 10-K encabeza «Qué ha cambiado» sin fecha repetida y no se
-        // duplica en la tarjeta; la 10-Q sí va en la tarjeta con su fecha.
-        expect(screen.getAllByText('AST SpaceMobile · 10-K')).toHaveLength(1);
-        expect(within(alertsCard).queryByText('AST SpaceMobile · 10-K')).not.toBeInTheDocument();
+        // La 10-K es el head: encabeza «Qué ha cambiado» sin fecha
+        // repetida y es la primera fila de la cola; la 10-Q va detrás
+        // con su fecha.
+        expect(screen.getAllByText('AST SpaceMobile · 10-K')).toHaveLength(2);
+        expect(within(alertsCard).getByText('AST SpaceMobile · 10-K')).toBeInTheDocument();
         expect(within(alertsCard).getByText(/AST SpaceMobile · 10-Q · 5 ene 2025/)).toBeInTheDocument();
         expect(screen.getByText('1 regla activa · muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas')).toBeInTheDocument();
     });
@@ -951,10 +960,11 @@ describe('PersonalizedOverview', () => {
             trig: [triggered(), triggered({ id: 2 }), triggered()],
         });
         await renderHome();
-        expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(1);
+        // Una sola copia plegada: titular en Hoy y primera fila de la cola.
+        expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(2);
         const alertsCard = cardWithHeading('Alertas');
-        expect(within(alertsCard).queryByText(/AST SpaceMobile · 8-K/)).not.toBeInTheDocument();
-        expect(within(alertsCard).getByText('2 reglas activas · muestra de avisos recientes; el total de eventos abiertos está en la bandeja de Alertas.')).toBeInTheDocument();
+        expect(within(alertsCard).getByText(/AST SpaceMobile · 8-K/)).toBeInTheDocument();
+        expect(within(alertsCard).getByText('2 reglas activas · muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas')).toBeInTheDocument();
     });
 
     it('reglas idénticas heredadas ocupan una sola fila en la tarjeta', async () => {
