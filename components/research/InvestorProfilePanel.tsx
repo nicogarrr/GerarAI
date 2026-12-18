@@ -11,6 +11,7 @@ import {
 import { useFormat, useT } from '@/lib/i18n/client';
 import { useThesisMutation } from './useThesisMutation';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
+import { isCommunityDemoAuthor } from '@/lib/research/community-demo';
 import { InfoTip } from '@/components/ui/info-tip';
 
 const input = 'min-h-11 w-full rounded-lg border border-theme-separator appearance-light:border-input bg-surface-0 px-3 text-base text-ink-heading placeholder:text-ink-secondary focus-visible:ring-2 focus-visible:ring-nav-active';
@@ -161,7 +162,7 @@ function ProfileRow({ profile, onToggle, busy }: {
       >
         @{profile.username}
       </Link>
-      {profile.username.startsWith('demo_') && (
+      {isCommunityDemoAuthor(profile.username) && (
         <span
           className="inline-flex min-h-6 items-center rounded-full border border-accent-border/40 px-2 text-sm font-semibold uppercase tracking-wide text-accent-ink"
           data-testid="community-demo-badge"
