@@ -44,7 +44,6 @@ from app.services.news_service import (
 from app.services.news_story_cluster import (
     StoryClusterIndex,
     StoryGroup,
-    absorb,
     canonical_url_key,
     event_signature,
     exact_key,
@@ -529,7 +528,9 @@ def news_events(
                     sig = event_signature(event, company)
                     group = story_index.find(event, company, sig)
                     if group is not None:
-                        absorb(group, event)
+                        # Absorber a través del índice: la identidad de la
+                        # copia queda localizable para la siguiente.
+                        story_index.absorb(group, event, sig)
                         continue
                     item = ("story", story_index.add(
                         StoryGroup(
