@@ -395,6 +395,80 @@ def opinion_list_rumor_reason(headline: str | None) -> tuple[str, str] | None:
     return None
 
 
+def _is_primary_tier(source_tier: str | None) -> bool:
+    return (source_tier or "").strip().lower().startswith(("tier_1", "tier_2", "tier_3"))
+
+
+def genre_materiality_cap(
+    headline: str | None, source_tier: str | None = None,
+) -> float | None:
+    """Techo de materialidad por género editorial, o None si es un hecho.
+
+    Único criterio para ingesta y lectura: antes solo la lectura capaba
+    opinión/lista/rumor, así que la fila nacía con score alto y
+    requires_update y cada superficie tenía que acordarse de caparla.
+    Fuentes primarias exentas: un filing no es opinión aunque cite un
+    rumor."""
+    if _is_primary_tier(source_tier):
+        return None
+    genre = opinion_list_rumor_reason(headline)
+    if genre is None:
+        return None
+    if genre[0] == "rumor":
+        return float(RUMOR_MAX_MATERIALITY)
+    if genre[0] == "analyst":
+        return float(ANALYST_MAX_MATERIALITY)
+    return float(PROMOTIONAL_NOISE_MAX_MATERIALITY)
+
+
+def news_genre_tier(headline: str | None, source_tier: str | None = None) -> int:
+    """Jerarquía editorial para elegir representante de una historia:
+    0 hecho material, 1 rumor/nota de analista, 2 opinión/lista.
+
+    La misma historia sindicada llega como hecho (Reuters) y como
+    opinión/lista reescrita después; el representante era la copia más
+    reciente y la opinión tapaba el hecho (titular, score y revisión
+    de la opinión, el hecho escondido en coverage)."""
+    if _is_primary_tier(source_tier):
+        return 0
+    genre = opinion_list_rumor_reason(headline)
+    if genre is None:
+        return 0
+    return 1 if genre[0] in ("rumor", "analyst") else 2
+
+
+def effective_requires_update(
+    requires_update: bool | None, effective_score: float | None, *,
+    headline: str | None, source_tier: str | None = None,
+    portfolio_weight: float | None = None,
+) -> bool:
+    """requires_update servido, coherente con la materialidad servida.
+
+    Solo degrada, nunca promueve: la política de antigüedad ya se
+    aplicó en ingesta y un hecho viejo no reabre revisión en lectura.
+    Pero una fila heredada opinión/lista/analista con score capado en
+    lectura (2 o 6) seguía sirviendo requires_update=True y abría
+    revisión de tesis sin hecho. Opinión/lista/analista nunca abren;
+    el resto exige el mismo umbral de ingesta sobre el score efectivo
+    (>=7, o >=6 con peso en cartera >=10 %)."""
+    if not requires_update:
+        return False
+    if news_genre_tier(headline, source_tier) == 2:
+        return False
+    genre = None if _is_primary_tier(source_tier) else opinion_list_rumor_reason(headline)
+    if genre is not None and genre[0] == "analyst":
+        return False
+    if effective_score is None:
+        return True
+    if effective_score >= 7:
+        return True
+    return bool(
+        portfolio_weight is not None
+        and portfolio_weight >= 0.10
+        and effective_score >= 6
+    )
+
+
 def _company_terms(ticker: str | None, name: str | None) -> list[str]:
     terms = [(ticker or "").upper()]
     terms += [w for w in re.split(r"\W+", name or "") if len(w) >= 4 and w.lower() not in _NAME_NOISE]
@@ -1254,16 +1328,9 @@ def effective_materiality(
         result = min(result, float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
     elif is_generic_market_headline(headline):
         result = min(result, GENERIC_MARKET_MAX_MATERIALITY)
-    tier = (source_tier or "").strip().lower()
-    if not tier.startswith(("tier_1", "tier_2", "tier_3")):
-        genre = opinion_list_rumor_reason(headline)
-        if genre is not None:
-            genre_cap = (
-                float(RUMOR_MAX_MATERIALITY) if genre[0] == "rumor"
-                else float(ANALYST_MAX_MATERIALITY) if genre[0] == "analyst"
-                else float(PROMOTIONAL_NOISE_MAX_MATERIALITY)
-            )
-            result = min(result, genre_cap)
+    genre_cap = genre_materiality_cap(headline, source_tier)
+    if genre_cap is not None:
+        result = min(result, genre_cap)
     cap = _source_quality_cap(source_tier, source_trust_score)
     if cap is not None:
         result = min(result, cap)
