@@ -70,6 +70,17 @@ _STOPWORDS = {
     "ese", "esa", "lo", "le", "les", "mi", "tu", "nos", "me", "te", "ser", "estar", "hace", "desde", "hasta", "donde", "cuando", "quien", "cual", "cuales", "esto", "eso",
 }
 
+
+def _stem(token: str) -> str:
+    """Plural ligero para reescrituras sindicadas (jumps/jump, beats/beat).
+
+    Solo la -s final de tokens largos que no acaban en -ss/-us/-is
+    (business, status, analysis no se tocan)."""
+    if len(token) > 4 and token.endswith("s") and not token.endswith(("ss", "us", "is")):
+        return token[:-1]
+    return token
+
+
 # Vocabulario financiero genérico: no distingue una historia de otra.
 _GENERIC_FINANCE = {
     "earnings", "revenue", "shares", "stock", "stocks", "price", "target", "rating",
@@ -81,6 +92,13 @@ _GENERIC_FINANCE = {
     "venta", "recomendacion", "analistas", "precio", "objetivo", "titulos", "valores",
     "inversores", "inversion", "crecimiento", "prevision", "trimestre", "trimestral",
 }
+# La firma ya viene singularizada (_stem): sin las formas stemmed, el
+# genérico en plural («earnings» -> «earning», «resultados» -> «resultado»,
+# «holdings» -> «holding») escapaba de este filtro y contaba como token
+# distintivo, juntando historias distintas que solo comparten vocabulario
+# financiero común. Se conservan también las formas sin singularizar para
+# los llamadores que comparan tokens crudos.
+_GENERIC_FINANCE |= {_stem(token) for token in _GENERIC_FINANCE}
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
@@ -130,17 +148,6 @@ def strip_syndication_noise(text: str) -> str:
             break
         out = stripped
     return out
-
-
-def _stem(token: str) -> str:
-    """Plural ligero para reescrituras sindicadas (jumps/jump, beats/beat).
-
-    Solo la -s final de tokens largos que no acaban en -ss/-us/-is
-    (business, status, analysis no se tocan)."""
-    if len(token) > 4 and token.endswith("s") and not token.endswith(("ss", "us", "is")):
-        return token[:-1]
-    return token
-
 
 
 def _normalize(text: str) -> str:
