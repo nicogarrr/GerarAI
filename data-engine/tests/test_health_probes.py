@@ -311,6 +311,37 @@ def test_ready_degrades_but_stays_200_on_pool_pressure(monkeypatch):
     assert checks["pool"] == "error:pool_pressure"
 
 
+def _all_probes_ok(monkeypatch, **overrides):
+    for probe in (
+        "_probe_database", "_probe_redis", "_probe_qdrant", "_probe_minio",
+        "_probe_pool", "_probe_queues", "_probe_embeddings", "_probe_llm",
+        "_probe_scheduler", "_probe_schema",
+    ):
+        value = overrides.get(probe, "ok")
+        monkeypatch.setattr(main_module, probe, lambda _s, v=value: v)
+
+
+def test_ready_database_probe_timeout_degrades_but_stays_200(monkeypatch):
+    """Timeout de la sonda de BD (deadline 1 s) bajo saturación CPU del
+    host con Postgres sano (18-dic-2026: load 14,75, PG 67/200 sin
+    locks) no es motor caído: degraded visible, código 200. Antes
+    tiraba 503 y backend-status publicaba `down`."""
+    _all_probes_ok(monkeypatch, _probe_database="error:TimeoutError")
+    code, status, checks = asyncio.run(_gather_ready_full(main_module))
+    assert code == 200
+    assert status == "degraded"
+    assert checks["database"] == "error:TimeoutError"
+
+
+def test_ready_database_connection_error_still_503(monkeypatch):
+    """Un error real de conexión sí es hard-required: 503."""
+    _all_probes_ok(monkeypatch, _probe_database="error:OperationalError")
+    code, status, checks = asyncio.run(_gather_ready_full(main_module))
+    assert code == 503
+    assert status == "degraded"
+    assert checks["database"] == "error:OperationalError"
+
+
 @pytest.mark.parametrize(
     "failing",
     ["_probe_redis", "_probe_qdrant", "_probe_minio", "_probe_queues", "_probe_embeddings"],
