@@ -1,7 +1,7 @@
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { getManagementAlignment } from '@/lib/actions/management-alignment.actions';
 import { ManagementAlignmentSection } from '@/components/research/sections/ManagementAlignmentSection';
-import { thesisIsPublic } from '@/lib/research/thesis-publication';
+import { thesisContentState, thesisIsPublic } from '@/lib/research/thesis-publication';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { AppError } from '@/lib/types/errors';
 import { engineNoticeText } from '@/lib/research/engine-notice';
@@ -1706,6 +1706,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             disabled={data.history.length === 0}
             latestStatus={data.thesis?.status ?? null}
             latestVersion={data.thesis?.version ?? null}
+            contentState={data.thesis ? thesisContentState(data.thesis) : 'unknown'}
+            withheld={data.thesis?.margin_of_safety_status === 'withheld'}
             riskNotes={[
               ...(snapshot?.model_summary && !valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable) ? [t('research.fichaRiskPartialValuation')] : []),
               ...(data.thesis?.valuation_basis?.evidence_degraded === true ? [t('research.memo.evidenceDegraded')] : []),
