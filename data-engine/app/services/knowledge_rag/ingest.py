@@ -405,6 +405,18 @@ def index_extracted_source(
     )
 
 
+def _payload_matches(existing: dict[str, Any] | None, expected: dict[str, Any]) -> bool:
+    """True si el punto ya persistido es exactamente el de esta version.
+
+    Qdrant puede omitir claves con valor None al devolver el payload, asi
+    que un None esperado casa con clave ausente; cualquier otra diferencia
+    (otro sha, otro texto, metadatos nuevos) obliga a re-embeber ese hijo.
+    """
+    if not existing:
+        return False
+    return all(existing.get(key) == value for key, value in expected.items())
+
+
 def index_prechunked_source(
     db: Session,
     source_id: int,
@@ -421,7 +433,19 @@ def index_prechunked_source(
     superseded_source_ids: Sequence[int] = (),
     embed_batch: int = EMBED_BATCH,
 ) -> dict[str, Any]:
-    """Persiste lotes v2; la retirada SQL invalida todo lote en vuelo."""
+    """Persiste lotes v2; la retirada SQL invalida todo lote en vuelo.
+
+    Reanudable (18-dic-2026, cola knowledge atascada en prod): los ids de
+    hijo son deterministas, asi que un reintento salta los lotes cuyo punto
+    ya esta en Qdrant con el payload exacto de esta version y solo embebe
+    los que faltan; los puntos de versiones anteriores se podan al final
+    (``prune_source``), no al principio. Antes cada intento empezaba con
+    ``delete_source`` + re-embed completo: un libro de ~1.000 hijos a
+    0,50 CPU/replica tarda mas que el TimeLimit de 1 h del actor, el
+    reintento borraba el progreso y la fuente no terminaba nunca
+    (livelock: cabeza ready de 5 h, profundidad constante, readiness
+    ``queues:queue_stuck`` con los workers vivos y trabajando).
+    """
     if not children:
         raise ValueError("no chunks produced from the document")
     scope = (KnowledgeRagSource.id == source_id, KnowledgeRagSource.tenant_id == tenant_id)
@@ -436,28 +460,63 @@ def index_prechunked_source(
         if not source_is_live():
             raise LookupError(f"knowledge source {source_id} disappeared")
 
+    def heartbeat() -> None:
+        # ``updated_at`` es el lease del reclamo (CLAIM_LEASE/STALE_AFTER,
+        # 2 h): sin tocarlo por lote, una ingesta larga viva parece muerta
+        # y el drenaje reencola un duplicado que compite por la misma
+        # fuente. Un UPDATE corto por lote no retiene conexion entre lotes.
+        try:
+            db.execute(
+                update(KnowledgeRagSource)
+                .where(*scope, KnowledgeRagSource.status == SOURCE_STATUS_PROCESSING)
+                .values(updated_at=datetime.now(UTC))
+                .execution_options(synchronize_session=False)
+            )
+            db.commit()
+        finally:
+            db.rollback()
+
+    resumed = 0
+    embedded = 0
     try:
         require_live()
         store.ensure_collection()
-        store.delete_source(tenant_id, source_id)
         by_id = {p.id: p for p in parents}
+        payloads = {
+            c.id: payload_for_child(
+                c, by_id[c.parent_id], meta, tenant_id=tenant_id,
+                source_id=source_id, source_sha256=source_sha256, extractor=extractor,
+            )
+            for c in children
+        }
+        existing: dict[str, dict[str, Any]] = {}
+        existing_payloads = getattr(store, "existing_payloads", None)
+        if callable(existing_payloads):
+            existing = existing_payloads([c.id for c in children])
+        else:  # store sin checkpoint (dobles antiguos): comportamiento previo
+            store.delete_source(tenant_id, source_id)
+        pending = [
+            c for c in children
+            if not _payload_matches(existing.get(c.id), payloads[c.id])
+        ]
+        resumed = len(children) - len(pending)
         batch_size = max(int(embed_batch), 1)
-        for start in range(0, len(children), batch_size):
-            batch = children[start : start + batch_size]
+        for start in range(0, len(pending), batch_size):
+            batch = pending[start : start + batch_size]
             texts = [c.embed_text for c in batch]
             dense = embedder.dense_docs(texts, batch_size=batch_size)
             sparse = embedder.sparse_docs(texts)
             require_live()
             store.upsert(
                 [c.id for c in batch], dense, sparse,
-                [
-                    payload_for_child(
-                        c, by_id[c.parent_id], meta, tenant_id=tenant_id,
-                        source_id=source_id, source_sha256=source_sha256, extractor=extractor,
-                    )
-                    for c in batch
-                ],
+                [payloads[c.id] for c in batch],
             )
+            embedded += len(batch)
+            heartbeat()
+        prune_source = getattr(store, "prune_source", None)
+        if callable(prune_source):
+            require_live()
+            prune_source(tenant_id, source_id, {c.id for c in children})
         # Tomamos el mismo bloqueo que la retirada; una fuente retirada no
         # modifica marcadores de fuentes anteriores. El único I/O de red bajo
         # este bloqueo es el cambio de payload en tesis que sustituyen a otra.
@@ -497,6 +556,8 @@ def index_prechunked_source(
         "source_id": source_id,
         "parents": len(parents),
         "chunks": len(children),
+        "embedded_chunks": embedded,
+        "resumed_chunks": resumed,
         "max_chunk_tokens": max(c.token_count for c in children),
         "warnings": list(warnings),
     }
