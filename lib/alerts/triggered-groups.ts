@@ -486,6 +486,16 @@ function companyIdentity(item: TriggeredGroupable): string {
   return String(item.companyId ?? '');
 }
 
+/** Opinión/lista sin filing que lo corrobore: el mismo artículo menciona
+ *  a varias empresas y no es un hecho por ticker. Espejo del pliegue
+ *  editorial de alert_triage.dedup_keys. */
+function isOpinionList(item: TriggeredDedupable): boolean {
+  if (triggeredFamily(item.alert_type) !== 'news' || alertSourceForm(item)) return false;
+  const headlineText = alertSourceHeadline(item) ?? item.eventHeadline
+    ?? item.publicSourceHeadline ?? '';
+  return OPINION_LIST.test(headlineText);
+}
+
 function documentKey(item: TriggeredDedupable): string | null {
   if (!item.sourceUrl) return null;
   try {
@@ -505,7 +515,7 @@ function documentKey(item: TriggeredDedupable): string | null {
     const documentFamily = family === 'news' || family === 'insider' || family === 'filing'
       ? family : item.alert_type.toLowerCase();
     return JSON.stringify([
-      companyIdentity(item), url.host,
+      isOpinionList(item) ? '' : companyIdentity(item), url.host,
       documentFamily, url.pathname.replace(/\/+$/, ''), query.toString(),
       // Un enlace genérico de la SEC puede respaldar formularios distintos.
       item.eventForm ?? '', item.eventDate ?? '',
@@ -539,7 +549,10 @@ function headlineDayKey(item: TriggeredDedupable): string | null {
   const at = Date.parse(item.eventDate ?? item.triggeredAt ?? item.createdAt);
   if (!Number.isFinite(at)) return null;
   const day = new Date(at).toISOString().slice(0, 10);
-  return JSON.stringify([companyIdentity(item), 'news-headline-day', headline, day]);
+  return JSON.stringify([
+    isOpinionList(item) ? '' : companyIdentity(item),
+    'news-headline-day', headline, day,
+  ]);
 }
 
 /** Identidad de estado que se sustituye a sí mismo, o null si es un
