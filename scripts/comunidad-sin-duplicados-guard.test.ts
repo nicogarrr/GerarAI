@@ -39,7 +39,7 @@ test('listas compartidas: la biblioteca no repite las tuyas ni anuncia vacíos',
   assert.match(panel, /const hideMine =/);
   assert.match(panel, /const hideLibrary =/);
   // En tus listas no va «de @ti»; el recorte a 8 símbolos se declara.
-  assert.match(panel, /\{!list\.mine && \(/);
+  assert.match(panel, /\{!list\.mine && list\.author && \(/);
   assert.match(panel, /total > 8 \? ` · \+\$\{f\.formatNumber\(total - 8\)\}` : ''/);
 });
 
