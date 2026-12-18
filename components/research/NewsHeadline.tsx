@@ -37,8 +37,12 @@ export function NewsHeadline({ event }: { event: ResearchNewsEvent }) {
   // v4: el estado va ligado a {eventId, original, locale} (no solo locale):
   // una fila React reutilizada con otro evento/versión ignora el estado viejo.
   const key = `${event.id}|${original}|${locale}`;
+  const needsTranslation = event.headline_from_source !== false && isTranslatableFor(original, locale);
   const [translated, setTranslated] = useState<{key: string; text: string} | null>(
-    cachedTranslation && !hasWrongLanguageMarks(cachedTranslation, locale) ? {key, text: cachedTranslation} : null,
+    // Sin traducción que toque (titular ya en el idioma activo o generado
+    // por GerarAI) se pinta el original verbatim: una traducción cacheada
+    // de otra pasada no sustituye el titular de la fuente.
+    needsTranslation && cachedTranslation && !hasWrongLanguageMarks(cachedTranslation, locale) ? {key, text: cachedTranslation} : null,
   );
   // El intento de traducción ya resolvió sin texto: el titular que se ve es
   // el original de la fuente y se etiqueta como tal (antes no se decía nada
@@ -46,14 +50,13 @@ export function NewsHeadline({ event }: { event: ResearchNewsEvent }) {
   // El fallo también va por clave: un intento fallido de otro evento/locale
   // no etiqueta esta fila.
   const [failedKey, setFailedKey] = useState<string | null>(
-    !english && cachedTranslation && hasEnglishMarks(cachedTranslation) ? key : null,
+    needsTranslation && !english && cachedTranslation && hasEnglishMarks(cachedTranslation) ? key : null,
   );
   const translationFailed = failedKey === key;
   const ref = useRef<HTMLDivElement>(null);
-  const needsTranslation = event.headline_from_source !== false && isTranslatableFor(original, locale);
   // El estado va por titular Y por locale: cambiar de idioma (router.refresh
   // no vacía la caché modular) vuelve a pedir en vez de reutilizar texto viejo.
-  const usableTranslation = translated && translated.key === key ? translated.text : null;
+  const usableTranslation = needsTranslation && translated && translated.key === key ? translated.text : null;
   useEffect(() => {
     if (!needsTranslation || usableTranslation || !ref.current) return;
     let active = true;
