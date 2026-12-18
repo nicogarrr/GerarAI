@@ -69,7 +69,7 @@ export function FearGreedSection({ data, ti = esT, formatDate, retryAllowed = tr
             </div>
             {data === null || data.indicators.length === 0 ? (
                 <div role="status" className="mt-4 text-sm text-gray-400">
-                    <p>{ti('markets.cripto.fngUnavailable')}</p>
+                    <p>{ti(data === null ? 'markets.cripto.fngLoadError' : 'markets.cripto.fngUnavailable')}</p>
                     {retryAllowed ? <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
                         {ti('common.actions.retry')}
                     </Link> : null}
