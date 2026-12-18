@@ -209,15 +209,73 @@ class KnowledgeStore:
         ]
         self.client.upsert(self.collection, points=points, wait=True)
 
-    def delete_source(self, tenant_id: int | None, source_id: int) -> None:
-        from qdrant_client.models import FieldCondition, Filter, FilterSelector, MatchValue
+    def _source_filter(self, tenant_id: int | None, source_id: int):
+        from qdrant_client.models import FieldCondition, Filter, MatchValue
 
         must: Any = [FieldCondition(key="source_id", match=MatchValue(value=source_id))]
         if tenant_id is not None:
             must.append(FieldCondition(key="tenant_id", match=MatchValue(value=tenant_id)))
+        return Filter(must=must)
+
+    def delete_source(self, tenant_id: int | None, source_id: int) -> None:
+        from qdrant_client.models import FilterSelector
+
         self.client.delete(
-            self.collection, points_selector=FilterSelector(filter=Filter(must=must)), wait=True
+            self.collection,
+            points_selector=FilterSelector(filter=self._source_filter(tenant_id, source_id)),
+            wait=True,
         )
+
+    def existing_payloads(self, ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Payloads ya persistidos para esos ids (ingesta reanudable).
+
+        Los ids de hijo son deterministas (tenant:source:sha + ordinal), asi
+        que un reintento tras TimeLimitExceeded/despliegue puede saber que
+        lotes ya estan en Qdrant y no re-embeberlos. Solo payload, sin
+        vectores: es una lectura barata frente a re-inferir e5-large.
+        """
+        found: dict[str, dict[str, Any]] = {}
+        for start in range(0, len(ids), 256):
+            records = self.client.retrieve(
+                self.collection,
+                ids=ids[start : start + 256],
+                with_payload=True,
+                with_vectors=False,
+            )
+            for record in records:
+                found[str(record.id)] = dict(record.payload or {})
+        return found
+
+    def prune_source(self, tenant_id: int | None, source_id: int, keep_ids: set[str]) -> int:
+        """Borra los puntos de la fuente que ya no son de la version actual.
+
+        Sustituye al ``delete_source`` inicial de la ingesta: borrar al
+        principio destruia el progreso de cada intento (un documento que
+        tarda mas que el TimeLimit del actor nunca terminaba: cada
+        reintento re-embebia desde cero) y dejaba la fuente invisible
+        durante el reindexado. Podar al final limpia los ids de versiones
+        anteriores (otro sha/otro troceo) sin perder el checkpoint.
+        Devuelve cuantos puntos se borraron.
+        """
+        stale: list[Any] = []
+        offset = None
+        while True:
+            records, offset = self.client.scroll(
+                self.collection,
+                scroll_filter=self._source_filter(tenant_id, source_id),
+                limit=256,
+                offset=offset,
+                with_payload=False,
+                with_vectors=False,
+            )
+            stale.extend(record.id for record in records if str(record.id) not in keep_ids)
+            if offset is None:
+                break
+        for start in range(0, len(stale), 256):
+            self.client.delete(
+                self.collection, points_selector=stale[start : start + 256], wait=True
+            )
+        return len(stale)
 
     def mark_not_latest(self, tenant_id: int | None, source_ids: list[int]) -> None:
         """``is_latest=False`` en los puntos de las fuentes dadas (versiones de tesis sustituidas)."""
