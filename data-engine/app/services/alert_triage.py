@@ -77,6 +77,20 @@ usuario):
   el sufijo de bolsa (SAN y SAN.MC son la misma empresa): dos copias
   del mismo hecho con distinto sufijo contaban dos veces en la
   campana y ocupaban dos huecos de la lista.
+- Estado automático que se repite (nivel DCA/valoración/entry de una
+  empresa, entradas de un screener guardado): cada transición o periodo
+  creaba un hecho abierto nuevo y el anterior nunca se cerraba, así que
+  el contador era el historial acumulado (2.216 abiertos con solo 67
+  crítica/alta en el re-test del 2026-12-18), no el estado actual. Esos
+  avisos se pliegan por identidad de estado y manda el representante
+  más reciente, con ``grouped_count`` declarando las copias; una regla
+  del usuario (precio/tesis) nunca se pliega así: cada cruce es un hecho.
+- Ruido informativo caducado: un aviso automático ya en baja/info con
+  30+ días desde su disparo (la misma política que la poda segura del
+  backlog) deja de contar como abierto en campana, bandeja y resumen,
+  declarado aparte como caducado y visible en el historial hasta
+  archivarlo. Nunca crítica/alta efectiva, nunca precio/tesis ni una
+  regla del usuario, y reconocerlo lo saca de esta vía.
 - Dedup real: mismo hecho disparado por varias reglas (misma empresa,
   familia de alerta y URL fuente, o mismo titular normalizado el mismo
   día aunque cada medio enlace su copia) se pliega
@@ -117,6 +131,19 @@ OPPORTUNITY_PREFIXES = (
     "screen_", "savings", "portfolio_data", "earnings_reminder",
     "macro_reminder", "entry_level", "watchlist_digest",
 )
+
+# Avisos de ESTADO automático: el nivel actual de una empresa sustituye
+# al anterior; no son hechos distintos que se acumulen abiertos.
+STATE_LEVEL_PREFIXES = ("dca_level", "valuation_level", "entry_level")
+# Ruido informativo caducable del conteo abierto (ver is_stale_noise):
+# misma familia y edad que la poda segura de alert_backlog.
+STALE_NOISE_MIN_AGE = timedelta(days=30)
+STALE_NOISE_PREFIXES = (
+    *OPPORTUNITY_PREFIXES,
+    "tracked_news", "news", "insider", "filing", "new_filing",
+    "earnings_release", "earnings", "review", "macro", "dividend",
+)
+_NEVER_STALE = ("price_above", "price_below", "price_change", "thesis_invalidation")
 
 # Misma banda que valuation_level_provider.PLAUSIBILITY_BAND (no se
 # importa: este módulo es proyección de lectura sin dependencias).
@@ -548,10 +575,15 @@ class TriageRow:
     # neutral/mixed); None si el productor no la declaró.
     impact_direction: str | None = None
     price_rule_event: tuple | None = None
+    # Identidad de estado declarada por el productor cuando la empresa
+    # no la da (p. ej. el screener guardado de screen_new_matches).
+    state_identity: tuple | None = None
     # Salida del triaje.
     effective_severity: str = field(default="info")
     grouped_count: int = field(default=0)
     implausible: bool = field(default=False)
+    # Ruido informativo caducado: fuera del conteo abierto, en historial.
+    stale_noise: bool = field(default=False)
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -839,6 +871,48 @@ def price_rule_event(alert_type: str, row_id: int, metadata: dict, observation: 
     return (rule_id, operator, threshold, source, observed_on)
 
 
+def state_key(row: TriageRow) -> tuple | None:
+    """Identidad de un aviso de estado automático, o None si es un hecho.
+
+    Nivel DCA/valoración/entry: la empresa (sin sufijo de bolsa) y el
+    tipo; el nivel y el periodo son el VALOR del estado, no su identidad.
+    Screener: la identidad que declara el productor. Sin empresa ni
+    identidad declarada no se adivina: dos avisos sin empresa no son el
+    mismo estado. Una regla del usuario nunca entra aquí.
+    """
+    if row.user_rule:
+        return None
+    if row.state_identity is not None:
+        return ("state", *row.state_identity)
+    alert_type = (row.alert_type or "").lower()
+    if alert_type.startswith(STATE_LEVEL_PREFIXES):
+        company = _company_key(row)
+        if company:
+            return ("state", company, alert_type)
+    return None
+
+
+def is_stale_noise(row: TriageRow, now: datetime) -> bool:
+    """¿Ruido informativo caducado fuera del conteo abierto?
+
+    Misma política que la poda segura (alert_backlog.is_archive_candidate)
+    aplicada al conteo: severidad efectiva baja/info, 30+ días desde el
+    disparo (no desde el hecho enlazado, que puede ser viejo en un aviso
+    nuevo) y familia informativa. Solo ``open``: lo reconocido o
+    silenciado por el usuario sigue su vía, y precio/tesis/regla propia
+    nunca caducan solos.
+    """
+    if row.status != "open" or row.user_rule:
+        return False
+    if row.effective_severity not in ("low", "info"):
+        return False
+    alert_type = (row.alert_type or "").lower()
+    if alert_type in _NEVER_STALE or not alert_type.startswith(STALE_NOISE_PREFIXES):
+        return False
+    at = _aware(row.triggered_at) or _aware(row.created_at)
+    return at is not None and now - at >= STALE_NOISE_MIN_AGE
+
+
 def dedup_key(row: TriageRow) -> tuple:
     """Identidad del hecho, no de la fila: varias reglas, un aviso."""
     # Identidad de empresa por ticker cuando consta: dos filas Company
@@ -847,6 +921,11 @@ def dedup_key(row: TriageRow) -> tuple:
     # campana contaba el mismo aviso dos veces.
     company = _company_key(row)
     family = _family(row.alert_type)
+    # Estado automático: una sola identidad por empresa/tipo (o screener),
+    # sin que el titular con el nivel/fecha de cada periodo lo separe.
+    state = state_key(row)
+    if state is not None:
+        return state
     # El evento enlazado manda sobre la URL: varias reglas sobre la
     # misma noticia pueden guardar source_url distintas (agregador,
     # medio, ficha) y son un solo hecho, no uno por URL.
@@ -913,7 +992,7 @@ def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
     Fuera de noticias se conserva la clave única de ``dedup_key``: un
     titular repetido no debe plegar dos documentos distintos.
     """
-    if _family(row.alert_type) != "news":
+    if state_key(row) is not None or _family(row.alert_type) != "news":
         return (dedup_key(row),)
     company = _company_key(row)
     keys: list[tuple] = []
@@ -978,10 +1057,25 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
         groups.setdefault(find(index), []).append(row)
     representatives = []
     for group in groups.values():
-        # Dentro del duplicado manda la copia abierta, la severidad
-        # efectiva más alta y el disparo más reciente (sort_key).
-        representative = min(
-            group, key=lambda item: (not is_open(item, now), sort_key(item)))
+        states = {state_key(item) for item in group}
+        if len(group) > 1 and len(states) == 1 and None not in states:
+            # Estado automático: manda la lectura más reciente, no la de
+            # mayor severidad histórica (un nivel 4 de hace un mes no es
+            # el estado de hoy si ayer bajó a nivel 1) ni una copia
+            # abierta vieja si la última ya se reconoció o resolvió.
+            representative = max(
+                group,
+                key=lambda item: (
+                    (_aware(item.triggered_at) or _aware(item.created_at)
+                     or datetime.min.replace(tzinfo=UTC)).timestamp(),
+                    item.id,
+                ),
+            )
+        else:
+            # Dentro del duplicado manda la copia abierta, la severidad
+            # efectiva más alta y el disparo más reciente (sort_key).
+            representative = min(
+                group, key=lambda item: (not is_open(item, now), sort_key(item)))
         representative.grouped_count = len(group) - 1
         representatives.append(representative)
 
@@ -1004,4 +1098,6 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
             row.effective_severity = "medium"
         else:
             actionable_seen[company] = actionable_seen.get(company, 0) + 1
+    for row in result:
+        row.stale_noise = is_stale_noise(row, now)
     return sorted(result, key=sort_key)
