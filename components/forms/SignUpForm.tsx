@@ -4,6 +4,7 @@ import {useForm, type FieldErrors} from "react-hook-form";
 import {Button} from "@/components/ui/button";
 import InputField from "@/components/forms/InputField";
 import {useT} from "@/lib/i18n/client";
+import { useAuthPublicHref } from '@/components/auth/AuthNavigationLocale';
 import {CountrySelectField} from "@/components/forms/CountrySelectField";
 import FooterLink from "@/components/forms/FooterLink";
 import {signUpWithEmail} from "@/lib/actions/auth.actions";
@@ -30,6 +31,7 @@ type SignUpFormProps = { signUpOpen: boolean; inviteOnly?: boolean; invitationsE
 
 const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false, formToken = '', oauthProviders = [], intent = null }: SignUpFormProps) => {
     const t = useT();
+    const authHref = useAuthPublicHref();
     const router = useRouter()
     const [registeredState, setRegisteredState] = React.useState<PendingAccountState | null>(null);
     // Sin JS aún no hay onSubmit: un submit nativo haría GET con los campos en la
@@ -148,7 +150,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     <p className="text-base font-semibold text-gray-200">{t('auth.signUp.closedTitle')}</p>
                     <p className="mt-1 text-base leading-6 text-gray-200/90">
                         {t('auth.signUp.closedBody')}{' '}
-                        <a href="/sign-in" className="underline underline-offset-4 hover:text-gray-200 inline-flex min-h-11 items-center">
+                        <a href={authHref('/sign-in')} className="underline underline-offset-4 hover:text-gray-200 inline-flex min-h-11 items-center">
                             {t('auth.signUp.closedSignIn')}
                         </a>
                         .
@@ -156,7 +158,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     {invitationsEnabled ? (
                         <p className="mt-2 text-base leading-6 text-gray-200/90">
                             {t('auth.signUp.inviteBody')}{' '}
-                            <a href="/sign-up?invitacion=1" className="underline underline-offset-4 hover:text-gray-200 inline-flex min-h-11 items-center">
+                            <a href={authHref('/sign-up?invitacion=1')} className="underline underline-offset-4 hover:text-gray-200 inline-flex min-h-11 items-center">
                                 {t('auth.signUp.inviteLink')}
                             </a>
                             .
@@ -170,7 +172,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     <p className="text-base font-semibold text-teal-200">{t('auth.signUp.inviteOnlyTitle')}</p>
                     <p className="mt-1 text-base leading-6 text-teal-100/90">
                         {t('auth.signUp.inviteOnlyBody')}{' '}
-                        <a href="/sign-up" className="underline underline-offset-4 hover:text-teal-100 inline-flex min-h-11 items-center">
+                        <a href={authHref('/sign-up')} className="underline underline-offset-4 hover:text-teal-100 inline-flex min-h-11 items-center">
                             {t('auth.signUp.inviteOnlyLink')}
                         </a>
                         .
@@ -271,7 +273,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         <li>
                             <a
                                 className="flex min-h-11 items-center rounded-lg border border-input px-3 py-2 text-sm text-accent-ink underline underline-offset-2 hover:bg-surface-2"
-                                href="/terminos"
+                                href={authHref('/terminos')}
                                 target="_blank"
                                 rel="noreferrer"
                             >
@@ -281,7 +283,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         <li>
                             <a
                                 className="flex min-h-11 items-center rounded-lg border border-input px-3 py-2 text-sm text-accent-ink underline underline-offset-2 hover:bg-surface-2"
-                                href="/privacidad"
+                                href={authHref('/privacidad')}
                                 target="_blank"
                                 rel="noreferrer"
                             >

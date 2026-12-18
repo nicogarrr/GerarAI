@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useT } from '@/lib/i18n/client';
+import { useAuthPublicHref } from '@/components/auth/AuthNavigationLocale';
 import type { OAuthProviderId } from '@/lib/auth/oauth-providers';
 
 /**
@@ -58,6 +59,7 @@ type Props = {
 
 export default function SocialSignInButtons({ providers, callbackURL = '/inicio', errorCallbackURL = '/sign-in' }: Props) {
     const t = useT();
+    const authHref = useAuthPublicHref();
     const [starting, setStarting] = useState<OAuthProviderId | null>(null);
     const [failed, setFailed] = useState(false);
 
@@ -112,11 +114,11 @@ export default function SocialSignInButtons({ providers, callbackURL = '/inicio'
             ) : null}
             <p className="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-base leading-6 text-gray-400">
                 <span>{t('auth.social.legalPrefix')}</span>
-                <Link href="/terminos" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-gray-200">
+                <Link href={authHref('/terminos')} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-gray-200">
                     {t('auth.signUp.termsLink')}
                 </Link>
                 <span>{t('auth.social.legalMiddle')}</span>
-                <Link href="/privacidad" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-gray-200">
+                <Link href={authHref('/privacidad')} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-gray-200">
                     {t('auth.signUp.privacyLink')}
                 </Link>
                 <span>{t('auth.social.legalSuffix')}</span>
