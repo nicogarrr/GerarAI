@@ -35,6 +35,19 @@ justo, 2026-10-30):
   «Sin valor justo» con el motivo de cuarentena y sin rango ni ratio.
   Dentro de banda el orientativo sigue visible etiquetado; el extremo
   publicable/revisado sigue visible con su aviso (sin margen).
+* Banda de revisión explícita ⅓x–3x (re-auditoría 2026-12-18): un
+  candidato de motor a ~3,1x —o con el base fuera de esa banda aunque
+  el esperado quede dentro— no se sirve como firme sin revisión
+  explícita registrada para esa cifra, aunque la corrida persistida
+  dijera ``publishable`` con las reglas anteriores. Se degrada a
+  orientativo con el mismo bloqueo/motivo del motor
+  (``plausibility_explicit_review_required``); fuera de 0,2x–5x entra
+  además la cuarentena de arriba. Una tesis publicada ES la revisión
+  explícita: conserva su cifra con el aviso de banda. Esperado, base
+  y rango de la misma corrida deben además cuadrar entre sí en la
+  lectura: si el valor no es el esperado o base/esperado caen fuera
+  del rango, la lectura sale no publicable con el motivo, no firme
+  con el rango borrado en silencio.
 """
 
 from __future__ import annotations
@@ -42,7 +55,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from sqlalchemy import desc, func, select
@@ -56,6 +69,12 @@ from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_i
 from app.services.date_format import readable_date
 from app.services.decision_valuation_units import listed_basis, positive_value, value_currency
 from app.services.thesis_publication_gate import thesis_withheld_reasons
+from app.valuation.guardrails import (
+    EXPLICIT_REVIEW_RATIO_BAND,
+    PLAUSIBILITY_REVIEW_BLOCKER,
+    explicit_review_approved,
+    ratio_outside_band,
+)
 from app.valuation.margin_convention import FAIR_VALUE_RATIO_BAND, REASON_RATIO_OUT_OF_BAND, guarded_upside
 
 logger = logging.getLogger(__name__)
@@ -127,6 +146,14 @@ class Candidate:
     # Bloqueos de publicación de la corrida (orientativo): viajan con la
     # cifra para que ninguna superficie diga «no publicable» sin motivos.
     publication_blockers: tuple[str, ...] = ()
+    # Revisión explícita registrada para esta cifra (o tesis publicada,
+    # que es la revisión): sin ella, fuera de ⅓x–3x no hay firme.
+    explicit_review: bool = False
+    # Degradado en choose() por la banda de revisión: era una corrida
+    # final publicable, no un borrador, así que no caduca como borrador
+    # orientativo; se sirve etiquetado con su bloqueo (o en cuarentena
+    # si además sale de 0,2x–5x).
+    review_downgraded: bool = False
 
 
 
@@ -154,15 +181,71 @@ def _positive(raw: object) -> float | None:
     return value if math.isfinite(value) and value > 0 else None
 
 
+def _review_figures(candidate: Candidate) -> list[dict]:
+    """Cifras centrales fuera de la banda de revisión ⅓x–3x.
+
+    Esperado (``value`` es el esperado si existe) y base, contra el
+    precio comparable de la misma corrida. Sin precio comparable no se
+    inventa la banda. Con revisión explícita no hay figuras que
+    bloqueen: la revisión es justamente lo que la banda exige.
+    """
+    if candidate.explicit_review:
+        return []
+    price = candidate.comparable_price
+    if price is None or isinstance(price, bool) or not math.isfinite(price) or price <= 0:
+        return []
+    figures = []
+    for name, figure in (("esperado", candidate.value), ("base", candidate.base_value)):
+        if figure is None or isinstance(figure, bool) or not math.isfinite(figure) or figure <= 0:
+            continue
+        ratio = figure / price
+        if ratio_outside_band(ratio, EXPLICIT_REVIEW_RATIO_BAND):
+            figures.append({"figure": name, "ratio_to_price": ratio})
+    return figures
+
+
+def _review_warning(figures: list[dict]) -> dict:
+    """Aviso de banda de revisión: misma forma que emite el motor."""
+    detail = " y ".join(
+        f"el valor {item['figure']} es {item['ratio_to_price']:.2f}x el precio".replace(".", ",")
+        for item in figures
+    )
+    outside = any(
+        ratio_outside_band(item["ratio_to_price"], FAIR_VALUE_RATIO_BAND)
+        for item in figures
+    )
+    band_text = (
+        "fuera de la banda de plausibilidad 0,2x–5x y de la banda de "
+        "revisión explícita ⅓x–3x"
+        if outside
+        else "fuera de la banda de revisión explícita ⅓x–3x "
+        "(dentro de la de plausibilidad 0,2x–5x)"
+    )
+    return {
+        "code": PLAUSIBILITY_REVIEW_BLOCKER,
+        "band": list(EXPLICIT_REVIEW_RATIO_BAND),
+        "plausibility_band": list(FAIR_VALUE_RATIO_BAND),
+        "ratio_to_price": figures[0]["ratio_to_price"],
+        "figures": figures,
+        "message_es": f"Valoración {band_text} frente al precio: {detail}.",
+    }
+
+
 def _computed_plausibility_warning(candidate: Candidate) -> dict | None:
-    """Banda 0,2x-5x calculada en el punto único (BRM-04).
+    """Bandas calculadas en el punto único (BRM-04 + revisión explícita).
 
     El aviso del motor manda si existe; si el motor no lo emitió pero el
     candidato trae el precio comparable de su corrida, la banda se calcula
     aquí desde value/precio. Sin precio comparable no se inventa nada.
+    Sin revisión explícita, fuera de ⅓x–3x el aviso es el de revisión
+    (con su banda y figuras); con revisión, solo queda el aviso
+    histórico fuera de 0,2x–5x.
     """
     if candidate.plausibility_warning:
         return candidate.plausibility_warning
+    figures = _review_figures(candidate)
+    if figures:
+        return _review_warning(figures)
     price = candidate.comparable_price
     if price is None or isinstance(price, bool) or not math.isfinite(price) or price <= 0:
         return None
@@ -177,6 +260,62 @@ def _computed_plausibility_warning(candidate: Candidate) -> dict | None:
     if math.isfinite(ratio):
         warning["ratio_to_price"] = ratio
     return warning
+
+
+def _apply_review_band(engine: Candidate | None) -> Candidate | None:
+    """Degrada a orientativo el motor fuera de ⅓x–3x sin revisión.
+
+    Defensa en el punto canónico para corridas persistidas con reglas
+    anteriores (un 3,1x «publicable» de ayer no amanece firme hoy) y
+    para cualquier motor que no pase por los guardarraíles. El bloqueo
+    y el motivo son los mismos que emite el motor; si ya era
+    orientativo, se le añade el motivo que le faltaba para que diario,
+    analistas, rango, memo y cartera digan lo mismo.
+    """
+    if engine is None:
+        return None
+    figures = _review_figures(engine)
+    if not figures and not engine.explicit_review:
+        # El motor ya declaró el bloqueo en su aviso (p. ej. sin precio
+        # comparable en el payload persistido): manda su declaración.
+        declared = engine.plausibility_warning or {}
+        if declared.get("code") == PLAUSIBILITY_REVIEW_BLOCKER:
+            raw_figures = declared.get("figures")
+            if isinstance(raw_figures, list) and raw_figures:
+                figures = [
+                    item for item in raw_figures
+                    if isinstance(item, dict)
+                    and isinstance(item.get("ratio_to_price"), (int, float))
+                ]
+            elif isinstance(declared.get("ratio_to_price"), (int, float)):
+                figures = [{
+                    "figure": "esperado",
+                    "ratio_to_price": float(declared["ratio_to_price"]),
+                }]
+    if not figures:
+        # Publicable con bloqueos declarados es la misma contradicción:
+        # compite y se sirve como orientativo con sus motivos.
+        if engine.publishable and engine.publication_blockers:
+            return replace(engine, publishable=False, review_downgraded=True)
+        return engine
+    warning = _review_warning(figures)
+    reason = (
+        warning["message_es"]
+        + " Sin una revisión explícita registrada para esta cifra se "
+        "muestra como orientación en revisión, no como valoración firme."
+    )
+    blockers = engine.publication_blockers
+    if PLAUSIBILITY_REVIEW_BLOCKER not in blockers:
+        blockers = (*blockers, PLAUSIBILITY_REVIEW_BLOCKER)
+    warnings = engine.warnings if reason in engine.warnings else (*engine.warnings, reason)
+    return replace(
+        engine,
+        publishable=False,
+        review_downgraded=engine.review_downgraded or engine.publishable,
+        publication_blockers=blockers,
+        plausibility_warning=warning,
+        warnings=warnings,
+    )
 
 
 def _extreme_nonpublishable(candidate: Candidate) -> bool:
@@ -242,6 +381,10 @@ def choose(
     y su razon acompaña al «Sin valor justo».
     """
     today = today or date.today()
+    # Banda de revisión explícita antes que la precedencia: un motor
+    # fuera de ⅓x–3x sin revisión no compite como publicable contra la
+    # tesis ni se sirve firme si no hay tesis.
+    engine = _apply_review_band(engine)
     thesis_age = (
         (today - thesis.as_of).days if thesis is not None and thesis.as_of is not None else None
     )
@@ -288,7 +431,7 @@ def choose(
         return reading
     if thesis is not None:
         return _reading("tesis", thesis, stale=True, rule="tesis_antigua")
-    if engine is not None and engine_orientative_fresh:
+    if engine is not None and (engine_orientative_fresh or engine.review_downgraded):
         if _extreme_nonpublishable(engine):
             return _quarantine_reading(engine)
         return _reading("motor_orientativo", engine, stale=False, rule="motor_orientativo")
@@ -461,12 +604,32 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
     scenario_range = None
     range_low = _published_positive(candidate.range_low)
     range_high = _published_positive(candidate.range_high)
+    # Coherencia esperado/base/rango de la MISMA corrida en la lectura:
+    # el valor canónico ES el esperado si existe, y base y esperado caen
+    # dentro del rango bajista–alcista. Si no, son cifras de corridas o
+    # modelos distintos conviviendo (diario decía una, rango/memo otra):
+    # la lectura sale no publicable con el bloqueo y el motivo, y el
+    # rango se retiene declarado, no borrado en silencio con la cifra
+    # firme al lado.
+    coherence_blockers: list[str] = []
+    coherence_reasons: list[str] = []
+    if (
+        value is not None
+        and expected_value is not None
+        and abs(value - expected_value) > max(0.01, abs(expected_value) * 0.001)
+    ):
+        coherence_blockers.append("scenario_expected_mismatch")
+        coherence_reasons.append(
+            f"El valor justo ({value:.2f}) no es el valor esperado de su "
+            f"corrida ({expected_value:.2f}): son cifras de corridas o "
+            "modelos distintos y no se sirven como valoración firme "
+            "hasta recalcular una sola tabla de escenarios."
+        )
     if range_low is not None and range_high is not None and range_low < range_high:
         # El rango debe CONTENER las cifras de su misma corrida que se
         # publican junto a él (valor/base/esperado): un rango que deja el
         # base o el esperado fuera es de otra corrida o está roto, y
-        # pintarlo junto a la cifra contradice la propia lectura. Fuera el
-        # rango, nunca la cifra ni un rango recortado a mano.
+        # pintarlo junto a la cifra contradice la propia lectura.
         contained = all(
             figure is None
             or range_low * (1 - 1e-9) <= figure <= range_high * (1 + 1e-9)
@@ -474,9 +637,26 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         )
         if contained:
             scenario_range = {"low": range_low, "high": range_high}
+        else:
+            coherence_blockers.append("scenario_order_inverted")
+            coherence_reasons.append(
+                "El escenario base o el valor esperado caen fuera del "
+                f"rango de escenarios ({range_low:.2f}–{range_high:.2f}): "
+                "la tabla no cuadra consigo misma, así que el rango se "
+                "retiene y la cifra se muestra como orientación en "
+                "revisión, no como valoración firme."
+            )
     plausibility_warning = _computed_plausibility_warning(candidate)
     if plausibility_warning:
-        label += " · fuera de banda de plausibilidad"
+        label += (
+            " · revisión explícita pendiente"
+            if plausibility_warning.get("code") == PLAUSIBILITY_REVIEW_BLOCKER
+            else " · fuera de banda de plausibilidad"
+        )
+    blockers = list(candidate.publication_blockers)
+    for code in coherence_blockers:
+        if code not in blockers:
+            blockers.append(code)
     return {
         "value": value,
         "scenario_range": scenario_range,
@@ -486,17 +666,20 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         **({"method_label": candidate.method_label} if candidate.method_label else {}),
         **({"warnings": list(candidate.warnings)} if candidate.warnings and source != "tesis" else {}),
         **({"plausibility_warning": plausibility_warning} if plausibility_warning else {}),
-        # Una tesis publicada es una cifra final; el motor solo si es publicable.
-        "publishable": source != "motor_orientativo",
+        # Una tesis publicada es una cifra final; el motor solo si es
+        # publicable. Con bloqueos de publicación o incoherencia
+        # esperado/base/rango ninguna fuente sale firme: el mismo
+        # publishable=False y los mismos motivos en todas las superficies.
+        "publishable": source != "motor_orientativo" and not blockers,
         "as_of": candidate.as_of.isoformat() if candidate.as_of else None,
         "thesis_version": candidate.thesis_version,
         "stale": stale,
         "rule": rule,
-        "reason": None,
+        "reason": " ".join(coherence_reasons) or None,
         "missing_inputs": [],
         "base_value": base_value,
         "expected_value": expected_value,
-        "publication_blockers": list(candidate.publication_blockers),
+        "publication_blockers": blockers,
     }
 
 
@@ -688,6 +871,8 @@ def thesis_candidates(
             value=value,
             as_of=_as_date(row.updated_at) or _as_date(row.created_at),
             publishable=True,
+            # Tesis publicada = revisión explícita de esa cifra.
+            explicit_review=True,
             thesis_version=int(row.version),
             inputs_fresh=freshness.get(int(row.company_id)),
             model_current=model_current.get(int(row.company_id)),
@@ -948,13 +1133,33 @@ def _plausibility_warning(payload: object) -> dict | None:
     ratio = warning.get("ratio_to_price")
     if not isinstance(message, str) or not message.strip():
         return None
-    out: dict = {"code": "fair_value_far_from_price", "message_es": message.strip()[:400]}
+    code = warning.get("code")
+    out: dict = {
+        "code": code if code in (
+            "fair_value_far_from_price", PLAUSIBILITY_REVIEW_BLOCKER,
+            "plausibility_explicit_review_approved",
+        ) else "fair_value_far_from_price",
+        "message_es": message.strip()[:400],
+    }
     if isinstance(ratio, (int, float)) and not isinstance(ratio, bool) and math.isfinite(ratio):
         out["ratio_to_price"] = float(ratio)
-    band = warning.get("band")
-    if (isinstance(band, (list, tuple)) and len(band) == 2
-            and all(isinstance(x, (int, float)) and math.isfinite(x) for x in band)):
-        out["band"] = [float(band[0]), float(band[1])]
+    for key in ("band", "plausibility_band"):
+        band = warning.get(key)
+        if (isinstance(band, (list, tuple)) and len(band) == 2
+                and all(isinstance(x, (int, float)) and math.isfinite(x) for x in band)):
+            out[key] = [float(band[0]), float(band[1])]
+    figures = warning.get("figures")
+    if isinstance(figures, list):
+        clean = [
+            {"figure": str(item["figure"]), "ratio_to_price": float(item["ratio_to_price"])}
+            for item in figures
+            if isinstance(item, dict)
+            and item.get("figure") in ("esperado", "base")
+            and isinstance(item.get("ratio_to_price"), (int, float))
+            and math.isfinite(item["ratio_to_price"])
+        ]
+        if clean:
+            out["figures"] = clean
     return out
 
 
@@ -982,6 +1187,12 @@ def _engine_plausibility_warning(payload: dict, listed_value: float) -> dict | N
     price = None if isinstance(raw_price, bool) else _positive(raw_price)
     if price is None:
         return legacy
+    if legacy and legacy.get("code") in (
+        PLAUSIBILITY_REVIEW_BLOCKER, "plausibility_explicit_review_approved"
+    ):
+        # Dentro de 0,2x–5x pero fuera de ⅓x–3x: el aviso de revisión
+        # del motor es el motivo que viaja, no se descarta por plausible.
+        return legacy
     if guarded_upside(listed_value, price)[1] != REASON_RATIO_OUT_OF_BAND:
         return None
     ratio = listed_value / price
@@ -993,6 +1204,30 @@ def _engine_plausibility_warning(payload: dict, listed_value: float) -> dict | N
     if math.isfinite(ratio):
         warning["ratio_to_price"] = ratio
     return warning
+
+
+def _explicit_review_of(payload: object, value: float) -> bool:
+    """Revisión explícita registrada y válida para valor y base.
+
+    Misma validación fail-closed del motor (quién, cuándo, ratio que
+    cuadra con cada cifra fuera de banda); una etiqueta sin piezas en
+    el payload persistido no desbloquea nada en la lectura canónica.
+    """
+    if not isinstance(payload, dict):
+        return False
+    price = _comparable_price(payload)
+    if price is None:
+        return False
+    base = _base_expected(payload, payload.get("base_value"), payload.get("expected_value"))["base_value"]
+    ratios = [
+        figure / price
+        for figure in (value, base)
+        if figure is not None and figure > 0
+        and ratio_outside_band(figure / price, EXPLICIT_REVIEW_RATIO_BAND)
+    ]
+    if not ratios:
+        return False
+    return explicit_review_approved(payload, ratios) is not None
 
 
 def _method_label(payload: object) -> str | None:
@@ -1286,6 +1521,7 @@ def persisted_engine_readings(
             **_scenario_range(payload, payload.get("bear_value"), payload.get("bull_value")),
             **_base_expected(payload, payload.get("base_value"), payload.get("expected_value")),
             publication_blockers=_blockers_of(payload),
+            explicit_review=_explicit_review_of(payload, value),
         )
     if gaps is not None:
         models_by_company = {int(model.company_id): model for model in models}
@@ -1553,6 +1789,7 @@ def resolve_fair_value(
                     **_scenario_range(result, result.get("bear_value"), result.get("bull_value")),
                     **_base_expected(result, result.get("base_value"), result.get("expected_value")),
                     publication_blockers=_blockers_of(result),
+                    explicit_review=_explicit_review_of(result, value),
                 )
             elif result.get("status") in ("insufficient_data", "quema_de_caja"):
                 # El motor respondio: con los datos actuales no hay cifra (o hay
