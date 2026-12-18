@@ -102,3 +102,72 @@ def test_direccion_manda_sobre_materialidad():
     assert by_id[5] == "high"
     assert by_id[6] == "critical"
     assert by_id[7] == "high"
+
+
+def test_historia_reescrita_una_pieza_impacto_mixto_no_critica():
+    """La misma historia que Noticias agrupa en una fila «3 fuentes»
+    llegaba a Alertas como tres tarjetas con severidad e impacto
+    contradictorios (crítica negativa, alta positiva, media neutra):
+    cada copia traía URL y titular reescrito propios y la identidad
+    exacta no las encontraba."""
+    rows = triage([
+        _news(1, "AST SpaceMobile and AT&T expand FirstNet satellite "
+                 "coverage for first responders",
+              ticker="ASTS", severity="critical",
+              impact_direction="negative"),
+        _news(2, "AT&T and AST SpaceMobile bring FirstNet satellite "
+                 "coverage to responders",
+              ticker="ASTS", severity="high",
+              impact_direction="positive",
+              source_url="https://otro.example/firstnet"),
+        _news(3, "FirstNet first responders gain AST SpaceMobile "
+                 "satellite coverage through AT&T",
+              ticker="ASTS", severity="medium",
+              impact_direction="neutral",
+              source_url="https://tercero.example/firstnet"),
+        # Hecho distinto de la misma empresa el mismo día: no se pliega
+        # por compartir nombre y tema con la historia agrupada.
+        _news(4, "AST SpaceMobile launches BlueBird satellite from "
+                 "Cape Canaveral spaceport",
+              ticker="ASTS", severity="high",
+              impact_direction="positive",
+              source_url="https://cuarto.example/bluebird"),
+    ], NOW)
+    by_id = {row.id: row for row in rows}
+    assert set(by_id) == {1, 4}
+    # Una pieza con las copias declaradas; impacto de la historia
+    # (mixto, como en Noticias) y nunca crítica por una sola copia.
+    assert by_id[1].grouped_count == 2
+    assert by_id[1].impact_direction == "mixed"
+    assert by_id[1].effective_severity == "high"
+
+
+def test_reescritura_no_pliega_cifras_distintas_ni_opinion_tine():
+    rows = triage([
+        # Precio objetivo 110 frente a 95: hechos distintos aunque la
+        # plantilla del titular sea la misma.
+        _news(1, "BofA raises ASTS price target to 110 on satellite outlook",
+              ticker="ASTS", severity="high",
+              impact_direction="positive"),
+        _news(2, "Goldman cuts ASTS price target to 95 on satellite outlook",
+              ticker="ASTS", severity="critical",
+              impact_direction="negative",
+              source_url="https://otro.example/pt95"),
+        # La opinión republicada de la misma historia se pliega tras el
+        # hecho y no tiñe su impacto ni lo convierte en mixto.
+        _news(3, "AST SpaceMobile and AT&T expand FirstNet satellite "
+                 "coverage for first responders",
+              ticker="ASTS", severity="critical",
+              impact_direction="negative",
+              source_url="https://tercero.example/hecho"),
+        _news(4, "The bull case for AST SpaceMobile FirstNet satellite "
+                 "coverage responders",
+              ticker="ASTS", severity="critical",
+              impact_direction="positive",
+              source_url="https://cuarto.example/opinion"),
+    ], NOW)
+    by_id = {row.id: row for row in rows}
+    assert {1, 2} <= set(by_id)
+    assert by_id[3].grouped_count == 1
+    assert by_id[3].impact_direction == "negative"
+    assert by_id[3].effective_severity == "critical"
