@@ -6,6 +6,7 @@ import { thesisIsPublic } from '@/lib/research/thesis-publication';
 import { isCashBurn } from '@/lib/research/cash-burn';
 import { modelIsPublishable } from '@/lib/research/coverage-state';
 import { LeanSealBadge } from '@/components/research/LeanSealBadge';
+import { isPlaceholderThesisText } from '@/lib/research/thesis-placeholder';
 
 export type ThesisTextVersion = {
   status: string; version: number; created_at?: string | null; executive_summary?: string | null; shared?: boolean;
@@ -85,6 +86,13 @@ export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: {
 export function ThesisSummary({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: ThesisModel; locale?: Locale }) {
   const t = createTranslator(locale);
   if (!canShowThesisText(thesis, model)) return <WithheldThesisText thesis={thesis} model={model} locale={locale} />;
+  // Contenido plantilla (resumen de hueco del motor) no es una tesis: una
+  // línea de estado honesta en vez del placeholder presentado como análisis.
+  if (isPlaceholderThesisText(thesis.executive_summary)) {
+    return <p role="note" className="mt-3 text-sm leading-6 text-gray-400">
+      {t('research.thesisWithheld.placeholderState', { version: thesis.version })}
+    </p>;
+  }
   const draft = isReadableDraftThesis(thesis) && !canShowThesisFigures(thesis, model);
   return <>
     {draft ? (
