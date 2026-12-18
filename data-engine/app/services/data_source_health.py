@@ -49,8 +49,13 @@ SUPPLEMENTARY_SOURCES = frozenset({"gdelt"})
 # salud) los carriles que alimentan precios/fundamentales/FX de cartera;
 # el resto sigue visible con su estado real en el detalle autenticado
 # de /api/data-sources, y las noticias tienen su propio componente.
+# Stooq queda FUERA del agregado: es un carril de respaldo (hay fallbacks
+# Finnhub/FMP para precio/fundamentales), no una fuente primaria; su
+# circuito abierto degradaba «providers» y pintaba la banda aunque el
+# resto sirviera dato fresco. Sigue en el registro y en el detalle de
+# /api/data-sources con su estado real; ni degrada ni prueba salud.
 AGGREGATE_SOURCES = frozenset(
-    {"yahoo_finance", "sec_edgar", "esef", "ecb", "ecb_data", "stooq"}
+    {"yahoo_finance", "sec_edgar", "esef", "ecb", "ecb_data"}
 )
 
 

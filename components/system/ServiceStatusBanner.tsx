@@ -1,6 +1,7 @@
 'use client';
 
 import { Info, RefreshCw, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -22,6 +23,37 @@ const DISMISS_KEY = 'gerarai:service-banner-dismissed';
 const CHECK_TIMEOUT_MS = PROBE_CLIENT_TIMEOUT_MS;
 
 type Labels = { degraded: string; unknown: string; details: string };
+
+// Rutas que muestran precio o fundamentales: solo ahí avisa un degradado
+// SOLO de proveedores. En comunidad, ajustes, biblioteca (knowledge),
+// moderación y demás pantallas sin dato de mercado era ruido permanente
+// en cada página; el degradado genérico, el «sin comprobar» y la caída
+// siguen siendo globales. Lista blanca (no negra): una ruta nueva sin
+// precio no hereda el aviso por omisión.
+const PROVIDER_DATA_PREFIXES = [
+  '/empresa', '/inicio', '/hoy', '/portfolio', '/watchlist', '/stocks',
+  '/research', '/mercados', '/screener', '/screeners', '/comparador',
+  '/discover', '/search', '/alerts', '/calendar', '/cripto', '/dca',
+  '/insider', '/ownership', '/politicos', '/propicks', '/recomendaciones',
+  '/risk', '/cuellos', '/deals', '/paper-trading', '/track-record',
+  '/temas', '/macro-calendar', '/knowledge-graph', '/demo', '/ejemplo', '/t',
+] as const;
+// Dentro de /research, noticias/fuentes/asistente y el foro de una ficha
+// no pintan precio ni fundamentales propios.
+const PROVIDER_DATA_EXCLUSIONS = [
+  '/research/news', '/research/sources', '/research/assistant',
+] as const;
+
+export function isProviderDataRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  // Prefijo de idioma (/en/...) no cambia la pantalla.
+  const path = (pathname.replace(/^\/en(?=\/|$)/, '') || '/').replace(/\/$/, '') || '/';
+  if (path === '/') return true;
+  if (PROVIDER_DATA_EXCLUSIONS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return false;
+  if (/^\/research\/[^/]+\/foro(?:\/|$)/.test(path)) return false;
+  return PROVIDER_DATA_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
 type Status = BackendStatus | 'unknown';
 
 // Solo la IA degradada (cuota agotada hasta su renovación) no es una
@@ -121,6 +153,7 @@ export function ServiceStatusBanner(labels: Labels) {
 }
 
 function StatusProbe({ degraded, unknown, details }: Labels) {
+  const pathname = usePathname();
   const t = useT();
   const locale = useLocale();
   const [status, setStatus] = useState<Status | null>(null);
@@ -129,7 +162,11 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   const [providerIssues, setProviderIssues] = useState<ProviderIssue[]>([]);
   const [checking, setChecking] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(() => {
-    try { return window.sessionStorage.getItem(DISMISS_KEY); } catch { return null; }
+    // localStorage: cerrar el aviso de ESTE incidente (misma firma
+    // proveedor+motivo+since) vale también tras cerrar la pestaña o
+    // remontar; un since nuevo es otro incidente y vuelve a avisar.
+    // Se lee el cierre heredado de sessionStorage una vez (migración).
+    try { return window.localStorage.getItem(DISMISS_KEY) ?? window.sessionStorage.getItem(DISMISS_KEY); } catch { return null; }
   });
   const pending = useRef<AbortController | null>(null);
   const unknownStreak = useRef(0);
@@ -179,7 +216,10 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     // anterior y la banda no volvía a avisar en toda la sesión.
     if (next.status === 'ok' || next.status === 'down') {
       setDismissed(null);
-      try { window.sessionStorage.removeItem(DISMISS_KEY); } catch { /* sin storage, vale para esta visita */ }
+      try {
+        window.localStorage.removeItem(DISMISS_KEY);
+        window.sessionStorage.removeItem(DISMISS_KEY);
+      } catch { /* sin storage, vale para esta visita */ }
     }
     setStatus(next.status);
     setProvidersOnly(next.providersOnly);
@@ -206,7 +246,7 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
     };
   }, [check]);
 
-  // Aviso de limitaciones cerrable por sesión: un degradado de
+  // Aviso de limitaciones cerrable de forma persistente: un degradado de
   // proveedores puede durar horas (cuota/freno) y la banda en cada
   // pantalla se volvía ruido permanente; /estado sigue mostrando el
   // componente y cada pantalla declara la fecha de su dato. La firma
@@ -218,7 +258,8 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   // `since` del servidor: cerrar el degradado de las 10:00 no esconde
   // el de las 18:00 aunque sea del mismo tipo, ni siquiera si la
   // recuperación ocurrió con la pestaña cerrada y el cierre quedó en
-  // sessionStorage (el mismo incidente sondea siempre con su since).
+  // localStorage (el mismo incidente sondea siempre con su since; al
+  // recuperar, el sondeo retira el cierre guardado).
   const issueSignature = providerIssues.map((issue) => `${issue.key}:${issue.reason}`).join(',');
   const signature = status === 'degraded' ? `degraded:${providersOnly ? 'providers' : 'generic'}:${issueSignature}:${since ?? ''}`
     : status === 'unknown' ? 'unknown' : null;
@@ -242,7 +283,11 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   // banner quedaba genérico sin decir qué proveedor fallaba ni por qué.
   // Si además hay otro componente degradado, el genérico se conserva y el
   // detalle se añade, para no minimizar el resto.
-  const message = signature !== null && dismissed === signature ? null
+  // Solo proveedores degradados: el aviso vive donde hay precio o
+  // fundamentales. Genérico/desconocido/caída no se acotan por ruta.
+  const providersOnlyHiddenHere = status === 'degraded' && providersOnly && !isProviderDataRoute(pathname);
+  const message = providersOnlyHiddenHere ? null
+    : signature !== null && dismissed === signature ? null
     : status === 'degraded' && providersOnly ? (providersDetail ?? t('ui.system.providersDegraded'))
     : status === 'degraded' && providersDetail ? `${degraded} ${providersDetail}`
     : status === 'degraded' ? degraded
@@ -254,7 +299,10 @@ function StatusProbe({ degraded, unknown, details }: Labels) {
   const dismiss = () => {
     if (signature === null) return;
     setDismissed(signature);
-    try { window.sessionStorage.setItem(DISMISS_KEY, signature); } catch { /* sin storage, vale para esta visita */ }
+    try {
+      window.localStorage.setItem(DISMISS_KEY, signature);
+      window.sessionStorage.removeItem(DISMISS_KEY);
+    } catch { /* sin storage, vale para esta visita */ }
   };
 
   // :has reacciona al montar/desmontar BackendOffline durante la navegación

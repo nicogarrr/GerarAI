@@ -62,7 +62,7 @@ def test_fallos_al_arrancar_no_acreditan_salud_ni_adelantan_el_circuito(registry
 
 def test_tres_fuentes_solo_con_fallos_no_prueban_salud_en_otro_proceso(registry):
     reg, _fake = registry
-    for key in ("yahoo_finance", "ecb", "stooq"):
+    for key in ("yahoo_finance", "ecb", "sec_edgar"):
         reg.record_failure(key, "timeout")
     assert reg._shared_status() is None
     assert reg.summary()["overall_status"] == "unknown"
@@ -81,7 +81,7 @@ def test_senal_compartida_sin_circuito_valido_no_prueba_salud(registry):
     now = time.time()
     for key in ("yahoo_finance", "ecb"):
         fake.hash[key] = f"healthy|closed|{now:.0f}"
-    fake.hash["stooq"] = f"healthy|unknown|{now:.0f}"
+    fake.hash["sec_edgar"] = f"healthy|unknown|{now:.0f}"
     assert reg.overall_status() == "unknown"
 
 
@@ -93,7 +93,7 @@ def test_sin_senal_compartida_sigue_unknown(registry):
 def test_exitos_de_otros_procesos_dan_healthy_sin_sondeo_local(registry):
     reg, fake = registry
     now = time.time()
-    for key in ("yahoo_finance", "ecb", "stooq"):
+    for key in ("yahoo_finance", "ecb", "sec_edgar"):
         fake.hash[key] = f"healthy|closed|{now:.0f}"
     assert reg.overall_status() == "healthy"
     assert reg.summary()["overall_status"] == "healthy"
@@ -110,7 +110,7 @@ def test_dos_fuentes_sanas_no_bastan(registry):
 def test_circuito_abierto_fresco_degrada(registry):
     reg, fake = registry
     now = time.time()
-    for key in ("yahoo_finance", "ecb", "stooq"):
+    for key in ("yahoo_finance", "ecb", "esef"):
         fake.hash[key] = f"healthy|closed|{now:.0f}"
     fake.hash["sec_edgar"] = f"failing|open|{now:.0f}"
     assert reg.overall_status() == "degraded"
@@ -122,7 +122,7 @@ def test_gdelt_suplementario_fresco_no_degrada_el_agregado(registry):
     # fallback RSS automatico, news vigila la frescura real).
     reg, fake = registry
     now = time.time()
-    for key in ("yahoo_finance", "ecb", "stooq"):
+    for key in ("yahoo_finance", "ecb", "sec_edgar"):
         fake.hash[key] = f"healthy|closed|{now:.0f}"
     fake.hash["gdelt"] = f"failing|open|{now:.0f}"
     assert reg.overall_status() == "healthy"
@@ -150,7 +150,7 @@ def test_gdelt_local_con_circuito_abierto_no_degrada(registry):
 def test_entrada_vieja_no_prueba_nada(registry):
     reg, fake = registry
     viejo = time.time() - reg.SHARED_FRESH_SECONDS - 60
-    for key in ("yahoo_finance", "ecb", "stooq"):
+    for key in ("yahoo_finance", "ecb", "esef"):
         fake.hash[key] = f"healthy|closed|{viejo:.0f}"
     fake.hash["sec_edgar"] = f"failing|open|{viejo:.0f}"
     assert reg.overall_status() == "unknown"
@@ -189,7 +189,7 @@ def test_fuente_fuera_de_precios_no_degrada_el_agregado(registry):
     # con Yahoo/SEC/BCE sanos. Siguen visibles en el detalle.
     reg, fake = registry
     now = time.time()
-    for key in ("yahoo_finance", "ecb", "stooq"):
+    for key in ("yahoo_finance", "ecb", "sec_edgar"):
         fake.hash[key] = f"healthy|closed|{now:.0f}"
     for key in ("alpha_vantage", "subtel", "eurostat"):
         fake.hash[key] = f"failing|open|{now:.0f}"
@@ -203,7 +203,7 @@ def test_recuperacion_rapida_reemplaza_el_fallo_compartido_sin_esperar_otro_tick
     reg, fake = registry
     now = time.time()
     monkeypatch.setattr(dsh.time, "time", lambda: now)
-    for key in ("yahoo_finance", "ecb", "stooq"):
+    for key in ("yahoo_finance", "ecb", "sec_edgar"):
         reg.record_success(key)
     assert reg._shared_status() == "healthy"
 
@@ -238,3 +238,28 @@ def test_aggregate_affected_nombra_proveedor_y_motivo_sin_ttl(registry):
         {"key": "sec_edgar", "name": "SEC EDGAR", "reason": "circuit_open"},
         {"key": "yahoo_finance", "name": "Yahoo Finance", "reason": "probing"},
     ]
+
+
+def test_stooq_fuera_del_agregado_no_degrada_ni_prueba_salud(registry):
+    # Stooq es respaldo (Finnhub/FMP cubren precio/fundamentales): su
+    # circuito abierto no degrada «providers» ni sale en el detalle de
+    # la banda, y su éxito no cuenta como prueba de salud del agregado.
+    # Sigue en el registro/detalle con su estado real.
+    reg, fake = registry
+    assert "stooq" not in dsh.AGGREGATE_SOURCES
+    now = time.time()
+    for key in ("yahoo_finance", "ecb", "sec_edgar"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    fake.hash["stooq"] = f"failing|open|{now:.0f}"
+    reg.sources["stooq"].state = dsh.CircuitState.OPEN
+    reg.sources["stooq"].last_checked_at = "2026-12-18T21:00:00+00:00"
+    assert reg.overall_status() == "healthy"
+    assert reg.aggregate_affected() == []
+    stooq = next(s for s in reg.summary()["sources"] if s["name"] == "Stooq")
+    assert stooq["status"] == "failing"
+    # Ni prueba salud: dos del agregado + Stooq sano no bastan.
+    fake.hash.clear()
+    reg.sources["stooq"].state = dsh.CircuitState.CLOSED
+    for key in ("yahoo_finance", "ecb", "stooq"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    assert reg.overall_status() == "unknown"
