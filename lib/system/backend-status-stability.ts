@@ -16,7 +16,16 @@
  *   anterior que proteger y tras un despliegue el estado real debe
  *   verse ya.
  * - Una CAÍDA se publica al instante: esconderla tras una confirmación
- *   sería maquillar el caso grave.
+ *   sería maquillar el caso grave. Y SALIR de una caída también: la
+ *   sonda cruda cruza health + readiness, así que un sondeo no-caído
+ *   ya es evidencia de que el motor responde; retener el «down»
+ *   publicado hasta dos sondeos que abarquen 30 s dejaba
+ *   /api/backend-status en 503 «caído desde…» minutos después de que
+ *   readiness dijera ready 12/12 y la app sirviera (2026-12-18), y un
+ *   sondeo caído intercalado reiniciaba la confirmación de la
+ *   recuperación para siempre. La histéresis protege del parpadeo
+ *   ok/degradado y de componente, no sostiene una caída desmentida:
+ *   la caché de 15 s ya acota a un cambio publicado por ventana.
  * - Cualquier otro cambio de la huella publicada (ok <-> degradado,
  *   qué componentes están no-ok, qué proveedores y por qué) exige
  *   verse en dos sondeos reales consecutivos que abarquen al menos
@@ -114,9 +123,10 @@ export class BackendStatusStabilizer {
             return { result, sinceMs: current.sinceMs };
         }
 
-        // Sin verdad anterior o caída: se publica ya. El `since` de una
-        // caída es su primer sondeo, no el del degradado anterior.
-        if (!current || status === 'down') {
+        // Sin verdad anterior, caída o salida de una caída: se publica
+        // ya. El `since` de una caída (o del degradado que la sucede)
+        // es su primer sondeo, no el del estado anterior.
+        if (!current || status === 'down' || current.status === 'down') {
             return this.publish(result, fingerprint, status, status === 'ok' ? null : nowMs);
         }
 
