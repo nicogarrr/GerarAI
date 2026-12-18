@@ -7,6 +7,7 @@ vi.mock('@/lib/market/extended-quotes-fetch', () => ({
 }));
 
 import { fetchExtendedQuotes } from '@/lib/market/extended-quotes-fetch';
+import { resetBatchedSymbolsForTests } from '@/lib/cache/batch-symbols';
 import { requestCache } from '@/lib/cache/requestCache';
 import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
 
@@ -25,6 +26,10 @@ const POST_QUOTE = {
 
 beforeEach(() => {
     requestCache.clear();
+    // El planificador de lotes es estado de módulo: un temporizador vivo de
+    // un test (p. ej. el falso del sondeo) dejaría su ventana «abierta» para
+    // siempre y los montajes siguientes nunca llegarían a pedir el dato.
+    resetBatchedSymbolsForTests();
 });
 
 describe('ExtendedHoursLine: deduplicación de lecturas por símbolo', () => {
@@ -81,17 +86,29 @@ describe('ExtendedHoursLine: deduplicación de lecturas por símbolo', () => {
 describe('ExtendedHoursLine: sondeo al ritmo de la cabecera', () => {
     it('refresca la foto extendida cada 60 s con la pestaña visible', async () => {
         vi.useFakeTimers();
+        // Reloj fijado en el instante de la foto (timestamp de POST_QUOTE):
+        // el TTL de requestCache y el sondeo cuentan desde ahí, no desde la
+        // hora real en que corra la suite.
+        vi.setSystemTime(POST_QUOTE.timestamp * 1000);
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
         try {
             let price = 101.5;
             mocked.mockImplementation(async (keys: string[]) => Object.fromEntries(
                 keys.map((k) => [k, { ...POST_QUOTE, price }]),
             ) as never);
             render(<ExtendedHoursLine symbol="ASTS" currency="USD" />);
-            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            // La lectura viaja por la ventana de lote de batchedSymbol
+            // (60 ms): sin avanzar ese tramo la foto aún no ha llegado.
+            await act(async () => { await vi.advanceTimersByTimeAsync(60); });
             expect(screen.getByText(/101,50/)).toBeInTheDocument();
             expect(mocked).toHaveBeenCalledTimes(1);
             price = 102.5;
-            await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+            // Un ms antes de los 60 s del sondeo no hay segunda lectura.
+            await act(async () => { await vi.advanceTimersByTimeAsync(59_939); });
+            expect(mocked).toHaveBeenCalledTimes(1);
+            expect(screen.getByText(/101,50/)).toBeInTheDocument();
+            // Sondeo a los 60 s + ventana de lote de 60 ms: segunda foto.
+            await act(async () => { await vi.advanceTimersByTimeAsync(61); });
             expect(mocked).toHaveBeenCalledTimes(2);
             expect(screen.getByText(/102,50/)).toBeInTheDocument();
         } finally {
