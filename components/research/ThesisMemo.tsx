@@ -43,6 +43,7 @@ import type { ResearchThesis } from '@/lib/actions/research.actions';
 import type { GlossaryKey } from '@/lib/glossary';
 import { thesisCatalystLabel, upcomingCatalysts } from '@/lib/research/catalyst-label';
 import { modelIsPublishable } from '@/lib/research/coverage-state';
+import { isPlaceholderThesisText } from '@/lib/research/thesis-placeholder';
 
 const STATUS_KEYS: Record<string, TranslationKey> = {
   final: 'research.memo.statusFinal', draft: 'research.memo.statusDraft', review: 'research.memo.statusReview',
@@ -275,7 +276,7 @@ export default function ThesisMemo({
   const narrative = demoteEvidenceGaps(
     (thesis.narrative_sections ?? []).map((section) => ({
       titulo: narrativeTitle(section.titulo),
-      parrafos: section.parrafos.map(narrativeParagraph),
+      parrafos: section.parrafos.map(narrativeParagraph).filter((parrafo) => !isPlaceholderThesisText(parrafo)),
     })),
   );
 
@@ -372,6 +373,8 @@ export default function ThesisMemo({
           {generatedLabel ? t('research.memo.withheldArchivedDated', { version: thesis.version, date: generatedLabel, reason: withheldReason }) : t('research.memo.withheldArchivedUndated', { version: thesis.version, reason: withheldReason })}
           {' '}{t('research.memo.withheldArchivedNote')}
         </aside>
+      ) : isPlaceholderThesisText(thesis.executive_summary) ? (
+        <p role="note" className="text-sm leading-6 text-gray-400">{t('research.thesisWithheld.placeholderState', { version: thesis.version })}</p>
       ) : <p className="text-base leading-7 text-gray-200">{cleanThesisText(thesis.executive_summary)}</p>}
 
       {cashBurn ? null : (
@@ -481,9 +484,7 @@ export default function ThesisMemo({
               ))}
             </ul>
           ) : (
-            <p className="mt-2 text-base leading-7 text-gray-400">
-              {t('research.memo.invalidationPending')}
-            </p>
+            null
           )}
           {ticker ? (
             <ThesisInvalidationRulesForm
@@ -508,12 +509,11 @@ export default function ThesisMemo({
         </section>
       ) : null}
 
-      {hideText || hypothesisRepeatsSummary(thesis.hypothesis, thesis.executive_summary) ? null : (
+      {hideText || !thesis.hypothesis?.trim() || isPlaceholderThesisText(thesis.hypothesis) || hypothesisRepeatsSummary(thesis.hypothesis, thesis.executive_summary) ? null : (
   <section className="rounded-lg border border-teal-900/60 bg-teal-950/10 p-4">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-teal-300">{t('research.memo.hypothesis')}</h3>
           <p className="mt-2 text-base leading-7 text-gray-200">
-            {cleanThesisText(thesis.hypothesis) ||
-              t('research.memo.hypothesisPending')}
+            {cleanThesisText(thesis.hypothesis)}
           </p>
         </section>
       )}

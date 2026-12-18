@@ -1649,7 +1649,7 @@
     "evidenceDegraded": "Evidencia parcial: no se pudo completar la búsqueda documental. Pueden faltar fuentes en esta versión.",
     "draftReview": "Borrador en revisión: texto sin auditar",
     "provisionalTitle": "Tesis provisional",
-    "provisionalBody": "Publicada con la evidencia disponible. Faltan datos para completarla: la app te los pedirá para completarla.",
+    "provisionalBody": "Borrador sin publicar: faltan datos para completarla.",
     "missingTitle": "Datos pendientes",
     "missingBody": "La tesis se apoya en lo que hay; estos inputs se piden al usuario y, al aportarlos, la tesis se regenera.",
     "inferInputs": "Inferencia cerebro",
@@ -2868,7 +2868,8 @@
     "reasonNotPublic": "la tesis no está publicada",
     "reasonNotPublishable": "el modelo no es publicable",
     "reasonUnverified": "no se pudo verificar que el modelo sea publicable",
-    "draftPlain": "En llano: la tesis v{version} es un borrador sin publicar. Puedes leerla para orientarte, pero todavía no hay valor justo publicable y no se publicará sola. Siguiente paso: revísala y apruébala solo si la valoración pasa la puerta; si no, habrá que regenerarla cuando el Cerebro vuelva a estar disponible."
+    "draftPlain": "Borrador v{version} sin publicar: sin valor justo publicable.",
+    "placeholderState": "La v{version} aún no tiene contenido de tesis publicable."
   },
   "leanSeal": {
     "title": "Aritmética y lógica verificadas, supuestos a la vista (Lean 4)",

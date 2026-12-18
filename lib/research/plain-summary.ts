@@ -1,4 +1,5 @@
 import { readingSections, type ReadingSection } from '@/lib/research/thesis-reading-sections';
+import { isPlaceholderThesisText } from '@/lib/research/thesis-placeholder';
 import { headerPriceOf } from '@/lib/research/analyst-upside';
 import { quoteObservationLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
 import { formatPrice } from '@/lib/format';
@@ -37,6 +38,7 @@ const WHAT_TITLE = /que hace|negocio|actividad|descripcion|what (it|the company)
 
 /** Primeras frases legibles de un párrafo, con tope: llano es corto. */
 function plainExcerpt(paragraph: string | null | undefined, max = 320): string | null {
+    if (isPlaceholderThesisText(paragraph)) return null;
     const text = (paragraph ?? '').replace(/\s+/g, ' ').trim();
     if (text.length < 40) return null;
     if (text.length <= max) return text;
