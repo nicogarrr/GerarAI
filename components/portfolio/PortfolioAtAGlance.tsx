@@ -7,7 +7,7 @@ import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { buildAllocationSlices, valuedOpenHoldings } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import Link from 'next/link';
-import { CASH_STALE_THRESHOLD_DAYS, cashFreshness } from './PortfolioDataNotice';
+import { CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS, cashBusinessLag, cashFreshness } from './PortfolioDataNotice';
 import { netWorthBreakdown, portfolioAsOfWithQuality, portfolioSnapshotLag } from '@/lib/portfolio/cartera-canonical';
 import { headlineReturnUnavailableText } from '@/lib/portfolio/headline-return-reason';
 import PortfolioBeginnerRamp from './PortfolioBeginnerRamp';
@@ -117,6 +117,7 @@ export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }
     const breakdown = netWorthBreakdown(summary);
     const asOf = portfolioAsOfWithQuality(summary, freshness);
     const lag = asOf.kind === 'mixed' ? portfolioSnapshotLag(asOf.cash, asOf.positions) : null;
+    const businessLag = asOf.kind === 'mixed' ? cashBusinessLag(asOf.cash, asOf.positions) : null;
     const reconciliationDiff = summary.totalValue - (breakdown.equityValue + breakdown.cashNet);
     const format = (value: number) => Number.isFinite(value)
         ? f.formatMoney(value, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -156,7 +157,7 @@ export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }
                     ) : null}
                 </p>
             ) : null}
-            {!nothingYet && lag !== null && lag >= CASH_STALE_THRESHOLD_DAYS ? (
+            {!nothingYet && lag !== null && businessLag !== null && businessLag > CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS ? (
                 <p role="note" className="mt-1 text-sm font-medium text-amber-300" data-testid="portfolio-net-worth-lag">
                     {ti('portfolio.summary.cashLagShort', { days: lag })}
                 </p>
