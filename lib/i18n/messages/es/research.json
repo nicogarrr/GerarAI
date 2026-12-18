@@ -470,7 +470,7 @@
     "searchLabel": "Buscar empresa por ticker",
     "searchPlaceholder": "Buscar ticker",
     "group_all": "Todas ({count})",
-    "group_mature": "Con resultado ({count})",
+    "group_mature": "6 y 12 meses ({count})",
     "group_partial": "Un horizonte ({count})",
     "group_pending": "Pendientes ({count})",
     "pendingHorizons": "Pendiente {horizons}",
@@ -478,10 +478,10 @@
     "previous": "Anterior",
     "next": "Siguiente",
     "beginnerPending": "En llano: todavía no ha pasado tiempo suficiente para saber si acertamos. Las empresas de la lista están esperando a cumplir 6 o 12 meses; eso no es ni un acierto ni un fallo.",
-    "beginnerSummary": "En llano: cada empresa muestra si nuestro valor razonable acertó a los 6 y 12 meses. «Pendiente» significa que aún no ha pasado ese tiempo.",
+    "beginnerSummary": "En llano: mostramos el acierto a 6 y 12 meses si se pudo evaluar la dirección. «Pendiente» significa que el horizonte aún no ha vencido.",
     "beginnerNextStep": "Siguiente paso: busca una empresa por su ticker o toca su nombre para ver su ficha. No tienes que hacer nada más aquí.",
     "detailTitle": "Cómo se calcula (detalle)",
-    "detailBody": "Acierto: el precio real a 6 o 12 meses quedó del lado que indicaba el valor razonable publicado. Se muestra aciertos/muestra por horizonte; una tasa que no cuadra con su muestra no se publica como resultado y la empresa cuenta como pendiente en ese horizonte.",
+    "detailBody": "Acierto: el precio real a 6 o 12 meses quedó del lado que indicaba el valor razonable publicado. El recuento usa solo direcciones evaluables y se omite si no está disponible. N/D indica que el horizonte venció sin una dirección evaluable.",
     "pageInfo": "Página {page} de {pages} · {total} empresas"
   },
   "decisionLedger": {

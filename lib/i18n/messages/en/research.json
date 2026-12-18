@@ -468,7 +468,7 @@
     "searchLabel": "Search companies by ticker",
     "searchPlaceholder": "Search ticker",
     "group_all": "All ({count})",
-    "group_mature": "With results ({count})",
+    "group_mature": "6 and 12 months ({count})",
     "group_partial": "One horizon ({count})",
     "group_pending": "Pending ({count})",
     "pendingHorizons": "Pending {horizons}",
@@ -476,10 +476,10 @@
     "previous": "Previous",
     "next": "Next",
     "beginnerPending": "In plain terms: not enough time has passed yet to know whether we were right. The companies below are waiting to reach 6 or 12 months; that is neither a hit nor a miss.",
-    "beginnerSummary": "In plain terms: each company shows whether our fair value was right after 6 and 12 months. “Pending” means that time has not passed yet.",
+    "beginnerSummary": "In plain terms: we show whether we got the direction right after 6 and 12 months, if it could be evaluated. “Pending” means the horizon has not ended yet.",
     "beginnerNextStep": "Next step: search for a company by its ticker or tap its name to open its page. There is nothing else you need to do here.",
     "detailTitle": "How this is calculated (detail)",
-    "detailBody": "Hit: the real price after 6 or 12 months landed on the side indicated by the published fair value. Hits/sample are shown per horizon; a rate that does not match its sample is not published as a result and the company counts as pending for that horizon.",
+    "detailBody": "Hit: the real price after 6 or 12 months landed on the side indicated by the published fair value. The count uses only evaluable directions and is omitted if unavailable. N/A means the horizon ended without an evaluable direction.",
     "pageInfo": "Page {page} of {pages} · {total} companies"
   },
   "decisionLedger": {
