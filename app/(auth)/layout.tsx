@@ -11,16 +11,19 @@ import {LineChart} from "lucide-react";
 import {productModules} from "@/lib/config/product";
 import {getT} from "@/lib/i18n/server";
 import AuthLegalNav from "@/components/auth/AuthLegalNav";
+import { AuthNavigationLocale } from "@/components/auth/AuthNavigationLocale";
+import { REQUESTED_PATH_HEADER } from "@/lib/auth/safe-redirect";
+import { hasPublicSpanishOverride } from "@/lib/public/navigation-locale";
 
 // Forzar renderizado dinámico porque usa headers() para verificar sesión
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 const Layout = async ({ children }: { children : React.ReactNode }) => {
-    const t = await getT();
+    const [t, requestHeaders] = await Promise.all([getT(), headers()]);
+    const explicitSpanish = hasPublicSpanishOverride(requestHeaders.get(REQUESTED_PATH_HEADER) ?? "");
     const browserTestBypass = process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production';
     if (!browserTestBypass) {
-        const requestHeaders = await headers();
         const session = await readSessionWhenCookies(requestHeaders, async () => {
             const auth = await getAuth();
             return auth.api.getSession({ headers: requestHeaders });
@@ -35,7 +38,7 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
         if (session?.user && isAccountActive(accountStatus)) redirect('/inicio');
     }
     return (
-        <>
+        <AuthNavigationLocale explicitSpanish={explicitSpanish}>
             <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
             <main id="content" tabIndex={-1} className={`auth-layout ${publicSans.className}`}>
             <section className="auth-left-section !px-5 sm:!px-8 lg:!px-12 xl:!px-20 scrollbar-hide-default">
@@ -92,7 +95,7 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
             </section>
 
         </main>
-        </>
+        </AuthNavigationLocale>
     )
 }
 export default Layout

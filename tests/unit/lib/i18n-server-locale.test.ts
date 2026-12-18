@@ -63,5 +63,10 @@ describe('publicNavHref', () => {
         expect(publicNavHref('/precios', 'es')).toBe('/precios');
         expect(publicNavHref('/sign-in', 'es', '/?lang=es&view=plain')).toBe('/sign-in?lang=es');
         expect(publicNavHref('/sign-in', 'en', '/en?lang=es')).toBe('/sign-in?lang=en');
+        expect(publicNavHref('/sign-up?next=%2Fportfolio%3Ftab%3Dpositions', 'en'))
+            .toBe('/sign-up?next=%2Fportfolio%3Ftab%3Dpositions&lang=en');
+        expect(publicNavHref('/sign-up?invitacion=1&lang=es#form', 'en'))
+            .toBe('/sign-up?invitacion=1&lang=en#form');
+        expect(publicNavHref('/sign-up?invitacion=1#form', 'es')).toBe('/sign-up?invitacion=1#form');
     });
 });

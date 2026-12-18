@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { requestAccess } from '@/lib/actions/access-request.actions';
 import { ACCESS_REQUEST_LIMITS } from '@/lib/access-request';
 import { useT } from '@/lib/i18n/client';
+import { useAuthPublicHref } from '@/components/auth/AuthNavigationLocale';
 
 /**
  * Formulario "Pedir acceso" (registro cerrado). El campo `honeypot` va oculto a
@@ -20,6 +21,7 @@ type AccessRequestFormProps = {
 
 export default function AccessRequestForm({ showPlanSelect = false, defaultPlan = 'inversor' }: AccessRequestFormProps) {
     const t = useT();
+    const authHref = useAuthPublicHref();
     const [pending, setPending] = useState(false);
     const [done, setDone] = useState<string | null>(null);
     const [error, setError] = useState<{ message: string; field?: string } | null>(null);
@@ -132,11 +134,11 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
                 />
                 <span>
                     {t('auth.signUp.acceptTermsPrefix')}{' '}
-                    <a className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/terminos" target="_blank" rel="noreferrer">
+                    <a className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href={authHref('/terminos')} target="_blank" rel="noreferrer">
                         {t('auth.signUp.termsLink')}
                     </a>{' '}
                     {t('auth.signUp.acceptTermsMiddle')}{' '}
-                    <a className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/privacidad" target="_blank" rel="noreferrer">
+                    <a className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href={authHref('/privacidad')} target="_blank" rel="noreferrer">
                         {t('auth.signUp.privacyLink')}
                     </a>
                     {t('auth.signUp.acceptTermsSuffix')}
