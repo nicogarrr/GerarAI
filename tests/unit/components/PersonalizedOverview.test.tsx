@@ -1565,7 +1565,7 @@ describe('PersonalizedOverview', () => {
                 session: 'after_market' as const, fiscal_label: null, confirmed: true, source: 'test', source_url: null }],
         }));
         const earningsCalendar = Promise.resolve({
-            desde: '2026-12-18', hasta: '2026-12-19', followed_count: 2, count: 2, days,
+            desde: '2026-12-18', hasta: '2026-12-19', followed_count: 2, count: 2, days, without_date_in_range: [],
         });
         try {
             setup({ portfolio: { ...summary([holding('ASTS')]), dailyChange: {
