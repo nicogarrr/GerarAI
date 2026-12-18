@@ -2568,6 +2568,7 @@
     "read": "Read the thesis",
     "pdf": "Download PDF",
     "markdown": "Download Markdown",
+    "draftAlreadyPublished": "This draft has already been published. Refresh the company page to download the published version.",
     "pdfDraftLabel": "Download PDF (draft v{version})",
     "pdfDraftTitle": "PDF of draft v{version}, with no verdict or figures.",
     "print": "Print",

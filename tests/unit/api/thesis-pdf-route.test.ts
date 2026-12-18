@@ -106,6 +106,34 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
         expect(result.headers.get('Content-Disposition')).toBe('attachment; filename="tesis-pdft-v1-borrador.pdf"');
     });
 
+    it.each([
+        ['es', 'Este borrador ya se publicó. Actualiza la ficha para descargar la versión publicada.'],
+        ['en', 'This draft has already been published. Refresh the company page to download the published version.'],
+    ])('orients the user when the exact draft has been published (%s)', async (locale, error) => {
+        const reply = vi.fn().mockResolvedValue(Response.json({ detail: 'Requested version is no longer a draft' }, { status: 409 }));
+        vi.stubGlobal('fetch', reply);
+        const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
+        const req = new NextRequest('http://localhost/api/thesis/pdft/pdf?draft=1&draft_version=1', {
+            headers: { cookie: `gerarai_locale=${locale}` },
+        });
+        const result = await GET(req, { params: Promise.resolve({ ticker: 'pdft' }) });
+        expect(result.status).toBe(409);
+        expect(await result.json()).toEqual({ error });
+        expect(reply).toHaveBeenCalledTimes(1);
+        expect(buildMemoPdf).not.toHaveBeenCalled();
+    });
+
+    it('no muestra texto del backend ni confunde otros 409 con un borrador publicado', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ detail: 'fixture internal conflict' }, { status: 409 })));
+        const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
+        const result = await GET(new NextRequest('http://localhost/api/thesis/pdft/pdf?draft=1&draft_version=1'), {
+            params: Promise.resolve({ ticker: 'pdft' }),
+        });
+        expect(result.status).toBe(409);
+        expect(await result.json()).toEqual({ error: 'PDF no disponible' });
+        expect(buildMemoPdf).not.toHaveBeenCalled();
+    });
+
     it.each([null, '2'])('does not render a labeled draft without matching attestation (%s)', async attestation => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(fixture, {
             headers: attestation === null ? {} : { 'X-Thesis-Draft-Version': attestation },

@@ -2568,6 +2568,7 @@
     "read": "Leer la tesis",
     "pdf": "Descargar PDF",
     "markdown": "Descargar Markdown",
+    "draftAlreadyPublished": "Este borrador ya se publicó. Actualiza la ficha para descargar la versión publicada.",
     "pdfDraftLabel": "Descargar PDF (borrador v{version})",
     "pdfDraftTitle": "PDF de la v{version} en borrador, sin veredicto ni cifras.",
     "print": "Imprimir",
