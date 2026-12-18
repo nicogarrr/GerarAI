@@ -100,7 +100,11 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
         <dl className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-gray-700/60 pt-3 text-sm">
             <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.positionPanel.shares')}</dt><dd className="font-medium tabular-nums text-gray-200">{formatNumber(holding.quantity, { maximumFractionDigits: 6 })}</dd></div>
             {boughtVsToday === null ? <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.positionPanel.avgCost')}</dt><dd className="font-medium tabular-nums text-gray-200">
-                {holding.costReviewMessage ? t('research.positionPanel.inReview') : !nativeCostKnown || holding.avgPrice === null ? NA : nativePrice(holding.avgPrice)}
+                {holding.costReviewMessage && holding.avgPriceUnverified != null && holding.avgPriceUnverified > 0
+                    // La misma estimación etiquetada que Cartera: derivable
+                    // del ledger/extracto no es un «en revisión» a secas.
+                    ? <>{nativePrice(holding.avgPriceUnverified)} <span className="text-sm text-gray-400">({t(holding.costUnverifiedBasis === 'trades_ledger' ? 'portfolio.holdings.ledgerShort' : holding.costUnverifiedBasis === 'stored_snapshot' ? 'portfolio.holdings.snapshotShort' : 'portfolio.holdings.unverifiedShort')})</span></>
+                    : holding.costReviewMessage ? t('research.positionPanel.inReview') : !nativeCostKnown || holding.avgPrice === null ? NA : nativePrice(holding.avgPrice)}
             </dd></div> : null}
             {holding.firstBuyDate ? <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.positionPanel.firstBuy')}</dt><dd className="font-medium tabular-nums text-gray-200">{formatDate(holding.firstBuyDate)}</dd></div> : null}
         </dl>
