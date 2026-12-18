@@ -5,7 +5,7 @@ import { Bell } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import IntentLink from '@/components/layout/IntentLink';
 import { useFormat, useT } from '@/lib/i18n/client';
-import { ALERT_INBOX_COUNT, ALERT_INBOX_REFRESH } from '@/lib/alerts/inbox';
+import { ALERT_INBOX_COUNT, ALERT_INBOX_REFRESH, ALERTS_READ_TIMEOUT_MS } from '@/lib/alerts/inbox';
 import {
     actionableCount,
     badgeLabel,
@@ -135,7 +135,7 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
         if (cancelRead.current) return;
         const version = ++readVersion.current;
         const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 15_000);
+        const timeout = window.setTimeout(() => controller.abort(), ALERTS_READ_TIMEOUT_MS);
         cancelRead.current = () => {
             window.clearTimeout(timeout);
             controller.abort();
