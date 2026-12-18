@@ -21,7 +21,7 @@ import re
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import case, delete, func, or_, select, tuple_, update
+from sqlalchemy import and_, case, delete, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -44,6 +44,7 @@ from app.models.community_thesis import (
     CommunityThesisPublication,
 )
 from app.services import shared_lists
+from app.services.community_demo_visibility import demo_visible, not_demo_author
 from app.services import thesis_comments as community
 from app.services.thesis_comments import CommentError
 
@@ -239,9 +240,12 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
 
 
 def _not_demo_follower():
-    """Los follows del seed demo (user_id demo-user-*) se ven en su
-    perfil etiquetado, pero nunca cuentan como seguidores reales."""
-    return ~ThesisInvestorFollow.user_id.like("demo-user-%")
+    """Los follows del seed demo (user_id demo-user-*) y de cuentas de
+    prueba (e2e-user-*) nunca cuentan como seguidores reales."""
+    return and_(
+        ~ThesisInvestorFollow.user_id.like("demo-user-%"),
+        ~ThesisInvestorFollow.user_id.like("e2e-user-%"),
+    )
 
 
 def _follow_counts(db: Session, tenant_id: int, user_id: str) -> tuple[int, int]:
@@ -436,17 +440,23 @@ def _summary(row: CommunityProfile, *, own_pair: tuple[int, str],
 
 
 def discover(db: Session) -> dict:
-    """Perfiles abiertos por su titular, recientes primero. Nada privado."""
+    """Perfiles abiertos por su titular, recientes primero. Nada privado.
+
+    Sin opt-in demo, los perfiles del seed y de pruebas no salen: con
+    cero personas, descubrir era una lista de perfiles demo. Con
+    opt-in se ven etiquetados tras los reales.
+    """
     tenant_id, user_id = _actor(db)
     _sync_my_username(db, tenant_id, user_id)
+    stmt = select(CommunityProfile).where(
+        CommunityProfile.profile_public.is_(True),
+        CommunityProfile.username.not_like("~%"))
+    if not demo_visible():
+        stmt = stmt.where(not_demo_author(CommunityProfile.username))
     rows = db.scalars(
-        select(CommunityProfile).where(
-            CommunityProfile.profile_public.is_(True),
-            CommunityProfile.username.not_like("~%"))
+        stmt
         # Por alta, no por edición: guardar la bio cada hora no debe
         # mantener un perfil clavado arriba del descubrimiento (spam).
-        # Los perfiles demo se ven etiquetados, pero tras los reales:
-        # nunca ocupan el sitio de una persona en el descubrimiento.
         .order_by(
             case((or_(CommunityProfile.username.is_(None),
                       ~CommunityProfile.username.like("demo\\_%", escape="\\")), 0),
