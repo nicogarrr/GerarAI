@@ -885,11 +885,17 @@ def _alert_sample(db, statement, now, limit):
         for prefix in ("revisión necesaria", "revision necesaria", "review needed",
                        "noticia material", "material news", "sin titular", "untitled")
     ))
+    # Sin titular en metadata ni evento enlazado que lo aporte no hay
+    # crítica/alta accionable (alert_triage), aunque traiga enlace o
+    # fuente declarada: un dominio no acredita el hecho. La
+    # invalidación de tesis es familia noticia también aquí; sin esto
+    # sus altas sin titular llenaban el recorte y expulsaban la
+    # accionable que encabeza la bandeja.
     news_without_evidence = (
-        kind.contains("news", autoescape=True)
-        & ResearchAlert.metadata_["source_url"].as_string().is_(None)
+        (kind.contains("news", autoescape=True) | (kind == "thesis_invalidation"))
         & ResearchAlert.metadata_["headline"].as_string().is_(None)
         & ResearchAlert.metadata_["event_headline"].as_string().is_(None)
+        & ResearchAlert.metadata_["source_headline"].as_string().is_(None)
         & ResearchAlert.metadata_["news_event_id"].as_string().is_(None)
     )
     no_evidence = generic_title | news_without_evidence
@@ -898,9 +904,9 @@ def _alert_sample(db, statement, now, limit):
     # triaje capa a alta) y de valores sin posición llenaran las 200 filas
     # y expulsaran la alta de tu mayor posición o la crítica adversa, que
     # nunca llegaban al triaje ni al orden por peso de la bandeja. El
-    # ranking previo al corte espeja ese orden final: banda accionable,
-    # en cartera, severidad ya capada por dirección declarada, peso y
-    # recencia. La dirección del evento enlazado o inferida del titular
+    # ranking previo al corte espeja ese orden final: banda de estado,
+    # severidad ya capada por dirección declarada, peso y recencia.
+    # La dirección del evento enlazado o inferida del titular
     # la sigue aplicando el triaje sobre lo que entra.
     weights = _portfolio_weights(db)
     weight_expr = case(
@@ -934,15 +940,21 @@ def _alert_sample(db, statement, now, limit):
         (ResearchAlert.severity == "low", 3),
         else_=4,
     )
+    # Mismo orden determinista que _ordered_inbox (la bandeja): banda
+    # de estado —abiertas accionables, abiertas resto, reconocidas,
+    # silenciadas, cerradas—, severidad, peso en posiciones, recencia
+    # e id. Antes la cartera mandaba sobre la severidad en el recorte
+    # y una alta propia expulsaba del corte a la crítica ajena que
+    # encabeza la bandeja: Inicio y bandeja no coincidían.
+    open_band = or_(ResearchAlert.status == "open", expired)
     ranked = statement.order_by(
         case(
-            (or_(ResearchAlert.status == "open", expired), 0),
-            (ResearchAlert.status == "acknowledged", 1),
-            (ResearchAlert.status == "snoozed", 2),
-            else_=3,
+            (open_band & (severity_rank <= 1), 0),
+            (open_band, 1),
+            (ResearchAlert.status == "acknowledged", 2),
+            (ResearchAlert.status == "snoozed", 3),
+            else_=4,
         ),
-        case((severity_rank <= 1, 0), else_=1),
-        case((weight_expr > 0, 0), else_=1),
         severity_rank,
         desc(weight_expr),
         desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
