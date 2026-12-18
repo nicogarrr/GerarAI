@@ -117,6 +117,27 @@ describe('getNewsWithFallback', () => {
         expect(news[0].id).toMatch(/^av-/);
     });
 
+    it('una palabra corriente no cita a un ticker ambiguo y manda la cita más temprana', async () => {
+        process.env.ALPHA_VANTAGE_API_KEY = 'av-key';
+        stubFetch([
+            ['alphavantage.co', {
+                feed: [
+                    // «on» no es ON Semiconductor; sin cita inequívoca, general.
+                    { title: 'Stocks rally on inflation data', summary: 'Markets climb on earnings', url: 'https://news.example/av-on', time_published: '2026-10-27T10:30:00', source: 'Reuters' },
+                    // $ON sí cita; MSFT aparece antes que AAPL en el titular
+                    // aunque AAPL vaya primero en la cartera.
+                    { title: 'MSFT and AAPL rise as $ON gains', summary: 'AAPL led the session', url: 'https://news.example/av-msft', time_published: '2026-10-27T11:30:00' },
+                ],
+            }],
+        ]);
+        const news = await getNewsWithFallback(['ON', 'AAPL', 'MSFT'], 6);
+        const byUrl = new Map(news.map((a) => [a.url, a]));
+        expect(byUrl.get('https://news.example/av-on')?.related).toBe('');
+        expect(byUrl.get('https://news.example/av-msft')?.related).toBe('MSFT');
+        // Sin fuente del proveedor no se inventa el agregador como medio.
+        expect(byUrl.get('https://news.example/av-msft')?.source).toBe('');
+    });
+
     it('NewsAPI: query con los símbolos de cartera y summary cae a content si falta description', async () => {
         process.env.NEWSAPI_KEY = 'napi-key';
         const calls = stubFetch([
