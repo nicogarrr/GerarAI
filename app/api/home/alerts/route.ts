@@ -13,14 +13,31 @@ import { createServerTimer } from '@/lib/home/server-timing';
 
 /** Filas de reglas que pinta la tarjeta del inicio (alerts.slice(0, 3)). */
 const HOME_ALERT_RULES_PREVIEW = 3;
-/** Filas de la cola prioritaria que pinta Inicio: las 3 primeras de la bandeja. */
-const HOME_ALERT_QUEUE_PREVIEW = 3;
+/**
+ * Página de la bandeja que viaja a Inicio (la misma primera página de
+ * /alerts, INBOX_PAGE_SIZE): la tarjeta pinta 3, pero antes de pintar
+ * excluye la que encabeza «Qué ha cambiado», pliega duplicados y retira
+ * lo no publicable. Recortar a 3 en el servidor dejaba la cola en 1-2
+ * filas —o con el duplicado que el cliente acababa de plegar sin
+ * relleno— y no coincidía con la bandeja; con la página entera el
+ * relleno sale de la misma cola y en el mismo orden.
+ */
+const HOME_ALERT_QUEUE_PAGE = 15;
+/**
+ * Presupuesto de la cola exacta: la sección entera corta a los 8 s en
+ * cliente (HOME_SECTION_TIMEOUT_MS) y reglas/canales corren en
+ * paralelo, así que la cola puede esperar más que un canal auxiliar
+ * (2 s). Con 2 s, una proyección en caliente pero contendida (2-6 s)
+ * caía a la muestra reciente y Inicio enseñaba otra cola que la
+ * bandeja aunque el dato exacto llegaba justo después.
+ */
+const HOME_ALERT_QUEUE_MS = 6_000;
 
 /** Un canal o la cola pueden llegar tarde sin tumbar la lectura principal.
  * Las esperas arrancan juntas: el presupuesto no se suma por canal. */
-async function optionalRead<T>(promise: Promise<T>): Promise<T | null> {
+async function optionalRead<T>(promise: Promise<T>, ms = HOME_ALERT_AUXILIARY_MS): Promise<T | null> {
     try {
-        return (await withinBudget(promise, HOME_ALERT_AUXILIARY_MS)).value;
+        return (await withinBudget(promise, ms)).value;
     } catch {
         return null;
     }
@@ -35,23 +52,31 @@ async function optionalRead<T>(promise: Promise<T>): Promise<T | null> {
  * numeraba con otra lectura, así que su cola no coincidía con la
  * bandeja aunque el contador ya fuera el canónico.
  *
- * La proyección exacta en frío puede tardar más que el presupuesto
- * auxiliar de Inicio: si no llega a tiempo (o el motor anterior no
- * trae página), se cae a la muestra reciente y al conteo canónico
- * compartido con la campana, sin inventar un total. La lectura en
- * vuelo sigue calentando la caché para la siguiente carga.
+ * La proyección exacta en frío puede tardar más que el presupuesto de
+ * la cola: si no llega a tiempo (o el motor anterior no trae página),
+ * se cae a la muestra reciente y al conteo canónico compartido con la
+ * campana, sin inventar un total. La lectura en vuelo sigue calentando
+ * la caché para la siguiente carga.
+ *
+ * El conteo canónico arranca EN PARALELO con la bandeja, no tras su
+ * timeout: en serie, el total de Inicio pagaba el presupuesto entero
+ * de la cola (2 s, ahora 6 s) antes de empezar a leerse y llegaba
+ * tarde o nulo aunque la campana ya lo tenía en caché compartida. Si
+ * la bandeja llega, manda su openCount (misma proyección que las
+ * filas); el conteo paralelo solo numera el fallback.
  */
 async function readAlertQueue(userId: string) {
-    const inbox = await optionalRead(getAlertInbox(0, true));
+    const openCountRead = optionalRead(getOpenAlertsCount(userId), HOME_ALERT_QUEUE_MS);
+    const inbox = await optionalRead(getAlertInbox(0, true), HOME_ALERT_QUEUE_MS);
     if (inbox?.page) {
         return {
-            triggered: inbox.recent.slice(0, HOME_ALERT_QUEUE_PREVIEW),
+            triggered: inbox.recent.slice(0, HOME_ALERT_QUEUE_PAGE),
             openCount: inbox.page.openCount,
         };
     }
     const [triggered, openCount] = await Promise.all([
-        getRecentTriggeredAlerts(HOME_ALERT_QUEUE_PREVIEW),
-        optionalRead(getOpenAlertsCount(userId)),
+        getRecentTriggeredAlerts(HOME_ALERT_QUEUE_PAGE),
+        openCountRead,
     ]);
     return { triggered, openCount: openCount ?? null };
 }
