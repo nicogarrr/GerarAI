@@ -23,6 +23,12 @@ describe('single publication contract', () => {
         expect(thesisContentState({ executive_summary: 'Resumen con contenido real suficiente.' })).toBe('present');
         expect(thesisContentState({ narrative_sections: [{ titulo: 'Salvedad', parrafos: ['Esto no es recomendación de inversión, contrasta las fuentes.'] }] })).toBe('empty');
         expect(thesisContentState({ narrative_sections: [{ titulo: 'Lo que sabemos', parrafos: ['Ingresos reportados con su periodo y fuente registrada.'] }] })).toBe('present');
+        // Placeholder largo: supera el mínimo de caracteres pero no es contenido.
+        expect(thesisContentState({ executive_summary: 'Tesis provisional: pendiente de completar el análisis con los datos del trimestre.' })).toBe('empty');
+        expect(thesisContentState({ thesis_markdown: '# Tesis\n\n- Pendiente: completar el análisis de márgenes y caja.\n- Sin hipótesis comprobable todavía para esta compañía.' })).toBe('empty');
+        expect(thesisContentState({ executive_summary: 'Sin evidencia suficiente para afirmar nada sobre la evolución del negocio.' })).toBe('empty');
+        // El placeholder no tapa el contenido real de otro párrafo.
+        expect(thesisContentState({ thesis_markdown: 'Tesis provisional: pendiente de completar.\n\nLos ingresos reportados crecieron con margen estable y caja positiva.' })).toBe('present');
     });
     it('approve is blocked for empty, withheld and non-approvable theses', () => {
         for (const status of ['draft', 'final', 'changes_requested', 'quema_de_caja']) {
@@ -34,5 +40,8 @@ describe('single publication contract', () => {
         expect(thesisApproveBlockReason({ status: 'blocked' })).toBe('not_approvable_status');
         expect(thesisApproveBlockReason({ status: 'draft', contentState: 'empty' })).toBe('empty_content');
         expect(thesisApproveBlockReason({ status: 'draft', contentState: 'present', withheld: true })).toBe('withheld');
+        // Sin contenido verificado tampoco se decide (fail-closed).
+        expect(thesisApproveBlockReason({ status: 'draft', contentState: 'unknown' })).toBe('empty_content');
+        expect(thesisApproveBlockReason({ status: 'draft' })).toBe('empty_content');
     });
 });
