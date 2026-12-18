@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense, cache } from 'react';
 import Link from 'next/link';
 import { Bell, BellOff, Compass, MessageCircle, ThumbsUp } from 'lucide-react';
 
@@ -14,6 +15,7 @@ import UsernameForm from '@/components/settings/UsernameForm';
 import { PageHeader } from '@/components/ui/page-header';
 import { PlainSummary } from '@/components/ui/experience-mode';
 import { InfoTip } from '@/components/ui/info-tip';
+import { Skeleton } from '@/components/ui/skeleton';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
 import { getCommunityHub, type ForumHubFollowed, type ForumHubPost } from '@/lib/actions/company-forum.actions';
@@ -64,21 +66,18 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('nav.items.comunidad'), robots: { index: false, follow: false } };
 }
 
-export default async function CommunityHubPage({ searchParams }: { searchParams: Promise<{ tesis?: string | string[]; leer?: string | string[]; tesisOffset?: string | string[]; comentariosOffset?: string | string[] }> }) {
-  const params = await searchParams;
-  const tesisQuery = params.tesis;
-  const tesisSearch = (Array.isArray(tesisQuery) ? tesisQuery[0] : tesisQuery)?.slice(0, 120) ?? '';
-  const leerQuery = params.leer;
-  const leerId = Number(Array.isArray(leerQuery) ? leerQuery[0] : leerQuery);
-  const selectedThesisId = Number.isSafeInteger(leerId) && leerId > 0 && leerId <= 2_147_483_647 ? leerId : undefined;
-  const pageOffset = (value: string | string[] | undefined) => {
-    const parsed = Number(Array.isArray(value) ? value[0] : value);
-    return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 1_000_000_000 ? parsed : 0;
-  };
-  const { id: userId, username } = await requireAuthenticatedUser();
-  const [t, fmt, watchlist, alerts, communityThesesPage, socialOverview] = await Promise.all([
-    getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(), getThesisSocialOverview(),
-  ]);
+
+/**
+ * Carga por fases: el hub era el unico de los siete sin <Suspense>: la
+ * cabecera, el indice y el buscador de foros esperaban a la llamada mas
+ * lenta (tesis, bandeja social, agregado del foro) y en movil parecia que
+ * el toque en Comunidad no habia hecho nada hasta que llegaba todo. Ahora
+ * la carcasa pinta al instante y cada seccion entra cuando su dato llega;
+ * el agregado del foro se lee una sola vez por peticion (cache) y lo
+ * comparten actividad, alertas y reputacion, sin duplicar la llamada.
+ */
+const loadCommunityHubData = cache(async (userId: string) => {
+  const [watchlist, alerts] = await Promise.all([getWatchlistState(), getUserAlertsResult()]);
   // Si el motor no responde, items puede ser la última copia conocida.
   // No usarla para afirmar que una empresa se sigue hoy (o que no se sigue).
   const followedSymbols = new Set(watchlist.unavailable ? [] : watchlist.items
@@ -86,10 +85,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
     .filter(symbol => looksLikeTicker(symbol)));
   const followedTickers = [...followedSymbols];
   const tickers = followedTickers.slice(0, MAX_FOLLOWED);
-  const communityTheses = communityThesesPage?.items ?? null;
   const hub = await getCommunityHub(tickers);
-  const publicUsername = username && validateUsername(username).ok ? username : null;
-
   const followedByTicker = new Map<string, ForumHubFollowed>(
     hub.ok ? hub.data.followed.map((row) => [row.ticker, row]) : [],
   );
@@ -148,6 +144,107 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           .filter((symbol) => looksLikeTicker(symbol) && !tickers.includes(symbol)))].slice(0, 8))
         .catch(() => [] as string[])
     : [];
+  return {
+    watchlist, alerts, hub, tickers, followedTickers, followed, followedByTicker, alertedTickers,
+    activeAlerts, followedWithoutAlert, active, discoverRecent, followedRecent,
+    followedVisible, followedRest, noActivityAnywhere, ownedTickers,
+  };
+});
+
+function SectionSkeleton({ className = 'h-40' }: { className?: string }) {
+  return (
+    <div aria-hidden="true" className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="community-section-skeleton">
+      <Skeleton className="h-5 w-48 max-w-full" />
+      <Skeleton className={`mt-3 w-full ${className}`} />
+    </div>
+  );
+}
+
+async function LibraryThesesSection() {
+  const [t, fmt, communityThesesPage] = await Promise.all([getT(), getFormat(), getCommunityTheses()]);
+  const communityTheses = communityThesesPage?.items ?? null;
+  return (
+    <>
+      {/* Una sola zona de tesis: las compartidas desde Biblioteca (sin
+          publicacion en Comunidad todavia; el motor ya excluye las que
+          salen en el feed de arriba) van justo tras el feed, no tras
+          alertas y reputacion, donde parecian una lista duplicada al
+          final de la pagina. Vacia no se pinta (el alta ya va en Tesis
+          de la comunidad, arriba); con error o con tesis, entera. */}
+      {communityTheses?.length === 0 ? null : (
+      <section aria-labelledby="library-community-theses-title" className={communityTheses?.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'}>
+        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100" id="library-community-theses-title">
+          {t('knowledge.communityTheses')}
+          {/* Explicacion en la (i), como en el resto del hub: en linea
+              era un parrafo bajo el titulo de la segunda lista. */}
+          <InfoTip label={t('knowledge.communityTheses')}><p>{t('knowledge.communityThesesHint')}</p></InfoTip>
+        </h2>
+        {communityTheses?.length ? (
+          <ul className="mt-3 grid gap-2">
+            {communityTheses.map((thesis) => (
+              <li className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3" key={thesis.id}>
+                <div className="min-w-0 flex-1">
+                  <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
+                  <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: fmt.formatNumber(thesis.monetization.price_cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}</div>
+                </div>
+                {!thesis.mine && !thesis.monetization?.price_cents ? (<>
+                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.adopted')}>
+                  <button className="inline-flex min-h-11 items-center rounded-md border border-teal-700 px-3 text-sm font-medium text-teal-200 hover:border-teal-500" type="submit">{t('knowledge.adoptThesis')}</button>
+                </MutationForm>
+                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.forked')}>
+                  <input name="fork" type="hidden" value="1" />
+                  <button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-3 text-sm text-gray-200 hover:border-gray-500" type="submit">{t('knowledge.forkThesis')}</button>
+                </MutationForm>
+                </>) : null}
+                {!thesis.monetization?.price_cents ? (
+                  <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={`/knowledge?document=${thesis.id}#fragmentos`}>
+                    {t('research.fichaReadFullThesis')}
+                  </Link>
+                ) : null}
+                {/* El precio ya va en la meta de la fila: repetir aquí el
+                    aviso de pago preparado era la segunda copia del mismo
+                    «aún no se cobra» en la misma pantalla. */}
+                {thesis.review?.findings?.length ? (
+                  <p className="basis-full text-sm text-gray-300">
+                    {t('knowledge.reviewFindings', { count: thesis.review.findings.length })}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="min-w-0 basis-full text-sm text-gray-400 [overflow-wrap:anywhere] sm:flex-1" role="status">
+            {communityTheses === null ? t('ui.sectionError.generic') : t('knowledge.communityThesesEmpty')}
+          </p>
+        )}
+        {communityThesesPage && communityThesesPage.total !== null && communityThesesPage.total > communityThesesPage.items.length ? (
+          <p className="mt-3 text-sm text-gray-400 [overflow-wrap:anywhere]" role="status">
+            {t('knowledge.communityThesesTruncated', {
+              shown: fmt.formatNumber(communityThesesPage.items.length),
+              total: fmt.formatNumber(communityThesesPage.total),
+            })}
+          </p>
+        ) : null}
+        {communityTheses === null ? (
+          <ResearchRetryButton className={`${ACTION_CHIP} shrink-0`} label={t('common.actions.retry')} />
+        ) : null}
+        <Link className={`${ACTION_CHIP} shrink-0`} href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
+      </section>
+      )}
+    </>
+  );
+}
+
+async function SocialInboxSection() {
+  const socialOverview = await getThesisSocialOverview();
+  return <ThesisSocialInbox overview={socialOverview} />;
+}
+
+async function HubActivitySections({ userId }: { userId: string }) {
+  const [t, fmt, data] = await Promise.all([getT(), getFormat(), loadCommunityHubData(userId)]);
+  const { watchlist, alerts, hub, tickers, followedTickers, followed, followedByTicker, alertedTickers,
+    active, discoverRecent, followedRecent, followedVisible, followedRest,
+    noActivityAnywhere, ownedTickers } = data;
   const followedCard = ({ ticker, activity }: (typeof followed)[number]) => {
     const hasAlert = alerts.ok ? alertedTickers.has(ticker) : null;
     return (
@@ -276,129 +373,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
   );
 
   return (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 sm:gap-6">
-      {/* Descripcion tras la (i) del titulo: en linea era un parrafo que
-          empujaba el buscador de foros fuera de la primera pantalla movil. */}
-      <PageHeader
-        title={t('nav.items.comunidad')}
-        description={t('research.forum.hubDescription')}
-      />
-      {/* Efecto visible del nivel: resumen llano en Simple e Intermedio;
-          en Experto no ocupa sitio (la descripción sigue en la (i)). */}
-      <PlainSummary>{t('nav.descriptionsPlain.comunidad')}</PlainSummary>
-
-      {/* Índice del hub: Inversores, Cartas y Aprender, los hijos de
-          Comunidad del lateral (antes solo se llegaba por el menú). */}
-      <HubChildren hubHref="/comunidad" compact />
-
-      <CommunityTheses
-        commentOffset={pageOffset(params.comentariosOffset)}
-        offset={pageOffset(params.tesisOffset)}
-        query={tesisSearch}
-        selectedId={selectedThesisId}
-      />
-
-      {/* Una sola zona de tesis: las compartidas desde Biblioteca (sin
-          publicacion en Comunidad todavia; el motor ya excluye las que
-          salen en el feed de arriba) van justo tras el feed, no tras
-          alertas y reputacion, donde parecian una lista duplicada al
-          final de la pagina. Vacia no se pinta (el alta ya va en Tesis
-          de la comunidad, arriba); con error o con tesis, entera. */}
-      {communityTheses?.length === 0 ? null : (
-      <section aria-labelledby="library-community-theses-title" className={communityTheses?.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'}>
-        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100" id="library-community-theses-title">
-          {t('knowledge.communityTheses')}
-          {/* Explicacion en la (i), como en el resto del hub: en linea
-              era un parrafo bajo el titulo de la segunda lista. */}
-          <InfoTip label={t('knowledge.communityTheses')}><p>{t('knowledge.communityThesesHint')}</p></InfoTip>
-        </h2>
-        {communityTheses?.length ? (
-          <ul className="mt-3 grid gap-2">
-            {communityTheses.map((thesis) => (
-              <li className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3" key={thesis.id}>
-                <div className="min-w-0 flex-1">
-                  <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
-                  <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: fmt.formatNumber(thesis.monetization.price_cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}</div>
-                </div>
-                {!thesis.mine && !thesis.monetization?.price_cents ? (<>
-                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.adopted')}>
-                  <button className="inline-flex min-h-11 items-center rounded-md border border-teal-700 px-3 text-sm font-medium text-teal-200 hover:border-teal-500" type="submit">{t('knowledge.adoptThesis')}</button>
-                </MutationForm>
-                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.forked')}>
-                  <input name="fork" type="hidden" value="1" />
-                  <button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-3 text-sm text-gray-200 hover:border-gray-500" type="submit">{t('knowledge.forkThesis')}</button>
-                </MutationForm>
-                </>) : null}
-                {!thesis.monetization?.price_cents ? (
-                  <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={`/knowledge?document=${thesis.id}#fragmentos`}>
-                    {t('research.fichaReadFullThesis')}
-                  </Link>
-                ) : null}
-                {/* El precio ya va en la meta de la fila: repetir aquí el
-                    aviso de pago preparado era la segunda copia del mismo
-                    «aún no se cobra» en la misma pantalla. */}
-                {thesis.review?.findings?.length ? (
-                  <p className="basis-full text-sm text-gray-300">
-                    {t('knowledge.reviewFindings', { count: thesis.review.findings.length })}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="min-w-0 basis-full text-sm text-gray-400 [overflow-wrap:anywhere] sm:flex-1" role="status">
-            {communityTheses === null ? t('ui.sectionError.generic') : t('knowledge.communityThesesEmpty')}
-          </p>
-        )}
-        {communityThesesPage && communityThesesPage.total !== null && communityThesesPage.total > communityThesesPage.items.length ? (
-          <p className="mt-3 text-sm text-gray-400 [overflow-wrap:anywhere]" role="status">
-            {t('knowledge.communityThesesTruncated', {
-              shown: fmt.formatNumber(communityThesesPage.items.length),
-              total: fmt.formatNumber(communityThesesPage.total),
-            })}
-          </p>
-        ) : null}
-        {communityTheses === null ? (
-          <ResearchRetryButton className={`${ACTION_CHIP} shrink-0`} label={t('common.actions.retry')} />
-        ) : null}
-        <Link className={`${ACTION_CHIP} shrink-0`} href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
-      </section>
-      )}
-
-      <section aria-labelledby="community-jump-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-        <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">
-          {t('research.forum.hubJumpTitle')}
-        </h2>
-        {/* La identidad va ANTES del buscador: debajo, el desplegable de
-            sugerencias la tapaba al escribir. Sin username (cuenta antigua)
-            se elige en Ajustes: el foro no tiene un alias aparte. */}
-        {publicUsername ? (
-          <p className="mt-2 text-sm text-gray-400">
-            {t('research.forum.identity', { name: publicUsername })}
-          </p>
-        ) : (
-          /* Sin username no se puede publicar: elegirlo aqui mismo, sin
-             mandar a Ajustes y perder el hilo. Mismo formulario y misma
-             accion que en Ajustes > Perfil (sin alias de foro). */
-          <div className="mt-2 scroll-mt-32" data-testid="community-username-inline" id="community-username">
-            {/* Un solo aviso: el propio formulario ya dice que falta el
-                nombre; repetirlo encima (y otra vez en listas) era el
-                aviso duplicado de la auditoría. */}
-            <UsernameForm initial={null} />
-          </div>
-        )}
-        <div className="mt-3">
-          <CommunityHubJump />
-        </div>
-      </section>
-
-      <ThesisSocialInbox overview={socialOverview} />
-
-      {/* Seguir inversores es flujo principal de Comunidad, no el final
-          de la pagina: iba tras alertas, reputacion y la segunda lista
-          de tesis, a ocho secciones de distancia en movil. */}
-      <InvestorDiscoverPanel />
-
+    <>
       {(!hub.ok || active.length > 0 || discoverRecent.length > 0) && (
       <section aria-labelledby="community-discover-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -654,7 +629,15 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           )}
         </section>
       )}
+    </>
+  );
+}
 
+async function HubAlertsSection({ userId }: { userId: string }) {
+  const [t, fmt, data] = await Promise.all([getT(), getFormat(), loadCommunityHubData(userId)]);
+  const { activeAlerts, followedWithoutAlert, noActivityAnywhere } = data;
+  return (
+    <>
       {/* Sin actividad en ningun sitio, la fila de alertas a cero era el
           tercer vacio seguido (tranquila + seguidas + alertas): se omite
           y Alertas sigue a un toque desde el lateral. Con actividad o con
@@ -699,11 +682,14 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           </Link>
         </section>
       )}
+    </>
+  );
+}
 
-      {/* Listas compartidas antes de lo plegado (reputacion y normas):
-          lo accionable no va detras de dos <details> al final. */}
-      <SharedListsPanel canPublish={publicUsername !== null} hideUsernameHint />
-
+async function HubReputationSection({ userId }: { userId: string }) {
+  const [t, fmt, data] = await Promise.all([getT(), getFormat(), loadCommunityHubData(userId)]);
+  const { hub } = data;
+  return (
       <details className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100" id="community-reputation-title">
           {t('research.community.me')}
@@ -768,8 +754,106 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           </p>
         )}
       </details>
+  );
+}
 
+export default async function CommunityHubPage({ searchParams }: { searchParams: Promise<{ tesis?: string | string[]; leer?: string | string[]; tesisOffset?: string | string[]; comentariosOffset?: string | string[] }> }) {
+  const params = await searchParams;
+  const tesisQuery = params.tesis;
+  const tesisSearch = (Array.isArray(tesisQuery) ? tesisQuery[0] : tesisQuery)?.slice(0, 120) ?? '';
+  const leerQuery = params.leer;
+  const leerId = Number(Array.isArray(leerQuery) ? leerQuery[0] : leerQuery);
+  const selectedThesisId = Number.isSafeInteger(leerId) && leerId > 0 && leerId <= 2_147_483_647 ? leerId : undefined;
+  const pageOffset = (value: string | string[] | undefined) => {
+    const parsed = Number(Array.isArray(value) ? value[0] : value);
+    return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 1_000_000_000 ? parsed : 0;
+  };
+  const { id: userId, username } = await requireAuthenticatedUser();
+  const t = await getT();
+  const publicUsername = username && validateUsername(username).ok ? username : null;
 
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 sm:gap-6">
+      {/* Descripcion tras la (i) del titulo: en linea era un parrafo que
+          empujaba el buscador de foros fuera de la primera pantalla movil. */}
+      <PageHeader
+        title={t('nav.items.comunidad')}
+        description={t('research.forum.hubDescription')}
+      />
+      {/* Efecto visible del nivel: resumen llano en Simple e Intermedio;
+          en Experto no ocupa sitio (la descripción sigue en la (i)). */}
+      <PlainSummary>{t('nav.descriptionsPlain.comunidad')}</PlainSummary>
+
+      {/* Índice del hub: Inversores, Cartas y Aprender, los hijos de
+          Comunidad del lateral (antes solo se llegaba por el menú). */}
+      <HubChildren hubHref="/comunidad" compact />
+
+      <Suspense fallback={<SectionSkeleton className="h-64" />}>
+      <CommunityTheses
+        commentOffset={pageOffset(params.comentariosOffset)}
+        offset={pageOffset(params.tesisOffset)}
+        query={tesisSearch}
+        selectedId={selectedThesisId}
+      />
+      </Suspense>
+
+      {/* Vacia no pinta nada: sin esqueleto, para no empujar el buscador
+          y colapsar despues (salto de layout en la primera pantalla). */}
+      <Suspense fallback={null}>
+        <LibraryThesesSection />
+      </Suspense>
+
+      <section aria-labelledby="community-jump-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+        <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">
+          {t('research.forum.hubJumpTitle')}
+        </h2>
+        {/* La identidad va ANTES del buscador: debajo, el desplegable de
+            sugerencias la tapaba al escribir. Sin username (cuenta antigua)
+            se elige en Ajustes: el foro no tiene un alias aparte. */}
+        {publicUsername ? (
+          <p className="mt-2 text-sm text-gray-400">
+            {t('research.forum.identity', { name: publicUsername })}
+          </p>
+        ) : (
+          /* Sin username no se puede publicar: elegirlo aqui mismo, sin
+             mandar a Ajustes y perder el hilo. Mismo formulario y misma
+             accion que en Ajustes > Perfil (sin alias de foro). */
+          <div className="mt-2 scroll-mt-32" data-testid="community-username-inline" id="community-username">
+            {/* Un solo aviso: el propio formulario ya dice que falta el
+                nombre; repetirlo encima (y otra vez en listas) era el
+                aviso duplicado de la auditoría. */}
+            <UsernameForm initial={null} />
+          </div>
+        )}
+        <div className="mt-3">
+          <CommunityHubJump />
+        </div>
+      </section>
+
+      <Suspense fallback={null}>
+        <SocialInboxSection />
+      </Suspense>
+
+      {/* Seguir inversores es flujo principal de Comunidad, no el final
+          de la pagina: iba tras alertas, reputacion y la segunda lista
+          de tesis, a ocho secciones de distancia en movil. */}
+      <InvestorDiscoverPanel />
+
+      <Suspense fallback={<SectionSkeleton className="h-56" />}>
+        <HubActivitySections userId={userId} />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <HubAlertsSection userId={userId} />
+      </Suspense>
+
+      {/* Listas compartidas antes de lo plegado (reputacion y normas):
+          lo accionable no va detras de dos <details> al final. */}
+      <SharedListsPanel canPublish={publicUsername !== null} hideUsernameHint />
+
+      <Suspense fallback={<SectionSkeleton className="h-12" />}>
+        <HubReputationSection userId={userId} />
+      </Suspense>
 
       {/* Los objetivos financieros viven en Estrategia
           (/propicks/estrategias), no en Comunidad: son tu plan, no debate. */}
