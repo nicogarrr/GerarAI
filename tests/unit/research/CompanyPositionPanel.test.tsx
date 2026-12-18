@@ -49,6 +49,15 @@ describe('Company position panel with the same figures as the portfolio', () => 
         expect(screen.getByRole('status')).toHaveTextContent('Sin valor en EUR: falta el precio o el tipo de cambio.');
         expect(screen.queryByText(/0,00 €/)).not.toBeInTheDocument();
     });
+    it('shows the labelled ledger estimate instead of a bare under-review cost', () => {
+        render(<CompanyPositionPanel context={held({
+            avgPrice: null, costReviewMessage: 'Coste pendiente de revisión.',
+            avgPriceUnverified: 87.5, costUnverifiedBasis: 'trades_ledger',
+        })} />);
+        expect(value('Coste medio')).toHaveTextContent('87,50 US$');
+        expect(value('Coste medio')).toHaveTextContent('desde tus operaciones, sin conciliar');
+        expect(value('Coste medio')).not.toHaveTextContent('En revisión');
+    });
     it('distinguishes unknown acquisition cost from missing price or FX', () => {
         render(<CompanyPositionPanel context={held({ avgPrice: 0, cost: 0, nativeCost: null,
             costReviewMessage: null, fxMissing: true, valueMissing: false })} />);
