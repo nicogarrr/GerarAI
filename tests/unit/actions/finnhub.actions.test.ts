@@ -347,6 +347,17 @@ describe('getPopularStocks', () => {
 });
 
 describe('getStockQuote', () => {
+    // Reloj fijado en sesión regular US (vie 10:00 ET): un print de
+    // premercado/fin de semana es 'stale' por diseño (quote-freshness),
+    // así que freshT()=ahora solo es fresco dentro de la sesión.
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-04T15:00:00Z'));
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it('cotización fresca -> se devuelve con su kind', async () => {
         const { getStockQuote } = await loadModule('key');
         fetchJSON.mockResolvedValue({ c: 150, d: 1, dp: 0.7, h: 151, l: 149, o: 150, pc: 149, t: freshT() });
@@ -376,6 +387,10 @@ describe('getStockQuote', () => {
 });
 
 describe('getStockQuote: caché negativa de misses (cuota Finnhub free)', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-04T15:00:00Z'));
+    });
     afterEach(() => {
         vi.useRealTimers();
     });
@@ -396,15 +411,14 @@ describe('getStockQuote: caché negativa de misses (cuota Finnhub free)', () => 
     });
 
     it('pasado el TTL (30 s) se vuelve a pedir y un dato nuevo se devuelve', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(new Date('2026-12-04T10:00:00Z'));
+        vi.setSystemTime(new Date('2026-12-04T15:00:00Z'));
         const { getStockQuote } = await loadModule('key');
         fetchJSON.mockResolvedValueOnce({ c: 0, t: 0 });
         expect(await getStockQuote('AAPL')).toBeNull();
-        vi.setSystemTime(new Date('2026-12-04T10:00:29Z'));
+        vi.setSystemTime(new Date('2026-12-04T15:00:29Z'));
         expect(await getStockQuote('AAPL')).toBeNull();
         expect(fetchJSON).toHaveBeenCalledTimes(1);
-        vi.setSystemTime(new Date('2026-12-04T10:00:31Z'));
+        vi.setSystemTime(new Date('2026-12-04T15:00:31Z'));
         fetchJSON.mockResolvedValueOnce({ c: 150, d: 1, dp: 0.7, h: 151, l: 149, o: 150, pc: 149, t: Math.floor(Date.now() / 1000) });
         expect(await getStockQuote('AAPL')).toMatchObject({ c: 150, source: 'Finnhub' });
         expect(fetchJSON).toHaveBeenCalledTimes(2);
