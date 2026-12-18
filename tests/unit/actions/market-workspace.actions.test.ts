@@ -80,6 +80,19 @@ describe('getResearchCompanyBasics', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it('el segundo intento tiene sitio para el arranque en frío (~10 s): techos 4 s + 12 s', async () => {
+        // Regresión gráfico a 0 velas en frío: con 4 s + 4 s ambos
+        // intentos abortaban antes de que el motor despertara, basics
+        // volvía null y la ficha salía sin símbolo de cotización.
+        process.env.FMP_BACKEND_URL = 'http://backend';
+        const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+        fetchMock.mockRejectedValueOnce(new Error('timeout'));
+        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ticker: 'ASTS', exchange: 'NASDAQ', currency: 'USD' }) } as Response);
+        expect(await getResearchCompanyBasics('ASTS')).toMatchObject({ exchange: 'NASDAQ' });
+        expect(timeoutSpy.mock.calls.map((call) => call[0])).toEqual([4000, 12000]);
+        timeoutSpy.mockRestore();
+    });
+
     it('4xx no se reintenta: el ticker desconocido no va a aparecer', async () => {
         process.env.FMP_BACKEND_URL = 'http://backend';
         fetchMock.mockResolvedValue({ ok: false, status: 404 } as Response);
