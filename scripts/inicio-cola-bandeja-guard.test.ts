@@ -58,7 +58,7 @@ test('el titular es el head de la bandeja y la cola lo incluye', () => {
     assert.equal(queue.slice(0, 3)[0].id, picked.item?.id);
 });
 
-test('crítica anterior manda sobre alta reciente; el conteo 24 h no se disfraza', () => {
+test('con recientes el titular pertenece al conjunto 24 h contado', () => {
     const queue = alertInboxQueue([
         item(2, { severity: 'high', ticker: 'BBB', triggeredAt: '2026-12-18T11:00:00Z' }),
         item(1, {
@@ -68,7 +68,10 @@ test('crítica anterior manda sobre alta reciente; el conteo 24 h no se disfraza
         }),
     ], NOW);
     const picked = pickTodayTriggeredAlert(queue, NOW);
-    assert.equal(picked.item?.id, 1);
+    // La crítica anterior sigue en la cola de la tarjeta, pero el
+    // titular junto al «1 en 24 h» es ese aviso reciente.
+    assert.equal(queue[0].id, 1);
+    assert.equal(picked.item?.id, 2);
     assert.equal(picked.recentCount, 1);
 });
 
