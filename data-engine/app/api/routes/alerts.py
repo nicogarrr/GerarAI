@@ -107,6 +107,12 @@ class ManualAlertCreate(BaseModel):
     ]
     operator: Literal[">", "<", ">=", "<=", "=="] = "=="
     value: float | str = 1
+    #: Prioridad elegida en el formulario; viaja a la regla y de ahí a
+    #: cada alerta disparada (bandeja y contadores leen esa severidad
+    #: efectiva). Defecto «medium»: sin elección expresa no nace
+    #: crítica/alta. Antes el campo no existía en la API y el servicio
+    #: forzaba «medium» en silencio, también al recrear una regla.
+    severity: Literal["critical", "high", "medium", "low"] = "medium"
     #: Condición completa en alertas por cruce de medias y combinadas
     #: (ver app.services.alert_conditions); obligatoria en esos tipos.
     spec: dict | None = None
@@ -178,6 +184,9 @@ class AlertRuleUpdate(BaseModel):
     ticker: str | None = Field(default=None, min_length=1, max_length=20)
     channels: list[Literal["in_app", "telegram"]] | None = None
     active: bool | None = None
+    #: Nueva prioridad de la regla; ausente = conservar la guardada
+    #: (silenciar o reactivar no la resetea).
+    severity: Literal["critical", "high", "medium", "low"] | None = None
     #: Fin del silencio. ``null`` explicito lo quita; ausente no lo toca.
     snoozed_until: datetime | None = None
 
@@ -220,6 +229,7 @@ def create_alert(
             operator=payload.operator,
             value=payload.value,
             spec=payload.spec,
+            severity=payload.severity,
         )
     except ValueError as exc:
         db.rollback()
@@ -472,6 +482,7 @@ def update_alert_rule(
             ),
             active=payload.active if payload.active is not None else rule.active,
             spec=spec,
+            severity=payload.severity,
         )
     except ValueError as exc:
         db.rollback()
