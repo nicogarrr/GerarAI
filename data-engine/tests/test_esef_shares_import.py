@@ -194,3 +194,19 @@ def test_ingesta_sin_conceptos_de_acciones_no_crea_hechos(db, monkeypatch):
     meta = _document(db).metadata_["esef_shares"]
     assert meta["derived"] == []
     assert meta["skipped"] == []
+
+
+def test_bpa_basico_no_se_publica_como_diluido(db, monkeypatch):
+    # 2023 solo declara BPA basico (1,55): Finanzas lo pintaba como «BPA
+    # diluido» mientras la dilucion de ese ejercicio solo tenia acciones
+    # basicas derivadas. Cada BPA va en su metrica, como en el mapa IFRS
+    # de la SEC y en la derivacion de acciones (esef_shares).
+    company, _ = _run_refresh(db, monkeypatch, SNAPSHOT)
+    diluted = _shares_facts(db, company.id, "eps_diluted")
+    assert "2023-01-31:FY" not in diluted
+    assert diluted["2022-01-31:FY"].value == Decimal("1.42")
+    basic = _shares_facts(db, company.id, "eps_basic")
+    assert basic["2023-01-31:FY"].value == Decimal("1.55")
+    assert basic["2023-01-31:FY"].unit == "EUR/share"
+    assert basic["2023-01-31:FY"].is_reported is True
+    assert ingestion.ESEF_INGESTION_RULES_VERSION >= 11
