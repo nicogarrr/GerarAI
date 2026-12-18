@@ -6,6 +6,7 @@ vi.mock('@/lib/research/client', () => ({ researchRequest: request }));
 vi.mock('@/lib/i18n/server', () => ({ getT: async () => translate }));
 
 import { getChartEvents } from '@/lib/actions/price-events.actions';
+import { createTranslator } from '@/lib/i18n/translate';
 
 // El texto fijo que emite company_events_service.stored_holding (backend).
 const BACKEND_NOTICE = 'Coste medio no comparable: faltan cantidades/costes válidos o las divisas no coinciden. No se ha inferido un tipo de cambio.';
@@ -26,6 +27,20 @@ describe('getChartEvents: aviso de calidad del coste medio', () => {
         expect(result.averageCost).toBeNull();
         expect(result.firstBuyDate).toBe('2026-01-10');
         expect(translate).toHaveBeenCalledWith('research.chart.holdingNotice');
+    });
+
+    it.each([
+        ['es', 'Precio medio combinado: incluye operaciones importadas y coste del extracto IBKR sin verificar.'],
+        ['en', 'Combined average cost: includes imported trades and unverified IBKR statement cost.'],
+    ] as const)('coste mixto conserva la cifra y comunica ambas fuentes (%s)', async (locale, expected) => {
+        translate.mockImplementation(createTranslator(locale));
+        request.mockImplementation(async (url: string) => url.includes('/events/timeline')
+            ? { currency: 'USD', events: [], holding: { average_cost: 120, notice: 'Precio medio combinado: incluye operaciones importadas y coste del extracto IBKR sin verificar.' } }
+            : { consensus: null });
+        const result = await getChartEvents('AAPL', '2026-01-01', '2026-02-01');
+        expect(result.averageCost).toBe(120);
+        expect(result.holdingNotice).toBe(expected);
+        expect(translate).toHaveBeenCalledWith('research.chart.holdingNoticeMixed');
     });
 
     it('deja pasar tal cual un aviso que no reconoce', async () => {
