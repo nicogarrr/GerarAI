@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCheck, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,16 +10,24 @@ import { preserveScrollPosition } from '@/lib/utils/scroll-anchor';
 import { isNextRedirectError } from '@/lib/types/errors';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { useT } from '@/lib/i18n/client';
+import {
+    thesisApproveBlockReason,
+    type ThesisApproveBlockReason,
+    type ThesisContentState,
+} from '@/lib/research/thesis-publication';
 
 /** Estados desde los que el backend rechaza publicar (409): no hay nada
  *  aprobable. Mismo criterio que NON_APPROVABLE_STATUSES del backend. */
 type Decision = 'approved' | 'rejected';
 type Confirmation = { decision: Decision; ticker: string; versionId: number };
 
-const NON_APPROVABLE = {
+const BLOCK_REASON_KEYS: Record<Exclude<ThesisApproveBlockReason, 'already_published'>, string> = {
     insufficient_data: 'research.thesisApprove.reason.insufficientData',
     draft_failed_audit: 'research.thesisApprove.reason.failedAudit',
-} as const;
+    not_approvable_status: 'research.thesisApprove.reason.notPublishable',
+    empty_content: 'research.thesisApprove.reason.emptyContent',
+    withheld: 'research.thesisApprove.reason.withheld',
+};
 
 /**
  * Aprobacion manual de la ultima tesis (POST /thesis/{ticker}/approve).
@@ -41,6 +49,8 @@ export default function ThesisApproveButton({
     latestVersion = null,
     riskNotes = [],
     olderPublishedVersion = null,
+    contentState = 'unknown',
+    withheld = false,
 }: {
     ticker: string;
     /** Id de la version mostrada: la decision recae sobre ella, no sobre «la ultima». */
@@ -55,6 +65,10 @@ export default function ThesisApproveButton({
     riskNotes?: string[];
     /** Versión publicada anterior (si existe): rechazar la última no la retira. */
     olderPublishedVersion?: number | null;
+    /** Contenido real de la versión mostrada; 'empty' bloquea aprobar. */
+    contentState?: ThesisContentState;
+    /** Valoración retenida/no publicable (puerta de publicación backend). */
+    withheld?: boolean;
 }) {
     const router = useRouter();
     const t = useT();
@@ -67,15 +81,18 @@ export default function ThesisApproveButton({
     const rejectRef = useRef<HTMLButtonElement>(null);
 
     const alreadyPublished = latestStatus === 'published';
-    const notApprovableKey = latestStatus && Object.hasOwn(NON_APPROVABLE, latestStatus) ? NON_APPROVABLE[latestStatus as keyof typeof NON_APPROVABLE] : undefined;
-    const notApprovableReason = notApprovableKey ? t(notApprovableKey) : undefined;
+    const blockReason = thesisApproveBlockReason({ status: latestStatus, contentState, withheld });
+    const notApprovableReason = blockReason && blockReason !== 'already_published'
+        ? t(BLOCK_REASON_KEYS[blockReason])
+        : undefined;
     const approveBlocked = disabled || thesisVersionId === null || alreadyPublished || notApprovableReason !== undefined;
+    const blockNoteId = useId();
     const canReject = !disabled && thesisVersionId !== null;
     const confirmationStillApplies = confirmation !== null && confirmation.ticker === ticker &&
         confirmation.versionId === thesisVersionId && (confirmation.decision === 'approved' ? !approveBlocked : canReject);
     const confirming = confirmationStillApplies ? confirmation.decision : null;
     const decisionContextKey = JSON.stringify([
-        ticker, thesisVersionId, latestVersion, latestStatus, olderPublishedVersion, approveBlocked, canReject, riskNotes,
+        ticker, thesisVersionId, latestVersion, latestStatus, olderPublishedVersion, approveBlocked, canReject, riskNotes, contentState, withheld,
     ]);
     useLayoutEffect(() => {
         actionContext.current = Symbol('thesis decision context');
@@ -191,6 +208,7 @@ export default function ThesisApproveButton({
                 onClick={() => decide('approved')}
                 disabled={approveBlocked || pending !== null}
                 aria-busy={pending !== null}
+                aria-describedby={blockNote ? blockNoteId : undefined}
             >
                 <CheckCheck aria-hidden="true" className="mr-2 h-4 w-4" />
                 {pending === 'approved'
@@ -212,7 +230,7 @@ export default function ThesisApproveButton({
                 {pending === 'rejected' ? t('research.thesisApprove.rejecting') : t('research.thesisApprove.reject')}
             </Button>
             {blockNote ? (
-                <span className="text-xs text-gray-500">{blockNote}</span>
+                <span id={blockNoteId} className="text-xs text-gray-500">{blockNote}</span>
             ) : null}
             {confirming === 'approved' ? (
                 <div ref={confirmationRef} data-confirmation="approved" role="alert" className="w-full rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">

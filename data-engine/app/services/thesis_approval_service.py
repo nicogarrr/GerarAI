@@ -467,6 +467,46 @@ APPROVABLE_STATUSES = frozenset(
 )
 
 
+# Contenido minimo publicable: mismo criterio que la UI
+# (lib/research/thesis-publication.ts). Un placeholder («Sin datos»), el
+# aviso de tesis archivada o solo la salvedad no son una tesis.
+_MIN_MEANINGFUL_CHARS = 20
+_PLACEHOLDER_PARAGRAPHS = frozenset(
+    {"sin datos", "no data", "n/d", "sin resumen", "no summary"}
+)
+
+
+def _meaningful_chars(text: str | None) -> int:
+    if not text:
+        return 0
+    lines = [
+        line.lstrip("#").strip()
+        for line in str(text).splitlines()
+    ]
+    cleaned = " ".join(
+        line for line in lines
+        if line and line.lower().rstrip(". ") not in _PLACEHOLDER_PARAGRAPHS
+    ).strip()
+    if cleaned.lower().startswith(("tesis archivada", "archived thesis")):
+        return 0
+    return len(cleaned)
+
+
+def thesis_has_publishable_content(thesis: ThesisVersion) -> bool:
+    """True si hay contenido real minimo que publicar (no placeholder)."""
+    if _meaningful_chars(thesis.executive_summary) >= _MIN_MEANINGFUL_CHARS:
+        return True
+    if _meaningful_chars(thesis.thesis_markdown) >= _MIN_MEANINGFUL_CHARS:
+        return True
+    narrative_chars = 0
+    for section in thesis.narrative_sections or []:
+        if not isinstance(section, dict) or section.get("titulo") == "Salvedad":
+            continue
+        for paragraph in section.get("parrafos") or []:
+            narrative_chars += _meaningful_chars(str(paragraph))
+    return narrative_chars >= _MIN_MEANINGFUL_CHARS
+
+
 def _assert_approvable(db: Session, thesis: ThesisVersion) -> None:
     """Refuse to publish a thesis that says it must not be published.
 
@@ -488,11 +528,12 @@ def _assert_approvable(db: Session, thesis: ThesisVersion) -> None:
             f"thesis v{thesis.version} usa inputs inferidos: valoración no disponible, "
             "no se puede publicar"
         )
-    # Publicada vacia (NTGY, navegador 2026-12-12): sin resumen, sin texto y
-    # sin narrativa no hay tesis que publicar, aunque el estado sea aprobable.
-    if not (thesis.executive_summary or "").strip() and not (thesis.thesis_markdown or "").strip() and not thesis.narrative_sections:
+    # Publicada vacia (NTGY, navegador 2026-12-12): sin contenido real
+    # minimo no hay tesis que publicar, aunque el estado sea aprobable.
+    # «Sin datos», el aviso de archivada o solo la salvedad no cuentan.
+    if not thesis_has_publishable_content(thesis):
         raise ValueError(
-            f"thesis v{thesis.version} esta vacia (sin resumen ni texto): no se puede publicar"
+            f"thesis v{thesis.version} esta vacia (sin contenido minimo): no se puede publicar"
         )
     if thesis.status not in APPROVABLE_STATUSES:
         raise ValueError(

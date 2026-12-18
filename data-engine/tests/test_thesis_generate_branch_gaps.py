@@ -485,17 +485,22 @@ def test_published_thesis_same_inputs_never_calls_llm_again(db, monkeypatch):
 
 
 def test_deep_narrative_failure_keeps_deterministic_narrative(db, monkeypatch):
-    """Contrato PR5: si la fase LLM falla, la tesis conserva la narrativa
-    determinista (fail-closed) y la version se persiste sin secciones LLM."""
+    """Sin capa LLM la tesis lleva sintesis determinista estructurada desde
+    los datos de la corrida (mode factual, sin modelo), nunca «Sin datos»
+    habiendo hechos anclados ni una narrativa LLM a medias."""
     _company(db)
     service = _service(monkeypatch, VALUATION_OK)
     monkeypatch.setattr(module, "maybe_deep_narrative", lambda *a, **k: None)
     version = service._generate_atomic(db, "POOL", force_new_version=True, stored_evidence_only=True)
     assert _version_count(db) == 1
-    assert version.valuation_basis.get("narrative_model") is None
-    # La narrativa persistida es la base (sin_datos con la evidencia doblada),
-    # nunca una narrativa LLM a medias.
+    trace = version.valuation_basis.get("narrative_model") or {}
+    assert trace.get("mode") == "factual"
+    assert trace.get("model") is None
     assert all(s.get("titulo") != "Narrativa profunda" for s in version.narrative_sections)
+    assert any(
+        s.get("titulo") == "Síntesis determinista desde datos ingeridos"
+        for s in version.narrative_sections
+    )
 
 
 @pytest.mark.parametrize("leg,partial", [

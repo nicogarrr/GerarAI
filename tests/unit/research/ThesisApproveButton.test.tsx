@@ -13,6 +13,19 @@ describe('manual thesis approval controls',()=>{
   render(<ThesisApproveButton ticker="TEST" thesisVersionId={70} latestStatus={status} latestVersion={3}/>);
   expect(screen.getByRole('button',{name:'Aprobar tesis'})).toBeDisabled();expect(screen.getByText(/La v3 no se puede publicar/)).toBeVisible();expect(screen.getByRole('button',{name:'Rechazar'})).toBeEnabled();
  });
+ it.each([
+   [{contentState:'empty'},/sin contenido suficiente/],
+   [{withheld:true},/valoración retenida/],
+   [{latestStatus:'blocked'},/estado no publicable/],
+  ] as const)('blocks approve with an accessible reason for %o',(extra,reason)=>{
+   render(<ThesisApproveButton ticker="TEST" thesisVersionId={70} latestStatus="draft" latestVersion={3} {...extra}/>);
+   const approve=screen.getByRole('button',{name:'Aprobar tesis'});
+   expect(approve).toBeDisabled();
+   const note=screen.getByText(reason);
+   expect(note).toBeVisible();
+   expect(approve.getAttribute('aria-describedby')).toBe(note.id);
+   expect(screen.getByRole('button',{name:'Rechazar'})).toBeEnabled();
+  });
  it('blocks absent versions and identifies an already published version',()=>{
   const v=render(<ThesisApproveButton ticker="TEST" disabled/>);expect(screen.getByText('Sin versiones de tesis que aprobar o rechazar.')).toBeVisible();expect(screen.getByRole('button',{name:'Rechazar'})).toBeDisabled();
   v.rerender(<ThesisApproveButton ticker="TEST" thesisVersionId={70} latestStatus="published" latestVersion={4}/>);expect(screen.getByRole('button',{name:'Publicada v4'})).toBeDisabled();

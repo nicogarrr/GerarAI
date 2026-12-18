@@ -558,3 +558,29 @@ def test_stale_pending_approval_has_no_silent_expiry(db_thesis):
     assert decided.status == "published"
     db.refresh(section)
     assert section.status == "approved"
+
+
+def test_publishable_content_requires_real_minimum_not_placeholder():
+    def thesis(**kw):
+        base = {"executive_summary": "", "thesis_markdown": "", "narrative_sections": None}
+        base.update(kw)
+        return SimpleNamespace(**base)
+
+    assert not approval.thesis_has_publishable_content(thesis())
+    assert not approval.thesis_has_publishable_content(thesis(
+        narrative_sections=[{"titulo": "Análisis narrativo", "parrafos": ["Sin datos"]}],
+    ))
+    assert not approval.thesis_has_publishable_content(thesis(
+        executive_summary="Tesis archivada v3 (2026-12-01): el modelo no es publicable.",
+        thesis_markdown="Tesis archivada v3 (2026-12-01): el modelo no es publicable.",
+    ))
+    assert not approval.thesis_has_publishable_content(thesis(
+        narrative_sections=[{"titulo": "Salvedad", "parrafos": [
+            "Esto no es recomendación de inversión; contrasta las fuentes."]}],
+    ))
+    assert approval.thesis_has_publishable_content(thesis(
+        executive_summary="Resumen con contenido real suficiente."))
+    assert approval.thesis_has_publishable_content(thesis(
+        narrative_sections=[{"titulo": "Lo que sabemos", "parrafos": [
+            "Ingresos reportados con periodo y fuente registrada."]}],
+    ))
