@@ -106,6 +106,9 @@ export type NewsDedupeEvent = {
     materiality_score?: number | null;
     impact_direction?: string | null;
     requires_update?: boolean | null;
+    /** Tipo de evento de la fila: al agrupar se sirve el de la
+     *  historia (ver dedupeNewsEvents), no el de una sola copia. */
+    event_type?: string | null;
 };
 
 /** Tickers relacionados tal como los entrega el agregador: Finnhub manda
@@ -355,7 +358,7 @@ function daysApart(a: NewsDedupeEvent, b: NewsDedupeEvent): number | null {
  *  Agrupa solo con solape fuerte y un ancla compartida (ticker, fuente
  *  o ventana de 7 días); el contenido casi idéntico agrupa aunque el
  *  titular venga reescrito. Parecidos sin ancla no se juntan. */
-function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
+export function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
     // Reescritura en cadena: la copia nueva puede parecerse a una ya
     // absorbida en `coverage` y no al representante visible (cada
     // republicación reescribe un poco más). Mismo umbral fuerte contra
@@ -432,7 +435,7 @@ function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
  */
 const ANALYST_ACTION = /\b(?:price target|precio objetivo|target price)\b|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}\b(?:rating|coverage|overweight|underweight|outperform|underperform|neutral|buy|sell|hold)\b|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}\b(?:precio objetivo|recomendaci[oó]n)\b/i;
 const ANALYST_RESCUE = /\b(?:reports?|reported|beats?|miss(?:es|ed)?|tops?)\b[^.?!]{0,40}\b(?:earnings|revenue|estimates|expectations|results|resultados|ingresos)\b|\b(?:cuts?|raises?|lowers?|withdraws?|recorta|eleva|rebaja)\b[^.?!]{0,30}\b(?:guidance|outlook|forecast|previsiones)\b|\b(?:announces?|agrees?|completes?|anuncia|acuerda|cierra)\b[^.?!]{0,40}\b(?:acquisition|merger|buyback|dividend|adquisici[oó]n|fusi[oó]n|recompra|dividendo)\b|\b(?:lawsuit|antitrust|demanda|despidos|layoffs?)\b/i;
-const OPINION_LIST = /^\s*(?:opinion|commentary|opini[oó]n|comentario)\s*[:|\u2013-]|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b|\bpor\s+qu[eé]\s+(?:vender[ií]a|comprar[ií]a|evitar[ií]a)\b|\ben\s+mi\s+opini[oó]n\b|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b|\b(?:overvalued|undervalued)\s+stock\b|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b|\btime\s+to\s+(?:sell|buy|trim|exit)\b|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b|\bes\s+momento\s+de\s+(?:vender|comprar)\b|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b|\bprediction\s*[:\-]|\bpredicci[oó]n\s*[:\-]|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b|\bforget\s+[^.?!]{0,40},\s*buy\b|\bif\s+you(?:'d| had)\s+invested\b|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b|\bqu[eé]\s+acciones\s+comprar\b|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b/i;
+const OPINION_LIST = /^\s*(?:opinion|commentary|opini[oó]n|comentario)\s*[:|\u2013-]|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b|\bpor\s+qu[eé]\s+(?:vender[ií]a|comprar[ií]a|evitar[ií]a)\b|\ben\s+mi\s+opini[oó]n\b|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b|\b(?:overvalued|undervalued)\s+stock\b|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b|\btime\s+to\s+(?:sell|buy|trim|exit)\b|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b|\bes\s+momento\s+de\s+(?:vender|comprar)\b|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b|\bprediction\s*[:\-]|\bpredicci[oó]n\s*[:\-]|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b|\bforget\s+[^.?!]{0,40},\s*buy\b|\bif\s+you(?:'d| had)\s+invested\b|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b|\bqu[eé]\s+acciones\s+comprar\b|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b|\bes\s+momento\s+de\s+comprar\b|\b(?:bull|bear)\s+case\b|\bcaso\s+(?:alcista|bajista)\b|\b(?:screaming|no[-\s]?brainer|still)\s+(?:a\s+)?(?:buy|sell)\b|\b(?:is|remains|looks)\s+(?:still\s+)?(?:a\s+)?(?:screaming\s+|no[-\s]?brainer\s+)?(?:buy|sell|bargain)\b|\b(?:don't|do\s+not|never)\s+buy\b|\bavoid\b[^.?!]{0,40}\b(?:stock|shares)\b|\b(?:looks|seems|is)\s+(?:still\s+)?(?:expensive|cheap)\b|\bmore\s+room\s+to\s+run\b|\bwhy\b[^.?!]{0,60}\b(?:stock|shares)\b[^.?!]{0,40}\bcould\b|\boportunidad\s+de\s+compra\b|\bno\s+comprar\b/i;
 const RUMOR = /\breportedly\b|\brumou?red\b|\brumou?rs?\b|\bspeculat(?:ion|ive)\b|\bse\s+rumorea\b|\brumores\s+de\b|\bespeculaci[oó]n\b|\baccording\s+to\s+(?:sources|people\s+familiar)\b|\bsources\s+(?:say|said|tell)\b|\bpeople\s+familiar\s+with\b|\bseg[uú]n\s+fuentes\b|\bis\s+said\s+to\s+be\b|\b(?:may|might|could)\s+(?:be\s+)?(?:considering|explore|weigh)\b|\bpodr[ií]a\s+estar\s+considerando\b/i;
 
 export function newsGenreTier(headline: string | null | undefined): 0 | 1 | 2 {
@@ -601,6 +604,21 @@ export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
                 (candidate) => candidate.requires_update === true,
             );
         }
+        // Tipo de la historia, espejo del backend
+        // (_cluster_served_fields): el tipo específico compartido por
+        // las copias contribuyentes; si discrepan (subida y bajada de
+        // precio objetivo, demanda y dividendo) ningún tipo único
+        // describe el conjunto y se sirve genérico, en vez de pintar
+        // «Mixto · Demanda» atribuyendo el clúster a una sola copia.
+        const specificTypes = new Set(contributing
+            .map((candidate) => candidate.event_type)
+            .filter((type): type is string => Boolean(type)
+                && type !== 'general_news' && type !== 'unknown'));
+        if (contributing.some((candidate) => 'event_type' in candidate)) {
+            representative.event_type = specificTypes.size === 1
+                ? [...specificTypes][0]
+                : 'general_news';
+        }
         const firstPosition = Math.min(...matches.map((match) => out.indexOf(match)));
         for (const match of matches) out.splice(out.indexOf(match), 1);
         out.splice(firstPosition, 0, representative);
@@ -699,7 +717,22 @@ export function dedupeArticles<T extends {
         source: item.source ?? null,
         ticker: item.related ?? null,
         date: item.datetime ? new Date(item.datetime * 1000).toISOString() : null,
-    }))).map((row) => row.item);
+        // Contrato de cobertura para que la copia absorbida declare
+        // su atribución: la misma historia llega relacionada con el
+        // socio del acuerdo (ASTS) y con el otro (T), y quedarse con
+        // el `related` del representante la sacaba de la cola de la
+        // empresa en cartera al seleccionar.
+        coverage_count: 1,
+        coverage: [] as Array<{ source: string | null; url: string | null; title: string | null; ticker: string | null }>,
+    }))).map((row) => {
+        const tickers = parseRelatedTickers([
+            row.item.related ?? '',
+            ...(row.coverage ?? []).map((entry) => entry.ticker ?? ''),
+        ].join(','));
+        return tickers.length > 0
+            ? { ...row.item, related: tickers.join(',') }
+            : row.item;
+    });
     // Cronológico por la fecha del representante (el hecho), no por la
     // de la opinión/lista que lo republicó después.
     return unique.sort((a, b) => (b.datetime ?? 0) - (a.datetime ?? 0));
