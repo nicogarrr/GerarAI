@@ -51,10 +51,10 @@ test('vacios accionables: subir/buscar tesis y lectura real en comunidad tranqui
     'el alta plegada precede al estado vacío',
   );
   const hub = source('app/(root)/comunidad/page.tsx');
-  // Cartas/Aprender/Inversores ya van en HubChildren (índice del hub):
+  // Cartas/Aprender/Inversores ya van en el acordeón del lateral:
   // los chips de lectura de la sección tranquila duplicaban esa
   // navegación en la comunidad vacía.
-  assert.match(hub, /<HubChildren hubHref="\/comunidad" compact \/>/);
+  assert.doesNotMatch(hub, /HubChildren/); // sin subnav duplicada del lateral
   assert.doesNotMatch(hub, /community-quiet-reading/);
   assert.doesNotMatch(hub, /hubQuietReading/);
 });
