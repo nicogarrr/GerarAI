@@ -342,7 +342,12 @@ def test_e2e_con_cuenta_real_oculto_en_detalle_comentarios_y_conteos(monkeypatch
             tenant_id=tenant.id, title="Tesis real", author="inversora",
             document_type="own_thesis", language="es", status="ready",
             checksum="real-9", ticker="MSFT", metadata_={})
-        db.add(document)
+        document_prueba = KnowledgeDocument(
+            tenant_id=tenant.id, title=" E2E flujo de comunidad",
+            author="inversora", document_type="own_thesis", language="es",
+            status="ready", checksum="real-9-e2e", ticker="MSFT",
+            metadata_={})
+        db.add_all([document, document_prueba])
         db.flush()
         real = CommunityThesisPublication(
             tenant_id=tenant.id, user_id="real-user",
@@ -351,7 +356,7 @@ def test_e2e_con_cuenta_real_oculto_en_detalle_comentarios_y_conteos(monkeypatch
             visibility="public", version=1)
         prueba = CommunityThesisPublication(
             tenant_id=tenant.id, user_id="real-user",
-            author_username="inversora", document_id=document.id,
+            author_username="inversora", document_id=document_prueba.id,
             title=" E2E flujo de comunidad", ticker="MSFT", summary="Prueba",
             visibility="public", version=1)
         db.add_all([real, prueba])
