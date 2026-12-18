@@ -190,6 +190,37 @@ describe('dedupeTriggeredAlerts', () => {
     expect(result[0].groupedCount).toBe(2);
   });
 
+  it('pliega la copia www/amp y con otra fecha del mismo documento', () => {
+    // Re-test 2026-12-18 (duplicado tipo AAPL en Inicio): la identidad
+    // documental del cliente se partía por eventDate/eventForm y por
+    // www/amp, mientras el servidor ya las contaba un solo hecho.
+    const result = dedupeTriggeredAlerts([
+      { ...full(1, { alert_type: 'tracked_news', eventForm: null,
+        sourceUrl: 'https://medio.example/apple-recorta', eventDate: '2026-12-14' }),
+        title: 'Noticia sobre ASTS: Apple recorta su previsión anual',
+        eventHeadline: 'Apple recorta su previsión anual de ingresos' },
+      { ...full(2, { alert_type: 'tracked_news', eventForm: null,
+        sourceUrl: 'https://www.medio.example/apple-recorta/amp', eventDate: null }),
+        title: 'Noticia sobre ASTS: Apple (ASTS) recorta su previsión',
+        eventHeadline: 'Apple (ASTS) recorta su previsión anual de ingresos' },
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0].groupedCount).toBe(1);
+    // Sindicada en otro medio: solo el titular-día las une, y el ticker
+    // entre paréntesis no debe partirlo.
+    const syndicated = dedupeTriggeredAlerts([
+      { ...full(3, { alert_type: 'tracked_news', eventForm: null,
+        sourceUrl: 'https://medio-a.example/apple', eventDate: '2026-12-14' }),
+        title: 'Noticia sobre ASTS: Apple recorta su previsión anual',
+        eventHeadline: 'Apple recorta su previsión anual de ingresos' },
+      { ...full(4, { alert_type: 'tracked_news', eventForm: null,
+        sourceUrl: 'https://medio-b.example/copia', eventDate: '2026-12-14' }),
+        title: 'Noticia sobre ASTS: Apple (ASTS) recorta su previsión',
+        eventHeadline: 'Apple (ASTS) recorta su previsión anual de ingresos' },
+    ]);
+    expect(syndicated).toHaveLength(1);
+  });
+
   it('sin URL fuente no fusiona por parecido', () => {
     const result = dedupeTriggeredAlerts([
       full(1, { sourceUrl: null, eventForm: null, eventDate: null }),

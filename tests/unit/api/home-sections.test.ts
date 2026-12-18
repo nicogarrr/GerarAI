@@ -104,7 +104,10 @@ describe('GET /api/home/alerts', () => {
             h.getOpenAlertsCount.mockReturnValue(new Promise(() => {}));
             h.getEmailAlertStatus.mockReturnValue(new Promise(() => {}));
             const result = alertsGET().then((res) => res.json());
-            await vi.advanceTimersByTimeAsync(2_500);
+            // Cola y conteo comparten presupuesto de 6 s en paralelo: un
+            // canal colgado (2 s) no retrasa, pero el total no se inventa
+            // antes de agotar el presupuesto de la cola.
+            await vi.advanceTimersByTimeAsync(6_500);
             const body = await Promise.race([result, Promise.resolve(null)]);
             expect(body?.error).toBeNull();
             expect(body.data).toMatchObject({
@@ -134,9 +137,10 @@ describe('GET /api/home/alerts', () => {
     it('cola y contador salen de la misma página prioritaria de la bandeja', async () => {
         // Inicio pintaba una muestra reciente con otro orden/filtro y
         // numeraba con otra lectura: su cola no coincidía con la
-        // bandeja. Ahora son las 3 primeras filas «por revisar» y el
-        // openCount de esa misma proyección, sin leer muestra ni
-        // conteo aparte.
+        // bandeja. Ahora viaja la primera página entera «por revisar»
+        // (la tarjeta pinta 3 tras excluir/plegar, con relleno de la
+        // misma cola) y el openCount de esa misma proyección, sin
+        // leer muestra ni conteo aparte.
         const openCount = { open: 4660, critical: 20, high: 54, medium: 2000, low: 1500, info: 1086 };
         h.getUserAlerts.mockResolvedValue([]);
         h.getAlertInbox.mockResolvedValue({
@@ -144,11 +148,13 @@ describe('GET /api/home/alerts', () => {
             page: { total: 4660, offset: 0, limit: 15, priorityOnly: true, openCount, asOf: null, stale: false },
         });
         const body = await (await alertsGET()).json();
-        expect(body.data.triggered).toEqual([{ id: 5 }, { id: 4 }, { id: 3 }]);
+        expect(body.data.triggered).toEqual([{ id: 5 }, { id: 4 }, { id: 3 }, { id: 2 }]);
         expect(body.data.openCount).toEqual(openCount);
         expect(h.getAlertInbox).toHaveBeenCalledWith(0, true);
         expect(h.getRecentTriggeredAlerts).not.toHaveBeenCalled();
-        expect(h.getOpenAlertsCount).not.toHaveBeenCalled();
+        // El conteo arranca en paralelo (no paga el timeout de la
+        // cola), pero si la bandeja llega manda su openCount.
+        expect(h.getOpenAlertsCount).toHaveBeenCalledWith('u1');
     });
 
     it('conteo no leído viaja null sin invalidar la sección ni leerse como cero', async () => {
@@ -161,7 +167,7 @@ describe('GET /api/home/alerts', () => {
         expect(body.error).toBeNull();
     });
 
-    it('reglas + últimas 3 disparadas en una respuesta', async () => {
+    it('reglas + página de disparadas de relleno en una respuesta', async () => {
         h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
         h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9 }]);
         const res = await alertsGET();
@@ -170,7 +176,7 @@ describe('GET /api/home/alerts', () => {
         expect(body.data.total).toBe(1);
         expect(body.data.triggered).toEqual([{ id: 9 }]);
         expect(body.error).toBeNull();
-        expect(h.getRecentTriggeredAlerts).toHaveBeenCalledWith(3);
+        expect(h.getRecentTriggeredAlerts).toHaveBeenCalledWith(15);
     });
 
     it('contrato: solo las 3 primeras reglas (mismo orden) y el total exacto', async () => {

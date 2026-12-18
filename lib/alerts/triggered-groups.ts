@@ -543,11 +543,16 @@ function documentKey(item: TriggeredDedupable): string | null {
     const family = triggeredFamily(item.alert_type);
     const documentFamily = family === 'news' || family === 'insider' || family === 'filing'
       ? family : item.alert_type.toLowerCase();
+    // Espejo de alert_triage._canonical_url: www y la edición /amp del
+    // mismo artículo no son otro hecho, y la identidad documental no se
+    // parte por eventForm/eventDate (una copia con fecha y otra sin ella
+    // duplicaban el mismo aviso en Inicio; el documento SEC concreto ya
+    // viaja en la query ?doc=, que sí se conserva).
+    const host = url.host.replace(/^www\./, '');
+    const path = url.pathname.replace(/\/+$/, '').replace(/\/amp$/i, '');
     return JSON.stringify([
-      isOpinionList(item) ? '' : companyIdentity(item), url.host,
-      documentFamily, url.pathname.replace(/\/+$/, ''), query.toString(),
-      // Un enlace genérico de la SEC puede respaldar formularios distintos.
-      item.eventForm ?? '', item.eventDate ?? '',
+      isOpinionList(item) ? '' : companyIdentity(item), host,
+      documentFamily, path, query.toString(),
     ]);
   } catch {
     return null;
@@ -571,9 +576,13 @@ function headlineDayKey(item: TriggeredDedupable): string | null {
     .replace(/\s+-\s+[^-]{2,60}$/, '');
   const normalized = withoutSuffix.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const ticker = item.ticker?.trim().toLowerCase() ?? '';
-  const headline = ticker && normalized.startsWith(`${ticker} `)
-    ? normalized.slice(ticker.length + 1) : normalized;
+  // Espejo de alert_triage._dedup_headline: el ticker como token suelto
+  // («Apple (AAPL) recorta…») es etiqueta del feed, no parte del hecho;
+  // solo tickers de un token (BRK.B tokeniza «brk b» y no se toca).
+  const ticker = companyIdentity(item).toLowerCase();
+  const headline = /^[a-z]{2,}$/.test(ticker)
+    ? normalized.split(' ').filter((token) => token !== ticker).join(' ')
+    : normalized;
   if (headline.split(' ').filter(Boolean).length < 4) return null;
   const at = Date.parse(item.eventDate ?? item.triggeredAt ?? item.createdAt);
   if (!Number.isFinite(at)) return null;

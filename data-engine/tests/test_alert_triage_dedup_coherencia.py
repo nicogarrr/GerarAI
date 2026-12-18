@@ -116,3 +116,39 @@ def test_republisher_mention_is_not_a_new_filing():
         "source_headline": headline, "public": True, "headline_from_source": True,
     })
     assert _source_evidence(alert, event, url) == (headline, headline, None)
+
+
+def test_copias_aapl_ticker_entre_parentesis_y_amp_son_un_hecho():
+    # Re-test 2026-12-18: el mismo hecho llegaba duplicado con el ticker
+    # entre paréntesis en un titular y la edición www…/amp en la otra
+    # copia; ni el titular-día ni la URL coincidían y contaba dos veces.
+    # General, sin hardcodear el ticker: vale para cualquier empresa.
+    rows = [
+        _row(
+            1,
+            ticker="AAPL",
+            title="Noticia sobre AAPL: Apple recorta su previsión anual",
+            headline="Apple recorta su previsión anual de ingresos",
+            source_url="https://medio.example/apple-recorta",
+        ),
+        _row(
+            2,
+            ticker="AAPL",
+            title="Noticia sobre AAPL: Apple (AAPL) recorta su previsión",
+            headline="Apple (AAPL) recorta su previsión anual de ingresos",
+            source_url="https://www.medio.example/apple-recorta/amp",
+        ),
+        # Hecho distinto de la misma empresa el mismo día: no se pliega.
+        _row(
+            3,
+            ticker="AAPL",
+            title="Noticia sobre AAPL: Apple firma un contrato europeo",
+            headline="Apple firma un contrato con un operador europeo",
+            source_url="https://medio.example/apple-contrato",
+        ),
+    ]
+    result = triage(rows, NOW)
+    assert len(result) == 2
+    grouped = [row for row in result if row.grouped_count]
+    assert len(grouped) == 1
+    assert grouped[0].grouped_count == 1
