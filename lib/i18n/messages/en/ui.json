@@ -293,6 +293,14 @@
     "sourceUnknown": "Source not declared",
     "sourceLink": "View source",
     "asOf": "Data from {date}",
+    "cutoff": {
+      "only": "Cut-off date: {date}",
+      "complete": "Cut-off date: {date} · all {total} prices are from that close or later",
+      "partial": "Cut-off date: {date} · {fresh} of {total} prices from that close or later",
+      "mixed": "Cut-off date: {date} · {fresh} of {total} prices from that close or later; {older} from earlier sessions ({from}–{to})",
+      "undatedOnly": "Cut-off date: {date} · no price declares its session",
+      "undated": "{count} with no valid session date"
+    },
     "ageNow": "just now",
     "ageUnknown": "date not recorded",
     "ageFuture": "future date: check the source",
