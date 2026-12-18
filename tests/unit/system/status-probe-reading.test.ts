@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+    BACKEND_PROBE_TIMEOUT_MS,
     classifyProbeResponse,
     parseProbeSince,
+    PROBE_CLIENT_TIMEOUT_MS,
+    PROBE_POLL_MS,
 } from '@/lib/system/status-probe-reading';
 
 describe('classifyProbeResponse: solo el contrato confirma', () => {
@@ -18,6 +21,18 @@ describe('classifyProbeResponse: solo el contrato confirma', () => {
         expect(classifyProbeResponse({})).toBe('unknown');
         expect(classifyProbeResponse({ status: 'maintenance' })).toBe('unknown');
         expect(classifyProbeResponse({ status: 503 })).toBe('unknown');
+    });
+});
+
+describe('presupuestos de la sonda: una sola fuente, relojes anidados', () => {
+    it('el cliente contiene al servidor y ambos refrescan a la misma cadencia', () => {
+        // readiness (5 s) decía ready y backend-status (3 s) down sobre
+        // la misma respuesta lenta bajo presión de pool; la banda
+        // abortaba a los 5 s. Un presupuesto servidor compartido y un
+        // cliente mayor que lo contiene evitan la contradicción.
+        expect(BACKEND_PROBE_TIMEOUT_MS).toBe(5_000);
+        expect(PROBE_CLIENT_TIMEOUT_MS).toBeGreaterThan(BACKEND_PROBE_TIMEOUT_MS);
+        expect(PROBE_POLL_MS).toBe(60_000);
     });
 });
 
