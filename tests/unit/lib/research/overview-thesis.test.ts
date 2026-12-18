@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveOverviewThesis, type OverviewThesisLike } from '@/lib/research/overview-thesis';
 
 const snapshotThesis: OverviewThesisLike = {
+  id: 500,
   version: 36,
   status: 'draft',
   created_at: '2026-12-11T10:00:00Z',
@@ -11,6 +12,7 @@ const snapshotThesis: OverviewThesisLike = {
 };
 
 const workspaceThesis: OverviewThesisLike = {
+  id: 500,
   version: 36,
   status: 'draft',
   created_at: '2026-12-11T10:00:00Z',
@@ -19,7 +21,7 @@ const workspaceThesis: OverviewThesisLike = {
 };
 
 describe('resolveOverviewThesis', () => {
-  it('usa el snapshot cuando coincide en versión con el workspace (conserva decision_valuation)', () => {
+  it('usa el snapshot cuando coincide en identidad y estado con el workspace (conserva decision_valuation)', () => {
     const resolved = resolveOverviewThesis(snapshotThesis, {
       thesis: workspaceThesis,
       latestUpdatedAt: '2026-12-11T17:52:00Z',
@@ -43,6 +45,20 @@ describe('resolveOverviewThesis', () => {
       updatedAt: '2026-12-11T17:52:00Z',
       fromWorkspace: true,
     });
+  });
+
+  it.each([
+    { id: 501, status: 'published', shared: true },
+    { id: 502, status: 'draft', shared: false },
+    { id: 500, status: 'published', shared: false },
+    { id: 500, status: 'draft', shared: true },
+  ])('usa la versión del workspace si el mismo número señala otra tesis o estado: %j', (other) => {
+    const ownDraft = { ...workspaceThesis, id: 500, shared: false };
+    const resolved = resolveOverviewThesis(
+      { ...snapshotThesis, ...other },
+      { thesis: ownDraft, latestUpdatedAt: null },
+    );
+    expect(resolved).toMatchObject({ state: 'ok', thesis: ownDraft, fromWorkspace: true });
   });
 
   it('no anuncia tesis cuando el workspace dice que no hay, aunque el snapshot traiga una', () => {
