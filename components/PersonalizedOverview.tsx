@@ -500,6 +500,8 @@ function PortfolioCardSkeleton() {
     );
 }
 
+const homeMadridDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' });
+
 interface TodayRow {
     icon: typeof BellRing;
     tone?: string;
@@ -605,13 +607,12 @@ function TodayPriority({
             const reviewNote = reviewSource
                 ? t('researchShared.sourceLabels.evidenceStatus.pendingReview')
                 : urgent && !copy.sourceHeadline && !sourceLabel ? t('home.alerts.noHeadline') : null;
-            // Sin disparo en 24 h la fila es la última alerta conocida
-            // (pickTodayTriggeredAlert la conserva como contexto): no
-            // puede heredar la etiqueta «Decisión de hoy».
+            // El rótulo «Decisión de hoy» usa el día civil de Madrid.
+            // La elección y el contador siguen usando la ventana móvil de 24 h.
             const triggeredMs = Date.parse(item.triggeredAt ?? '');
             const triggeredToday = Number.isFinite(triggeredMs)
                 && triggeredMs <= mountedAt
-                && triggeredMs >= mountedAt - 24 * 60 * 60 * 1000;
+                && homeMadridDay.format(triggeredMs) === homeMadridDay.format(mountedAt);
             alertRow = {
                 actionable: !reviewNote && triggeredToday && !alertsStaleAt,
                 icon: BellRing,
@@ -676,7 +677,7 @@ function TodayPriority({
             // Cierre de ayer (o sin fecha) es contexto fechado, no la
             // decisión de hoy; en vivo o con el cierre de hoy sí puede
             // encabezar. La caché guardada tampoco decide hoy.
-            const todayMadrid = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date(mountedAt));
+            const todayMadrid = homeMadridDay.format(mountedAt);
             const moverIsToday = !watchlistStaleAt && (mover.priceKind === 'live'
                 || (mover.priceKind === 'close' && mover.priceAsOf === todayMadrid));
             watchlistRow = {

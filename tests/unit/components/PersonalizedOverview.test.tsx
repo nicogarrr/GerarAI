@@ -1506,6 +1506,30 @@ describe('PersonalizedOverview', () => {
         expect(mover.closest('li')).not.toHaveAttribute('data-decision');
     });
 
+    it.each([
+        ['2026-07-01T21:45:00Z', /1 jul 2026.*23:45/, false],
+        ['2026-07-01T22:05:00Z', /2 jul 2026.*00:05/, true],
+    ] as const)('usa el día civil de Madrid solo en el rótulo de la alerta (%s)', async (triggeredAt, notice, isDecision) => {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-01T22:15:00Z'));
+        try {
+            setup({ trig: [triggered({ id: 73, triggeredAt })] });
+            await renderHome();
+            const priority = within(screen.getByTestId('today-priority'));
+            const link = priority.getByRole('link', { name: /AST SpaceMobile · 8-K/ });
+            expect(link).toHaveTextContent(notice);
+            expect(within(link).getByText('1 en 24 h')).toBeInTheDocument();
+            if (isDecision) {
+                expect(link).toHaveTextContent('Decisión de hoy');
+                expect(link.closest('li')).toHaveAttribute('data-decision', 'true');
+            } else {
+                expect(link).not.toHaveTextContent('Decisión de hoy');
+                expect(link.closest('li')).not.toHaveAttribute('data-decision');
+            }
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
     it('decisión de hoy: una alerta antigua no tapa la fila de hoy de debajo', async () => {
         setup({
             trig: [triggered({ triggeredAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() })],
