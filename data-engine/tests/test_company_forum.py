@@ -440,3 +440,41 @@ def test_follow_forum_author_from_post(api):
     unfollowed = api(follow, actor="account-b", method="DELETE")
     assert unfollowed.json() == {"followed": False, "author": None}
     assert api(actor="account-b", alias="norte").json()["posts"][0]["followed"] is False
+
+
+def test_demo_tenant_clean_post_and_votes_never_count_as_real(api, sessions):
+    # El tenant es la marca canónica demo/E2E: alias y texto limpios no
+    # convierten el seed en debate real en feed, hub ni conteos.
+    real_id = api(data={"body": TEXT}).json()["id"]
+    with sessions() as db:
+        demo = Tenant(external_id="demo-community-limpia",
+                      metadata_={"demo": True, "seed": "community-demo-v1"})
+        db.add(demo)
+        db.flush()
+        company_id = db.scalar(sa.select(Company.id).where(Company.ticker == "NVDA"))
+        post = CompanyPost(
+            tenant_id=demo.id, user_id="demo-user-limpia", company_id=company_id,
+            author_username="limpia", body="¿Qué margen esperáis este trimestre?",
+            status="visible")
+        db.add(post)
+        db.flush()
+        demo_post_id = post.id
+        # Voto demo sobre el comentario real: tampoco suma útil ni puntos.
+        db.add(CompanyPostVote(tenant_id=demo.id, user_id="demo-user-limpia",
+                               post_id=real_id))
+        db.commit()
+    feed = api(actor="account-c", alias=None).json()
+    assert [p["id"] for p in feed["posts"]] == [real_id]
+    assert feed["posts"][0]["helpful"] == 0
+    assert feed["posts"][0]["author_points"] == 0
+    hub = api(HUB, actor="account-c", alias=None, params={"tickers": "NVDA"}).json()
+    assert [p["id"] for p in hub["recent"]] == [real_id]
+    assert hub["active"][0]["posts_30d"] == 1
+    assert hub["active"][0]["authors_30d"] == 1
+    assert hub["followed"][0]["posts_total"] == 1
+    assert hub["leaders"] == []
+    # Enlace directo y acciones sobre lo demo oculto: mismo 404.
+    assert api(params={"reply_to": demo_post_id}, actor="account-c", alias=None).status_code == 404
+    assert api(f"{NVDA}/{demo_post_id}/helpful", {}, actor="account-c").status_code == 404
+    assert api(f"{NVDA}/{demo_post_id}/follow", {}, actor="account-c").status_code == 404
+    assert api(f"{NVDA}/{demo_post_id}/report", {"reason": "spam"}, actor="account-c").status_code == 404
