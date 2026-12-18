@@ -12,6 +12,8 @@ import { t as esT, type TranslationKey, type TranslationVars } from '../i18n/t.t
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 // @ts-expect-error TS5097: idem
 import { intlLocale, type Locale } from '../i18n/locale.ts';
+// @ts-expect-error TS5097: idem (banda 0,2x-5x compartida, sin alias para node --test)
+import { FAIR_VALUE_RATIO_BAND } from './valuation-calibration.ts';
 
 export type JournalTrade = {
   id: number;
@@ -32,6 +34,8 @@ export type JournalFairValue = {
   version: number | null;
   as_of: string | null;
   stale: boolean;
+  /** false = borrador orientativo: cifra etiquetada, sin % derivado. */
+  publishable?: boolean;
   label: string;
   margin_vs_trade_price: number | null;
   note: string | null;
@@ -67,16 +71,24 @@ export function describeTrade(trade: JournalTrade, ti: TiFn = esT, locale: Local
 
 /** «Valor justo ese día: 90,00 (Tesis publicada v1, 10/01/2026) · margen +25,0 %». */
 export function describeFairValue(reading: JournalFairValue | null | undefined, ti: TiFn = esT, locale: Locale = 'es'): string {
-  if (!reading) return ti('research.journal.fairNone');
+  if (!reading || !Number.isFinite(reading.value) || reading.value <= 0) return ti('research.journal.fairNone');
   const origin = reading.as_of ? `${reading.label}, ${dayEs(reading.as_of, locale)}` : reading.label;
   let text = ti('research.journal.fairValue', { value: money(reading.value, locale), origin });
-  if (reading.margin_vs_trade_price != null) {
+  // Defensa en la superficie (caché/backend anterior): el % solo se pinta si
+  // es finito, la cifra no es antigua ni orientativa y el cociente
+  // valor/precio (1 + margen) está en la banda 0,2x-5x. Fuera, la nota.
+  const margin = reading.margin_vs_trade_price;
+  const ratio = margin != null && Number.isFinite(margin) ? 1 + margin : null;
+  const marginUsable = !reading.stale && reading.publishable !== false && ratio !== null
+    && ratio >= FAIR_VALUE_RATIO_BAND.min * (1 - 1e-9)
+    && ratio <= FAIR_VALUE_RATIO_BAND.max * (1 + 1e-9);
+  if (marginUsable) {
     const pct = new Intl.NumberFormat(intlLocale(locale), {
       style: 'percent',
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
       signDisplay: 'exceptZero',
-    }).format(reading.margin_vs_trade_price);
+    }).format(margin as number);
     text += ti('research.journal.fairMargin', { pct: pct.replace(/\u00a0/g, ' ') });
   } else if (reading.note) {
     text += ` · ${reading.note}`;
