@@ -247,6 +247,12 @@ def same_story(
         return False
     if len(sig_a) < MIN_SIGNATURE_TOKENS or len(sig_b) < MIN_SIGNATURE_TOKENS:
         return False
+    # Cifras distintas en el titular = hechos distintos (precio
+    # objetivo 110 frente a 95): la plantilla compartida no los funde.
+    numbers_a = {token for token in sig_a if token.isdigit()}
+    numbers_b = {token for token in sig_b if token.isdigit()}
+    if numbers_a and numbers_b and not (numbers_a & numbers_b):
+        return False
     shared = sig_a & sig_b
     if not shared:
         return False
@@ -291,6 +297,41 @@ def content_key(event: NewsEvent) -> str:
     if len(normalized) < 60 or len(normalized.split()) < 10:
         return ""
     return hashlib.sha256(normalized.encode()).hexdigest()
+
+
+def content_tokens(event: NewsEvent) -> set[str]:
+    """Tokens del cuerpo para contención: la nota sindicada truncada por
+    un agregador conserva casi todos los tokens del resumen aunque el
+    hash exacto ya no case (duplicados FirstNet/NVDA con copia cortada).
+    Sin stopwords ni titular pegado delante."""
+    normalized = exact_key(event.summary or "")
+    headline = exact_key(original_headline(event))
+    if headline and normalized.startswith(headline + " "):
+        normalized = normalized[len(headline) + 1:]
+    return {
+        token for token in normalized.split()
+        if len(token) > 2 and token not in _STOPWORDS
+    }
+
+
+def _content_containment_matches(member_event: NewsEvent, event: NewsEvent) -> bool:
+    """Cuerpo casi idéntico (truncado/reescrito leve) dentro de 7 días.
+
+    Contención >= 0,90 sobre el cuerpo menor con sustancia (>=20
+    tokens): el boilerplate compartido entre notas distintas queda muy
+    por debajo. Espejo del criterio frontend (news-display)."""
+    if abs(member_event.date - event.date) > CROSS_WINDOW:
+        return False
+    numbers_a = {tok for tok in exact_key(original_headline(member_event)).split() if tok.isdigit()}
+    numbers_b = {tok for tok in exact_key(original_headline(event)).split() if tok.isdigit()}
+    if numbers_a and numbers_b and not (numbers_a & numbers_b):
+        return False
+    tokens_a = content_tokens(member_event)
+    tokens_b = content_tokens(event)
+    if min(len(tokens_a), len(tokens_b)) < 20:
+        return False
+    shared = len(tokens_a & tokens_b)
+    return shared / min(len(tokens_a), len(tokens_b)) >= 0.90
 
 
 # Identidad canónica por URL (auditoría 2026-12-17): la misma nota
@@ -660,8 +701,16 @@ def _member_matches(
     # URL, ticker atribuido y fecha (identidad, como la URL).
     if content_key_value and content_key_value == member_content_key:
         return True
-    if text_key and member_text_key == text_key and abs(member_event.date - event.date) <= WINDOW:
+    if _content_containment_matches(member_event, event):
         return True
+    # Titular literal con sustancia republicado días después (misma
+    # fuente o agregador): identidad dentro de 7 días, como el cruce
+    # entre tickers. El titular corto/plantilla conserva 48 h: puede
+    # ser el hecho recurrente de la semana siguiente.
+    if text_key and member_text_key == text_key:
+        apart = abs(member_event.date - event.date)
+        if apart <= WINDOW or (apart <= CROSS_WINDOW and len(text_key.split()) >= 4):
+            return True
     # Sin tokens compartidos same_story es False siempre: no gastar la
     # comparación en cada miembro de cada grupo candidato.
     if member_signature & sig and same_story(member_signature, sig, member_event.date, event.date):
@@ -755,21 +804,30 @@ def _group_url_matches(group: StoryGroup, url_key: str) -> bool:
     )
 
 
-def _group_content_matches(group: StoryGroup, body_key: str) -> bool:
-    """Identidad exacta por cuerpo contra representante o absorbida,
-    sin ámbito de empresa/carril (como la URL)."""
-    if not body_key:
-        return False
-    if group.content_key is None:
-        group.content_key = content_key(group.event)
-    if body_key == group.content_key:
-        return True
-    for member in group.members:
-        if member.content_key is None:
-            member.content_key = content_key(member.event)
-        if member.content_key == body_key:
+def _group_content_matches(
+    group: StoryGroup, body_key: str, event: NewsEvent | None = None,
+) -> bool:
+    """Identidad por cuerpo contra representante o absorbida, sin ámbito
+    de empresa/carril (como la URL): hash exacto, o contención casi
+    total del cuerpo truncado dentro de 7 días."""
+    if body_key:
+        if group.content_key is None:
+            group.content_key = content_key(group.event)
+        if body_key == group.content_key:
             return True
-    return False
+        for member in group.members:
+            if member.content_key is None:
+                member.content_key = content_key(member.event)
+            if member.content_key == body_key:
+                return True
+    if event is None:
+        return False
+    if _content_containment_matches(group.event, event):
+        return True
+    return any(
+        _content_containment_matches(member.event, event)
+        for member in group.members
+    )
 
 
 def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
@@ -798,9 +856,7 @@ def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | No
         if group.key != key:
             # Fuera de ámbito: cuerpo exacto (identidad) o firma fuerte
             # cross-ticker; la similitud débil sigue sin casar empresas.
-            if _group_content_matches(group, body_key) or _group_cross_matches(
-                group, event=event, sig=sig, text_key=text_key
-            ):
+            if _group_content_matches(group, body_key, event) or _group_cross_matches(group, event=event, sig=sig, text_key=text_key):
                 matches.append(group)
             continue
         if _group_matches(
@@ -872,6 +928,7 @@ class StoryClusterIndex:
         # Cuerpo exacto y titular literal sin ámbito: identidad/fuerte
         # cross-ticker (el mapa _literal por clave sigue para el ámbito).
         self._by_content: dict[str, list[int]] = {}
+        self._by_content_token: dict[str, set[int]] = {}
         self._literal_global: dict[str, list[int]] = {}
         self._position: dict[int, int] = {}
 
@@ -895,6 +952,7 @@ class StoryClusterIndex:
         self, idx: int, group: StoryGroup, *,
         signature_tokens: set[str], text_key: str, url_key: str,
         wire_key: tuple | None, body_key: str = "",
+        body_tokens: set[str] | None = None,
     ) -> None:
         for token in signature_tokens:
             self._by_token.setdefault(token, set()).add(idx)
@@ -907,6 +965,8 @@ class StoryClusterIndex:
             self._by_url.setdefault(url_key, []).append(idx)
         if body_key:
             self._by_content.setdefault(body_key, []).append(idx)
+        for token in body_tokens or ():
+            self._by_content_token.setdefault(token, set()).add(idx)
 
     def add(self, group: StoryGroup) -> int:
         """Inserta y devuelve su posición interna (no es índice en
@@ -924,6 +984,7 @@ class StoryClusterIndex:
             text_key=group.text_key, url_key=url_key,
             wire_key=_wire_burst_key(group.event, group.company),
             body_key=group.content_key or "",
+            body_tokens=content_tokens(group.event),
         )
         # Miembros absorbidos antes de insertar (si los hubiera): su
         # identidad también tiene que ser localizable por el índice.
@@ -933,6 +994,7 @@ class StoryClusterIndex:
                 text_key=member.text_key, url_key=member.url_key,
                 wire_key=member.wire_key,
                 body_key=member.content_key or content_key(member.event),
+                body_tokens=content_tokens(member.event),
             )
         return idx
 
@@ -952,6 +1014,7 @@ class StoryClusterIndex:
             idx, group, signature_tokens=member.signature,
             text_key=member.text_key, url_key=member.url_key,
             wire_key=member.wire_key, body_key=member.content_key or "",
+            body_tokens=content_tokens(member.event),
         )
 
     def find(self, event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
@@ -986,6 +1049,15 @@ class StoryClusterIndex:
             )
         if body_key:
             candidates.update(self._resolve(idx) for idx in self._by_content.get(body_key, ()))
+        # Cuerpo truncado: la contención >=0,90 con >=20 tokens implica
+        # >=18 compartidos; contar >=12 es superconjunto seguro y llega
+        # a candidata aunque el titular reescrito no comparta firma.
+        body_shared: dict[int, int] = {}
+        for token in content_tokens(event):
+            for idx in self._by_content_token.get(token, ()):
+                root = self._resolve(idx)
+                body_shared[root] = body_shared.get(root, 0) + 1
+        candidates.update(idx for idx, count in body_shared.items() if count >= 12)
         if wire_key is not None:
             candidates.update(self._resolve(idx) for idx in self._wire.get(wire_key, ()))
         # Todos los candidatos, no el primero que casa: la copia puede
@@ -1001,7 +1073,7 @@ class StoryClusterIndex:
             if url_key and _group_url_matches(group, url_key):
                 matches.append(idx)
                 continue
-            if _group_content_matches(group, body_key):
+            if _group_content_matches(group, body_key, event):
                 matches.append(idx)
                 continue
             if group.key != key:
