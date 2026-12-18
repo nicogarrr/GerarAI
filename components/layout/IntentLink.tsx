@@ -53,7 +53,7 @@ export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'pre
     useEffect(() => {
         if (!pending) return;
         const check = setInterval(() => {
-            const current = `${window.location.pathname}${window.location.search}`;
+            const current = `${pathname ?? window.location.pathname}${window.location.search}`;
             if (pendingTo.current !== null && current === pendingTo.current) {
                 pendingFrom.current = null;
                 pendingTo.current = null;
