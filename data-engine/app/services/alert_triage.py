@@ -862,7 +862,20 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     # titular» y no accionable mientras la campana/bandeja la contaba
     # por revisar (re-test 2026-12-18 sobre e7646fa1). Misma puerta que
     # el resto de la familia noticia y que displaySeverity en la vista.
-    if severity == "critical":
+    # La regla explícita del usuario fuera de noticias (precio,
+    # resultados, combinada) conserva su crítica igual que su alta: la
+    # evidencia es la condición disparada, no un titular/fuente de
+    # noticia. Sin esto, elegir «crítica» en el formulario se guardaba
+    # en la regla pero la bandeja/contador la degradaban a alta/media
+    # si la observación no traía fuente, mientras la vista
+    # (displaySeverity, auto-evidenciada) la pintaba crítica. Noticias
+    # y tesis siguen pasando la puerta: opinión/genérica ya caparon
+    # arriba y sin titular/fuente no hay crítica accionable.
+    user_self_evidencing = (
+        row.user_rule and _family(alert_type) != "news"
+        and alert_type != "thesis_invalidation"
+    )
+    if severity == "critical" and not user_self_evidencing:
         headline_ok = _headline_ok(row)
         if not headline_ok or not verifiable:
             # Sin titular/fuente verificable no es crítica accionable:
