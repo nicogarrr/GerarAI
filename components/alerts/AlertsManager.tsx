@@ -137,7 +137,10 @@ function AlertFormFields({
     }>({ symbol: '', loading: false, quote: null });
     const [quoteRetry, setQuoteRetry] = useState(0);
     const onQuoteChangeRef = useRef(onQuoteChange);
-    onQuoteChangeRef.current = onQuoteChange;
+    // Último callback sin escribir el ref durante el render: este efecto va
+    // declarado antes que el que avisa de la cotización, así que al correr
+    // aquel el ref ya apunta al callback de este commit.
+    useEffect(() => { onQuoteChangeRef.current = onQuoteChange; });
 
     const cleanSymbol = value.symbol.trim().toUpperCase();
     const validSymbol = ALERT_SYMBOL_PATTERN.test(cleanSymbol);
@@ -510,12 +513,18 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // usuario pide expresamente, se enseña entero como hasta ahora.
     const triggeredGroups = groupTriggeredAlerts(triggeredView.visible);
     const collapsePageItems = Boolean(page?.priorityOnly) && !showAllPageItems && !searchingTicker;
-    let pageItemBudget = collapsePageItems ? 5 : Number.POSITIVE_INFINITY;
-    const displayedGroups = triggeredGroups.flatMap((group) => {
-        if (pageItemBudget <= 0) return [];
-        const items = group.items.slice(0, pageItemBudget);
-        pageItemBudget -= items.length;
-        return [{ group, items }];
+    const pageItemBudget = collapsePageItems ? 5 : Number.POSITIVE_INFINITY;
+    // Presupuesto derivado sin mutar nada durante el render: lo que queda
+    // para cada grupo es el total menos los ítems de los grupos anteriores.
+    // Si un grupo se recorta, los siguientes quedan con resto <= 0 y fuera,
+    // igual que con el contador decreciente anterior.
+    const displayedGroups = triggeredGroups.flatMap((group, groupIndex) => {
+        const usedBefore = triggeredGroups
+            .slice(0, groupIndex)
+            .reduce((sum, previous) => sum + previous.items.length, 0);
+        const remaining = pageItemBudget - usedBefore;
+        if (remaining <= 0) return [];
+        return [{ group, items: group.items.slice(0, remaining) }];
     });
     const hiddenPageItemCount = triggeredView.visible.length
         - displayedGroups.reduce((sum, entry) => sum + entry.items.length, 0);
