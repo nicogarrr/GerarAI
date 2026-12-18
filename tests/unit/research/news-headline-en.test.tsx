@@ -21,7 +21,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const headline = 'Acme Wins Major NASA Contract For Lunar Satellites';
 const event = {
   id: 7, title: headline, original_headline: headline, headline_from_source: true, url: null, ticker: 'ACME',
-  headline_translation: { text: 'Acme gana un gran contrato de la NASA' }, related_tickers: [],
+  headline_translation: { text: 'Acme gana un gran contrato de la NASA', target_language: 'es', machine_translation: true }, related_tickers: [],
 } as unknown as ResearchNewsEvent;
 
 describe('titulares de noticias con el inglés elegido', () => {
