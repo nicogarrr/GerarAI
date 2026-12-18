@@ -3832,5 +3832,19 @@
     "epsShareCount": "EPS pending audit: implied share count is far from the latest reported count",
     "balanceMismatch": "Balance does not balance this period: assets differ from liabilities + equity by {pct}%",
     "staleFigure": "Latest available figure: {year}, not refreshed since"
+  },
+  "fichaSintesis": {
+    "identityWhat": "{name} operates in {classification}.",
+    "sourceIdentity": "“What it does” comes from the company classification; the rest, from the current thesis.",
+    "draftOutsideDecision": "It stays out of the decision until it is published.",
+    "techContradiction": "Daily and weekly disagree: daily {daily} ({dailyBullish} bullish · {dailyBearish} bearish, bars through {dailyDate}) versus weekly {weekly} ({weeklyBullish} bullish · {weeklyBearish} bearish, bars through {weeklyDate}). They are not averaged: your decision horizon rules; the daily reading is the most recent.",
+    "techBullishShort": "bullish",
+    "techBearishShort": "bearish",
+    "ownershipContradiction": "Insiders and funds disagree: insiders in {insider} (Form 4, {days}-day window, last trade: {insiderDate}) versus funds in {holders} (quarterly 13F, report: {holdersDate}). The 13F arrives late: it is not today's picture.",
+    "insiderNetBuy": "net buying",
+    "insiderNetSell": "net selling",
+    "holdersNetIncrease": "net increase",
+    "holdersNetDecrease": "net decrease",
+    "noDate": "no date declared"
   }
 }
