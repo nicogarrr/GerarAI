@@ -12,7 +12,7 @@ import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance, { PortfolioNetWorth } from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
 import { InfoTip } from '@/components/ui/info-tip';
-import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, navUnseparatedJumps, preserveNavPoints, windowNav, type NavValuation } from '@/lib/portfolio-nav';
+import { availableNavPeriods, breakNavGaps, downsampleNav, effectiveNavPeriod, extendNavToValuation, isNavCalendarDate, NAV_PERIODS, navFlowJumps, navGaps, navUnseparatedJumps, preserveNavPoints, windowNav, type NavValuation } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
@@ -135,7 +135,6 @@ const TearsheetStreamPanel = memo(function TearsheetStreamPanel({ result, userId
     return <PortfolioTearsheet tearsheet={result.value} loadError={result.error} userId={userId} />;
 });
 
-const NAV_PERIODS = ['1S', '1M', '3M', '6M', 'YTD', '1A', 'Todo'] as const;
 type NavPeriodData = Record<string, { date: string; value: number }[]>;
 
 function useNavPeriods(history: PortfolioPerformanceHistory | undefined, valuation: NavValuation): NavPeriodData {
@@ -175,9 +174,10 @@ function navValuationOf(summary: PortfolioSummaryType): NavValuation {
     };
 }
 
-// Reserva exacta de la botonera de periodos: los 7 botones reales, inertes e
+// Reserva de la botonera de periodos: los 7 botones posibles, inertes e
 // invisibles, para que la franja ocupe lo mismo con y sin datos (a 390px la
-// botonera ocupa dos filas; reservar una sola franja desplazaba el gráfico).
+// botonera completa ocupa dos filas; reservar una sola franja desplazaba el
+// gráfico). Con la serie ya leída solo se pintan los rangos reales.
 const NavPeriodButtonsFallback = () => {
     const ti = useT();
     return (
@@ -199,17 +199,22 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod, valuation }: {
     const ti = useT();
     const { value: scores } = use(promise);
     const periodData = useNavPeriods(scores.history, valuation);
-    const effectivePeriod = periodData[chartPeriod].length >= 2 ? chartPeriod : 'Todo';
-    if (periodData.Todo.length < 2) return null;
+    // Solo rangos reales de la serie: con 4 fotos de 10 días, 1M y Todo
+    // pintaban lo mismo y el selector ofrecía botones idénticos (y otros
+    // desactivados sin dos puntos). Si solo hay un rango real, no hay
+    // nada que elegir y el selector no se pinta; la nota de rango bajo
+    // el gráfico ya declara las fechas reales.
+    const availablePeriods = availableNavPeriods(periodData);
+    const effectivePeriod = effectiveNavPeriod(periodData, chartPeriod);
+    if (availablePeriods.length < 2) return null;
     return (
         <div className="flex w-full flex-wrap gap-1 sm:w-auto" role="group" aria-label={ti('portfolio.tabs.chartPeriodAria')}>
-            {NAV_PERIODS.map((period) => (
+            {availablePeriods.map((period) => (
                 <button
                     key={period}
                     onClick={() => setChartPeriod(period)}
-                    disabled={periodData[period].length < 2}
                     aria-pressed={effectivePeriod === period}
-                    className={`min-h-[44px] min-w-11 flex-1 px-1 py-2 text-xs rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed sm:flex-none sm:px-2 sm:py-1 ${effectivePeriod === period
+                    className={`min-h-[44px] min-w-11 flex-1 px-1 py-2 text-xs rounded transition-colors sm:flex-none sm:px-2 sm:py-1 ${effectivePeriod === period
                             ? 'bg-gray-700 text-white'
                             : 'text-gray-500 hover:text-gray-300 hover:bg-gray-800'
                         }`}
@@ -228,8 +233,11 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
     const f = useFormat();
     const { value: scores, error: scoresError } = use(promise);
     const periodData = useNavPeriods(scores.history, valuation);
-    const effectivePeriod = periodData[chartPeriod].length >= 2 ? chartPeriod : 'Todo';
-    const points = periodData[effectivePeriod];
+    // El periodo pintado es uno de los ofrecidos: si el elegido no es un
+    // rango real (sin dos puntos o idéntico a otro más largo), se pinta
+    // Todo, la misma serie que el duplicado, nunca una ventana fingida.
+    const effectivePeriod = effectiveNavPeriod(periodData, chartPeriod);
+    const points = periodData[effectivePeriod] ?? [];
     const gaps = navGaps(points);
     // Saltos del total por aportación/retirada en la ventana visible: se
     // declaran con fecha e importe para que no se lean como rentabilidad
