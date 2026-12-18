@@ -387,8 +387,14 @@ def test_engine_band_uses_same_run_price_without_engine_warning(db, monkeypatch,
         monkeypatch.setattr(ValuationService, "value_company", lambda self, db, company: payload)
     result = fvs.resolve_fair_value(db, company, live=not persisted, today=TODAY)
     if publishable:
-        assert result["value"] == ratio * 10
-        assert result["plausibility_warning"]["ratio_to_price"] == ratio
+        # 100x «publicable» sin revisión explícita: degradado y en
+        # cuarentena fuera de 0,2x-5x, igual que el orientativo.
+        assert result["value"] is None
+        assert result["publishable"] is False
+        assert result["quarantined"] is True
+        assert "plausibility_explicit_review_required" in (
+            result["publication_blockers"]
+        )
     elif ratio in (0.05, 100):
         assert result["value"] is None
         assert result["quarantined"] is True
@@ -422,13 +428,14 @@ def test_choose_computes_band_without_engine_warning_brm04():
     assert choose(None, inside, today=TODAY)["value"] == 40.0
     no_price = Candidate(value=1000.0, as_of=TODAY, publishable=False)
     assert choose(None, no_price, today=TODAY)["value"] == 1000.0
-    # Publicable extremo sin aviso del motor: se sirve CON el aviso calculado.
+    # Publicable extremo sin aviso del motor ni revisión explícita: se
+    # degrada y entra en cuarentena fuera de 0,2x-5x, con el bloqueo.
     publishable = Candidate(value=1000.0, as_of=TODAY, publishable=True,
                             comparable_price=10.0)
     out = choose(None, publishable, today=TODAY)
-    assert out["value"] == 1000.0
-    assert out["plausibility_warning"]["ratio_to_price"] == 100.0
-    assert out["label"].endswith("fuera de banda de plausibilidad")
+    assert out["value"] is None and out["quarantined"] is True
+    assert out["publishable"] is False
+    assert "plausibility_explicit_review_required" in out["publication_blockers"]
     # Tesis publicada extrema sin aviso en su basis: aviso calculado igual.
     thesis = Candidate(value=1000.0, as_of=TODAY, publishable=True,
                        thesis_version=1, comparable_price=10.0)

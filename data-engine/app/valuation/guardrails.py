@@ -33,7 +33,19 @@ los motores (``apply_publication_blockers``):
    sin aviso; P0-3). Solo se renormaliza dentro de la tolerancia de
    redondeo; fuera, o con alguna probabilidad fuera de [0, 1], hay
    bloqueo de publicación y aviso con la suma declarada.
-5. Escenarios que no cuadran entre sí (auditoría 2026-12-16): el
+5. Valor esperado o escenario base fuera de la banda de revisión
+   explícita ⅓x–3x frente al precio (re-auditoría 2026-12-18): una
+   plataforma a ~3,1x salía publicable solo con evidencia fuerte, y el
+   base extremo quedaba diluido por las probabilidades como simple
+   aviso. La evidencia fuerte sostiene el tramo 2x–3x; más allá de 3x
+   (o por debajo de ⅓x, simétrico) hace falta una revisión explícita
+   registrada para ESA cifra (quién, cuándo y el ratio revisado), y
+   sin ella la valoración queda no publicable en el punto común de
+   salida, con el mismo bloqueo y motivo para diario, analistas,
+   rango, memo y cartera. Fuera de la banda de plausibilidad 0,2x–5x
+   también bloquea aquí: antes un publicable a 100x solo llevaba el
+   aviso y cada superficie decidía por su cuenta.
+6. Escenarios que no cuadran entre sí (auditoría 2026-12-16): el
    reparto sumaba 1 pero Σ p·valor no reproducía el esperado
    publicado (probabilidades de otro modelo junto a valores de este,
    el caso UBER 144,16 frente a 160,54 que la tesis ya omitía al
@@ -57,6 +69,19 @@ from typing import Any
 #: Potencial (valor/precio - 1) por encima del cual la valoración exige
 #: revisión: el mercado tendría que estar equivocándose en más de 2x.
 EXTREME_UPSIDE_THRESHOLD = 1.0
+#: Banda de revisión explícita del ratio valor/precio (esperado y base):
+#: dentro, la evidencia fuerte sostiene el tramo extremo 2x–3x como
+#: aviso; fuera (más de 3x o menos de ⅓x) ni la evidencia fuerte basta:
+#: hace falta una revisión explícita registrada para esa cifra o la
+#: valoración queda no publicable. Simétrica en escala logarítmica.
+EXPLICIT_REVIEW_RATIO_BAND = (1.0 / 3.0, 3.0)
+#: Banda de plausibilidad histórica 0,2x–5x (porcentajes y cuarentena
+#: del orientativo): fuera de ella también bloquea, con el mismo código,
+#: porque es un subconjunto de «fuera de la banda de revisión».
+PLAUSIBILITY_RATIO_BAND = (0.2, 5.0)
+#: Bloqueo único de banda: el mismo código y motivo en motor, lectura
+#: canónica y superficies (diario/analistas/rango/memo/cartera).
+PLAUSIBILITY_REVIEW_BLOCKER = "plausibility_explicit_review_required"
 #: Confianza de evidencia mínima para sostener un potencial extremo sin
 #: bloquear. La confianza la calcula cada motor desde sus fuentes
 #: (``trace.evidence_confidence``); sin ese dato no hay evidencia fuerte.
@@ -78,6 +103,64 @@ def _finite(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value) if math.isfinite(value) else None
+
+
+def ratio_outside_band(ratio: float | None, band: tuple[float, float]) -> bool:
+    """Ratio finito positivo fuera de ``band`` (borde incluido = dentro)."""
+    if ratio is None or not math.isfinite(ratio) or ratio <= 0:
+        return False
+    low, high = band
+    return ratio < low * (1 - 1e-9) or ratio > high * (1 + 1e-9)
+
+
+def explicit_review_approved(
+    payload: Mapping[str, Any] | None, ratios: Iterable[float | None]
+) -> dict[str, Any] | None:
+    """Revisión explícita registrada para ESTAS cifras, o ``None``.
+
+    Fail closed, como el ancla CAPM: la etiqueta sola no basta. Exige
+    ``explicit_review`` (en el resultado o en su traza) con
+    ``status="approved"``, quién revisó, fecha ISO no futura y el
+    ``ratio_to_price`` revisado cuadrando (±5 %, el precio se mueve)
+    con CADA ratio que dispara la banda: una revisión de otra corrida
+    a 3,1x no desbloquea la de hoy a 6x, ni la del esperado desbloquea
+    un base distinto también fuera de banda.
+    """
+    if not isinstance(payload, Mapping):
+        return None
+    review = payload.get("explicit_review")
+    if not isinstance(review, Mapping):
+        trace = payload.get("trace")
+        review = trace.get("explicit_review") if isinstance(trace, Mapping) else None
+    if not isinstance(review, Mapping):
+        return None
+    if str(review.get("status") or "").strip().lower() not in ("approved", "aprobada"):
+        return None
+    reviewer = str(review.get("reviewer") or "").strip()
+    if not reviewer:
+        return None
+    reviewed_at = str(review.get("reviewed_at") or "").strip()
+    try:
+        from datetime import date
+
+        reviewed_date = date.fromisoformat(reviewed_at[:10])
+    except ValueError:
+        return None
+    if reviewed_date > date.today():
+        return None
+    reviewed_ratio = _finite(review.get("ratio_to_price"))
+    if reviewed_ratio is None or reviewed_ratio <= 0:
+        return None
+    for ratio in ratios:
+        if ratio is None:
+            continue
+        if abs(reviewed_ratio - ratio) > max(abs(ratio) * 0.05, 1e-9):
+            return None
+    return {
+        "reviewer": reviewer,
+        "reviewed_at": reviewed_date.isoformat(),
+        "ratio_to_price": reviewed_ratio,
+    }
 
 
 def probability_sum_issue(
@@ -708,6 +791,31 @@ def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
         if price is not None and bull is not None and bull > 0
         else None
     )
+    # Banda de revisión explícita sobre las dos cifras centrales que se
+    # publican como decisión: el esperado (valor justo oficial) y el
+    # base (escenario central). El alcista/bajista pueden salir de la
+    # banda: son los extremos declarados, no la cifra de decisión. Un
+    # base a 4x diluido por las probabilidades hasta un esperado a 2,5x
+    # tampoco publica: esperado y base deben ser coherentes entre sí y
+    # con el precio, no uno firme y el otro imposible.
+    expected_ratio = (
+        expected / price
+        if price is not None and expected is not None and expected > 0
+        else None
+    )
+    base_ratio = (
+        base / price if price is not None and base is not None and base > 0 else None
+    )
+    review_figures = [
+        (name, ratio)
+        for name, ratio in (("esperado", expected_ratio), ("base", base_ratio))
+        if ratio_outside_band(ratio, EXPLICIT_REVIEW_RATIO_BAND)
+    ]
+    approved_review = (
+        explicit_review_approved(result, [ratio for _name, ratio in review_figures])
+        if review_figures
+        else None
+    )
     guard: dict[str, Any] = {
         "price_basis_value": price,
         "upside": upside,
@@ -744,6 +852,21 @@ def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
         # (los dorados de motor quedan intactos) y el diagnóstico viaja
         # con las cifras que no cuadran, no como un None más.
         guard["scenario_integrity_issue"] = integrity_issue
+    if review_figures:
+        # Solo cuando dispara, por la misma razón de forma/dorados. La
+        # banda y los ratios viajan en el diagnóstico para que diario,
+        # analistas, rango, memo y cartera lean el mismo motivo sin
+        # recalcular cada uno su banda.
+        guard["plausibility_review"] = {
+            "band": list(EXPLICIT_REVIEW_RATIO_BAND),
+            "plausibility_band": list(PLAUSIBILITY_RATIO_BAND),
+            "figures": [
+                {"figure": name, "ratio_to_price": ratio}
+                for name, ratio in review_figures
+            ],
+            "explicit_review_required": approved_review is None,
+            "explicit_review": approved_review,
+        }
     return guard
 
 
@@ -771,6 +894,7 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
         and guard["expected_withheld_non_positive"] is None
         and guard["explicit_growth_above_wacc"] is None
         and not guard.get("scenario_integrity_issue")
+        and not guard.get("plausibility_review")
     ):
         return result
     result["guardrails"] = guard
@@ -901,7 +1025,64 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
             "descuenta una caída frente al precio actual, así que el rango "
             "de escenarios no acota la pérdida posible.",
         )
-    if guard["extreme_upside"]:
+    plausibility_review = guard.get("plausibility_review")
+    if plausibility_review:
+        figures = plausibility_review["figures"]
+        detail_figures = " y ".join(
+            f"el valor {item['figure']} es {item['ratio_to_price']:.2f}x el precio"
+            .replace(".", ",")
+            for item in figures
+        )
+        outside_plausibility = any(
+            ratio_outside_band(item["ratio_to_price"], PLAUSIBILITY_RATIO_BAND)
+            for item in figures
+        )
+        band_text = (
+            "fuera de la banda de plausibilidad 0,2x–5x y de la banda de "
+            "revisión explícita ⅓x–3x"
+            if outside_plausibility
+            else "fuera de la banda de revisión explícita ⅓x–3x "
+            "(dentro de la de plausibilidad 0,2x–5x)"
+        )
+        # Aviso de banda unificado en el resultado: las superficies que
+        # leen el motor directamente (rango, memo) y la lectura canónica
+        # enseñan la misma banda, ratio y motivo, sin recalcular.
+        result["plausibility_warning"] = {
+            "code": (
+                PLAUSIBILITY_REVIEW_BLOCKER
+                if plausibility_review["explicit_review_required"]
+                else "plausibility_explicit_review_approved"
+            ),
+            "band": list(EXPLICIT_REVIEW_RATIO_BAND),
+            "plausibility_band": list(PLAUSIBILITY_RATIO_BAND),
+            "ratio_to_price": figures[0]["ratio_to_price"],
+            "figures": figures,
+            "message_es": (
+                f"Valoración {band_text} frente al precio: {detail_figures}."
+            ),
+        }
+        if plausibility_review["explicit_review_required"]:
+            warn(
+                PLAUSIBILITY_REVIEW_BLOCKER,
+                f"La valoración queda {band_text}: {detail_figures}. "
+                "Ni la evidencia fuerte basta a esa distancia del precio: "
+                "sin una revisión explícita registrada para esta cifra "
+                "(quién la revisó, cuándo y el ratio revisado) se muestra "
+                "como orientación en revisión, no como valoración firme, "
+                "en diario, analistas, rango, memo y cartera.",
+            )
+            block(PLAUSIBILITY_REVIEW_BLOCKER)
+        else:
+            review = plausibility_review["explicit_review"] or {}
+            warn(
+                "plausibility_explicit_review_approved",
+                f"La valoración queda {band_text}: {detail_figures}. "
+                f"Hay revisión explícita registrada de {review.get('reviewer')} "
+                f"el {review.get('reviewed_at')} para un ratio de "
+                f"{review.get('ratio_to_price', 0):.2f}x".replace(".", ",")
+                + ": se publica con ese aviso, no como cifra ordinaria.",
+            )
+    if guard["extreme_upside"] and not plausibility_review:
         if guard["strong_evidence"]:
             warn(
                 "extreme_upside_review",
@@ -921,7 +1102,7 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
                 "firme.",
             )
             block("extreme_upside_without_strong_evidence")
-    if guard["base_extreme_upside_diluted"]:
+    if guard["base_extreme_upside_diluted"] and not plausibility_review:
         warn(
             "base_scenario_extreme_upside",
             "El escenario base implica un potencial de "
