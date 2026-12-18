@@ -157,7 +157,7 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
         const out = await getCompanyNewsWithFallback('san');
         expect(out[0].related).toBe('SAN'); // ticker relacionado canónico en mayúsculas
         expect(fetchMock.mock.calls[0][0]).toContain('symbols=san');
-        expect(fetchMock.mock.calls[0][0]).toContain('limit=20');
+        expect(fetchMock.mock.calls[0][0]).toContain('limit=60'); // candidateLimit: 3x candidatos por proveedor antes de deduplicar
         expect(mocks.requireAuthenticatedUser).toHaveBeenCalled();
     });
 });
