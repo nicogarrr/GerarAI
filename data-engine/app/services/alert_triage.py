@@ -403,6 +403,10 @@ _ADVERSE_HEADLINE = re.compile(
     r"investigada? por|acusad\w*|charged with|indicted|fraud charges?|"
     r"delay(?:s|ed)?|retras\w*|recall|retirada)\b"
     r"|\b(?:retira|withdraws?)\b[^.]{0,30}\b(?:producto|product)\b"
+    # Restricción/prohibición/sanción regulatoria o comercial: hecho
+    # adverso inequívoco (controles de exportación incluidos).
+    r"|\b(?:restricci[oó]n|prohibici[oó]n|sanci[oó]n|veto|embargo|"
+    r"restriction|prohibition|sanction|ban|export controls?)\b"
     r"|\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|"
     r"director general|fundador|presidente|consejero delegado)\b"
     r"[^.]{0,40}\b(?:dies|died|death|muere|fallece)\b"
@@ -470,6 +474,11 @@ def _direction_cap(row: TriageRow) -> str | None:
         return "medium"
     if row.alert_type in TRIAGED_NEWS_TYPES and _LAWSUIT_ROUNDUP.search(headline):
         return "high"
+    if row.alert_type == "news_potential_invalidation":
+        # El tipo ya declara el lado adverso (espejo de
+        # news_material_positive): la dirección neutra/ausente del
+        # evento enlazado no lo degrada a media.
+        return None
     if row.alert_type == "news_material_positive" or direction == "positive":
         return "high"
     if direction == "neutral":
@@ -808,7 +817,7 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
         severity == "critical"
         and not row.user_rule
         and not row.event_form
-        and alert_type != "thesis_invalidation"
+        and alert_type not in ("thesis_invalidation", "news_potential_invalidation")
         and _family(alert_type) == "news"
         and normalize_direction(row.impact_direction) != "negative"
         and not _ADVERSE_HEADLINE.search(_evidence_headline(row))
