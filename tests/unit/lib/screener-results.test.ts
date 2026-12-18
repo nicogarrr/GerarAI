@@ -65,7 +65,7 @@ describe('regresión: formato de valores existente intacto', () => {
 describe('screenMissingDataEntry', () => {
     it('métrica conocida con etiqueta legible y recuento es-ES', () => {
         expect(screenMissingDataEntry('gross_margin', 12, 30)).toBe('Margen bruto (sin dato en 12 de 30 empresas)');
-        expect(screenMissingDataEntry('wacc', 3, 30)).toBe('WACC (sin dato en 3 de 30 empresas)');
+        expect(screenMissingDataEntry('wacc', 3, 30)).toBe('Coste del capital (WACC) (sin dato en 3 de 30 empresas)');
     });
     it('slug desconocido humanizado, nunca snake_case crudo', () => {
         expect(screenMissingDataEntry('custom_metric_x', 1, 2)).toBe('custom metric x (sin dato en 1 de 2 empresas)');

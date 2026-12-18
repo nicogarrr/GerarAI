@@ -268,8 +268,8 @@ describe('/screener: prerender y cobertura de ramas', () => {
   });
 
   it.each([
-    ['es', 'Fecha N/D', '2 precios sin fecha de sesión válida.'],
-    ['en', 'Date N/A', '2 prices without a valid session date.'],
+    ['es', 'Fecha N/D', '2 sin fecha de sesión válida'],
+    ['en', 'Date N/A', '2 with no valid session date'],
   ])('la fila y el resumen descartan fechas imposibles o futuras (%s)', async (locale, missing, summary) => {
     mocks.locale = locale;
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
