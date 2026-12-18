@@ -37,6 +37,7 @@ from app.valuation.engines.base import (
     scenario_definition_trace,
     snapshot_trace,
     wacc_not_above_terminal_result,
+    wacc_source_is_publishable,
 )
 from app.valuation.fact_reference import mean_fact_confidence, missing_confidence_metrics
 from app.valuation.moat_framework import empty_moat_framework
@@ -822,7 +823,7 @@ class StandardDCFEngine(ValuationEngine):
             )
 
         publication_blockers: list[str] = []
-        if wacc_source != "calculated_metric":
+        if not wacc_source_is_publishable(wacc_source):
             publication_blockers.append("traceable_wacc")
         if terminal_share is not None and terminal_share > 0.95:
             publication_blockers.append("forecast_is_not_the_driver")
@@ -859,19 +860,45 @@ class StandardDCFEngine(ValuationEngine):
             **(
                 {
                     "warnings": [
-                        {
-                            "code": "terminal_value_dominates",
-                            "detail": (
-                                f"El valor terminal es el {_pct_es(terminal_share)} del valor "
-                                "de empresa: la proyeccion de 5 anos no manda en esta "
-                                "valoracion, manda la perpetuidad (WACC "
-                                f"{_pct_es(wacc)} frente a crecimiento terminal "
-                                f"{_pct_es(terminal)})."
-                            ),
-                        }
+                        *(
+                            [
+                                {
+                                    "code": "wacc_estimated_input",
+                                    "detail": (
+                                        "El WACC es un input "
+                                        + (
+                                            "inferido documentado (base y fuentes declaradas)"
+                                            if wacc_source == "inferred_input"
+                                            else "declarado por analista con fuente"
+                                        )
+                                        + f" ({_pct_es(wacc)}), no una métrica calculada: "
+                                        "la valoración se publica con ese supuesto a la vista."
+                                    ),
+                                }
+                            ]
+                            if wacc_source in {"inferred_input", "declared_input"}
+                            else []
+                        ),
+                        *(
+                            [
+                                {
+                                    "code": "terminal_value_dominates",
+                                    "detail": (
+                                        f"El valor terminal es el {_pct_es(terminal_share)} del valor "
+                                        "de empresa: la proyeccion de 5 anos no manda en esta "
+                                        "valoracion, manda la perpetuidad (WACC "
+                                        f"{_pct_es(wacc)} frente a crecimiento terminal "
+                                        f"{_pct_es(terminal)})."
+                                    ),
+                                }
+                            ]
+                            if terminal_share is not None and terminal_share > 0.80
+                            else []
+                        ),
                     ]
                 }
-                if terminal_share is not None and terminal_share > 0.80
+                if (terminal_share is not None and terminal_share > 0.80)
+                or wacc_source in {"inferred_input", "declared_input"}
                 else {}
             ),
             "missing_inputs": [],
