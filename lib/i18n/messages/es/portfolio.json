@@ -541,8 +541,8 @@
     "excludedPositionMany": "{n} posiciones",
     "gainTitle": "Ganancia/Pérdida",
     "headlineReturnTitle": "Rentabilidad (MWRR/XIRR)",
-    "headlineReturnHelp": "La rentabilidad titular es la MWRR/XIRR: la TIR anual de tu dinero con tus aportaciones y retiradas fechadas. Debajo va la ganancia sobre el coste de las posiciones actuales, que no es una rentabilidad anual. El detalle TWRR vive en Historial.",
-    "headlineReturnPeriod": "{start} – {end}",
+    "headlineReturnHelp": "La rentabilidad titular es la MWRR/XIRR: la TIR anual de tu dinero con tus aportaciones y retiradas fechadas, calculada sobre el tramo continuo de fotos verificadas que indica la línea del periodo (no desde tu primera inversión si hubo huecos). Debajo va la ganancia sobre el coste de las posiciones actuales, que no es una rentabilidad anual. El detalle TWRR vive en Historial.",
+    "headlineReturnPeriod": "Tramo continuo: {start} – {end} ({days} días)",
     "gainOnCostTitle": "Ganancia sobre coste",
     "gainOnCostLine": "Ganancia sobre coste: {amount} ({pct})",
     "gainOnCostAmountLine": "Ganancia sobre coste: {amount}",
@@ -799,6 +799,8 @@
       "noDuration": "el tramo verificado no tiene duración",
       "currencyChanged": "la divisa base cambió dentro del tramo",
       "ambiguousFlows": "hay flujos de caja ambiguos o sin explicar en el tramo",
+      "unknownFlow": "falta el flujo externo de una foto del tramo y no se inventa como cero",
+      "incompleteSnapshot": "una foto del tramo está incompleta (caja antigua o posiciones sin valorar) y su patrimonio no es comparable",
       "nonPositiveStart": "el patrimonio inicial del tramo no es positivo",
       "noRoot": "la TIR no converge con los flujos registrados",
       "unavailable": "faltan fotos verificadas o flujos fechados suficientes"
@@ -1308,6 +1310,8 @@
       "missingFx": "faltan tipos de cambio o valores necesarios para incluir todos los flujos y el valor final",
       "ambiguousCash": "hay flujos de caja ambiguos en el registro",
       "missingCashBalance": "hay aportaciones registradas pero falta el saldo de caja de la cuenta",
+      "staleCashBalance": "la foto de caja es anterior a movimientos posteriores y ya no es la caja de hoy",
+      "shortPeriod": "el periodo con flujos es menor de 30 días y anualizarlo no sería comparable",
       "insufficientCashflows": "faltan flujos de caja en el registro de transacciones",
       "noRoot": "no converge con los flujos registrados",
       "default": "sin flujos suficientes en el registro de transacciones"
