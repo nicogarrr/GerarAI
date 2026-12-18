@@ -45,6 +45,20 @@ describe('ThesisSummary con placeholder', () => {
     expect(screen.queryByText(/Pendiente: completar/)).not.toBeInTheDocument();
   });
 
+  it('una salvedad inicial no oculta un resumen publicado con análisis en la misma frase', () => {
+    const summary = 'Sin evidencia de que la subida de precios sea sostenible, el 10-Q registra 120 millones de dólares de ingresos recurrentes y una retención del 94 %. Una caída por debajo del 90 % invalidaría el escenario base.';
+    expect(isPlaceholderThesisText(summary)).toBe(false);
+    render(<ThesisSummary thesis={{ status: 'published', version: 42, executive_summary: summary }} model={{ publishable: true }} />);
+    expect(screen.getByText(summary)).toBeVisible();
+  });
+
+  it('la salvedad después de un hecho se conserva y un hueco sin análisis sigue oculto', () => {
+    const summary = 'El 10-Q registra 120 millones de dólares de ingresos recurrentes y una retención del 94 %. Sin evidencia de que la subida de precios sea sostenible, una caída por debajo del 90 % invalidaría el escenario base.';
+    expect(isPlaceholderThesisText(summary)).toBe(false);
+    expect(isPlaceholderThesisText('Sin evidencia de clientes recurrentes en esta versión.')).toBe(true);
+    expect(isPlaceholderThesisText('No hay evidencia de demanda recurrente.')).toBe(true);
+  });
+
   it('borrador real se sigue leyendo con aviso corto de borrador', () => {
     const summary = 'La empresa vende conectividad satelital y quema caja hasta desplegar la constelación.';
     render(<ThesisSummary thesis={{ status: 'draft', version: 76, executive_summary: summary }} model={{ publishable: false }} />);
