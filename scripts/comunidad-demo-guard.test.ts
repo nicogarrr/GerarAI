@@ -170,8 +170,8 @@ test('sin opt-in tampoco hay enlace directo ni comentarios demo/E2E', () => {
   assert.match(social, /not_demo_body\(CompanyPost\.body\)/);
   // Username único: sin alias de foro aparte y demo/e2e no reclamables.
   const policy = source('lib/auth/username-policy.ts');
-  assert.match(policy, /checked\.username === 'demo'/);
-  assert.match(policy, /checked\.username === 'e2e'/);
+  assert.match(policy, /segments\.some\(\(seg\) => seg === 'demo' \|\| seg === 'e2e'\)/);
+  assert.match(policy, /segments\[0\] === 'prueba'/);
 });
 
 test('identidad prueba_e2e y seguidos tampoco salen sin opt-in', () => {
