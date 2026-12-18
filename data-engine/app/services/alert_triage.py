@@ -682,6 +682,23 @@ def normalize_headline(text: str | None) -> str:
     return " ".join(_tokens(value))
 
 
+def _dedup_headline(row: TriageRow) -> str:
+    """Titular comparable para identidad: sin el ticker como token suelto.
+
+    «Apple (AAPL) recorta…» y «Apple recorta…» son el mismo titular; el
+    ticker entre paréntesis es etiqueta del feed, no parte del hecho.
+    Solo tickers de un token (AAPL, ASTS): BRK.B tokeniza «brk b» y
+    quitar la «b» plegaría titulares distintos. Espejo en
+    lib/alerts/triggered-groups.ts (headlineDayKey).
+    """
+    headline = normalize_headline(_evidence_headline(row))
+    ticker = company_identity(row.ticker).lower()
+    if ticker and re.fullmatch(r"[a-z]{2,}", ticker):
+        headline = " ".join(
+            token for token in headline.split() if token != ticker)
+    return headline
+
+
 def _safe_url(value: str | None) -> str | None:
     if not value or not str(value).strip():
         return None
@@ -712,7 +729,13 @@ def _canonical_url(value: str | None) -> str | None:
     ]
     query = urlencode(sorted(params, key=lambda pair: pair[0]))
     port = f":{parsed.port}" if parsed.port else ""
-    return f"{parsed.hostname}{port}{parsed.path.rstrip('/')}?{query}"
+    # Sindicación: www y la edición /amp del mismo artículo no son otro
+    # hecho (la copia AAPL con www…/amp y la canónica contaban dos).
+    host = parsed.hostname.removeprefix("www.")
+    path = parsed.path.rstrip("/")
+    if path.lower().endswith("/amp"):
+        path = path[:-4].rstrip("/")
+    return f"{host}{port}{path}?{query}"
 
 
 def _evidence_headline(row: TriageRow) -> str:
@@ -1071,10 +1094,7 @@ def dedup_key(row: TriageRow) -> tuple:
     # revisiones direccionales conservan familia propia: positiva e
     # invalidación sobre el mismo titular son decisiones distintas.
     if family == "news" and row.alert_type not in _DIRECTIONAL_REVIEWS:
-        headline = normalize_headline(_evidence_headline(row))
-        ticker = (row.ticker or "").strip().lower()
-        if ticker and headline.startswith(f"{ticker} "):
-            headline = headline[len(ticker) + 1:]
+        headline = _dedup_headline(row)
         at = _aware(row.event_date) or _aware(row.triggered_at) or _aware(row.created_at)
         if headline and len(headline.split()) >= 4 and at is not None:
             return (company, "news", "headline-day", headline, at.date().isoformat())
@@ -1103,10 +1123,7 @@ def dedup_key(row: TriageRow) -> tuple:
         return (company, "url", document_family, url)
     if row.news_event_id is not None:
         return (company, "news", row.news_event_id)
-    headline = normalize_headline(_evidence_headline(row))
-    ticker = (row.ticker or "").strip().lower()
-    if ticker and headline.startswith(f"{ticker} "):
-        headline = headline[len(ticker) + 1:]
+    headline = _dedup_headline(row)
     if headline:
         # Un titular sin enlace ni evento común no prueba que una revisión
         # positiva y una posible invalidación sean la misma decisión.
@@ -1133,10 +1150,7 @@ def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
     if row.news_event_id is not None:
         keys.append((company, "news", row.news_event_id))
     if row.alert_type not in _DIRECTIONAL_REVIEWS:
-        headline = normalize_headline(_evidence_headline(row))
-        ticker = (row.ticker or "").strip().lower()
-        if ticker and headline.startswith(f"{ticker} "):
-            headline = headline[len(ticker) + 1:]
+        headline = _dedup_headline(row)
         at = _aware(row.event_date) or _aware(row.triggered_at) or _aware(row.created_at)
         if headline and len(headline.split()) >= 4 and at is not None:
             keys.append((company, "news", "headline-day", headline, at.date().isoformat()))
@@ -1155,7 +1169,7 @@ def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
         # es de género opinión/lista.
         if url:
             keys.append(("editorial", "url", url))
-        headline = normalize_headline(_evidence_headline(row))
+        headline = _dedup_headline(row)
         at = _aware(row.event_date) or _aware(row.triggered_at) or _aware(row.created_at)
         if headline and len(headline.split()) >= 4 and at is not None:
             keys.append(
