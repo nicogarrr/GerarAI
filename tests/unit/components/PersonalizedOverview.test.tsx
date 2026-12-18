@@ -883,8 +883,7 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         // El head de la cola encabeza «Qué ha cambiado» (enlace a su
         // tesis) y es la primera fila de la tarjeta de Alertas.
-        expect(await screen.findByText('Titular de origen')).toBeInTheDocument();
-        expect(screen.getAllByText('Titular de origen')).toHaveLength(2);
+        expect(await screen.findAllByText('Titular de origen')).toHaveLength(2);
         expect(screen.queryByText('Backup')).not.toBeInTheDocument();
         expect(screen.getByText('Pendiente de revisión')).toBeInTheDocument();
         expect(screen.queryByText('Noticia sobre Meta.')).not.toBeInTheDocument();
