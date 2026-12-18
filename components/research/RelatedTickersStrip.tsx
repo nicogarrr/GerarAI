@@ -18,8 +18,13 @@ export function RelatedTickersStrip({ items, locale = 'es' }: { items?: RelatedT
     <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label={t('research.relatedTickers.aria')} data-testid="related-tickers">
       {items.map((item) => {
         const view = relatedTickerView(item, locale);
+        // El backend manda [principal, ...relacionadas, ...ETFs] con
+        // `primary` en la principal: sin rotularla, la tira atribuía el
+        // titular a todas por igual (o a la primera que se leyera).
+        const role = item.primary ? t('research.relatedTickers.primary') : t('research.relatedTickers.related');
         return (
-          <li key={item.ticker} title={view.title} className="flex items-center gap-1.5">
+          <li key={item.ticker} title={view.title} data-primary={item.primary ? 'true' : undefined} className="flex items-center gap-1.5">
+            <span className={item.primary ? 'font-semibold text-teal-300' : 'text-gray-500'}>{role}</span>
             {view.isEtf ? (
               view.href ? (
                 <a href={view.href} rel="noopener noreferrer" target="_blank" aria-label={`${view.ticker} (${t('research.relatedTickers.external')})`} className="inline-flex min-h-[44px] min-w-[44px] items-center gap-0.5 font-medium text-sky-300 hover:text-sky-200 sm:min-h-0 sm:min-w-0">{view.ticker}<span aria-hidden="true" className="text-[0.85em]">↗</span></a>

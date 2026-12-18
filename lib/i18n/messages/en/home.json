@@ -21,7 +21,9 @@
     "analysisLink": "View news analysis",
     "empty": "No news available at the moment.",
     "generalMarket": "General market",
-    "noDate": "Date not available"
+    "noDate": "Date not available",
+    "mentioned": "Mentioned",
+    "relatedHolding": "Related holding:"
   },
   "attention": {
     "title": "Needs attention",

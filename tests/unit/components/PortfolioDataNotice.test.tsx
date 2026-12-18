@@ -20,7 +20,7 @@ describe('PortfolioDataNotice', () => {
   expect(details).not.toBeNull();
   expect(details).not.toHaveAttribute('open');
   // El resumen del desplegable anuncia que dentro están las fechas.
-  expect(details?.querySelector('summary')).toHaveTextContent('Fechas, caja por divisa e historial');
+  expect(details?.querySelector('summary')).toHaveTextContent('Fechas y caja por divisa');
   expect(dates).toHaveTextContent('29 oct 2026');
   expect(dates).toHaveTextContent('28 oct 2026');
   expect(screen.queryByText(/Posiciones y caja tienen fechas distintas/)).not.toBeInTheDocument();
@@ -53,10 +53,10 @@ describe('PortfolioDataNotice: aviso de caja desfasada (A11)', () => {
   expect(warning).toHaveTextContent('27 nov 2026');
   expect(screen.getAllByText(/La caja va 14 días por detrás/)).toHaveLength(1);
  });
- it('en modo detalle (Historial) no repite avisos ni valoraciones guardadas', () => {
-  // Los avisos ya van tras la (i) de Resumen y el tearsheet de Historial
-  // ya declara valoraciones/observaciones: repetir el bloque en cada
-  // pestaña era el duplicado de la auditoría. Quedan fechas y caja.
+ it('en modo detalle (Resumen) no repite avisos ni la serie de valoraciones guardadas', () => {
+  // El detalle de la valoración actual va en Resumen; la serie
+  // (valoraciones guardadas) es de Historial y no se repite aquí.
+  // Quedan fechas y caja.
   render(<PortfolioDataNotice quality={staleQuality} mode="details" />);
   expect(screen.getByText(/Datos de cartera: posiciones a/)).toBeInTheDocument();
   expect(screen.queryByText(/La caja va 14 días por detrás/)).not.toBeInTheDocument();

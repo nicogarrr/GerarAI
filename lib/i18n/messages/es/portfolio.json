@@ -993,7 +993,7 @@
     "screenshotLine1": "Hay posiciones importadas desde una captura sin historial de compras. El coste y la rentabilidad no están determinados.",
     "screenshotLine2": " La captura no acredita caja, deuda de margen ni que la cartera esté completa: el valor y los pesos mostrados solo cubren las posiciones registradas.",
     "screenshotLine3": " Importa el fichero del bróker para conciliar antes de añadir compras o ventas de esas posiciones.",
-    "detailsSummary": "Fechas, caja por divisa e historial",
+    "detailsSummary": "Fechas y caja por divisa",
     "datesLine": "Datos de cartera: posiciones a {positionDates}; caja a {cashDates}.",
     "cashPartStaleWarning": "Parte de la caja va hasta {days} días por detrás de la última fecha de posiciones ({positions}; caja más antigua a {cash}). El patrimonio neto mezcla fechas.",
     "cashFreshnessUnknown": "No se puede comprobar si toda la caja está al día: faltan fechas de caja o posiciones, o alguna no es válida.",

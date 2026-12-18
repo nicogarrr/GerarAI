@@ -73,6 +73,18 @@ describe('NewsSection', () => {
         expect(screen.getByText('Mercado general')).toBeInTheDocument();
     });
 
+    it('principal ajena con relacionada en cartera: no se atribuye a la de cartera', async () => {
+        getNews.mockResolvedValue([
+            articulo({ id: 1, related: 'MSFT,IBE', headline: 'Microsoft raises guidance on cloud demand', url: 'https://example.com/msft' }),
+        ]);
+        render(await NewsSection({ symbols: ['IBE.MC'] }));
+        // Logo y titular son de la principal (MSFT), no de Iberdrola.
+        expect(screen.getByTestId('company-logo')).toHaveAttribute('data-ticker', 'MSFT');
+        expect(screen.getByText('Mencionada · MSFT')).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'IBE.MC' })).toHaveAttribute('href', '/research/IBE.MC');
+        expect(screen.getByText(/Relacionada en tu cartera:/)).toBeInTheDocument();
+    });
+
     it('titulares duplicados se muestran una sola vez', async () => {
         getNews.mockResolvedValue([
             articulo({ id: 1, url: 'https://example.com/uno' }),

@@ -584,6 +584,12 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                         Intermedio, ruido en la primera pantalla. */}
                     <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} hideNetWorth />
                     {dailyDecision}
+                    {/* Detalle de la valoración actual (fechas y caja por
+                        divisa): vive en Resumen, junto a la valoración.
+                        En Historial solo va la serie (tearsheet de
+                        rentabilidad y reconstrucción); los movimientos
+                        tienen su pestaña. */}
+                    <PortfolioDataNotice quality={summary.quality} mode="details" />
                     {xrayPanel}
                     {/* Métricas en fila */}
                     {summaryMetrics}
@@ -621,13 +627,13 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
 
                 </TabsContent>
 
-                {/* Tab: Historial: estadísticas de rentabilidad (Sharpe,
-                    drawdown, acierto) y detalle de datos (fechas, caja,
-                    valoraciones guardadas). Fuera de la primera pantalla:
-                    Resumen queda solo con valor, P/G, peso y riesgo. */}
+                {/* Tab: Historial: solo la serie — estadísticas de
+                    rentabilidad (Sharpe, drawdown, acierto) derivadas de
+                    las valoraciones guardadas y su reconstrucción. La
+                    valoración actual y su detalle (fechas, caja) van en
+                    Resumen; los movimientos, en Movimientos. */}
                 <TabsContent value="historial" className="mt-0">
-                    <PortfolioDataNotice quality={summary.quality} mode="details" />
-                    <div className="mt-6">
+                    <div>
                         <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                             <Stream promise={tearsheet} render={(result) => <TearsheetStreamPanel result={result} userId={userId} />} />
                         </Suspense>

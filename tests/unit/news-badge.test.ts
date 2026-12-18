@@ -28,9 +28,22 @@ describe('newsBadge', () => {
 });
 
 describe('newsBadge con related como lista', () => {
-    it('atribuye a la empresa del usuario dentro de la lista, con su sufijo', () => {
+    it('la relacionada en cartera no se queda el titular: manda la principal', () => {
+        // Antes: holding IBE.MC con logo/nombre de Iberdrola en una
+        // noticia principal de MSFT. Ahora la principal se menciona y
+        // la de cartera va aparte, rotulada como relacionada.
         expect(newsBadge({ related: 'MSFT,IBE' }, ['IBE.MC', 'AAPL']))
+            .toEqual({ kind: 'mentioned', ticker: 'MSFT', relatedHolding: 'IBE.MC' });
+    });
+
+    it('principal en cartera: holding con su sufijo aunque haya relacionadas', () => {
+        expect(newsBadge({ related: 'IBE,MSFT' }, ['MSFT', 'IBE.MC']))
             .toEqual({ kind: 'holding', ticker: 'IBE.MC' });
+    });
+
+    it('varias relacionadas en cartera: se declara la primera relacionada', () => {
+        expect(newsBadge({ related: 'MSFT,AAPL,IBE' }, ['IBE.MC', 'AAPL']))
+            .toEqual({ kind: 'mentioned', ticker: 'MSFT', relatedHolding: 'AAPL' });
     });
 
     it('sin empresa propia en la lista, menciona la primera, nunca la lista', () => {
