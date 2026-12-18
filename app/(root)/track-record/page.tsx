@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 import { DecisionLedgerPanel } from '@/components/research/DecisionLedgerPanel';
 import { ThesisTrackRecordCard } from '@/components/research/ThesisTrackRecordCard';
-import { TrackRecordCompanyList } from '@/components/research/TrackRecordCompanyList';
+import { TrackRecordCompanyList, type TrackRecordCompanyRow } from '@/components/research/TrackRecordCompanyList';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { getDecisionLedger } from '@/lib/actions/decision-ledger.actions';
@@ -33,28 +33,29 @@ export default async function TrackRecordPage() {
     return true;
   }).map((item) => ({ ...item, ticker: item.ticker.trim().toUpperCase() }));
   const data = rawData ? { ...rawData, tickers } : rawData;
-  type HorizonInput = { samples: number; hits: number; hit_rate?: number | null };
-  const saneStats = (
-    stats: HorizonInput | undefined,
-  ): stats is HorizonInput & { hit_rate: number } => {
-    if (!stats) return false;
-    if (!Number.isInteger(stats.samples) || stats.samples <= 0) return false;
-    if (!Number.isInteger(stats.hits) || stats.hits < 0 || stats.hits > stats.samples) return false;
-    if (stats.hit_rate == null || !Number.isFinite(stats.hit_rate)) return false;
-    if (stats.hit_rate < 0 || stats.hit_rate > 1) return false;
-    // La tasa debe poder salir de hits/denominador con denominador entero
-    // <= samples (el motor excluye muestras sin dirección): «90 % (1/10)»
-    // no cuadra con ningún denominador y no cuenta como acierto.
-    if (stats.hits === 0) return stats.hit_rate === 0;
-    if (stats.hit_rate === 0) return false;
-    const denominator = stats.hits / stats.hit_rate;
-    return denominator <= stats.samples + 0.02 &&
-      Math.abs(denominator - Math.round(denominator)) <= 0.02;
+  type HorizonInput = { samples: number; direction_samples?: number | null; hits: number; hit_rate?: number | null };
+  const horizonRow = (stats: HorizonInput | undefined): TrackRecordCompanyRow['horizons']['6M'] => {
+    if (!stats) return null;
+    const { samples, direction_samples: scored, hits, hit_rate: rate } = stats;
+    if (!Number.isInteger(samples) || samples <= 0 || !Number.isInteger(hits) || hits < 0 || hits > samples) return null;
+    if (scored != null && (!Number.isInteger(scored) || scored < hits || scored > samples)) return null;
+    // Maduró, pero el motor no pudo evaluar ninguna dirección: N/D, no pendiente.
+    if (scored === 0) return rate === null ? { hits, hit_rate: null, direction_samples: 0 } : null;
+    if (rate == null || !Number.isFinite(rate) || rate < 0 || rate > 1) return null;
+    if (scored != null) {
+      // Mismo redondeo a cuatro decimales que la tarjeta y el motor.
+      if (Math.abs(rate - hits / scored) > 0.00005 + Number.EPSILON) return null;
+    } else {
+      // Compatibilidad con respuestas anteriores: validar la plausibilidad
+      // de la tasa, pero no reconstruir ni enseñar su denominador.
+      if (hits === 0 ? rate !== 0 : rate === 0) return null;
+      if (hits > 0) {
+        const implied = hits / rate;
+        if (implied > samples + 0.02 || Math.abs(implied - Math.round(implied)) > 0.02) return null;
+      }
+    }
+    return { hits, hit_rate: rate, direction_samples: scored ?? null };
   };
-  const horizonRow = (stats: HorizonInput | undefined) =>
-    saneStats(stats)
-      ? { hits: stats.hits, samples: stats.samples, hit_rate: stats.hit_rate }
-      : null;
 
   return (
     <TrackRecordMain>

@@ -8,7 +8,7 @@ import { AdvancedDetail, BeginnerNote, useExperienceMode } from '@/components/ui
 
 export type TrackRecordCompanyRow = {
   ticker: string;
-  horizons: Record<'6M' | '12M', { hits: number; samples: number; hit_rate: number } | null>;
+  horizons: Record<'6M' | '12M', { hits: number; direction_samples: number | null; hit_rate: number | null } | null>;
 };
 
 type Group = 'all' | 'mature' | 'partial' | 'pending';
@@ -93,7 +93,7 @@ export function TrackRecordCompanyList({ rows }: { rows: TrackRecordCompanyRow[]
           onChange={(event) => { setQuery(event.target.value); setPage(1); }}
           placeholder={t('research.trackRecordPage.searchPlaceholder')}
           aria-label={t('research.trackRecordPage.searchLabel')}
-          className="min-h-12 min-w-0 flex-1 rounded-lg border border-gray-700/60 bg-surface-2/50 px-3 text-base text-gray-100 placeholder:text-gray-500 sm:max-w-64"
+          className="min-h-12 min-w-36 flex-1 rounded-lg border border-gray-700/60 bg-surface-2/50 px-3 text-base text-gray-100 placeholder:text-gray-500 sm:max-w-64"
         />
         {(['all', 'mature', 'partial', 'pending'] as const).map((value) => (
           <button
@@ -131,14 +131,17 @@ export function TrackRecordCompanyList({ rows }: { rows: TrackRecordCompanyRow[]
                   {HORIZONS.map((horizon) => {
                     const stats = row.horizons[horizon];
                     if (!stats) return null;
+                    const rate = stats.hit_rate === null ? f.na : f.formatPercent(stats.hit_rate, { fromRatio: true, digits: 0 });
+                    const ratio = stats.direction_samples !== null && stats.direction_samples > 0
+                      ? ` (${stats.hits}/${stats.direction_samples})` : '';
                     return (
                       <span
                         key={horizon}
                         className={`rounded-md border border-gray-700/50 bg-surface-2/50 px-2 py-1 tabular-nums ${
-                          stats.hit_rate >= 0.5 ? 'text-good' : 'text-gray-300'
+                          stats.hit_rate !== null && stats.hit_rate >= 0.5 ? 'text-good' : 'text-gray-300'
                         }`}
                       >
-                        {`${horizon}: ${f.formatPercent(stats.hit_rate, { fromRatio: true, digits: 0 })} (${stats.hits}/${stats.samples})`}
+                        {`${horizon}: ${rate}${ratio}`}
                       </span>
                     );
                   })}

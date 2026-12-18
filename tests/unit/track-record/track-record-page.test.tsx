@@ -27,9 +27,10 @@ vi.mock('@/components/research/DecisionLedgerPanel', () => ({
 
 import TrackRecordPage from '@/app/(root)/track-record/page';
 import { ExperienceModeProvider } from '@/components/ui/experience-mode';
+import { LocaleProvider } from '@/lib/i18n/client';
 
-const stats = (samples: number, hits = 0, hitRate: number | null = null) => ({
-    samples, hits, hit_rate: hitRate, median_abs_error: null, median_signed_error: null, touched_rate: null,
+const stats = (samples: number, hits = 0, hitRate: number | null = null, directionSamples?: number | null) => ({
+    samples, hits, hit_rate: hitRate, direction_samples: directionSamples, median_abs_error: null, median_signed_error: null, touched_rate: null,
 });
 
 const tenant = {
@@ -38,12 +39,12 @@ const tenant = {
     best_horizon_reason: 'insufficient_samples',
     calibration: {},
     first_maturity_date: null,
-    horizons: { '6M': stats(3, 2, 0.67), '12M': stats(0) },
+    horizons: { '6M': stats(3, 2, 0.6667, 3), '12M': stats(0) },
     last_computed_at: null,
     min_samples_best_horizon: 3,
     versions_tracked: 5,
     tickers: [
-        { ticker: 'ASTS', best_horizon_reason: 'insufficient_samples', horizons: { '6M': stats(3, 2, 0.67), '12M': stats(0) } },
+        { ticker: 'ASTS', best_horizon_reason: 'insufficient_samples', horizons: { '6M': stats(3, 2, 0.6667, 3), '12M': stats(0) } },
     ],
 };
 
@@ -82,6 +83,72 @@ describe('/track-record', () => {
         expect(markup).not.toContain('(0/0)');
     });
 
+    it.each(['es', 'en'] as const)('separa madurez y denominador de dirección, incluido el redondeo (%s)', async (locale) => {
+        mocks.getTenantTrackRecord.mockResolvedValue({
+            ...tenant,
+            tickers: [{ ticker: 'MSFT', horizons: { '6M': stats(3, 1, 1, 1), '12M': stats(30, 1, 0.0385, 26) } }],
+        });
+        render(<LocaleProvider locale={locale}>{await TrackRecordPage()}</LocaleProvider>);
+        const row = screen.getByRole('link', { name: 'MSFT' }).closest('li')!;
+        expect(row).toHaveTextContent(/6M: 100\s*% \(1\/1\)/);
+        expect(row).toHaveTextContent(/12M: 4\s*% \(1\/26\)/);
+        expect(row).not.toHaveTextContent(/\(1\/3\)|\(1\/30\)|Pendiente|Pending/);
+    });
+
+    it('sin denominador declarado conserva la tasa compatible, pero nunca imprime un cociente supuesto', async () => {
+        mocks.getTenantTrackRecord.mockResolvedValue({
+            ...tenant,
+            tickers: [{ ticker: 'LEGACY', horizons: { '6M': stats(3, 1, 1), '12M': stats(4, 1, 0.5, null) } }],
+        });
+        render(await TrackRecordPage());
+        const row = screen.getByRole('link', { name: 'LEGACY' }).closest('li')!;
+        expect(row).toHaveTextContent(/6M: 100\s*%/);
+        expect(row).toHaveTextContent(/12M: 50\s*%/);
+        expect(row).not.toHaveTextContent(/\(\d+\/\d+\)/);
+    });
+
+    it('un horizonte maduro sin observaciones evaluables no está pendiente ni acierta un 0 %', async () => {
+        mocks.getTenantTrackRecord.mockResolvedValue({
+            ...tenant,
+            tickers: [{ ticker: 'DEMO', horizons: { '6M': stats(3, 0, null, 0), '12M': stats(0) } }],
+        });
+        const markup = await html();
+        expect(markup).toContain('6M: N/D');
+        expect(markup).toContain('Pendiente 12M');
+        expect(markup).not.toContain('Pendiente 6M');
+        expect(markup).not.toMatch(/6M: 0\s*%|\(0\/0\)/);
+    });
+
+    it.each([
+        ['es', '6 y 12 meses (1)', 'Con resultado (1)', 'Pendientes (0)'],
+        ['en', '6 and 12 months (1)', 'With results (1)', 'Pending (0)'],
+    ] as const)('el filtro de dos horizontes maduros no promete resultados de dirección (%s)', async (locale, both, withResults, pending) => {
+        const notEvaluable = stats(3, 0, null, 0);
+        mocks.getTenantTrackRecord.mockResolvedValue({
+            ...tenant,
+            tickers: [{ ticker: 'NODIR', horizons: { '6M': notEvaluable, '12M': notEvaluable } }],
+        });
+        render(<LocaleProvider locale={locale}>{await TrackRecordPage()}</LocaleProvider>);
+        expect(screen.queryByRole('button', { name: withResults })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: pending })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: both }));
+        const row = screen.getByRole('link', { name: 'NODIR' }).closest('li')!;
+        const unavailable = locale === 'es' ? 'N/D' : 'N/A';
+        expect(row).toHaveTextContent(`6M: ${unavailable}`);
+        expect(row).toHaveTextContent(`12M: ${unavailable}`);
+        expect(row).not.toHaveTextContent(/pendiente|pending|0\s*%/i);
+    });
+
+    it('rechaza un denominador explícito fuera de rango o incompatible con la tasa', async () => {
+        mocks.getTenantTrackRecord.mockResolvedValue({
+            ...tenant,
+            tickers: [{ ticker: 'DEMO', horizons: { '6M': stats(3, 1, 1, 2), '12M': stats(3, 1, 0.25, 4) } }],
+        });
+        const markup = await html();
+        expect(markup).toContain('Pendiente 6M · 12M');
+        expect(markup).not.toMatch(/100\s*%|25\s*%/);
+    });
+
     it('sin empresas medidas: estado vacío con acción hacia Research, no una lista vacía', async () => {
         mocks.getTenantTrackRecord.mockResolvedValue({ ...tenant, tickers: [] });
         const markup = await html();
@@ -103,11 +170,10 @@ describe('/track-record', () => {
             ],
         });
         const markup = await html();
-        expect(markup).toContain('track-record-pending-sample');
-        expect(markup).toContain('Empresas en seguimiento: 1.');
+        expect(markup).toContain('1 pendientes de madurar');
         expect(markup).toContain('Por empresa');
-        expect(markup).toContain('6M: N/D');
-        expect(markup).toContain('Pendiente 12M');
+        expect(markup).toContain('Pendiente 6M · 12M');
+        expect(markup).not.toContain('6M: N/D');
         expect(markup).not.toContain('12M: N/D');
         expect(markup).not.toContain('Aún no hay tesis con 6 o 12 meses cumplidos.');
     });
@@ -301,7 +367,7 @@ describe('extremos r63: tasa incoherente y lista paginada con buscador', () => {
         expect(screen.getByRole('link', { name: 'T854' })).toBeTruthy();
         expect(screen.queryByRole('link', { name: 'T025' })).toBeNull();
         fireEvent.change(screen.getByLabelText('Buscar empresa por ticker'), { target: { value: '' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Con resultado (0)' }));
+        fireEvent.click(screen.getByRole('button', { name: '6 y 12 meses (0)' }));
         expect(screen.getByText('Ninguna empresa coincide con la búsqueda y el grupo elegidos.')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Pendientes (855)' }));
         expect(screen.getByRole('link', { name: 'T000' })).toBeTruthy();
