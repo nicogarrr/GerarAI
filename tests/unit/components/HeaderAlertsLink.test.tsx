@@ -247,6 +247,9 @@ it('en la bandeja, cambiar a una cuenta sin copia oculta el conteo anterior y le
     vi.stubGlobal('fetch', read);
     const { rerender } = render(<HeaderAlertsLink label="Alertas" userId="a" />);
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^31$/);
+    // La primera lectura va en microtask: sin esperarla, el cambio de
+    // cuenta la cancela antes de salir y el total de lecturas varía.
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     rerender(<HeaderAlertsLink label="Alertas" userId="b" />);
     expect(screen.queryByTestId('alerts-badge')).toBeNull();
     expect(screen.getByRole('link')).toHaveAccessibleName('Alertas');
