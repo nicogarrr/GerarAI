@@ -611,6 +611,10 @@ def evaluate_watch_evidence(
             "state_before": state_before,
             "state_after": state_after,
             "position": snapshot,
+            # Dirección/evento para el triaje: sin ellos el aviso no
+            # podía distinguir un hito adverso de uno favorable.
+            "impact_direction": change.impact_direction,
+            **({"news_event_id": news_event_id} if news_event_id is not None else {}),
         },
     )
     event = ThesisWatchEvent(
