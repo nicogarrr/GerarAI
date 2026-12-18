@@ -21,7 +21,7 @@ import secrets
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -36,6 +36,11 @@ from app.models import (
     WatchItem,
 )
 from app.services import thesis_comments as community
+from app.services.community_demo_visibility import (
+    demo_visible,
+    not_demo_author,
+    not_demo_title,
+)
 from app.services.community_thesis_rules import looks_like_ticker
 from app.services.position_value import position_base_value
 from app.services.thesis_comments import CommentError
@@ -250,13 +255,29 @@ def public_payload(db: Session, token: str) -> dict | None:
     return None if row is None else _public(row)
 
 
+def _library_visible(tenant_id: int, user_id: str):
+    """Lo que la biblioteca puede enseñar a esta persona.
+
+    Sin opt-in demo, ni listas del seed/cuentas de prueba ni títulos
+    «E2E …» creados probando con una cuenta real: eran la biblioteca
+    que veía un usuario nuevo. Lo propio siempre se ve (y se revoca).
+    """
+    if demo_visible():
+        return True
+    own = and_(SharedList.tenant_id == tenant_id,
+               SharedList.user_id == user_id)
+    return or_(own, and_(not_demo_author(SharedList.author_username),
+                         not_demo_title(SharedList.title)))
+
+
 def community_library(db: Session) -> dict:
     """Biblioteca comunitaria: listas/carteras modelo que su autor decidió
     mostrar a miembros. Las de solo enlace nunca aparecen aquí."""
     tenant_id, user_id = _actor(db)
     rows = db.scalars(
         select(SharedList).where(SharedList.visibility == "community",
-                                 SharedList.revoked_at.is_(None))
+                                 SharedList.revoked_at.is_(None),
+                                 _library_visible(tenant_id, user_id))
         .order_by(SharedList.id.desc()).limit(COMMUNITY_PAGE)
         .execution_options(include_all_tenants=True)).all()
     return {"lists": [
@@ -283,10 +304,11 @@ def copy_community_list(db: Session, list_id: int) -> dict:
     copiar sin pedir el enlace al autor. Solo listas con visibilidad
     community y no revocadas: las de solo enlace siguen exigiendo token
     y un id ajeno responde el mismo 404 que uno inexistente."""
-    _actor(db)
+    tenant_id, user_id = _actor(db)
     row = db.scalar(select(SharedList).where(
         SharedList.id == list_id, SharedList.visibility == "community",
         SharedList.revoked_at.is_(None),
+        _library_visible(tenant_id, user_id),
     ).execution_options(include_all_tenants=True))
     if row is None:
         raise CommentError(404, "Lista no disponible.")
