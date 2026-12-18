@@ -14,9 +14,14 @@ ver docs de huecos): enseñar las dos rentabilidades lado a lado.
 - Efecto timing = MWRR - TWRR anualizado: positivo si aportar cuando se
   aportó ayudó frente a estar siempre invertido.
 
-Sin dependencias nuevas: XIRR por bisección sobre una rejilla de tasas.
-Nada se inventa: sin tramo continuo, con divisa base cambiante, con flujos
-ambiguos o con NAV inicial no positivo, el MWRR va a None con su motivo.
+Sin dependencias nuevas: XIRR por bisección en el mismo intervalo
+[-99,99 %, +1.000 %] que el XIRR de inteligencia
+(``portfolio_intelligence_service.solve_xirr``): los mismos flujos dan la
+misma cifra —o la misma ausencia de cifra— en Inicio, Cartera e
+Inteligencia. Nada se inventa: sin tramo continuo, con divisa base
+cambiante, con flujos ambiguos o desconocidos, con una foto incompleta
+(caja antigua excluida, posiciones sin valorar o solo-posiciones) o con
+NAV inicial no positivo, el MWRR va a None con su motivo.
 La anualización exige >= 30 días; por debajo, anualizar un tramo corto
 inflaría la cifra y el timing no sería comparable.
 """
@@ -38,15 +43,44 @@ MIN_DAYS_TO_ANNUALIZE = 30
 # timing (MWRR - TWRR anualizado) reste tasas en la misma convención.
 _DAYS_PER_YEAR = 365.0
 
-# Metadatos que invalidan la lectura de flujos del intervalo.
+# Metadatos que invalidan la lectura de flujos del intervalo (la fila
+# declara el intervalo que TERMINA en ella, por eso se miran desde la
+# segunda foto del tramo).
 _FLOW_BLOCKERS = (
     "ambiguous_external_flows",
     "manual_cash_change",
     "unexplained_cash_delta",
     "twr_blocked_by_gap_flows",
     "twr_blocked_by_scope_change",
+)
+# Metadatos que hacen INCOMPLETO el NAV de la propia foto: la caja antigua
+# que ya no se puede arrastrar (``cash_stale_forward``) y lo no valorado
+# (``missing_pricing``) quedan FUERA de ``total_value_base``, y una foto
+# solo-posiciones no lleva caja. Si la foto base es solo-posiciones
+# (500 sin caja) y la final completa (1.050 con caja), el MWRR publicaba
+# +110 % donde la rentabilidad real era +5 %; si la foto final excluye la
+# caja antigua (550 de posiciones, caja 500 fuera), publicaba -45 % con el
+# patrimonio en 1.050. El patrimonio de Inicio/Cartera sí incluye esa
+# caja (con su aviso de fechas mezcladas): publicar el MWRR de la foto
+# incompleta es la incoherencia. Se mira en TODAS las fotos del tramo,
+# base y final incluidas. La caja arrastrada verificada
+# (``cash_carried_forward``: sin movimientos desde su fecha y dentro del
+# límite) sí está dentro del NAV y no bloquea.
+_INCOMPLETE_SNAPSHOT_BLOCKERS = (
+    "missing_pricing",
+    "cash_stale_forward",
     "positions_only",
 )
+
+# Intervalo canónico del XIRR, el mismo de inteligencia: por debajo de
+# -99,99 % el descuento explota y por encima de +1.000 % anual la cifra
+# no es una rentabilidad útil. Antes este solver buscaba hasta +10.000 %
+# en una rejilla gruesa: una ganancia del 2.000 % en un año salía como
+# MWRR titular mientras Inteligencia decía «no converge», y con dos
+# raíces (10 % y 20 %) la rejilla devolvía la primera mientras
+# Inteligencia no publicaba ninguna.
+_XIRR_LOW = -0.9999
+_XIRR_HIGH = 10.0
 
 
 TRADING_DAYS_PER_YEAR = 252
@@ -102,12 +136,29 @@ def sharpe_ratio(
     return fmean(excess) / deviation * math.sqrt(periods)
 
 
-def xirr(cashflows: Sequence[tuple[date, float]]) -> float | None:
-    """TIR anual (ACT/365) de flujos fechados; None si no hay raíz.
+def _xirr_npv(flows: list[tuple[date, float]], origin: date, rate: float) -> float:
+    try:
+        return sum(
+            amount / (1.0 + rate) ** ((day - origin).days / _DAYS_PER_YEAR)
+            for day, amount in flows
+        )
+    except OverflowError:
+        # Tasa pegada a -100 % y plazo largo: el término dominante es el
+        # flujo más lejano; su signo es el del VAN (solo se usa el signo).
+        return math.copysign(math.inf, flows[-1][1])
 
-    Busca el primer cambio de signo del VAN en una rejilla creciente de
-    tasas y bisecta. Con flujos mixtos puede haber varias raíces: se
-    devuelve la menor mayor que -100 %, que es la lectura conservadora.
+
+def xirr(cashflows: Sequence[tuple[date, float]]) -> float | None:
+    """TIR anual (ACT/365) de flujos fechados; None si no hay raíz única
+    afirmable en [-99,99 %, +1.000 %].
+
+    Misma semántica que ``solve_xirr`` de inteligencia (bisección sobre el
+    intervalo canónico): si el VAN tiene el mismo signo en los dos
+    extremos no se publica cifra —con dos raíces, p. ej. -100, +230 al
+    año y -132 a los dos años (raíces 10 % y 20 % exactas), no hay UNA
+    rentabilidad que enseñar— y fuera del intervalo tampoco (ganancia
+    del 2.000 % en un año: raíz 20,0 > 10). Dentro, la bisección elige
+    la misma raíz que Inteligencia para los mismos flujos.
     """
     flows = [
         (day, float(amount)) for day, amount in cashflows
@@ -124,31 +175,19 @@ def xirr(cashflows: Sequence[tuple[date, float]]) -> float | None:
         return None
     if not (any(amount < 0 for _, amount in flows) and any(amount > 0 for _, amount in flows)):
         return None
-
-    def npv(rate: float) -> float:
-        return sum(
-            amount / (1.0 + rate) ** ((day - origin).days / _DAYS_PER_YEAR)
-            for day, amount in flows
-        )
-
-    grid = [-0.9999, -0.99, -0.9, -0.5, -0.25, 0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0]
-    previous_rate, previous_value = grid[0], npv(grid[0])
-    for rate in grid[1:]:
-        value = npv(rate)
-        if value == 0.0:
-            return rate
-        if (previous_value < 0) != (value < 0):
-            low, high, low_value = previous_rate, rate, previous_value
-            for _ in range(200):
-                mid = (low + high) / 2
-                mid_value = npv(mid)
-                if (low_value < 0) == (mid_value < 0):
-                    low, low_value = mid, mid_value
-                else:
-                    high = mid
-            return (low + high) / 2
-        previous_rate, previous_value = rate, value
-    return None
+    low, high = _XIRR_LOW, _XIRR_HIGH
+    if _xirr_npv(flows, origin, low) * _xirr_npv(flows, origin, high) > 0:
+        return None
+    middle = low
+    for _ in range(200):
+        middle = (low + high) / 2
+        if abs(_xirr_npv(flows, origin, middle)) < 1e-8:
+            break
+        if _xirr_npv(flows, origin, low) * _xirr_npv(flows, origin, middle) <= 0:
+            high = middle
+        else:
+            low = middle
+    return middle
 
 
 def _annualize(cumulative: float | None, days: int) -> float | None:
@@ -239,6 +278,16 @@ def performance_from_segment(
     if any((row.metadata_ or {}).get(key) for row in segment[1:] for key in _FLOW_BLOCKERS):
         result["reason"] = "flujos_ambiguos"
         return result
+    if any(
+        (row.metadata_ or {}).get(key)
+        for row in segment
+        for key in _INCOMPLETE_SNAPSHOT_BLOCKERS
+    ):
+        result["reason"] = "foto_incompleta"
+        return result
+    if base.total_value_base is None or end.total_value_base is None:
+        result["reason"] = "foto_incompleta"
+        return result
     base_nav = float(base.total_value_base)
     end_nav = float(end.total_value_base)
     if not (math.isfinite(base_nav) and math.isfinite(end_nav)) or base_nav <= 0:
@@ -248,7 +297,13 @@ def performance_from_segment(
     flows: list[tuple[date, float]] = [(base.snapshot_date, -base_nav)]
     net_flow = 0.0
     for row in segment[1:]:
-        flow = float(row.net_external_flow_base or 0)
+        if row.net_external_flow_base is None:
+            # Flujo desconocido no es flujo cero: NAV 1.000 -> 2.000 con
+            # una aportación de 1.000 sin registrar salía como MWRR
+            # +100 % (la aportación contada como ganancia).
+            result["reason"] = "flujo_desconocido"
+            return result
+        flow = float(row.net_external_flow_base)
         if not math.isfinite(flow):
             result["reason"] = "flujo_no_finito"
             return result
