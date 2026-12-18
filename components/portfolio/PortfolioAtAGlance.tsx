@@ -84,6 +84,7 @@ function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryTyp
                     {ti('portfolio.summary.headlineReturnPeriod', {
                         start: f.formatDate(performance.start_date),
                         end: f.formatDate(performance.end_date),
+                        days: performance.days ?? '',
                     })}
                 </p>
             ) : !isEmpty ? (
