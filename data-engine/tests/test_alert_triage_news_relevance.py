@@ -47,10 +47,12 @@ def test_critica_solo_con_titular_fuente_y_fecha():
     assert by_id[3] == "high"    # fuente declarada sin URL verificable
 
 
-def test_tesis_auto_evidenciada_conserva_su_severidad():
-    # La regla de tesis disparada es su propia evidencia (como las de
-    # precio): no degrada por faltar titular o fuente. Espejo de
-    # displaySeverity; campana y bandeja cuentan lo mismo.
+def test_tesis_sin_titular_no_cuenta_critica_ni_alta_accionable():
+    # La invalidación nace de una noticia: sin titular concreto y
+    # fuente no cuenta por revisar, aunque la regla acredite el cambio.
+    # Inicio la enseñaba «sin titular» y no accionable mientras la
+    # campana la contaba alta (re-test 2026-12-18). Espejo de
+    # displaySeverity; campana, bandeja e Inicio cuentan lo mismo.
     rows = triage([
         _row(1),
         _row(2, company_id=2, ticker="SAN", source_url=None, source_name=None,
@@ -59,12 +61,19 @@ def test_tesis_auto_evidenciada_conserva_su_severidad():
              source_name=None, headline=None),
         _row(4, company_id=4, ticker="BBB", source_url=None, source_name=None,
              headline=None, title="Revisión necesaria: cambio de tesis"),
+        _row(5, company_id=5, ticker="AAA", severity="high",
+             source_url="https://example.com/aaa", source_name=None,
+             headline=None),
+        _row(6, company_id=6, ticker="CCC", severity="high",
+             source_url=None, source_name="Reuters"),
     ], NOW)
     by_id = {r.id: r.effective_severity for r in rows}
     assert by_id[1] == "critical"
-    assert by_id[2] == "critical"  # sin titular: conserva, la regla acredita
-    assert by_id[3] == "high"
-    assert by_id[4] == "medium"    # título plantilla sin titular sí degrada
+    assert by_id[2] == "medium"   # crítica sin titular ni fuente
+    assert by_id[3] == "medium"   # alta sin titular ni fuente
+    assert by_id[4] == "medium"   # título plantilla sin titular
+    assert by_id[5] == "medium"   # enlace sin titular no acredita el hecho
+    assert by_id[6] == "high"     # titular concreto + fuente declarada
 
 
 def test_clickbait_con_url_no_crea_critica_ni_alta_sin_evento_enlazado():
