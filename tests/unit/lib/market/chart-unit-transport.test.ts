@@ -26,6 +26,23 @@ describe('unit metadata transport across server actions', () => {
   mocks.candles.mockResolvedValue({s:'no_data',c:[],t:[],o:[],h:[],l:[],v:[]});
   await expect(getCompanyChartHistory('DEMO.L','5A')).rejects.toThrow();
  });
+ it('transports the retry deadline without reporting an empty market window', async () => {
+  const retryAt = Date.now() + 7000;
+  mocks.candles.mockResolvedValue({s:'no_data',retryAt,c:[],t:[]});
+  await expect(getCompanyChartHistory('DEMO.L','5A')).resolves.toMatchObject({bars:[],retryAt});
+ });
+ it('keeps dated cached bars, genuine units/source and the retry deadline together', async () => {
+  const retryAt = Date.now() + 7000;
+  const t = Math.floor(Date.now()/1000)-3600;
+  mocks.candles.mockResolvedValue({s:'ok',currency:'GBp',source:'synthetic',retryAt,t:[t],c:[4300],o:[4200],h:[4400],l:[4100],v:[10]});
+  await expect(getCompanyChartHistory('DEMO.L','5A')).resolves.toMatchObject({bars:[{close:4300}],currency:'GBp',source:'synthetic',retryAt});
+ });
+ it('keeps a confirmed empty window separate from provider failure', async () => {
+  mocks.candles.mockResolvedValue({s:'no_data',emptyWindow:true,c:[],t:[]});
+  const result = await getCompanyChartHistory('DEMO.L','5A');
+  expect(result).toMatchObject({bars:[],source:null});
+  expect(result).not.toHaveProperty('retryAt');
+ });
  it('rejects when no quote symbol resolves for the listing', async () => {
   mocks.quote.mockReturnValue(null);
   await expect(getCompanyChartHistory('DEMO.L','5A')).rejects.toThrow();

@@ -7,7 +7,7 @@ import { chartRequestWindow, intradayWindow, isChartRange } from '@/lib/market/c
 import { e2eMarketFixture, isE2EMarketFixtureEnabled } from '@/lib/e2e-market-fixture';
 import { normalizeChartCandles, type CompanyChartBar } from '@/lib/market/normalize-chart';
 export type { CompanyChartBar } from '@/lib/market/normalize-chart';
-export type CompanyChartHistory = { bars: CompanyChartBar[]; source: string | null; resolution: 'D' | '60'; currency: string | null };
+export type CompanyChartHistory = { bars: CompanyChartBar[]; source: string | null; resolution: 'D' | '60'; currency: string | null; retryAt?: number };
 
 export async function getCompanyChartHistory(ticker: string, range: string): Promise<CompanyChartHistory> {
     await requireAuthenticatedUser();
@@ -25,11 +25,17 @@ export async function getCompanyChartHistory(ticker: string, range: string): Pro
     const symbol = quoteSymbolFor(company, ticker);
     // Fallo de símbolo/proveedor = error con reintento en cliente, nunca
     // bars:[] «ready» (gráfico vacío sin reintento con el precio correcto).
-    // bars:[] solo queda para proveedor OK sin barras en la ventana.
+    // Una espera explícita y una ventana confirmada vacía se distinguen del error.
     // Never read a same-ticker listing from the wrong exchange.
     if (!symbol) throw new Error('Sin símbolo de cotización para el gráfico');
     const candles = await getCandles(symbol, window.from, window.to, window.resolution, 900);
-    if (candles.s !== 'ok') throw new Error('El proveedor no devolvió velas para el gráfico');
+    const retry = candles.retryAt === undefined ? {} : { retryAt: candles.retryAt };
+    if (candles.s !== 'ok') {
+        if (candles.retryAt !== undefined || candles.emptyWindow) {
+            return { bars: [], source: null, resolution: window.resolution, currency: null, ...retry };
+        }
+        throw new Error('El proveedor no devolvió velas para el gráfico');
+    }
     const bars = normalizeChartCandles(candles, window);
-    return { bars: range === '1D' || range === '5D' ? intradayWindow(bars, range) : bars, source: candles.source ?? null, resolution: window.resolution, currency: candles.currency ?? null };
+    return { bars: range === '1D' || range === '5D' ? intradayWindow(bars, range) : bars, source: candles.source ?? null, resolution: window.resolution, currency: candles.currency ?? null, ...retry };
 }

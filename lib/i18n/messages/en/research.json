@@ -1456,6 +1456,8 @@
     "seriesSource": "{source} candle series",
     "loadingRange": "Loading {range} range",
     "rangeError": "Couldn't load this range",
+    "rangeTemporarilyLimited": "Historical prices are temporarily limited.",
+    "rangeRetryReady": "You can retry this range now.",
     "rangeAria": "Chart range",
     "range1D": "1D",
     "range5D": "5D",

@@ -4,11 +4,12 @@
  * Pines: la linea de objetivo (pura) y el camino remoto de rangos (exito,
  * error, reintento, «Desde compra»).
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import CompanyTechnicalChart, { fairValuePriceLine, targetPriceLine } from '@/components/research/CompanyTechnicalChart';
 import type { CompanyMarketSnapshot } from '@/lib/actions/market-workspace.actions';
 import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const captured = vi.hoisted(() => ({
     events: { events: [], averageCost: null as number | null, firstBuyDate: '2025-08-29' as string | null,
@@ -57,6 +58,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getCompanyChartHistory).mockReset();
     captured.events = { events: [], averageCost: null, firstBuyDate: '2025-08-29',
         holdingNotice: null, eventsNotice: null, target: null, targetCurrency: 'USD' };
 });
@@ -120,6 +122,58 @@ describe('camino remoto de rangos: 5D/1D/5A/Máx no salen de la serie local', ()
         await waitFor(() => expect(getCompanyChartHistory).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.getByText(/velas horarias/)).toBeInTheDocument());
     });
+    it.each([
+        ['es', 'El historial está temporalmente limitado.', 'Ya puedes reintentar este rango.', 'Reintentar'],
+        ['en', 'Historical prices are temporarily limited.', 'You can retry this range now.', 'Retry'],
+    ] as const)('la pausa se respeta al cambiar a otro rango remoto y termina sin recargar (%s)', async (locale, waiting, ready, retryLabel) => {
+        vi.useFakeTimers();
+        try {
+            vi.mocked(getCompanyChartHistory)
+                .mockResolvedValueOnce({ bars: [], source: null, currency: null, resolution: '60', retryAt: Date.now() + 7000 } as never)
+                .mockResolvedValueOnce(remote5d as never);
+            const view = render(<LocaleProvider locale={locale}><CompanyTechnicalChart snapshot={snapshot} /></LocaleProvider>);
+            try {
+                await act(async () => { fireEvent.click(screen.getByRole('button', { name: '5D' })); });
+                expect(screen.getByText(waiting)).toBeInTheDocument();
+                expect(screen.getByRole('button', { name: retryLabel })).toBeDisabled();
+                await act(async () => { fireEvent.click(screen.getByRole('button', { name: '1D' })); });
+                expect(screen.getByText(waiting)).toBeInTheDocument();
+                expect(getCompanyChartHistory).toHaveBeenCalledExactlyOnceWith('AAPL', '5D');
+                await act(() => vi.advanceTimersByTimeAsync(6999));
+                expect(screen.getByRole('button', { name: retryLabel })).toBeDisabled();
+                await act(() => vi.advanceTimersByTimeAsync(1));
+                expect(screen.getByText(ready)).toBeInTheDocument();
+                expect(getCompanyChartHistory).toHaveBeenCalledTimes(1);
+                await act(async () => { fireEvent.click(screen.getByRole('button', { name: retryLabel })); });
+                expect(getCompanyChartHistory).toHaveBeenLastCalledWith('AAPL', '1D');
+                expect(getCompanyChartHistory).toHaveBeenCalledTimes(2);
+            } finally { view.unmount(); }
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('con barras del snapshot y pausa vigente, no consulta al abrir otro tramo', async () => {
+        const view = render(<CompanyTechnicalChart snapshot={{ ...snapshot, historyRetryAt: Date.now() + 30_000 }} />);
+        expect(screen.getByText('El historial está temporalmente limitado.')).toBeInTheDocument();
+        expect(screen.getByTestId('technical-price-canvas')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '5D' }));
+        expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDisabled();
+        expect(getCompanyChartHistory).not.toHaveBeenCalled();
+        view.unmount();
+    });
+
+    it('pinta las velas remotas reutilizadas durante la pausa y no duplica la lectura al cambiar de rango', async () => {
+        vi.mocked(getCompanyChartHistory).mockResolvedValueOnce({ ...remote5d, retryAt: Date.now() + 30_000 } as never);
+        render(<CompanyTechnicalChart snapshot={snapshot} />);
+        fireEvent.click(screen.getByRole('button', { name: '5D' }));
+        expect(await screen.findByText('El historial está temporalmente limitado.')).toBeInTheDocument();
+        expect(screen.getByText(/velas horarias/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '1D' }));
+        expect(screen.queryByText(/velas horarias/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '5D' }));
+        expect(screen.getByText(/velas horarias/)).toBeInTheDocument();
+        expect(getCompanyChartHistory).toHaveBeenCalledExactlyOnceWith('AAPL', '5D');
+    });
+
     it('«Desde compra» existe solo con firstBuyDate y salta al rango Máx', async () => {
         vi.mocked(getCompanyChartHistory).mockResolvedValueOnce(remote5d as never);
         render(<CompanyTechnicalChart snapshot={snapshot} />);

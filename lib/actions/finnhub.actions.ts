@@ -28,7 +28,7 @@ import { exchangeDisplayName } from '@/lib/exchangeName';
 
 const FINNHUB_BASE_URL = env.FINNHUB_BASE_URL;
 
-export type FinnhubCandles = { source?: string; /** Divisa de la misma respuesta del proveedor (solo la trae el backend/Yahoo). */ currency?: string; s: 'ok' | 'no_data'; c: number[]; t: number[]; o: (number | null)[]; h: (number | null)[]; l: (number | null)[]; v: (number | null)[] };
+export type FinnhubCandles = { retryAt?: number; emptyWindow?: true; source?: string; /** Divisa de la misma respuesta del proveedor (solo la trae el backend/Yahoo). */ currency?: string; s: 'ok' | 'no_data'; c: number[]; t: number[]; o: (number | null)[]; h: (number | null)[]; l: (number | null)[]; v: (number | null)[] };
 
 // Caché del último dato bueno de velas por (símbolo, resolución, rango
 // agrupado como en el backend): si la cadena Finnhub->backend falla en un
@@ -53,6 +53,40 @@ const staleCandlesCache = new Map<string, { at: number; payload: FinnhubCandles 
 // Peticiones idénticas en vuelo comparten una sola cadena de proveedor:
 // snapshot, gráfico y reintentos concurrentes no multiplican el golpeo.
 const inflightCandles = new Map<string, Promise<FinnhubCandles>>();
+// La pausa cubre los rangos del mismo listado para la misma identidad. Un
+// 429 del backend puede ser por usuario: no se comparte con otros tenants.
+const candleRetryUntil = new Map<string, number>();
+const noCandles: FinnhubCandles = { s: 'no_data', c: [], t: [], o: [], h: [], l: [], v: [] };
+
+function activeCandleRetry(key: string): number | undefined {
+    const until = candleRetryUntil.get(key);
+    if (until !== undefined && until <= Date.now()) {
+        candleRetryUntil.delete(key);
+        return undefined;
+    }
+    return until;
+}
+
+function rememberCandleRetry(key: string, until: number): number {
+    const previous = activeCandleRetry(key);
+    if (previous !== undefined) {
+        // Dos rangos pueden estar ya en vuelo: respetar ambos plazos, sin
+        // reiniciar un Retry-After que se acaba de leer de la memoria.
+        const deadline = Math.max(previous, until);
+        if (deadline !== previous) candleRetryUntil.set(key, deadline);
+        return deadline;
+    }
+    if (candleRetryUntil.size >= CANDLES_STALE_CACHE_MAX) {
+        const now = Date.now();
+        for (const [oldKey, deadline] of candleRetryUntil) {
+            if (deadline <= now) candleRetryUntil.delete(oldKey);
+        }
+        const oldest = candleRetryUntil.keys().next().value;
+        if (candleRetryUntil.size >= CANDLES_STALE_CACHE_MAX && oldest !== undefined) candleRetryUntil.delete(oldest);
+    }
+    candleRetryUntil.set(key, until);
+    return until;
+}
 // Un 403 de /stock/candle es del plan/clave para ese símbolo, no un fallo
 // transitorio: recordarlo 1 h evita pagar la llamada a Finnhub (en serie,
 // antes del backend que sí sirve las velas) en cada visita y cada rango.
@@ -89,22 +123,46 @@ function filterCandlesToWindow(payload: FinnhubCandles, from: number, to: number
     };
 }
 
+function staleCandlesForWindow(cacheKey: string, from: number, to: number): FinnhubCandles | undefined {
+    const stale = staleCandlesCache.get(cacheKey);
+    if (stale && Date.now() - stale.at <= CANDLES_STALE_TTL_MS) {
+        const filtered = filterCandlesToWindow(stale.payload, from, to);
+        if (filtered.c.length) return filtered;
+    }
+}
+
 function isFinnhubForbidden(error: unknown): boolean {
     const status = (error as { originalError?: { status?: unknown } } | null)?.originalError?.status;
     if (status === 403) return true;
     return error instanceof Error && /(^|[:\s])403(\s|$)/.test(error.message);
 }
 
-async function fetchBackendCandles(backendUrl: string, path: string, query: string, identityHeaders: HeadersInit, timeoutMs: number): Promise<FinnhubCandles | null> {
+type BackendCandles = { payload: FinnhubCandles } | { retryAt: number } | { emptyWindow: true } | null;
+
+function candlesRetryAt(header: string | null, now: number): number | null {
+    const raw = header?.trim() ?? '';
+    const httpDate = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} [A-Za-z]{3} [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT$/;
+    const deadline = /^[0-9]+$/.test(raw) ? now + Number(raw) * 1000 : httpDate.test(raw) ? Date.parse(raw) : NaN;
+    return Number.isSafeInteger(deadline) && deadline > now ? deadline : null;
+}
+
+async function fetchBackendCandles(backendUrl: string, path: string, query: string, identityHeaders: HeadersInit, timeoutMs: number): Promise<BackendCandles> {
     try {
         const response = await fetch(`${backendUrl}${path}?${query}`, {
             headers: identityHeaders,
             signal: AbortSignal.timeout(timeoutMs),
         });
+        if (response.status === 404) return { emptyWindow: true };
+        if (response.status === 429 || response.status === 503) {
+            const now = Date.now();
+            const retryAt = candlesRetryAt(response.headers?.get('Retry-After') ?? null, now);
+            if (retryAt !== null) return { retryAt };
+            if (response.status === 429) return { retryAt: now + 60_000 };
+        }
         if (!response.ok) return null;
         const data = await response.json();
         if (data && data.s === 'ok' && Array.isArray(data.c) && data.c.length) {
-            return { ...data, source: data.source ?? 'Yahoo Finance' };
+            return { payload: { ...data, source: data.source ?? 'Yahoo Finance' } };
         }
         return null;
     } catch {
@@ -114,8 +172,12 @@ async function fetchBackendCandles(backendUrl: string, path: string, query: stri
 }
 
 export async function getCandles(symbol: string, from: number, to: number, resolution: 'D' | 'W' | 'M' | '60' = 'D', revalidateSeconds = 1800): Promise<FinnhubCandles> {
-    await requireAuthenticatedUser();
+    const user = await requireAuthenticatedUser();
     const cacheKey = candlesCacheKey(symbol, from, to, resolution);
+    const pauseKey = JSON.stringify([user.id, symbol.trim().toUpperCase()]);
+    const inflightKey = JSON.stringify([user.id, cacheKey]);
+    const retryAt = activeCandleRetry(pauseKey);
+    if (retryAt !== undefined) return { ...(staleCandlesForWindow(cacheKey, from, to) ?? noCandles), retryAt };
     // Horarias (1D/5D) en fresco solo 5 min: la vela en curso se mueve.
     const freshMs = Math.min(Math.max(revalidateSeconds, 0) * 1000, resolution === '60' ? 300_000 : CANDLES_FRESH_MAX_MS);
     const cached = staleCandlesCache.get(cacheKey);
@@ -123,19 +185,18 @@ export async function getCandles(symbol: string, from: number, to: number, resol
         const filtered = filterCandlesToWindow(cached.payload, from, to);
         if (filtered.c.length) return filtered;
     }
-    const inflight = inflightCandles.get(cacheKey);
+    const inflight = inflightCandles.get(inflightKey);
     if (inflight) return filterCandlesToWindow(await inflight, from, to);
-    const request = fetchCandles(symbol, from, to, resolution, revalidateSeconds, cacheKey);
-    inflightCandles.set(cacheKey, request);
+    const request = fetchCandles(symbol, from, to, resolution, revalidateSeconds, cacheKey, pauseKey);
+    inflightCandles.set(inflightKey, request);
     try {
         return filterCandlesToWindow(await request, from, to);
     } finally {
-        if (inflightCandles.get(cacheKey) === request) inflightCandles.delete(cacheKey);
+        if (inflightCandles.get(inflightKey) === request) inflightCandles.delete(inflightKey);
     }
 }
 
-async function fetchCandles(symbol: string, from: number, to: number, resolution: 'D' | 'W' | 'M' | '60', revalidateSeconds: number, cacheKey: string): Promise<FinnhubCandles> {
-    const noData: FinnhubCandles = { s: 'no_data', c: [], t: [], o: [], h: [], l: [], v: [] };
+async function fetchCandles(symbol: string, from: number, to: number, resolution: 'D' | 'W' | 'M' | '60', revalidateSeconds: number, cacheKey: string, pauseKey: string): Promise<FinnhubCandles> {
     const token = env.FINNHUB_API_KEY;
     if (token && (finnhubCandlesForbiddenUntil.get(symbol) ?? 0) <= Date.now()) {
         const url = `${FINNHUB_BASE_URL}/stock/candle?symbol=${encodeURIComponent(symbol)}&resolution=${resolution}&from=${from}&to=${to}&token=${token}`;
@@ -163,27 +224,31 @@ async function fetchCandles(symbol: string, from: number, to: number, resolution
     // puede dejar la ficha sin velas: un reintento con más margen y, si aun
     // así falla, el último dato bueno de las últimas 6 h.
     const backendUrl = process.env.FMP_BACKEND_URL;
+    let unavailable: { retryAt: number } | { emptyWindow: true } | null = null;
     if (backendUrl) {
         const path = `/api/market/candles/${encodeURIComponent(symbol)}`;
         const query = `from=${from}&to=${to}&resolution=${resolution}`;
         const identityHeaders = await researchIdentityHeaders({ method: 'GET', path });
-        const first = await fetchBackendCandles(backendUrl, path, query, identityHeaders, CANDLES_BACKEND_TIMEOUT_MS);
-        if (first) {
-            rememberCandles(cacheKey, first, Date.now());
-            return first;
+        const fetchUnlessPaused = (timeoutMs: number): Promise<BackendCandles> => {
+            const retryAt = activeCandleRetry(pauseKey);
+            return retryAt === undefined
+                ? fetchBackendCandles(backendUrl, path, query, identityHeaders, timeoutMs)
+                : Promise.resolve({ retryAt });
+        };
+        const first = await fetchUnlessPaused(CANDLES_BACKEND_TIMEOUT_MS);
+        // No reintentar un 404 real ni una pausa descubierta por otro rango.
+        const outcome = first ?? await fetchUnlessPaused(CANDLES_BACKEND_RETRY_TIMEOUT_MS);
+        if (outcome && 'payload' in outcome) {
+            rememberCandles(cacheKey, outcome.payload, Date.now());
+            return outcome.payload;
         }
-        const retry = await fetchBackendCandles(backendUrl, path, query, identityHeaders, CANDLES_BACKEND_RETRY_TIMEOUT_MS);
-        if (retry) {
-            rememberCandles(cacheKey, retry, Date.now());
-            return retry;
-        }
+        unavailable = outcome;
     }
-    const stale = staleCandlesCache.get(cacheKey);
-    if (stale && Date.now() - stale.at <= CANDLES_STALE_TTL_MS) {
-        const filtered = filterCandlesToWindow(stale.payload, from, to);
-        if (filtered.c.length) return filtered;
+    const stale = staleCandlesForWindow(cacheKey, from, to);
+    if (unavailable && 'retryAt' in unavailable) {
+        return { ...(stale ?? noCandles), retryAt: rememberCandleRetry(pauseKey, unavailable.retryAt) };
     }
-    return noData;
+    return stale ?? (unavailable ? { ...noCandles, ...unavailable } : noCandles);
 }
 
 /** Respuesta de Finnhub `/stock/metric?metric=all`: las claves y su presencia varían por plan y mercado. */
