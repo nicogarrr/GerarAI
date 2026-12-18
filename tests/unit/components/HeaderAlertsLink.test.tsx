@@ -103,11 +103,15 @@ it('la lectura lenta de Inicio no pisa la bandeja al navegar', async () => {
     route.path = '/alerts';
     rerender(<HeaderAlertsLink label="Alertas" />);
     expect(read.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    // En /alerts la campana lee el badge hasta que la bandeja publica;
+    // esa segunda lectura también se cancela al publicar.
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     act(() => publishInboxCount({ ...count, open: 302, high: 1 }));
+    expect(read.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
     await act(async () => { finish(response()); await slow; });
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
     expect(screen.getByRole('link')).toHaveAccessibleName('Alertas: 2 eventos por revisar (crítica o alta) de 302 eventos abiertos en la bandeja. No son reglas activas.');
-    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(2);
 });
 
 
@@ -139,6 +143,32 @@ it('al entrar en /alerts mantiene el último valor bueno mientras la bandeja cal
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
     act(() => publishInboxCount({ open: 2216, critical: 8, high: 59, medium: 900, low: 1200, info: 49 }));
     expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^67$/);
+});
+
+it('aterrizar en /alerts sin copia no deja la campana sin contador si la bandeja no publica', async () => {
+    route.path = '/alerts';
+    const read = vi.fn().mockResolvedValueOnce(response())
+        .mockResolvedValueOnce(Response.json({ data: { ...count, open: 302, high: 1 } }));
+    vi.stubGlobal('fetch', read);
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    render(<HeaderAlertsLink label="Alertas" userId="u-direct" />);
+    // La bandeja nunca publica (carga lenta o fallida): el contador
+    // viene del mismo open-count, no queda en blanco.
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+    // Al volver a la pestaña sin publicación, el total se refresca y
+    // converge con el de la bandeja en vez de quedarse congelado.
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+    // En cuanto la bandeja publica, manda ella: el foco ya no lee el badge.
+    act(() => publishInboxCount(accountCount(5)));
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^5$/);
+    now += 2_000;
+    fireEvent(window, new Event('focus'));
+    await act(async () => {});
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^5$/);
 });
 
 it('al recargar repinta el último valor bueno del usuario mientras llega la lectura fresca', async () => {
@@ -210,17 +240,23 @@ it('en el mismo header, una identidad nueva no pinta ni anuncia el conteo anteri
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^5$/);
 });
 
-it('en la bandeja, cambiar a una cuenta sin copia oculta el conteo y espera su publicación', () => {
+it('en la bandeja, cambiar a una cuenta sin copia oculta el conteo anterior y lee el suyo', async () => {
     route.path = '/alerts';
     accountCache('a', 31);
-    const read = vi.fn();
+    const read = vi.fn().mockReturnValue(new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', read);
     const { rerender } = render(<HeaderAlertsLink label="Alertas" userId="a" />);
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^31$/);
+    // La primera lectura va en microtask: sin esperarla, el cambio de
+    // cuenta la cancela antes de salir y el total de lecturas varía.
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     rerender(<HeaderAlertsLink label="Alertas" userId="b" />);
     expect(screen.queryByTestId('alerts-badge')).toBeNull();
     expect(screen.getByRole('link')).toHaveAccessibleName('Alertas');
-    expect(read).not.toHaveBeenCalled();
+    // Sin copia de b, la campana pide su badge en vez de esperar a que
+    // la bandeja publique; el conteo de a nunca se repinta.
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('alerts-badge')).toBeNull();
     act(() => publishInboxCount(accountCount(2)));
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
     expect(JSON.parse(window.sessionStorage.getItem('gerarai:alerts-badge:b')!).count.open).toBe(2);
@@ -254,9 +290,9 @@ it('con límite de peticiones no reintenta antes de su ventana', async () => {
 });
 
 
-it('mantiene la copia admitida al pasar el TTL durante un rerender y el gestor puede retirarla', () => {
+it('mantiene la copia admitida al pasar el TTL durante un rerender y el gestor puede retirarla', async () => {
     route.path = '/alerts';
-    const read = vi.fn();
+    const read = vi.fn().mockReturnValue(new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', read);
     const now = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 30 * 60_000 + 1_000);
@@ -268,7 +304,8 @@ it('mantiene la copia admitida al pasar el TTL durante un rerender y el gestor p
     rerender(<HeaderAlertsLink label="Alertas" userId="ttl-open" />);
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
     expect(screen.getByRole('link')).toHaveAccessibleName(/^Alertas: 2 eventos por revisar/);
-    expect(read).not.toHaveBeenCalled();
+    // La copia se pinta mientras la lectura del badge sigue en vuelo.
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     act(() => publishInboxCount(null));
     expect(screen.queryByTestId('alerts-badge')).not.toBeInTheDocument();
     expect(window.sessionStorage.getItem('gerarai:alerts-badge:ttl-open')).toBeNull();
@@ -278,6 +315,7 @@ it('mantiene la copia admitida al pasar el TTL durante un rerender y el gestor p
 
 it('el reloj sigue impidiendo admitir una copia caducada en un montaje nuevo de la misma cuenta', () => {
     route.path = '/alerts';
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>(() => {})));
     const now = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 30 * 60_000 + 1_000);
     accountCache('ttl-remount', 2);

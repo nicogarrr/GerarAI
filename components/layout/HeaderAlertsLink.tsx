@@ -73,7 +73,9 @@ function writeStoredCount(userId: string | undefined, count: OpenAlertsCount | n
  * el primer pintado. Solo una lectura válida lo sustituye y solo perder
  * la sesión (401/403) o una invalidación expresa de la bandeja lo retira.
  * La fuente es única: el mismo desglose que publica la bandeja en
- * /alerts es el que se guarda y se repinta fuera de ella.
+ * /alerts es el que se guarda y se repinta fuera de ella; dentro de
+ * /alerts la campana lee ese mismo open-count hasta que la bandeja
+ * publica, para no quedar sin contador si su lectura tarda o falla.
  */
 type HeaderAlertsLinkProps = { label: string; userId?: string };
 
@@ -110,6 +112,13 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
     // «Calculando el total…» (parpadeo al entrar y en cada recálculo).
     // La publicación de la bandeja lo sustituye en cuanto llega.
     const readVersion = useRef(0);
+    // En /alerts la bandeja manda en cuanto publica su total; hasta
+    // entonces la campana lee el mismo open-count por su cuenta. Sin
+    // esto, aterrizar o recargar en /alerts sin copia guardada dejaba
+    // la campana sin contador durante todo el cálculo de la bandeja
+    // —y para siempre si esa lectura fallaba o quedaba sin verificar—,
+    // aunque el total ya existía en el backend y la lista lo enseñaba.
+    const inboxPublished = useRef(false);
     const cancelRead = useRef<(() => void) | null>(null);
     const retryTimer = useRef<number | null>(null);
     const quickRetries = useRef(0);
@@ -191,19 +200,23 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
         let mounted = true;
         const receive = (event: Event) => {
             if (!current) return;
+            // La bandeja publica: su total manda y la lectura de la
+            // campana en vuelo se cancela, para que una respuesta tardía
+            // no sustituya un total más reciente después de actuar.
+            inboxPublished.current = true;
             readVersion.current += 1;
             cancelRead.current?.();
             cancelRead.current = null;
             quickRetries.current = 0;
             applyCount(parseOpenAlertsCount((event as CustomEvent<unknown>).detail));
         };
-        // En /alerts gobierna su página: una petición independiente podría
-        // llegar tarde y sustituir un total más reciente después de actuar.
-        // Hasta que la bandeja publica su total exacto se conserva el
-        // último valor bueno traído de otra página (puede diferir en uno
-        // un instante, pero el contador no desaparece calculando).
         if (current) window.addEventListener(ALERT_INBOX_COUNT, receive);
-        else queueMicrotask(() => { if (mounted) void refresh(); });
+        else inboxPublished.current = false;
+        // Fuera de /alerts y dentro hasta que la bandeja publica: la
+        // misma lectura del open-count. Al entrar se conserva el último
+        // valor bueno mientras llega (no desaparece calculando) y la
+        // publicación de la bandeja lo sustituye en cuanto llega.
+        queueMicrotask(() => { if (mounted && !inboxPublished.current) void refresh(); });
         // El navegador puede emitir focus y visibilitychange en cualquier
         // orden, incluso tras completar la primera respuesta. Agrupar solo
         // ese retorno: el refresco posterior a una acción nunca pasa por aquí.
@@ -212,8 +225,14 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
             const now = Date.now();
             if (document.visibilityState !== 'visible' || now - lastVisibleRefresh < 1_000) return;
             lastVisibleRefresh = now;
-            if (current) window.dispatchEvent(new Event(ALERT_INBOX_REFRESH));
-            else void refresh();
+            if (current) {
+                window.dispatchEvent(new Event(ALERT_INBOX_REFRESH));
+                // Si la bandeja aún no ha publicado (carga lenta o
+                // fallida), el sondeo también refresca la campana: si
+                // no, su total quedaba congelado o ausente hasta que
+                // la bandeja acertara a publicar.
+                if (!inboxPublished.current) void refresh();
+            } else void refresh();
         };
         const onOnline = () => {
             lastVisibleRefresh = -Infinity;
