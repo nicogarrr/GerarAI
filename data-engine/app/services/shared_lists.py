@@ -25,7 +25,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.local_date import USER_TIMEZONE
+from app.core.local_date import USER_TIMEZONE, local_today
 from app.models import (
     Company,
     FinancialGoal,
@@ -515,7 +515,10 @@ def monthly_report(db: Session, month: str) -> dict:
                   "- Sin snapshots de cartera en este mes: no se calcula variación.",
                   ""]
     lines += ["## Alertas", f"- Alertas creadas en el mes: {alerts}", ""]
-    lines.append("## Objetivos")
+    lines += [
+        f"## Objetivos vigentes (consulta: {local_today().isoformat()})",
+        "- No hay un histórico de objetivos por mes.",
+    ]
     if goal_rows:
         for row in goal_rows:
             progress = _goal(row)["progress_pct"]
@@ -526,7 +529,7 @@ def monthly_report(db: Session, month: str) -> dict:
                 f"- {row.title}: {_report_number_es(row.current_amount)} / "
                 f"{_report_number_es(row.target_amount)} {row.currency} ({percentage})")
     else:
-        lines.append("- Sin objetivos definidos.")
+        lines.append("- Sin objetivos vigentes.")
     lines += ["", "_Investigación personal, no asesoramiento financiero._", ""]
     return {"month": month, "markdown": "\n".join(lines),
             "snapshots": len(snapshots), "alerts": int(alerts)}

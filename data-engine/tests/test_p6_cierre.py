@@ -1,7 +1,7 @@
 """P6 cierre: tesis/evidencia en foro, listas modelo, objetivos, informe."""
 import importlib.util
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.routes.company_forum import router as forum_router
 from app.api.routes.shared_lists import public_router, router
-from app.core import auth, database
+from app.core import auth, database, local_date
 from app.models import (
     Company,
     FinancialGoal,
@@ -212,7 +212,8 @@ def test_watchlist_list_link_only_and_empty_rejected(api, sessions):
     assert library.json()["lists"] == []  # solo enlace: no se lista
 
 
-def test_goals_progress_and_monthly_report_honest(api, sessions):
+def test_goals_progress_and_monthly_report_honest(api, sessions, monkeypatch):
+    monkeypatch.setattr(local_date, "_utc_now", lambda: datetime(2026, 12, 17, 23, 30, tzinfo=UTC))
     tenant_id = _seed_portfolio_and_watchlist(api, sessions)
     goal = api("/api/community/goals", {
         "title": "Entrada vivienda", "target_amount": 40000,
@@ -251,6 +252,8 @@ def test_goals_progress_and_monthly_report_honest(api, sessions):
     assert report.status_code == 200
     md = report.json()["markdown"]
     assert "Variación de valor" in md and "no es rentabilidad" in md
+    assert "## Objetivos vigentes (consulta: 2026-12-18)" in md
+    assert "No hay un histórico de objetivos por mes." in md
     assert "Entrada vivienda: 20.000,00 / 40.000,00 EUR (50,0 %)" in md
     assert "10.000,00 EUR" in md and "11.000,00 EUR" in md
     assert "+1.000,00 EUR" in md
