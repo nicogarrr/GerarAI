@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnalystTargetsView } from '@/components/research/AnalystTargetsView';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import type { components } from '@/lib/research/openapi.generated';
@@ -11,9 +11,12 @@ const data = {
     rows: [{ firm: 'Firma A', date: '2026-10-23', price_target: 40, prior_target: 35, rating: 'Buy', upside_percent: 29.8 }],
     source: 'x', source_url: null, fetched_at: 1793120400, reference_price: 30.82,
 } as components['schemas']['AnalystTargets'];
-const live: ExtendedQuote = { ticker: 'ASTS', price: 31.29, currency: 'USD', status: 'available', source: 'x', fetched_at: 1793120400, timestamp: 1793120400, session: 'regular', price_session: 'regular' };
+const NOW = Date.UTC(2026, 11, 18, 15, 0);
+const live: ExtendedQuote = { ticker: 'ASTS', price: 31.29, currency: 'USD', status: 'available', source: 'x', fetched_at: NOW / 1000, timestamp: (NOW - 5 * 60_000) / 1000, session: 'regular', price_session: 'regular' };
 
 describe('panel de analistas: un solo precio', () => {
+    beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(NOW));
+    afterEach(() => vi.restoreAllMocks());
     it('con cotización de cabecera, el potencial y el pie usan la cabecera', () => {
         render(<AnalystTargetsView data={data} currency="USD" headerQuote={live} />);
         const section = screen.getByTestId('analyst-targets');
@@ -22,6 +25,19 @@ describe('panel de analistas: un solo precio', () => {
         expect(section).toHaveTextContent('31,29');
         expect(section).toHaveTextContent('cotización de la cabecera');
         expect(section).not.toHaveTextContent('30,82');
+    });
+    it.each([
+        ['2026-12-18', '+27,8', '31,29'],
+        ['2027-02-30', '+29,8', '30,82'],
+        ['2026-12-19', '+29,8', '30,82'],
+        ['2026-11-20', '+29,8', '30,82'],
+    ])('precio y variación coherentes con la fecha de sesión declarada %s', (trading_date, upside, price) => {
+        render(<AnalystTargetsView data={data} currency="USD" headerQuote={{ ...live, trading_date }} />);
+        const section = screen.getByTestId('analyst-targets');
+        expect(section).toHaveTextContent(upside);
+        expect(section).toHaveTextContent(price);
+        expect(section).not.toHaveTextContent(upside === '+27,8' ? '+29,8' : '+27,8');
+        expect(section).not.toHaveTextContent(price === '31,29' ? '30,82' : '31,29');
     });
     it('sin cotización de cabecera conserva el potencial y el precio de referencia del backend', () => {
         render(<AnalystTargetsView data={data} currency="USD" headerQuote={null} />);
