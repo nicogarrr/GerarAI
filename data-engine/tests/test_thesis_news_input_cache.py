@@ -37,7 +37,7 @@ def state(monkeypatch):
 
 
 def call(state, provider, items=None):
-    return svc.maybe_news_narrative_sections(
+    return svc._replay_news_narrative_sections(
         state.db, state.company, items or [ITEM], provider=provider, now=NOW,
     )
 
