@@ -11,7 +11,7 @@ describe('Related ticker strip presentation', () => {
     });
     it('shows dated closing prices with signed point changes and correct links, not live quote claims', () => {
         render(<RelatedTickersStrip items={[item({ ticker: 'A/B' }), item({ ticker: 'DOWN', change_pct: -1.5 }), item({ ticker: 'FLAT', change_pct: 0 })]} />);
-        const list = screen.getByRole('list', { name: 'Tickers relacionados' });
+        const list = screen.getByRole('list', { name: 'Tickers de la noticia: principal y relacionados' });
         expect(within(list).getAllByRole('listitem')).toHaveLength(3);
         expect(screen.getByRole('link', { name: 'A/B' })).toHaveAttribute('href', '/research/A%2FB');
         const first = screen.getByRole('link', { name: 'A/B' }).closest('li')!;
@@ -33,6 +33,16 @@ describe('Related ticker strip presentation', () => {
         expect(missing).toHaveAttribute('title', 'Synthetic · sin cierre disponible');
         expect(within(missing).getAllByText('N/D')).toHaveLength(2);
         expect(screen.queryByText('0,00 %')).not.toBeInTheDocument();
+    });
+    it('rotula la principal y las relacionadas sin atribuir el titular a todas', () => {
+        render(<RelatedTickersStrip items={[item({ ticker: 'MAIN', primary: true }), item({ ticker: 'OTHER' })]} />);
+        const main = screen.getByRole('link', { name: 'MAIN' }).closest('li')!;
+        const other = screen.getByRole('link', { name: 'OTHER' }).closest('li')!;
+        expect(main).toHaveAttribute('data-primary', 'true');
+        expect(within(main).getByText('Principal')).toBeVisible();
+        expect(other).not.toHaveAttribute('data-primary');
+        expect(within(other).getByText('Relacionada')).toBeVisible();
+        expect(within(other).queryByText('Principal')).not.toBeInTheDocument();
     });
     it('labels ETF holdings weights without making ETFs company links or inventing a day return', () => {
         render(<RelatedTickersStrip items={[item({ ticker: 'ETF', kind: 'etf', name: 'Fund', weight_pct: 12.5, holdings_as_of: '2026-01-30' }),
