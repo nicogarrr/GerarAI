@@ -31,9 +31,9 @@ const ok = <T,>(data: T) => ({ ok: true as const, data });
 const button = (name: string) => screen.getByRole('button', { name });
 const edit = (value: string) => fireEvent.change(screen.getByRole('textbox', { name: /Comentario sobre/ }), { target: { value } });
 
-function renderForum(data: ForumFeed | null = feed, username: string | null = 'sur', locale: 'es' | 'en' = 'es') {
+function renderForum(data: ForumFeed | null = feed, username: string | null = 'sur', locale: 'es' | 'en' = 'es', selectedId?: number) {
   return render(<LocaleProvider locale={locale}>
-    <CompanyForum ticker="NVDA" username={username}
+    <CompanyForum ticker="NVDA" username={username} selectedId={selectedId}
       initial={data ? ok(data) : { ok: false, status: 503, message: 'Sin conexión' }} />
   </LocaleProvider>);
 }
@@ -51,8 +51,8 @@ describe('Foro por empresa', () => {
   });
 
   it.each([
-    ['es', 'Tesis v3', 'Evidencia'],
-    ['en', 'Thesis v3', 'Evidence'],
+    ['es', 'Tesis de NVDA citada · v3', 'Evidencia'],
+    ['en', 'Cited NVDA thesis · v3', 'Evidence'],
   ] as const)('conserva la edición citada sin enlazarla a la última tesis (%s)', (locale, version, evidence) => {
     const url = 'https://example.org/informe';
     renderForum({ ...feed, posts: [{ ...post, thesis_version: 3, evidence_url: url }] }, 'sur', locale);
@@ -62,6 +62,12 @@ describe('Foro por empresa', () => {
     expect(article.getByText(version).closest('a')).toBeNull();
     expect(article.queryByRole('link', { name: version })).toBeNull();
     expect(article.getByRole('link', { name: evidence })).toHaveAttribute('href', url);
+  });
+
+  it('el comentario enlazado dice en qué foro estás', () => {
+    renderForum(feed, 'sur', 'es', post.id);
+    expect(screen.getByTestId('forum-selected-context')).toHaveTextContent('Comentario enlazado · Foro de NVDA');
+    expect(screen.getByRole('region', { name: 'Comentario enlazado · Foro de NVDA' })).toBeVisible();
   });
 
   it.each([
