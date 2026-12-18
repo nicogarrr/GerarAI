@@ -145,6 +145,19 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from urllib.parse import parse_qsl, urlencode, urlparse
 
+# Criterio editorial ÚNICO (Noticias = bandeja = campana): género,
+# genérica de mercado y promocional se clasifican en news_relevance,
+# que es quien capa la materialidad servida (opinión/lista/promocional
+# 2, rumor/analista 6, genérica 4). La copia local de los regex se
+# desincronizó (futuros/apertura europea/premarket y listicles
+# promocionales capaban en Noticias y salían críticos en la bandeja
+# si el llamador no marcaba promotional): importar, no duplicar.
+from app.services.news_relevance import (
+    is_generic_market_headline,
+    is_promotional_noise,
+    opinion_list_rumor_reason,
+)
+
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 _RANK = {name: index for index, name in enumerate(SEVERITIES)}
 
@@ -223,9 +236,9 @@ _GENERIC_PREFIXES = (
 
 
 # Titular sin hecho material de la empresa: contexto de mercado o
-# lifestyle/suceso. Mismo criterio que news_relevance (genérica /
-# nonfinancial), duplicado mínimo para que este módulo siga sin
-# dependencias y la campana cuadre aunque el llamador no lo marque.
+# lifestyle/suceso. La genérica de mercado se importa de
+# news_relevance (criterio único con Noticias); este patrón local
+# añade lifestyle/suceso/explicador que allí vive en nonfinancial.
 _GENERIC_NEWS = re.compile(
     r"\b(?:stock market|wall street|market)\s+(?:today|wrap|recap|update|live)\b"
     r"|\bstocks?\s+(?:to watch|making the biggest moves|in focus)\b"
@@ -278,7 +291,16 @@ def _generic_news(row: TriageRow) -> bool:
     if _family(row.alert_type) != "news" and "news" not in (row.alert_type or "").lower():
         return False
     text = _evidence_headline(row)
-    if not text or not _GENERIC_NEWS.search(text):
+    if not text:
+        return False
+    # Unión: el criterio de Noticias (futuros, apertura europea,
+    # Ibex 35/bolsa española con el número en medio, premarket movers,
+    # market snapshot; «earnings season» no rescata) y el local
+    # (lifestyle/suceso/explicador en español). Genérica en Noticias
+    # (materialidad <=4) nunca crítica/alta en la bandeja.
+    if is_generic_market_headline(text):
+        return True
+    if not _GENERIC_NEWS.search(text):
         return False
     if _MATERIAL_EVENT.search(text):
         return False
@@ -507,93 +529,6 @@ def _routine_news(row: TriageRow) -> bool:
     return not _ROUTINE_OVERRIDE.search(text)
 
 
-# Género editorial: mismo criterio que
-# news_relevance.opinion_list_rumor_reason, duplicado mínimo para que
-# este módulo siga sin dependencias (igual que genérica/rutinaria) y la
-# campana cuadre sobre filas ya guardadas con severidad inflada.
-_OPINION_LIST = re.compile(
-    r"^\s*(?:opinion|commentary|opini[oó]n|comentario)\s*[:|\u2013-]"
-    r"|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b"
-    r"|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b"
-    r"|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b"
-    r"|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b"
-    r"|\bpor\s+qu[eé]\s+(?:vender[ií]a|comprar[ií]a|evitar[ií]a)\b"
-    r"|\ben\s+mi\s+opini[oó]n\b"
-    r"|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b"
-    r"|\b(?:overvalued|undervalued)\s+stock\b"
-    r"|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b"
-    r"|\btime\s+to\s+(?:sell|buy|trim|exit)\b"
-    r"|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b"
-    r"|\bes\s+momento\s+de\s+vender\b"
-    r"|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b"
-    r"|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b"
-    r"|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b"
-    r"|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b"
-    r"|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b"
-    r"|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b"
-    r"|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b"
-    r"|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b"
-    # Formas editoriales habituales que escapaban (auditoría 2026-12-16
-    # 12:08, opinión/lista crítica/alta en RKLB/ASTS/LYFT/MITK/DOX/HIMS/
-    # BAC/MSTR/NVO): pregunta de compra, comparativa, predicción, lista
-    # de razones y explicador de movimiento sin hecho nuevo.
-    r"|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?"
-    r"|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b"
-    r"|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b"
-    r"|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b"
-    r"|\bprediction\s*[:\-]|\bpredicci[oó]n\s*[:\-]"
-    r"|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b"
-    r"|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b"
-    r"|\bforget\s+[^.?!]{0,40},\s*buy\b"
-    r"|\bif\s+you(?:'d| had)\s+invested\b"
-    r"|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b"
-    r"|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b"
-    r"|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b"
-    r"|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b"
-    r"|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b"
-    r"|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b"
-    r"|\bqu[eé]\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b"
-    r"|\b(?:bull|bear)\s+case\b|\bcaso\s+(?:alcista|bajista)\b|\b(?:screaming|no[-\s]?brainer|still)\s+(?:a\s+)?(?:buy|sell)\b|\b(?:is|remains|looks)\s+(?:still\s+)?(?:a\s+)?(?:screaming\s+|no[-\s]?brainer\s+)?(?:buy|sell|bargain)\b|\b(?:don'?t|do\s+not|never)\s+buy\b|\bavoid\b[^.?!]{0,40}\b(?:stock|shares)\b|\b(?:looks|seems|is)\s+(?:still\s+)?(?:expensive|cheap)\b|\bmore\s+room\s+to\s+run\b|\bwhy\b[^.?!]{0,60}\b(?:stock|shares)\b[^.?!]{0,40}\bcould\b|\boportunidad\s+de\s+compra\b|\bno\s+comprar\b",
-    re.IGNORECASE,
-)
-# Nota de analista: espejo de news_relevance.is_analyst_action_headline.
-# El productor capaba su materialidad como el rumor, pero la severidad
-# efectiva la dejaba crítica («downgrade/price target cut» casa el lado
-# adverso): opinión profesional, como mucho alta sin hecho duro propio.
-_ANALYST_ACTION = re.compile(
-    r"\b(?:price target|precio objetivo|target price)\b"
-    r"|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}"
-    r"\b(?:rating|coverage|overweight|underweight|outperform|underperform|"
-    r"neutral|buy|sell|hold)\b"
-    r"|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b"
-    r"|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b"
-    r"|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}"
-    r"\b(?:precio objetivo|recomendaci[oó]n)\b",
-    re.IGNORECASE,
-)
-_ANALYST_ACTION_RESCUE = re.compile(
-    r"\b(?:reports?|reported|beats?|miss(?:es|ed)?|tops?)\b[^.?!]{0,40}"
-    r"\b(?:earnings|revenue|estimates|expectations|results|resultados|ingresos)\b"
-    r"|\b(?:cuts?|raises?|lowers?|withdraws?|recorta|eleva|rebaja)\b[^.?!]{0,30}"
-    r"\b(?:guidance|outlook|forecast|previsiones)\b"
-    r"|\b(?:announces?|agrees?|completes?|anuncia|acuerda|cierra)\b[^.?!]{0,40}"
-    r"\b(?:acquisition|merger|buyback|dividend|adquisici[oó]n|fusi[oó]n|recompra|dividendo)\b"
-    r"|\b(?:lawsuit|antitrust|demanda|despidos|layoffs?)\b",
-    re.IGNORECASE,
-)
-_RUMOR = re.compile(
-    r"\breportedly\b|\brumou?red\b|\brumou?rs?\b"
-    r"|\bspeculat(?:ion|ive)\b|\bse\s+rumorea\b|\brumores\s+de\b"
-    r"|\bespeculaci[oó]n\b"
-    r"|\baccording\s+to\s+(?:sources|people\s+familiar)\b"
-    r"|\bsources\s+(?:say|said|tell)\b|\bpeople\s+familiar\s+with\b"
-    r"|\bseg[uú]n\s+fuentes\b|\bis\s+said\s+to\s+be\b"
-    r"|\b(?:may|might|could)\s+(?:be\s+)?(?:considering|explore|weigh)\b"
-    r"|\bpodr[ií]a\s+estar\s+considerando\b",
-    re.IGNORECASE,
-)
-
-
 def _genre_cap(row: TriageRow) -> str | None:
     """Techo por género editorial del titular, o None si no capa.
 
@@ -610,12 +545,17 @@ def _genre_cap(row: TriageRow) -> str | None:
     text = _evidence_headline(row)
     if not text:
         return None
-    if _OPINION_LIST.search(text):
+    genre = opinion_list_rumor_reason(text)
+    if genre is not None:
+        # Opinión/lista: materialidad <=2 en Noticias => baja aquí.
+        # Rumor/analista: materialidad <=6 => alta como mucho.
+        return "high" if genre[0] in ("rumor", "analyst") else "low"
+    if is_promotional_noise(headline=text, text=""):
+        # Promocional/listicle/sponsored: materialidad <=2 en
+        # Noticias; en la bandeja tampoco encabeza como media/crítica
+        # aunque el llamador no marcara row.promotional (ese flag
+        # mezcla genérica/lifestyle, que capa a media, con clickbait).
         return "low"
-    if _RUMOR.search(text):
-        return "high"
-    if _ANALYST_ACTION.search(text) and not _ANALYST_ACTION_RESCUE.search(text):
-        return "high"
     return None
 
 
@@ -1217,7 +1157,7 @@ def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
 # solo plegaba por identidad exacta (evento/titular-día/URL): tres
 # tarjetas del mismo hecho, cada una con su severidad e impacto
 # (crítica negativa, alta positiva, media neutra). Espejo mínimo del
-# criterio del clúster —este módulo sigue sin dependencias—: misma
+# criterio del clúster: misma
 # empresa, ventana de 48 h y firma de tokens con solape fuerte
 # (Jaccard >= 0,50, contención >= 0,65 o >= 2 tokens distintivos).
 # Cifras distintas en el titular son hechos distintos (precio objetivo

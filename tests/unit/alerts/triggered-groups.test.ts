@@ -973,3 +973,38 @@ describe('dedupeTriggeredAlerts: historia reescrita e impacto del clúster', () 
     expect(displaySeverity(result[0], now)).toBe('critical');
   });
 });
+
+describe('displaySeverity: severidad sin ruido, espejo de materialidad', () => {
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const item = (eventHeadline: string) => ({
+    ...alert(1, 'critical', 'AAA', 'news_potential_invalidation', '2026-12-18T10:00:00Z'),
+    title: 'Revisión necesaria', sourceUrl: 'https://example.com/noticia',
+    eventForm: null, eventHeadline, impactDirection: 'negative',
+    eventDate: '2026-12-18T09:00:00Z', status: 'open',
+  });
+  it('genérica de mercado nunca crítica/alta, como en Noticias (materialidad <=4)', () => {
+    for (const headline of [
+      'Dow futures fall ahead of the open',
+      'European stocks open higher as banks gain',
+      'Ibex 35 abre al alza con la banca en verde',
+      'La bolsa española cierra en rojo',
+      'Premarket movers: Nvidia, Tesla and Apple',
+      'Earnings season kicks off as Dow futures fall',
+    ]) expect(displaySeverity(item(headline), now), headline).toBe('medium');
+  });
+  it('opinión/promocional baja (materialidad <=2), analista como mucho alta', () => {
+    for (const headline of [
+      'Dividend stocks to buy and hold forever',
+      'Top analyst picks for December',
+      'Sponsored content: a small-cap with big upside',
+      'Why Nvidia is a must-own stock',
+      'The case for owning Nvidia',
+      'Telefónica: ¿es buen momento para entrar?',
+    ]) expect(displaySeverity(item(headline), now), headline).toBe('low');
+    expect(displaySeverity(item('Analysts see 40% upside in Nvidia stock'), now)).toBe('high');
+  });
+  it('hecho duro adverso sigue crítico', () => {
+    expect(displaySeverity(item('Nvidia cuts guidance and warns on profit'), now)).toBe('critical');
+    expect(displaySeverity(item('Santander presenta resultados y recorta previsiones'), now)).toBe('critical');
+  });
+});

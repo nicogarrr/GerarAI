@@ -278,7 +278,14 @@ _ANALYST_ACTION = re.compile(
     r"|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b"
     r"|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b"
     r"|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}"
-    r"\b(?:precio objetivo|recomendaci[oó]n)\b",
+    r"\b(?:precio objetivo|recomendaci[oó]n)\b"
+    # «Analysts see 40% upside»: veredicto profesional sin hecho de la
+    # empresa; mismo techo que precio objetivo/rating, no materialidad
+    # de hecho duro ni severidad crítica en la bandeja.
+    r"|\banalysts?\s+(?:see|sees|expect|expects|forecast)\b[^.?!]{0,40}"
+    r"\b(?:upside|downside)\b"
+    r"|\blos analistas\s+(?:ven|esperan|prev[eé]n)\b[^.?!]{0,40}"
+    r"\b(?:potencial|recorrido)\b",
     re.IGNORECASE,
 )
 # Rescate: la nota trae el hecho duro con su verbo (presenta resultados,
@@ -350,7 +357,15 @@ _GENRE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
         r"|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b"
         r"|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b"
         r"|\bqu[eé]\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b"
-        r"|\b(?:bull|bear)\s+case\b|\bcaso\s+(?:alcista|bajista)\b|\b(?:screaming|no[-\s]?brainer|still)\s+(?:a\s+)?(?:buy|sell)\b|\b(?:is|remains|looks)\s+(?:still\s+)?(?:a\s+)?(?:screaming\s+|no[-\s]?brainer\s+)?(?:buy|sell|bargain)\b|\b(?:don'?t|do\s+not|never)\s+buy\b|\bavoid\b[^.?!]{0,40}\b(?:stock|shares)\b|\b(?:looks|seems|is)\s+(?:still\s+)?(?:expensive|cheap)\b|\bmore\s+room\s+to\s+run\b|\bwhy\b[^.?!]{0,60}\b(?:stock|shares)\b[^.?!]{0,40}\bcould\b|\boportunidad\s+de\s+compra\b|\bno\s+comprar\b",
+        r"|\b(?:bull|bear)\s+case\b|\bcaso\s+(?:alcista|bajista)\b|\b(?:screaming|no[-\s]?brainer|still)\s+(?:a\s+)?(?:buy|sell)\b|\b(?:is|remains|looks)\s+(?:still\s+)?(?:a\s+)?(?:screaming\s+|no[-\s]?brainer\s+)?(?:buy|sell|bargain)\b|\b(?:don'?t|do\s+not|never)\s+buy\b|\bavoid\b[^.?!]{0,40}\b(?:stock|shares)\b|\b(?:looks|seems|is)\s+(?:still\s+)?(?:expensive|cheap)\b|\bmore\s+room\s+to\s+run\b|\bwhy\b[^.?!]{0,60}\b(?:stock|shares)\b[^.?!]{0,40}\bcould\b|\boportunidad\s+de\s+compra\b|\bno\s+comprar\b"
+        # Veredictos sin hecho que escapaban en Noticias y bandeja:
+        # «must-own», «case for owning», buen momento para entrar y
+        # predicción de precio a años vista son opinión, no evento.
+        r"|\bmust[- ](?:own|buy|have)\b[^.?!]{0,30}\bstock\b"
+        r"|\bcase\s+for\s+(?:owning|buying|selling|avoiding)\b"
+        r"|\b(?:buen\s+)?momento\s+para\s+(?:entrar|comprar|vender)\b"
+        r"|\bwhere\s+will\b[^.?!]{0,50}\bstock\s+be\s+in\b"
+        r"|\bqu[eé]\s+precio\s+tendr[aá]\b[^.?!]{0,40}\ben\s+\d+\s+a[ñn]os\b",
         re.IGNORECASE)),
     ("list", "numbered_stock_list", re.compile(
         r"^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b"
