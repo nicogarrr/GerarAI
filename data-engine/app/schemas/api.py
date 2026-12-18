@@ -379,11 +379,56 @@ VALUATION_WITHHELD_REASON = (
 )
 
 
+#: Inputs inferidos que NO retienen la valoración cuando van documentados:
+#: tasas (WACC / crecimiento terminal) inferidas desde datos reales con
+#: base explícita y fuentes. Son supuestos a la vista, igual que un WACC
+#: declarado por analista, y el motor ya los publica etiquetados. Todo lo
+#: demás inferido retiene: el margen FCF objetivo de una pre-revenue
+#: (escenario, no decisión), los inputs sectoriales inferidos y, sobre
+#: todo, cualquier ingreso inferido: sin ingresos reportados no se inventa
+#: la base de la valoración.
+_DOCUMENTED_RATE_INFERENCES = frozenset({"wacc", "terminal_growth"})
+
+
+def _is_documented_rate_inference(item: object) -> bool:
+    if not isinstance(item, dict):
+        return False
+    if item.get("input_key") not in _DOCUMENTED_RATE_INFERENCES:
+        return False
+    value = item.get("value")
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        return False
+    number = float(value)
+    if number != number or number in (float("inf"), float("-inf")):
+        return False
+    base = item.get("base_inferencia")
+    if not isinstance(base, str) or len(base.strip()) < 20:
+        return False
+    urls = item.get("urls_inferencia")
+    return (
+        isinstance(urls, list)
+        and len(urls) > 0
+        and all(isinstance(url, str) and url.startswith("https://") for url in urls)
+    )
+
+
 def valuation_uses_inferred_inputs(valuation_basis: object) -> bool:
+    """¿La valoración se apoya en un inferido que la retiene?
+
+    Antes retenía CUALQUIER inferido, también un WACC documentado desde
+    datos reales: la tesis quedaba sin cifras aunque el motor publicase
+    esa misma valoración, y casi ninguna salía publicable. Ahora solo
+    retiene lo que no es una tasa documentada (ver
+    ``_DOCUMENTED_RATE_INFERENCES``); un inferido sin base/fuentes, en
+    formato antiguo (solo la clave) o de ingresos/margen retiene igual
+    que antes (fail closed).
+    """
     if not isinstance(valuation_basis, dict):
         return False
     used = valuation_basis.get("inferred_inputs_used")
-    return isinstance(used, list) and len(used) > 0
+    if not isinstance(used, list) or not used:
+        return False
+    return any(not _is_documented_rate_inference(item) for item in used)
 
 
 class NarrativeSectionOut(BaseModel):
