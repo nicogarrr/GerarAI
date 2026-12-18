@@ -117,13 +117,13 @@ def test_titular_adverso_grave_sigue_critica():
     # el lado adverso; un titular verificado sin dirección, no.
     rows = triage([
         _news(1, headline="NVIDIA recorta su previsión anual"),
-        _news(2, company_id=8, ticker="SAN",
+        _news(2, company_id=8, ticker="AAA",
               headline="Santander nombra consejero delegado tras la dimisión del anterior",
               source_url="https://example.com/dimision"),
-        _news(3, company_id=9, ticker="SAN",
+        _news(3, company_id=9, ticker="BBB",
               headline="Santander, investigada por fraude en la venta de productos",
               source_url="https://example.com/fraude"),
-        _news(4, company_id=10, ticker="SAN",
+        _news(4, company_id=10, ticker="CCC",
               headline="Santander retrasa el lanzamiento y retira el producto del mercado",
               source_url="https://example.com/retira"),
         _news(5, company_id=11, ticker="META",
