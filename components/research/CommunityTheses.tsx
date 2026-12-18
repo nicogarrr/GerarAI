@@ -29,6 +29,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 import { communityPublicAlias } from '@/lib/research/community-public-alias';
+import { isCommunityDemoAuthor, isCommunityDemoTitle } from '@/lib/research/community-demo';
 
 const INPUT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm';
 const BUTTON = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-teal-500/40 px-3 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200';
@@ -103,11 +104,10 @@ export async function CommunityTheses(
   const per = (value: number) => fmt.formatNumber(value, {
     minimumFractionDigits: 1, maximumFractionDigits: 4,
   });
-  // Seed demo etiquetado: prefijo demo_* / título [DEMO]. Se ve para
-  // probar la comunidad, nunca como actividad real.
-  const isDemoAuthor = (author?: string | null) => Boolean(author?.startsWith('demo_'));
+  // Seed demo y contenido E2E etiquetados con el mismo predicado del
+  // motor: se ven para probar la comunidad, nunca como actividad real.
   const isDemoThesis = (thesis: CommunityThesis) =>
-    isDemoAuthor(thesis.author) || thesis.title.startsWith('[DEMO]');
+    isCommunityDemoAuthor(thesis.author) || isCommunityDemoTitle(thesis.title);
   const hasDemo = rows.some(isDemoThesis);
   const demoBadge = (
     <span

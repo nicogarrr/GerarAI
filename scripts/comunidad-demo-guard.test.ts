@@ -14,20 +14,28 @@ import test from 'node:test';
 const source = (p: string) => readFileSync(p, 'utf8');
 
 test('feed, comentarios, descubrir y perfil marcan el contenido demo', () => {
+  // Un solo predicado demo/E2E en el frontend, espejo del motor: el
+  // contenido E2E visible (modo demo o lo propio) también va etiquetado.
+  const demo = source('lib/research/community-demo.ts');
+  assert.match(demo, /isCommunityDemoAuthor/);
+  assert.match(demo, /isCommunityDemoTitle/);
+  assert.match(demo, /isCommunityDemoBody/);
+  assert.match(demo, /e2e_/);
+
   const theses = source('components/research/CommunityTheses.tsx');
-  assert.match(theses, /author\?\.startsWith\('demo_'\)/);
-  assert.match(theses, /thesis\.title\.startsWith\('\[DEMO\]'\)/);
+  assert.match(theses, /isCommunityDemoAuthor\(thesis\.author\)/);
+  assert.match(theses, /isCommunityDemoTitle\(thesis\.title\)/);
   assert.match(theses, /data-testid="community-demo-notice"/);
   assert.match(theses, /data-testid="community-demo-badge"/);
   assert.match(theses, /research\.communityTheses\.demoNotice/);
   assert.match(theses, /research\.communityTheses\.demoBadge/);
 
   const panel = source('components/research/InvestorProfilePanel.tsx');
-  assert.match(panel, /profile\.username\.startsWith\('demo_'\)/);
+  assert.match(panel, /isCommunityDemoAuthor\(profile\.username\)/);
   assert.match(panel, /data-testid="community-demo-badge"/);
 
   const profile = source('app/(root)/comunidad/inversor/[username]/page.tsx');
-  assert.match(profile, /profile\.username\.startsWith\('demo_'\)/);
+  assert.match(profile, /isCommunityDemoAuthor\(profile\.username\)/);
   assert.match(profile, /data-testid="community-demo-notice"/);
 });
 
@@ -115,13 +123,15 @@ test('el debate demo se ve etiquetado y no cuenta como actividad', () => {
   assert.match(lists, /not_demo_title\(SharedList\.title\)/);
 
   const page = source('app/(root)/comunidad/page.tsx');
-  assert.match(page, /post\.author\.startsWith\('demo_'\)/);
+  assert.match(page, /isCommunityDemoAuthor\(post\.author\)/);
+  assert.match(page, /isCommunityDemoBody\(post\.body\)/);
   assert.match(page, /data-testid="community-forum-demo-badge"/);
   assert.match(page, /data-testid="community-forum-demo-notice"/);
   assert.match(page, /research\.forum\.hubQuietDemoNote/);
 
   const companyForum = source('components/research/CompanyForum.tsx');
-  assert.match(companyForum, /post\.author\?\.startsWith\('demo_'\)/);
+  assert.match(companyForum, /isCommunityDemoAuthor\(post\.author\)/);
+  assert.match(companyForum, /isCommunityDemoBody\(post\.body\)/);
   assert.match(companyForum, /data-testid="community-forum-demo-badge"/);
 });
 

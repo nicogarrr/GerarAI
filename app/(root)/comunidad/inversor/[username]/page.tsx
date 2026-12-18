@@ -8,6 +8,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { getInvestorProfile } from '@/lib/actions/investor-profile.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getFormat, getT } from '@/lib/i18n/server';
+import { isCommunityDemoAuthor } from '@/lib/research/community-demo';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,7 +84,7 @@ export default async function InvestorProfilePage({
         title={`@${profile.username}`}
         description={profile.bio || undefined}
       />
-      {profile.username.startsWith('demo_') ? (
+      {isCommunityDemoAuthor(profile.username) ? (
         <p
           className="rounded-lg border border-teal-500/30 bg-teal-500/5 px-3 py-2 text-sm text-gray-300"
           data-testid="community-demo-notice"
