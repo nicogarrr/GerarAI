@@ -3,16 +3,18 @@ import { parseRelatedTickers, tickerBase } from './news-display.ts';
 
 /**
  * F149: insignia de vínculo de un titular de «Noticias destacadas».
- * `article.related` es la lista del proveedor (Finnhub...): la PRIMERA
- * empresa es la principal del titular y el resto son relacionadas.
+ * `article.related` es la lista del proveedor (Finnhub...) de empresas
+ * MENCIONADAS: su orden no acredita cuál es la principal del titular.
  * Antes se atribuía el titular a la primera empresa del usuario que
  * apareciera en la lista, aunque fuera solo relacionada: una noticia
  * de MSFT con IBE relacionada se pintaba con logo y nombre de IBE,
- * como si el hecho fuera de Iberdrola. Ahora manda la principal:
- * - principal en cartera -> `holding` (con el símbolo del usuario).
- * - principal fuera, relacionada en cartera -> `mentioned` con la
- *   principal y `relatedHolding` aparte, rotulada como relacionada.
- * - ninguna en cartera -> `mentioned` con la principal.
+ * como si el hecho fuera de Iberdrola. Y tratar la primera de la lista
+ * como principal tampoco lo respalda el dato. Ahora:
+ * - una sola empresa citada y en cartera -> `holding` (con el símbolo
+ *   del usuario): la atribución es inequívoca.
+ * - varias citadas -> `mentioned` con la primera citada, rotulada
+ *   como mención (nunca como principal ni como tenencia), y la de
+ *   cartera que aparezca entre las demás va aparte como relacionada.
  * Nunca se pinta la lista como un ticker.
  */
 export type NewsBadge =
@@ -35,12 +37,14 @@ export function newsBadge(
     const owned = (userSymbols ?? [])
         .map((symbol) => symbol.trim().toUpperCase())
         .filter(Boolean);
-    const [principal, ...rest] = related;
-    const principalOwn = ownSymbol(principal, owned);
-    if (principalOwn) return { kind: 'holding', ticker: principalOwn };
+    const [first, ...rest] = related;
+    if (rest.length === 0) {
+        const own = ownSymbol(first, owned);
+        return own ? { kind: 'holding', ticker: own } : { kind: 'mentioned', ticker: first };
+    }
     for (const ticker of rest) {
         const own = ownSymbol(ticker, owned);
-        if (own) return { kind: 'mentioned', ticker: principal, relatedHolding: own };
+        if (own) return { kind: 'mentioned', ticker: first, relatedHolding: own };
     }
-    return { kind: 'mentioned', ticker: principal };
+    return { kind: 'mentioned', ticker: first };
 }
