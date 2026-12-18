@@ -481,6 +481,8 @@
     "groupedOther": "{count} copias del mismo hecho ya están agrupadas en un solo aviso.",
     "acknowledgedOne": "Además hay 1 hecho ya reconocido, fuera del conteo abierto.",
     "acknowledgedOther": "Además hay {count} hechos ya reconocidos, fuera del conteo abierto.",
+    "staleOne": "Además hay 1 aviso informativo caducado (baja/info de más de 30 días), fuera del conteo abierto y archivable en bloque.",
+    "staleOther": "Además hay {count} avisos informativos caducados (baja/info de más de 30 días), fuera del conteo abierto y archivales en bloque.",
     "severityBreakdownOne": "Queda 1 hecho abierto: Crítica ×{critical} · Alta ×{high} · Media ×{medium} · Baja ×{low} · Info ×{info}.",
     "severityBreakdownOther": "Quedan {total} hechos abiertos: Crítica ×{critical} · Alta ×{high} · Media ×{medium} · Baja ×{low} · Info ×{info}.",
     "archiveButton": "Archivar avisos antiguos",
