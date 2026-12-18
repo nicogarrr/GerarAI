@@ -1335,6 +1335,11 @@ services:
       # Hilos ONNX del denso e5-large (ver comentario CPU de arriba);
       # solo este carril lo fija, backend/consultas conservan el defecto.
       FASTEMBED_DENSE_THREADS: "1"
+      # Hilos nativos a 1: con cuota 0,50, OpenMP/BLAS abriendo hilos por
+      # nucleo del host solo acumula throttling y contencion (18-dic-2026).
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
       # Pesos Docling/HF fuera de la imagen, en el volumen con espacio.
       # e5-large (knowledge_rag_v2) NO va horneado: su cache persistente vive
       # aqui (solo lo usa este carril).
@@ -1378,7 +1383,13 @@ services:
       replicas: 2
       resources:
         limits:
-          cpus: "1.00"
+          # 1,00 -> 0,50 por replica (18-dic-2026, saturacion post-deploy):
+          # 2 replicas al ~100 % + worker default al 96 % = ~3 de 4 vCPU,
+          # load 14,75, backend al 0,3 % con peticiones de 50-206 s y
+          # pool 30/30 con Postgres sano. El agregado 2,00 dejaba la mitad
+          # del host en teoria, pero el resto de carriles tambien quema
+          # CPU en rafaga; el indexado es lote y cede: agregado 1,00.
+          cpus: "0.50"
           memory: 4G
 
   # Carril "documents" (process_document / process_document_structured):

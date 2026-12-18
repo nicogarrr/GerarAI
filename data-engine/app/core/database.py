@@ -361,6 +361,26 @@ def _assign_tenant_to_new_rows(session: Session, _flush_context, _instances) -> 
             raise RuntimeError("Cross-tenant writes are not allowed")
 
 
+def _rollback_quietly(db: Session) -> None:
+    """Rollback que nunca explota ni enmascara el resultado de la petición.
+
+    Si Postgres mató la sesión por idle-in-transaction (>30 s en HTTP,
+    p. ej. cálculo Python largo entre consultas bajo saturación CPU del
+    host), el rollback de limpieza lanza OperationalError: en el
+    ``finally`` de get_db eso sustituía la respuesta ya calculada por
+    un 500 y además saltaba el ``db.close()``, reteniendo la conexión
+    muerta fuera del pool hasta el GC. La conexión inválida se descarta
+    al cerrar; aquí solo se registra la clase del fallo.
+    """
+    try:
+        db.rollback()
+    except Exception as exc:  # noqa: BLE001 — limpieza, nunca enmascarar
+        logger.warning(
+            "rollback de limpieza falló (%s); la sesión se cierra igual",
+            type(exc).__name__,
+        )
+
+
 def get_db(
     principal: ResearchPrincipal | None = Depends(get_research_principal),
     request: Request = None,
@@ -488,7 +508,7 @@ def get_db(
         # Release the read transaction before an endpoint queues for a worker
         # thread or waits on external I/O. Session.info survives rollback; the
         # endpoint lazily acquires a connection only when it actually uses DB.
-        db.rollback()
+        _rollback_quietly(db)
         # Read endpoints spend most of their budget on external I/O (NASDAQ,
         # EDGAR, Yahoo, LLM), which must not consume admission capacity. Release
         # the slot with the preflight connection; the SQLAlchemy pool
@@ -501,7 +521,7 @@ def get_db(
                 release()
         yield db
     finally:
-        db.rollback()
+        _rollback_quietly(db)
         db.close()
 
 

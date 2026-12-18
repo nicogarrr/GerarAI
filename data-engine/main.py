@@ -126,6 +126,14 @@ async def lifespan(_: FastAPI):
 
     request_gate()  # Initialize and warn about degraded tiny pools at startup.
     settings = get_settings()
+    # Threadpool síncrono (endpoints def + get_db) acotado al pool de BD:
+    # con el defecto de AnyIO (40) y lecturas fuera de la cola de admisión,
+    # las peticiones que sobran esperaban conexión dentro del pool hasta
+    # el pool_timeout y el exceso de hilos CPU retrasaba las sondas de
+    # salud de 1 s (down falso con Postgres sano). Ver sync_threadpool.py.
+    from app.core.sync_threadpool import apply_sync_threadpool_limit
+
+    apply_sync_threadpool_limit(settings)
     if "app_env" not in settings.model_fields_set:
         # app_env tiene default "local": sin APP_ENV explicito la API arrancaba
         # con auth firmada/rate limit/nonce en modo local (fail-open). El API
@@ -1378,7 +1386,17 @@ async def _health_ready_once() -> tuple[int, dict]:
     # el motor sigue sirviendo y el healthcheck de Docker no debe marcar
     # el contenedor unhealthy por una cuota que se renueva sola.
     llm_value = checks.get("llm") or ""
-    ready = checks.get("database") == "ok" and (
+    # Timeout de la sonda de BD != BD caida: el deadline es 1 s y bajo
+    # saturacion CPU del host (18-dic-2026: load 14,75 en 4 vCPU por los
+    # workers de embeddings, Postgres sano 67/200 sin locks) el hilo de
+    # la sonda no llega a tiempo y readiness tiraba 503 -> backend-status
+    # publicaba `down` (motor caido) con el motor sirviendo. Un timeout
+    # degrada (status degraded, check visible) sin tirar el codigo: el
+    # healthcheck Docker no marca unhealthy ni el monitor lee caida por
+    # una sonda lenta. Un error real de conexion (OperationalError y
+    # demas) sigue siendo hard-required 503.
+    database_value = checks.get("database") or ""
+    ready = database_value in ("ok", "error:TimeoutError") and (
         llm_value == "ok" or llm_value.startswith("degraded:")
     )
     # Estado agregado honesto (A14): cualquier check que no esté ok
