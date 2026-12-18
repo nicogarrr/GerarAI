@@ -45,6 +45,19 @@ describe('titulares de noticias con el inglés elegido', () => {
     expect(container.textContent).toContain('Ver original');
   });
 
+  it('titular ya en español: se pinta el original, no la traducción cacheada', () => {
+    const spanish = {
+      ...event,
+      title: 'Acme gana un contrato de la NASA para satélites lunares',
+      original_headline: 'Acme gana un contrato de la NASA para satélites lunares',
+      headline_translation: { text: 'Acme se adjudica un gran contrato lunar', target_language: 'es' },
+    } as unknown as ResearchNewsEvent;
+    const { container } = render(<NewsHeadline event={spanish} />);
+    expect(screen.getByText('Acme gana un contrato de la NASA para satélites lunares')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/se adjudica|Ver original/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('en español, un titular extranjero sin traducción se etiqueta con su idioma', async () => {
     // Sin traducción guardada y con el intento fallido: se ve el original y
     // se dice que lo es, con la etiqueta del idioma.
