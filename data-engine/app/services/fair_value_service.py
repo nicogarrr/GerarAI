@@ -1581,6 +1581,17 @@ def resolve_fair_values(
     motor responde sin valor y la ausencia queda declarada con su motivo.
     """
     companies = list(companies)
+    # La ruta declara el límite con Query(0): vía HTTP FastAPI entrega
+    # un int, pero una llamada directa (tests, otros servicios) recibe
+    # el objeto Query y comparar con 0 explotaba. Se normaliza aquí,
+    # en el servicio, con el mismo rango que declara la ruta (0..12).
+    if isinstance(live_missing_limit, bool) or not isinstance(live_missing_limit, int):
+        live_missing_limit = getattr(live_missing_limit, "default", 0)
+    try:
+        live_missing_limit = int(live_missing_limit)
+    except (TypeError, ValueError):
+        live_missing_limit = 0
+    live_missing_limit = max(0, min(12, live_missing_limit))
     # Misma cifra que la ficha: si el single-ticker ya calculó la lectura en
     # vivo (cache Redis 15 min), el lote la sirve tal cual en vez de la
     # persistida orientativa de otra fecha (UBER 160,54 «sin publicar» en
