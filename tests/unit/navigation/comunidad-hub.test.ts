@@ -194,6 +194,21 @@ describe('hub de Comunidad', () => {
     expect(inversoresLoading).toContain('TimedFallback');
   });
 
+  it('sin subnav duplicada e identidad limpia', () => {
+    const comunidad = readFileSync(
+      join(process.cwd(), 'app/(root)/comunidad/page.tsx'), 'utf8',
+    );
+    // Inversores/Cartas/Aprender ya van en el acordeón del lateral.
+    expect(comunidad).not.toContain('HubChildren');
+    // Un username demo/E2E/prueba heredado no se presenta como
+    // identidad real: se elige uno limpio (validateUsernameForClaim).
+    expect(comunidad).toContain('validateUsernameForClaim(username)');
+    const foro = readFileSync(
+      join(process.cwd(), 'app/(root)/research/[ticker]/foro/page.tsx'), 'utf8',
+    );
+    expect(foro).toContain('validateUsernameForClaim(username)');
+  });
+
   it('tiene etiqueta y textos del hub en es y en', () => {
     expect(navEs.items.comunidad).toBe('Comunidad');
     expect(navEn.items.comunidad).toBe('Community');
