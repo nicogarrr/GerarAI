@@ -553,3 +553,62 @@ describe('dedupe transitivo: la copia absorbida sigue identificando la historia'
         expect(dedupeNewsEvents([a, c])).toHaveLength(2);
     });
 });
+
+describe('dedupe puente: una copia casa con dos representantes visibles', () => {
+    it('URL de una historia y titular de la otra funden ambos grupos', () => {
+        const a = {
+            title: 'Acme wins satellite contract rural broadband network',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T10:00:00Z', coverage_count: 1, coverage: [],
+        };
+        const b = {
+            title: 'Acme quarterly outlook raised strong demand regions',
+            ticker: 'ACME', source: 'Yahoo', url: 'https://b.example/2',
+            date: '2026-12-17T09:00:00Z', coverage_count: 2,
+            coverage: [{
+                source: 'MarketWatch', url: 'https://mw.example/2',
+                title: 'Acme outlook raised on strong regional demand',
+            }],
+        };
+        const bridge = {
+            title: b.title, ticker: 'ACME', source: 'GlobeNewswire',
+            url: 'https://www.a.example/1?utm_source=feed',
+            date: '2026-12-17T08:00:00Z',
+        };
+        const out = dedupeNewsEvents<NewsDedupeEvent>([a, b, bridge]);
+        expect(out).toHaveLength(1);
+        expect(out[0]).toBe(a);
+        // Representante + grupo fundido (2) + copia puente.
+        expect(out[0].coverage_count).toBe(4);
+        expect(out[0].coverage?.map((entry) => entry.url)).toEqual([
+            'https://b.example/2',
+            'https://mw.example/2',
+            'https://www.a.example/1?utm_source=feed',
+        ]);
+    });
+
+    it('reescritura puente por firma funde ambas, y sin puente no sobreagrupa', () => {
+        const a = {
+            title: 'Acme wins satellite contract rural broadband network',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-17T10:00:00Z',
+        };
+        const b = {
+            title: 'Acme expands fiber coverage schools clinics hospitals',
+            ticker: 'ACME', source: 'Yahoo', url: 'https://b.example/2',
+            date: '2026-12-17T09:00:00Z',
+        };
+        const bridge = {
+            title: 'Acme wins satellite contract rural broadband fiber coverage schools clinics hospitals',
+            ticker: 'ACME', source: 'MarketWatch', url: 'https://c.example/3',
+            date: '2026-12-17T08:00:00Z',
+        };
+        expect(dedupeNewsEvents([a, b, bridge])).toEqual([a]);
+        const distinct = {
+            title: 'Acme board approves share repurchase program investors',
+            ticker: 'ACME', source: 'Reuters', url: 'https://d.example/4',
+            date: '2026-12-17T07:00:00Z',
+        };
+        expect(dedupeNewsEvents([a, b, distinct])).toHaveLength(3);
+    });
+});
