@@ -36,6 +36,10 @@ describe('extended-quote con resolveListing y listado sin correspondencia', () =
     const response = await call('SAN');
     expect(response.status).toBe(200);
     expect(request.mock.calls[1][0]).toBe('/api/companies/SAN.MC/extended-quote');
+    // Un solo intento con la ventana entera de la ruta: el presupuesto
+    // global (15 s) + reintento apilaba otra descarga Yahoo a los 16 s,
+    // recortada por la señal de 18 s de la propia ruta.
+    expect(request.mock.calls[1][1]).toMatchObject({ timeoutMs: 18000, retryOnTimeout: false });
   });
 
   it('sin sesión: 401 con el contrato común {"error":"No autenticado"}, no {"status":"unavailable"} (A13 H4)', async () => {
