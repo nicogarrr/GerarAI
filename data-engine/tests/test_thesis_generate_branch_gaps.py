@@ -395,6 +395,10 @@ def test_fingerprint_distinto_mismo_contenido_reutiliza_y_estampa(db, monkeypatc
     assert second.id == first.id
     assert _version_count(db) == 1
     assert second.input_fingerprint != huella_inicial
+    # Contenido distinto Y huella distinta: la huella sola no ve el
+    # valor base, así que sin otra huella el atajo reutilizaría.
+    monkeypatch.setattr(module.LongTermModelService, "build",
+                        lambda *a, **k: {"persistence": {"input_fingerprint": "tercera-huella"}})
     monkeypatch.setattr(service.valuation_service, "value_company",
                         lambda *a: {**VALUATION_OK, "base_value": 101})
     third = service._generate_atomic(db, "POOL", stored_evidence_only=True)
