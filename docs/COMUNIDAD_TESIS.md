@@ -66,3 +66,11 @@ Migraciones `0189_comunidad_tesis` y `0192_comunidad_social`.
   `demo_` queda reservado al reclamar nombre de usuario, para que ninguna
   cuenta real salga marcada Demo ni fuera de los conteos. Es idempotente
   y se retira entero con `--cleanup --apply`.
+  Sin opt-in expreso del despliegue (`COMMUNITY_DEMO_VISIBLE=1`) ese
+  contenido y el de pruebas E2E (`e2e_*`, títulos/cuerpos «E2E …») no
+  sale en ninguna superficie —feed, detalle por enlace directo, perfil
+  directo, comentarios, foro, bandeja ni conteos— y la beta se
+  presenta vacía y honesta; lo propio siempre se ve. El seed no se
+  borra en silencio: sigue en la base hasta que su dueño lo limpie.
+  El username es la única identidad pública (sin alias de foro aparte)
+  y `demo`/`e2e` y sus prefijos no se pueden reclamar.
