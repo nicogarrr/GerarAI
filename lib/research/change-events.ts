@@ -91,6 +91,15 @@ export function buildChangeEvents(input: {
   reviews: EventReview[];
   alerts: EventAlert[];
 }): ChangeEvent[] {
+  // La misma fila puede llegar repetida (lecturas solapadas/paginacion):
+  // un id persistido es un registro, no dos tarjetas ni registros x2.
+  const dedupeById = <T extends { id: number }>(rows: T[]): T[] =>
+    [...new Map(rows.map((row) => [row.id, row])).values()];
+  input = {
+    changes: dedupeById(input.changes),
+    reviews: dedupeById(input.reviews),
+    alerts: dedupeById(input.alerts),
+  };
   // Union-find sobre nodos tipados: c:<id>, r:<id>, a:<id>, n:<news_event_id>.
   const parent = new Map<string, string>();
   const find = (x: string): string => {

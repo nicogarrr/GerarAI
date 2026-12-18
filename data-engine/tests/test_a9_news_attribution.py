@@ -30,6 +30,18 @@ def test_company_identity_and_listing_dates():
     assert not spcx_matches_listing(OLD_FUND, "SPCX ETF posts results", APRIL_7)
 
 
+def test_unknown_master_identity_and_etf_name_variants_abstain():
+    unknown = SimpleNamespace(ticker="SPCX", name="")
+    assert not spcx_matches_listing(unknown, "SpaceX launches Starship", JUNE_12)
+    assert not spcx_matches_listing(unknown, "SPCX ETF posts results", APRIL_6)
+    assert not spcx_matches_listing(
+        SPACEX, "SPAC and New Issue ETF adds SpaceX exposure", JUNE_12
+    )
+    assert not spcx_matches_listing(
+        SPACEX, "Tuttle Capital SPCX adds SpaceX exposure", JUNE_12
+    )
+
+
 def test_both_ticker_feeds_drop_pre_ipo_history_but_keep_spacex():
     def feed():
         return ConnectorResult(source="rss", items=[

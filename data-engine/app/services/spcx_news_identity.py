@@ -10,7 +10,8 @@ FIRST_TRADE = date(2026, 6, 12)
 ETF_RENAME = date(2026, 4, 7)
 ET = ZoneInfo("America/New_York")
 _SPACEX = re.compile(r"\b(?:spacex|space exploration technologies|starlink)\b", re.I)
-_ETF = re.compile(r"\b(?:the spac and new issue etf|spck|spcx\s+(?:fund|etf)|tuttle)\b", re.I)
+_ETF = re.compile(r"\b(?:the spac and new issue etf|spac and new issue etf|spck|spcx\s+(?:fund|etf)|tuttle(?:\s+capital)?)\b", re.I)
+_ETF_NAME = re.compile(r"\b(?:spac and new issue|tuttle)\b", re.I)
 
 
 def is_spacex_listing(company) -> bool:
@@ -27,6 +28,10 @@ def spcx_matches_listing(company, text: str, published_at: datetime | None) -> b
         day = (published_at if published_at.tzinfo else published_at.replace(tzinfo=UTC)).astimezone(ET).date()
     issuer_named = bool(_SPACEX.search(text))
     etf_named = bool(_ETF.search(text))
+    if not is_spacex_listing(company) and not _ETF_NAME.search(company.name or ""):
+        # Identidad maestra desconocida (nombre ausente u otro emisor):
+        # atribuir por el ticker reutilizado seria inventar el emisor.
+        return False
     if is_spacex_listing(company):
         # The issuer can appear as an ETF holding in the same headline.
         # Neither an explicit SpaceX name nor a modern date resolves that ambiguity.

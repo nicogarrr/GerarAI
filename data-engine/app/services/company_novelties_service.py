@@ -212,6 +212,13 @@ def is_company_novelty(event: NewsEvent, company: Company, headline: str) -> boo
     metadata = _metadata(event)
     if (event.source or "").strip().lower() == "manual" or metadata.get("public") is False:
         return False
+    # Identidad del ticker reutilizado antes que la procedencia primaria:
+    # un filing SEC del ETF anterior no es novedad de SpaceX (ni al reves).
+    source_date = event.date if metadata.get("date_source") == "source" else None
+    if not spcx_matches_listing(
+        company, f"{headline} {event.summary or ''}", source_date
+    ):
+        return False
     if _primary_provenance(event):
         return True
     if not metadata.get("headline_from_source", True):
@@ -228,9 +235,6 @@ def is_company_novelty(event: NewsEvent, company: Company, headline: str) -> boo
     ):
         return False
     if nonfinancial_noise_reason(headline=headline, summary=event.summary):
-        return False
-    source_date = event.date if metadata.get("date_source") == "source" else None
-    if not spcx_matches_listing(company, headline, source_date):
         return False
     if fails_strict_name(company, f"{event.title or ''} {event.summary or ''}"):
         return False
