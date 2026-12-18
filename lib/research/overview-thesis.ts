@@ -6,8 +6,8 @@
  * Tesis decía «Aún no existe ninguna tesis. 0 versiones · 0 afirmaciones»
  * (A12 vivo, NVDA/AAPL/ASTS, 11-dic-2026). El workspace es la fuente que
  * alimenta la sección Tesis, así que es la que decide si hay tesis y
- * cuál es la vigente; el snapshot solo se conserva cuando coincide en
- * versión, porque trae la valoración de decisión (`decision_valuation`)
+ * cuál es la vigente; el snapshot solo se conserva cuando coinciden
+ * id, versión, estado y ámbito, porque trae la valoración de decisión (`decision_valuation`)
  * que el workspace no devuelve.
  *
  * Tres estados, sin fingir: 'ok' (hay tesis verificada), 'none' (el
@@ -17,6 +17,7 @@
  */
 
 export type OverviewThesisLike = {
+  id: number;
   version: number;
   status: string;
   created_at?: string | null;
@@ -81,8 +82,11 @@ export function resolveOverviewThesis(
     usableDate(workspace.thesis.created_at, now);
   if (
     snapshotThesis !== null &&
-    validVersion(snapshotThesis.version) &&
-    snapshotThesis.version === workspace.thesis.version
+    validVersion(workspace.thesis.id) &&
+    snapshotThesis.id === workspace.thesis.id &&
+    snapshotThesis.version === workspace.thesis.version &&
+    snapshotThesis.status === workspace.thesis.status &&
+    Boolean(snapshotThesis.shared) === Boolean(workspace.thesis.shared)
   ) {
     return { state: 'ok', thesis: snapshotThesis, updatedAt, fromWorkspace: false };
   }
