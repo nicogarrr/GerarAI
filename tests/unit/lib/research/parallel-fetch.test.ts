@@ -41,15 +41,28 @@ describe('settleResearchBatch', () => {
         expect(out[0]).toMatchObject({ key: 'x', ok: false, reason: 'no encontrado' });
         expect(retry).not.toHaveBeenCalled();
     });
-    it('el primer intento colgado deja sitio al reintento dentro del presupuesto', async () => {
+    it('una lectura lenta pero en vuelo NO se relanza: la gracia recoge el dato (motor frío)', async () => {
+        // Regresión «módulos de ficha en frío»: el presupuesto (12 s) es
+        // menor que el timeout de las lecturas (15 s) y el arranque en
+        // frío ronda 10 s. Antes, a los 8 s se lanzaba el reintento sobre
+        // la lectura en vuelo (duplicando el fan-out) y a los 12 la
+        // sección salía en error aunque el dato llegaba a los 14.
+        const retry = vi.fn(async () => 7);
+        const slow = new Promise<number>((resolve) => { setTimeout(() => resolve(42), 14_000); });
+        const p = settleResearchBatch([{ key: 'thesis', promise: slow, retry }], 12_000);
+        await vi.advanceTimersByTimeAsync(14_001);
+        expect(await p).toEqual([{ key: 'thesis', ok: true, value: 42 }]);
+        expect(retry).not.toHaveBeenCalled();
+    });
+    it('una lectura colgada de verdad agota presupuesto + gracia y degrada a timeout sin relanzar', async () => {
         const retry = vi.fn(async () => 7);
         const p = settleResearchBatch(
             [{ key: 'slow', promise: new Promise<number>(() => {}), retry }],
             12_000,
         );
-        await vi.advanceTimersByTimeAsync(8_401);
-        expect(await p).toEqual([{ key: 'slow', ok: true, value: 7 }]);
-        expect(retry).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(18_001);
+        expect(await p).toEqual([{ key: 'slow', ok: false, reason: 'timeout' }]);
+        expect(retry).not.toHaveBeenCalled();
     });
     it('isTransientResearchFailure distingue transitorio de permanente', () => {
         expect(isTransientResearchFailure(Object.assign(new Error('x'), { statusCode: 429 }))).toBe(true);
@@ -61,7 +74,8 @@ describe('settleResearchBatch', () => {
     it('una tarea colgada se corta por presupuesto como timeout', async () => {
         const hang = new Promise<number>(() => {});
         const p = settleResearchBatch([{ key: 'h', promise: hang }, { key: 'ok', promise: Promise.resolve(2) }], 1000);
-        await vi.advanceTimersByTimeAsync(1001);
+        // Presupuesto 1000 + gracia en vuelo min(6000, 1000/2) = 1500.
+        await vi.advanceTimersByTimeAsync(1501);
         expect(await p).toEqual([{ key: 'h', ok: false, reason: 'timeout' }, { key: 'ok', ok: true, value: 2 }]);
     });
 });
@@ -148,7 +162,7 @@ describe('splitSettleByEntry', () => {
             { key: 'main', promise: new Promise<number>(() => {}) },
             { key: 'x', promise: Promise.resolve(3) },
         ], 'main', 1000);
-        await vi.advanceTimersByTimeAsync(1001);
+        await vi.advanceTimersByTimeAsync(1501);
         expect(await entry).toEqual([{ key: 'main', ok: false, reason: 'timeout' }]);
         expect(await rest).toEqual([{ key: 'x', ok: true, value: 3 }]);
     });

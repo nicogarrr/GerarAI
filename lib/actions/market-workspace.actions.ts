@@ -68,11 +68,22 @@ export async function getResearchCompanyBasics(ticker: string): Promise<Research
     // aunque el segundo intento respondiera al instante. Se reintenta UNA
     // vez solo ante fallo transitorio; un 4xx (ticker desconocido) o una
     // respuesta no-objeto no se reintentan: no van a cambiar.
-    for (let attempt = 0; attempt < 2; attempt++) {
+    //
+    // Los techos NO pueden ser 4 s + 4 s: el arranque en frío del motor
+    // ronda los 10 s (documentado en lib/research/client.ts), así que en
+    // frío ambos intentos abortaban antes de que el master despertara,
+    // basics volvía null, quoteSymbolFor devolvía null y la ficha salía
+    // sin cotización y con el gráfico a 0 velas para CUALQUIER ticker.
+    // Primer intento corto (el fallo transitorio caliente se detecta
+    // rápido) y segundo con sitio para el arranque en frío: 4 s + 12 s
+    // cubre los ~10 s de arranque más la consulta, dentro del techo de
+    // página de 60 s y de la sección diferida que lo espera.
+    const attemptTimeoutsMs = [4000, 12000];
+    for (let attempt = 0; attempt < attemptTimeoutsMs.length; attempt++) {
         try {
             const response = await fetch(`${backendUrl}${path}`, {
                 headers: await researchIdentityHeaders({ method: 'GET', path }),
-                signal: AbortSignal.timeout(4000),
+                signal: AbortSignal.timeout(attemptTimeoutsMs[attempt]!),
             });
             if (!response.ok) {
                 if (attempt === 0 && (response.status === 429 || response.status >= 500)) continue;
