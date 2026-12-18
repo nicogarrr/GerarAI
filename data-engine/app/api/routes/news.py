@@ -332,7 +332,7 @@ def ingest_news(payload: NewsIngestRequest, db: Session = Depends(get_db)) -> Ne
     return NewsService().ingest_news_items(db, items, "manual", is_public=False)
 
 
-def _related_tickers_for_rows(db: Session, rows: list, clusters: dict, story_groups: list) -> dict[int, list[dict]]:
+def _related_tickers_for_rows(db: Session, rows: list, clusters: dict) -> dict[int, list[dict]]:
     """Relacionados por evento visible. Nunca rompe el feed: ante un error se
     omite la tira (el dato es complementario)."""
     items: list[tuple[int, object, str]] = []
@@ -341,7 +341,7 @@ def _related_tickers_for_rows(db: Session, rows: list, clusters: dict, story_gro
         if isinstance(item[0], str) and item[0] == "cluster":
             continue  # titular 13F agrupado: boilerplate, sin tira
         if isinstance(item[0], str) and item[0] == "story":
-            event, company = story_groups[item[1]].event, story_groups[item[1]].company
+            event, company = item[1].event, item[1].company
         else:
             event, company = item
         items.append((event.id, company, f"{original_headline(event)} {event.summary or ''}"))
@@ -434,8 +434,13 @@ def news_events(
         # Lectura: se ocultan filas etiquetadas con un ticker cuyo titular y resumen
         # no citan a la empresa (ticker pegado delante, nada mas). Criterio sin LLM;
         # las filas no se borran. El offset cuenta filas visibles.
-        rows: list = []
-        skipped = 0
+        # Filas visibles en orden de barrido, incluidas las que el
+        # offset saltará: una copia puente puede fundir dos grupos ya
+        # visibles y hay que retirar el fundido de donde esté (página
+        # o zona saltada) para que el offset cuente historias, no
+        # duplicados ya agrupados. Se corta la página al final.
+        visible: list = []
+        merged_seen = 0
         scanned = 0
         # Agrupación de titulares 13F (boilerplate de MarketBeat y agregadores):
         # una fila visible por empresa y día con recuento, representada por el
@@ -450,7 +455,7 @@ def news_events(
         # unico por id, orden total deterministico.
         last_key = None
         chunk_size = _initial_chunk(limit, offset)
-        while len(rows) < limit and scanned < _SCAN_LIMIT:
+        while len(visible) < offset + limit and scanned < _SCAN_LIMIT:
             page_stmt = ordered_stmt
             if last_key is not None:
                 page_stmt = ordered_stmt.where(
@@ -529,30 +534,41 @@ def news_events(
                     group = story_index.find(event, company, sig)
                     if group is not None:
                         # Absorber a través del índice: la identidad de la
-                        # copia queda localizable para la siguiente.
+                        # copia queda localizable para la siguiente. Si
+                        # era puente entre grupos visibles, find ya los
+                        # fundió: retirar el fundido de las visibles
+                        # para no pintarlo duplicado ni contarlo en el
+                        # offset, y seguir barriendo hasta llenar página.
                         story_index.absorb(group, event, sig)
+                        if story_index.merged_count != merged_seen:
+                            merged_seen = story_index.merged_count
+                            visible = [
+                                it for it in visible
+                                if not (
+                                    isinstance(it[0], str)
+                                    and it[0] == "story"
+                                    and it[1].merged
+                                )
+                            ]
                         continue
-                    item = ("story", story_index.add(
-                        StoryGroup(
-                            event=event,
-                            company=company,
-                            signature=sig,
-                            text_key=exact_key(original_headline(event)),
-                            url_key=canonical_url_key(event.url),
-                        )
-                    ))
+                    group = StoryGroup(
+                        event=event,
+                        company=company,
+                        signature=sig,
+                        text_key=exact_key(original_headline(event)),
+                        url_key=canonical_url_key(event.url),
+                    )
+                    story_index.add(group)
+                    item = ("story", group)
                 if item is None:
                     continue
-                if skipped < offset:
-                    skipped += 1
-                elif len(rows) < limit:
-                    rows.append(item)
+                visible.append(item)
             if len(chunk) < chunk_size:
                 break
             # Carril con muchos descartes: crecer hasta el chunk clasico
             # para no convertir el barrido profundo en decenas de consultas.
             chunk_size = min(_SCAN_CHUNK, chunk_size * 2)
-        return rows, clusters, story_index.groups
+        return visible[offset:offset + limit], clusters, story_index.groups
 
     # Frescura (solo carril macro): el carril se refresca cada hora
     # (macro_news_refresh); un titular macro de más de 72 h ya no es contexto
@@ -562,7 +578,7 @@ def news_events(
         macro_cutoff = datetime.now(UTC) - timedelta(hours=72)
         fresh_stmt = stmt.where(NewsEvent.date >= macro_cutoff)
     ordered = fresh_stmt.order_by(desc(NewsEvent.date), desc(NewsEvent.id))
-    rows, clusters, story_groups = _scan(ordered)
+    rows, clusters, _story_groups = _scan(ordered)
     archive_fallback = False
     if lane == "macro" and offset == 0 and not rows:
         # Sin frescura (fuente caída; medido en prod 30-oct-2026: GDELT
@@ -570,7 +586,7 @@ def news_events(
         # el archivo reciente marcado como ``archive`` y con su fecha real
         # visible. La UI lo anuncia; nunca se finge frescura.
         archive_fallback = True
-        rows, clusters, story_groups = _scan(stmt.order_by(desc(NewsEvent.date), desc(NewsEvent.id)))
+        rows, clusters, _story_groups = _scan(stmt.order_by(desc(NewsEvent.date), desc(NewsEvent.id)))
 
     # La ingesta pública se persiste como una copia por tenant (ver
     # workers/dramatiq_app.py: refresh_ticker_news_universe ->
@@ -589,7 +605,7 @@ def news_events(
         tenant_has_rows = db.scalar(stmt.with_only_columns(NewsEvent.id).limit(1)) is not None
         if not tenant_has_rows:
             public_stmt = stmt.where(_public_news_predicate())
-            rows, clusters, story_groups = _scan(
+            rows, clusters, _story_groups = _scan(
                 # nosemgrep: gerarai-tenant-include-all-in-api -- lectura compartida de solo lectura, cerrada por los tests de #6247
                 public_stmt.order_by(desc(NewsEvent.date), desc(NewsEvent.id)).execution_options(
                     include_all_tenants=True
@@ -613,14 +629,14 @@ def news_events(
         if isinstance(item[0], str) and item[0] == "cluster":
             ev = clusters[item[1]]["event"]
         elif isinstance(item[0], str) and item[0] == "story":
-            ev = story_groups[item[1]].event
+            ev = item[1].event
         else:
             ev = item[0]
         return (ev.date, ev.id)
     rows = sorted(rows, key=_chronological, reverse=True)
 
     events = []
-    related_by_event = _related_tickers_for_rows(db, rows, clusters, story_groups)
+    related_by_event = _related_tickers_for_rows(db, rows, clusters)
     for item in rows:
         cluster_count = 0
         cluster_kind = None
@@ -634,7 +650,7 @@ def news_events(
             # «N fuentes» con fuente/URL/titular de cada nota agrupada.
             story_coverage = cluster.get("coverage") or []
         elif isinstance(item[0], str) and item[0] == "story":
-            group = story_groups[item[1]]
+            group = item[1]
             event, company = group.event, group.company
             story_coverage = group.coverage
         else:

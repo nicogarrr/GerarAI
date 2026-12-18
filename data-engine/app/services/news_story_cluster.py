@@ -32,6 +32,17 @@ tercera copia idéntica a la absorbida —o reescrita desde ella, ya lejos
 del titular representante— no casaba con el representante y la misma
 historia volvía a pintarse como fila nueva.
 
+El cierre transitivo también funde grupos ya visibles: una copia puente
+puede casar con dos grupos a la vez (p. ej. la URL canónica de uno y el
+titular literal o la firma del otro, porque cada reescritura se alejó en
+una dirección distinta). Absorberla solo en el primer grupo dejaba el
+segundo pintado como historia duplicada; al detectar el puente, los
+grupos casados se funden en el primero insertado (la copia más reciente
+en el barrido cronológico) y la cobertura e identidad de los demás pasa
+a ese grupo. Solo se funde lo que la copia puente casa con las reglas de
+siempre: dos historias que no casan entre sí ni con un puente común
+siguen separadas.
+
 La identidad exacta por URL canónica además NO lleva ámbito de empresa ni
 de carril: el mismo artículo atribuido a dos tickers (historia de dos
 empresas ingerida una vez por empresa) o servido en macro y en empresa es
@@ -361,6 +372,10 @@ class StoryGroup:
     url_key: str = ""
     coverage: list[dict] = field(default_factory=list)
     members: list[StoryMember] = field(default_factory=list)
+    # True cuando una copia puente fundió este grupo en otro ya visible:
+    # su cobertura e identidad viven en el grupo destino y esta fila ya
+    # no debe pintarse (la ruta la retira de las filas visibles).
+    merged: bool = False
 
     @property
     def key(self) -> tuple:
@@ -379,6 +394,36 @@ def absorb(group: StoryGroup, event: NewsEvent, sig: set[str] | None = None) -> 
         url_key=canonical_url_key(event.url),
         wire_key=_wire_burst_key(event, group.company),
     ))
+
+
+def _merge_group_into(primary: StoryGroup, secondary: StoryGroup) -> None:
+    """Funde un grupo ya visible en otro (cierre transitivo por puente).
+
+    El representante secundario y sus copias absorbidas pasan a la
+    cobertura del primario y su identidad (URL/titular/firma/wire) queda
+    registrada como miembros: una copia posterior idéntica a cualquiera
+    de ellos sigue casando con la historia fundida. El secundario queda
+    marcado ``merged`` y vacío para que ninguna superficie lo pinte ni
+    cuente su cobertura dos veces."""
+    if primary is secondary or secondary.merged:
+        return
+    primary.coverage.append({
+        "source": secondary.event.source,
+        "url": secondary.event.url,
+        "title": original_headline(secondary.event),
+    })
+    primary.coverage.extend(secondary.coverage)
+    primary.members.append(StoryMember(
+        event=secondary.event,
+        signature=secondary.signature,
+        text_key=secondary.text_key,
+        url_key=secondary.url_key or canonical_url_key(secondary.event.url),
+        wire_key=_wire_burst_key(secondary.event, secondary.company),
+    ))
+    primary.members.extend(secondary.members)
+    secondary.coverage = []
+    secondary.members = []
+    secondary.merged = True
 
 
 # Ráfagas multilingües de agencia: la misma nota de prensa sale en varios
@@ -626,28 +671,41 @@ def _group_url_matches(group: StoryGroup, url_key: str) -> bool:
 
 
 def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
-    """Grupo cuya identidad declara la misma historia: primero la URL
-    canónica exacta (global, sin ámbito de empresa/carril; es identidad,
-    no similitud), después titular/firma/wire dentro del mismo emisor
-    (o mismo carril)."""
+    """Grupo cuya identidad declara la misma historia.
+
+    La URL canónica exacta casa sin ámbito de empresa/carril (es
+    identidad, no similitud); titular/firma/wire casan dentro del mismo
+    emisor (o mismo carril). Si la copia casa con VARIOS grupos ya
+    visibles es un puente entre ellos —la misma historia reescrita en
+    dos direcciones— y se funden todos en el primero insertado,
+    retirando los demás de ``groups``: absorberla solo en uno dejaba
+    el otro pintado como duplicado."""
     lane = (event.metadata_ or {}).get("news_lane")
     key = (company_key(company), "macro" if lane == "macro" else "empresa")
     text_key = exact_key(original_headline(event))
     url_key = canonical_url_key(event.url)
     wire_key = _wire_burst_key(event, company)
-    if url_key:
-        for group in groups:
-            if _group_url_matches(group, url_key):
-                return group
+    matches: list[StoryGroup] = []
     for group in groups:
+        if group.merged:
+            continue
+        if url_key and _group_url_matches(group, url_key):
+            matches.append(group)
+            continue
         if group.key != key:
             continue
         if _group_matches(
             group, event=event, company=company, sig=sig,
             text_key=text_key, url_key=url_key, wire_key=wire_key,
         ):
-            return group
-    return None
+            matches.append(group)
+    if not matches:
+        return None
+    primary = matches[0]
+    for secondary in matches[1:]:
+        _merge_group_into(primary, secondary)
+        groups.remove(secondary)
+    return primary
 
 
 def event_signature(event: NewsEvent, company: Company | None) -> set[str]:
@@ -674,27 +732,50 @@ class StoryClusterIndex:
     ~lineal).
 
     Por qué es exacto y no aproximado:
-    - ``same_story`` devuelve siempre False cuando las firmas no comparten
-      ningún token (las tres salidas True exigen intersección no vacía), así
-      que el índice token -> grupos solo descarta pares que ya fallaban.
+    - ``same_story`` exige al menos 2 tokens compartidos (firmas de >= 3:
+      Jaccard >= 0,50, contención >= 0,65 y 2 distintivos lo implican),
+      así que el índice token -> grupos solo descarta pares que ya
+      fallaban; el conteo por grupo suma la unión de representante y
+      miembros, un superconjunto de cualquier firma individual.
     - El camino de titular literal (``text_key``) se conserva con un mapa
-      (key, text_key) -> grupos; gana el primer grupo dentro de ventana igual
-      que en el recorrido lineal.
-    - La URL canónica exacta se indexa SIN clave (empresa, carril) y gana
-      antes que la similitud, igual que en ``find_group``: es identidad
-      del artículo, no parecido entre historias.
-    - Los candidatos se examinan en orden de inserción: el primer grupo que
-      casa es el mismo que devolvía ``find_group``.
+      (key, text_key) -> grupos, y la ráfaga wire con el suyo: ambos
+      llegan a candidatos aunque la firma sea disjunta o corta.
+    - La URL canónica exacta se indexa SIN clave (empresa, carril): es
+      identidad del artículo, no parecido entre historias.
+    - Se examinan TODOS los candidatos en orden de inserción, no solo el
+      primero que casa: una copia puente puede casar con varios grupos
+      ya visibles y hay que fundirlos (cierre transitivo), igual que en
+      ``find_group``. El primario es el primero insertado que casa.
     """
 
     def __init__(self) -> None:
-        self.groups: list[StoryGroup] = []
+        self._groups: list[StoryGroup] = []
+        # Grupo fundido -> grupo destino (cierre transitivo por puente).
+        # Las entradas del índice que apuntaban al fundido se resuelven
+        # al destino, así su identidad sigue localizable sin reindexar.
+        self._root: dict[int, int] = {}
         self._by_token: dict[str, set[int]] = {}
         self._literal: dict[tuple, dict[str, list[int]]] = {}
         self._wire: dict[tuple, list[int]] = {}
         # URL canónica -> grupos, sin ámbito de empresa/carril (identidad).
         self._by_url: dict[str, list[int]] = {}
         self._position: dict[int, int] = {}
+
+    @property
+    def groups(self) -> list[StoryGroup]:
+        """Grupos visibles, en orden de inserción: los fundidos por un
+        puente ya viven en su grupo destino y no se pintan."""
+        return [group for group in self._groups if not group.merged]
+
+    @property
+    def merged_count(self) -> int:
+        """Grupos fundidos hasta ahora (la ruta poda sus filas al crecer)."""
+        return len(self._root)
+
+    def _resolve(self, idx: int) -> int:
+        while idx in self._root:
+            idx = self._root[idx]
+        return idx
 
     def _index_identity(
         self, idx: int, group: StoryGroup, *,
@@ -711,9 +792,10 @@ class StoryClusterIndex:
             self._by_url.setdefault(url_key, []).append(idx)
 
     def add(self, group: StoryGroup) -> int:
-        """Inserta y devuelve la posición del grupo (la usa ``("story", i)``)."""
-        idx = len(self.groups)
-        self.groups.append(group)
+        """Inserta y devuelve su posición interna (no es índice en
+        ``groups``: los fundidos desaparecen de la lista visible)."""
+        idx = len(self._groups)
+        self._groups.append(group)
         self._position[id(group)] = idx
         url_key = group.url_key or canonical_url_key(group.event.url)
         if url_key:
@@ -735,9 +817,13 @@ class StoryClusterIndex:
 
     def absorb(self, group: StoryGroup, event: NewsEvent, sig: set[str] | None = None) -> None:
         """Absorbe en el grupo Y en el índice: sin indexar la copia, una
-        tercera copia idéntica a ella no llegaría ni a candidata."""
-        absorb(group, event, sig)
+        tercera copia idéntica a ella no llegaría ni a candidata. Si el
+        grupo fue fundido por un puente, la copia entra en su destino."""
         idx = self._position.get(id(group))
+        if idx is not None:
+            idx = self._resolve(idx)
+            group = self._groups[idx]
+        absorb(group, event, sig)
         if idx is None:
             return
         member = group.members[-1]
@@ -753,28 +839,50 @@ class StoryClusterIndex:
         text_key = exact_key(original_headline(event))
         url_key = canonical_url_key(event.url)
         wire_key = _wire_burst_key(event, company)
-        # Identidad exacta primero y sin ámbito: el mismo artículo
-        # atribuido a otra empresa/carril no es una historia nueva, y
-        # tampoco debe absorberlo un grupo parecido de su empresa.
-        if url_key:
-            for idx in sorted(set(self._by_url.get(url_key, ()))):
-                group = self.groups[idx]
-                if _group_url_matches(group, url_key):
-                    return group
-        candidates: set[int] = set()
+        # Candidatos por firma: same_story exige >= 2 tokens compartidos
+        # con UNA firma del grupo; contar contra la unión indexada del
+        # grupo (representante + miembros, fundidos resueltos a su
+        # destino) es un superconjunto seguro. URL, titular literal y
+        # wire llegan por sus mapas aunque la firma no comparta nada.
+        shared: dict[int, int] = {}
         for token in sig:
-            candidates.update(self._by_token.get(token, ()))
+            for idx in self._by_token.get(token, ()):
+                root = self._resolve(idx)
+                shared[root] = shared.get(root, 0) + 1
+        candidates = {idx for idx, count in shared.items() if count >= 2}
+        if url_key:
+            candidates.update(self._resolve(idx) for idx in self._by_url.get(url_key, ()))
         if text_key:
-            candidates.update(self._literal.get(key, {}).get(text_key, ()))
+            candidates.update(
+                self._resolve(idx)
+                for idx in self._literal.get(key, {}).get(text_key, ())
+            )
         if wire_key is not None:
-            candidates.update(self._wire.get(wire_key, ()))
+            candidates.update(self._resolve(idx) for idx in self._wire.get(wire_key, ()))
+        # Todos los candidatos, no el primero que casa: la copia puede
+        # ser puente entre varios grupos visibles (URL de uno, titular
+        # o firma de otro) y dejar uno sin fundir lo pintaba duplicado.
+        matches: list[int] = []
         for idx in sorted(candidates):
-            group = self.groups[idx]
+            group = self._groups[idx]
+            if group.merged:
+                continue
+            # Identidad exacta sin ámbito: el mismo artículo atribuido
+            # a otra empresa/carril no es una historia nueva.
+            if url_key and _group_url_matches(group, url_key):
+                matches.append(idx)
+                continue
             if group.key != key:
                 continue
             if _group_matches(
                 group, event=event, company=company, sig=sig,
                 text_key=text_key, url_key=url_key, wire_key=wire_key,
             ):
-                return group
-        return None
+                matches.append(idx)
+        if not matches:
+            return None
+        primary = self._groups[matches[0]]
+        for secondary_idx in matches[1:]:
+            _merge_group_into(primary, self._groups[secondary_idx])
+            self._root[secondary_idx] = matches[0]
+        return primary

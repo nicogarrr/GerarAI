@@ -303,3 +303,35 @@ def test_orden_cronologico_no_por_materialidad():
         "https://a.example/14", "https://a.example/29", "https://a.example/37",
         "https://a.example/39", "https://a.example/51",
     ]
+
+
+def test_puente_entre_grupos_visibles_una_sola_fila_y_pagina_llena():
+    """La copia puente (URL de la primera historia, titular de la segunda)
+    funde ambos grupos ya visibles: una fila con cobertura 3 y la página
+    se rellena con la siguiente historia distinta, sin contar el grupo
+    fundido en el offset."""
+    events = [
+        ("ACME", "Acme Corp", [
+            _event(None, "Acme wins satellite contract rural broadband network",
+                   "https://a.example/1", date=NOW),
+            _event(None, "Acme quarterly outlook raised strong demand regions",
+                   "https://b.example/2", date=NOW - timedelta(hours=1)),
+            _event(None, "Acme quarterly outlook raised strong demand regions",
+                   "https://www.a.example/1?utm_source=feed",
+                   date=NOW - timedelta(hours=2)),
+            _event(None, "Acme board approves share repurchase program investors",
+                   "https://d.example/4", date=NOW - timedelta(hours=3)),
+        ]),
+    ]
+    client = _client(events)
+    body = client.get("/api/news?limit=2").json()
+    assert [row["url"] for row in body] == [
+        "https://a.example/1", "https://d.example/4",
+    ]
+    assert body[0]["coverage_count"] == 3
+    assert {entry["url"] for entry in body[0]["coverage"]} == {
+        "https://b.example/2",
+        "https://www.a.example/1?utm_source=feed",
+    }
+    page2 = client.get("/api/news?limit=1&offset=1").json()
+    assert [row["url"] for row in page2] == ["https://d.example/4"]

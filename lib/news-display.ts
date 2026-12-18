@@ -395,48 +395,94 @@ export function sortNewsChronological<T extends { date?: string | null }>(events
 /** Quita noticias repetidas por identidad (ver newsDedupeKeys) y agrupa
  *  reescrituras del mismo hecho (sameStoryRewrite), conservando la
  *  primera aparición: el orden de entrada decide cuál sobrevive (el
- *  flujo entra cronológico, la ficha por materialidad). La copia
- *  absorbida suma a coverage_count/coverage cuando el representante ya
- *  trae ese contrato («N fuentes»), nunca se pierde en silencio. Los
- *  originales no se borran: solo se dejan de pintar en esta lista. */
+ *  flujo entra cronológico, la ficha por materialidad). Una copia
+ *  puente que casa con varios representantes ya visibles los funde en
+ *  el primero (cierre transitivo de URL/titular/contenido/firma). La
+ *  copia absorbida suma a coverage_count/coverage cuando el
+ *  representante ya trae ese contrato («N fuentes»), nunca se pierde
+ *  en silencio. Los originales no se borran: solo se dejan de pintar
+ *  en esta lista. */
 export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
-    const seen = new Set<string>();
     const out: T[] = [];
     // Copias absorbidas en esta lista, por representante: la identidad
-    // exacta ya era transitiva (sus claves entran en `seen`), pero la
-    // reescritura solo se comparaba contra el representante y una
-    // cadena A~B~C (C parecida a B, ya no a A) dejaba C duplicada.
+    // exacta ya era transitiva (sus claves identifican a la historia),
+    // pero la reescritura solo se comparaba contra el representante y
+    // una cadena A~B~C (C parecida a B, ya no a A) dejaba C duplicada.
     const members = new Map<T, NewsDedupeEvent[]>();
+    // Claves por objeto, calculadas una vez: la cobertura que un
+    // representante gana al absorber queda cubierta por `members`, así
+    // que la caché no pierde identidad aunque `coverage` crezca.
+    const keyCache = new Map<NewsDedupeEvent, string[]>();
+    const keysOf = (event: NewsDedupeEvent): string[] => {
+        let keys = keyCache.get(event);
+        if (!keys) {
+            keys = newsDedupeKeys(event);
+            keyCache.set(event, keys);
+        }
+        return keys;
+    };
+    const absorbCoverage = (
+        representative: T,
+        absorbedEvent: NewsDedupeEvent,
+        transferContract = false,
+    ) => {
+        // Al fundir un grupo visible, su contrato «N fuentes» pasa al
+        // representante aunque este no lo trajera: si no, la cobertura
+        // del grupo fundido se perdería en silencio.
+        if (!('coverage_count' in representative || 'coverage' in representative
+            || (transferContract
+                && ('coverage_count' in absorbedEvent || 'coverage' in absorbedEvent)))) return;
+        const absorbed = Math.max(1, absorbedEvent.coverage_count ?? 1);
+        representative.coverage_count = Math.max(1, representative.coverage_count ?? 1) + absorbed;
+        const absorbedEntry = {
+            source: absorbedEvent.source ?? null,
+            url: absorbedEvent.url ?? null,
+            title: absorbedEvent.original_headline ?? absorbedEvent.title ?? null,
+        };
+        representative.coverage = [
+            ...(representative.coverage ?? []),
+            // Grupo fundido: su representante (más reciente) antes que
+            // la cobertura que ya traía absorbida.
+            ...(transferContract
+                ? [absorbedEntry, ...(absorbedEvent.coverage ?? [])]
+                : [...(absorbedEvent.coverage ?? []), absorbedEntry]),
+        ];
+    };
     for (const event of events) {
-        const keys = newsDedupeKeys(event);
-        // Exacta primero (representante o cualquier miembro absorbido:
-        // sin contrato coverage, las claves de B estaban en `seen` pero
-        // ningún representante casaba con C idéntica a B y C se pintaba),
-        // después reescritura contra representante o miembros.
-        const representative = (keys.some((key) => seen.has(key))
-            ? out.find((kept) => newsDedupeKeys(kept).some((key) => keys.includes(key))
-                || (members.get(kept) ?? []).some(
-                    (member) => newsDedupeKeys(member).some((key) => keys.includes(key)),
-                ))
-            : undefined)
-            ?? out.find((kept) => sameStoryRewrite(kept, event)
-                || (members.get(kept) ?? []).some((member) => sameStoryRewrite(member, event)));
-        if (representative) {
-            keys.forEach((key) => seen.add(key));
-            members.set(representative, [...(members.get(representative) ?? []), event]);
-            if ('coverage_count' in representative || 'coverage' in representative) {
-                const absorbed = Math.max(1, event.coverage_count ?? 1);
-                representative.coverage_count = Math.max(1, representative.coverage_count ?? 1) + absorbed;
-                representative.coverage = [
-                    ...(representative.coverage ?? []),
-                    ...(event.coverage ?? []),
-                    { source: event.source ?? null, url: event.url ?? null, title: event.original_headline ?? event.title ?? null },
-                ];
-            }
+        const keySet = new Set(keysOf(event));
+        // TODOS los representantes que la copia casa, no solo el
+        // primero: puede ser puente entre dos historias ya visibles
+        // (URL de una, titular/contenido/firma de la otra, porque cada
+        // reescritura se alejó en una dirección) y absorberla en una
+        // dejaba la otra pintada como duplicada. Exacta o reescritura,
+        // contra representante o cualquier miembro absorbido.
+        const matches = out.filter((kept) => {
+            const keptMembers = members.get(kept) ?? [];
+            return keysOf(kept).some((key) => keySet.has(key))
+                || keptMembers.some((member) => keysOf(member).some((key) => keySet.has(key)))
+                || sameStoryRewrite(kept, event)
+                || keptMembers.some((member) => sameStoryRewrite(member, event));
+        });
+        if (matches.length === 0) {
+            out.push(event);
             continue;
         }
-        keys.forEach((key) => seen.add(key));
-        out.push(event);
+        const representative = matches[0];
+        // Cierre transitivo: los demás grupos casados se funden en el
+        // primero (la copia más reciente en el orden de entrada) y su
+        // identidad pasa a miembros del representante.
+        for (const secondary of matches.slice(1)) {
+            members.set(representative, [
+                ...(members.get(representative) ?? []),
+                secondary,
+                ...(members.get(secondary) ?? []),
+            ]);
+            members.delete(secondary);
+            out.splice(out.indexOf(secondary), 1);
+            absorbCoverage(representative, secondary, true);
+        }
+        members.set(representative, [...(members.get(representative) ?? []), event]);
+        absorbCoverage(representative, event);
     }
     return out;
 }
