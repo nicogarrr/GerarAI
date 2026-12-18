@@ -19,7 +19,8 @@ export function factDisplayAudit(_ticker: string, fact: {
   // un BPA, es un total o un recuento con la unidad cambiada, en
   // cualquier empresa. No se divide por millones ni se sustituye por
   // un BPA inferido.
-  if (Math.abs(Number(fact.value)) > 1_000_000) {
+  const parsed = String(fact.value).trim() === '' ? NaN : Number(fact.value);
+  if (!Number.isFinite(parsed) || Math.abs(parsed) > 1_000_000) {
     return t('research.factAuditNotice.epsLineage');
   }
   return null;
@@ -51,7 +52,24 @@ export function factCrossAudit(
   locale: 'es' | 'en' = 'es',
 ): string | null {
   if (fact.metric !== 'eps_diluted' && fact.metric !== 'eps') return null;
-  const epsFacts = facts.filter((f) => f.metric === 'eps_diluted' || f.metric === 'eps');
+  // Coherencia básico/diluido del MISMO periodo y divisa (IAS 33): con
+  // beneficio, el diluido no puede superar al básico ni cambiar de signo;
+  // si lo hace, una de las dos filas es de otro periodo/escala y ninguna
+  // se presenta como fiable. Tolerancia de redondeo a céntimos.
+  const pairMetric = fact.metric === 'eps_diluted' ? 'eps' : 'eps_diluted';
+  const pair = facts.find((f) => f.metric === pairMetric && f.period === fact.period && f.unit === fact.unit);
+  const own = num(fact); const other = num(pair);
+  if (own !== null && other !== null && own !== 0 && other !== 0) {
+    const basic = fact.metric === 'eps' ? own : other;
+    const diluted = fact.metric === 'eps_diluted' ? own : other;
+    const tol = Math.max(0.011, Math.abs(basic) * 0.01);
+    if (Math.sign(basic) !== Math.sign(diluted) || (basic > 0 && diluted > basic + tol)) {
+      return createTranslator(locale)('research.factAuditNotice.epsShareCount');
+    }
+  }
+  // «Más reciente» por serie: un básico nuevo no debe ocultar un diluido
+  // fósil (ni al revés) cuando cada uno se lee como el último de su fila.
+  const epsFacts = facts.filter((f) => f.metric === fact.metric);
   const latestPeriod = epsFacts.reduce((acc, f) => (f.period > acc ? f.period : acc), '');
   if (fact.period !== latestPeriod) return null;
   const eps = num(fact);

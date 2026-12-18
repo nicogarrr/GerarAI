@@ -122,3 +122,34 @@ it('prefers the matching share series and never substitutes an older share count
   const newer = fact('shares_diluted', '500', 'million shares', '2026-03-31:Q1', 2026);
   expect(factCrossAudit(eps, [eps, income, outstanding, newer])).toBeNull();
 });
+
+describe('coherencia básico/diluido y valores no finitos (general)', () => {
+  it('cuarentena diluido mayor que básico con beneficio, mismo periodo/divisa', () => {
+    const diluted = fact('eps_diluted', '2.50', 'USD/share', '2025-12-31:FY', 2025);
+    const rows = [diluted, fact('eps', '2.00', 'USD/share', diluted.period, 2025)];
+    expect(factCrossAudit(diluted, rows)).toContain('BPA pendiente de auditoría');
+    expect(factCrossAudit(rows[1], rows)).toContain('BPA pendiente de auditoría');
+  });
+  it('cuarentena signos opuestos básico/diluido y acepta dilución normal', () => {
+    const diluted = fact('eps_diluted', '-0.50', 'EUR/share', '2025-12-31:FY', 2025);
+    expect(factCrossAudit(diluted, [diluted, fact('eps', '1.00', 'EUR/share', diluted.period, 2025)])).not.toBeNull();
+    const ok = fact('eps_diluted', '1.90', 'EUR/share', '2025-12-31:FY', 2025);
+    expect(factCrossAudit(ok, [ok, fact('eps', '2.00', 'EUR/share', ok.period, 2025)])).toBeNull();
+    // Otro periodo u otra divisa no se mezclan para inferir.
+    expect(factCrossAudit(diluted, [diluted, fact('eps', '1.00', 'USD/share', diluted.period, 2025)])).toBeNull();
+    expect(factCrossAudit(diluted, [diluted, fact('eps', '1.00', 'EUR/share', '2024-12-31:FY', 2024)])).toBeNull();
+  });
+  it.each(['NaN', 'Infinity', '', '  '])('cuarentena BPA no finito/vacío (%s), no lo pinta como 0', (value) => {
+    expect(factDisplayAudit('AAAA', fact('eps_diluted', value, 'USD/share', '2025-12-31:FY', 2025))).not.toBeNull();
+  });
+  it('un básico más reciente no oculta el diluido fósil de su serie', () => {
+    const diluted = fact('eps_diluted', '-1', 'USD/share', '2024-12-31:FY', 2024);
+    const rows = [
+      diluted,
+      fact('eps', '-0.10', 'USD/share', '2025-12-31:FY', 2025),
+      fact('net_income', '-13270000', 'USD', diluted.period, 2024),
+      fact('shares_diluted', '300000000', 'shares', diluted.period, 2024),
+    ];
+    expect(factCrossAudit(diluted, rows)).toContain('BPA pendiente de auditoría');
+  });
+});
