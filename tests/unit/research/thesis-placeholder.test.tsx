@@ -14,6 +14,9 @@ describe('isPlaceholderThesisText', () => {
     'Sin evidencia de clientes recurrentes en esta versión.',
     'Resumen [placeholder] de la empresa.',
     'Lorem ipsum dolor sit amet.',
+    'Hipótesis sin confirmar: la constelación generaría ingresos recurrentes por operadora.',
+    'Hipótesis aún sin confirmar sobre la demanda de conectividad directa al móvil.',
+    'Sin confirmar: clientes y precios de la primera fase comercial del servicio.',
   ])('marca plantilla: %s', (text) => {
     expect(isPlaceholderThesisText(text)).toBe(true);
   });
@@ -59,6 +62,6 @@ describe('plainSummary con placeholder', () => {
         { titulo: 'Riesgos', parrafos: ['Sin evidencia de demanda recurrente en esta versión del borrador.'] },
       ],
     });
-    expect(summary).toEqual({ what: null, how: null, risks: null });
+    expect(summary).toEqual({ what: null, how: null, risks: null, whatSource: null });
   });
 });
