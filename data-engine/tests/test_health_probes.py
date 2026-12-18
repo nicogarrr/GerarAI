@@ -217,6 +217,13 @@ def test_ready_reports_ready_even_when_optional_probes_hang(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_minio", _hang)
     monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_embeddings", lambda _s: "ok")
+    # El resto de la ronda tambien doblado: sin esto pool/scheduler/schema/
+    # llm corrian reales contra los settings falsos de abajo (schema contra
+    # la BD, ausente en el contenedor del gate pre-deploy).
+    monkeypatch.setattr(main_module, "_probe_pool", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_scheduler", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_schema", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
 
     settings = SimpleNamespace(
         redis_url="redis://127.0.0.1:6399/0",
@@ -278,9 +285,11 @@ def test_ready_reports_object_storage_not_minio(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_embeddings", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
-    # La ronda de readiness incluye scheduler desde su sonda; sin doblarla
-    # el agregado salia degraded aun con todas las demas en ok.
+    # La ronda de readiness incluye scheduler y schema (alembic en head,
+    # #10106); sin doblarlas el agregado salia degraded aun con todas las
+    # demas en ok (en el gate sin BD, schema no puede dar ok real).
     monkeypatch.setattr(main_module, "_probe_scheduler", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_schema", lambda _s: "ok")
 
     _, status, checks = asyncio.run(_gather_ready_full(main_module))
 
@@ -288,6 +297,7 @@ def test_ready_reports_object_storage_not_minio(monkeypatch):
     assert checks["object_storage"] == "ok"
     assert checks["embeddings"] == "ok"
     assert checks["pool"] == "ok"
+    assert checks["schema"] == "ok"
     assert "minio" not in checks
 
 
@@ -303,6 +313,10 @@ def test_ready_degrades_but_stays_200_on_pool_pressure(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_embeddings", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
+    # Scheduler/schema dobladas: el degraded debe venir solo del pool, no
+    # de sondas reales (schema sin BD en el gate).
+    monkeypatch.setattr(main_module, "_probe_scheduler", lambda _s: "ok")
+    monkeypatch.setattr(main_module, "_probe_schema", lambda _s: "ok")
 
     code, status, checks = asyncio.run(_gather_ready_full(main_module))
 
@@ -360,6 +374,10 @@ def test_ready_degrades_but_stays_200_on_optional_dependency_down(monkeypatch, f
         "_probe_queues",
         "_probe_embeddings",
         "_probe_llm",
+        # Scheduler/schema tambien en ok: el degraded viene solo de la
+        # opcional caida parametrizada, no de sondas reales sin BD.
+        "_probe_scheduler",
+        "_probe_schema",
     ):
         monkeypatch.setattr(
             main_module,
@@ -486,7 +504,8 @@ def test_ready_concurrente_coalesce_en_una_ronda(monkeypatch):
 
     for probe in ("_probe_database", "_probe_redis", "_probe_qdrant",
                   "_probe_minio", "_probe_pool", "_probe_queues",
-                  "_probe_embeddings", "_probe_llm"):
+                  "_probe_embeddings", "_probe_llm",
+                  "_probe_scheduler", "_probe_schema"):
         monkeypatch.setattr(main_module, probe, _counting(probe))
 
     async def _burst():
@@ -497,16 +516,17 @@ def test_ready_concurrente_coalesce_en_una_ronda(monkeypatch):
     assert all(r.status_code == 200 for r in responses)
     assert sorted(calls) == sorted(
         ["_probe_database", "_probe_redis", "_probe_qdrant", "_probe_minio",
-         "_probe_pool", "_probe_queues", "_probe_embeddings", "_probe_llm"])
+         "_probe_pool", "_probe_queues", "_probe_embeddings", "_probe_llm",
+         "_probe_scheduler", "_probe_schema"])
     # Cache corta tras completar (15-dic-2026): la llamada secuencial
     # inmediata sirve la misma ronda sin re-sondear; expirado el TTL,
     # la siguiente sondea fresco.
     asyncio.run(main_module.health_ready())
-    assert len(calls) == 8
+    assert len(calls) == 10
     expires_at, status_code, content = main_module._READY_CACHE
     main_module._READY_CACHE = (0.0, status_code, content)
     asyncio.run(main_module.health_ready())
-    assert len(calls) == 16
+    assert len(calls) == 20
 
 
 def test_ready_cachea_tambien_el_fallo_y_expira(monkeypatch):
@@ -520,7 +540,7 @@ def test_ready_cachea_tambien_el_fallo_y_expira(monkeypatch):
 
     for probe in ("_probe_redis", "_probe_qdrant", "_probe_minio",
                   "_probe_pool", "_probe_queues", "_probe_embeddings",
-                  "_probe_scheduler", "_probe_llm"):
+                  "_probe_scheduler", "_probe_llm", "_probe_schema"):
         monkeypatch.setattr(main_module, probe, lambda _settings: "ok")
     monkeypatch.setattr(main_module, "_probe_database", _db_caida)
 
