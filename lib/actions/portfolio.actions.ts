@@ -21,7 +21,7 @@ import { importRejection, type ImportRejection } from '@/lib/portfolio/import-re
 import { transactionCurrencyCode } from '@/lib/portfolio/transaction-currency';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { ledgerRejection } from '@/lib/portfolio/ledger-rejection';
-import { unverifiedCostBasis, type UnverifiedCostBasis } from '@/lib/portfolio/cartera-canonical';
+import { aggregatedUnitCost, unverifiedCostBasis, type UnverifiedCostBasis } from '@/lib/portfolio/cartera-canonical';
 import { allocationWeightBySymbol } from '@/lib/portfolio-allocation';
 import { requestLocale } from '@/lib/research/backend-error-locale';
 import { transactionFiltersQuery, type TransactionFilters } from '@/lib/portfolio/transaction-filters';
@@ -558,6 +558,7 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
             rows.every((item) => pick(item) !== null)
                 ? rows.reduce((sum, item) => sum + (pick(item) as number), 0)
                 : null;
+        const activeRows = rows.filter((item) => item.quantity !== 0);
         const holding: PortfolioHolding = rows.length === 1 ? first : {
             ...first,
             quantity: rows.reduce((sum, item) => sum + item.quantity, 0),
@@ -570,38 +571,49 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
             fxMissing: rows.some((item) => item.fxMissing),
             quoteMissing: rows.some((item) => item.quoteMissing),
             valuationHold: rows.find((item) => item.valuationHold)?.valuationHold ?? null,
-            costReviewMessage: rows.find((item) => item.costReviewMessage)?.costReviewMessage ?? null,
+            costReviewMessage: activeRows.find((item) => item.costReviewMessage)?.costReviewMessage ?? null,
             // La estimación sin verificar agregada solo existe si TODAS
             // las filas la traen con la misma procedencia y divisa: el
             // spread heredaba la de la primera fila como si fuera el
             // total de la posición agregada.
             avgPriceUnverified: null,
-            nativeCostUnverified: sumKnown((item) => item.nativeCostUnverified ?? null),
-            nativeGainUnverified: sumKnown((item) => item.nativeGainUnverified ?? null),
-            costUnverifiedBasis: rows.every((item) => item.costUnverifiedBasis && item.costUnverifiedBasis === rows[0].costUnverifiedBasis)
-                ? rows[0].costUnverifiedBasis ?? null
+            nativeCostUnverified: activeRows.length > 0 && activeRows.every((item) => item.nativeCostUnverified != null)
+                ? activeRows.reduce((sum, item) => sum + (item.nativeCostUnverified as number), 0)
                 : null,
-            costUnverifiedCurrency: rows.every((item) => item.costUnverifiedCurrency && item.costUnverifiedCurrency === rows[0].costUnverifiedCurrency)
-                ? rows[0].costUnverifiedCurrency ?? null
+            nativeGainUnverified: activeRows.length > 0 && activeRows.every((item) => item.nativeGainUnverified != null)
+                ? activeRows.reduce((sum, item) => sum + (item.nativeGainUnverified as number), 0)
                 : null,
-            costUnverifiedTradesQuantity: sumKnown((item) => item.costUnverifiedTradesQuantity ?? null),
+            // Procedencia solo si TODAS las filas abiertas en revisión
+            // comparten la misma y ninguna verificada entra en la media:
+            // si la cifra combina coste verificado y estimación, la
+            // etiqueta honesta es la genérica «sin verificar» (la misma
+            // que el aviso combinado del gráfico).
+            costUnverifiedBasis: activeRows.length > 0
+                && activeRows.every((item) => item.costReviewMessage)
+                && activeRows.every((item) => item.costUnverifiedBasis && item.costUnverifiedBasis === activeRows[0].costUnverifiedBasis)
+                ? activeRows[0].costUnverifiedBasis ?? null
+                : null,
+            costUnverifiedCurrency: activeRows.length > 0
+                && activeRows.every((item) => item.costReviewMessage)
+                && activeRows.every((item) => item.costUnverifiedCurrency && item.costUnverifiedCurrency === activeRows[0].costUnverifiedCurrency)
+                ? activeRows[0].costUnverifiedCurrency ?? null
+                : null,
+            costUnverifiedTradesQuantity: activeRows.length > 0 && activeRows.every((item) => item.costUnverifiedTradesQuantity != null)
+                ? activeRows.reduce((sum, item) => sum + (item.costUnverifiedTradesQuantity as number), 0)
+                : null,
             asOf: rows.map((item) => item.asOf).filter(Boolean).sort()[0] ?? first.asOf ?? null,
         };
         if (rows.length > 1) {
             holding.gainPercent = holding.cost !== null && holding.cost > 0 && holding.gain !== null
                 ? (holding.gain / holding.cost) * 100
                 : null;
-            // Precio medio ponderado solo si todas las filas comparten divisa
-            // nativa, traen precio medio y la cantidad es positiva; si no,
-            // null = sin dato (la UI lo pinta N/D, nunca 0).
-            const sameCurrency = rows.every((item) => item.nativeCurrency === first.nativeCurrency);
-            holding.avgPrice = sameCurrency && holding.quantity > 0 && rows.every((item) => item.avgPrice !== null)
-                ? rows.reduce((sum, item) => sum + (item.avgPrice as number) * item.quantity, 0) / holding.quantity
-                : null;
-            holding.avgPriceUnverified = holding.costUnverifiedBasis && holding.quantity > 0
-                && rows.every((item) => item.avgPriceUnverified !== null && item.avgPriceUnverified !== undefined)
-                ? rows.reduce((sum, item) => sum + (item.avgPriceUnverified as number) * item.quantity, 0) / holding.quantity
-                : null;
+            // Precio medio con la misma regla que la línea del gráfico
+            // (aggregatedUnitCost): filas abiertas, sin cortos, coste
+            // efectivo por fila. Panel y gráfico enseñan la misma cifra
+            // o la misma ausencia etiquetada, nunca una sí y otra no.
+            const unitCost = aggregatedUnitCost(rows);
+            holding.avgPrice = unitCost.avgPrice;
+            holding.avgPriceUnverified = unitCost.avgPriceUnverified;
         }
         // Misma regla que el donut de cartera y el badge de la watchlist:
         // el coste pendiente de conciliación no excluye del peso; la
