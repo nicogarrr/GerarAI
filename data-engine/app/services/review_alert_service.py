@@ -26,6 +26,21 @@ def _severity(materiality_score: int, negative: bool = False) -> str:
     return "low"
 
 
+def alert_severity(materiality_score: int, impact_direction: str) -> str:
+    """Severidad del aviso al usuario, no la prioridad de la revisión.
+
+    La materialidad sola no crea una alta: un hecho neutro muy material
+    se lee en la revisión, pero no pide acción hoy (como mucho
+    «medium», el mismo techo que el triaje aplica en lectura cuando la
+    dirección consta). Crítica solo con lado adverso confirmado.
+    """
+    direction = (impact_direction or "").strip().lower()
+    severity = _severity(materiality_score, direction == "negative")
+    if direction == "neutral":
+        return "medium" if severity in ("critical", "high") else severity
+    return severity
+
+
 class ReviewAlertService:
     def create_review(
         self,
@@ -135,7 +150,7 @@ class ReviewAlertService:
             company_id=company_id,
             review_id=review.id,
             alert_type=review_type,
-            severity=review.priority,
+            severity=alert_severity(materiality_score, impact_direction),
             title=title,
             message=summary,
             fingerprint_parts=[
@@ -147,6 +162,13 @@ class ReviewAlertService:
             ],
             metadata={
                 **(metadata or {}),
+                # La evidencia que el triaje necesita para discriminar
+                # severidad: sin dirección ni evento enlazado, una
+                # revisión neutra/positiva heredaba «alta» por
+                # materialidad y la bandeja no podía caparla.
+                "impact_direction": impact_direction,
+                "materiality_score": materiality_score,
+                **({"news_event_id": news_event_id} if news_event_id is not None else {}),
                 **(
                     {"evidence_identity": evidence_identity}
                     if (evidence_identity := (
