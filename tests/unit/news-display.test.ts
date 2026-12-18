@@ -448,7 +448,9 @@ describe('dedupe transitivo: la copia absorbida sigue identificando la historia'
             url: 'https://www.yahoo.example/story-1?utm_source=feed',
             date: '2026-12-14T10:00:00Z',
         };
-        const out = dedupeNewsEvents([a, c]);
+        // Fixture tipado con el contrato del evento: `c` no trae
+        // coverage_count y sin el genérico la unión no lo expone.
+        const out = dedupeNewsEvents<NewsDedupeEvent>([a, c]);
         expect(out).toHaveLength(1);
         expect(out[0].coverage_count).toBe(3);
     });
