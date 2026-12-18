@@ -153,19 +153,32 @@ export function fairValueLabelText(label: string, locale: string = 'es'): string
     if (label.endsWith(bandSuffix)) {
         return `${fairValueLabelText(label.slice(0, -bandSuffix.length), locale)} · outside plausibility band`;
     }
-    const thesis = /^Tesis publicada v(\d+)( \(antigua\))?$/.exec(label);
-    if (thesis) return `Published thesis v${thesis[1]}${thesis[2] ? ' (old)' : ''}`;
-    // El motor rotula «Motor de valoración[( (orientativo))][ · valor esperado]» y puede
+    // La etiqueta canónica dice qué cifra es el valor (« · valor esperado»
+    // o « · escenario base») salga de la tesis o del motor: cartera pinta
+    // la misma que la ficha y el memo, también en inglés.
+    const thesis = /^Tesis publicada v(\d+)( \(antigua\))?( · (?:valor esperado|escenario base))?/.exec(label);
+    if (thesis) {
+        const tail = label.slice(thesis[0].length)
+            .replaceAll(' · con inputs estimados', ' · with estimated inputs')
+            .replaceAll(' · con avisos del modelo', ' · with model warnings')
+            .replaceAll(' · fuera de banda de plausibilidad', ' · outside plausibility band');
+        const figure = thesis[3] === ' · valor esperado' ? ' · expected value'
+            : thesis[3] === ' · escenario base' ? ' · base scenario' : '';
+        return `Published thesis v${thesis[1]}${thesis[2] ? ' (old)' : ''}${figure}${tail}`;
+    }
+    // El motor rotula «Motor de valoración[( (orientativo))][ · valor esperado|escenario base]» y puede
     // encadenar sufijos fijos (« · con inputs estimados», « · con avisos del modelo») o el
     // método (texto libre). Se traducen la base y los sufijos fijos; el método pasa tal cual.
-    const engine = /^Motor de valoración( \(orientativo\))?( · valor esperado)?/.exec(label);
+    const engine = /^Motor de valoración( \(orientativo\))?( · (?:valor esperado|escenario base))?/.exec(label);
     if (engine) {
         const tail = label
             .slice(engine[0].length)
             .replaceAll(' · con inputs estimados', ' · with estimated inputs')
             .replaceAll(' · con avisos del modelo', ' · with model warnings')
             .replaceAll(' · fuera de banda de plausibilidad', ' · outside plausibility band');
-        return `Valuation engine${engine[1] ? ' (indicative)' : ''}${engine[2] ? ' · expected value' : ''}${tail}`;
+        const figure = engine[2] === ' · valor esperado' ? ' · expected value'
+            : engine[2] === ' · escenario base' ? ' · base scenario' : '';
+        return `Valuation engine${engine[1] ? ' (indicative)' : ''}${figure}${tail}`;
     }
     const known: Record<string, string> = {
         'Valor justo': 'Fair value',
