@@ -9,7 +9,12 @@ from sqlalchemy.orm import Session
 
 from app.models import Company, Position
 from app.services.llm_router import route_model
-from app.services.news_relevance import ANALYST_MAX_MATERIALITY, is_analyst_action_headline
+from app.services.news_relevance import (
+    ANALYST_MAX_MATERIALITY,
+    genre_materiality_cap,
+    is_analyst_action_headline,
+    news_genre_tier,
+)
 from app.services.position_value import position_base_value
 from app.services.source_hierarchy_service import SourceTier, classify_source
 
@@ -441,9 +446,20 @@ class MaterialityService:
         if analyst_note and materiality > ANALYST_MAX_MATERIALITY:
             materiality = ANALYST_MAX_MATERIALITY
             reasons.append(f"nota de analista sin hecho => max {ANALYST_MAX_MATERIALITY}")
+        # Género editorial en ingesta, no solo en lectura: opinión/lista
+        # con vocabulario material (o un término crítico citado) nacía
+        # en 9-10 con requires_update y solo la lectura lo capaba a 2,
+        # dejando el flag incoherente en cada superficie que lo lee.
+        # Mismo techo que effective_materiality (genre_materiality_cap);
+        # sin titular (análisis manual) no hay género que declarar.
+        genre_cap = genre_materiality_cap(headline, source_tier.key) if headline else None
+        if genre_cap is not None and materiality > genre_cap:
+            materiality = int(genre_cap)
+            reasons.append(f"genero editorial sin hecho => max {int(genre_cap)}")
+        opinion_or_list = bool(headline) and news_genre_tier(headline, source_tier.key) == 2
         materiality = max(1, min(materiality, 10))
         requires_update = materiality >= 7 or (portfolio_weight >= 0.10 and materiality >= 6)
-        if analyst_note or (body_only and not critical_hits):
+        if analyst_note or opinion_or_list or (body_only and not critical_hits):
             # Ni la nota de analista ni el vocabulario del cuerpo abren
             # revisión de tesis: el hecho que la abre se declara.
             if requires_update:
