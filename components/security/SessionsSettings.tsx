@@ -9,6 +9,7 @@ import {
     revokeAccountSession,
     revokeOtherAccountSessions,
     type AccountSession,
+    type SessionsResult,
 } from '@/lib/actions/sessions.actions';
 import { useLocale, useT } from '@/lib/i18n/client';
 
@@ -37,17 +38,23 @@ export default function SessionsSettings() {
     const [sessions, setSessions] = useState<AccountSession[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
+    const [refreshPending, setRefreshPending] = useState(false);
+    const [loading, setLoading] = useState(false);
 
     const load = useCallback(async () => {
+        setLoading(true);
         setError(null);
         try {
             const result = await listAccountSessions();
             if (result.success) {
                 setSessions(result.sessions);
+                setRefreshPending(false);
                 return;
             }
         } catch {
             // Un fallo de transporte también debe salir del estado de carga.
+        } finally {
+            setLoading(false);
         }
         setError(t('security.sessions.failed'));
     }, [t]);
@@ -57,11 +64,17 @@ export default function SessionsSettings() {
         void load();
     }, [load]);
 
-    const act = async (key: string, run: () => Promise<{ success: boolean; message: string; sessions: AccountSession[] }>) => {
+    const act = async (key: string, run: () => Promise<SessionsResult>) => {
         setBusy(key);
         setError(null);
         try {
             const result = await run();
+            if (result.refreshPending) {
+                // No dejar botones activos sobre una lista que ya no es fiable.
+                setSessions(null);
+                setRefreshPending(true);
+                return;
+            }
             if (result.sessions.length > 0 || result.success) setSessions(result.sessions);
             if (!result.success) setError(result.message);
         } catch {
@@ -86,12 +99,15 @@ export default function SessionsSettings() {
                     {error}
                 </div>
             ) : null}
-            {sessions === null && error ? (
-                <Button className="mb-3 min-h-11" onClick={() => void load()} type="button" variant="outline">
+            {refreshPending ? (
+                <p role="status" className="mb-3 text-sm text-gray-300">{t('security.sessions.revokedRefreshPending')}</p>
+            ) : null}
+            {sessions === null && (error || refreshPending) ? (
+                <Button className="mb-3 min-h-11" disabled={loading} onClick={() => void load()} type="button" variant="outline">
                     {t('common.actions.retry')}
                 </Button>
             ) : null}
-            {sessions === null && !error ? (
+            {sessions === null && !error && (!refreshPending || loading) ? (
                 <p className="text-sm text-gray-400">{t('security.sessions.loading')}</p>
             ) : null}
             {sessions !== null && sessions.length === 0 ? (

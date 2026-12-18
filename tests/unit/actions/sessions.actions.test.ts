@@ -92,6 +92,19 @@ describe('revokeAccountSession', () => {
             expect.objectContaining({ body: { token: 'token-otra-secreto' } }),
         );
     });
+    it('un cierre confirmado no falla por no poder volver a leer la lista', async () => {
+        m.listSessions.mockResolvedValueOnce(SESSIONS).mockRejectedValueOnce(new Error('refresh fixture'));
+        await expect(revokeAccountSession('s-otra')).resolves.toMatchObject({
+            success: true, refreshPending: true, sessions: [],
+        });
+        expect(m.revokeSession).toHaveBeenCalledTimes(1);
+        expect(m.listSessions).toHaveBeenCalledTimes(2);
+    });
+    it('no anuncia cierre ni refresca si la revocación responde status=false', async () => {
+        m.revokeSession.mockResolvedValueOnce({ status: false });
+        await expect(revokeAccountSession('s-otra')).resolves.toMatchObject({ success: false });
+        expect(m.listSessions).toHaveBeenCalledTimes(1);
+    });
     it('un id ajeno o inexistente no revoca nada', async () => {
         const r = await revokeAccountSession('s-de-otro-usuario');
         expect(r.success).toBe(false);
@@ -106,6 +119,14 @@ describe('revokeAccountSession', () => {
 });
 
 describe('revokeOtherAccountSessions', () => {
+    it('cierre múltiple confirmado: ofrece refrescar sin repetir el cierre', async () => {
+        m.listSessions.mockRejectedValueOnce(new Error('refresh fixture'));
+        await expect(revokeOtherAccountSessions()).resolves.toMatchObject({
+            success: true, refreshPending: true, sessions: [],
+        });
+        expect(m.revokeOtherSessions).toHaveBeenCalledTimes(1);
+        expect(m.listSessions).toHaveBeenCalledTimes(1);
+    });
     it('cierra las demas y devuelve la lista resultante', async () => {
         m.listSessions.mockResolvedValueOnce([SESSIONS[0]]);
         const r = await revokeOtherAccountSessions();

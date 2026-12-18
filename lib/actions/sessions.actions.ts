@@ -28,6 +28,7 @@ export type SessionsResult = {
     success: boolean;
     message: string;
     sessions: AccountSession[];
+    refreshPending?: true;
 };
 
 type RawSession = {
@@ -84,6 +85,12 @@ export async function listAccountSessions(): Promise<SessionsResult> {
     }
 }
 
+async function refreshAfterRevocation(message: string): Promise<SessionsResult> {
+    const refreshed = await listAccountSessions();
+    if (!refreshed.success) return { success: true, message, sessions: [], refreshPending: true };
+    return { ...refreshed, message };
+}
+
 export async function revokeAccountSession(sessionId: string): Promise<SessionsResult> {
     await requireAuthenticatedUser();
     try {
@@ -104,12 +111,12 @@ export async function revokeAccountSession(sessionId: string): Promise<SessionsR
             };
         }
         const auth = await getAuth();
-        await auth.api.revokeSession({
+        const result = await auth.api.revokeSession({
             headers: await headers(),
             body: { token: target.token },
         });
-        const after = await listAccountSessions();
-        return { ...after, message: 'Sesión cerrada.' };
+        if (result.status !== true) throw new Error('Session revocation not confirmed');
+        return await refreshAfterRevocation('Sesión cerrada.');
     } catch (error) {
         console.error('revokeAccountSession failed:', error instanceof Error ? error.name : 'unknown');
         return {
@@ -124,9 +131,9 @@ export async function revokeOtherAccountSessions(): Promise<SessionsResult> {
     await requireAuthenticatedUser();
     try {
         const auth = await getAuth();
-        await auth.api.revokeOtherSessions({ headers: await headers() });
-        const after = await listAccountSessions();
-        return { ...after, message: 'Se han cerrado las demás sesiones.' };
+        const result = await auth.api.revokeOtherSessions({ headers: await headers() });
+        if (result.status !== true) throw new Error('Session revocation not confirmed');
+        return await refreshAfterRevocation('Se han cerrado las demás sesiones.');
     } catch (error) {
         console.error('revokeOtherAccountSessions failed:', error instanceof Error ? error.name : 'unknown');
         return {
