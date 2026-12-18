@@ -2,8 +2,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OnlineBanner } from '@/components/OnlineBanner';
-import { ServiceStatusBanner } from '@/components/system/ServiceStatusBanner';
+import { isProviderDataRoute, ServiceStatusBanner } from '@/components/system/ServiceStatusBanner';
 import { createTranslator } from '@/lib/i18n/translate';
+
+let mockPathname = '/inicio';
+vi.mock('next/navigation', () => ({ usePathname: () => mockPathname }));
 
 const t = createTranslator('es');
 const labels = {
@@ -28,7 +31,9 @@ describe('ServiceStatusBanner', () => {
         visibility = 'visible';
         vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
         vi.stubGlobal('fetch', probe.mockReset());
+        mockPathname = '/inicio';
         window.sessionStorage.clear();
+        window.localStorage.clear();
     });
 
     afterEach(() => {
@@ -256,7 +261,7 @@ describe('ServiceStatusBanner', () => {
             .toEqual([expect.stringContaining('Sin conexión')]);
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
-    it('el aviso de limitaciones se puede cerrar por sesión y una caída lo reabre', async () => {
+    it('el aviso de limitaciones se puede cerrar de forma persistente y una caída lo reabre', async () => {
         probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }))
             .mockResolvedValueOnce(Response.json({ status: 'degraded' }))
             .mockResolvedValueOnce(Response.json({ status: 'down' }, { status: 503 }));
@@ -275,7 +280,7 @@ describe('ServiceStatusBanner', () => {
     it('cerrar un degradado no esconde el siguiente incidente del mismo tipo', async () => {
         // Cierre del incidente de las 10:00, recuperación y un degradado
         // nuevo a las 18:00: con la firma solo por tipo, el segundo
-        // nacía ya cerrado en sessionStorage y no avisaba en la sesión.
+        // nacía ya cerrado en localStorage y no avisaba más.
         probe.mockResolvedValueOnce(Response.json(
                 { status: 'degraded', since: '2026-12-17T09:00:00.000Z' }))
             .mockResolvedValueOnce(Response.json(
@@ -293,10 +298,87 @@ describe('ServiceStatusBanner', () => {
         // Recuperación: retira el cierre guardado.
         await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
         expect(screen.getByRole('status')).toBeEmptyDOMElement();
-        expect(window.sessionStorage.getItem('gerarai:service-banner-dismissed')).toBeNull();
+        expect(window.localStorage.getItem('gerarai:service-banner-dismissed')).toBeNull();
         // Incidente nuevo del mismo tipo: vuelve a avisar.
         await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
         expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+    });
+
+
+    it('isProviderDataRoute: precio/fundamentales sí; comunidad/ajustes/biblioteca/moderación no', () => {
+        for (const path of ['/', '/inicio', '/portfolio', '/watchlist', '/stocks/AAPL',
+            '/research/ASTS', '/research/ASTS/tesis', '/empresa/ASTS', '/mercados',
+            '/screener', '/en/inicio', '/en/research/ASTS']) {
+            expect(isProviderDataRoute(path), path).toBe(true);
+        }
+        for (const path of ['/comunidad', '/comunidad/inversor/ana', '/settings',
+            '/settings/perfil', '/knowledge', '/moderacion', '/estado',
+            '/research/news', '/research/sources', '/research/assistant',
+            '/research/ASTS/foro', '/inversores/cartas', null]) {
+            expect(isProviderDataRoute(path), String(path)).toBe(false);
+        }
+    });
+
+    it('solo proveedores degradados: avisa en precio/fundamentales, no en comunidad/ajustes/biblioteca/moderación', async () => {
+        probe.mockResolvedValue(Response.json({
+            status: 'degraded', since: '2026-12-17T15:35:00.000Z',
+            components: { web: 'ok', engine: 'ok', providers: 'degraded', llm: 'ok' },
+            providerIssues: [{ key: 'yahoo_finance', name: 'Yahoo Finance', reason: 'rate_limited' }],
+        }));
+        mockPathname = '/comunidad';
+        const { rerender } = render(<ServiceStatusBanner {...labels} />);
+        await act(async () => {});
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        for (const path of ['/settings', '/knowledge', '/moderacion']) {
+            mockPathname = path;
+            rerender(<ServiceStatusBanner {...labels} />);
+            expect(screen.getByRole('status'), path).toBeEmptyDOMElement();
+        }
+        mockPathname = '/stocks/AAPL';
+        rerender(<ServiceStatusBanner {...labels} />);
+        expect(screen.getByRole('status')).toHaveTextContent(/Yahoo Finance \(límite de peticiones\)/);
+        expect(screen.getByRole('status')).toHaveTextContent(/proveedor de respaldo o la última copia guardada/);
+        expect(screen.getByRole('status')).toHaveTextContent(/fecha declarada en cada pantalla/);
+    });
+
+    it('degradado genérico y caída siguen globales fuera de rutas de precio', async () => {
+        mockPathname = '/comunidad';
+        probe.mockResolvedValueOnce(Response.json({
+            status: 'degraded',
+            components: { web: 'ok', engine: 'ok', database: 'degraded', providers: 'degraded', llm: 'ok' },
+            providerIssues: [{ key: 'yahoo_finance', name: 'Yahoo Finance', reason: 'circuit_open' }],
+        })).mockResolvedValueOnce(Response.json({ status: 'down' }, { status: 503 }));
+        await show();
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+        mockPathname = '/settings';
+        await act(async () => { fireEvent.click(retry()); });
+        expect(screen.getByRole('status')).toHaveTextContent(t('ui.system.maintenanceBanner'));
+    });
+
+    it('el cierre persiste al remontar con la misma firma y un since nuevo reabre', async () => {
+        const incident = (since: string) => Response.json({
+            status: 'degraded', since,
+            components: { web: 'ok', engine: 'ok', providers: 'degraded', llm: 'ok' },
+            providerIssues: [{ key: 'yahoo_finance', name: 'Yahoo Finance', reason: 'rate_limited' }],
+        });
+        probe.mockResolvedValue(incident('2026-12-17T09:00:00.000Z'));
+        const first = render(<ServiceStatusBanner {...labels} />);
+        await act(async () => {});
+        expect(screen.getByRole('status')).toHaveTextContent(/Yahoo Finance/);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cerrar' })); });
+        expect(window.localStorage.getItem('gerarai:service-banner-dismissed'))
+            .toContain('yahoo_finance:rate_limited:2026-12-17T09:00:00.000Z');
+        first.unmount();
+        // Remontaje (otra pestaña/visita) con el mismo incidente: cerrado.
+        const second = render(<ServiceStatusBanner {...labels} />);
+        await act(async () => {});
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        second.unmount();
+        // Mismo proveedor y motivo, since nuevo: es otro incidente.
+        probe.mockResolvedValue(incident('2026-12-17T17:00:00.000Z'));
+        render(<ServiceStatusBanner {...labels} />);
+        await act(async () => {});
+        expect(screen.getByRole('status')).toHaveTextContent(/Yahoo Finance/);
     });
 
     it('no aborta a los 5 s: el presupuesto cliente contiene al servidor (8 s)', async () => {
