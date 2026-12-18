@@ -481,6 +481,8 @@
     "groupedOther": "{count} copies of the same event are already grouped into a single alert.",
     "acknowledgedOne": "There is also 1 already-acknowledged event, outside the open count.",
     "acknowledgedOther": "There are also {count} already-acknowledged events, outside the open count.",
+    "staleOne": "There is also 1 expired informational alert (low/info older than 30 days), outside the open count and bulk-archivable.",
+    "staleOther": "There are also {count} expired informational alerts (low/info older than 30 days), outside the open count and bulk-archivable.",
     "severityBreakdownOne": "1 open event remains: Critical ×{critical} · High ×{high} · Medium ×{medium} · Low ×{low} · Info ×{info}.",
     "severityBreakdownOther": "{total} open events remain: Critical ×{critical} · High ×{high} · Medium ×{medium} · Low ×{low} · Info ×{info}.",
     "archiveButton": "Archive old alerts",
