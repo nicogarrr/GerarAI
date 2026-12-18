@@ -200,7 +200,12 @@ describe('getNewsWithFallback', () => {
         const news = await getNewsWithFallback(['IBE.MC', 'NVDA'], 6);
         expect(news).toHaveLength(6);
         expect(news.filter((a) => a.url.includes('nvda-5'))).toHaveLength(1);
-        expect(news.some((a) => a.url.includes('nvda-0'))).toBe(false);
+        // El rango material decide el corte: los resultados (nvda-0, lo más
+        // antiguo) entran y el genérico nvda-4 queda fuera; lo devuelto
+        // sigue cronológico.
+        expect(news.some((a) => a.url.includes('nvda-0'))).toBe(true);
+        expect(news.some((a) => a.url.includes('nvda-4'))).toBe(false);
+        expect(news.map((a) => a.datetime)).toEqual([...news.map((a) => a.datetime)].sort((x, y) => y - x));
         expect(news.some((a) => a.related === 'IBE.MC')).toBe(true);
     });
 
@@ -240,6 +245,9 @@ it('Finnhub-only en el agregador: conserva una empresa de cartera más antigua q
     expect(calls).toHaveLength(2);
     expect(calls.every((url) => url.includes('/company-news?'))).toBe(true);
     expect(news).toHaveLength(6);
-    expect(news[0]).toMatchObject({ related: 'IBE.MC', url: olderIberdrola.url });
+    // IBE entra en la selección aunque sea más antigua; lo devuelto va
+    // cronológico, así que no encabeza la lista.
+    expect(news).toContainEqual(expect.objectContaining({ related: 'IBE.MC', url: olderIberdrola.url }));
+    expect(news.map((a) => a.datetime)).toEqual([...news.map((a) => a.datetime)].sort((x, y) => y - x));
     expect(news.filter(({ url }) => url.includes('/nvda-0'))).toHaveLength(1);
 });
