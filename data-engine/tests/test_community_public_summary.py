@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.core.database  # noqa: F401 - registra listeners de tenant
-from app.models import CommunityProfile, KnowledgeDocument
+from app.models import CommunityProfile, KnowledgeDocument, Tenant
 from app.models.community_thesis import (
     CommunityThesisComment,
     CommunityThesisPublication,
@@ -108,4 +108,35 @@ def test_public_summary_no_cuenta_perfiles_aparcados():
         ])
         session.commit()
         assert service.public_summary(session)["public_profiles"] == 1
+    eng.dispose()
+
+
+def test_public_summary_no_cuenta_tenant_demo_con_autor_y_titulo_limpios():
+    # La marca canónica es el tenant: sin demo_/ [DEMO] en el texto, el
+    # seed no puede inflar las cifras públicas.
+    eng = sa.create_engine("sqlite://", poolclass=StaticPool,
+                           connect_args={"check_same_thread": False})
+    app.core.database.Base.metadata.create_all(eng)
+    factory = sessionmaker(bind=eng, autoflush=False, expire_on_commit=False)
+    with factory() as session:
+        demo = Tenant(external_id="demo-community-limpia",
+                      metadata_={"demo": True, "seed": "community-demo-v1"})
+        session.add(demo)
+        session.flush()
+        pub = _publication(session, tenant_id=demo.id, author="limpia",
+                           visibility="public", title="Tesis limpia")
+        session.add_all([
+            CommunityThesisComment(
+                tenant_id=demo.id, user_id="user-limpia",
+                author_username="limpia", publication_id=pub.id,
+                body="Comentario limpio", status="visible"),
+            CommunityProfile(
+                tenant_id=demo.id, user_id="user-limpia", username="limpia",
+                profile_public=True, portfolio_public=False),
+        ])
+        session.commit()
+        assert service.public_summary(session) == {
+            "public_theses": 0, "authors": 0, "comments": 0,
+            "public_profiles": 0,
+        }
     eng.dispose()

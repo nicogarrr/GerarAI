@@ -360,7 +360,7 @@ async function HubActivitySections({ userId }: { userId: string }) {
             <> · <ThumbsUp aria-hidden className="inline size-4" /> {fmt.formatNumber(post.helpful)}</>
           )}
           {post.thesis_version != null && (
-            <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
+            <> · {t('research.forum.linkedThesis', { ticker: post.ticker, version: post.thesis_version })}</>
           )}
           {post.evidence_url && <> · {t('research.forum.evidence')}</>}
         </span>

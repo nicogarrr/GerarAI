@@ -48,6 +48,7 @@ from app.services import thesis_comments as community
 from app.services.community_demo_visibility import (
     demo_visible,
     is_demo_author,
+    is_demo_tenant,
     not_demo_author,
     not_demo_tenant,
     not_demo_title,
@@ -179,7 +180,9 @@ def _public_profile(db: Session, username: str,
             CommunityProfile.username == _clean_username(username),
             CommunityProfile.profile_public.is_(True),
         ).execution_options(include_all_tenants=True))
-    if row is None or (not demo_visible() and is_demo_author(row.username)
+    if row is None or (not demo_visible()
+                       and (is_demo_author(row.username)
+                            or is_demo_tenant(db, row.tenant_id))
                        and (row.tenant_id, row.user_id) != actor):
         raise CommentError(404, NOT_FOUND)
     return row
@@ -259,6 +262,7 @@ def _not_demo_follower():
     return and_(
         ~ThesisInvestorFollow.user_id.like("demo-user-%"),
         ~ThesisInvestorFollow.user_id.like("e2e-user-%"),
+        not_demo_tenant(ThesisInvestorFollow.tenant_id),
     )
 
 
@@ -281,7 +285,8 @@ def _follow_counts(db: Session, tenant_id: int, user_id: str) -> tuple[int, int]
     if user_id.startswith(("demo-user-", "e2e-user-")) or not demo_visible():
         following_stmt = following_stmt.where(
             ~ThesisInvestorFollow.followed_user_id.like("demo-user-%"),
-            ~ThesisInvestorFollow.followed_user_id.like("e2e-user-%"))
+            ~ThesisInvestorFollow.followed_user_id.like("e2e-user-%"),
+            not_demo_tenant(ThesisInvestorFollow.followed_tenant_id))
     following = db.scalar(
         following_stmt.execution_options(include_all_tenants=True)) or 0
     return int(followers), int(following)
@@ -483,13 +488,16 @@ def discover(db: Session) -> dict:
         CommunityProfile.profile_public.is_(True),
         CommunityProfile.username.not_like("~%"))
     if not demo_visible():
-        stmt = stmt.where(not_demo_author(CommunityProfile.username))
+        stmt = stmt.where(not_demo_author(CommunityProfile.username),
+                          not_demo_tenant(CommunityProfile.tenant_id))
     rows = db.scalars(
         stmt
         # Por alta, no por edición: guardar la bio cada hora no debe
         # mantener un perfil clavado arriba del descubrimiento (spam).
         .order_by(
-            case((not_demo_author(CommunityProfile.username), 0), else_=1),
+            case((and_(not_demo_author(CommunityProfile.username),
+                       not_demo_tenant(CommunityProfile.tenant_id)), 0),
+                 else_=1),
             CommunityProfile.created_at.desc(), CommunityProfile.id.desc())
         .limit(DISCOVER_PAGE)
         .execution_options(include_all_tenants=True)).all()
@@ -527,9 +535,11 @@ def following(db: Session) -> dict:
         # (perfil ni alias de comentario): era la lista donde la
         # cuenta de prueba seguía visible como persona real.
         public_profiles = {pair: row for pair, row in public_profiles.items()
-                           if not is_demo_author(row.username)}
+                           if not is_demo_author(row.username)
+                           and not is_demo_tenant(db, row.tenant_id)}
         aliases = {pair: alias for pair, alias in aliases.items()
-                   if not is_demo_author(alias)}
+                   if not is_demo_author(alias)
+                   and not is_demo_tenant(db, pair[0])}
     followers = _follower_counts(db, set(public_profiles) | aliases.keys())
     profiles = [_summary(row, own_pair=(tenant_id, user_id), followed=pairs,
                          followers=followers) for row in public_profiles.values()]
