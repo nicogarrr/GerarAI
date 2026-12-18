@@ -83,6 +83,6 @@ describe('plainSummary con placeholder', () => {
         { titulo: 'Riesgos', parrafos: ['Sin evidencia de demanda recurrente en esta versión del borrador.'] },
       ],
     });
-    expect(summary).toEqual({ what: null, how: null, risks: null, whatSource: null });
+    expect(summary).toEqual({ what: null, how: null, risks: null });
   });
 });
