@@ -22,7 +22,7 @@ from __future__ import annotations
 import os
 import re
 
-from sqlalchemy import String, and_, cast, column, exists, func, or_, select, table
+from sqlalchemy import String, and_, cast, column, exists, func, literal, or_, select, table
 
 
 def demo_visible() -> bool:
@@ -134,15 +134,11 @@ def not_demo_title(column):
     )
 
 
-def not_demo_tenant(tenant_id_column):
-    """Tenant real: el seed demo vive en tenants ``demo-community-*``
-    con ``metadata.demo``; una lista suya con autor y título limpios
-    no puede salir como actividad real solo por no llevar la marca en
-    el texto. Por tenant/flag, no por lista concreta."""
+def _demo_tenant_exists(tenant_id_column):
     tenants = table(
         "tenants", column("id"), column("external_id"), column("metadata"))
     metadata_text = func.lower(cast(tenants.c.metadata, String))
-    demo_tenant = exists(select(tenants.c.id).where(
+    return exists(select(tenants.c.id).where(
         tenants.c.id == tenant_id_column,
         or_(
             func.lower(tenants.c.external_id).like("demo-community-%"),
@@ -152,7 +148,25 @@ def not_demo_tenant(tenant_id_column):
             metadata_text.like('%"seed": "community-demo%'),
         ),
     ))
-    return or_(tenant_id_column.is_(None), ~demo_tenant)
+
+
+def not_demo_tenant(tenant_id_column):
+    """Tenant real: el seed demo vive en tenants ``demo-community-*``
+    con ``metadata.demo``; una lista suya con autor y título limpios
+    no puede salir como actividad real solo por no llevar la marca en
+    el texto. Por tenant/flag, no por lista concreta."""
+    return or_(tenant_id_column.is_(None),
+               ~_demo_tenant_exists(tenant_id_column))
+
+
+def is_demo_tenant(db, tenant_id) -> bool:
+    """Mismo contrato para una fila ya leída (enlace directo, voto,
+    seguir): sin tenant o tenant desconocido no es demo, como en SQL."""
+    if tenant_id is None:
+        return False
+    return bool(db.scalar(
+        select(_demo_tenant_exists(literal(tenant_id)))
+        .execution_options(include_all_tenants=True)))
 
 
 def not_demo_body(column):
