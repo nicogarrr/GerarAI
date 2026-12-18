@@ -5,6 +5,7 @@ import { CanonicalFairValueInline } from '@/components/research/CanonicalFairVal
 import { fetchHoldingSignals } from '@/lib/portfolio/holding-signals-fetch';
 import {
     dcaLevelText,
+    fairValueGapAbsenceReason,
     fairValueGapPercent,
     type HoldingSignals,
     type HoldingSignalsWithFailures,
@@ -123,6 +124,10 @@ export function FairValueLine({
     // título/aria, no repetido como texto en cada fila.
     if (!fair) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.noFairValueTitle')} aria-label={ti('portfolio.holdingSignals.noFairValueTitle')}>—</span>;
     const gap = fairValueGapPercent(price, priceCurrency, fair);
+    // Sin margen, la fila dice por qué (misma puerta que lo retiene): una
+    // cifra pelada junto a filas con «(+X % vs precio)» se leía como hueco.
+    // En cuarentena o con aviso de banda el motivo ya va en su línea.
+    const gapAbsence = gap === null ? fairValueGapAbsenceReason(price, priceCurrency, fair) : null;
     const quarantined = !fair.publishable && Boolean(fair.plausibilityWarning)
         && (fair.plausibilityWarning?.ratioToPrice == null
             || fair.plausibilityWarning.ratioToPrice < 0.2
@@ -149,6 +154,17 @@ export function FairValueLine({
             value={fair.value}
             warnings={fair.warnings}
         />
+        {gapAbsence && !quarantined && !plausibility ? (
+            <p className="mt-0.5 text-right text-xs font-medium text-muted-foreground" data-testid="fair-value-no-margin-reason">
+                {ti(({
+                    indicative: 'portfolio.holdingSignals.noMarginIndicative',
+                    stale: 'portfolio.holdingSignals.noMarginStale',
+                    'out-of-band': 'portfolio.holdingSignals.noMarginOutOfBand',
+                    currency: 'portfolio.holdingSignals.noMarginCurrency',
+                    'no-price': 'portfolio.holdingSignals.noMarginNoPrice',
+                } as const)[gapAbsence])}
+            </p>
+        ) : null}
         {plausibility ? (
             <p className="mt-0.5 text-right text-xs font-medium text-muted-foreground" title={plausibility.message} data-testid="fair-value-plausibility-warning">
                 {plausibility.ratioToPrice !== null && plausibility.band
