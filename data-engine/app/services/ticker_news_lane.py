@@ -28,6 +28,9 @@ from app.core.errors import redact_secrets
 from app.services.company_alias_sources import MAX_SEARCH_TERMS, SEARCH_WINDOW, AliasTerm, alias_hit
 from app.services.connectors.base import ConnectorItem, ConnectorResult
 from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
+
+# Re-exportado: la ruta de noticias lo importa desde este carril.
+from app.services.news_relevance import is_analyst_action_headline as is_analyst_action_headline
 from app.services.spcx_news_identity import is_spacex_listing, spcx_matches_listing
 
 US_EXCHANGE_RE = re.compile(r"NASDAQ|NYSE|AMEX|ARCA|BATS|CBOE", re.IGNORECASE)
@@ -282,32 +285,8 @@ def is_law_firm_solicitation(title: str | None, summary: str | None = None) -> b
 # el lector ve «6 notas de analistas» y puede abrir cada fuente. El
 # explicativo sí sale del flujo: no aporta un hecho que no esté ya en la
 # noticia que explica, y era la mitad del ruido en fichas grandes.
-_ANALYST_ACTION = re.compile(
-    r"\b(?:price target|precio objetivo|target price)\b"
-    r"|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}"
-    r"\b(?:rating|coverage|overweight|underweight|outperform|underperform|"
-    r"neutral|buy|sell|hold)\b"
-    r"|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b"
-    r"|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b"
-    r"|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}"
-    r"\b(?:precio objetivo|recomendaci[oó]n)\b",
-    re.IGNORECASE,
-)
-# Rescate: si la nota trae el hecho (resultados/guidance/operación), es la
-# noticia del hecho con color de analista, no boilerplate agrupable.
-_ANALYST_ACTION_RESCUE = re.compile(
-    r"\b(?:earnings|revenue|guidance|beats?|miss(?:es)?|acquisition|merger|"
-    r"lawsuit|antitrust|dividend|buyback|layoffs?|resultados|ingresos|"
-    r"beneficio|adquisici[oó]n|fusi[oó]n|demanda|dividendo|despidos)\b",
-    re.IGNORECASE,
-)
-
-
-def is_analyst_action_headline(title: str | None) -> bool:
-    """Nota de analista (precio objetivo/rating) sin hecho material propio."""
-    text = (title or "").strip()
-    return bool(text and _ANALYST_ACTION.search(text)
-                and not _ANALYST_ACTION_RESCUE.search(text))
+# La detección de nota de analista vive en news_relevance (única
+# definición: agrupado, materialidad y lectura usan el mismo criterio).
 
 
 _STOCK_MOVE_EXPLAINER = re.compile(
