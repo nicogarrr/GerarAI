@@ -270,3 +270,30 @@ def test_mwrr_posiciones_sin_valorar_motivo_propio():
     result = performance_from_segment(segment, [-0.10])
     assert result["mwrr_xirr"] is None
     assert result["reason"] == "posiciones_sin_valorar"
+
+
+def test_mwrr_motivo_ultima_foto_con_caja_antigua_no_es_tramo_corto():
+    """La foto con caja antigua queda fuera del tramo continuo
+    (daily_return=None): el motivo accionable es la caja, no un
+    genérico «tramo corto» que no dice qué sincronizar."""
+    from types import SimpleNamespace
+
+    from app.services.tearsheet_service import latest_snapshot_blocker
+
+    def snap(day, meta=None):
+        return SimpleNamespace(
+            snapshot_date=date(2026, 12, day), metadata_=meta or {})
+
+    segment = [snap(10), snap(16)]
+    stale = snap(17, {"cash_stale_forward": [
+        {"cash_currency": "EUR", "valuation_date": "2026-12-11"}]})
+    assert latest_snapshot_blocker([*segment, stale], segment) == "caja_antigua"
+    unvalued = snap(17, {"missing_pricing": [{"company_id": 1}]})
+    assert latest_snapshot_blocker(
+        [*segment, unvalued], segment) == "posiciones_sin_valorar"
+    ambiguous = snap(17, {"unexplained_cash_delta": True})
+    assert latest_snapshot_blocker(
+        [*segment, ambiguous], segment) == "flujos_ambiguos"
+    # El tramo llega a la última foto: sin bloqueo posterior que declarar.
+    assert latest_snapshot_blocker(segment, segment) is None
+    assert latest_snapshot_blocker([], []) is None
