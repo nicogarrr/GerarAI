@@ -120,10 +120,13 @@ function headlineKey(value: string | null | undefined): string {
  *    (pares ES/EN del mismo medio, QA ASTS 21-oct-2026). Solo la igualdad
  *    exacta agrupa; textos parecidos sin coincidir no se juntan.
  *  - `c:` contenido (resumen/cuerpo) normalizado con sustancia.
- *  - `u:` URL canónica sin www ni variante amp, conservando los
+ *  - `u:` URL canónica sin presentación (www/m/mobile/amp, sufijos
+ *    /amp/.amp/.html/index.html, percent-encoding), conservando los
  *    parámetros con significado (espejo de canonical_url_key del
  *    backend): `?id=1` y `?id=2` son artículos distintos y la raíz del
- *    dominio sin parámetros no identifica ninguno. */
+ *    dominio sin parámetros no identifica ninguno. La identidad por URL
+ *    no lleva ámbito de ticker: el mismo artículo atribuido a dos
+ *    empresas es el mismo artículo. */
 /** Variantes de la fuente declarada tal como aparece pegada al titular:
  *  «PR Newswire» / «PRNewswire» / «prnewswire.com» son el mismo envoltorio. */
 function sourceKeyVariants(source: string | null | undefined): string[] {
@@ -214,11 +217,16 @@ export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
             const parsed = new URL(event.url);
             let pathname = parsed.pathname;
             try { pathname = decodeURIComponent(pathname); } catch { /* ruta tal cual */ }
-            pathname = pathname
-                .replace(/\/{2,}/g, '/')
-                .replace(/\/(amp|index\.html?)$/i, '')
-                .replace(/\.amp$/i, '')
-                .replace(/\/+$/, '');
+            pathname = pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+            // Sufijos de formato del mismo artículo, en bucle («/amp.html»
+            // -> «/amp» -> «»): espejo de _FORMAT_SUFFIX del backend.
+            for (;;) {
+                const withoutSuffix = pathname
+                    .replace(/\/(?:amp|index\.html?)$|\.(?:amp|html?)$/i, '')
+                    .replace(/\/+$/, '');
+                if (withoutSuffix === pathname) break;
+                pathname = withoutSuffix;
+            }
             // Parámetros con significado ordenados; los de seguimiento
             // (utm_*, fbclid, ref…) no distinguen una copia de otra.
             // Misma lista que canonical_url_key en news_story_cluster.py.
@@ -230,7 +238,18 @@ export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
             // La raíz sin parámetros no identifica ningún artículo: dos
             // noticias enlazadas a la portada del medio no son la misma.
             if (pathname || query) {
-                const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+                // Subdominios de presentación (www/m/mobile/amp), en bucle
+                // y solo si queda un dominio registrable: «m.com» es un
+                // dominio, no la presentación móvil de «com». Espejo de
+                // _PRESENTATION_SUBDOMAINS del backend.
+                let host = parsed.hostname.toLowerCase();
+                for (;;) {
+                    const prefix = ['www.', 'm.', 'mobile.', 'amp.']
+                        .find((candidate) => host.startsWith(candidate)
+                            && host.slice(candidate.length).includes('.'));
+                    if (!prefix) break;
+                    host = host.slice(prefix.length);
+                }
                 keys.add(`u:${host}${pathname || '/'}${query ? `?${query}` : ''}`);
             }
         } catch {
