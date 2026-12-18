@@ -41,15 +41,18 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
   // FALTA DE DATO (p.ej. roic >= wacc sin cobertura de wacc), se dice qué
   // métrica falta y en cuántas empresas; no se inventa el dato que falta.
   // Solo campos de CRITERIOS (el ranking nunca decide pertenencia).
-  const missingFreq = new Map<string, number>();
+  const missingCompanies = new Map<string, Set<number>>();
   for (const row of result.results) {
     for (const criterion of row.criteria) {
       for (const field of criterion.missing_fields ?? []) {
-        missingFreq.set(field, (missingFreq.get(field) ?? 0) + 1);
+        const companies = missingCompanies.get(field) ?? new Set<number>();
+        companies.add(row.company_id);
+        missingCompanies.set(field, companies);
       }
     }
   }
-  const topMissing = [...missingFreq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const topMissing = Array.from(missingCompanies, ([field, companies]) => [field, companies.size] as const)
+    .sort((a, b) => b[1] - a[1]).slice(0, 3);
   const hasMissingData = topMissing.length > 0 || Boolean(result.metrics_without_data?.length);
   const noMatches = result.match_count === 0 && result.company_count > 0 && !hasMissingData;
   return (
