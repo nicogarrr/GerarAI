@@ -25,17 +25,22 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from app.services.alert_triage import OPPORTUNITY_PREFIXES, SEVERITIES, TriageRow, is_open
+from app.services.alert_triage import (
+    SEVERITIES,
+    STALE_NOISE_MIN_AGE,
+    STALE_NOISE_PREFIXES,
+    TriageRow,
+    is_open,
+    is_stale_noise,
+)
 
-ARCHIVE_MIN_AGE = timedelta(days=30)
+# Una sola política de caducidad: la poda segura y la salida del conteo
+# abierto (alert_triage.is_stale_noise) comparten edad y familias.
+ARCHIVE_MIN_AGE = STALE_NOISE_MIN_AGE
 ARCHIVE_STATUSES = ("open", "acknowledged")
 
 # Familias informativas podables cuando ya son baja/info y viejas.
-_ARCHIVABLE_PREFIXES = (
-    *OPPORTUNITY_PREFIXES,
-    "tracked_news", "news", "insider", "filing", "new_filing",
-    "earnings_release", "earnings", "review", "macro", "dividend",
-)
+_ARCHIVABLE_PREFIXES = STALE_NOISE_PREFIXES
 # Nunca en bloque: precio (condición viva) e invalidación de tesis.
 _NEVER_BULK = ("price_above", "price_below", "price_change", "thesis_invalidation")
 
@@ -77,6 +82,7 @@ def backlog_summary(representatives: list[TriageRow], now: datetime) -> dict:
     by_severity = dict.fromkeys(SEVERITIES, 0)
     action_required = 0
     acknowledged_facts = 0
+    stale_facts = 0
     grouped_copies = 0
     archive_candidates = 0
     oldest_days: int | None = None
@@ -86,6 +92,10 @@ def backlog_summary(representatives: list[TriageRow], now: datetime) -> dict:
             # cuenta, y el desglose por severidad tiene que sumar el
             # mismo total que el badge. Viaja aparte, no escondida.
             acknowledged_facts += 1
+        elif is_stale_noise(row, now):
+            # Ruido informativo caducado: fuera del conteo abierto igual
+            # que en la campana, declarado aparte y archivable en bloque.
+            stale_facts += 1
         elif not is_open(row, now):
             continue
         else:
@@ -98,11 +108,12 @@ def backlog_summary(representatives: list[TriageRow], now: datetime) -> dict:
         if is_archive_candidate(row, now):
             archive_candidates += 1
         age = row_age(row, now)
-        if is_open(row, now) and age is not None and age.days >= 0:
+        if is_open(row, now) and not is_stale_noise(row, now) and age is not None and age.days >= 0:
             oldest_days = age.days if oldest_days is None else max(oldest_days, age.days)
     return {
         "open_facts": sum(by_severity.values()),
         "acknowledged_facts": acknowledged_facts,
+        "stale_facts": stale_facts,
         "by_severity": by_severity,
         "action_required": action_required,
         "requires_action": action_required > 0,
