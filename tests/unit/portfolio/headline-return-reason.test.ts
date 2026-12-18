@@ -14,6 +14,10 @@ describe('headlineReturnReasonText', () => {
             .toBe('portfolio.tearsheetExtra.performanceReasons.noContinuousStretch');
         expect(headlineReturnReasonText(t, 'xirr_sin_raiz', null))
             .toBe('portfolio.tearsheetExtra.performanceReasons.noRoot');
+        expect(headlineReturnReasonText(t, 'xirr_varias_raices', null))
+            .toBe('portfolio.tearsheetExtra.performanceReasons.multipleRoots');
+        expect(headlineReturnReasonText(t, 'xirr_raiz_no_verificable', null))
+            .toBe('portfolio.tearsheetExtra.performanceReasons.unverifiedRoots');
         // Motivos accionables separados: caja antigua vs sin valorar.
         expect(headlineReturnReasonText(t, 'caja_antigua', null))
             .toBe('portfolio.tearsheetExtra.performanceReasons.staleCash');

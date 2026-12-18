@@ -1,16 +1,4 @@
-"""Paridad del XIRR con pyxirr frente a la bisección casera anterior.
-
-``solve_xirr`` sustituye el bucle de bisección (200 iteraciones, tres NPV en
-Python por iteración) por pyxirr (Rust). El contrato no cambia: el mismo
-intervalo [-0,9999; 10], ``None`` cuando no hay raíz en él (el estado
-``no_xirr_root``) y la misma tasa (a 1e-6) cuando la hay. Cuando pyxirr no
-puede garantizar la MISMA raíz (sin cambio de signo, varias raíces posibles o
-una respuesta fuera del intervalo) se usa la bisección de siempre.
-
-``_legacy_bisection`` es una copia literal del código anterior de
-``PortfolioIntelligenceService._xirr`` (a partir de ``origin = ...``) y es la
-referencia de la paridad.
-"""
+"""Paridad en tasas únicas y rechazo explícito de resultados ambiguos."""
 
 from __future__ import annotations
 
@@ -99,10 +87,9 @@ CASES: dict[str, list[tuple[date, float]]] = {
         (_d(400), -800.0),
         (_d(800), 1500.0),
     ],
-    # Dos raíces (10 % y 20 %): el NPV tiene el mismo signo en los extremos,
-    # así que ni antes ni ahora hay tasa (no_xirr_root).
+    # Dos raíces (10 % y 20 %): no se publica una sola tasa.
     "dos_raices_10_y_20pct": [(_d(0), -100.0), (_d(365), 230.0), (_d(730), -132.0)],
-    # Tres raíces (0 %, 10 % y 20 %): la bisección elige una de ellas.
+    # Tres raíces: antes la bisección devolvía una arbitrariamente.
     "tres_raices_0_10_20pct": [
         (_d(0), -1000.0 / (1.1 * 1.2)),
         (_d(365), 1000.0 * (1 / 1.1 + 1 / 1.2 + 1 / (1.1 * 1.2))),
@@ -145,6 +132,12 @@ def test_solve_xirr_matches_legacy_bisection(name: str) -> None:
     flows = CASES[name]
     expected = _legacy_bisection(flows)
     got, method = solve_xirr(flows)
+    if name in {"dos_raices_10_y_20pct", "tres_raices_0_10_20pct"}:
+        assert (got, method) == (None, "multiple_roots")
+        return
+    if name == "mismo_dia_suma_cero":
+        assert (got, method) == (None, "no_root")
+        return
     if expected is None:
         assert got is None, (name, got, method)
         return
@@ -158,22 +151,30 @@ def test_simple_flows_use_pyxirr() -> None:
     assert rate == pytest.approx(0.1, abs=1e-9)
 
 
-def test_ambiguous_flows_fall_back_to_bisection() -> None:
-    # Tres raíces (0 %, 10 % y 20 %): la bisección elige una de forma
-    # determinista; pyxirr podría elegir otra, así que se mantiene la bisección.
-    _, method = solve_xirr(CASES["tres_raices_0_10_20pct"])
-    assert method == "bisection_xirr"
-    # Sin cambio de signo neto (suma cero el mismo día): igual que antes.
-    _, method = solve_xirr(CASES["mismo_dia_suma_cero"])
-    assert method == "bisection_xirr"
-
-
 def test_no_root_reports_none() -> None:
     assert solve_xirr(CASES["todo_negativo"]) == (None, "no_root")
     assert solve_xirr(CASES["ganancia_fuera_de_intervalo"]) == (None, "no_root")
-    assert solve_xirr(CASES["dos_raices_10_y_20pct"]) == (None, "no_root")
+    assert solve_xirr(CASES["mismo_dia_suma_cero"]) == (None, "no_root")
 
 
-def test_random_portfolios_mostly_take_the_fast_path() -> None:
-    methods = [solve_xirr(CASES[f"cartera_aleatoria_{seed}"])[1] for seed in range(30)]
-    assert methods.count("pyxirr") >= 20, methods
+def test_long_conventional_dca_still_takes_the_fast_path() -> None:
+    rate, method = solve_xirr(_monthly_dca(180, 100.0, 29_000.0))
+    assert method == "pyxirr"
+    assert rate is not None
+
+
+def test_distinct_roots_inside_a_single_old_grid_cell() -> None:
+    # The polynomial in (1+r) has roots 1.101, 1.104 and 1.3.
+    a, b, c = 1.101, 1.104, 1.3
+    flows = list(zip((_d(0), _d(365), _d(730), _d(1095)), (
+        -100.0, 100.0 * (a + b + c), -100.0 * (a * b + a * c + b * c), 100.0 * a * b * c,
+    ), strict=True))
+    assert solve_xirr(flows) == (None, "multiple_roots")
+
+
+def test_tangent_and_complex_histories_are_not_mislabeled_no_root() -> None:
+    # Same-sign endpoints and a tangent at 10%; uniqueness is unverified.
+    tangent = [(_d(0), -100.0), (_d(365), 220.0), (_d(730), -121.0)]
+    complex_flows = [(_d(i), 100.0 if i % 2 else -100.0) for i in range(65)]
+    assert solve_xirr(tangent) == (None, "unverified_roots")
+    assert solve_xirr(complex_flows) == (None, "unverified_roots")

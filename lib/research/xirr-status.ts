@@ -12,6 +12,8 @@ const XIRR_ND_REASONS: Record<string, TranslationKey> = {
   incomplete_stale_cash_balance: 'portfolio.intelligence.xirrReasons.staleCashBalance',
   insufficient_period: 'portfolio.intelligence.xirrReasons.shortPeriod',
   insufficient_cashflows: 'portfolio.intelligence.xirrReasons.insufficientCashflows',
+  multiple_xirr_roots: 'portfolio.intelligence.xirrReasons.multipleRoots',
+  unverified_xirr_roots: 'portfolio.intelligence.xirrReasons.unverifiedRoots',
   no_xirr_root: 'portfolio.intelligence.xirrReasons.noRoot',
 };
 

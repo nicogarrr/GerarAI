@@ -81,8 +81,8 @@ def test_xirr_dos_raices_no_publica_ninguna():
     flows = [(BASE, -100.0), (BASE + timedelta(days=365), 230.0),
              (BASE + timedelta(days=730), -132.0)]
     assert xirr(flows) is None
-    # La misma ausencia en Inteligencia: una sola semántica.
-    assert solve_xirr(flows) == (None, "no_root")
+    # La misma ausencia en Inteligencia, con su causa real.
+    assert solve_xirr(flows) == (None, "multiple_roots")
 
 
 def test_xirr_fuera_del_intervalo_canonico_no_publica():
@@ -297,3 +297,31 @@ def test_mwrr_motivo_ultima_foto_con_caja_antigua_no_es_tramo_corto():
     # El tramo llega a la última foto: sin bloqueo posterior que declarar.
     assert latest_snapshot_blocker(segment, segment) is None
     assert latest_snapshot_blocker([], []) is None
+
+def test_xirr_varias_raices_mismo_motivo_en_ambas_superficies(db, monkeypatch):
+    from app.services.portfolio_fx_service import PortfolioFXService
+
+    # Tres tasas exactas (10 %, 20 %, 30 %) al descontar estos flujos.
+    today = _freeze_today(monkeypatch)
+    d0 = today - timedelta(days=1095)
+    portfolio = PortfolioFXService().ensure_portfolio(db)
+    for offset, action, amount in [(0, "deposit", "100"), (365, "withdrawal", "360"),
+                                   (730, "deposit", "431")]:
+        db.add(Transaction(
+            portfolio_id=portfolio.id, company_id=None, trade_date=d0 + timedelta(days=offset),
+            action=action, quantity=Decimal("1"), price=Decimal(amount),
+            currency="EUR", external_id=f"mwrr-three-roots-{offset}",
+        ))
+    db.add(CashBalance(currency="EUR", balance=Decimal("171.6"), as_of=today))
+    db.commit()
+
+    rate, trace = PortfolioIntelligenceService()._xirr(db, [], base_currency="EUR")
+    assert rate is None
+    assert trace["status"] == "multiple_xirr_roots"
+
+    rows = [_row(0, 100), _row(365, 500, flow=-360), _row(730, 700, flow=431),
+            _row(1095, 171.6)]
+    headline = performance_from_segment(rows, [7.6, (700 - 431) / 500 - 1, 171.6 / 700 - 1])
+    assert headline["mwrr_xirr"] is None
+    assert headline["reason"] == "xirr_varias_raices"
+    assert headline["twrr_cumulative"] is not None
