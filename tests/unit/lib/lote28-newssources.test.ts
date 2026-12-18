@@ -116,8 +116,9 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
             throw new Error('url inesperada');
         });
         const out = await getNewsWithFallback(undefined, 3);
-        // Deduplicada (solo la de Finnhub), SPORT filtrada, orden desc, corte a 3.
-        expect(out.map((a) => a.url.trim())).toEqual(['https://m.io/new', 'https://m.io/mid', 'https://X.io/dup/']);
+        // Deduplicada (representante = copia más reciente, la de NewsAPI),
+        // SPORT filtrada, orden cronológico desc, corte a 3.
+        expect(out.map((a) => a.url.trim())).toEqual(['https://m.io/new', 'https://x.io/dup/', 'https://m.io/mid']);
         expect(out.some((a) => a.headline.includes('SPORT'))).toBe(false);
         // La consulta por simbolos viaja a los proveedores fetch.
         fetchMock.mockClear();
@@ -154,7 +155,7 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
             { uuid: 'c1', title: 'Resultados SAN', published_at: '2026-12-10T10:00:00Z', url: 'https://m.io/san' },
         ] }));
         const out = await getCompanyNewsWithFallback('san');
-        expect(out[0].related).toBe('san');
+        expect(out[0].related).toBe('SAN'); // ticker relacionado canónico en mayúsculas
         expect(fetchMock.mock.calls[0][0]).toContain('symbols=san');
         expect(fetchMock.mock.calls[0][0]).toContain('limit=20');
         expect(mocks.requireAuthenticatedUser).toHaveBeenCalled();
