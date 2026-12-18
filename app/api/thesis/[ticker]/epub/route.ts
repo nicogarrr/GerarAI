@@ -24,10 +24,16 @@ async function getHandler(request: Request, { params }: RouteContext) {
     return NextResponse.json({ detail: 'Ticker inválido' }, { status: 400 });
   }
   const encoded = encodeURIComponent(clean);
+  const selections = new URL(request.url).searchParams.getAll('published');
+  if (selections.length > 1 || (selections.length === 1 && !/^(?:0|1|true|false)$/i.test(selections[0]))) {
+    return NextResponse.json({ code: 'INVALID_PUBLISHED_SELECTION' }, { status: 400 });
+  }
+  const published = /^(?:1|true)$/i.test(selections[0] ?? '');
+  const query = published ? '?published=1' : '';
 
   let upstream: Response;
   try {
-    upstream = await fetch(`${BACKEND_URL}/api/thesis/${encoded}/epub`, {
+    upstream = await fetch(`${BACKEND_URL}/api/thesis/${encoded}/epub${query}`, {
       headers: await researchIdentityHeaders({
         method: 'GET',
         path: `/api/thesis/${encoded}/epub`,
@@ -49,6 +55,11 @@ async function getHandler(request: Request, { params }: RouteContext) {
       { detail: `EPUB export failed (${upstream.status})` },
       { status: upstream.status },
     );
+  }
+
+  // Un backend anterior puede ignorar la consulta y responder con un borrador.
+  if (published && upstream.headers.get('x-thesis-export-selection') !== 'published') {
+    return NextResponse.json({ detail: t('errors.relay.researchEngineUnavailable') }, { status: 502 });
   }
 
   // El plazo también cubre la lectura del cuerpo: si vence a mitad del

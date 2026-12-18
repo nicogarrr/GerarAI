@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from ebooklib import epub
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -335,6 +335,38 @@ def test_epub_endpoint_devuelve_descarga_valida(client):
 
     citas = _chapter_raw(response.content, "citas.xhtml")
     assert "margen de intereses" in citas
+
+
+def test_epub_publicado_elige_la_misma_version_que_el_memo_y_no_el_borrador(client):
+    db = next(main.app.dependency_overrides[get_db]())
+    previous = db.scalar(select(ThesisVersion).where(ThesisVersion.version == 3))
+    assert previous is not None
+    previous.status = "published"
+    draft = ThesisVersion(
+        company_id=previous.company_id, version=4, status="draft", rating="buy",
+        thesis_markdown="# Borrador", executive_summary="Base provisional de 777 EUR.",
+        valuation_basis={"model_input_fingerprint": "epub-input"},
+    )
+    db.add(draft)
+    db.commit()
+
+    memo = client.get("/api/thesis/SAN/memo.md?published=1&pdf=1")
+    exported = client.get("/api/thesis/SAN/epub?published=1")
+    latest = client.get("/api/thesis/SAN/epub")
+    assert memo.status_code == exported.status_code == latest.status_code == 200
+    assert "v3.md" in memo.headers["Content-Disposition"]
+    assert "v3.epub" in exported.headers["Content-Disposition"]
+    assert exported.headers["X-Thesis-Export-Selection"] == "published"
+    assert "777 EUR" not in _chapter_raw(exported.content, "resumen.xhtml")
+    assert "v4.epub" in latest.headers["Content-Disposition"]
+    assert "X-Thesis-Export-Selection" not in latest.headers
+    assert "777 EUR" in _chapter_raw(latest.content, "resumen.xhtml")
+
+
+def test_epub_published_sin_publicacion_no_entrega_otra_version(client):
+    response = client.get("/api/thesis/SAN/epub?published=1")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "No published thesis for ticker"}
 
 
 def test_epub_endpoint_404_limpio_sin_tesis(client):
