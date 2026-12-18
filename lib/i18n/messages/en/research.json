@@ -1649,7 +1649,7 @@
     "evidenceDegraded": "Partial evidence: the document search could not be completed. This version may be missing sources.",
     "draftReview": "Draft in review: unaudited text",
     "provisionalTitle": "Provisional thesis",
-    "provisionalBody": "Published with the available evidence. Some data is missing to complete it: the app will ask you for it to complete the thesis.",
+    "provisionalBody": "Unpublished draft: some data is missing to complete it.",
     "missingTitle": "Missing data",
     "missingBody": "The thesis relies on what's available; these inputs are requested from the user, and the thesis is regenerated once they're provided.",
     "inferInputs": "Brain inference",
@@ -2868,7 +2868,8 @@
     "reasonNotPublic": "the thesis is not published",
     "reasonNotPublishable": "the model is not publishable",
     "reasonUnverified": "the model could not be verified as publishable",
-    "draftPlain": "In plain terms: thesis v{version} is an unpublished draft. You can read it for guidance, but there is no publishable fair value yet and it will not publish itself. Next step: review it and approve it only if the valuation passes the gate; otherwise it will need regenerating when the Brain is available again."
+    "draftPlain": "Draft v{version}, unpublished: no publishable fair value yet.",
+    "placeholderState": "v{version} has no publishable thesis content yet."
   },
   "leanSeal": {
     "title": "Arithmetic and logic verified, assumptions in plain sight (Lean 4)",
