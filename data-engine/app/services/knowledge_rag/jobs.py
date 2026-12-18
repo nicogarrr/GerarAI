@@ -74,3 +74,19 @@ def run_ingest_job(db: Session, source_id: int, settings: Settings, **deps: Any)
     except Exception as exc:
         mark_failed(db, source_id, f"{type(exc).__name__}: {exc}")
         raise
+    except BaseException as exc:
+        # TimeLimitExceeded (BaseException, no Exception) en la via de
+        # biblioteca: sin marcar failed, la fuente quedaba en ``processing``
+        # fresco y el reintento de dramatiq se descartaba como
+        # already_processing, dejando el documento parado hasta el lease
+        # de 2 h del drenaje (18-dic-2026: 6 fuentes de biblioteca asi,
+        # cola knowledge atascada con workers vivos). Marcar failed y
+        # relanzar: el reintento reclama al momento y reanuda desde los
+        # lotes ya persistidos en Qdrant. La via de fichero ya marca en
+        # index_source; re-marcar el mismo motivo es idempotente.
+        from dramatiq.middleware.time_limit import TimeLimitExceeded
+
+        if not isinstance(exc, TimeLimitExceeded):
+            raise
+        mark_failed(db, source_id, f"{type(exc).__name__}: {exc}")
+        raise
