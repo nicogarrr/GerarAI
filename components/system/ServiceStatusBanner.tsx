@@ -9,13 +9,17 @@ import type { BackendStatus, ProviderIssue } from '@/lib/system/backend-status-p
 import {
   classifyProbeResponse,
   parseProbeSince,
+  PROBE_CLIENT_TIMEOUT_MS,
   PROBE_CONFIRM_RETRY_MS,
+  PROBE_POLL_MS,
   PROBE_UNKNOWN_CONFIRMATIONS,
 } from '@/lib/system/status-probe-reading';
 
-const POLL_MS = 60_000;
+const POLL_MS = PROBE_POLL_MS;
 const DISMISS_KEY = 'gerarai:service-banner-dismissed';
-const CHECK_TIMEOUT_MS = 5_000;
+// Mayor que el presupuesto servidor de la sonda (5 s): abortar a los
+// 5 s convertía una respuesta lenta pero válida en «sin comprobar».
+const CHECK_TIMEOUT_MS = PROBE_CLIENT_TIMEOUT_MS;
 
 type Labels = { degraded: string; unknown: string; details: string };
 type Status = BackendStatus | 'unknown';

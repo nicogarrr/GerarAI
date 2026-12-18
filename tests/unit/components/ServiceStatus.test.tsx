@@ -294,4 +294,46 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         expect(container.querySelectorAll('ul')).toHaveLength(0);
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
+
+    // 2026-12-18: readiness ready 12/12 y /estado seguía «Caído» porque
+    // solo cargaba al montar. Con la cadencia de la banda (60 s) la
+    // recuperación se pinta sin recargar.
+    it('refresca cada 60 s: la recuperación retira el Caído sin recargar', async () => {
+        vi.useFakeTimers();
+        const downComponents = { ...ALL_OK, engine: 'down' as const, database: 'down' as const };
+        vi.stubGlobal('fetch', vi.fn()
+            .mockResolvedValueOnce(Response.json(
+                { status: 'down', components: downComponents, since: '2026-12-18T01:06:03.000Z' },
+                { status: 503 },
+            ))
+            .mockResolvedValueOnce(Response.json({ status: 'ok', components: ALL_OK })));
+        render(<ServiceStatus initialStatus="down" initialComponents={downComponents} initialSince="2026-12-18T01:06:03.000Z" />);
+        await act(async () => {});
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('status')).toHaveTextContent(/Caído/);
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('status')).toHaveTextContent(/Operativo/);
+    });
+
+    // Sin timeout, un fetch colgado dejaba el SSR sin refrescar para
+    // siempre. A los 8 s aborta, cuenta como sin confirmar y el
+    // reintento corto confirma «sin comprobar» (nunca Caído inventado).
+    it('fetch colgado: aborta a los 8 s y confirma sin comprobar tras el reintento', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        })));
+        render(<ServiceStatus initialStatus="ok" initialComponents={ALL_OK} />);
+        await act(async () => {});
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(/Operativo:/)).toBeInTheDocument();
+        await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+        // Primer desconocido: se conserva el SSR y va el reintento corto.
+        expect(screen.getByText(/Operativo:/)).toBeInTheDocument();
+        await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+        expect(fetch).toHaveBeenCalledTimes(2);
+        await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+        expect(screen.getByText(/No se pudo comprobar el estado/)).toBeInTheDocument();
+    });
 });

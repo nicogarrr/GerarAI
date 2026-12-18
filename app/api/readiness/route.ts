@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 import { authRuntimeCheck } from '@/lib/system/auth-status';
 import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
+import { BACKEND_PROBE_TIMEOUT_MS } from '@/lib/system/status-probe-reading';
 
 /**
  * Readiness pública del motor (A13 H1): proxy de GET /health/ready del
@@ -47,7 +48,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
-const PROBE_TIMEOUT_MS = 5_000;
+// Mismo presupuesto que /api/backend-status: dos relojes sobre el mismo
+// /health/ready producían ready aquí y down allí (2026-12-18).
+const PROBE_TIMEOUT_MS = BACKEND_PROBE_TIMEOUT_MS;
 
 type ReadinessBody = {
   status?: unknown;
