@@ -1,6 +1,6 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { getRecentTriggeredAlerts, getUserAlerts } from '@/lib/actions/alerts.actions';
+import { getAlertInbox, getRecentTriggeredAlerts, getUserAlerts } from '@/lib/actions/alerts.actions';
 import { getOpenAlertsCount } from '@/lib/alerts/open-count';
 import { getTelegramStatus, getTelegramSubscriptions } from '@/lib/actions/telegram.actions';
 import { getEmailAlertStatus } from '@/lib/actions/email-alerts.actions';
@@ -13,6 +13,8 @@ import { createServerTimer } from '@/lib/home/server-timing';
 
 /** Filas de reglas que pinta la tarjeta del inicio (alerts.slice(0, 3)). */
 const HOME_ALERT_RULES_PREVIEW = 3;
+/** Filas de la cola prioritaria que pinta Inicio: las 3 primeras de la bandeja. */
+const HOME_ALERT_QUEUE_PREVIEW = 3;
 
 /** Un canal o la cola pueden llegar tarde sin tumbar la lectura principal.
  * Las esperas arrancan juntas: el presupuesto no se suma por canal. */
@@ -25,11 +27,41 @@ async function optionalRead<T>(promise: Promise<T>): Promise<T | null> {
 }
 
 /**
+ * Cola prioritaria de Inicio = primeras filas de la bandeja «por
+ * revisar» (misma página, mismo orden y mismo filtro del servidor) y
+ * contador canónico de esa misma proyección: filas y cifra no pueden
+ * venir de lecturas distintas. Antes Inicio pintaba una muestra de
+ * disparadas recientes (cualquier estado/severidad, recorte propio) y
+ * numeraba con otra lectura, así que su cola no coincidía con la
+ * bandeja aunque el contador ya fuera el canónico.
+ *
+ * La proyección exacta en frío puede tardar más que el presupuesto
+ * auxiliar de Inicio: si no llega a tiempo (o el motor anterior no
+ * trae página), se cae a la muestra reciente y al conteo canónico
+ * compartido con la campana, sin inventar un total. La lectura en
+ * vuelo sigue calentando la caché para la siguiente carga.
+ */
+async function readAlertQueue(userId: string) {
+    const inbox = await optionalRead(getAlertInbox(0, true));
+    if (inbox?.page) {
+        return {
+            triggered: inbox.recent.slice(0, HOME_ALERT_QUEUE_PREVIEW),
+            openCount: inbox.page.openCount,
+        };
+    }
+    const [triggered, openCount] = await Promise.all([
+        getRecentTriggeredAlerts(HOME_ALERT_QUEUE_PREVIEW),
+        optionalRead(getOpenAlertsCount(userId)),
+    ]);
+    return { triggered, openCount: openCount ?? null };
+}
+
+/**
  * Sección Alertas del inicio: total de reglas activas, las primeras 3 (lo único
- * que pinta la tarjeta) y las últimas 3 disparadas. Antes enviaba TODAS las
- * reglas (66 KB medidos con la cuenta de auditoría) para pintar un contador y 3
- * filas. `total` conserva el contador exacto; el orden de las 3 filas es el
- * mismo que antes (`rules.slice(0, 3)`).
+ * que pinta la tarjeta) y la cola prioritaria de la bandeja. Antes enviaba
+ * TODAS las reglas (66 KB medidos con la cuenta de auditoría) para pintar un
+ * contador y 3 filas. `total` conserva el contador exacto; el orden de las 3
+ * filas es el mismo que antes (`rules.slice(0, 3)`).
  *
  * También viaja el estado REAL de canales (Telegram/correo/push), leído en
  * paralelo y degradando cada canal a «unknown» si su lectura cae: Inicio
@@ -45,20 +77,12 @@ async function getHandler() {
     return sectionResponse<HomeAlerts>(
         () => Promise.all([
             getUserAlerts(),
-            getRecentTriggeredAlerts(3),
+            readAlertQueue(id),
             optionalRead(getTelegramStatus()),
             optionalRead(getTelegramSubscriptions()),
             optionalRead(getEmailAlertStatus()),
             optionalRead(getPushStatus()),
-            // Conteo canónico de abiertas: LA MISMA lectura (y caché)
-            // que la campana y el desglose que publica la bandeja.
-            // Antes Inicio numeraba con el resumen de backlog
-            // (actionRequired, alcance con reconocidas) y decía «3
-            // requieren acción hoy» con la campana en 74 por revisar.
-            // Si cae, null y la tarjeta conserva su texto de alcance
-            // de muestra, sin inventar un total.
-            optionalRead(getOpenAlertsCount(id)),
-        ]).then(([rules, triggered, telegramStatus, telegramSubs, emailStatus, pushStatus, openCount]) => {
+        ]).then(([rules, queue, telegramStatus, telegramSubs, emailStatus, pushStatus]) => {
             const summary = summarizeAlertChannels(
                 telegramStatus,
                 { telegramSubs, emailStatus, pushStatus },
@@ -74,9 +98,9 @@ async function getHandler() {
             return {
                 rules: rules.slice(0, HOME_ALERT_RULES_PREVIEW),
                 total: rules.length,
-                triggered,
+                triggered: queue.triggered,
                 channels,
-                openCount: openCount ?? null,
+                openCount: queue.openCount,
             };
         }),
         { rules: [], total: 0, triggered: [], channels: null, openCount: null },
