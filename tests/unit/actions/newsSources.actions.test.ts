@@ -245,6 +245,9 @@ it('Finnhub-only en el agregador: conserva una empresa de cartera más antigua q
     expect(calls).toHaveLength(2);
     expect(calls.every((url) => url.includes('/company-news?'))).toBe(true);
     expect(news).toHaveLength(6);
-    expect(news[0]).toMatchObject({ related: 'IBE.MC', url: olderIberdrola.url });
+    // IBE entra en la selección aunque sea más antigua; lo devuelto va
+    // cronológico, así que no encabeza la lista.
+    expect(news).toContainEqual(expect.objectContaining({ related: 'IBE.MC', url: olderIberdrola.url }));
+    expect(news.map((a) => a.datetime)).toEqual([...news.map((a) => a.datetime)].sort((x, y) => y - x));
     expect(news.filter(({ url }) => url.includes('/nvda-0'))).toHaveLength(1);
 });
