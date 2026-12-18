@@ -15,7 +15,7 @@ import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { type FollowedEarningsCalendar } from '@/lib/actions/catalysts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-display';
-import { netWorthBreakdown, portfolioAsOfWithQuality } from '@/lib/portfolio/cartera-canonical';
+import { netWorthBreakdown, portfolioAsOfDeclaration, portfolioAsOfWithQuality } from '@/lib/portfolio/cartera-canonical';
 import { headlineReturnUnavailableText } from '@/lib/portfolio/headline-return-reason';
 import PortfolioBeginnerRamp from '@/components/portfolio/PortfolioBeginnerRamp';
 import { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
@@ -1411,15 +1411,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 </span>
                                 ) : null}
                                 <span className="block" data-testid="portfolio-cash-positions-as-of">
-                                    {asOf.kind === 'mixed'
-                                        ? t('portfolio.summary.cashPositionsAsOf', { cash: formatDate(asOf.cash), positions: formatDate(asOf.positions) })
-                                        : asOf.kind === 'single'
-                                            ? t('portfolio.summary.asOfSingle', { date: formatDate(asOf.date) })
-                                            : asOf.kind === 'cash-undated'
-                                                ? t('portfolio.summary.cashUndatedPositions', { positions: formatDate(asOf.positions) })
-                                                : asOf.kind === 'positions-undated'
-                                                    ? t('portfolio.summary.positionsUndatedCash', { cash: formatDate(asOf.cash) })
-                                                    : t('portfolio.summary.asOfUndated')}
+                                    {(() => { const declaration = portfolioAsOfDeclaration(asOf); return t(declaration.key, Object.fromEntries(Object.entries(declaration.dates).map(([name, date]) => [name, formatDate(date)]))); })()}
                                     {portfolioSummary.valuedAt ? (
                                         <span data-testid="portfolio-valued-at">{' · '}{t('portfolio.summary.valuedAt', { time: formatUserDateTime(portfolioSummary.valuedAt) })}</span>
                                     ) : null}
