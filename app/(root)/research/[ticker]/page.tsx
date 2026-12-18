@@ -1376,7 +1376,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     return (
       <div className="space-y-6">
         {overviewThesis.state === 'ok' ? (
-          <CompanyPlainSummary thesis={overviewThesis.thesis} model={snapshot.model_summary} quote={headerQuote} locale={locale} identityText={company.name && hasSectorIndustry(company.sector, company.industry) ? t('research.fichaSintesis.identityWhat', { name: company.name, classification: sectorIndustryLine(company.sector, company.industry, locale) }) : null} />
+          <CompanyPlainSummary thesis={overviewThesis.thesis} model={snapshot.model_summary} quote={headerQuote} locale={locale} />
         ) : null}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>
