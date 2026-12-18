@@ -134,6 +134,8 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
               {upcomingCatalysts(thesis.catalysts ?? [], data.today).map((c, i) => <li key={`c-${i}`}>{c.label ? thesisCatalystLabel(c.label, locale, t) : t('research.informe.catalyst')}{c.date ? ` (${fmt.formatMarketDate(c.date)})` : ''}</li>)}
             </ul>
           </>
+        ) : data.thesisReadFailed ? (
+          <p role="alert" className="text-sm text-gray-400">{t('research.informe.thesisReadFailed')}</p>
         ) : <p className="text-sm text-gray-400">{t('research.informe.noThesis')}</p>}
         <Link className="mt-3 inline-flex min-h-[44px] items-center text-sm text-teal-300 print:hidden sm:min-h-0" href={`/research/${enc}#tesis-actual`}>{t('research.informe.editThesis')}</Link>
       </section>

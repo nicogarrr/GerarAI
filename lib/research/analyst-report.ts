@@ -50,7 +50,7 @@ export type AnalystReportData = {
   estimates: { annual: ReportPeriod[]; quarterly: ReportPeriod[] };
 };
 
-/** Tesis publicada tal y como la trae /api/thesis/{t}/versions (solo lo que pinta el informe). */
+/** Tesis publicada devuelta por latest-published (solo lo que pinta el informe). */
 export type ReportThesis = {
   id?: number;
   version: number;
@@ -92,6 +92,7 @@ export type ReportInputs = {
   card: DcaWatchCardData | null;
   fair: ReportFairValue | null;
   thesis: ReportThesis | null;
+  thesisReadFailed?: boolean;
   sotp: SotpResponse | null;
   honesty: ReportHonesty;
   engineRange: { low: number; high: number; currency?: string | null } | null;
@@ -161,13 +162,20 @@ export const getAnalystReport = cache(async (ticker: string): Promise<AnalystRep
   }
 });
 
-/** Última versión publicada de la tesis (null si no hay o falla la lectura). */
-export async function getPublishedThesis(ticker: string): Promise<ReportThesis | null> {
+export type PublishedThesisResult =
+  | { kind: 'published'; thesis: ReportThesis }
+  | { kind: 'absent' }
+  | { kind: 'unavailable' };
+
+/** No confunde errores del backend (incluido uno anterior a esta ruta) con ausencia. */
+export async function getPublishedThesis(ticker: string): Promise<PublishedThesisResult> {
   try {
-    const versions = await researchRequest<ReportThesis[]>(`/api/thesis/${encodeURIComponent(ticker)}/versions`, { timeoutMs: 12000 });
-    return versions.filter((v) => v.status === 'published').sort((a, b) => b.version - a.version)[0] ?? null;
+    const thesis = await researchRequest<ReportThesis | null>(`/api/thesis/${encodeURIComponent(ticker)}/latest-published`, { timeoutMs: 12000 });
+    if (thesis === null) return { kind: 'absent' };
+    if (thesis?.status !== 'published' || !Number.isSafeInteger(thesis.version) || thesis.version < 1) return { kind: 'unavailable' };
+    return { kind: 'published', thesis };
   } catch {
-    return null;
+    return { kind: 'unavailable' };
   }
 }
 
