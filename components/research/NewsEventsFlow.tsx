@@ -105,13 +105,15 @@ export function eventDateText(value: string, locale: Locale = 'es'): string {
 
 /** Materialidad como indicador visual: barra proporcional + número, color por impacto. */
 function MaterialityIndicator({ score, t }: { score: number; t: TranslateFn }) {
-  const clamped = Math.min(10, Math.max(0, score));
+  // Número, barra y nivel salen del mismo valor acotado 0-10: una fila
+  // heredada con score fuera de escala no pinta «90/10» con nivel alto.
+  const clamped = Number.isFinite(score) ? Math.min(10, Math.max(0, score)) : 0;
   const color =
     clamped >= 7 ? 'bg-red-400' : clamped >= 4 ? 'bg-gray-500' : 'bg-gray-600';
   const text =
     clamped >= 7 ? 'text-red-400' : clamped >= 4 ? 'text-gray-500' : 'text-gray-500';
   const level = clamped >= 7 ? t('research.flow.levelHigh') : clamped >= 4 ? t('research.flow.levelMedium') : t('research.flow.levelLow');
-  const description = t('research.flow.materiality', { score, level });
+  const description = t('research.flow.materiality', { score: clamped, level });
   return (
     <span
       className="inline-flex items-center justify-center gap-2"
@@ -121,7 +123,7 @@ function MaterialityIndicator({ score, t }: { score: number; t: TranslateFn }) {
       <span aria-hidden="true" className="h-1.5 w-10 overflow-hidden rounded-full bg-gray-800">
         <span className={`block h-full ${color}`} style={{ width: `${clamped * 10}%` }} />
       </span>
-      <span className={`font-semibold ${text}`}>{score}<span className="font-normal text-gray-500">/10</span></span>
+      <span className={`font-semibold ${text}`}>{clamped}<span className="font-normal text-gray-500">/10</span></span>
     </span>
   );
 }
