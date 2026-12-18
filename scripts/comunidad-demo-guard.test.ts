@@ -1,7 +1,9 @@
 /**
- * Guard seed demo de Comunidad: el contenido sembrado para probar el
- * feed va siempre etiquetado (demo_* / [DEMO], aviso e insignia Demo)
- * y fuera de los conteos públicos. Nunca actividad real fingida.
+ * Guard seed demo de Comunidad: el contenido sembrado y el de pruebas
+ * E2E no se enseña a una persona real sin opt-in expreso
+ * (COMMUNITY_DEMO_VISIBLE=1, donde va etiquetado demo_* / [DEMO] con
+ * aviso e insignia Demo) y nunca cuenta en los conteos. Con cero
+ * usuarios, la beta se presenta vacía y honesta, no como demo.
  *
  * Ejecucion: node --experimental-strip-types --test scripts/comunidad-demo-guard.test.ts
  */
@@ -45,15 +47,26 @@ test('el seed es idempotente, limpiable y no cuenta en público', () => {
   // Ni dentro: me gusta/comentarios/forks sembrados no suman contadores.
   assert.match(service, /_not_demo\(CommunityThesisLike\.author_username\)/);
   assert.match(service, /demo_last/);
+  // Sin opt-in, el feed (y su total) excluye demo/E2E salvo lo propio.
+  assert.match(service, /if not demo_visible\(\):/);
+  assert.match(service, /not_demo_title\(CommunityThesisPublication\.title\)/);
+
+  // Un solo predicado demo/E2E para todas las superficies.
+  const visibility = source('data-engine/app/services/community_demo_visibility.py');
+  assert.match(visibility, /COMMUNITY_DEMO_VISIBLE/);
+  assert.match(visibility, /def not_demo_author/);
+  assert.match(visibility, /e2e/);
 
   const profiles = source('data-engine/app/services/community_profiles.py');
   assert.match(profiles, /_not_demo_follower/);
   assert.match(profiles, /demo-user-/);
 
-  // El prefijo demo_* no se puede reclamar como nombre real.
+  // Los prefijos demo_* y e2e_* no se pueden reclamar como nombre real:
+  // su contenido se oculta de Comunidad.
   const policy = source('lib/auth/username-policy.ts');
   assert.match(policy, /validateUsernameForClaim/);
   assert.match(policy, /DEMO_USERNAME_PREFIX = 'demo_'/);
+  assert.match(policy, /E2E_USERNAME_PREFIX = 'e2e_'/);
   for (const claim of [
     'lib/actions/username.actions.ts',
     'lib/actions/auth.actions.ts',
@@ -85,11 +98,21 @@ test('el debate demo se ve etiquetado y no cuenta como actividad', () => {
   assert.match(seed, /forum_posts_skipped/);
   assert.match(seed, /delete\(CompanyPost\)/);
 
-  // Hub: recientes enseñan la demo etiquetada; activos, seguidas y
-  // referentes la excluyen (nunca debate real en los conteos).
+  // Hub: sin opt-in, recientes es solo debate real (si no hay, vacío
+  // honesto y no la sección de 50 foros sin debate); activos, seguidas
+  // y referentes excluyen demo/E2E de los conteos siempre.
   const forum = source('data-engine/app/services/company_forum.py');
   assert.match(forum, /def _not_demo\(column\)/);
-  assert.equal((forum.match(/_not_demo\(CompanyPost\.author_username\)/g) ?? []).length, 4);
+  assert.match(forum, /listed = visible if demo_visible\(\) else and_\(visible, _real_post\(\)\)/);
+  assert.match(forum, /not_demo_body\(CompanyPost\.body\)/);
+
+  // Descubrir perfiles y biblioteca de listas: mismo filtro, lo
+  // propio siempre visible para poder revocarlo.
+  const profiles = source('data-engine/app/services/community_profiles.py');
+  assert.match(profiles, /not_demo_author\(CommunityProfile\.username\)/);
+  const lists = source('data-engine/app/services/shared_lists.py');
+  assert.match(lists, /_library_visible\(tenant_id, user_id\)/);
+  assert.match(lists, /not_demo_title\(SharedList\.title\)/);
 
   const page = source('app/(root)/comunidad/page.tsx');
   assert.match(page, /post\.author\.startsWith\('demo_'\)/);
@@ -102,7 +125,7 @@ test('el debate demo se ve etiquetado y no cuenta como actividad', () => {
   assert.match(companyForum, /data-testid="community-forum-demo-badge"/);
 });
 
-test('copy demo en es y en', () => {
+test('copy beta vacía honesta y demo en es y en', () => {
   const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
   const en = JSON.parse(source('lib/i18n/messages/en/research.json'));
   for (const dict of [es, en]) {
@@ -111,5 +134,7 @@ test('copy demo en es y en', () => {
     assert.ok(dict.communityTheses.demoNotice.length > 20);
     assert.equal(typeof dict.forum.hubQuietDemoNote, 'string');
     assert.ok(dict.forum.hubQuietDemoNote.length > 20);
+    // El vacío dice beta y que la demo está oculta, no «si ves demo».
+    assert.match(dict.forum.hubQuietTitle, /beta/i);
   }
 });
