@@ -8,7 +8,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, windowNav } from '../lib/portfolio-nav.ts';
+import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, navUnseparatedJumps, windowNav } from '../lib/portfolio-nav.ts';
+import { readFileSync } from 'node:fs';
 
 const dates = ['2026-11-30', '2026-12-01', '2026-12-02'];
 const nav = [100_000, 101_000, 99_500];
@@ -145,5 +146,63 @@ describe('fechas de calendario reales', () => {
             windowNav(['2026-02-27', '2026-02-31', '2026-03-02'], [1, 2, 3], 'Todo'),
             [{ date: '2026-02-27', value: 1 }, { date: '2026-03-02', value: 3 }],
         );
+    });
+});
+
+describe('saltos sin separar: hueco o valoración sin flujo', () => {
+    it('salto material tras un hueco se declara sin atribuirlo', () => {
+        assert.deepEqual(navUnseparatedJumps([
+            { date: '2026-12-02', value: 100_000 },
+            { date: '2026-12-15', value: 112_000 },
+        ], { '2026-12-02': 0, '2026-12-15': 0 }), [
+            { from: '2026-12-02', to: '2026-12-15', days: 13, change: 12_000, flow: 0 },
+        ]);
+    });
+    it('hasta la valoración actual (sin flujo) también, aunque sea al día siguiente', () => {
+        // La valoración prolonga la serie sin net_external_flow: un +6 %
+        // puede ser mercado o una aportación; la serie no lo separa.
+        assert.deepEqual(navUnseparatedJumps([
+            { date: '2026-12-02', value: 100_000 },
+            { date: '2026-12-03', value: 106_000 },
+        ], { '2026-12-02': 0 }), [
+            { from: '2026-12-02', to: '2026-12-03', days: 1, change: 6_000, flow: null },
+        ]);
+        assert.equal(navUnseparatedJumps([
+            { date: '2026-12-02', value: 100_000 },
+            { date: '2026-12-03', value: 94_000 },
+        ], new Map([['2026-12-03', Number.NaN]])).length, 1);
+    });
+    it('entre fotos con flujo registrado el residuo es retorno verificado: no se declara', () => {
+        assert.deepEqual(navUnseparatedJumps([
+            { date: '2026-12-02', value: 100_000 },
+            { date: '2026-12-03', value: 106_000 },
+        ], { '2026-12-03': 0 }), []);
+    });
+    it('si el flujo registrado explica el salto tras el hueco, no se duplica la nota', () => {
+        assert.deepEqual(navUnseparatedJumps([
+            { date: '2026-12-02', value: 100_000 },
+            { date: '2026-12-15', value: 130_500 },
+        ], { '2026-12-15': 30_000 }), []);
+        // Residuo material además del flujo: sí se declara, con su flujo.
+        assert.deepEqual(navUnseparatedJumps([
+            { date: '2026-12-02', value: 100_000 },
+            { date: '2026-12-15', value: 140_000 },
+        ], { '2026-12-15': 30_000 }), [
+            { from: '2026-12-02', to: '2026-12-15', days: 13, change: 40_000, flow: 30_000 },
+        ]);
+    });
+    it('cambio pequeño tras el hueco no es un salto', () => {
+        assert.deepEqual(navUnseparatedJumps([
+            { date: '2026-12-02', value: 100_000 },
+            { date: '2026-12-15', value: 103_000 },
+        ], {}), []);
+    });
+    it('la nota se pinta en Cartera y el motivo de margen en la fila', () => {
+        const tabs = readFileSync('components/portfolio/PortfolioTabs.tsx', 'utf8');
+        assert.ok(tabs.includes('data-testid="nav-chart-unseparated-jump"'));
+        assert.ok(tabs.includes('navUnseparatedJumps(points, flowByDate)'));
+        const signals = readFileSync('components/portfolio/HoldingSignals.tsx', 'utf8');
+        assert.ok(signals.includes('data-testid="fair-value-no-margin-reason"'));
+        assert.ok(signals.includes('fairValueGapAbsenceReason(price, priceCurrency, fair)'));
     });
 });
