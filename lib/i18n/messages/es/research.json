@@ -93,11 +93,11 @@
     "evidence": "Evidencia",
     "hubAlertsSummaryOne": "Tienes 1 regla de alerta activa. Es tu configuración, no el número de eventos abiertos en la bandeja.",
     "hubShowRest": "Ver tus foros sin debate todavía ({count})",
-    "hubQuietTitle": "Todavía no hay debate en la comunidad",
+    "hubQuietTitle": "Comunidad en beta: todavía no hay debate real",
     "hubQuietFollowedTitle": "Foros de tus seguidas",
     "hubQuietOwnedTitle": "Foros de empresas que ya tienes en cartera",
     "hubQuietSteps": "Para empezar: elige una empresa de abajo, entra en su foro y escribe tu primera pregunta o tu tesis. No necesitas saber de bolsa para preguntar.",
-    "hubQuietDemoNote": "Si ves tesis marcadas Demo arriba, son ejemplos para probar Comunidad: no cuentan como debate ni en las cifras públicas.",
+    "hubQuietDemoNote": "Aún no hay tesis ni comentarios de personas reales. Los ejemplos demo y de prueba están ocultos: no cuentan como actividad ni en las cifras públicas.",
     "starterTitle": "Empieza con una plantilla (edítala, es tu borrador)",
     "starterThesisLabel": "Mi tesis",
     "starterThesis": "Mi tesis sobre {ticker} es … porque … ¿Qué dato la invalidaría?",
@@ -185,7 +185,7 @@
     "manageThesis": "Gestionar tu tesis",
     "adoptForkHelp": "Adoptar sigue las versiones y correcciones del autor en tu Cerebro. Crear copia propia te da una tesis privada tuya para editarla, sin seguir los cambios del autor.",
     "demoBadge": "Demo",
-    "demoNotice": "Contenido demo etiquetado para probar Comunidad: no es actividad real ni cuenta en las cifras públicas."
+    "demoNotice": "Contenido demo de prueba, visible solo en modo demo: no es actividad real ni cuenta en las cifras públicas."
   },
   "labels": {
     "final": "generada · pendiente de aprobación",
