@@ -9,7 +9,9 @@ import type { BackendStatusHistorySnapshot } from '@/lib/system/backend-status-h
 import {
     classifyProbeResponse,
     parseProbeSince,
+    PROBE_CLIENT_TIMEOUT_MS,
     PROBE_CONFIRM_RETRY_MS,
+    PROBE_POLL_MS,
     PROBE_UNKNOWN_CONFIRMATIONS,
 } from '@/lib/system/status-probe-reading';
 import type {
@@ -224,16 +226,31 @@ export default function ServiceStatus({
         let cancelled = false;
         let unknownStreak = 0;
         let confirmTimer: number | null = null;
+        let inFlight: AbortController | null = null;
         const load = async (): Promise<void> => {
+            // Sin solapes: el poll y el reintento de confirmación no
+            // lanzan una segunda sonda con una ya en vuelo (la caché
+            // servidor coalesce, pero el cliente no debe amplificar).
+            if (inFlight) return;
+            const controller = new AbortController();
+            inFlight = controller;
+            // Presupuesto cliente compartido con la banda y mayor que
+            // el servidor: antes este fetch no tenía timeout y un
+            // motor colgado dejaba el estado del SSR sin refrescar
+            // para siempre, sin pasar siquiera a «sin comprobar».
+            const timeout = window.setTimeout(() => controller.abort(), PROBE_CLIENT_TIMEOUT_MS);
             let body: ProbeResponseBody | null = null;
             try {
-                const res = await fetch('/api/backend-status', { cache: 'no-store' });
+                const res = await fetch('/api/backend-status', { cache: 'no-store', signal: controller.signal });
                 // Tipo explícito, no `typeof body`: con body estrechado a
                 // null el cast dejaba el flujo en null y el cuerpo bueno
                 // caía a never al leer components/freshness/providerIssues.
                 body = (await res.json().catch(() => null)) as ProbeResponseBody | null;
             } catch {
                 body = null;
+            } finally {
+                window.clearTimeout(timeout);
+                if (inFlight === controller) inFlight = null;
             }
             if (cancelled) return;
             const confirmed = classifyProbeResponse(body);
@@ -262,9 +279,19 @@ export default function ServiceStatus({
             setSince(null);
         };
         void load();
+        // Misma cadencia que la banda global: antes /estado solo
+        // cargaba al montar y, tras una recuperación, seguía diciendo
+        // «Caído» indefinidamente mientras readiness y la banda ya
+        // decían operativo (2026-12-18). Oculta no sondea.
+        const poll = window.setInterval(() => {
+            if (document.visibilityState === 'visible') void load();
+        }, PROBE_POLL_MS);
         return () => {
             cancelled = true;
+            window.clearInterval(poll);
             if (confirmTimer !== null) window.clearTimeout(confirmTimer);
+            inFlight?.abort();
+            inFlight = null;
         };
     }, []);
 
