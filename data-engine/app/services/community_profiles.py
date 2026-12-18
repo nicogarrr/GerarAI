@@ -49,6 +49,7 @@ from app.services.community_demo_visibility import (
     demo_visible,
     is_demo_author,
     not_demo_author,
+    not_demo_tenant,
     not_demo_title,
 )
 from app.services.thesis_comments import CommentError
@@ -369,7 +370,10 @@ def _community_lists(db: Session, row: CommunityProfile,
             SharedList.visibility == "community",
             SharedList.revoked_at.is_(None),
             *(() if include_demo or demo_visible() else (
-                not_demo_title(SharedList.title),)),
+                not_demo_author(SharedList.author_username),
+                not_demo_title(SharedList.title),
+                not_demo_title(SharedList.description),
+                not_demo_tenant(SharedList.tenant_id))),
         ).order_by(SharedList.id.desc()).limit(MAX_LISTS)
         .execution_options(include_all_tenants=True)).all()
     return [
@@ -418,7 +422,8 @@ def get_profile(db: Session, username: str) -> dict:
         "portfolio": portfolio,
         "theses": _published_theses(db, row.tenant_id, row.user_id,
                                     include_demo=mine),
-        "lists": _community_lists(db, row, include_demo=mine),
+        # Listas de prueba fuera también en tu perfil sin opt-in.
+        "lists": _community_lists(db, row),
         "updated_at": community._aware(row.updated_at),
     }
 

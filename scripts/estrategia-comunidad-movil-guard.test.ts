@@ -37,7 +37,7 @@ test('Comunidad vacia: (i) unica, siguiente accion y salto al foro sin flotar', 
   const page = source('app/(root)/comunidad/page.tsx');
   // La descripcion va tras la (i) del titulo, no como parrafo en linea.
   assert.doesNotMatch(page, /descriptionMode="inline"/);
-  assert.match(page, /<HubChildren hubHref="\/comunidad" compact \/>/);
+  assert.doesNotMatch(page, /HubChildren/); // sin subnav duplicada del lateral
   // Pueblo vacio con accion concreta (username / watchlist / descubrir).
   assert.match(page, /data-testid="community-quiet-actions"/);
   // La acción vacía vigente es el salto al screener (la de username se retiró

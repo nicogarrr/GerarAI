@@ -19,15 +19,20 @@ export function isCommunityDemoAuthor(author?: string | null): boolean {
     || segments[0] === 'testing';
 }
 
+const TEST_TITLE_WORDS = ['e2e', 'demo', 'prueba', 'test', 'testing', 'qa', 'smoke'];
+
 export function isCommunityDemoTitle(title?: string | null): boolean {
   if (!title) return false;
   const lowered = title.trim().toLowerCase();
-  return lowered.startsWith('[demo]')
-    || lowered.startsWith('[e2e]')
-    || lowered === 'e2e'
-    || lowered.startsWith('e2e ')
-    || lowered.startsWith('e2e:')
-    || lowered.startsWith('e2e-');
+  if (TEST_TITLE_WORDS.includes(lowered)) return true;
+  if (TEST_TITLE_WORDS.some((word) => lowered.startsWith(`[${word}]`))) return true;
+  // «Test de estrés» / «Prueba de dividendos» son contenido real.
+  if (!lowered.startsWith('test de ') && !lowered.startsWith('prueba de ')
+    && TEST_TITLE_WORDS.some((word) => [' ', ':', '-', '_']
+      .some((sep) => lowered.startsWith(`${word}${sep}`)))) return true;
+  const tail = lowered.replace(/[0-9 ]+$/, '').trimEnd();
+  return [' de prueba', ' de test', ' de e2e', ' de demo']
+    .some((suffix) => tail.endsWith(suffix));
 }
 
 export function isCommunityDemoBody(body?: string | null): boolean {

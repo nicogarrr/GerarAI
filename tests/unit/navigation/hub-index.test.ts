@@ -17,7 +17,6 @@ const HUB_PAGES = [
     ['/discover', 'app/(root)/discover/page.tsx'],
     ['/mercados', 'app/(root)/mercados/page.tsx'],
     ['/research', 'app/(root)/research/page.tsx'],
-    ['/comunidad', 'app/(root)/comunidad/page.tsx'],
     ['/propicks/estrategias', 'app/(root)/propicks/estrategias/page.tsx'],
 ] as const;
 
@@ -50,7 +49,11 @@ describe('índice de hubs', () => {
         expect(childrenOf('/propicks/estrategias')).toEqual(['/plan', '/dca']);
     });
 
-    it('las seis páginas de hub pintan HubChildren con su propio href', () => {
+    it('las páginas de hub pintan HubChildren, salvo Comunidad', () => {
+        // Comunidad: la fila de hijos duplicaba el acordeón del
+        // lateral sobre el contenido (P1 re-test); fuera la subnav.
+        const comunidad = readFileSync('app/(root)/comunidad/page.tsx', 'utf8');
+        expect(comunidad).not.toContain('HubChildren');
         for (const [hubHref, page] of HUB_PAGES) {
             const source = readFileSync(page, 'utf8');
             expect(source, page).toContain(`<HubChildren hubHref="${hubHref}"`);

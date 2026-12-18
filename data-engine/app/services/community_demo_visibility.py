@@ -8,7 +8,9 @@ lastró el re-test como pueblo fantasma. Por defecto ese contenido no
 sale en feed, recientes, descubrimiento, biblioteca de listas,
 comentarios, bandeja ni enlaces directos (detalle de tesis o perfil),
 y nunca cuenta en contadores: la beta se presenta vacía y honesta.
-Lo propio siempre se ve, para poder revocarlo o seguir probando.
+Tampoco se ve lo propio de prueba (listas incluidas): el usuario real
+no tiene que convivir con sus listas E2E; no se borran, y con el
+opt-in vuelven a verse para revocarlas o seguir probando.
 
 Opt-in claro para staging/demo: ``COMMUNITY_DEMO_VISIBLE=1`` lo vuelve
 a mostrar etiquetado y tras la actividad real. El seed no se borra
@@ -20,7 +22,7 @@ from __future__ import annotations
 import os
 import re
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import String, and_, cast, column, exists, func, or_, select, table
 
 
 def demo_visible() -> bool:
@@ -49,12 +51,33 @@ def is_demo_author(author: str | None) -> bool:
             or segments[0] in _TEST_FIRST_SEGMENTS)
 
 
+_TEST_TITLE_WORDS = ("e2e", "demo", "prueba", "test", "testing", "qa", "smoke")
+
+
 def is_demo_title(title: str | None) -> bool:
     """Título de prueba aunque lo firme una cuenta real, con espacios
-    delante incluidos: « [E2E] …» también es una prueba."""
+    delante incluidos: « [E2E] …» también es una prueba.
+
+    No solo e2e/demo: las listas que se crean probando con una cuenta
+    real se llaman «Prueba», «Lista de prueba» o «Test 1», y salían en
+    la biblioteca como contenido de verdad. Palabra de prueba entera
+    al principio (con separador) o «de prueba» al final. «Test de
+    estrés» y «Prueba de dividendos» son contenido real: la forma
+    «test/prueba de …» no cae salvo que acabe en «de prueba»."""
     lowered = (title or "").strip().lower()
-    return lowered == "e2e" or lowered.startswith(
-        ("[demo]", "[e2e]", "e2e ", "e2e:", "e2e-"))
+    if lowered in _TEST_TITLE_WORDS:
+        return True
+    if lowered.startswith(tuple(f"[{word}]" for word in _TEST_TITLE_WORDS)):
+        return True
+    if lowered.startswith(("test de ", "prueba de ")):
+        pass  # contenido real, salvo sufijo de prueba (abajo)
+    elif lowered.startswith(tuple(
+            f"{word}{sep}" for word in _TEST_TITLE_WORDS
+            for sep in (" ", ":", "-", "_"))):
+        return True
+    # «Cartera de prueba», «Lista de prueba 2»: sufijo de prueba.
+    tail = lowered.rstrip("0123456789 ").rstrip()
+    return tail.endswith((" de prueba", " de test", " de e2e", " de demo"))
 
 
 def is_demo_body(body: str | None) -> bool:
@@ -88,20 +111,48 @@ def not_demo_author(column):
 
 
 def not_demo_title(column):
-    """Título real: ni ``[DEMO]``/``[E2E]`` ni «E2E …» de una prueba
-    hecha con una cuenta real, que el filtro por autor no caza."""
+    """Título real: mismo contrato que ``is_demo_title`` en SQL."""
     lowered = func.lower(func.trim(column))
+    patterns = []
+    for word in _TEST_TITLE_WORDS:
+        patterns += [f"[{word}]%", f"{word} %", f"{word}:%",
+                     f"{word}-%", f"{word}\_%"]
+    patterns += ["% de prueba", "% de prueba %", "% de test",
+                 "% de e2e", "% de demo"]
     return or_(
         column.is_(None),
         and_(
-            ~lowered.like("[demo]%"),
-            ~lowered.like("[e2e]%"),
-            lowered != "e2e",
-            ~lowered.like("e2e %"),
-            ~lowered.like("e2e:%"),
-            ~lowered.like("e2e-%"),
+            # «Test de estrés» / «Prueba de dividendos»: real.
+            or_(lowered.like("test de %"), lowered.like("prueba de %")),
+            ~lowered.like("% de prueba", escape="\\"),
+            ~lowered.like("% de prueba %", escape="\\"),
+        ),
+        and_(
+            lowered.notin_(_TEST_TITLE_WORDS),
+            *(~lowered.like(pattern, escape="\\") for pattern in patterns),
         ),
     )
+
+
+def not_demo_tenant(tenant_id_column):
+    """Tenant real: el seed demo vive en tenants ``demo-community-*``
+    con ``metadata.demo``; una lista suya con autor y título limpios
+    no puede salir como actividad real solo por no llevar la marca en
+    el texto. Por tenant/flag, no por lista concreta."""
+    tenants = table(
+        "tenants", column("id"), column("external_id"), column("metadata"))
+    metadata_text = func.lower(cast(tenants.c.metadata, String))
+    demo_tenant = exists(select(tenants.c.id).where(
+        tenants.c.id == tenant_id_column,
+        or_(
+            func.lower(tenants.c.external_id).like("demo-community-%"),
+            func.lower(tenants.c.external_id).like("e2e-%"),
+            metadata_text.like('%"demo": true%'),
+            metadata_text.like('%"demo":true%'),
+            metadata_text.like('%"seed": "community-demo%'),
+        ),
+    ))
+    return or_(tenant_id_column.is_(None), ~demo_tenant)
 
 
 def not_demo_body(column):

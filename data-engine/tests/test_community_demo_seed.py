@@ -281,9 +281,11 @@ def test_la_actividad_real_va_antes_que_la_demo_aunque_se_resiembre(monkeypatch)
 def test_listas_e2e_fuera_de_la_biblioteca_sin_opt_in(monkeypatch):
     """Regresión re-test: listas E2E en la biblioteca de Comunidad.
 
-    Ni la de una cuenta de prueba (e2e_*) ni la titulada «E2E …» creada
-    probando con una cuenta real salen a otra persona; la propia sí se
-    ve (para revocarla) y copiar una oculta por id es el mismo 404.
+    Ni la de una cuenta de prueba (e2e_*) ni la titulada «E2E …» o
+    «… de prueba» creada probando con una cuenta real salen a otra
+    persona; tampoco la propia de prueba en biblioteca ni en «Tus
+    listas» (no se borra: con opt-in vuelve), y copiar una oculta por
+    id o por enlace es el mismo 404.
     """
     eng, db = _session()
     try:
@@ -300,15 +302,20 @@ def test_listas_e2e_fuera_de_la_biblioteca_sin_opt_in(monkeypatch):
 
         oculta_autor = lista(7, "e2e-user-1", "e2e_bot", "Cartera de prueba")
         oculta_titulo = lista(8, "real-2", "inversora", "E2E cartera")
+        oculta_prueba = lista(8, "real-2", "inversora", "Lista de prueba")
         lista(8, "real-2", "inversora", "Cartera real")
         lista(999, "lector", "lector", "E2E mía")
+        lista(999, "lector", "lector", "Mi cartera")
         db.commit()
 
         db.info.update(tenant_id=999, user_id="lector", username="lector")
         titles = {row["title"] for row in
                   shared_lists_service.community_library(db)["lists"]}
-        assert titles == {"Cartera real", "E2E mía"}
-        for list_id in (oculta_autor, oculta_titulo):
+        assert titles == {"Cartera real", "Mi cartera"}
+        mine = {row["title"] for row in
+                shared_lists_service.mine(db)["lists"]}
+        assert mine == {"Mi cartera"}
+        for list_id in (oculta_autor, oculta_titulo, oculta_prueba):
             try:
                 shared_lists_service.copy_community_list(db, list_id)
             except CommentError as exc:
@@ -320,7 +327,11 @@ def test_listas_e2e_fuera_de_la_biblioteca_sin_opt_in(monkeypatch):
         titles = {row["title"] for row in
                   shared_lists_service.community_library(db)["lists"]}
         assert titles == {"Cartera de prueba", "E2E cartera",
-                          "Cartera real", "E2E mía"}
+                          "Lista de prueba", "Cartera real",
+                          "E2E mía", "Mi cartera"}
+        mine = {row["title"] for row in
+                shared_lists_service.mine(db)["lists"]}
+        assert mine == {"E2E mía", "Mi cartera"}
     finally:
         db.close()
         eng.dispose()
