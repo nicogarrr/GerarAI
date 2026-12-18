@@ -238,6 +238,19 @@ const NO_TIMEOUT_RETRY_PATHS = [
   /^\/api\/companies\/[^/]+\/snapshot(\?|$)/,
   /^\/api\/valuation\/[^/]+(\?|$)/,
   /^\/api\/companies\/[^/]+\/long-term-model(\?|$)/,
+  // Paneles diferidos de la ficha con plazo de cliente ya cerrado:
+  // novedades y changes-since abortan en el navegador a los 15 s (el
+  // mismo presupuesto global del servidor), así que el reintento
+  // (1 s + 8 s) solo duplicaba la consulta en el motor para una
+  // respuesta que ya nadie recibía. Extended-quote: la cabecera espera
+  // 20 s y la ruta acota a 18 s en un solo intento; reintentar tras el
+  // timeout apilaba otra descarga Yahoo sobre la primera (el backend
+  // ahora comparte vuelo por ticker, pero el segundo intento seguía
+  // ocupando conexión y threadpool). Una sola vez dentro del plazo:
+  // o llega o el panel declara no disponible.
+  /^\/api\/companies\/[^/]+\/novedades(\?|$)/,
+  /^\/api\/companies\/[^/]+\/changes-since(\?|$)/,
+  /^\/api\/companies\/[^/]+\/extended-quote(\?|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
