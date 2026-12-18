@@ -143,10 +143,12 @@ def test_critica_automatica_exige_adverso_y_la_real_se_conserva(db):
     db.commit()
 
     count = open_alerts_count(db=db)
-    assert count.open == 4
+    # La opinión editorial automática queda fuera del conteo abierto
+    # (ruido editorial heredado, #10474): ni baja ni campana.
+    assert count.open == 3
     assert count.critical == 2  # precio propio + tesis adversa
     assert count.high == 1      # material sin adverso confirmado
-    assert count.low == 1       # opinión/lista ajena
+    assert count.low == 0
     assert count.critical + count.high == 3  # lo que numera la campana
 
 
