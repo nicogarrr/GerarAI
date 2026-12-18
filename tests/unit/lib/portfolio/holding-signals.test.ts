@@ -2,7 +2,7 @@
 // NOTA: las funciones de nivel DCA (mapDcaSignals, dcaLevelText) pertenecen a la
 // zona congelada DCA y no se ejercitan aquí a propósito.
 import { describe, expect, it } from 'vitest';
-import { fairValueCoverage, fairValueGapPercent, fairValueLabelText, mapFairValues, type HoldingFairValue } from '@/lib/portfolio/holding-signals';
+import { fairValueCoverage, fairValueGapAbsenceReason, fairValueGapPercent, fairValueLabelText, mapFairValues, type HoldingFairValue } from '@/lib/portfolio/holding-signals';
 
 describe('mapFairValues', () => {
     it('mapea lecturas válidas a mayúsculas con su procedencia', () => {
@@ -192,5 +192,35 @@ describe('fairValueCoverage: solo publicables en el numerador', () => {
         expect(out.total).toBe(7);
         expect(out.indicative).toEqual(['A']);
         expect(out.withFairValue + out.missing.length).toBe(out.total);
+    });
+});
+
+describe('fairValueGapAbsenceReason: la fila dice por qué no hay margen', () => {
+    const fair: HoldingFairValue = { value: 6, source: 'tesis', label: 'Tesis', asOf: null, currency: 'EUR', publishable: true };
+
+    it('con margen publicado no hay motivo; sin valor justo tampoco', () => {
+        expect(fairValueGapAbsenceReason(5, 'EUR', fair)).toBeNull();
+        expect(fairValueGapAbsenceReason(5, 'EUR', null)).toBeNull();
+    });
+    it.each([
+        ['indicative', 5, 'EUR', { ...fair, publishable: false }],
+        ['indicative', 5, 'EUR', { ...fair, source: 'motor_orientativo' as const }],
+        ['stale', 5, 'EUR', { ...fair, stale: true }],
+        ['currency', 5, 'USD', fair],
+        ['currency', 5, null, fair],
+        ['currency', 5, 'EUR', { ...fair, currency: null }],
+        ['no-price', null, 'EUR', fair],
+        ['no-price', 0, 'EUR', fair],
+        ['out-of-band', 10, 'EUR', { ...fair, value: 270.6 }],
+        ['out-of-band', 100, 'EUR', { ...fair, value: 11 }],
+        ['out-of-band', 20, 'EUR', { ...fair, value: 40, plausibilityWarning: { message: 'fuera', ratioToPrice: 8, band: [0.2, 5] as [number, number] } }],
+    ])('%s coincide con la puerta que retiene el margen', (reason, price, currency, value) => {
+        expect(fairValueGapPercent(price, currency, value)).toBeNull();
+        expect(fairValueGapAbsenceReason(price, currency, value)).toBe(reason);
+    });
+    it('peniques comparables en libras no son motivo de divisa', () => {
+        const gbp: HoldingFairValue = { ...fair, value: 15, currency: 'GBP' };
+        expect(fairValueGapAbsenceReason(1200, 'GBp', gbp)).toBeNull();
+        expect(fairValueGapAbsenceReason(12, 'GBP', { ...gbp, currency: 'GBp' })).toBe('currency');
     });
 });
