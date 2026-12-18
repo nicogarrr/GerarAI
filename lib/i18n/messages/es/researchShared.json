@@ -61,6 +61,7 @@
     "altmanZoneDistress": "zona de riesgo según las referencias del autor (por debajo de 1,10)",
     "engineMetadata": {
       "expectedValue": "valor esperado",
+      "baseScenario": "escenario base",
       "normalizedCapex": "estimado, capex normalizado",
       "multistageDcf": "estimado, DCF multietapa",
       "combined": "estimado, capex normalizado, DCF multietapa"
