@@ -70,6 +70,23 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/watchlist/dca-signals/NVDA/backtest', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
         expect(researchTimeoutFor('/api/watchlist/dca-signals/NVDA/card', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
+    it('lista DCA e hit-rates: 30 s; card de un ticker y manual-runs: global', () => {
+        expect(RESEARCH_TIMEOUTS.DCA_SIGNALS_MS).toBe(30_000);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals', 'GET')).toBe(RESEARCH_TIMEOUTS.DCA_SIGNALS_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals?x=1', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.DCA_SIGNALS_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/MSFT/hit-rates', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.DCA_SIGNALS_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        // Card de un ticker: presupuesto global, no el de la lista.
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/NVDA/card', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/NVDA/card?x=1', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/BRK.B/card', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        // Sondeo ligero de la evaluación manual, con o sin id.
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/manual-runs/7', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/manual-runs', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/watchlist/dca-signals/manual-runs?x=1', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        // Ruta vecina que no es la lista: no hereda el presupuesto pesado.
+        expect(researchTimeoutFor('/api/watchlist/dca-signals-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+    });
     it('rutas rápidas de portada/cartera solo en GET; fast=true también', () => {
         expect(researchTimeoutFor('/api/portfolio/summary', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
         expect(researchTimeoutFor('/api/watchlist', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
@@ -226,13 +243,24 @@ describe('researchRequest', () => {
         await expect(result).resolves.toEqual({ ok: true });
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+    it('card DCA de un ticker y manual-runs conservan el reintento global', async () => {
+        vi.useFakeTimers();
+        for (const path of ['/api/watchlist/dca-signals/NVDA/card', '/api/watchlist/dca-signals/manual-runs/7']) {
+            fetchMock.mockClear();
+            fetchMock.mockRejectedValueOnce(new DOMException('t', 'TimeoutError')).mockResolvedValueOnce(res(200, { ok: true }));
+            const result = researchRequest(path);
+            await vi.advanceTimersByTimeAsync(1100);
+            await expect(result).resolves.toEqual({ ok: true });
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        }
+    });
     it('timeout en POST NO reintenta (no duplicar operaciones)', async () => {
         fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
         await expect(researchRequest('/api/x', { method: 'POST', body: '{}' })).rejects.toMatchObject({ name: 'ExternalAPIError' });
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     it('timeout en lectura pesada (deep-value/insider) NO reintenta: no apilar trabajo en el motor (A14/A11)', async () => {
-        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified', '/api/propicks/track-record', '/api/thesis-track-record', '/api/decision-ledger?limit=50', '/api/risk/dashboard', '/api/companies/AAPL/metrics/calculated', '/api/companies/ASTS/snapshot', '/api/valuation/ASTS', '/api/companies/ASTS/long-term-model', '/api/companies/ASTS/novedades?days=14', '/api/companies/ASTS/changes-since?since=2026-12-01T00:00:00Z', '/api/companies/ASTS/extended-quote']) {
+        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals', '/api/watchlist/dca-signals/MSFT/hit-rates', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified', '/api/propicks/track-record', '/api/thesis-track-record', '/api/decision-ledger?limit=50', '/api/risk/dashboard', '/api/companies/AAPL/metrics/calculated', '/api/companies/ASTS/snapshot', '/api/valuation/ASTS', '/api/companies/ASTS/long-term-model', '/api/companies/ASTS/novedades?days=14', '/api/companies/ASTS/changes-since?since=2026-12-01T00:00:00Z', '/api/companies/ASTS/extended-quote']) {
             fetchMock.mockClear();
             fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
             await expect(researchRequest(path, { fast: true })).rejects.toMatchObject({ name: 'ExternalAPIError' });
