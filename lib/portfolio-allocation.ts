@@ -84,6 +84,40 @@ export function allocationWeightBySymbol(
     return weights;
 }
 
+/**
+ * Las posiciones de mayor peso, en el mismo orden que el reparto de
+ * Cartera (buildAllocationSlices: |valor| descendente sobre el bruto) y
+ * que la prioridad por peso de la bandeja de alertas. Inicio ordenaba
+ * su recorte por |G/P %|: una posición pequeña con mucha ganancia
+ * encabezaba sobre la que de verdad mueve la cartera, sin decir el
+ * criterio, y el orden no coincidía ni con Cartera ni con la bandeja.
+ * El peso manda por magnitud (un corto del −25 % pesa como un largo
+ * del 25 %); sin peso canónico (cerrada, sin valor o en suspensión)
+ * la fila va tras las valoradas, nunca colada en el recorte por un
+ * valor rancio. Empates deterministas: |valor| y símbolo.
+ */
+export function topHoldingsByWeight<T extends WeightHolding>(
+    holdings: readonly T[],
+    limit: number,
+): T[] {
+    const weights = allocationWeightByHolding(holdings);
+    return [...holdings]
+        .sort((a, b) => {
+            const weightA = weights.get(a);
+            const weightB = weights.get(b);
+            if (weightA === undefined || weightB === undefined) {
+                if (weightA !== weightB) return weightA === undefined ? 1 : -1;
+            } else if (Math.abs(weightB) !== Math.abs(weightA)) {
+                return Math.abs(weightB) - Math.abs(weightA);
+            }
+            const valueA = a.value === null ? -1 : Math.abs(a.value);
+            const valueB = b.value === null ? -1 : Math.abs(b.value);
+            if (valueB !== valueA) return valueB - valueA;
+            return a.symbol.localeCompare(b.symbol);
+        })
+        .slice(0, Math.max(0, limit));
+}
+
 export function buildAllocationSlices(holdings: AllocationHolding[]): AllocationSliceData[] {
     const known = holdings.filter(
         (holding): holding is AllocationHolding & { value: number } => holding.value !== null,
