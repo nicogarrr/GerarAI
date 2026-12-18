@@ -19,6 +19,12 @@ const REASON_KEYS: Record<string, Parameters<TranslateFn>[0]> = {
     posiciones_sin_valorar: 'portfolio.tearsheetExtra.performanceReasons.unvaluedPositions',
     nav_inicial_no_positivo: 'portfolio.tearsheetExtra.performanceReasons.nonPositiveStart',
     xirr_sin_raiz: 'portfolio.tearsheetExtra.performanceReasons.noRoot',
+    // Motivos que el motor ya emitía y caían al genérico «faltan fotos»:
+    // cada uno dice qué hay que corregir para poder calcularlo.
+    retornos_desalineados: 'portfolio.tearsheetExtra.performanceReasons.misalignedReturns',
+    retorno_no_finito: 'portfolio.tearsheetExtra.performanceReasons.nonFiniteReturn',
+    fechas_no_crecientes: 'portfolio.tearsheetExtra.performanceReasons.nonIncreasingDates',
+    flujo_no_finito: 'portfolio.tearsheetExtra.performanceReasons.nonFiniteFlow',
 };
 
 /** Fragmento del motivo («no hay un tramo continuo…»), sin etiqueta. */
