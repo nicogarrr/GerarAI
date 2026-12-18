@@ -201,7 +201,10 @@
     "chartGap": "{days}-day gap with no verified snapshots between {from} and {to} (shaded area): the line breaks there; it is not interpolated and the last value is not carried forward.",
     "chartValuationBeforeSnapshot": "The summary valuation is as of {valuedAt}, before the last verified snapshot: the last chart point is that snapshot, not the current summary figure.",
     "chartFlowContribution": "Jump explained: a net contribution of {amount} came in on {date}; the total value rises from that flow, not from returns (TWR excludes it).",
-    "chartFlowWithdrawal": "Jump explained: a net withdrawal of {amount} went out on {date}; the total value falls from that flow, not from returns (TWR excludes it)."
+    "chartFlowWithdrawal": "Jump explained: a net withdrawal of {amount} went out on {date}; the total value falls from that flow, not from returns (TWR excludes it).",
+    "chartUnseparatedJump": "Unseparated jump: between {from} and {to} the total value {direction} {amount}. In that stretch the series does not separate market moves from contributions or withdrawals, so the change is not a one-day return and is not attributed to a flow.",
+    "chartJumpUp": "rose",
+    "chartJumpDown": "fell"
   },
   "glance": {
     "title": "At a glance",
@@ -767,7 +770,12 @@
     "signalsUnavailable": "Signals unavailable",
     "signalsUnavailableTitle": "Could not load the DCA level and fair value. Reload the page to retry.",
     "plausibilityWarning": "Outside the sanity band: {ratio}× the price (band {low}×–{high}×). Indicative figure, not a signal.",
-    "plausibilityWarningGeneric": "Outside the sanity band versus the price. Indicative figure, not a signal."
+    "plausibilityWarningGeneric": "Outside the sanity band versus the price. Indicative figure, not a signal.",
+    "noMarginIndicative": "No margin vs price: indicative value, not a signal.",
+    "noMarginStale": "No margin vs price: stale thesis.",
+    "noMarginOutOfBand": "No margin vs price: outside the sanity band (0.2×–5×).",
+    "noMarginCurrency": "No margin vs price: currency differs from the price.",
+    "noMarginNoPrice": "No margin vs price: no comparable price."
   },
   "scoresExtra": {
     "cumulativeReturn": "Cumulative return",

@@ -12,7 +12,7 @@ import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance, { PortfolioNetWorth } from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
 import { InfoTip } from '@/components/ui/info-tip';
-import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, windowNav, type NavValuation } from '@/lib/portfolio-nav';
+import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, navUnseparatedJumps, windowNav, type NavValuation } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
@@ -238,6 +238,11 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
         (scores.history?.dates ?? []).map((date, index) => [date, scores.history?.flows?.[index] ?? Number.NaN]),
     );
     const flowJumps = navFlowJumps(points, flowByDate);
+    // Saltos materiales tras un hueco o hasta la valoración actual: ese
+    // punto no trae flujo, así que el cambio mezcla mercado y posibles
+    // aportaciones/retiradas sin separar. Sin esta nota la línea saltaba
+    // de golpe y solo la nota de hueco (si lo había) lo acompañaba.
+    const unseparatedJumps = navUnseparatedJumps(points, flowByDate);
     const valuationShown = valuation.complete && valuation.date != null && points.at(-1)?.date === valuation.date && points.at(-1)?.value === valuation.value;
     // La fecha viaja ISO hasta el gráfico, que es quien formatea ejes,
     // tabla y resumen accesible. Aquí se le pasaba ya formateada
@@ -305,6 +310,16 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
                 {flowJumps.map((jump) => ti(jump.flow > 0 ? 'portfolio.tabs.chartFlowContribution' : 'portfolio.tabs.chartFlowWithdrawal', {
                     date: f.formatMarketDate(jump.date),
                     amount: f.formatMoney(Math.abs(jump.flow), baseCurrency),
+                })).join(' ')}
+            </p>
+        ) : null}
+        {realChartPoints.length >= 2 && unseparatedJumps.length ? (
+            <p role="note" className="mt-2 rounded-lg border border-gray-700/60 bg-gray-900/60 p-3 text-sm font-medium text-gray-200" data-testid="nav-chart-unseparated-jump">
+                {unseparatedJumps.map((jump) => ti('portfolio.tabs.chartUnseparatedJump', {
+                    from: f.formatMarketDate(jump.from),
+                    to: f.formatMarketDate(jump.to),
+                    amount: f.formatMoney(Math.abs(jump.change), baseCurrency),
+                    direction: ti(jump.change >= 0 ? 'portfolio.tabs.chartJumpUp' : 'portfolio.tabs.chartJumpDown'),
                 })).join(' ')}
             </p>
         ) : null}

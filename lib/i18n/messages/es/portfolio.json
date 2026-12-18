@@ -201,7 +201,10 @@
     "chartGap": "Hueco de {days} días sin fotos verificadas entre el {from} y el {to} (zona sombreada): la línea se corta ahí, no se interpola ni se prolonga el último valor.",
     "chartValuationBeforeSnapshot": "La valoración del resumen es del {valuedAt}, anterior a la última foto verificada: el último punto del gráfico es esa foto, no la cifra actual del resumen.",
     "chartFlowContribution": "Salto explicado: el {date} entró una aportación neta de {amount}; el valor total sube por ese flujo, no por rentabilidad (el TWR lo excluye).",
-    "chartFlowWithdrawal": "Salto explicado: el {date} salió una retirada neta de {amount}; el valor total baja por ese flujo, no por rentabilidad (el TWR lo excluye)."
+    "chartFlowWithdrawal": "Salto explicado: el {date} salió una retirada neta de {amount}; el valor total baja por ese flujo, no por rentabilidad (el TWR lo excluye).",
+    "chartUnseparatedJump": "Salto sin separar: entre el {from} y el {to} el valor total {direction} {amount}. En ese tramo la serie no separa mercado de aportaciones o retiradas, así que el cambio no es la rentabilidad de un día ni se atribuye a un flujo.",
+    "chartJumpUp": "subió",
+    "chartJumpDown": "bajó"
   },
   "glance": {
     "title": "De un vistazo",
@@ -767,7 +770,12 @@
     "signalsUnavailable": "Señales no disponibles",
     "signalsUnavailableTitle": "No se pudieron cargar el nivel DCA ni el valor justo. Recarga la página para reintentarlo.",
     "plausibilityWarning": "Fuera de banda de cordura: {ratio}× el precio (banda {low}×–{high}×). Cifra orientativa, no señal.",
-    "plausibilityWarningGeneric": "Fuera de banda de cordura frente al precio. Cifra orientativa, no señal."
+    "plausibilityWarningGeneric": "Fuera de banda de cordura frente al precio. Cifra orientativa, no señal.",
+    "noMarginIndicative": "Sin margen vs precio: valor orientativo, no señal.",
+    "noMarginStale": "Sin margen vs precio: tesis antigua.",
+    "noMarginOutOfBand": "Sin margen vs precio: fuera de la banda de cordura (0,2×–5×).",
+    "noMarginCurrency": "Sin margen vs precio: divisa distinta a la del precio.",
+    "noMarginNoPrice": "Sin margen vs precio: sin precio comparable."
   },
   "scoresExtra": {
     "cumulativeReturn": "Retorno acumulado",

@@ -128,7 +128,11 @@ export function CanonicalFairValueInline({
   // ([-80 %, +400 %]) no se pinta aunque un llamador lo calcule sin guarda.
   // Potencial solo con valor publicable: junto a «Orientativo» un % de
   // margen/potencial se lee como señal decisoria de una cifra retenida.
-  const hasUpside = effectivePublishable && plausibleUpsidePct(upsidePct) !== null;
+  // Misma puerta que fairValueGapPercent/isPublishableFairValue: una tesis
+  // antigua (stale) no publica margen aunque un llamador pase el % ya
+  // calculado; si no, esta superficie enseñaba el potencial que la fila
+  // de cartera retenía para la misma cifra.
+  const hasUpside = effectivePublishable && !stale && plausibleUpsidePct(upsidePct) !== null;
   const formattedLabel = label ? valuationSummaryText(fairValueLabelText(label, locale), locale) : null;
   const dateText = asOf ? formatMarketDate(asOf) : t('researchShared.canonicalFairValue.noDate');
 
