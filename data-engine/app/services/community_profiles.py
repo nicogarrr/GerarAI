@@ -270,12 +270,14 @@ def _follow_counts(db: Session, tenant_id: int, user_id: str) -> tuple[int, int]
         ).execution_options(include_all_tenants=True)) or 0
     # Sin opt-in, seguir a perfiles demo/E2E no suma como actividad
     # real (la lista de seguidos tampoco los enseña): el contador y
-    # la lista tienen que cuadrar.
+    # la lista tienen que cuadrar. Y los follows sembrados entre
+    # perfiles demo/E2E no cuentan ni con opt-in: son seed, no
+    # actividad, igual que en el contador de seguidores.
     following_stmt = select(func.count(ThesisInvestorFollow.id)).where(
         ThesisInvestorFollow.tenant_id == tenant_id,
         ThesisInvestorFollow.user_id == user_id,
     )
-    if not demo_visible():
+    if user_id.startswith(("demo-user-", "e2e-user-")) or not demo_visible():
         following_stmt = following_stmt.where(
             ~ThesisInvestorFollow.followed_user_id.like("demo-user-%"),
             ~ThesisInvestorFollow.followed_user_id.like("e2e-user-%"))
