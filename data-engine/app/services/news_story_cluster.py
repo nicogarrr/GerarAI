@@ -123,6 +123,13 @@ _GENERIC_FINANCE = {
     "mercados", "resultados", "beneficio", "beneficios", "dividendo", "compra",
     "venta", "recomendacion", "analistas", "precio", "objetivo", "titulos", "valores",
     "inversores", "inversion", "crecimiento", "prevision", "trimestre", "trimestral",
+    # Vocabulario de medio/prensa: nombra el soporte, no la historia. Sin
+    # esto, «historia enlazada portada» contaba como 3 tokens distintivos
+    # y el cross-ticker fundía dos historias distintas enlazadas a la
+    # portada del mismo medio (raíz sin parámetros, que no identifica).
+    "historia", "historias", "portada", "enlazada", "enlazado", "distinta",
+    "distinto", "noticia", "noticias", "titular", "titulares", "prensa",
+    "headline", "headlines", "article", "articles",
 }
 # La firma ya viene singularizada (_stem): sin las formas stemmed, el
 # genérico en plural («earnings» -> «earning», «resultados» -> «resultado»,
@@ -791,9 +798,9 @@ def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | No
         if group.key != key:
             # Fuera de ámbito: cuerpo exacto (identidad) o firma fuerte
             # cross-ticker; la similitud débil sigue sin casar empresas.
-            if _group_content_matches(group, body_key):
-                matches.append(group)
-            elif _group_cross_matches(group, event=event, sig=sig, text_key=text_key):
+            if _group_content_matches(group, body_key) or _group_cross_matches(
+                group, event=event, sig=sig, text_key=text_key
+            ):
                 matches.append(group)
             continue
         if _group_matches(
