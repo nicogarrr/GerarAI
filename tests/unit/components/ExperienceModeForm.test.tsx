@@ -160,7 +160,9 @@ it('la cabecera se sincroniza al guardar el nivel, sin esperar al refresh', asyn
             <ExperienceModeForm initial="avanzado" />
         </ExperienceModeProvider>,
     );
-    expect(screen.getByTestId('header-experience-level')).toHaveTextContent('Experto');
+    const link = screen.getByRole('link', { name: 'Nivel de detalle: Experto' });
+    expect(link).toHaveAttribute('href', '/settings/perfil#nivel');
+    expect(link.textContent).toBe('Nivel de detalle Experto');
     fireEvent.click(screen.getByRole('button', { name: /Intermedio/ }));
-    await waitFor(() => expect(screen.getByTestId('header-experience-level')).toHaveTextContent('Intermedio'));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Nivel de detalle: Intermedio' }).textContent).toBe('Nivel de detalle Intermedio'));
 });
