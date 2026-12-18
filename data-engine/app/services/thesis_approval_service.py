@@ -390,7 +390,7 @@ def apply_approval_decision(
         # pasarla a changes_requested la volvia aprobable (blanqueo) y la UI
         # ya deshabilita ambos botones en esos estados. La unica excepcion
         # es retirar una ya publicada. Sin decision no hay seccion ni rastro.
-        _assert_rejectable(thesis)
+        _assert_rejectable(db, thesis)
         thesis.status = STATUS_CHANGES_REQUESTED
         upsert_approval_section(
             db, thesis, STATUS_CHANGES_REQUESTED, via=via, note="Pendiente de revisi��n."
@@ -494,7 +494,12 @@ _PLACEHOLDER_OPENING = re.compile(
     r"|contenido\s+(?:de\s+)?plantilla\b|texto\s+de\s+plantilla\b"
     r"|lorem\s+ipsum\b|unpublished\s+draft\b|draft\s+thesis\b"
     r"|thesis\s+draft\b|this\s+thesis\s+is\s+not\s+(?:yet\s+)?publishable\b"
-    r"|no\s+publishable\s+thesis\b|placeholder\b)",
+    r"|no\s+publishable\s+thesis\b|placeholder\b"
+    r"|valoraci[oó]n\s+no\s+disponible\b|valuation\s+not\s+available\b"
+    r"|el\s+modelo\s+no\s+es\s+publicable\b"
+    r"|no\s+hay\s+un\s+modelo\s+publicable\s+verificado\b"
+    r"|the\s+model\s+is\s+not\s+publishable\b"
+    r"|there\s+is\s+no\s+verified\s+publishable\s+model\b)",
     re.IGNORECASE,
 )
 _PLACEHOLDER_MARKER = re.compile(
@@ -573,7 +578,82 @@ def thesis_has_publishable_content(thesis: ThesisVersion) -> bool:
     return narrative_chars >= _MIN_MEANINGFUL_CHARS
 
 
-def _assert_rejectable(thesis: ThesisVersion) -> None:
+# Estados de valoración que nunca se publican aunque la tesis sea borrador.
+_NON_PUBLISHABLE_VALUATION_STATUSES = frozenset(
+    {"insufficient_data", "blocked", "preview_only", "missing", "empty", "not_generated"}
+)
+# Ratings que declaran la valoración bloqueada/sin datos.
+_BLOCKED_RATINGS = frozenset({"blocked", "insufficient_data"})
+
+
+def _latest_model_blocker(db: Session, thesis: ThesisVersion) -> str | None:
+    """Bloqueo del modelo fundamental vigente: no publicable o inputs pendientes.
+
+    Misma señal que la ficha (``model_summary`` + ``missing_inputs`` del
+    modelo más reciente): antes solo iba a la confirmación de riesgo de la
+    UI y el backend publicaba igual. Sin modelo persistido no hay señal
+    (versiones antiguas) y no se inventa un bloqueo.
+    """
+    from app.models import FundamentalModelVersion
+
+    model = db.scalar(
+        select(FundamentalModelVersion)
+        .where(FundamentalModelVersion.company_id == thesis.company_id)
+        .order_by(FundamentalModelVersion.version.desc())
+        .limit(1)
+    )
+    if model is None:
+        return None
+    if not model.publishable:
+        return "el modelo vigente no es publicable"
+    # Misma lectura de pendientes que la ficha (missing_inputs_from_model),
+    # importada tarde para no crear ciclo con thesis_service.
+    from app.services.thesis_service import missing_inputs_from_model
+
+    missing = missing_inputs_from_model(model)
+    if missing:
+        return f"faltan {len(missing)} inputs del modelo por completar"
+    return None
+
+
+def _thesis_block_reason(db: Session, thesis: ThesisVersion) -> str | None:
+    """Motivo por el que la versión no es decidible, o None si lo es.
+
+    Puerta única para aprobar y rechazar (UI, API, Telegram, bulk y
+    autopublicación del barrido pasan por ``apply_approval_decision``):
+    estado no aprobable, inputs inferidos que retienen, valoración no
+    publicable (de la versión o del modelo vigente), inputs pendientes,
+    evidencia degradada/sin verificar y contenido vacío/placeholder.
+    ``quema_de_caja`` es un veredicto sin rango: la valoración no
+    publicable y los inputs del modelo no lo vetan; el resto sí.
+    """
+    if thesis.status not in APPROVABLE_STATUSES:
+        return f"estado {thesis.status!r} no aprobable"
+    from app.schemas.api import valuation_uses_inferred_inputs
+
+    basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
+    if valuation_uses_inferred_inputs(basis):
+        return "usa inputs inferidos: valoración no disponible"
+    cash_burn_verdict = thesis.status == "quema_de_caja"
+    if not cash_burn_verdict:
+        if basis.get("valuation_publishable") is False:
+            return "la valoración de esta versión no es publicable"
+        valuation_status = str(basis.get("valuation_status") or "").strip().lower()
+        if valuation_status in _NON_PUBLISHABLE_VALUATION_STATUSES:
+            return f"la valoración está en estado {valuation_status!r}, no publicable"
+        if getattr(thesis, "rating", None) in _BLOCKED_RATINGS:
+            return f"rating {thesis.rating!r}: valoración bloqueada"
+        model_blocker = _latest_model_blocker(db, thesis)
+        if model_blocker:
+            return model_blocker
+    if basis.get("evidence_degraded") is True:
+        return "evidencia documental incompleta, sin verificar"
+    if not thesis_has_publishable_content(thesis):
+        return "esta vacia (sin contenido minimo)"
+    return None
+
+
+def _assert_rejectable(db: Session, thesis: ThesisVersion) -> None:
     """Refuse to decide on a blocked/non-publishable thesis by rejecting it.
 
     Mirror of the UI, where both buttons are disabled in every blocked
@@ -584,34 +664,19 @@ def _assert_rejectable(thesis: ThesisVersion) -> None:
     """
     if thesis.status == STATUS_PUBLISHED:
         return
-    if thesis.status not in APPROVABLE_STATUSES:
+    reason = _thesis_block_reason(db, thesis)
+    if reason is not None:
         raise ValueError(
-            f"thesis v{thesis.version} is {thesis.status!r}: "
+            f"thesis v{thesis.version} {reason}: "
             "there is nothing to approve or reject"
         )
-    from app.schemas.api import valuation_uses_inferred_inputs
-
-    if valuation_uses_inferred_inputs(getattr(thesis, "valuation_basis", None)):
-        raise ValueError(
-            f"thesis v{thesis.version} usa inputs inferidos: valoración no disponible, "
-            "no se puede aprobar ni rechazar"
-        )
-    if not thesis_has_publishable_content(thesis):
-        raise ValueError(
-            f"thesis v{thesis.version} esta vacia (sin contenido minimo): "
-            "no se puede aprobar ni rechazar"
-        )
 
 
-def _thesis_is_decidable(thesis: ThesisVersion) -> bool:
+def _thesis_is_decidable(db: Session, thesis: ThesisVersion) -> bool:
     """True si ofrecer aprobar/rechazar tiene sentido (botones Telegram)."""
     if thesis.status not in APPROVABLE_STATUSES or thesis.status == STATUS_PUBLISHED:
         return False
-    try:
-        _assert_rejectable(thesis)
-    except ValueError:
-        return False
-    return True
+    return _thesis_block_reason(db, thesis) is None
 
 
 def _assert_approvable(db: Session, thesis: ThesisVersion) -> None:
@@ -622,29 +687,22 @@ def _assert_approvable(db: Session, thesis: ThesisVersion) -> None:
     the source audit) could be marked approved while its own memo still read
     "NO VALUATION - insufficient data". The two write paths also used
     different vocabularies ("approved" vs "published"), so neither could
-    constrain the other.
+    constrain the other. La puerta es la misma que para rechazar
+    (``_thesis_block_reason``): valoración no publicable, inputs
+    inferidos/pendientes o evidencia degradada tampoco se publican.
     """
     if thesis.status in NON_APPROVABLE_STATUSES:
         raise ValueError(
             f"thesis v{thesis.version} is {thesis.status}: there is nothing to publish"
         )
-    from app.schemas.api import valuation_uses_inferred_inputs
-
-    if valuation_uses_inferred_inputs(thesis.valuation_basis):
-        raise ValueError(
-            f"thesis v{thesis.version} usa inputs inferidos: valoración no disponible, "
-            "no se puede publicar"
-        )
-    # Publicada vacia (NTGY, navegador 2026-12-12): sin contenido real
-    # minimo no hay tesis que publicar, aunque el estado sea aprobable.
-    # «Sin datos», el aviso de archivada o solo la salvedad no cuentan.
-    if not thesis_has_publishable_content(thesis):
-        raise ValueError(
-            f"thesis v{thesis.version} esta vacia (sin contenido minimo): no se puede publicar"
-        )
     if thesis.status not in APPROVABLE_STATUSES:
         raise ValueError(
             f"thesis v{thesis.version} is {thesis.status!r}, which is not an approvable state"
+        )
+    reason = _thesis_block_reason(db, thesis)
+    if reason is not None:
+        raise ValueError(
+            f"thesis v{thesis.version} {reason}: no se puede publicar"
         )
     latest = db.scalar(
         select(ThesisVersion.version)
@@ -680,7 +738,7 @@ def send_thesis_approval_request(
         return {"status": "skipped", "reason": "approval_disabled"}
     # Sin botones para una tesis bloqueada/no publicable o sin contenido
     # real: ambas decisiones responderian 409, igual que en la ficha.
-    if not _thesis_is_decidable(thesis):
+    if not _thesis_is_decidable(db, thesis):
         return {"status": "skipped", "reason": "not_publishable"}
     token = settings.telegram_bot_token
     chat_id = settings.telegram_chat_id
