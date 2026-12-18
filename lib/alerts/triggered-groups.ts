@@ -99,6 +99,26 @@ const OPPORTUNITY_PREFIXES = [
   'macro_reminder', 'entry_level', 'watchlist_digest',
 ];
 
+// Estado del sistema (watchdogs/pruebas): visible como mucho media en
+// la bandeja de inversión. Espejo de alert_triage.SYSTEM_STATE_TYPES.
+const SYSTEM_STATE_TYPES = new Set([
+  'queue_stuck', 'queue_deadletter_growth', 'source_health',
+  'source_freshness', 'db_connection', 'delivery_test',
+  'typesafe_credit_exhausted',
+]);
+
+// Estado que se sustituye a sí mismo (nivel, periódico, recordatorio,
+// sistema): la copia vigente pliega a las anteriores también en la
+// muestra de Inicio. Espejo de alert_triage.state_key.
+const STATE_LEVEL_PREFIXES = ['dca_level', 'valuation_level', 'entry_level'];
+const PERIODIC_STATE_TYPES = new Set([
+  'daily_digest', 'session_briefing', 'watchlist_digest',
+]);
+const REMINDER_STATE_PREFIXES = [
+  'earnings_reminder', 'macro_reminder', 'macro_event',
+  'savings', 'portfolio_data',
+];
+
 // Genérica de mercado / lifestyle / suceso / explicador sin hecho
 // material de la empresa: visible, pero no encabeza como crítica/alta.
 // Espejo COMPLETO de alert_triage._GENERIC_NEWS/_MATERIAL_EVENT: el
@@ -278,6 +298,9 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   if (OPPORTUNITY_PREFIXES.some((prefix) => kind.startsWith(prefix))) {
     return ageCap(capMedium(item.severity), item, nowMs);
   }
+  if (SYSTEM_STATE_TYPES.has(kind)) {
+    return ageCap(capMedium(item.severity), item, nowMs);
+  }
   const headlineText = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? item.title ?? '';
   const cap = directionCap(item, headlineText);
   let capped = cap === 'medium' ? capMedium(item.severity)
@@ -285,6 +308,17 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   if (triggeredFamily(item.alert_type) === 'news' && !alertSourceForm(item)) {
     if (OPINION_LIST.test(headlineText)) capped = capLow(capped);
     else if (RUMOR_HEADLINE.test(headlineText)) capped = capHigh(capped);
+  }
+  // Crítica sin lado adverso confirmado (espejo de
+  // alert_triage.effective_severity): materialidad sin dirección no
+  // es crítica; como mucho alta hasta confirmar el lado del hecho.
+  const rawDirection = (item.impactDirection ?? '').trim().toLowerCase();
+  const adverseDeclared = ['negative', 'negativo', 'negativa', 'bearish',
+    'adverse', 'adverso', 'bajista', 'down'].includes(rawDirection);
+  if (capped === 'critical' && kind !== 'thesis_invalidation'
+    && triggeredFamily(item.alert_type) === 'news' && !alertSourceForm(item)
+    && !adverseDeclared && !ADVERSE_HEADLINE.test(headlineText)) {
+    capped = 'high';
   }
   // thesis_invalidation es familia noticia para agrupar y plegar (nace de
   // la misma noticia), pero la regla disparada es su propia evidencia,
@@ -508,6 +542,22 @@ function headlineDayKey(item: TriggeredDedupable): string | null {
   return JSON.stringify([companyIdentity(item), 'news-headline-day', headline, day]);
 }
 
+/** Identidad de estado que se sustituye a sí mismo, o null si es un
+ *  hecho. Nivel sin empresa no se adivina; periódico/recordatorio/
+ *  sistema sin empresa se pliega por tipo (digest global, una cola). */
+function stateKey(item: TriggeredDedupable): string | null {
+  const kind = item.alert_type.toLowerCase();
+  if (STATE_LEVEL_PREFIXES.some((prefix) => kind.startsWith(prefix))) {
+    const company = companyIdentity(item);
+    return company ? JSON.stringify(['state', company, kind]) : null;
+  }
+  if (PERIODIC_STATE_TYPES.has(kind) || SYSTEM_STATE_TYPES.has(kind)
+    || REMINDER_STATE_PREFIXES.some((prefix) => kind.startsWith(prefix))) {
+    return JSON.stringify(['state', companyIdentity(item), kind]);
+  }
+  return null;
+}
+
 export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[]): T[] {
   const seen = new Map<string, number>();
   const result: T[] = [];
@@ -521,9 +571,12 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
     const id = `id:${item.id}`;
     const doc = documentKey(item);
     const headline = headlineDayKey(item);
-    const index = seen.get(id) ?? (doc ? seen.get(doc) : undefined)
+    const state = stateKey(item);
+    const index = seen.get(id) ?? (state ? seen.get(state) : undefined)
+      ?? (doc ? seen.get(doc) : undefined)
       ?? (headline ? seen.get(headline) : undefined);
     seen.set(id, index ?? result.length);
+    if (state) seen.set(state, index ?? result.length);
     if (doc) seen.set(doc, index ?? result.length);
     if (headline) seen.set(headline, index ?? result.length);
     if (index === undefined) {
@@ -537,10 +590,16 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
     const groupedCount = isNewCopy
       ? (previous.groupedCount ?? 0) + 1 + (item.groupedCount ?? 0)
       : Math.max(previous.groupedCount ?? 0, item.groupedCount ?? 0);
-    const winner = isOpen(item) !== isOpen(previous)
-      ? (isOpen(item) ? item : previous)
-      : severityRank(displaySeverity(item)) < severityRank(displaySeverity(previous))
-        ? item : previous;
+    // Estado: manda la lectura más reciente, no la severidad histórica
+    // ni una copia abierta vieja si la vigente ya se reconoció.
+    const at = (entry: T) => Date.parse(entry.triggeredAt ?? entry.createdAt) || 0;
+    const winner = state && stateKey(previous) === state
+      ? (at(item) > at(previous) || (at(item) === at(previous) && item.id > previous.id)
+        ? item : previous)
+      : isOpen(item) !== isOpen(previous)
+        ? (isOpen(item) ? item : previous)
+        : severityRank(displaySeverity(item)) < severityRank(displaySeverity(previous))
+          ? item : previous;
     // El representante conserva el mayor peso declarado entre las copias:
     // si ganaba la copia sin peso, el hecho perdía su priorización por
     // cartera al plegarse.

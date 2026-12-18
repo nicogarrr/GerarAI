@@ -91,6 +91,19 @@ usuario):
   declarado aparte como caducado y visible en el historial hasta
   archivarlo. Nunca crítica/alta efectiva, nunca precio/tesis ni una
   regla del usuario, y reconocerlo lo saca de esta vía.
+- Periódicos, recordatorios y estado del sistema (re-test 2026-12-18,
+  2.211 eventos): el digest de hoy sustituye al de ayer, el recordatorio
+  de resultados de una empresa es un estado y un watchdog (cola, fuente,
+  conexión) describe el estado actual, no un hecho de inversión por
+  repetición. Se pliegan por identidad de estado y manda el más
+  reciente; el estado del sistema nunca es crítica/alta de la bandeja
+  de inversión (su superficie es el estado del servicio), como mucho
+  «medium» visible en el historial.
+- «critical» exige lado adverso confirmado: dirección negativa
+  declarada, titular adverso inequívoco, filing enlazado o la regla
+  explícita del usuario. Una materialidad alta sin dirección (el
+  productor la conocía y no la pasaba a la alerta) no es una crítica:
+  como mucho «high» hasta confirmar el lado del hecho.
 - Dedup real: mismo hecho disparado por varias reglas (misma empresa,
   familia de alerta y URL fuente, o mismo titular normalizado el mismo
   día aunque cada medio enlace su copia) se pliega
@@ -135,13 +148,36 @@ OPPORTUNITY_PREFIXES = (
 # Avisos de ESTADO automático: el nivel actual de una empresa sustituye
 # al anterior; no son hechos distintos que se acumulen abiertos.
 STATE_LEVEL_PREFIXES = ("dca_level", "valuation_level", "entry_level")
+# Periódicos: la edición de hoy sustituye a la de ayer; acumular una
+# fila abierta por día convertía el total en el historial de envíos.
+PERIODIC_STATE_TYPES = frozenset({
+    "daily_digest", "session_briefing", "watchlist_digest",
+})
+# Recordatorios/estado por empresa (o global si no hay empresa): el
+# aviso vigente sustituye al anterior del mismo tipo.
+REMINDER_STATE_PREFIXES = (
+    "earnings_reminder", "macro_reminder", "macro_event",
+    "savings", "portfolio_data",
+)
+# Estado del sistema (watchdogs y pruebas de entrega): describe cómo
+# está el servicio ahora, no un hecho de inversión. Se pliega por tipo
+# y nunca encabeza la bandeja como crítica/alta.
+SYSTEM_STATE_TYPES = frozenset({
+    "queue_stuck", "queue_deadletter_growth", "source_health",
+    "source_freshness", "db_connection", "delivery_test",
+    "typesafe_credit_exhausted",
+})
 # Ruido informativo caducable del conteo abierto (ver is_stale_noise):
 # misma familia y edad que la poda segura de alert_backlog.
 STALE_NOISE_MIN_AGE = timedelta(days=30)
 STALE_NOISE_PREFIXES = (
     *OPPORTUNITY_PREFIXES,
+    *PERIODIC_STATE_TYPES,
+    *REMINDER_STATE_PREFIXES,
+    *SYSTEM_STATE_TYPES,
     "tracked_news", "news", "insider", "filing", "new_filing",
     "earnings_release", "earnings", "review", "macro", "dividend",
+    "claim_", "cripto_senal", "shorts_rising", "contraste_fuentes",
 )
 _NEVER_STALE = ("price_above", "price_below", "price_change", "thesis_invalidation")
 
@@ -729,6 +765,23 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     opportunity = alert_type.startswith(OPPORTUNITY_PREFIXES) and not row.user_rule
     if opportunity:
         severity = _cap(severity, "medium")
+    if alert_type in SYSTEM_STATE_TYPES and not row.user_rule:
+        # Estado del servicio: visible, pero no es una acción de
+        # inversión de hoy ni alimenta el badge como crítica/alta.
+        severity = _cap(severity, "medium")
+    if (
+        severity == "critical"
+        and not row.user_rule
+        and not row.event_form
+        and alert_type != "thesis_invalidation"
+        and _family(alert_type) == "news"
+        and normalize_direction(row.impact_direction) != "negative"
+        and not _ADVERSE_HEADLINE.search(_evidence_headline(row))
+    ):
+        # Crítica sin lado adverso confirmado: la materialidad del
+        # productor no basta. Positiva/neutra/mixta ya capan por
+        # dirección; esto cubre la dirección desconocida o perdida.
+        severity = "high"
     direction_cap = _direction_cap(row)
     if direction_cap is not None:
         severity = _cap(severity, direction_cap)
@@ -889,6 +942,15 @@ def state_key(row: TriageRow) -> tuple | None:
         company = _company_key(row)
         if company:
             return ("state", company, alert_type)
+    if (
+        alert_type in PERIODIC_STATE_TYPES
+        or alert_type in SYSTEM_STATE_TYPES
+        or alert_type.startswith(REMINDER_STATE_PREFIXES)
+    ):
+        # Periódico/recordatorio/sistema: la edición o estado vigente
+        # sustituye al anterior. Sin empresa la identidad es el tipo
+        # (un digest global, una cola); con empresa, empresa+tipo.
+        return ("state", _company_key(row) or "", alert_type)
     return None
 
 
