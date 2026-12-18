@@ -140,6 +140,37 @@ describe('dedupeTriggeredAlerts', () => {
     expect(syndicated[0].groupedCount).toBe(1);
   });
 
+  it('una lista ajena se pliega entre empresas: un artículo, no un hecho por ticker', () => {
+    const headline = '7 stocks to buy before the end of the year';
+    const list = (id: number, ticker: string) => ({
+      ...full(id, {
+        alert_type: 'tracked_news', eventForm: null, ticker,
+        sourceUrl: 'https://example.com/7-stocks-to-buy',
+      }),
+      title: `Noticia sobre ${ticker}: ${headline}`,
+      eventHeadline: headline,
+    });
+    const result = dedupeTriggeredAlerts([
+      list(1, 'ASTS'), list(2, 'NVDA'), list(3, 'SAN.MC'), list(4, 'BRK.B'),
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0].groupedCount).toBe(3);
+    // Un hecho material con la misma URL en otra empresa no se pliega:
+    // su titular no es de género opinión/lista.
+    const material = dedupeTriggeredAlerts([
+      list(1, 'ASTS'),
+      {
+        ...full(2, {
+          alert_type: 'tracked_news', eventForm: null, ticker: 'NVDA',
+          sourceUrl: 'https://example.com/7-stocks-to-buy',
+        }),
+        title: 'Noticia sobre NVDA: Nvidia recorta su previsión anual',
+        eventHeadline: 'Nvidia recorta su previsión anual de ingresos',
+      },
+    ]);
+    expect(material).toHaveLength(2);
+  });
+
   it('ASTS: pliega copias con companyId distinto y sufijo de medio', () => {
     const base = {
       alert_type: 'tracked_news', eventForm: null,
