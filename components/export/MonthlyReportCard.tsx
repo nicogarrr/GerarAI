@@ -10,17 +10,18 @@ export function MonthlyReportCard() {
   const now = new Date();
   const [month, setMonth] = useState(
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
-  const [notice, setNotice] = useState<string | null>(null);
+  // La respuesta puede llegar después de que el usuario elija otro mes.
+  const [failedMonths, setFailedMonths] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
 
   async function download() {
     if (busy || !/^\d{4}-\d{2}$/.test(month)) return;
     setBusy(true);
-    setNotice(null);
+    const rememberFailure = () => setFailedMonths((months) => new Set(months).add(month));
     try {
       const result = await getMonthlyReport(month);
       if (!result.ok) {
-        setNotice(t('export.monthly.unavailable'));
+        rememberFailure();
         return;
       }
       const blob = new Blob([result.data.markdown], { type: 'text/markdown' });
@@ -33,8 +34,14 @@ export function MonthlyReportCard() {
       } finally {
         URL.revokeObjectURL(url);
       }
+      setFailedMonths((months) => {
+        if (!months.has(month)) return months;
+        const remaining = new Set(months);
+        remaining.delete(month);
+        return remaining;
+      });
     } catch {
-      setNotice(t('export.monthly.unavailable'));
+      rememberFailure();
     } finally {
       setBusy(false);
     }
@@ -65,7 +72,7 @@ export function MonthlyReportCard() {
           {t('export.monthly.download')}
         </button>
       </div>
-      <p role="status" className="mt-2 text-sm text-gray-400 empty:hidden">{notice}</p>
+      <p role="status" className="mt-2 text-sm text-gray-400 empty:hidden">{failedMonths.has(month) ? t('export.monthly.unavailable') : null}</p>
     </section>
   );
 }
