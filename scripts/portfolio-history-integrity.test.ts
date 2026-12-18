@@ -62,3 +62,16 @@ test('sin reconstrucción no hay corte marcado; un hueco posterior lo anula',()=
  const r=verifiedPortfolioHistory([base,row('02',{daily_return:null}),row('03'),row('04')],'EUR');
  assert.equal(r?.rebuild_reset_date,null);
 });
+
+test('flows viajan alineados con dates/nav para explicar saltos del total',()=>{
+ const base=row('01',{daily_return:null,cumulative_twr:null,total_value_base:10000});
+ const aporte=row('02',{total_value_base:13100,net_external_flow_base:3000,daily_return:0.01,cumulative_twr:0.01});
+ const r=verifiedPortfolioHistory([base,aporte],'EUR');
+ assert.deepEqual(r?.dates,['2026-10-01','2026-10-02']);
+ assert.deepEqual(r?.nav,[10000,13100]);
+ assert.deepEqual(r?.flows,[0,3000]);
+});
+test('una foto fechada un día inexistente no entra en la serie',()=>{
+ const bad=row('02',{snapshot_date:'2026-02-31'});
+ assert.equal(verifiedPortfolioHistory([row('01'),bad],'EUR'),undefined);
+});
