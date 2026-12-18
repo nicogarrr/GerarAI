@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     locale: 'es',
     getLiveMarketGroup: vi.fn(),
+    getTickerContext: vi.fn(),
 }));
 
 vi.mock('next/headers', () => ({
@@ -27,6 +28,14 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('@/lib/actions/live-quotes.actions', () => ({
     getLiveMarketGroup: mocks.getLiveMarketGroup,
+}));
+vi.mock('@/lib/actions/ticker-context.actions', () => ({
+    getTickerContext: mocks.getTickerContext,
+}));
+vi.mock('@/components/NewsSection', () => ({
+    default: ({ symbols }: { symbols?: string[] }) => (
+        <section data-testid="hoy-seguimiento">{(symbols ?? []).join(',')}</section>
+    ),
 }));
 
 import HoyPage from '@/app/(root)/hoy/page';
@@ -61,6 +70,11 @@ async function renderHtml() {
 beforeEach(() => {
     mocks.locale = 'es';
     mocks.getLiveMarketGroup.mockReset();
+    mocks.getTickerContext.mockReset();
+    mocks.getTickerContext.mockResolvedValue({
+        portfolioTickers: ['ASTS'], watchlistTickers: ['NVDA', 'ASTS'],
+        availability: { portfolio: true, watchlist: true },
+    });
 });
 
 describe('/hoy: fallo honesto, ausencia legítima y lectura normal', () => {
@@ -106,6 +120,23 @@ describe('/hoy: fallo honesto, ausencia legítima y lectura normal', () => {
         expect(section!.textContent).toContain(locale === 'es' ? '+2,00 %' : '+2.00%');
         expect(section!.textContent).not.toMatch(/-90|-80|03:45/);
         expect(mocks.getLiveMarketGroup).toHaveBeenCalledExactlyOnceWith('indice');
+    });
+
+    it('conecta con cartera y watchlist: sus noticias se piden sin duplicar tickers', async () => {
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([quote('A', 0.4)]));
+        const html = await renderHtml();
+        expect(html).toContain('ASTS,NVDA');
+    });
+
+    it('sin cartera ni watchlist no finge noticias personales', async () => {
+        mocks.getLiveMarketGroup.mockResolvedValue(snapshot([quote('A', 0.4)]));
+        mocks.getTickerContext.mockResolvedValue({
+            portfolioTickers: [], watchlistTickers: [],
+            availability: { portfolio: true, watchlist: true },
+        });
+        const html = await renderHtml();
+        expect(html).toContain('Todavía no tienes empresas en cartera');
+        expect(html).not.toContain('hoy-seguimiento');
     });
 
     it('lectura normal: el pulso agregado se pinta con la sesión medida', async () => {
