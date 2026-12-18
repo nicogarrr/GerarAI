@@ -9,7 +9,14 @@ vi.mock('next/navigation', () => ({ usePathname: () => request.path }));
 vi.mock('next/headers', () => ({ headers: async () => ({ get: () => request.path }) }));
 vi.mock('@/lib/auth/public-session', () => ({ isPublicSignedIn: async () => request.signedIn }));
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => request.signUpOpen }));
-vi.mock('@/lib/i18n/server', () => ({ getT: async () => (key: string) => key }));
+vi.mock('@/lib/i18n/server', async () => {
+    const { createFormatters } = await import('@/lib/format');
+    return {
+        getT: async () => (key: string) => key,
+        getLocale: async () => 'es',
+        getFormat: async () => createFormatters('es'),
+    };
+});
 vi.mock('@/lib/public-fonts', () => ({ publicSans: { className: 'sans' } }));
 vi.mock('@/lib/public-fonts-editorial', () => ({ publicEditorial: { variable: 'editorial' } }));
 vi.mock('@/components/layout/BottomNav', () => ({ default: () => <nav aria-label="App" /> }));
