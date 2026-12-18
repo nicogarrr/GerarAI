@@ -41,12 +41,16 @@ export default async function ForumPage({ params, searchParams }: Props) {
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <PageHeader
         title={t('research.forum.title', { ticker: symbol })}
-        description={t('ui.thesisCommunity.commentsLabel')}
+        description={t('research.forum.spaceDescription', { ticker: symbol })}
         back={(
           <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <Link href={`/research/${encodeURIComponent(symbol)}`} prefetch={false}
               className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
               <ArrowLeft aria-hidden className="size-4" />{t('research.forum.back', { ticker: symbol })}
+            </Link>
+            <Link href={`/research/${encodeURIComponent(symbol)}/tesis`} prefetch={false}
+              className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
+              {t('research.forum.thesisLink', { ticker: symbol })}
             </Link>
             <Link href="/comunidad" prefetch={false}
               className="inline-flex min-h-11 items-center gap-2 text-sm text-teal-300">
