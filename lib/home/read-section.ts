@@ -1,5 +1,6 @@
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { AlertChannelSummary } from '@/lib/alerts/channel-status';
+import { parseOpenAlertsCount, type OpenAlertsCount } from '@/lib/alerts/badge';
 import type { HomeWatchlistPreview } from '@/lib/actions/home-overview.actions';
 import type { PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { sectionErrorKey } from '@/lib/section-error';
@@ -59,11 +60,13 @@ export type HomeAlerts = {
     /** Estado real de canales (sin correo ni dispositivos: solo estados).
      *  Ausente en respuestas/cachés anteriores a este campo. */
     channels?: AlertChannelSummary | null;
-    /** Hechos abiertos deduplicados y cuántos exigen acción hoy, de la
-     *  misma proyección que la bandeja: sin esto Inicio enseñaba una
-     *  muestra de 3 y «sin avisos visibles» mientras la bandeja contaba
-     *  miles de hechos y decenas de crítica/alta. Null si no se pudo leer. */
-    backlog?: { openFacts: number; actionRequired: number } | null;
+    /** Conteo canónico de abiertas por severidad: el mismo
+     *  OpenAlertsCount de la campana y la bandeja («por revisar» =
+     *  crítica+alta). Sustituye al resumen de backlog, que numeraba
+     *  otra cosa en Inicio («3 requieren acción hoy» frente a 74 en
+     *  la campana). Null si no se pudo leer; ausente en cachés
+     *  anteriores a este campo (se trata como no leído, nunca cero). */
+    openCount?: OpenAlertsCount | null;
 };
 
 const channelInfo = (value: unknown) => record(value)
@@ -73,11 +76,10 @@ const isChannels = (value: unknown) => value === undefined || value === null || 
     && typeof value.hasActiveOutbound === 'boolean' && typeof value.allKnown === 'boolean'
     && typeof value.typeOnlyApp === 'boolean'
     && [value.inApp, value.telegram, value.email, value.push].every(channelInfo));
-export const isHomeAlertBacklog = (value: unknown) => value === undefined || value === null || (record(value)
-    && count(value.openFacts) && count(value.actionRequired)
-    && value.actionRequired <= value.openFacts);
+const isOpenCount = (value: unknown) => value === undefined || value === null
+    || parseOpenAlertsCount(value) !== null;
 export const isAlertsSection = (value: unknown): value is HomeAlerts => record(value)
-    && isChannels(value.channels) && isHomeAlertBacklog(value.backlog)
+    && isChannels(value.channels) && isOpenCount(value.openCount)
     && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))
     && value.rules.every((rule: unknown) => record(rule) && symbol(rule._id) && text(rule.symbol) && symbol(rule.type)
         && optionalText(rule.name) && record(rule.condition))
