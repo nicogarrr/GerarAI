@@ -133,6 +133,26 @@ describe('/screeners/[screenId]: cobertura de ramas', () => {
     expect(html).not.toContain('Ninguna empresa cumple este filtro');
   });
 
+  it.each([
+    ['es', 'sin dato en 2 de 2 empresas', 'sin dato en 3 de 2 empresas'],
+    ['en', 'no data in 2 of 2 companies', 'no data in 3 of 2 companies'],
+  ])('recuenta por empresa, no por criterios repetidos (%s)', async (locale, expected, impossible) => {
+    mocks.locale = locale;
+    const missing = { left: 'roic', operator: '>=' as const, right: 'wacc', passed: false, missing_fields: ['wacc'] };
+    mocks.runSavedScreen.mockResolvedValueOnce(resultOf({
+      company_count: 2,
+      match_count: 0,
+      results: [
+        rowOf({ matched: false, criteria: [missing, { ...missing, left: 'net_margin' }] }),
+        rowOf({ company_id: 12, ticker: 'BBB', matched: false, criteria: [missing] }),
+      ],
+    }));
+    const html = await renderPage('1');
+    const alert = new DOMParser().parseFromString(html, 'text/html').querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain(expected);
+    expect(alert?.textContent).not.toContain(impossible);
+  });
+
   it('sin resultados y sin datos ausentes no pinta ningún aviso', async () => {
     mocks.runSavedScreen.mockResolvedValueOnce(resultOf({
       company_count: 2,
