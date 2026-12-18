@@ -718,7 +718,27 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
     average = _timeline_float(cost / qty)
     if average is None or average <= 0:
         return {"average_cost": None, "first_buy_date": start, "notice": notice}
-    if any((reviews.get(getattr(p, "id", None)) or {}).get("cost_derived") for p, _q in active):
+    from app.services.ibkr_cost_reconciliation import cost_review_masks as _masks
+
+    estimated_from_trades = False
+    unverified_statement = False
+    for position, _quantity in active:
+        review = reviews.get(getattr(position, "id", None))
+        # La procedencia debe describir el valor que entró en _unit_cost.
+        if ((review or {}).get("cost_derived") or {}).get("average_cost"):
+            estimated_from_trades = True
+        elif _masks(review):
+            unverified_statement = True
+    if estimated_from_trades and unverified_statement:
+        return {
+            "average_cost": round(average, 4),
+            "first_buy_date": start,
+            "notice": (
+                "Precio medio combinado: incluye operaciones importadas "
+                "y coste del extracto IBKR sin verificar."
+            ),
+        }
+    if estimated_from_trades:
         return {
             "average_cost": round(average, 4),
             "first_buy_date": start,
@@ -727,9 +747,7 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
                 "el coste del extracto IBKR está en revisión."
             ),
         }
-    from app.services.ibkr_cost_reconciliation import cost_review_masks as _masks
-
-    if any(_masks(reviews.get(getattr(p, "id", None))) for p, _q in active):
+    if unverified_statement:
         # Estimación del extracto almacenado (unidad verificada, importe
         # en revisión): la misma cifra sin verificar del panel, con su
         # aviso, nunca como precio medio confirmado.

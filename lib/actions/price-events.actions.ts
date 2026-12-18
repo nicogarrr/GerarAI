@@ -51,6 +51,7 @@ const BACKEND_HOLDING_NOTICE = 'Coste medio no comparable: faltan cantidades/cos
 // antes pasaban en español fijo también en la interfaz en inglés.
 const BACKEND_HOLDING_NOTICE_ESTIMATED = 'Precio medio estimado desde tus operaciones importadas: el coste del extracto IBKR está en revisión.';
 const BACKEND_HOLDING_NOTICE_STORED = 'Precio medio sin verificar del extracto IBKR: el coste está en revisión.';
+const BACKEND_HOLDING_NOTICE_MIXED = 'Precio medio combinado: incluye operaciones importadas y coste del extracto IBKR sin verificar.';
 type TargetsOut = { currency?: string | null; consensus?: { mean?: number | null } | null };
 type FairValueOut = { value?: number | null; currency?: string | null; label?: string | null; source?: string | null; publishable?: boolean; stale?: boolean; plausibility_warning?: { ratio_to_price?: number | null } | null };
 
@@ -93,6 +94,7 @@ export async function getChartEvents(ticker: string, desde: string, hasta: strin
         holdingNotice: notice === BACKEND_HOLDING_NOTICE ? t('research.chart.holdingNotice')
             : notice === BACKEND_HOLDING_NOTICE_ESTIMATED ? t('research.chart.holdingNoticeEstimated')
             : notice === BACKEND_HOLDING_NOTICE_STORED ? t('research.chart.holdingNoticeStored')
+            : notice === BACKEND_HOLDING_NOTICE_MIXED ? t('research.chart.holdingNoticeMixed')
             : notice,
         eventsNotice,
         target: typeof mean === 'number' && Number.isFinite(mean) && mean > 0 ? mean : null,

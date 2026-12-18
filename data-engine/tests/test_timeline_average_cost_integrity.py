@@ -125,6 +125,37 @@ def test_mixed_rows_weight_verified_and_unverified_costs(monkeypatch):
     assert 'sin verificar' in result['notice']
 
 
+def test_el_coste_medio_mixto_identifica_operaciones_y_extracto_sin_verificar(monkeypatch):
+    _patch_reviews(monkeypatch, {
+        1: {'status': 'review_required', 'cost_unit_verified': True,
+            'cost_derived': {'average_cost': 105, 'currency': 'USD', 'trades_quantity': 10}},
+        2: {'status': 'review_required', 'cost_unit_verified': True},
+    })
+    result = svc.stored_holding(
+        DB([ibkr_position(pid=1, qty=10, cost=90), ibkr_position(pid=2, qty=30, cost=125)]),
+        SimpleNamespace(id=1, currency='USD'),
+    )
+    assert result == {
+        'average_cost': 120,
+        'first_buy_date': None,
+        'notice': 'Precio medio combinado: incluye operaciones importadas y coste del extracto IBKR sin verificar.',
+    }
+
+
+def test_solo_operaciones_conserva_el_aviso_y_excluye_filas_sin_cantidad(monkeypatch):
+    _patch_reviews(monkeypatch, {
+        1: {'status': 'review_required', 'cost_unit_verified': True,
+            'cost_derived': {'average_cost': 105, 'currency': 'USD', 'trades_quantity': 10}},
+        2: {'status': 'review_required', 'cost_unit_verified': True},
+    })
+    result = svc.stored_holding(
+        DB([ibkr_position(pid=1, qty=10, cost=90), ibkr_position(pid=2, qty=0, cost=125)]),
+        SimpleNamespace(id=1, currency='USD'),
+    )
+    assert result['average_cost'] == 105
+    assert result['notice'].startswith('Precio medio estimado desde tus operaciones importadas')
+
+
 def test_verified_ibkr_cost_still_computes_weighted_cost(monkeypatch):
     _patch_reviews(monkeypatch, {1: {'status': 'ok', 'cost_unit_verified': True}})
     result = svc.stored_holding(DB([ibkr_position()]),
