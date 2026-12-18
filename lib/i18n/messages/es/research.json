@@ -2949,7 +2949,9 @@
     "continue": "Continuar"
   },
   "relatedTickers": {
-    "aria": "Tickers relacionados",
+    "aria": "Tickers de la noticia: principal y relacionados",
+    "primary": "Principal",
+    "related": "Relacionada",
     "close": "cierre {date}",
     "external": "se abre en una pestana nueva",
     "weightOfEtf": "{w} % del ETF",
