@@ -614,8 +614,14 @@ def test_relative_engine_reports_the_divergence_with_the_fcff_dcf(db):
     assert divergence["gap_pct"] is not None
     assert divergence["threshold"] == pytest.approx(0.40)
     assert divergence["text"]
-    if divergence["warning"]:
+    # El desacuerdo solo bloquea si el DCF con el que discrepa es firme
+    # (ok, publicable, sin bloqueos); si es orientativo queda declarado
+    # en la traza sin vetar los múltiplos.
+    if divergence["blocking_warning"]:
+        assert divergence["warning"] and divergence["dcf_firm"]
         assert "dcf_relative_divergence" in result["publication_blockers"]
+    else:
+        assert "dcf_relative_divergence" not in result["publication_blockers"]
 
 
 def test_relative_engine_declines_to_divergence_without_a_dcf(db):

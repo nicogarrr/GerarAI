@@ -590,6 +590,21 @@ def derived_bank_inputs(
     )
 
 
+def _evidence_confidence(values: list[SourcedValue]) -> float:
+    """Confianza media de los inputs que sostienen el valor.
+
+    Misma media que pondera las probabilidades: sin este campo en la
+    traza, ``guardrails._strong_evidence`` recibía ``None`` y ningún
+    banco/aseguradora/REIT alcanzaba evidencia fuerte, tuviera la tasa
+    trazable que tuviera. Una confianza ausente ya viaja como 0,0 en
+    ``SourcedValue`` y arrastra la media: no se inventa.
+    """
+    confidences = [
+        value.confidence for value in values if math.isfinite(value.confidence)
+    ]
+    return sum(confidences) / len(confidences) if confidences else 0.0
+
+
 def _probabilities(values: list[SourcedValue]) -> dict[str, float]:
     """Peso base por confianza; colas simétricas.
 
@@ -768,6 +783,7 @@ def _result(
     period_anchor: dict | None = None,
     estimated_inputs: list[dict] | None = None,
     warnings: list[dict] | None = None,
+    evidence_confidence: float | None = None,
 ) -> dict:
     expected = sum(scenario_values[name] * probabilities[name] for name in scenario_values)
     company = context.company
@@ -786,6 +802,8 @@ def _result(
         "probabilities": probabilities,
         "probability_method": "source_confidence_symmetric_tails",
     }
+    if evidence_confidence is not None and math.isfinite(evidence_confidence):
+        trace["evidence_confidence"] = evidence_confidence
     # El ancla viaja también en el resultado publicado: sin ella, un lector del
     # snapshot no puede saber que libro, acciones y ROE son del mismo ejercicio.
     if period_anchor:
@@ -1041,6 +1059,8 @@ class BankValuationEngine(ValuationEngine):
                     "derived_from_facts" if roe.source_type == "derived_from_facts" else "financial_facts"
                 ),
                 "pb_caps_applied": pb_caps,
+                "cost_of_equity": cost_equity.value,
+                "cost_of_equity_source": cost_equity.source_type,
             },
             sensitivity=sensitivity,
             period_anchor={
@@ -1049,6 +1069,7 @@ class BankValuationEngine(ValuationEngine):
             },
             estimated_inputs=estimated_input_items(context, sourced),
             warnings=_cap_warnings(pb_caps),
+            evidence_confidence=_evidence_confidence(available),
         )
 
 
@@ -1192,11 +1213,14 @@ class InsurerValuationEngine(ValuationEngine):
                 "scenario_roe_cost_combined_ratio": specs,
                 "growth_source": "financial_facts",
                 "pb_caps_applied": pb_caps,
+                "cost_of_equity": cost_equity.value,
+                "cost_of_equity_source": cost_equity.source_type,
             },
             sensitivity=sensitivity,
             period_anchor=resolved.as_trace(),
             estimated_inputs=estimated_input_items(context, sourced),
             warnings=_cap_warnings(pb_caps),
+            evidence_confidence=_evidence_confidence(available),
         )
 
 
@@ -1274,7 +1298,8 @@ class ReitValuationEngine(ValuationEngine):
             for name, (scenario_noi, scenario_cap_rate) in specs.items()
         }
         reit_warnings = reit_nav_warnings(specs, net_debt.value, cap_rate.value)
-        probabilities = _probabilities(list(sourced.values()))
+        available = list(sourced.values())
+        probabilities = _probabilities(available)
         sensitivity = _reit_sensitivity_rows(
             noi=noi.value,
             cap_rate=cap_rate.value,
@@ -1288,9 +1313,15 @@ class ReitValuationEngine(ValuationEngine):
             probabilities=probabilities,
             fact_ids={key: value.fact_id for key, value in sourced.items() if value and value.fact_id is not None},
             periods={key: value.period for key, value in sourced.items() if value},
-            assumptions={"scenario_noi_cap_rate": specs, "net_debt": net_debt.value},
+            assumptions={
+                "scenario_noi_cap_rate": specs,
+                "net_debt": net_debt.value,
+                "cap_rate": cap_rate.value,
+                "cap_rate_source": cap_rate.source_type,
+            },
             sensitivity=sensitivity,
             period_anchor=resolved.as_trace(),
             estimated_inputs=estimated_input_items(context, sourced),
             warnings=reit_warnings,
+            evidence_confidence=_evidence_confidence(available),
         )
