@@ -199,10 +199,14 @@ describe('canonical fair value consistency', () => {
         publishable
         source="tesis"
         stale
+        upsidePct={40}
         value={80}
       />,
     );
     expect(within(screen.getByTestId('canonical-fair-value-inline')).getByText('Desactualizado')).toBeInTheDocument();
+    // Tesis antigua: ni esta superficie publica el margen que la fila de
+    // cartera retiene para la misma cifra, aunque el llamador pase el %.
+    expect(screen.getByTestId('canonical-fair-value-inline')).not.toHaveTextContent(/\+40,0\s?%/);
 
     rerender(
       <CanonicalFairValueInline
