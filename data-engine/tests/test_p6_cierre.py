@@ -261,6 +261,45 @@ def test_goals_progress_and_monthly_report_honest(api, sessions):
                params={"month": "2026-13"}).status_code == 422
 
 
+@pytest.mark.parametrize(("end_currency", "other_portfolio", "reason"), [
+    ("USD", False, "distinta moneda base"),
+    ("EUR", True, "carteras distintas"),
+])
+def test_monthly_report_does_not_subtract_incomparable_snapshots(
+    api, sessions, end_currency, other_portfolio, reason,
+):
+    tenant_id = _seed_portfolio_and_watchlist(api, sessions)
+    with sessions() as db:
+        first = db.scalar(sa.select(Portfolio).where(Portfolio.tenant_id == tenant_id))
+        last = first
+        if other_portfolio:
+            last = Portfolio(tenant_id=tenant_id, name="Secondary", is_default=False)
+            db.add(last)
+            db.flush()
+        db.add_all([
+            PortfolioDailySnapshot(
+                tenant_id=tenant_id, portfolio_id=first.id,
+                snapshot_date=date(2026, 11, 3), base_currency="EUR",
+                positions_value_base=Decimal("10000"), cash_value_base=Decimal("0"),
+                total_value_base=Decimal("10000")),
+            PortfolioDailySnapshot(
+                tenant_id=tenant_id, portfolio_id=last.id,
+                snapshot_date=date(2026, 11, 28), base_currency=end_currency,
+                positions_value_base=Decimal("11000"), cash_value_base=Decimal("0"),
+                total_value_base=Decimal("11000")),
+        ])
+        db.commit()
+    response = api("/api/community/monthly-report", params={"month": "2026-11"})
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["snapshots"] == 2
+    markdown = report["markdown"]
+    assert "Valor al 2026-11-03: 10.000,00 EUR" in markdown
+    assert f"Valor al 2026-11-28: 11.000,00 {end_currency}" in markdown
+    assert "No se calcula la variación" in markdown and reason in markdown
+    assert "+1.000,00" not in markdown
+
+
 def test_export_includes_lists_and_goals_without_token(api, sessions):
     _seed_portfolio_and_watchlist(api, sessions)
     api("/api/community/lists", {"kind": "model", "title": "Modelo"})
