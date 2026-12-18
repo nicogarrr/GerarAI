@@ -1,4 +1,6 @@
 import type { components } from '@/lib/research/openapi.generated';
+// @ts-expect-error TS5097: extensión explícita para los guards node strip-types.
+import { isNavCalendarDate } from './portfolio-nav.ts';
 
 /** Only a continuous, complete, return-qualified suffix. Never bridge a missing return
  * or turn empty/partial snapshots into a chart of losses. Read-only, no backfill. */
@@ -47,7 +49,7 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
             !Number.isFinite(row.net_external_flow_base) ||
             (!isBase && (row.daily_return === null || !Number.isFinite(row.daily_return) ||
             row.cumulative_twr === null || !Number.isFinite(row.cumulative_twr))) ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(row.snapshot_date)) {
+            !isNavCalendarDate(row.snapshot_date)) {
             closeSegment();
             if (!isRebuildBase(row)) rebuildReset = null;
             continue;
@@ -92,6 +94,9 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
     const dailyReturns = valid.flatMap((r) => r.daily_return === null ? [] : [r.daily_return]);
     return {
         dates: valid.map((r) => r.snapshot_date), nav: valid.map((r) => r.total_value_base),
+        // Flujo externo de cada foto, alineado con dates/nav: sin él un
+        // salto del total por aportación/retirada se leía como rentabilidad.
+        flows: valid.map((r) => r.net_external_flow_base),
         // Solo retornos reales: la foto base (null) no aporta ninguno.
         daily_returns: dailyReturns,
         twr: dailyReturns.reduce((wealth, r) => wealth * (1 + r), 1) - 1,
