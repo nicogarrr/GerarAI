@@ -91,8 +91,8 @@ def test_index_matches_naive_on_random_feeds():
 def test_literal_match_keeps_first_group_even_with_story_candidates():
     # A y B comparten firma pero quedaron en grupos separados por la ventana de
     # 48 h. El evento nuevo: misma historia que A (dentro de ventana) y titular
-    # literal de B. El recorrido lineal absorbe en A (el primero insertado que
-    # casa); el índice debe devolver el mismo grupo, no el literal más cómodo.
+    # literal de B (identidad dentro de 7 días). Es una copia puente: funde
+    # ambos grupos en el primero insertado, igual en recorrido lineal e índice.
     events = [
         _event(0, "fed recorta tipos tokena empresaa caso", minutes=1),          # t0
         _event(1, "fed recorta tipos tokena empresaa informe", minutes=61 * 60), # t0 + 61 h: fuera de ventana
@@ -119,9 +119,10 @@ def test_literal_match_keeps_first_group_even_with_story_candidates():
     assert [(g.event.url, len(g.coverage)) for g in idx.groups] == [
         (g.event.url, len(g.coverage)) for g in naive_groups
     ]
-    assert len(idx.groups) == 2
-    assert idx.groups[0].coverage and idx.groups[0].coverage[0]["url"] == "https://example.com/nuevo"
-    assert idx.groups[1].coverage == []
+    assert len(idx.groups) == 1
+    assert {c["url"] for c in idx.groups[0].coverage} == {
+        "https://example.com/nuevo", events[1].url,
+    }
 
 
 def test_deep_scan_cost_stays_near_linear(monkeypatch):

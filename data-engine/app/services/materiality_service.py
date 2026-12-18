@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Company, Position
 from app.services.llm_router import route_model
+from app.services.news_relevance import ANALYST_MAX_MATERIALITY, is_analyst_action_headline
 from app.services.position_value import position_base_value
 from app.services.source_hierarchy_service import SourceTier, classify_source
 
@@ -326,6 +327,7 @@ class MaterialityService:
         *,
         use_jev: bool = True,
         published_at: datetime | None = None,
+        headline: str | None = None,
     ) -> MaterialityAssessment:
         lower_text = text.lower()
         matched_types = [
@@ -340,20 +342,36 @@ class MaterialityService:
         source_tier = classify_source(source, url)
         portfolio_weight = self.portfolio_weight(db, company) if company else 0.0
 
+        # Jerarquía por dónde se declara el hecho: el texto que llega es
+        # titular+resumen y el resumen de cualquier nota cita revenue,
+        # margin, contract, dividend y SEC de pasada. Sin distinguir, una
+        # nota de analista salía 9/10 y un recorte de guidance 8/10.
+        # Hecho en el titular = nivel completo; hecho solo en el cuerpo =
+        # un escalón menos (A->5, B->3) y los tipos extra del cuerpo no
+        # suman. Fuentes primarias (regulador/empresa/transcripción)
+        # exentas: su titular es genérico («8-K presentado») y el hecho
+        # vive en el cuerpo. Sin titular (análisis manual) manda el texto.
+        headline_types = [
+            event_type
+            for event_type, keywords in MATERIAL_KEYWORDS.items()
+            if headline and any(_has_term(headline.lower(), keyword) for keyword in keywords)
+        ] if headline else list(matched_types)
+        primary_source = source_tier.key.startswith(("tier_1", "tier_2", "tier_3"))
+        body_only = bool(headline) and not headline_types and bool(matched_types) and not primary_source
         if any(t in MATERIALITY_TIER_A for t in matched_types):
-            materiality, tier = 7, "A"
+            materiality, tier = (5, "A_solo_cuerpo") if body_only else (7, "A")
         elif matched_types:
-            materiality, tier = 5, "B"
+            materiality, tier = (3, "B_solo_cuerpo") if body_only else (5, "B")
         else:
             materiality, tier = 3, "sin_evento"
         reasons = [f"jerarquia={tier} base={materiality}"]
         if matched_types:
             reasons.append(f"matched_event_types={','.join(matched_types)}")
-            if len(matched_types) > 1:
-                # Hechos adicionales corroboran; mencionar vocabulario de
-                # otro tipo en el resumen no suma por tipo.
+            if len(headline_types) > 1:
+                # Hechos adicionales declarados en el titular corroboran;
+                # mencionar vocabulario de otro tipo en el resumen no suma.
                 materiality += 1
-                reasons.append("tipos_adicionales +1 (tope)")
+                reasons.append("tipos_adicionales_titular +1 (tope)")
         critical_hits = [word for word in CRITICAL_TERMS if _has_term(lower_text, word)]
         # Un aviso de reanudación («Trade Resumption», «trading resumes»)
         # siempre convive con la palabra «halt»: el crítico es el halt, no la
@@ -417,13 +435,27 @@ class MaterialityService:
         if is_unrelated_generic_news(text, company, source, url) and materiality > UNRELATED_NEWS_MAX_MATERIALITY:
             materiality = UNRELATED_NEWS_MAX_MATERIALITY
             reasons.append(f"sin mención de la empresa en fuente genérica => max {UNRELATED_NEWS_MAX_MATERIALITY}")
+        # Nota de analista sin hecho propio: techo bajo el umbral de
+        # revisión aunque el resumen sume vocabulario material.
+        analyst_note = is_analyst_action_headline(headline) and not primary_source
+        if analyst_note and materiality > ANALYST_MAX_MATERIALITY:
+            materiality = ANALYST_MAX_MATERIALITY
+            reasons.append(f"nota de analista sin hecho => max {ANALYST_MAX_MATERIALITY}")
         materiality = max(1, min(materiality, 10))
         requires_update = materiality >= 7 or (portfolio_weight >= 0.10 and materiality >= 6)
+        if analyst_note or (body_only and not critical_hits):
+            # Ni la nota de analista ni el vocabulario del cuerpo abren
+            # revisión de tesis: el hecho que la abre se declara.
+            if requires_update:
+                reasons.append("sin hecho en titular => sin revision de tesis")
+            requires_update = False
         # Titular generico: sin ningun evento concreto (resultados, dilucion,
         # regulatorio, contrato, capital) ni termino critico, la nota solo
         # sube por contexto (peso en cartera, empresa especulativa, triaje).
         # Eso no es una cifra ni un riesgo de la tesis: no abre revision.
         if not matched_types and not critical_hits:
+            # La razón se declara siempre, no solo cuando el contexto
+            # había abierto revisión: sin ella el score bajo no se explica.
             requires_update = False
             reasons.append("titular generico: sin evento concreto => sin revision de tesis")
         requires_update = apply_recency_policy(requires_update, published_at, reasons)

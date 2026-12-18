@@ -14,6 +14,7 @@
 
 import { fetchJSON } from '@/lib/upstream/finnhub';
 import { isFinanciallyRelevant } from '@/lib/newsRelevance';
+import { dedupeArticles } from '@/lib/news-display';
 import { formatArticle, getDateRange, validateArticle } from '@/lib/utils';
 import { env } from '@/lib/env';
 
@@ -59,7 +60,7 @@ export async function getFinnhubOnlyNews(symbols: string[] | undefined, maxArtic
         }
 
         const collected: MarketNewsArticle[] = [];
-        for (let round = 0; round < maxArticles; round++) {
+        for (let round = 0; round < maxArticles * 3; round++) {
             for (let i = 0; i < cleanSymbols.length; i++) {
                 const sym = cleanSymbols[i];
                 const list = perSymbolArticles[sym] || [];
@@ -67,14 +68,15 @@ export async function getFinnhubOnlyNews(symbols: string[] | undefined, maxArtic
                 const article = list.shift();
                 if (!article || !validateArticle(article)) continue;
                 collected.push(formatArticle(article, true, sym, round));
-                if (collected.length >= maxArticles) break;
+                if (collected.length >= maxArticles * 3) break;
             }
-            if (collected.length >= maxArticles) break;
+            if (collected.length >= maxArticles * 3) break;
         }
 
         if (collected.length > 0) {
-            collected.sort((a, b) => (b.datetime || 0) - (a.datetime || 0));
-            return collected.slice(0, maxArticles);
+            // Dedupe transitivo antes de cortar: la misma historia por
+            // dos símbolos/fuentes ocupaba huecos de la lista corta.
+            return dedupeArticles(collected).slice(0, maxArticles);
         }
         // Sin noticias de empresa: cae a las generales.
     }
@@ -85,16 +87,9 @@ export async function getFinnhubOnlyNews(symbols: string[] | undefined, maxArtic
     const generalUrl = `${FINNHUB_BASE_URL}/news?category=general&token=${token}`;
     const general = await fetchJSON<RawNewsArticle[]>(generalUrl, 60);
 
-    const seen = new Set<string>();
-    const unique: RawNewsArticle[] = [];
-    for (const art of general || []) {
-        if (!validateArticle(art) || !isFinanciallyRelevant(art)) continue;
-        const key = `${art.id}-${art.url}-${art.headline}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        unique.push(art);
-        if (unique.length >= 20) break; // cap temprano antes del corte final
-    }
-
-    return unique.slice(0, maxArticles).map((a, idx) => formatArticle(a, false, undefined, idx));
+    const relevant = (general || [])
+        .filter((art) => validateArticle(art) && isFinanciallyRelevant(art))
+        .slice(0, 60); // cap temprano antes del corte final
+    const formatted = relevant.map((a, idx) => formatArticle(a, false, undefined, idx));
+    return dedupeArticles(formatted).slice(0, maxArticles);
 }

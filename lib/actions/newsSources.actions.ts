@@ -7,6 +7,7 @@
 
 import { getFinnhubOnlyNews } from '@/lib/news/finnhub-only-news';
 import { isFinanciallyRelevant } from '@/lib/newsRelevance';
+import { selectNewsArticles } from '@/lib/news-display';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { NewsSource } from '@/lib/types/vendorSources';
 
@@ -45,6 +46,30 @@ interface MarketauxArticle {
 export type { NewsSource };
 
 /**
+ * Ticker relacionado honesto: el símbolo que el titular/resumen cita,
+ * no el primero de la lista. Antes todo artículo de Alpha
+ * Vantage/NewsAPI/Marketaux salía etiquetado como cartera[0] aunque
+ * tratara de otra empresa o del mercado general, y la jerarquía por
+ * símbolo no podía repartir. Sin cita, general ('').
+ */
+function relatedSymbol(symbols: string[] | undefined, headline: string, summary: string): string {
+    const text = `${headline} ${summary}`.toUpperCase();
+    for (const symbol of symbols ?? []) {
+        const clean = symbol.trim().toUpperCase();
+        if (!clean) continue;
+        const base = clean.split('.')[0];
+        const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`(?<![A-Z0-9])\\$?${escaped}(?![A-Z0-9])`).test(text)) return clean;
+    }
+    return '';
+}
+
+/** Candidatos por proveedor antes de deduplicar/seleccionar: cortar a
+ *  maxArticles en cada fuente dejaba que sus duplicados ocuparan la
+ *  lista y la empresa menos cubierta ni llegaba a candidata. */
+const candidateLimit = (maxArticles: number) => Math.max(maxArticles, maxArticles * 3);
+
+/**
  * Fetch news from Finnhub: misma lógica que el fallback de getNews,
  * compartida en lib/news/finnhub-only-news. El filtro de relevancia de las
  * generales vive ahora en la fuente (el agregador lo seguía aplicando al
@@ -68,7 +93,7 @@ async function getNewsAlphaVantage(symbols?: string[], maxArticles = 6): Promise
         if (!apiKey) return [];
 
         const topics = symbols && symbols.length > 0
-            ? `&tickers=${symbols.slice(0, 3).join(',')}`
+            ? `&tickers=${symbols.slice(0, 10).join(',')}`
             : '&topics=financial_markets';
 
         const url = `https://www.alphavantage.co/query?function=NEWS_SENTIMENT${topics}&apikey=${apiKey}&limit=50`;
@@ -90,7 +115,7 @@ async function getNewsAlphaVantage(symbols?: string[], maxArticles = 6): Promise
         if (!data.feed || !Array.isArray(data.feed)) return [];
 
         const articles: MarketNewsArticle[] = data.feed
-            .slice(0, maxArticles)
+            .slice(0, candidateLimit(maxArticles))
             .map((item: AlphaVantageFeedItem, idx: number) => {
                 const timestamp = new Date(item.time_published ?? '').getTime() / 1000;
                 // Use hash of URL for shorter, safer IDs
@@ -103,7 +128,7 @@ async function getNewsAlphaVantage(symbols?: string[], maxArticles = 6): Promise
                     url: item.url || '',
                     image: item.banner_image || '',
                     datetime: timestamp,
-                    related: symbols && symbols.length > 0 ? symbols[0] : '',
+                    related: relatedSymbol(symbols, item.title || '', item.summary || ''),
                     category: 'general',
                 };
             })
@@ -126,10 +151,10 @@ async function getNewsFromNewsAPI(symbols?: string[], maxArticles = 6): Promise<
 
         // Build query - if symbols provided, search for them; otherwise use business/finance
         const query = symbols && symbols.length > 0
-            ? symbols.slice(0, 3).join(' OR ')
+            ? symbols.slice(0, 10).map((s) => s.split('.')[0]).join(' OR ')
             : 'stock market OR finance OR trading';
 
-        const url = `https://newsapi.org/v2/everything?q=${encodeURIComponent(query)}&language=en&sortBy=publishedAt&pageSize=${maxArticles * 2}&apiKey=${apiKey}`;
+        const url = `https://newsapi.org/v2/everything?q=${encodeURIComponent(query)}&language=en&sortBy=publishedAt&pageSize=${candidateLimit(maxArticles)}&apiKey=${apiKey}`;
 
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 10000);
@@ -148,7 +173,7 @@ async function getNewsFromNewsAPI(symbols?: string[], maxArticles = 6): Promise<
         if (!data.articles || !Array.isArray(data.articles)) return [];
 
         const articles: MarketNewsArticle[] = data.articles
-            .slice(0, maxArticles)
+            .slice(0, candidateLimit(maxArticles))
             .map((item: NewsApiArticle, idx: number) => {
                 const timestamp = new Date(item.publishedAt ?? '').getTime() / 1000;
                 // Use hash of URL for shorter, safer IDs
@@ -161,7 +186,7 @@ async function getNewsFromNewsAPI(symbols?: string[], maxArticles = 6): Promise<
                     url: item.url || '',
                     image: item.urlToImage || '',
                     datetime: timestamp,
-                    related: symbols && symbols.length > 0 ? symbols[0] : '',
+                    related: relatedSymbol(symbols, item.title || '', item.description || item.content || ''),
                     category: 'general',
                 };
             })
@@ -183,10 +208,10 @@ async function getNewsMarketaux(symbols?: string[], maxArticles = 6): Promise<Ma
         if (!apiKey) return [];
 
         const symbolsParam = symbols && symbols.length > 0
-            ? `&symbols=${symbols.slice(0, 3).join(',')}`
+            ? `&symbols=${symbols.slice(0, 10).join(',')}`
             : '';
 
-        const url = `https://api.marketaux.com/v1/news/all?filter_entities=true${symbolsParam}&language=en&limit=${maxArticles}&api_token=${apiKey}`;
+        const url = `https://api.marketaux.com/v1/news/all?filter_entities=true${symbolsParam}&language=en&limit=${candidateLimit(maxArticles)}&api_token=${apiKey}`;
 
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 10000);
@@ -205,7 +230,7 @@ async function getNewsMarketaux(symbols?: string[], maxArticles = 6): Promise<Ma
         if (!data.data || !Array.isArray(data.data)) return [];
 
         const articles: MarketNewsArticle[] = data.data
-            .slice(0, maxArticles)
+            .slice(0, candidateLimit(maxArticles))
             .map((item: MarketauxArticle, idx: number) => {
                 const timestamp = new Date(item.published_at ?? '').getTime() / 1000;
                 // Use UUID from API as it's already a unique identifier
@@ -217,7 +242,7 @@ async function getNewsMarketaux(symbols?: string[], maxArticles = 6): Promise<Ma
                     url: item.url || '',
                     image: item.image_url || '',
                     datetime: timestamp,
-                    related: symbols && symbols.length > 0 ? symbols[0] : '',
+                    related: relatedSymbol(symbols, item.title || '', item.description || item.snippet || ''),
                     category: 'general',
                 };
             })
@@ -260,23 +285,13 @@ export async function getNewsWithFallback(symbols?: string[], maxArticles = 6): 
         return [];
     }
 
-    // Remove duplicates based on URL
-    const seen = new Set<string>();
-    const unique: MarketNewsArticle[] = [];
-
-    for (const article of allNews) {
-        if (!article.url) continue;
-        if (!isFinanciallyRelevant(article)) continue;
-        const normalizedUrl = article.url.toLowerCase().trim();
-        if (seen.has(normalizedUrl)) continue;
-        seen.add(normalizedUrl);
-        unique.push(article);
-    }
-
-    // Sort by datetime (most recent first) and limit
-    unique.sort((a, b) => (b.datetime || 0) - (a.datetime || 0));
-
-    return unique.slice(0, maxArticles);
+    // Dedupe transitivo (URL canónica, titular, contenido y reescritura
+    // anclada al ticker) y jerarquía por símbolo ANTES de cortar: la
+    // dedupe solo por URL exacta dejaba la misma historia de cada
+    // agregador ocupando los huecos, y el corte por fecha dejaba fuera
+    // a la empresa menos cubierta de la cartera («Hoy» sin cartera).
+    const relevant = allNews.filter((article) => article.url && isFinanciallyRelevant(article));
+    return selectNewsArticles(relevant, symbols, maxArticles);
 }
 
 /**

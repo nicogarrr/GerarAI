@@ -148,3 +148,99 @@ def test_dilucion_no_se_cuenta_dos_veces():
     result = _assess("MATX announces a public offering of new shares.")
     assert result.event_type == "dilution"
     assert result.materiality_score == 7
+
+
+def test_titular_literal_republicado_dias_despues_no_duplica():
+    ibe = _company("IBE.MC", "Iberdrola SA")
+    groups = _scan([
+        (_event(
+            "Iberdrola firma un acuerdo solar de largo plazo en España",
+            "https://a.example/ibe", date=NOW, source="Reuters", summary=BODY,
+        ), ibe),
+        # Republicación literal 3 días después con otro resumen/URL:
+        # fuera de las 48 h de la firma, dentro de la identidad de 7 días.
+        (_event(
+            "Iberdrola firma un acuerdo solar de largo plazo en España",
+            "https://b.example/ibe", date=NOW - timedelta(days=3),
+            source="EFE", summary="Resumen distinto de la republicación.",
+        ), ibe),
+    ])
+    assert len(groups) == 1
+    assert len(groups[0].coverage) == 1
+
+
+def test_cuerpo_truncado_con_titular_reescrito_no_duplica():
+    body = (
+        "Iberdrola has signed a long term power purchase agreement to supply "
+        "renewable electricity to industrial customers in Spain from new solar "
+        "plants under construction with delivery starting next year and "
+        "investment approved by the board this week after months of negotiation "
+        "with regional authorities and grid operators across the country."
+    )
+    truncated = " ".join(body.split()[:34])
+    groups = _scan([
+        (_event("Iberdrola signs solar power deal in Spain",
+                "https://a.example/ibe", date=NOW, summary=body),
+         _company("IBE.MC", "Iberdrola SA")),
+        # Copia truncada por el agregador, titular reescrito y otro
+        # ticker atribuido: el hash exacto no casa, la contención sí.
+        (_event("New renewable supply contract announced for factories",
+                "https://b.example/factories", date=NOW - timedelta(days=4),
+                source="Yahoo Finance", summary=truncated),
+         _company("NVDA", "NVIDIA")),
+    ])
+    assert len(groups) == 1
+    assert len(groups[0].coverage) == 1
+
+
+def _assess_headline(headline, text, *, weight=0.2):
+    service = MaterialityService()
+    service.portfolio_weight = lambda db, company: weight  # type: ignore[method-assign]
+    company = Company(ticker="NVDA", name="NVIDIA", factor_tags=["speculative"])
+    return service.assess_news(
+        None, company, text, "Reuters", "https://reuters.example/n",
+        use_jev=False, headline=headline,
+    )
+
+
+def test_nota_analista_no_supera_al_hecho():
+    analyst = _assess_headline(
+        "NVDA analyst raises price target ahead of earnings",
+        "NVDA analyst raises price target ahead of earnings. The note cites "
+        "revenue, margin, guidance, a new contract, dividend and SEC "
+        "regulatory approval.",
+    )
+    fact = _assess_headline(
+        "NVDA reports earnings and cuts guidance",
+        "NVDA reports earnings and cuts guidance for the year.",
+    )
+    # Antes: analista 9/10 con revisión, hecho 8/10. Jerarquía invertida.
+    assert analyst.materiality_score <= 6
+    assert analyst.requires_update is False
+    assert fact.materiality_score > analyst.materiality_score
+    assert fact.requires_update is True
+
+
+def test_vocabulario_solo_en_resumen_no_es_hecho():
+    result = _assess_headline(
+        "Iberdrola shares edge higher",
+        "Iberdrola shares edge higher. Analysts mention revenue, margin, "
+        "regulatory approval, a contract and dividend in a sector note.",
+    )
+    assert result.materiality_score <= 6
+    assert result.requires_update is False
+    assert any("solo_cuerpo" in reason for reason in result.reasons)
+
+
+def test_materialidad_guardada_inflada_discrimina_en_lectura():
+    from app.services.news_relevance import effective_materiality
+
+    headline = "NVDA analyst raises price target ahead of earnings"
+    assert effective_materiality(
+        9, headline=headline, summary="revenue margin guidance",
+        source="Reuters", source_tier="tier_4_reputable_media",
+    ) == 6
+    # Fuente primaria exenta: un filing no es nota de analista.
+    assert effective_materiality(
+        9, headline=headline, source="SEC", source_tier="tier_1_regulatory",
+    ) == 9
