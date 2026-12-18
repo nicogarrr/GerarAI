@@ -89,7 +89,8 @@ def test_clickbait_con_url_no_crea_critica_ni_alta_sin_evento_enlazado():
         _row(3, company_id=3),
     ], NOW)
     by_id = {r.id: r.effective_severity for r in rows}
-    assert by_id == {1: "medium", 2: "medium", 3: "critical"}
+    # Opinión/lista capa a low por género (visible, nunca encabeza).
+    assert by_id == {1: "low", 2: "low", 3: "critical"}
 
 
 def test_regla_de_usuario_de_noticias_sin_titular_no_cuenta_alta():
