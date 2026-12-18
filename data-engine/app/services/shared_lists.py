@@ -414,6 +414,18 @@ def _report_number_es(value: Decimal | int | float | None, *, digits: int = 2, s
     return format(amount, spec).translate(_DECIMAL_ES)
 
 
+def _report_partial_snapshot_label(snapshot: PortfolioDailySnapshot) -> str | None:
+    metadata = snapshot.metadata_ if isinstance(snapshot.metadata_, dict) else {}
+    if metadata.get("positions_only"):
+        return "Valor de posiciones (sin caja)"
+    # La cobertura cero por sí sola no distingue un corte vacío o antiguo
+    # de un fallo total de valoración; la lista de faltantes sí lo declara.
+    coverage = snapshot.pricing_coverage
+    if metadata.get("missing_pricing") or (coverage is not None and coverage.is_finite() and 0 < coverage < 1):
+        return "Valor parcial"
+    return None
+
+
 def monthly_report(db: Session, month: str) -> dict:
     """Markdown del mes desde snapshots, alertas y objetivos del tenant.
 
@@ -449,14 +461,16 @@ def monthly_report(db: Session, month: str) -> dict:
     lines = [f"# Informe mensual GerarAI — {month}", ""]
     if snapshots:
         first, last = snapshots[0], snapshots[-1]
+        first_partial = _report_partial_snapshot_label(first)
+        last_partial = _report_partial_snapshot_label(last)
         lines += [
             "## Cartera",
-            f"- Valor al {first.snapshot_date.isoformat()}: "
+            f"- {first_partial or 'Valor'} al {first.snapshot_date.isoformat()}: "
             f"{_report_number_es(first.total_value_base)} {first.base_currency}",
         ]
         if len(snapshots) > 1:
             lines.append(
-                f"- Valor al {last.snapshot_date.isoformat()}: "
+                f"- {last_partial or 'Valor'} al {last.snapshot_date.isoformat()}: "
                 f"{_report_number_es(last.total_value_base)} {last.base_currency}",
             )
         if len(snapshots) == 1:
@@ -465,6 +479,8 @@ def monthly_report(db: Session, month: str) -> dict:
             lines.append("- No se calcula la variación: los cortes son de carteras distintas.")
         elif first.base_currency != last.base_currency:
             lines.append("- No se calcula la variación: los cortes tienen distinta moneda base.")
+        elif first_partial is not None or last_partial is not None:
+            lines.append("- No se calcula la variación: al menos un corte no incluye toda la cartera.")
         else:
             change = _report_number_es(last.total_value_base - first.total_value_base, signed=True)
             lines.append(
