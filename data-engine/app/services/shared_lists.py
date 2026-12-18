@@ -420,6 +420,7 @@ def monthly_report(db: Session, month: str) -> dict:
     Sin snapshot del mes no se inventa rentabilidad: se declara la ausencia.
     La variación compara el primer y último snapshot del mes y se etiqueta
     como variación de valor (incluye aportaciones), nunca como rentabilidad.
+    Solo se comparan extremos de la misma cartera y con la misma moneda base.
     """
     tenant_id, user_id = _actor(db)
     try:
@@ -448,19 +449,24 @@ def monthly_report(db: Session, month: str) -> dict:
     lines = [f"# Informe mensual GerarAI — {month}", ""]
     if snapshots:
         first, last = snapshots[0], snapshots[-1]
-        currency = last.base_currency
         lines += [
             "## Cartera",
             f"- Valor al {first.snapshot_date.isoformat()}: "
-            f"{_report_number_es(first.total_value_base)} {currency}",
+            f"{_report_number_es(first.total_value_base)} {first.base_currency}",
             f"- Valor al {last.snapshot_date.isoformat()}: "
-            f"{_report_number_es(last.total_value_base)} {currency}",
-            f"- Variación de valor en el mes (incluye aportaciones y retiradas, "
-            f"no es rentabilidad): "
-            f"{_report_number_es(last.total_value_base - first.total_value_base, signed=True)} {currency}",
-            f"- Snapshots del mes: {len(snapshots)}",
-            "",
+            f"{_report_number_es(last.total_value_base)} {last.base_currency}",
         ]
+        if first.portfolio_id != last.portfolio_id:
+            lines.append("- No se calcula la variación: los cortes son de carteras distintas.")
+        elif first.base_currency != last.base_currency:
+            lines.append("- No se calcula la variación: los cortes tienen distinta moneda base.")
+        else:
+            change = _report_number_es(last.total_value_base - first.total_value_base, signed=True)
+            lines.append(
+                "- Variación de valor en el mes (incluye aportaciones y retiradas, "
+                f"no es rentabilidad): {change} {last.base_currency}",
+            )
+        lines += [f"- Snapshots del mes: {len(snapshots)}", ""]
     else:
         lines += ["## Cartera",
                   "- Sin snapshots de cartera en este mes: no se calcula variación.",
