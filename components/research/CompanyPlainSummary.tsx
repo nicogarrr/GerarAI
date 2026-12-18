@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { plainSummary, plainSummaryPrice, plainSummaryWorthShowing, type PlainSummaryThesis } from '@/lib/research/plain-summary';
-import { canShowThesisText, type ThesisTextVersion } from '@/components/research/ThesisSummary';
+import { canShowThesisFigures, canShowThesisText, isReadableDraftThesis, type ThesisTextVersion } from '@/components/research/ThesisSummary';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 
 type ThesisModel = { publishable: boolean; status?: string | null } | null | undefined;
@@ -19,14 +19,20 @@ type ThesisModel = { publishable: boolean; status?: string | null } | null | und
  * hoy y no la instantánea del texto. Sin cotización fresca y fechada no
  * se pinta línea de precio (nunca uno viejo ni sin fecha).
  */
-export function CompanyPlainSummary({ thesis, model, quote, locale = DEFAULT_LOCALE }: {
+export function CompanyPlainSummary({ thesis, model, quote, identityText, locale = DEFAULT_LOCALE }: {
     thesis: ThesisTextVersion & PlainSummaryThesis;
     model: ThesisModel;
     quote?: ExtendedQuote | null;
+    /** Nombre + clasificación sector/industria ya existentes, en frase. */
+    identityText?: string | null;
     locale?: Locale;
 }) {
     if (!canShowThesisText(thesis, model)) return null;
-    const summary = plainSummary(thesis);
+    const summary = plainSummary(thesis, identityText);
+    // Borrador legible en primera pantalla: etiquetado y fuera de la
+    // decisión, igual que en la tarjeta «Última tesis» de debajo. Sin la
+    // etiqueta, «En llano» presentaba el borrador como análisis vigente.
+    const draft = isReadableDraftThesis(thesis) && !canShowThesisFigures(thesis, model);
     if (!plainSummaryWorthShowing(summary)) return null;
     const t = createTranslator(locale);
     const price = plainSummaryPrice(quote, locale);
@@ -47,6 +53,12 @@ export function CompanyPlainSummary({ thesis, model, quote, locale = DEFAULT_LOC
                     </p>
                 ) : null}
             </div>
+            {draft ? (
+                <p role="note" className="mt-2 text-sm leading-6 text-gray-400" data-testid="company-plain-summary-draft">
+                    {t('research.thesisWithheld.draftPlain', { version: thesis.version })}{' '}
+                    {t('research.fichaSintesis.draftOutsideDecision')}
+                </p>
+            ) : null}
             <dl className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
                 {answers.map((row) => (
                     <div key={row.key}>
@@ -57,7 +69,7 @@ export function CompanyPlainSummary({ thesis, model, quote, locale = DEFAULT_LOC
             </dl>
             <p className="mt-3 text-sm text-gray-500">
                 <a className="inline-flex min-h-11 items-center underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href="#tesis-actual">
-                    {t('research.plainSummary.source')}
+                    {summary.whatSource === 'identity' ? t('research.fichaSintesis.sourceIdentity') : t('research.plainSummary.source')}
                 </a>
             </p>
         </section>
