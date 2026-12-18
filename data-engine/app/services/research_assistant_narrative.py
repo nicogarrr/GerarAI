@@ -116,7 +116,16 @@ async def synthesize(db, payload, baseline: dict, *, provider=None) -> dict:
     if not sentences:
         return baseline
     bodies = [f"{item['body']} [{', '.join(item['citation_ids'])}]" for item in sentences]
-    note = "Extractos citados, no verificación independiente ni recomendación de inversión."
+    notes = ["Extractos citados, no verificación independiente ni recomendación de inversión."]
+    # The deterministic section carries retrieval limits and provenance warnings
+    # the model cannot remove. Keep missing_data as a fallback for other callers.
+    limits = [section["body"] for section in baseline.get("sections", ())
+              if section.get("key") == "insufficient_data" and section.get("body")]
+    notes.extend(dict.fromkeys(limits))
+    for missing in baseline.get("missing_data", ()):
+        if missing and not any(missing in note for note in notes):
+            notes.append(missing)
+    note = "\n".join(notes)
     baseline["answer"] = "\n".join([*bodies, note])
     baseline["sections"] = [{"key": "inferences", "body": "\n".join(bodies),
                              "citation_ids": list(dict.fromkeys(cid for item in sentences for cid in item["citation_ids"]))},
