@@ -1301,6 +1301,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                         {t('portfolio.summary.headlineReturnPeriod', {
                                             start: formatDate(portfolioSummary.headlineReturn.startDate),
                                             end: formatDate(portfolioSummary.headlineReturn.endDate),
+                                            days: portfolioSummary.headlineReturn.days ?? '',
                                         })}
                                     </span>
                                 ) : null}
