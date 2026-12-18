@@ -400,7 +400,7 @@ def watchlist_tickers_both(
         if symbol not in held:
             watch_all.add(symbol)
         if symbol not in held_us and _us_listed(
-            SimpleNamespace(exchange=exchange, currency=currency)
+            SimpleNamespace(ticker=ticker, exchange=exchange, currency=currency)
         ):
             watch_us.add(symbol)
     return watch_us, watch_all
@@ -475,7 +475,7 @@ def held_tickers(db: Session) -> tuple[set[str], set[str]]:
     solo_us = {
         str(ticker).upper()
         for ticker, exchange, currency in rows
-        if ticker and _us_listed(SimpleNamespace(exchange=exchange, currency=currency))
+        if ticker and _us_listed(SimpleNamespace(ticker=ticker, exchange=exchange, currency=currency))
     }
     return todos, solo_us
 

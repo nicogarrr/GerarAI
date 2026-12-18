@@ -77,8 +77,10 @@ def test_held_tickers_split_all_vs_us_only(db):
     _company(db, "aaa", 5)
     _company(db, "BBB", 0)
     _company(db, "ALM", 3, exchange="BME", currency="EUR")
+    # El sufijo del listado prevalece si el maestro no conoce la plaza.
+    _company(db, "DUAL.MC", 2, exchange="UNKNOWN", currency="USD")
     todos, solo_us = svc.held_tickers(db)
-    assert todos == {"AAA", "ALM"}
+    assert todos == {"AAA", "ALM", "DUAL.MC"}
     assert solo_us == {"AAA"}
 
 
@@ -434,11 +436,13 @@ def test_watchlist_us_tickers_excludes_held_and_non_us(db):
     held = _company(db, "HELDX", 5)
     watch_us = _company(db, "WUS", 0)
     _company(db, "WEU", 0, exchange="BME", currency="EUR")
-    for sym in ("HELDX", "WUS", "WEU"):
+    _company(db, "WATCH.MC", 0, exchange="UNKNOWN", currency="USD")
+    for sym in ("HELDX", "WUS", "WEU", "WATCH.MC"):
         db.add(WatchItem(symbol=sym))
     db.commit()
-    result = svc.watchlist_us_tickers(db, {"HELDX"})
-    assert result == {"WUS"}
+    watch_us_tickers, watch_all = svc.watchlist_tickers_both(db, {"HELDX"}, {"HELDX"})
+    assert watch_us_tickers == {"WUS"}
+    assert watch_all == {"WUS", "WEU", "WATCH.MC"}
     assert held.ticker == "HELDX" and watch_us.ticker == "WUS"
 
 
