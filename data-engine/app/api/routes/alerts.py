@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.database import SessionLocal, get_db
+from app.core.database import SessionLocal, _rollback_quietly, get_db
 from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
 from app.models import AlertDelivery, AlertRule, Company, NewsEvent, Position, ResearchAlert
@@ -921,8 +921,27 @@ def _compute_alert_projection(db, statement, now):
     # Lotes de 5.000: con 1.000, las ~38.000 abiertas visibles de producción
     # (medido 2026-12-15) pagaban ~76 consultas IN de relaciones por lectura;
     # la metadata media es de 139 B, así que el lote grande no tensiona RAM.
-    for batch in db.execute(candidates.execution_options(yield_per=5000)).partitions():
+    # Materializar primero y triar despues SIN conexion: antes el triaje
+    # Python de cada lote corria con la transaccion abierta y, bajo
+    # saturacion CPU del host (18-dic-2026: backlog/open-count 202-206 s),
+    # la sesion pasaba >30 s idle-in-transaction entre consultas, Postgres
+    # la mataba y el rollback de limpieza explotaba reteniendo el pool.
+    # Las relaciones se desvinculan (expunge) para que el rollback no las
+    # expire: sus columnas ya estan cargadas y el triaje solo lee esas.
+    batches = [
+        list(batch)
+        for batch in db.execute(candidates.execution_options(yield_per=5000)).partitions()
+    ]
+    for batch in batches:
         companies, events = _alert_relations(db, batch, companies, events)
+        for obj in (*companies.values(), *events.values()):
+            try:
+                db.expunge(obj)
+            except Exception:  # noqa: BLE001 — ya desvinculado o sesion de test
+                pass
+        # Soltar la conexion antes del triaje CPU de este lote; la
+        # siguiente vuelta la vuelve a sacar solo para las relaciones.
+        _rollback_quietly(db)
         if len(relevance) > 2000:
             relevance.clear()
         rows.extend(_triage_rows(batch, companies, events, relevance))
