@@ -5,7 +5,7 @@
 
 'use server';
 
-import { getFinnhubOnlyNews } from '@/lib/news/finnhub-only-news';
+import { getFinnhubNewsCandidates } from '@/lib/news/finnhub-only-news';
 import { isFinanciallyRelevant } from '@/lib/newsRelevance';
 import { selectNewsArticles } from '@/lib/news-display';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -77,7 +77,7 @@ const candidateLimit = (maxArticles: number) => Math.max(maxArticles, maxArticle
  */
 async function getNewsFinnhub(symbols?: string[], maxArticles = 6): Promise<MarketNewsArticle[]> {
     try {
-        return await getFinnhubOnlyNews(symbols, maxArticles);
+        return await getFinnhubNewsCandidates(symbols, maxArticles);
     } catch (err) {
         console.error('Finnhub news error:', err);
         return [];

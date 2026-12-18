@@ -4,6 +4,7 @@ const { requireAuthenticatedUser } = vi.hoisted(() => ({ requireAuthenticatedUse
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
 
 import { getNewsWithFallback, getCompanyNewsWithFallback } from '@/lib/actions/newsSources.actions';
+import { nvidiaWithDuplicate, olderIberdrola } from '../fixtures/finnhub-portfolio';
 
 const KEYS = ['FINNHUB_API_KEY', 'ALPHA_VANTAGE_API_KEY', 'NEWSAPI_KEY', 'MARKETAUX_API_KEY'] as const;
 
@@ -52,11 +53,17 @@ describe('getNewsWithFallback', () => {
         expect(calls).toHaveLength(0);
     });
 
-    it('Finnhub con símbolos: normaliza, pide por empresa con rango de 5 días y ordena por fecha desc', async () => {
+    it('Finnhub con símbolos: normaliza, pide por empresa con rango de 5 días y selecciona por cartera', async () => {
         process.env.FINNHUB_API_KEY = 'fh-key';
         const calls = stubFetch([
-            ['company-news?symbol=AAPL', [finnhubArticle({ datetime: 100 }), finnhubArticle({ url: 'https://news.example/aapl-2', datetime: 300 })]],
-            ['company-news?symbol=MSFT', [finnhubArticle({ url: 'https://news.example/msft-1', datetime: 200, headline: 'Microsoft stock gains' })]],
+            ['company-news?symbol=AAPL', [
+                finnhubArticle({ datetime: 100 }),
+                finnhubArticle({ url: 'https://news.example/aapl-2', datetime: 300,
+                    headline: 'Apple names an independent board director after shareholder vote',
+                    summary: 'The board appointment was confirmed at the annual meeting.' }),
+            ]],
+            ['company-news?symbol=MSFT', [finnhubArticle({ url: 'https://news.example/msft-1', datetime: 200,
+                headline: 'Microsoft stock gains', summary: 'Microsoft cloud revenue grew this quarter.' })]],
         ]);
         const news = await getNewsWithFallback([' aapl ', 'msft'], 6);
         const companyCalls = calls.filter((u) => u.includes('company-news'));
@@ -165,24 +172,35 @@ describe('getNewsWithFallback', () => {
     it('misma historia por dos agregadores entra una vez y la cartera no queda fuera', async () => {
         process.env.ALPHA_VANTAGE_API_KEY = 'av-key';
         process.env.MARKETAUX_API_KEY = 'mx-key';
-        const nvda = Array.from({ length: 6 }, (_, i) => ({
-            title: `NVDA update ${i} on data center demand and supply`,
-            summary: 'NVIDIA stock and earnings outlook for investors.',
+        const headlines = [
+            'NVDA reports earnings above market estimates',
+            'NVDA opens chip packaging research campus in Taiwan',
+            'NVDA appoints independent director after shareholder vote',
+            'NVDA unveils compact robotics platform for warehouse operators',
+            'NVDA cuts gaming graphics card prices amid retail slowdown',
+            'NVDA sells minority stake in cloud computing venture',
+        ];
+        const nvda = headlines.map((title, i) => ({
+            title, summary: title,
             url: `https://news.example/nvda-${i}`,
             time_published: `2026-10-27T1${i}:00:00`, source: 'AV',
         }));
+        // Take the newest story so the test can detect two copies before the
+        // list cutoff, without requiring an older story that should be dropped.
+        const duplicated = nvda[5];
         stubFetch([
             ['alphavantage.co', { feed: nvda }],
             ['marketaux.com', {
                 data: [
-                    { uuid: 'dup', title: nvda[0].title, description: nvda[0].summary, url: 'https://www.news.example/nvda-0?utm_source=feed', published_at: '2026-10-27T10:00:00Z', source: 'Marketaux' },
+                    { uuid: 'dup', title: duplicated.title, description: duplicated.summary, url: 'https://www.news.example/nvda-5?utm_source=feed', published_at: '2026-10-27T15:01:00Z', source: 'Marketaux' },
                     { uuid: 'ibe', title: 'IBE Iberdrola firma un acuerdo solar en España', description: 'Iberdrola stock and dividend outlook.', url: 'https://news.example/ibe-1', published_at: '2026-10-26T10:00:00Z', source: 'Marketaux' },
                 ],
             }],
         ]);
         const news = await getNewsWithFallback(['IBE.MC', 'NVDA'], 6);
         expect(news).toHaveLength(6);
-        expect(news.filter((a) => a.url.includes('nvda-0'))).toHaveLength(1);
+        expect(news.filter((a) => a.url.includes('nvda-5'))).toHaveLength(1);
+        expect(news.some((a) => a.url.includes('nvda-0'))).toBe(false);
         expect(news.some((a) => a.related === 'IBE.MC')).toBe(true);
     });
 
@@ -210,4 +228,18 @@ describe('getCompanyNewsWithFallback', () => {
         expect(calls.some((u) => u.includes('symbol=AAPL'))).toBe(true);
         expect(news[0].related).toBe('AAPL');
     });
+});
+
+it('Finnhub-only en el agregador: conserva una empresa de cartera más antigua que las seis primeras', async () => {
+    process.env.FINNHUB_API_KEY = 'fh-key';
+    const calls = stubFetch([
+        ['company-news?symbol=NVDA', nvidiaWithDuplicate],
+        ['company-news?symbol=IBE.MC', [olderIberdrola]],
+    ]);
+    const news = await getNewsWithFallback(['IBE.MC', 'NVDA'], 6);
+    expect(calls).toHaveLength(2);
+    expect(calls.every((url) => url.includes('/company-news?'))).toBe(true);
+    expect(news).toHaveLength(6);
+    expect(news[0]).toMatchObject({ related: 'IBE.MC', url: olderIberdrola.url });
+    expect(news.filter(({ url }) => url.includes('/nvda-0'))).toHaveLength(1);
 });
