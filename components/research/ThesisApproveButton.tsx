@@ -65,7 +65,7 @@ export default function ThesisApproveButton({
     riskNotes?: string[];
     /** Versión publicada anterior (si existe): rechazar la última no la retira. */
     olderPublishedVersion?: number | null;
-    /** Contenido real de la versión mostrada; 'empty' bloquea aprobar. */
+    /** Contenido real de la versión mostrada; sin 'present' no hay decisión. */
     contentState?: ThesisContentState;
     /** Valoración retenida/no publicable (puerta de publicación backend). */
     withheld?: boolean;
@@ -87,7 +87,13 @@ export default function ThesisApproveButton({
         : undefined;
     const approveBlocked = disabled || thesisVersionId === null || alreadyPublished || notApprovableReason !== undefined;
     const blockNoteId = useId();
-    const canReject = !disabled && thesisVersionId !== null;
+    // En todo estado bloqueado/no publicable (sin datos, auditoría fallida,
+    // estado no aprobable, valoración retenida o contenido vacío/placeholder/
+    // sin verificar) tampoco se rechaza: no hay una tesis decidible y el
+    // backend responde 409 a ambas decisiones. La única excepción es la ya
+    // publicada, que sí se puede retirar rechazándola.
+    const canReject = !disabled && thesisVersionId !== null &&
+        (alreadyPublished || notApprovableReason === undefined);
     const confirmationStillApplies = confirmation !== null && confirmation.ticker === ticker &&
         confirmation.versionId === thesisVersionId && (confirmation.decision === 'approved' ? !approveBlocked : canReject);
     const confirming = confirmationStillApplies ? confirmation.decision : null;
@@ -223,8 +229,9 @@ export default function ThesisApproveButton({
                 size="sm"
                 variant="outline"
                 onClick={() => decide('rejected')}
-                disabled={disabled || thesisVersionId === null || pending !== null}
+                disabled={!canReject || pending !== null}
                 aria-busy={pending !== null}
+                aria-describedby={blockNote ? blockNoteId : undefined}
             >
                 <XCircle aria-hidden="true" className="mr-2 h-4 w-4" />
                 {pending === 'rejected' ? t('research.thesisApprove.rejecting') : t('research.thesisApprove.reject')}
