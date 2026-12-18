@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // @ts-expect-error TS5097: extensión explícita para node strip-types.
-import { ledgerQuantityDiffers, netWorthBreakdown, portfolioAsOf, unverifiedCostBasis } from '../lib/portfolio/cartera-canonical.ts';
+import { aggregatedUnitCost, ledgerQuantityDiffers, netWorthBreakdown, portfolioAsOf, portfolioAsOfDeclaration, portfolioAsOfWithQuality, unverifiedCostBasis } from '../lib/portfolio/cartera-canonical.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -106,8 +106,7 @@ describe('cableado Inicio = Cartera', () => {
         for (const path of ['components/PersonalizedOverview.tsx', 'components/portfolio/PortfolioAtAGlance.tsx']) {
             const src = read(path);
             assert.match(src, /portfolioAsOf/, path);
-            assert.match(src, /asOfSingle/, path);
-            assert.match(src, /cashUndatedPositions/, path);
+            assert.match(src, /portfolioAsOfDeclaration/, path);
             assert.match(src, /PortfolioBeginnerRamp/, path);
         }
     });
@@ -143,7 +142,7 @@ describe('cableado Inicio = Cartera', () => {
             for (const key of ['ledgerShort', 'snapshotShort', 'ledgerPnlText', 'costQuantityMismatch', 'fairValueCoverageIndicative']) {
                 assert.ok(portfolio.holdings[key], `${lang} holdings.${key}`);
             }
-            for (const key of ['asOfSingle', 'cashUndatedPositions', 'positionsUndatedCash', 'asOfUndated']) {
+            for (const key of ['asOfSingle', 'cashUndatedPositions', 'positionsUndatedCash', 'asOfUndated', 'cashPositionsRangeAsOf', 'positionsRangeAsOf', 'cashRangeAsOf']) {
                 assert.ok(portfolio.summary[key], `${lang} summary.${key}`);
             }
             for (const key of ['summary', 'nextStep', 'levelsTitle', 'stepTotal', 'stepGain', 'stepFairValue', 'intermediate', 'expert']) {
@@ -152,5 +151,69 @@ describe('cableado Inicio = Cartera', () => {
             const home = JSON.parse(read(`lib/i18n/messages/${lang}/home.json`));
             assert.ok(home.fair.indicative, `${lang} fair.indicative`);
         }
+    });
+});
+
+describe('fechas mezcladas dentro de cada lado', () => {
+    it('caja y posición más antigua el mismo día pero posiciones de dos días no es foto única', () => {
+        const asOf = portfolioAsOfWithQuality(
+            { cash: 10, cashAsOf: '2026-12-15', positionsAsOf: '2026-12-15' },
+            { cashDate: '2026-12-15', positionsDate: '2026-12-15', cashNewest: '2026-12-15', positionsNewest: '2026-12-17' },
+        );
+        assert.equal(asOf.kind, 'mixed');
+        const declaration = portfolioAsOfDeclaration(asOf);
+        assert.equal(declaration.key, 'portfolio.summary.cashPositionsRangeAsOf');
+        assert.equal(declaration.dates.positionsNewest, '2026-12-17');
+    });
+
+    it('sin caja y posiciones de dos días declara el rango sin fingir caja', () => {
+        const asOf = portfolioAsOf({
+            cash: 0, positionsAsOf: '2026-12-15', positionsNewestAsOf: '2026-12-17',
+        });
+        assert.equal(portfolioAsOfDeclaration(asOf).key, 'portfolio.summary.positionsRangeAsOf');
+    });
+
+    it('mismo corte en todo sigue siendo foto única', () => {
+        const asOf = portfolioAsOfWithQuality(
+            { cash: 10, cashAsOf: '2026-12-15', positionsAsOf: '2026-12-15' },
+            { cashDate: '2026-12-15', positionsDate: '2026-12-15', cashNewest: '2026-12-15', positionsNewest: '2026-12-15' },
+        );
+        assert.deepEqual(asOf, { kind: 'single', date: '2026-12-15' });
+    });
+});
+
+describe('coste medio agregado panel = gráfico', () => {
+    const row = (over: Record<string, unknown>) => ({
+        quantity: 10, avgPrice: 20, avgPriceUnverified: null,
+        costReviewMessage: null, nativeCurrency: 'USD', ...over,
+    });
+
+    it('fila verificada + fila en revisión: cifra combinada etiquetada, como el gráfico', () => {
+        const cost = aggregatedUnitCost([
+            row({ quantity: 10, avgPrice: 20 }),
+            row({ quantity: 10, avgPrice: 99, avgPriceUnverified: 30, costReviewMessage: 'en revisión' }),
+        ]);
+        assert.equal(cost.avgPrice, null);
+        assert.equal(cost.avgPriceUnverified, 25);
+    });
+
+    it('fila cerrada sin coste no convierte el panel en N/D si el gráfico pinta línea', () => {
+        const cost = aggregatedUnitCost([
+            row({ quantity: 10, avgPrice: 20 }),
+            row({ quantity: 0, avgPrice: null }),
+        ]);
+        assert.equal(cost.avgPrice, 20);
+    });
+
+    it('largo + corto o coste efectivo ausente: sin cifra en ninguna superficie', () => {
+        assert.equal(aggregatedUnitCost([row({ quantity: 10 }), row({ quantity: -5 })]).avgPrice, null);
+        assert.equal(aggregatedUnitCost([
+            row({ quantity: 10 }),
+            row({ quantity: 5, avgPrice: null, avgPriceUnverified: null, costReviewMessage: 'en revisión' }),
+        ]).avgPriceUnverified, null);
+        assert.equal(aggregatedUnitCost([
+            row({ quantity: 10, nativeCurrency: 'USD' }),
+            row({ quantity: 10, nativeCurrency: 'EUR' }),
+        ]).avgPrice, null);
     });
 });
