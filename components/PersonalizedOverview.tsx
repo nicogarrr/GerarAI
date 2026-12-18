@@ -6,11 +6,11 @@ import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Columns2, Eye, RefreshCw, SlidersHorizontal, Wallet } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, CheckCircle2, Circle, CircleDashed, Columns2, Eye, RefreshCw, SlidersHorizontal, Wallet } from 'lucide-react';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueCoverage, fairValueGapAbsenceReason, fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
-import { type HomeOpportunity, type HomeWatchlistItem } from '@/lib/actions/home-overview.actions';
+import { type HomeWatchlistItem } from '@/lib/actions/home-overview.actions';
 import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { type FollowedEarningsCalendar } from '@/lib/actions/catalysts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
@@ -69,10 +69,12 @@ interface PersonalizedOverviewProps {
     afterToday?: ReactNode;
     /**
      * La MISMA lectura de resultados seguidos que alimenta la tira de días
-     * (EarningsDayStrip), lanzada en el servidor sin esperarla: la fila de
-     * «resultados de hoy» del resumen se suma cuando llega, sin una segunda
-     * lectura ni bloquear el primer pantallazo. null = la lectura falló y
-     * la tira de abajo ya lo omite; aquí tampoco se inventa fila.
+     * (EarningsDayStrip), lanzada en el servidor sin esperarla, sin una
+     * segunda lectura. La fila de «resultados de hoy» del resumen solo
+     * entra si la lectura ya había llegado al publicarse la foto
+     * sincronizada de primera carga: si llega después no reescribe el
+     * titular (la tira de abajo sí la pinta al llegar). null = la lectura
+     * falló y la tira ya lo omite; aquí tampoco se inventa fila.
      */
     earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
     /** Inicio configurable guardado en la cuenta (spec); null = por defecto. */
@@ -538,9 +540,6 @@ interface TodayPriorityProps {
     alertsLoading: boolean;
     alertsError: string | null;
     alertsStaleAt: string | null;
-    opportunities: HomeOpportunity[];
-    opportunitiesLoading: boolean;
-    opportunitiesError: string | null;
     watchlist: HomeWatchlistItem[];
     watchlistTotal: number;
     watchlistLoading: boolean;
@@ -555,6 +554,12 @@ interface TodayPriorityProps {
     /** La cola traída es un recorte (hay más por revisar que filas):
      *  el conteo de 24 h se anuncia como «al menos», nunca exacto. */
     alertsQueueTruncated?: boolean;
+    /**
+     * Secciones que seguían cargando cuando venció el tope de la foto
+     * sincronizada: su fila no entra en el titular al llegar tarde (la
+     * tarjeta de abajo sí se actualiza). Un reintento manual las libera.
+     */
+    frozenSections?: { portfolio: boolean; alerts: boolean; watchlist: boolean };
 }
 
 /**
@@ -562,14 +567,20 @@ interface TodayPriorityProps {
  * SOLO datos que la página ya carga (sin lecturas nuevas ni TTFB extra):
  * la alerta disparada más reciente con su conteo de 24 h, el mayor
  * movimiento del día entre las últimas añadidas a la watchlist (alcance
- * declarado: la vista previa son 3 filas, no la lista entera) la
- * oportunidad de más potencial, (A20) la variación de la última foto
- * diaria de cartera, que viaja en el resumen ya leído: si la foto no es de
- * hoy se fecha, nunca se disfraza de hoy, y sin foto comparable no hay fila
- * (la G/P desde la compra sigue solo en su tarjeta). Cada fila aparece
- * cuando su lectura llega; sin filas, la tarjeta no se pinta. Si una
- * lectura falla sin dato guardado, su fila simplemente no aparece: el
- * error lo cuenta su tarjeta de abajo, dueña del dato.
+ * declarado: la vista previa son 3 filas, no la lista entera) y
+ * (A20) la variación de la última foto diaria de cartera, que viaja en
+ * el resumen ya leído: si la foto no es de hoy se fecha, nunca se
+ * disfraza de hoy, y sin foto comparable no hay fila (la G/P desde la
+ * compra sigue solo en su tarjeta). Las filas salen de la foto
+ * sincronizada de primera carga (use-home-sections): todas a la vez, con
+ * los mismos contadores que las tarjetas de abajo; ninguna fila aparece
+ * después reescribiendo el titular ni moviendo la «decisión de hoy». Por
+ * eso la oportunidad de más potencial ya no es fila de aquí: su sondeo
+ * DCF (~7 s) llegaba siempre tarde y cambiaba el titular a mitad de
+ * lectura; vive en su bloque de abajo, dueño del dato. Los resultados
+ * de hoy solo entran si su lectura ya estaba en la primera foto. Sin
+ * filas, la tarjeta no se pinta. Si una lectura falla sin dato guardado,
+ * su fila simplemente no aparece: el error lo cuenta su tarjeta.
  */
 function TodayPriority({
     triggeredAlerts,
@@ -577,9 +588,6 @@ function TodayPriority({
     alertsLoading,
     alertsError,
     alertsStaleAt,
-    opportunities,
-    opportunitiesLoading,
-    opportunitiesError,
     watchlist,
     watchlistTotal,
     watchlistLoading,
@@ -591,6 +599,7 @@ function TodayPriority({
     earningsCalendar,
     nowMs,
     alertsQueueTruncated = false,
+    frozenSections = { portfolio: false, alerts: false, watchlist: false },
 }: TodayPriorityProps) {
     const t = useT();
     const locale = useLocale();
@@ -603,7 +612,7 @@ function TodayPriority({
     const alertsStaleNote = alertsStaleAt ? t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) }) : undefined;
 
     let alertRow: TodayRow | null = null;
-    if (!alertsLoading && !(alertsError && alerts.length === 0 && triggeredAlerts.length === 0)) {
+    if (!frozenSections.alerts && !alertsLoading && !(alertsError && alerts.length === 0 && triggeredAlerts.length === 0)) {
         // Un aviso con reloj adelantado no fue disparado «en las últimas
         // 24 h». Para avisos antiguos sin triggeredAt, la fecha de alta solo
         // sirve para fechar el aviso, nunca el suceso ni el recuento. La
@@ -680,26 +689,8 @@ function TodayPriority({
         }
     }
 
-    let opportunityRow: TodayRow | null = null;
-    // Potencial solo de valor publicable y NO caducado (defensa frente a
-    // respuestas cacheadas con orientativo o stale: el sondeo del servidor ya
-    // excluye ambos, pero una respuesta vieja puede traer solo la flag).
-    const topOpportunity = opportunities.find((op) => (op.publishable ?? !op.orientation) && !op.stale);
-    if (!opportunitiesLoading && !opportunitiesError && topOpportunity) {
-        const op = topOpportunity;
-        opportunityRow = {
-            icon: ChartNoAxesCombined,
-            label: t('home.opportunities.title'),
-            // Oportunidad conserva el ticker: su productor (home-overview)
-            // pone name=symbol, no hay nombre real que mostrar.
-            text: `${op.symbol} · ${t('home.opportunities.potential', { value: formatPercent(op.upside, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}`,
-            href: researchHref(op.symbol, '?view=valoracion'),
-            external: false,
-        };
-    }
-
     let watchlistRow: TodayRow | null = null;
-    if (!watchlistLoading && !(watchlistError && watchlist.length === 0)) {
+    if (!frozenSections.watchlist && !watchlistLoading && !(watchlistError && watchlist.length === 0)) {
         const movers = watchlist.filter((item) => item.changePercent != null && item.changePercent !== 0);
         if (movers.length > 0) {
             const mover = movers.reduce((a, b) => Math.abs(b.changePercent ?? 0) > Math.abs(a.changePercent ?? 0) ? b : a);
@@ -740,7 +731,7 @@ function TodayPriority({
     }
 
     let portfolioRow: TodayRow | null = null;
-    if (portfolioDailyChange) {
+    if (!frozenSections.portfolio && !portfolioLoading && portfolioDailyChange) {
         const dc = portfolioDailyChange;
         const isToday = dc.isToday && dc.snapshotDate === todayMadrid;
         const notes = [
@@ -831,9 +822,12 @@ function TodayPriority({
         };
     }
 
-    const rows = [alertRow, earningsRow, opportunityRow, watchlistRow, portfolioRow].filter((row): row is TodayRow => row !== null);
+    const rows = [alertRow, earningsRow, watchlistRow, portfolioRow].filter((row): row is TodayRow => row !== null);
     if (rows.length === 0) {
-        if (!portfolioLoading && !alertsLoading && !watchlistLoading && !opportunitiesLoading) return null;
+        const anyRowPending = (portfolioLoading && !frozenSections.portfolio)
+            || (alertsLoading && !frozenSections.alerts)
+            || (watchlistLoading && !frozenSections.watchlist);
+        if (!anyRowPending) return null;
         return (
             <div role="status" aria-busy="true" className="space-y-3 rounded-xl border border-gray-700/60 p-4">
                 <span className="sr-only">{t('common.states.loading')}</span>
@@ -1107,7 +1101,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // Solo se piden las lecturas que consume algún bloque visible: con la
     // vista guardada en «cartera» no se leía la tesis (bloque oculto) y con
     // «solo cartera» se lanzaban las cinco. «Qué ha cambiado» consume
-    // cartera, alertas, watchlist y oportunidades; «Primeros pasos», cartera,
+    // cartera, alertas y watchlist; «Primeros pasos», cartera,
     // alertas, watchlist y tesis. Sin preferencia guardada (layout por
     // defecto) se pide todo: si la cuenta está a cero, la vista se expande a
     // todos los bloques y cada lectura tiene consumidor.
@@ -1118,7 +1112,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         portfolio: consumedBy('today', 'portfolio', 'onboarding'),
         alerts: consumedBy('today', 'alerts', 'onboarding'),
         watchlist: consumedBy('today', 'watchlist', 'onboarding'),
-        opportunities: consumedBy('today', 'opportunities'),
+        opportunities: consumedBy('opportunities'),
         thesis: consumedBy('onboarding'),
     };
 
@@ -1130,10 +1124,72 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
+        firstLoadSettled,
         visited,
         retrySection,
         retrying,
     } = useHomeSections(userId, sectionsEnabled);
+
+    // Foto sincronizada de primera carga: hasta que las lecturas primarias
+    // se publican de una vez (firstLoadSettled) se pinta UN solo esqueleto
+    // y ningún bloque: ni datos parciales, ni contadores de una foto con
+    // el titular de otra, ni secciones apareciendo una a una. El paso
+    // «brief» de Primeros pasos lee localStorage al montar; también forma
+    // parte de la foto para que su contador no cambie tras el primer
+    // pintado. Los resultados de hoy solo entran en el titular si su
+    // lectura ya había llegado al publicarse la foto (latch de abajo).
+    const earningsArrived = useRef(false);
+    useEffect(() => {
+        earningsArrived.current = false;
+        if (!earningsCalendar) return;
+        let alive = true;
+        // Thenable de Flight: Promise.resolve lo asimila (ver TodayPriority).
+        Promise.resolve(earningsCalendar).then(() => {
+            if (alive) earningsArrived.current = true;
+        }).catch(() => { /* sin fila: la tira ya omite el bloque */ });
+        return () => { alive = false; };
+    }, [earningsCalendar]);
+    const [todayEarningsInSnapshot, setTodayEarningsInSnapshot] = useState<boolean | null>(null);
+    /* eslint-disable react-hooks/set-state-in-effect -- latches de la foto: se fijan una sola vez al publicarse, sin fuente externa suscribible. */
+    useEffect(() => {
+        if (firstLoadSettled && todayEarningsInSnapshot === null) {
+            setTodayEarningsInSnapshot(earningsArrived.current);
+        }
+    }, [firstLoadSettled, todayEarningsInSnapshot]);
+    const snapshotReady = firstLoadSettled
+        && todayEarningsInSnapshot !== null
+        && (!sectionsEnabled.thesis || visited.status !== 'pending');
+
+    // Secciones que seguían cargando al vencer el tope de sincronización:
+    // quedan fuera del titular aunque lleguen después (su tarjeta sí se
+    // actualiza); un reintento manual las libera porque entonces el
+    // cambio lo pide el usuario, no la red.
+    const [frozenTodaySections, setFrozenTodaySections] = useState<{
+        portfolio: boolean; alerts: boolean; watchlist: boolean;
+    } | null>(null);
+    useEffect(() => {
+        if (snapshotReady && frozenTodaySections === null) {
+            setFrozenTodaySections({
+                portfolio: portfolioLoading,
+                alerts: alertsLoading,
+                watchlist: watchlistLoading,
+            });
+        }
+    }, [snapshotReady, frozenTodaySections, portfolioLoading, alertsLoading, watchlistLoading]);
+    useEffect(() => {
+        if (!frozenTodaySections) return;
+        const released = {
+            portfolio: frozenTodaySections.portfolio && !retrying.portfolio,
+            alerts: frozenTodaySections.alerts && !retrying.alerts,
+            watchlist: frozenTodaySections.watchlist && !retrying.watchlist,
+        };
+        if (released.portfolio !== frozenTodaySections.portfolio
+            || released.alerts !== frozenTodaySections.alerts
+            || released.watchlist !== frozenTodaySections.watchlist) {
+            setFrozenTodaySections(released);
+        }
+    }, [frozenTodaySections, retrying]);
+    /* eslint-enable react-hooks/set-state-in-effect */
 
     // Reintento de «Primeros pasos»: solo las lecturas que fallaron. La
     // cartera con dato cacheado visible no cuenta: su propio error ya
@@ -1262,9 +1318,6 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             document.removeEventListener('visibilitychange', tick);
         };
     }, []);
-    // Mismo recorte que pinta HomeOpportunitiesSection (OPPORTUNITY_TILE_LIMIT=3,
-    // local a ese chunk): la tarjeta de prioridad mira solo las visibles.
-    const visibleOpportunities = opportunities.slice(0, 3);
     /** Cola de alertas de Inicio = cola de la bandeja (alertInboxQueue):
      *  mismo criterio, mismo orden y mismo head que /alerts, titulares
      *  incluidos. Sin filtro de publicabilidad: una noticia sin titular
@@ -1627,9 +1680,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         alert,
     ])).values()].slice(0, 3);
 
-    // Hoy: haz esto — una sola columna de prioridad arriba: 1 alerta
-    // accionable + 1 recomendación. El resto de las tarjetas queda
-    // debajo, sin tocar su contenido.
+    // Hoy: haz esto — una sola columna de prioridad arriba, de la foto
+    // sincronizada. El resto de las tarjetas queda debajo, sin tocar su
+    // contenido.
     const todayBlock = (
         <TodayPriority
         triggeredAlerts={queueTriggered}
@@ -1637,9 +1690,6 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         alertsLoading={alertsLoading}
         alertsError={alertsError}
         alertsStaleAt={alertsStaleAt}
-        opportunities={visibleOpportunities}
-        opportunitiesLoading={opportunitiesLoading}
-        opportunitiesError={opportunitiesError}
         watchlist={watchlist}
         watchlistTotal={watchlistTotal}
         watchlistLoading={watchlistLoading}
@@ -1648,11 +1698,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         portfolioDailyChange={portfolioSummary?.dailyChange ?? null}
         portfolioLoading={portfolioLoading}
         portfolioStaleAt={portfolioStaleAt}
-        earningsCalendar={earningsCalendar}
+        earningsCalendar={todayEarningsInSnapshot ? earningsCalendar : undefined}
         nowMs={homeNow}
         alertsQueueTruncated={alertOpenCount
             ? alertOpenCount.critical + alertOpenCount.high > triggeredAlerts.length
             : triggeredAlerts.length >= 15}
+        frozenSections={frozenTodaySections ?? undefined}
     />
     );
 
@@ -1990,11 +2041,23 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 />
             ) : null}
 
-            {/* Widgets a media anchura: solo con alguno elegido se pasa a
-                rejilla de dos columnas en pantallas grandes; sin ninguno, el
-                Inicio es la columna de siempre, sin envoltorios nuevos. En
-                móvil todo sigue a anchura completa. */}
-            {visibleHomeBlocks(effectiveLayout).some((block) => isHomeBlockHalfWidth(effectiveLayout, block)) ? (
+            {/* Primera carga sincronizada: un único esqueleto (un solo
+                estado de carga anunciado) hasta que la foto primaria se
+                publica de una vez. Sin bloques a medias ni contadores
+                cambiando según llega cada lectura. */}
+            {!snapshotReady ? (
+                <div data-testid="home-first-load-skeleton" role="status" aria-busy="true">
+                    <span className="sr-only">{t('common.states.loading')}</span>
+                    <div aria-hidden="true" className="space-y-4 sm:space-y-6">
+                        <Skeleton className="h-28 w-full rounded-xl" />
+                        <Skeleton className="h-64 w-full rounded-xl" />
+                        <div className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+                            <Skeleton className="h-48 w-full rounded-xl" />
+                            <Skeleton className="h-48 w-full rounded-xl" />
+                        </div>
+                    </div>
+                </div>
+            ) : visibleHomeBlocks(effectiveLayout).some((block) => isHomeBlockHalfWidth(effectiveLayout, block)) ? (
                 <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
                     {visibleHomeBlocks(effectiveLayout).map((block) => (
                         <div

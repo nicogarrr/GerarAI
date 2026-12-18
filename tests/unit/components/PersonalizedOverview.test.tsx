@@ -198,11 +198,14 @@ describe('PersonalizedOverview', () => {
         expect(alerts).toHaveAttribute('href', '/alerts');
     });
 
-    it('muestra esqueletos mientras carga y el bloque de oportunidades no aparece', () => {
+    it('primera carga sincronizada: un único esqueleto mientras carga y el bloque de oportunidades no aparece', () => {
         setup();
         getPortfolioSummary.mockReturnValue(new Promise(() => {}));
         render(<PersonalizedOverview userId="u1" />);
-        expect(screen.getAllByText(/Cargando(?:…|\.\.\.)/u).length).toBeGreaterThanOrEqual(3);
+        // Un solo estado de carga anunciado y ningún bloque a medias:
+        // antes cada sección pintaba su esqueleto y su dato al llegar.
+        expect(screen.getByTestId('home-first-load-skeleton')).toBeInTheDocument();
+        expect(screen.getAllByText(/Cargando(?:…|\.\.\.)/u)).toHaveLength(1);
         // Sin parpadeo de falso onboarding: hasta que las lecturas de los
         // pasos resuelven no se sabe si la tarjeta toca, y no se pinta.
         expect(screen.queryByText('Primeros pasos')).not.toBeInTheDocument();
@@ -210,18 +213,17 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Qué ha cambiado' })).toBeInTheDocument();
     });
 
-    it('el esqueleto de «Tu cartera hoy» reserva la forma de la tarjeta con posiciones (CLS)', () => {
+    it('el esqueleto único de primera carga reserva la forma de la foto (CLS) sin esqueletos por sección', () => {
         setup();
         getPortfolioSummary.mockReturnValue(new Promise(() => {}));
         render(<PersonalizedOverview userId="u1" />);
-        const skeleton = screen.getByTestId('portfolio-skeleton');
-        // Resumen compacto (total + G/P): sin la rejilla de desglose
-        // de Cartera, que Inicio ya no repite.
-        expect(skeleton.querySelector('.min-\\[420px\\]\\:grid-cols-2')).toBeNull();
-        // Rejilla de hasta 4 posiciones, 1 columna en móvil y 2 desde sm.
-        const tiles = skeleton.querySelector('.grid-cols-1.sm\\:grid-cols-2');
-        expect(tiles?.children).toHaveLength(4);
+        const skeleton = screen.getByTestId('home-first-load-skeleton');
+        // Titular + tarjeta principal + dos tarjetas: la forma de la foto
+        // que se publicará de una vez, no un esqueleto por sección.
+        expect(skeleton.querySelectorAll('.animate-pulse')).toHaveLength(4);
+        expect(screen.queryByTestId('portfolio-skeleton')).not.toBeInTheDocument();
         expect(within(skeleton).getByText(/Cargando(?:…|\.\.\.)/u)).toHaveAttribute('role', 'status');
+        expect(within(skeleton).getAllByText(/Cargando(?:…|\.\.\.)/u)).toHaveLength(1);
     });
 
     it('4 de 4 completados: la tarjeta se retira sola y persiste el alta hecha', async () => {
@@ -1361,7 +1363,7 @@ describe('PersonalizedOverview', () => {
         expect(within(step).getByRole('link', { name: 'Abrir MSFT' })).toHaveAttribute('href', '/research/MSFT');
     });
 
-    it('hoy: una sola columna de prioridad arriba: 1 alerta + 1 recomendación (la cartera vive en su tarjeta)', async () => {
+    it('hoy: una sola columna de prioridad arriba de la foto sincronizada (la cartera y la recomendación viven en sus tarjetas)', async () => {
         setup({
             portfolio: summary([holding('ASTS', { gainPercent: -35 }), holding('META', { gainPercent: 10 })]),
             alerts: [rule('1')],
@@ -1377,10 +1379,15 @@ describe('PersonalizedOverview', () => {
         // la página; la tarjeta no repite «Qué ha cambiado hoy» como heading.
         expect(within(priority).queryByRole('heading', { name: /Qué ha cambiado/ })).not.toBeInTheDocument();
         expect(screen.getAllByRole('heading', { name: /Qué ha cambiado/ })).toHaveLength(1);
-        // El sondeo DCF empieza después de las lecturas primarias.
-        await within(priority).findByRole('link', { name: /TOP ·/ });
+        // El sondeo DCF empieza después de la foto y su recomendación
+        // pinta en su bloque, sin entrar en el titular: antes llegaba
+        // ~7 s tarde y reescribía la columna a mitad de lectura.
+        const oppsCard = await screen.findByRole('heading', { name: /Oportunidades por valor intrínseco/ });
+        expect(oppsCard).toBeInTheDocument();
+        expect(within(cardWithHeading(/Oportunidades por valor intrínseco/)).getByText(/TOP/)).toBeInTheDocument();
+        expect(within(priority).queryByText(/TOP/)).not.toBeInTheDocument();
         const rows = priority.querySelectorAll('ul > li');
-        expect(rows).toHaveLength(2);
+        expect(rows).toHaveLength(1);
         // La primera fila es la decisión del día, etiquetada una sola vez.
         expect(rows[0]).toHaveAttribute('data-decision', 'true');
         expect(within(priority).getAllByText('Decisión de hoy')).toHaveLength(1);
@@ -1397,8 +1404,6 @@ describe('PersonalizedOverview', () => {
         expect(mover.textContent).toMatch(/-35,00\s%/); // Intl es-ES separa con espacio duro
         // Dato fresco: la columna no lleva marca de «Guardado de …».
         expect(within(priority).queryByText(/Guardado de/)).not.toBeInTheDocument();
-        // 1 recomendación: la de más potencial, a su valoración.
-        expect(within(priority).getByRole('link', { name: /TOP · \+80,0\s% potencial/ })).toHaveAttribute('href', '/research/TOP?view=valoracion'); // espacio duro de Intl
         expect(container.querySelectorAll('[data-testid="today-priority"]')).toHaveLength(1);
     });
 
