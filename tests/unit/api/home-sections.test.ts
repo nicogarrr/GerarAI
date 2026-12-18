@@ -226,6 +226,39 @@ describe('GET /api/home/alerts', () => {
         expect(body.data.channels.allKnown).toBe(false);
     });
 
+    it('primera carga en frío: reglas y muestra colgadas responden dentro del plazo', async () => {
+        vi.useFakeTimers();
+        try {
+            h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
+            h.getAlertInbox.mockReturnValue(new Promise(() => {}));
+            h.getRecentTriggeredAlerts.mockReturnValue(new Promise(() => {}));
+            const result = alertsGET().then((res) => res.json());
+            // Cola 6 s + muestra con el resto del plazo de sección (7 s):
+            // la respuesta llega antes del corte de 8 s del cliente con
+            // reglas y sin inventar disparadas.
+            await vi.advanceTimersByTimeAsync(7_500);
+            const body = await Promise.race([result, Promise.resolve(null)]);
+            expect(body?.error).toBeNull();
+            expect(body.data).toMatchObject({ total: 1, triggered: [] });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('reglas colgadas: timeout de sección, no respuesta tardía descartada', async () => {
+        vi.useFakeTimers();
+        try {
+            h.getUserAlerts.mockReturnValue(new Promise(() => {}));
+            h.getRecentTriggeredAlerts.mockResolvedValue([]);
+            const result = alertsGET().then((res) => res.json());
+            await vi.advanceTimersByTimeAsync(7_500);
+            const body = await Promise.race([result, Promise.resolve(null)]);
+            expect(body?.error).toBe('ui.sectionError.timeout');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('un fallo deja listas vacías con clave de error', async () => {
         h.getUserAlerts.mockRejectedValue(new Error('500 del backend'));
         const body = await (await alertsGET()).json();

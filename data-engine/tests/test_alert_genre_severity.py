@@ -55,8 +55,9 @@ def test_clasificador_genero_opinion_lista_rumor_vs_hecho():
         "Nvidia files 8-K disclosing CFO resignation") is None
     assert opinion_list_rumor_reason(
         "Santander presenta resultados y recorta previsiones") is None
+    # Nota de analista: género propio (techo como el rumor), no hecho.
     assert opinion_list_rumor_reason(
-        "UBS upgrades Brookfield, price target raised") is None
+        "UBS upgrades Brookfield, price target raised")[0] == "analyst"
 
 
 def test_opinion_y_lista_nunca_critica_ni_alta():
@@ -75,6 +76,28 @@ def test_opinion_y_lista_nunca_critica_ni_alta():
     assert by_id[3] == "low"
     assert by_id[4] == "critical"
     assert by_id[5] == "critical"
+
+
+def test_nota_de_analista_nunca_critica_y_veredicto_opinion_baja():
+    # Opinión profesional (downgrade/precio objetivo) no es hecho de la
+    # empresa: como mucho alta, igual que el rumor. El hecho duro en el
+    # mismo titular rescata la crítica.
+    assert effective_severity(_row(
+        1, "UBS downgrades Nvidia to sell, price target cut"), NOW) == "high"
+    assert effective_severity(_row(
+        2, "Santander recorta el precio objetivo de Telefónica"), NOW) == "high"
+    assert effective_severity(_row(
+        3, "Nvidia cuts guidance and warns on profit; UBS downgrades to sell"),
+        NOW) == "critical"
+    for i, headline in enumerate([
+        "The Bull Case for Rocket Lab Stock",
+        "AST SpaceMobile Stock Is Still a Buy",
+        "Don't Buy Lyft Stock Before Earnings",
+        "Why Hims & Hers Stock Could Double From Here",
+        "El caso bajista de Telefónica en bolsa",
+    ], start=10):
+        assert opinion_list_rumor_reason(headline) is not None, headline
+        assert effective_severity(_row(i, headline), NOW) == "low", headline
 
 
 def test_rumor_como_mucho_alta_hasta_confirmacion():

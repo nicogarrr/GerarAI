@@ -158,8 +158,17 @@ function isRoutineNews(headlineText: string): boolean {
 // lista que la campana ya contaba baja, auditoría 2026-12-16 12:08).
 // Opinión/lista como mucho baja; rumor como mucho alta; un filing
 // enlazado corrobora el hecho y exime.
-const OPINION_LIST = /^\s*(?:opinion|commentary|opinión|comentario)\s*[:|–-]|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b|\bpor\s+qué\s+(?:vendería|compraría|evitaría)\b|\ben\s+mi\s+opinión\b|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b|\b(?:overvalued|undervalued)\s+stock\b|\b(?:está|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b|\btime\s+to\s+(?:sell|buy|trim|exit)\b|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b|\bes\s+momento\s+de\s+vender\b|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b|\bqué\s+deben\s+saber\s+los\s+inversores\b|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b|\bprediction\s*[:-]|\bpredicción\s*[:-]|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b|\bforget\s+[^.?!]{0,40},\s*buy\b|\bif\s+you(?:'d| had)\s+invested\b|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b|\bqué\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b/i;
+const OPINION_LIST = /^\s*(?:opinion|commentary|opinión|comentario)\s*[:|–-]|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b|\bpor\s+qué\s+(?:vendería|compraría|evitaría)\b|\ben\s+mi\s+opinión\b|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b|\b(?:overvalued|undervalued)\s+stock\b|\b(?:está|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b|\btime\s+to\s+(?:sell|buy|trim|exit)\b|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b|\bes\s+momento\s+de\s+vender\b|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b|\bqué\s+deben\s+saber\s+los\s+inversores\b|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b|\bprediction\s*[:-]|\bpredicción\s*[:-]|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b|\bforget\s+[^.?!]{0,40},\s*buy\b|\bif\s+you(?:'d| had)\s+invested\b|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b|\bqué\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b|\b(?:bull|bear)\s+case\b|\bcaso\s+(?:alcista|bajista)\b|\b(?:screaming|no[-\s]?brainer|still)\s+(?:a\s+)?(?:buy|sell)\b|\b(?:is|remains|looks)\s+(?:still\s+)?(?:a\s+)?(?:screaming\s+|no[-\s]?brainer\s+)?(?:buy|sell|bargain)\b|\b(?:don'?t|do\s+not|never)\s+buy\b|\bavoid\b[^.?!]{0,40}\b(?:stock|shares)\b|\b(?:looks|seems|is)\s+(?:still\s+)?(?:expensive|cheap)\b|\bmore\s+room\s+to\s+run\b|\bwhy\b[^.?!]{0,60}\b(?:stock|shares)\b[^.?!]{0,40}\bcould\b|\boportunidad\s+de\s+compra\b|\bno\s+comprar\b/i;
 const RUMOR_HEADLINE = /\breportedly\b|\brumou?red\b|\brumou?rs?\b|\bspeculat(?:ion|ive)\b|\bse\s+rumorea\b|\brumores\s+de\b|\bespeculación\b|\baccording\s+to\s+(?:sources|people\s+familiar)\b|\bsources\s+(?:say|said|tell)\b|\bpeople\s+familiar\s+with\b|\bsegún\s+fuentes\b|\bis\s+said\s+to\s+be\b|\b(?:may|might|could)\s+(?:be\s+)?(?:considering|explore|weigh)\b|\bpodría\s+estar\s+considerando\b/i;
+
+// Nota de analista (precio objetivo/rating): opinión profesional, no
+// hecho de la empresa. Espejo de news_relevance.is_analyst_action_headline
+// y de alert_triage._genre_cap: el productor ya capaba su materialidad
+// (ANALYST_MAX_MATERIALITY=6, como el rumor), pero la severidad pintada
+// la dejaba crítica porque «downgrade/price target cut» casa el lado
+// adverso. Como mucho alta; el hecho duro en el mismo titular rescata.
+const ANALYST_ACTION = /\b(?:price target|precio objetivo|target price)\b|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}\b(?:rating|coverage|overweight|underweight|outperform|underperform|neutral|buy|sell|hold)\b|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}\b(?:precio objetivo|recomendaci[oó]n)\b/i;
+const ANALYST_ACTION_RESCUE = /\b(?:reports?|reported|beats?|miss(?:es|ed)?|tops?)\b[^.?!]{0,40}\b(?:earnings|revenue|estimates|expectations|results|resultados|ingresos)\b|\b(?:cuts?|raises?|lowers?|withdraws?|recorta|eleva|rebaja)\b[^.?!]{0,30}\b(?:guidance|outlook|forecast|previsiones)\b|\b(?:announces?|agrees?|completes?|anuncia|acuerda|cierra)\b[^.?!]{0,40}\b(?:acquisition|merger|buyback|dividend|adquisici[oó]n|fusi[oó]n|recompra|dividendo)\b|\b(?:lawsuit|antitrust|demanda|despidos|layoffs?)\b/i;
 
 function capLow(severity: string): string {
   return severity === 'critical' || severity === 'high' || severity === 'medium' ? 'low' : severity;
@@ -310,6 +319,7 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   if (triggeredFamily(item.alert_type) === 'news' && !alertSourceForm(item)) {
     if (OPINION_LIST.test(headlineText)) capped = capLow(capped);
     else if (RUMOR_HEADLINE.test(headlineText)) capped = capHigh(capped);
+    else if (ANALYST_ACTION.test(headlineText) && !ANALYST_ACTION_RESCUE.test(headlineText)) capped = capHigh(capped);
   }
   // Crítica sin lado adverso confirmado (espejo de
   // alert_triage.effective_severity): materialidad sin dirección no
@@ -668,14 +678,16 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
  * La alerta que encabeza «Qué ha cambiado» es el head de la cola de la
  * bandeja (alertInboxQueue): mismo criterio, mismo orden y mismo
  * titular que la primera fila de /alerts y que la primera tarjeta de
- * la cola de Inicio, que lo incluye en vez de excluirlo. Antes el
- * titular salía de otra elección (ventana de 24 h y pool sin noticias
- * pendientes de titular) y la tarjeta lo retiraba, así que Inicio
- * enseñaba una cola distinta de la bandeja aunque el contador ya
- * fuera el canónico. Sin titular verificable también encabeza si es
- * el head: se pinta pendiente de revisión, como en la bandeja, y no
- * pide decisión (la fila lo declara). Un aviso con reloj adelantado
- * no encabeza el resumen de hoy ni entra en el recuento de 24 h; sin
+ * la cola de Inicio, que lo incluye en vez de excluirlo. Con avisos
+ * en las últimas 24 h el titular pertenece a ese conjunto (mismo
+ * orden de cola, restringido a la ventana): antes una crítica de
+ * hace días encabezaba junto al «N en 24 h» de otros avisos y el
+ * titular no era ninguno de los contados (re-test 2026-12-18). Sin
+ * avisos de 24 h cae al head de la cola, fechado y sin conteo. Sin
+ * titular verificable también encabeza si es el head de su pool: se
+ * pinta pendiente de revisión, como en la bandeja, y no pide
+ * decisión (la fila lo declara). Un aviso con reloj adelantado no
+ * encabeza el resumen de hoy ni entra en el recuento de 24 h; sin
  * triggeredAt no se afirma la hora del suceso.
  */
 export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
@@ -690,9 +702,10 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
     Date.parse(triggeredAt ?? '') >= nowMs - 24 * 60 * 60 * 1000);
   // Head de la cola en el orden que pinta la bandeja (grupos por
   // empresa/familia aplanados), no el primero que trajo la muestra ni
-  // el más reciente de 24 h: si el head es anterior, la fila lo fecha
-  // y no lo disfraza de decisión de hoy.
-  const item = groupTriggeredAlerts(sortPriorityAlerts(eligible, nowMs), nowMs)[0]?.items[0] ?? null;
+  // el más reciente de 24 h; con recientes, el pool es el conjunto
+  // contado y el titular es uno de ellos.
+  const pool = recent.length > 0 ? recent : eligible;
+  const item = groupTriggeredAlerts(sortPriorityAlerts(pool, nowMs), nowMs)[0]?.items[0] ?? null;
   return {
     item,
     recentCount: new Set(recent.map((entry) => entry.id)).size,

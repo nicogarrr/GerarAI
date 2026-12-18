@@ -348,11 +348,10 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     const verified = news({ id: 2, publicSourceHeadline: 'Resultados trimestrales récord', sourceUrl: 'https://example.com/resultados' });
     const now = Date.parse('2026-12-14T12:00:00Z');
     expect(pickTodayTriggeredAlert([pending, verified], now)).toEqual({ item: verified, recentCount: 2 });
-    // El titular es el head de la bandeja aunque no sea de hoy: la alta
-    // acreditada anterior manda sobre la pendiente reciente (media
-    // pintada), y el conteo de 24 h sigue diciendo solo la reciente.
+    // Con recientes, el titular pertenece al conjunto de 24 h contado:
+    // la alta acreditada anterior no encabeza junto al conteo de otra.
     expect(pickTodayTriggeredAlert([pending, { ...verified, triggeredAt: '2026-12-10T10:00:00Z' }], now))
-      .toEqual({ item: { ...verified, triggeredAt: '2026-12-10T10:00:00Z' }, recentCount: 1 });
+      .toEqual({ item: pending, recentCount: 1 });
     expect(triageTriggeredView([pending, verified])).toEqual({ visible: [verified], actionableCount: 1, hiddenCount: 1 });
     expect(triageTriggeredView([pending, verified], true).visible).toEqual([verified, pending]);
   });
@@ -436,6 +435,35 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(displaySeverity(item)).toBe('low');
     expect(displaySeverity({ ...item, severity: 'high' })).toBe('low');
     expect(countActionableTriggered([{ ...item, status: 'open' }])).toBe(0);
+  });
+  it.each([
+    'The Bull Case for Rocket Lab Stock',
+    'AST SpaceMobile Stock Is Still a Buy',
+    "Don't Buy Lyft Stock Before Earnings",
+    'Why Hims & Hers Stock Could Double From Here',
+    'Novo Nordisk Looks Expensive After the Rally',
+    'El caso bajista de Telefónica en bolsa',
+  ])('veredicto de opinión no pinta crítica/alta en la vista: %s', (eventHeadline) => {
+    const item = news({ eventHeadline, sourceUrl: 'https://example.com/noticia', impactDirection: 'negative' });
+    expect(displaySeverity(item)).toBe('low');
+    expect(countActionableTriggered([{ ...item, status: 'open' }])).toBe(0);
+  });
+  it('nota de analista como mucho alta; el hecho duro en el titular rescata', () => {
+    const url = 'https://example.com/noticia';
+    // Downgrade/precio objetivo es opinión profesional, no hecho de la
+    // empresa: nunca crítica aunque case el lado adverso.
+    expect(displaySeverity(news({
+      eventHeadline: 'UBS downgrades Nvidia to sell, price target cut',
+      sourceUrl: url, impactDirection: 'negative',
+    }))).toBe('high');
+    expect(displaySeverity(news({
+      eventHeadline: 'Santander recorta el precio objetivo de Telefónica',
+      sourceUrl: url, impactDirection: 'negative',
+    }))).toBe('high');
+    expect(displaySeverity(news({
+      eventHeadline: 'Nvidia cuts guidance and warns on profit; UBS downgrades to sell',
+      sourceUrl: url, impactDirection: 'negative',
+    }))).toBe('critical');
   });
   it('rumor como mucho alta y filing corrobora en la vista', () => {
     const url = 'https://example.com/noticia';

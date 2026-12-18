@@ -349,7 +349,8 @@ _GENRE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
         r"|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b"
         r"|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b"
         r"|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b"
-        r"|\bqu[eé]\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b",
+        r"|\bqu[eé]\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b"
+        r"|\b(?:bull|bear)\s+case\b|\bcaso\s+(?:alcista|bajista)\b|\b(?:screaming|no[-\s]?brainer|still)\s+(?:a\s+)?(?:buy|sell)\b|\b(?:is|remains|looks)\s+(?:still\s+)?(?:a\s+)?(?:screaming\s+|no[-\s]?brainer\s+)?(?:buy|sell|bargain)\b|\b(?:don'?t|do\s+not|never)\s+buy\b|\bavoid\b[^.?!]{0,40}\b(?:stock|shares)\b|\b(?:looks|seems|is)\s+(?:still\s+)?(?:expensive|cheap)\b|\bmore\s+room\s+to\s+run\b|\bwhy\b[^.?!]{0,60}\b(?:stock|shares)\b[^.?!]{0,40}\bcould\b|\boportunidad\s+de\s+compra\b|\bno\s+comprar\b",
         re.IGNORECASE)),
     ("list", "numbered_stock_list", re.compile(
         r"^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b"

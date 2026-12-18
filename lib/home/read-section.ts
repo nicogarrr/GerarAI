@@ -99,7 +99,32 @@ export const isThesisSection = (value: unknown): value is { tickers: string[] | 
 export type HomeUrl = '/api/home/portfolio' | '/api/home/alerts' | '/api/home/thesis' | `/api/home/watchlist?limit=${number}`;
 export type HomeSectionResult<T> = { data: T; error: HomeSectionError | null };
 
-export async function readHomeSection<T>(url: HomeUrl, isData: (value: unknown) => value is T, fallback: T, signal: AbortSignal): Promise<HomeSectionResult<T>> {
+const TRANSIENT_SECTION_ERRORS: ReadonlySet<HomeSectionError> = new Set([
+    'ui.sectionError.timeout', 'ui.sectionError.network', 'ui.sectionError.server',
+]);
+
+/**
+ * Lectura de sección con reintento único opcional ante fallo transitorio
+ * (timeout/red/servidor): la primera carga en frío puede agotar el
+ * presupuesto mientras calienta las cachés del servidor y el reintento
+ * manual salía bien, así que Inicio enseñaba error en la primera carga
+ * y dato al pulsar Reintentar (re-test 2026-12-18). Sesión, límite y
+ * respuesta inválida no se reintentan: repetirlos no los arregla.
+ */
+export async function readHomeSection<T>(
+    url: HomeUrl,
+    isData: (value: unknown) => value is T,
+    fallback: T,
+    signal: AbortSignal,
+    options?: { retryTransientOnce?: boolean },
+): Promise<HomeSectionResult<T>> {
+    const first = await readHomeSectionOnce(url, isData, fallback, signal);
+    if (!options?.retryTransientOnce || !first.error
+        || !TRANSIENT_SECTION_ERRORS.has(first.error) || signal.aborted) return first;
+    return readHomeSectionOnce(url, isData, fallback, signal);
+}
+
+async function readHomeSectionOnce<T>(url: HomeUrl, isData: (value: unknown) => value is T, fallback: T, signal: AbortSignal): Promise<HomeSectionResult<T>> {
     const request = new AbortController();
     const cancel = () => request.abort();
     if (signal.aborted) return { data: fallback, error: GENERIC };
