@@ -3,7 +3,7 @@ import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 import { getBackendStatusHistory, recordBackendStatus, type BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 import { BackendStatusStabilizer } from '@/lib/system/backend-status-stability';
-import { parseProbeSince } from '@/lib/system/status-probe-reading';
+import { BACKEND_PROBE_TIMEOUT_MS, parseProbeSince } from '@/lib/system/status-probe-reading';
 
 /**
  * Sonda del servicio compartida por /api/backend-status (banda global de
@@ -47,8 +47,9 @@ import { parseProbeSince } from '@/lib/system/status-probe-reading';
  *
  * Histéresis de publicación (lib/system/backend-status-stability): un
  * cambio ok/degradado o de componente degradado exige dos sondeos
- * reales consecutivos que abarquen 30 s antes de publicarse; la caída
- * y el primer sondeo del proceso se publican al instante. Sin ella un
+ * reales consecutivos que abarquen 30 s antes de publicarse; la caída,
+ * la salida de una caída y el primer sondeo del proceso se publican al
+ * instante (retener el «down» desmentía a readiness y a la app). Sin ella un
  * check en el borde cambiaba el componente en cada ciclo de caché y
  * la banda aparecía/desaparecía según el sondeo que le tocara. El
  * historial sigue contando cada sondeo crudo: su porcentaje no se
@@ -139,7 +140,10 @@ export type ComponentFreshness = Partial<
 >;
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
-const PROBE_TIMEOUT_MS = 3_000;
+// Mismo presupuesto que /api/readiness (BACKEND_PROBE_TIMEOUT_MS): con
+// 3 s aquí y 5 s allí, bajo presión de pool readiness decía ready y
+// esta sonda «unreachable/down» sobre la misma respuesta lenta.
+const PROBE_TIMEOUT_MS = BACKEND_PROBE_TIMEOUT_MS;
 
 type BackendHealth = {
   status?: unknown;
@@ -349,7 +353,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   // componentes en ok mientras /api/readiness decía ready y la app
   // servía: la inconsistencia que vio la auditoría. Se pinta lo que
   // readiness sí observó, el motor como degradado (su health no
-  // responde en 3 s) y el agregado degradado —o caído solo si
+  // responde en el presupuesto de la sonda) y el agregado degradado —o caído solo si
   // readiness declara la BD caída con 503, como en el camino normal—.
   if (!health || health.status < 200 || health.status >= 300) {
     if (ready) {
