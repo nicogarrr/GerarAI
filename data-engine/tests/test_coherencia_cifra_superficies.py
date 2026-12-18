@@ -196,3 +196,41 @@ def test_memo_pdf_escenarios_por_adr_como_la_pantalla():
     assert "Valor (por ADR, ×8)" in memo
     assert "$120.00" in memo  # valor esperado por ADR, como la ficha
     assert "15,00 CNY" not in memo and "$15.00" not in memo
+
+
+def test_cap_informe_es_la_canonica_de_la_ficha_y_ev_sale_de_ella():
+    """Re-test 18-dic-2026: el Informe calculaba su capitalización
+    (cierre x su recuento) y el Resumen servía la canónica: dos cifras
+    para la misma empresa en la misma ficha. Con canónica comparable
+    manda ella, con su fecha/fuente, y el EV se deriva de esa misma cap."""
+    class _P:
+        def __init__(self, value, end, unit="shares"):
+            self.value, self.unit, self.period_end, self.provenance = Decimal(value), unit, end, "OFICIAL"
+
+    points = {
+        "shares_outstanding": _P(800_000_000, date(2026, 9, 30)),
+        "cash_and_equivalents": _P(1_000_000_000, date(2026, 9, 30), "USD"),
+        "total_debt": _P(500_000_000, date(2026, 9, 30), "USD"),
+    }
+    canonical = {"value": 90_000_000_000.0, "currency": "USD", "as_of": "2026-12-17",
+                 "source": "FMP_profile", "basis": "vendor_reported", "derived": False}
+    market = build_market(price=Decimal("100"), price_date=date(2026, 11, 6), price_currency="USD",
+                          volumes=[], points=points, canonical_cap=canonical)
+    # No es 100 x 800 M = 80.000 M (cálculo propio): es la canónica.
+    assert market["market_cap"] == pytest.approx(90_000_000_000.0)
+    assert market["market_cap_as_of"] == "2026-12-17"
+    assert market["market_cap_source"] == "FMP_profile"
+    assert market["market_cap_currency"] == "USD"
+    # EV = cap canónica + deuda - caja del mismo cierre.
+    assert market["enterprise_value"] == pytest.approx(90_000_000_000.0 + 500_000_000 - 1_000_000_000)
+    # Canónica en otra divisa: no se mezcla; respaldo al cálculo propio.
+    otra = build_market(price=Decimal("100"), price_date=date(2026, 11, 6), price_currency="USD",
+                        volumes=[], points=points,
+                        canonical_cap={**canonical, "currency": "EUR"})
+    assert otra["market_cap"] == pytest.approx(100 * 800_000_000)
+    assert otra["market_cap_source"] is None
+    # Base diluida derivada se rotula como tal, como en la ficha.
+    diluida = build_market(price=Decimal("100"), price_date=date(2026, 11, 6), price_currency="USD",
+                           volumes=[], points=points,
+                           canonical_cap={**canonical, "basis": "derived_net_income_over_eps FY2025"})
+    assert diluida["market_cap_basis"] == "shares_diluted"
