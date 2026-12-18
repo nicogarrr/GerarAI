@@ -9,6 +9,7 @@ import {
   type SharedList,
 } from '@/lib/actions/shared-lists.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { isCommunityDemoAuthor, isCommunityDemoTitle } from '@/lib/research/community-demo';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 import { InfoTip } from '@/components/ui/info-tip';
 
@@ -25,10 +26,22 @@ function ListRow({ list, onRevoke, onCopy, busy }: {
   const t = useT();
   const f = useFormat();
   const total = list.items_total ?? list.items.length;
+  // En modo demo la lista se ve, pero etiquetada: nunca como lista real
+  // de un miembro (mismo predicado que tesis, perfiles y foro).
+  const demo = isCommunityDemoAuthor(list.author)
+    || isCommunityDemoTitle(list.title)
+    || isCommunityDemoTitle(list.description);
   return (
     <li className="rounded-xl border border-gray-800 bg-surface-1 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{list.title}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="min-w-0 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{list.title}</span>
+          {demo ? (
+            <span className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-sm font-semibold uppercase tracking-wide text-teal-300" data-testid="community-demo-badge">
+              {t('research.communityTheses.demoBadge')}
+            </span>
+          ) : null}
+        </span>
         <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
           {list.kind === 'model'
             ? t('research.sharedLists.kindModelBadge')
@@ -73,6 +86,11 @@ function ListRow({ list, onRevoke, onCopy, busy }: {
             {list.revoked
               ? t('research.sharedLists.revoked')
               : t('research.sharedLists.active')}
+            {/* Quién la ve, sin abrir nada: solo enlace (sin cuenta) o
+                biblioteca de Comunidad (miembros). */}
+            {' · '}{list.visibility === 'community'
+              ? t('research.sharedLists.visibilityCommunity')
+              : t('research.sharedLists.visibilityLink')}
           </span>
           {!list.revoked && (
             <button type="button" className={ghost} disabled={busy} onClick={() => onRevoke(list.id)}>
@@ -176,6 +194,10 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
     && Array.isArray(libraryRows) && libraryRows.length > 0;
   const hideLibrary = Array.isArray(libraryRows) && libraryRows.length === 0
     && Array.isArray(mine) && mine.length > 0;
+  const hasDemo = [...(Array.isArray(mine) ? mine : []),
+    ...(Array.isArray(libraryRows) ? libraryRows : [])].some((list) =>
+    isCommunityDemoAuthor(list.author) || isCommunityDemoTitle(list.title)
+    || isCommunityDemoTitle(list.description));
 
   return (
     <section aria-labelledby="shared-lists-title" className="space-y-4" data-testid={bothEmpty ? 'shared-lists-empty-collapsed' : undefined}>
@@ -291,6 +313,11 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
       {notice && (
         <p className="text-sm text-teal-300" data-testid="shared-lists-notice" role="status">{notice}</p>
       )}
+      {hasDemo ? (
+        <p className="rounded-lg border border-teal-500/30 bg-teal-500/5 px-3 py-2 text-sm text-gray-300" data-testid="community-demo-notice" role="status">
+          {t('research.communityTheses.demoNotice')}
+        </p>
+      ) : null}
       {bothEmpty ? (
         <p className="text-sm text-gray-400">{t('research.sharedLists.emptyMine')}</p>
       ) : (<>
