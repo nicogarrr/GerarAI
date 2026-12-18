@@ -293,6 +293,14 @@
     "sourceUnknown": "Fuente no declarada",
     "sourceLink": "Ver fuente",
     "asOf": "Datos del {date}",
+    "cutoff": {
+      "only": "Fecha de corte: {date}",
+      "complete": "Fecha de corte: {date} · los {total} precios son de ese cierre o posteriores",
+      "partial": "Fecha de corte: {date} · {fresh} de {total} precios de ese cierre o posteriores",
+      "mixed": "Fecha de corte: {date} · {fresh} de {total} precios de ese cierre o posteriores; {older} de sesiones anteriores ({from}–{to})",
+      "undatedOnly": "Fecha de corte: {date} · ningún precio declara su sesión",
+      "undated": "{count} sin fecha de sesión válida"
+    },
     "ageNow": "ahora mismo",
     "ageUnknown": "fecha no consta",
     "ageFuture": "fecha futura: revisa la fuente",

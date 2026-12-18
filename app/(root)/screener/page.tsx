@@ -3,6 +3,8 @@ import { lastGoodRouteEvidence } from '@/lib/cache/last-good';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { quoteObserved } from '@/lib/market/quote-observed';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
+import CanonicalCutoffLine from '@/components/common/CanonicalCutoffLine';
+import { canonicalCutoff } from '@/lib/market/canonical-cutoff';
 import { priceSourceLabel } from '@/lib/market/price-provenance';
 import { isLatestSessionClose, sessionDateEt } from '@/lib/market/quote-freshness';
 import type { Metadata } from 'next';
@@ -26,7 +28,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import ColumnToggle from '@/components/tables/ColumnToggle';
-import { DataState, ProvenanceLine } from '@/components/ui/data-state';
+import { DataState } from '@/components/ui/data-state';
 import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import Link from 'next/link';
 import { RefreshCcw } from 'lucide-react';
@@ -390,7 +392,12 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
     visibleRows.map((row) => ({ ...row, sourceLabel: priceSourceLabel(row.priceSource) })),
   );
   const sortedRows = sortExploreRows(visibleRows.map((row, i) => ({ ...row, evidence: freshness.observations[i] })), exploreSort);
-  const tablePriceDate = freshness.modalDate;
+  // Una sola fecha de corte canónica declarada, la misma que en
+  // watchlist e Inicio: antes esta cabecera declaraba la sesión común
+  // (moda) de su tabla y el mismo cierre parecía de otro día en cada
+  // superficie. La fila anterior al corte declara su fecha; la que
+  // está en el corte o posterior no la repite.
+  const cutoff = canonicalCutoff(freshness.observations.map((evidence) => evidence.effectiveDate));
   // Only a source present on every displayed row may stand for the table.
   const tablePriceSource = freshness.modalSourceCount === visibleRows.length ? freshness.modalSource : null;
   const sourceCounts = new Map<string, number>();
@@ -413,8 +420,6 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
       : knownUniverse
         ? t('screener.shownOfUniverse', { shown, count: fmt.formatNumber(universeSize) })
         : `${t('screener.resultsTitle')}: ${shown}${knownUniverse ? '' : ` · ${t('screener.coverage')}: ${naFor(locale)}`}`;
-  const oldestPriceDate = freshness.oldestDate;
-  const latestPriceDate = freshness.latestDate;
   const modeOf = (values: Array<string | null | undefined>): string | null => {
     const counts = new Map<string, number>();
     for (const value of values) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
@@ -496,13 +501,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
       <div className="min-w-0 space-y-1">
         <p className="text-sm tabular-nums text-gray-400">{coverage}</p>
         <div data-testid="screener-quote-provenance">
-          <ProvenanceLine
-            locale={locale}
-            asOf={tablePriceDate ?? latestPriceDate}
-            source={sourceSummary}
-            staleAfterMs={freshness.allFresh ? Number.POSITIVE_INFINITY : 1}
-            explain
-          />
+          <CanonicalCutoffLine locale={locale} summary={cutoff} source={sourceSummary} />
         </div>
       </div>
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.4fr)]">
@@ -606,21 +605,6 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
               )
             ) : (
               <>
-              {freshness.mixed && oldestPriceDate && latestPriceDate ? (
-                <p className="mb-2 text-sm font-medium text-gray-400" role="status">
-                  {t('screener.mixedSessions', {
-                    fresh: freshness.fresh,
-                    total: freshness.total,
-                    from: formatMarketDate(oldestPriceDate, undefined, undefined, locale),
-                    to: formatMarketDate(latestPriceDate, undefined, undefined, locale),
-                  })}
-                  {freshness.undated > 0 ? ` ${t('screener.undatedRows', { count: freshness.undated })}` : ''}
-                </p>
-              ) : freshness.undated > 0 ? (
-                <p className="mb-2 text-sm font-medium text-gray-400" role="status">
-                  {t('screener.undatedRows', { count: freshness.undated })}
-                </p>
-              ) : null}
               {uniformCapNote ? (
                 <p className="mb-2 text-sm text-gray-400">
                   {uniformCapNote[1]
@@ -689,7 +673,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
                           <div className="text-right">
                             <span className="text-lg font-bold tabular-nums text-gray-100">{screenerPrice(r.price, r.currency, locale)}</span>
                             {!isValidCurrencyCode(r.currency) && !allCurrencyMissing ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
-                            {r.evidence.date && r.evidence.date !== tablePriceDate ? (
+                            {r.evidence.date && r.evidence.date < cutoff.cutoff ? (
                               <div className="text-sm font-medium text-gray-400">{t('screener.dailyData', { date: formatMarketDate(r.evidence.date, undefined, undefined, locale) })}</div>
                             ) : !r.evidence.date ? (
                               <div className="text-sm text-gray-400">{quoteObserved(r.evidence.timestamp, r.priceTimestampKind, locale)}</div>

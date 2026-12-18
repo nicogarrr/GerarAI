@@ -52,8 +52,6 @@
   "currencyMissing": "Currency N/A: provider has no currency",
   "dailyData": "Daily data from {date}",
   "capNote": "{source} · {date}",
-  "mixedSessions": "Mixed sessions: {fresh} of {total} prices in the latest session; dates from {from} to {to}. Any row differing from the common session declares its date.",
-  "undatedRows": "{count} prices without a valid session date.",
   "capProvenanceUnknown": "Market cap with no declared source or date",
   "capProvenance": "Market cap: {source} · {date} (unless the row declares another).",
   "indicesTitle": "Indices and macro",

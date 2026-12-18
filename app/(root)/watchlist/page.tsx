@@ -17,6 +17,9 @@ import { getProfile } from '@/lib/actions/finnhub.actions';
 import { isTickerNotFound } from '@/lib/watchlist/lookup-status';
 import { type ValueRank, valueRankEvidenceParams, valueRankKey } from '@/lib/watchlist/value-rank';
 import { selectDatedClose } from '@/lib/market/quote-freshness';
+import CanonicalCutoffLine from '@/components/common/CanonicalCutoffLine';
+import { priceSessionDate } from '@/lib/market/canonical-cutoff';
+import type { Locale } from '@/lib/i18n/locale';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import { BarChart3, Eye, LayoutList, Newspaper, TrendingUp, TrendingDown } from 'lucide-react';
 import Link from 'next/link';
@@ -101,6 +104,27 @@ function applyDated<T extends WatchlistEntryData>(entry: T, dated: DatedMap): T 
 async function DatedRow<T extends WatchlistEntryData>({ stock, promise, render }: { stock: T; promise: Promise<DatedMap>; render: (stock: T) => ReactNode }) {
     const dated = await boundedSlot(promise) ?? {};
     return <>{render(applyDated(stock, dated))}</>;
+}
+
+/** La única fecha de corte canónica de la lista, con los conteos de la
+ * página visible: llega por streaming con las mismas promesas que las
+ * filas (entradas + cierres datados, misma selección applyDated), sin
+ * bloquear el documento. Antes solo cada fila declaraba su cierre y la
+ * lista mezclada se leía como foto de un mismo día. */
+async function CutoffStream({ stocksPromise, datedPromise, locale }: {
+    stocksPromise: Promise<WatchlistStock[]>;
+    datedPromise: Promise<DatedMap>;
+    locale: Locale;
+}) {
+    const [stocks, dated] = await Promise.all([boundedSlot(stocksPromise), boundedSlot(datedPromise)]);
+    if (!stocks) return <CanonicalCutoffLine locale={locale} className="mt-1" />;
+    return (
+        <CanonicalCutoffLine
+            locale={locale}
+            className="mt-1"
+            values={stocks.map((stock) => priceSessionDate(applyDated(stock, dated ?? {})))}
+        />
+    );
 }
 
 /** Badge «No encontrado» por streaming: el documento NO espera al perfil del
@@ -940,6 +964,15 @@ export default async function WatchlistPage({
                                 ? t('watchlist.page.overview.instrumentsOne')
                                 : t('watchlist.page.overview.instrumentsMany', { count: watchlistItems.length })}
                         </p>
+                    ) : null}
+                    {!listUnavailable && displayStocks.length > 0 ? (
+                        metricSort ? (
+                            <CanonicalCutoffLine locale={locale} className="mt-1" values={displayStocks.map((stock) => priceSessionDate(stock))} />
+                        ) : (
+                            <Suspense fallback={<CanonicalCutoffLine locale={locale} className="mt-1" />}>
+                                <CutoffStream stocksPromise={entriesStocksPromise} datedPromise={datedChangesPromise} locale={locale} />
+                            </Suspense>
+                        )
                     ) : null}
                     {/* Con watchlist vacia no hay franja posible (se sabe sin el
                         stream): no se reserva nada. */}

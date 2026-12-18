@@ -50,9 +50,9 @@ test('presión corta en frío no abandona la cola ni el reintento es un Link a l
     assert.ok(!note.includes('<Link '), 'Link a la misma URL: no-op/refresco suave del App Router');
 });
 
-test('sesiones mezcladas con conteo por sesión y variación declarada', () => {
-    assert.match(page, /sessionCounts/);
-    assert.match(page, /research\.mixedSessions', \{\s*detail:/);
+test('una sola fecha de corte canónica declarada y variación declarada', () => {
+    assert.match(page, /CanonicalCutoffLine/);
+    assert.match(page, /canonicalCutoff\(sessionValues\)/);
     assert.match(page, /research\.changeStaleReason/);
     assert.match(page, /research\.sessionDateVs/);
     assert.match(page, /latestSessionDate=\{latestSessionDate\}/);

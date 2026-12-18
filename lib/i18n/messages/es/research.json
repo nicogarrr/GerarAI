@@ -599,7 +599,6 @@
   "dateMissing": "Fecha N/D",
   "sessionDate": "Sesión {date}",
   "sessionDateVs": "Sesión {date} · vs {previous}",
-  "mixedSessions": "Sesiones mezcladas ({detail}). Cada tarjeta declara su sesión; no son precios del mismo día.",
   "margin": "Margen {pct}",
   "marginMissing": "Margen N/D",
   "marginOutOfBand": "Margen no publicado · valor justo fuera de la banda 0,2x–5x del precio",
