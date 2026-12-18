@@ -603,9 +603,9 @@ function TodayPriority({
         // Un aviso con reloj adelantado no fue disparado «en las últimas
         // 24 h». Para avisos antiguos sin triggeredAt, la fecha de alta solo
         // sirve para fechar el aviso, nunca el suceso ni el recuento. La
-        // elección vive en pickTodayTriggeredAlert: es el head de la cola
-        // de la bandeja, y la tarjeta de Alertas lo incluye como primera
-        // fila (misma cola, mismo orden, titular incluido).
+        // elección vive en pickTodayTriggeredAlert: con avisos de 24 h
+        // el titular es uno de los contados (head de la cola restringido
+        // a la ventana); sin recientes, el head fechado de la cola.
         const { item, recentCount: inDay } = pickTodayTriggeredAlert(triggeredAlerts, nowMs);
         if (item) {
             // Si el único dato comprobable es un enlace, la primera acción
@@ -1585,10 +1585,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         ? { ...layout, hidden: layout.hidden.filter((block) => block !== 'onboarding'), order: ['today', 'market', 'onboarding', 'portfolio', 'attention', 'alerts', 'calendar', 'watchlist', 'opportunities', 'news'] }
         : layout;
 
-    // Tres primeras filas de la cola de la bandeja, titular incluido:
-    // la primera tarjeta es el head de /alerts y la misma alerta que
-    // encabeza «Qué ha cambiado» (pickTodayTriggeredAlert). Excluirla
-    // dejaba una cola que no coincidía con la bandeja al compararla.
+    // Tres primeras filas de la cola de la bandeja: la primera tarjeta
+    // es el head de /alerts. El titular de «Qué ha cambiado» sale del
+    // conjunto de 24 h cuando lo hay (pickTodayTriggeredAlert), así que
+    // puede ser otra fila de esta misma cola, nunca una ajena a ella.
     const cardTriggered = queueTriggered.slice(0, 3);
     // Reglas idénticas heredadas (misma identidad que pliega /alerts): en
     // la mirada de Inicio ocupaban dos de las tres filas con el mismo texto.
