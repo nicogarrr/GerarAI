@@ -130,6 +130,18 @@ def context(monkeypatch):
     return SimpleNamespace(flush=lambda: None), records
 
 
+def _is_fallback(result):
+    """Degradacion LLM = sintesis determinista factual, nunca tesis vacia."""
+    return (
+        result is not None
+        and result.get("mode") == "factual"
+        and result.get("model") is None
+        and result.get("provider") == "deterministic"
+        and len(result.get("sections") or []) >= 3
+        and not svc.is_sin_datos(result["sections"])
+    )
+
+
 def _call(context, provider, **kw):
     db, _ = context
     return svc.maybe_deep_narrative(
@@ -174,7 +186,7 @@ def test_unanchored_number_is_rejected_and_falls_back(context):
     bad["secciones"][0]["parrafos"] = ["La empresa cotiza a 999.99 USD con un margen enorme para el escenario base registrado en esta tesis provisional."]
     provider = Provider(payload=bad)
     result = _call(context, provider)
-    assert result is None
+    assert _is_fallback(result)
     assert provider.calls == 2  # un reintento y fuera
 
 
@@ -182,34 +194,34 @@ def test_url_verdict_and_missing_mandatory_section_are_rejected(context):
     facts = _facts()
     with_url = _model_output(facts)
     with_url["secciones"][2]["parrafos"] = ["Segun https://evil.example.com la empresa vale mucho mas que el escenario base del modelo registrado en esta tesis."]
-    assert _call(context, Provider(payload=with_url)) is None
+    assert _is_fallback(_call(context, Provider(payload=with_url)))
 
     verdict = _model_output(facts)
     verdict["secciones"][0]["parrafos"] = ["Recomendamos comprar porque el escenario base de 800.00 USD supera al precio actual registrado en el modelo de valoracion."]
-    assert _call(context, Provider(payload=verdict)) is None
+    assert _is_fallback(_call(context, Provider(payload=verdict)))
 
     missing = _model_output(facts)
     missing["secciones"] = [s for s in missing["secciones"] if s["id"] != "lo_que_no_sabemos"]
-    assert _call(context, Provider(payload=missing)) is None
+    assert _is_fallback(_call(context, Provider(payload=missing)))
 
 
-def test_flag_off_disabled_provider_budget_and_error_all_fail_closed(context, monkeypatch):
+def test_flag_off_disabled_provider_budget_and_error_all_degrade_to_deterministic(context, monkeypatch):
     facts = _facts()
     monkeypatch.setenv("THESIS_DEEP_NARRATIVE_LLM_ENABLED", "0")
-    assert _call(context, Provider(payload=_model_output(facts))) is None
+    assert _is_fallback(_call(context, Provider(payload=_model_output(facts))))
     monkeypatch.delenv("THESIS_DEEP_NARRATIVE_LLM_ENABLED")
 
     disabled = Provider(payload=_model_output(facts))
     disabled.name = "disabled"
-    assert _call(context, disabled) is None
+    assert _is_fallback(_call(context, disabled))
 
     class BrokeBudget:
         def can_spend(self, db, amount):
             return False
     monkeypatch.setattr(svc, "BudgetController", BrokeBudget)
-    assert _call(context, Provider(payload=_model_output(facts))) is None
+    assert _is_fallback(_call(context, Provider(payload=_model_output(facts))))
 
-    assert _call(context, Provider(error=RuntimeError("red"))) is None
+    assert _is_fallback(_call(context, Provider(error=RuntimeError("red"))))
 
 
 def test_short_or_template_like_output_is_rejected(context):
@@ -217,7 +229,7 @@ def test_short_or_template_like_output_is_rejected(context):
     short = _model_output(facts)
     for section in short["secciones"]:
         section["parrafos"] = [p[:60] for p in section["parrafos"][:1]]
-    assert _call(context, Provider(payload=short)) is None
+    assert _is_fallback(_call(context, Provider(payload=short)))
 
 
 def test_is_sin_datos_marker():
@@ -241,7 +253,7 @@ def test_trace_never_declares_go_when_fallback_executed(context):
 def test_degraded_provider_response_is_rejected(context):
     facts = _facts()
     provider = Provider(payload=_model_output(facts), degraded=True)
-    assert _call(context, provider) is None
+    assert _is_fallback(_call(context, provider))
     assert provider.calls == 2
 
 
@@ -253,7 +265,7 @@ def test_rejection_logs_exact_rule_executed_model_and_fallback_trail(context, ca
     bad["secciones"][0]["parrafos"] = ["La empresa cotiza a 999.99 USD con un margen enorme para el escenario base registrado en esta tesis provisional."]
     provider = Provider(payload=bad, executed_model="deepseek-v4.1-flash", fallback_trail=("modelo-previo",))
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, provider) is None
+        assert _is_fallback(_call(context, provider))
     rejection_logs = [r.getMessage() for r in caplog.records if "rechazada" in r.getMessage()]
     assert rejection_logs, "debe registrar el rechazo"
     for msg in rejection_logs:
@@ -272,7 +284,7 @@ def test_retry_note_is_specific_to_the_rejected_rule(context):
     bad = _model_output(facts)
     bad["secciones"][0]["parrafos"] = ["La empresa cotiza a 999.99 USD con un margen enorme para el escenario base registrado en esta tesis provisional."]
     provider = Provider(payload=bad)
-    assert _call(context, provider) is None
+    assert _is_fallback(_call(context, provider))
     assert provider.calls == 2
     second_request = provider.requests[1]
     note = json.loads(second_request.messages[-1].content).get("nota", "")
@@ -314,7 +326,7 @@ def test_url_and_verdict_are_rejected_even_inside_markup(context, caplog):
     ]
     provider = Provider(payload=linked)
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, provider) is None
+        assert _is_fallback(_call(context, provider))
     msgs = [r.getMessage() for r in caplog.records if "rechazada" in r.getMessage()]
     assert any("url_detectada" in m for m in msgs)
 
@@ -326,7 +338,7 @@ def test_url_and_verdict_are_rejected_even_inside_markup(context, caplog):
     ]
     provider2 = Provider(payload=verdict)
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, provider2) is None
+        assert _is_fallback(_call(context, provider2))
     msgs = [r.getMessage() for r in caplog.records if "rechazada" in r.getMessage()]
     assert any("lenguaje_veredicto" in m for m in msgs)
 
@@ -339,7 +351,7 @@ def test_retry_note_for_url_failure_and_parse_failures(context):
         "registrado en el memo de esta tesis provisional explicativa anclada."
     ]
     provider = Provider(payload=linked)
-    assert _call(context, provider) is None
+    assert _is_fallback(_call(context, provider))
     note = json.loads(provider.requests[1].messages[-1].content).get("nota", "")
     assert "URL" in note
 
@@ -354,7 +366,7 @@ def test_retry_note_for_url_failure_and_parse_failures(context):
             )
 
     provider2 = BadJson(payload=None)
-    assert _call(context, provider2) is None
+    assert _is_fallback(_call(context, provider2))
     note2 = json.loads(provider2.requests[1].messages[-1].content).get("nota", "")
     assert "JSON valido" in note2
 
@@ -417,7 +429,7 @@ def test_model_writing_pack_domain_is_still_rejected(context, caplog):
     ]
     provider = Provider(payload=out)
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, provider) is None
+        assert _is_fallback(_call(context, provider))
     msgs = [r.getMessage() for r in caplog.records if "rechazada" in r.getMessage()]
     assert any("url_detectada" in m for m in msgs)
 
@@ -433,7 +445,7 @@ def test_fact_id_digits_in_prose_are_rejected_as_unanchored(context, caplog):
     ]
     provider = Provider(payload=out)
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, provider) is None
+        assert _is_fallback(_call(context, provider))
     msgs = [r.getMessage() for r in caplog.records if "rechazada" in r.getMessage()]
     assert any("cifra_no_anclada" in m for m in msgs)
 
@@ -609,8 +621,8 @@ def test_assumption_fcf_margin_not_equated_with_reported_period_margin():
 
 def test_wiring_usa_factoria_tesis_go_y_falla_cerrado(context, monkeypatch):
     # Con provider=None el servicio resuelve por la factoría dedicada; si esa
-    # factoría dice disabled (config Go inválida), la narrativa se omite y la
-    # factoría GLOBAL no se toca (nunca bridge presentado como Go).
+    # factoría dice disabled (config Go inválida), degrada a sintesis
+    # determinista y la factoría GLOBAL no se toca (nunca bridge como Go).
     from app.llm.adapters import DisabledProvider
 
     llamadas = []
@@ -625,8 +637,8 @@ def test_wiring_usa_factoria_tesis_go_y_falla_cerrado(context, monkeypatch):
     monkeypatch.setattr(svc, "create_thesis_narrative_provider", factoria)
     monkeypatch.setattr("app.llm.thesis_go.create_llm_provider", prohibida)
     db, _ = context
-    assert svc.maybe_deep_narrative(
-        db, _company(), _valuation(), _long_term_model(), "H.", NEWS) is None
+    assert _is_fallback(svc.maybe_deep_narrative(
+        db, _company(), _valuation(), _long_term_model(), "H.", NEWS))
     assert llamadas
 
 
@@ -637,14 +649,14 @@ def test_deep_narrative_rejects_cjk_output_and_paid_model_risk(context, monkeypa
         "Los ingresos fueron 100000.00 USD segun el cierre publicado y texto corrupto 문화."
     ]
     provider = Provider(payload=cjk_out)
-    assert _call(context, provider) is None
+    assert _is_fallback(_call(context, provider))
 
     db, _ = context
     monkeypatch.setattr(svc, "paid_model_risk", lambda p, request=None: "paid_risk")
     ok_provider = Provider(payload=_model_output(facts))
-    assert svc.maybe_deep_narrative(
+    assert _is_fallback(svc.maybe_deep_narrative(
         db, _company(), _valuation(), _long_term_model(), "H.", NEWS, provider=ok_provider
-    ) is None
+    ))
     assert ok_provider.requests == []
 
 
@@ -693,7 +705,7 @@ def test_uncited_figure_rejection_logs_rule_without_content(context, caplog):
     loose = _model_output(facts)
     loose["secciones"][0]["fact_ids"] = ["fJ", "fK"]
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, Provider(payload=loose)) is None
+        assert _is_fallback(_call(context, Provider(payload=loose)))
     msgs = [r.getMessage() for r in caplog.records if "cifra_no_citada_en_seccion" in r.getMessage()]
     assert msgs and all("733.12" not in msg and "Meta Platforms" not in msg for msg in msgs)
 
@@ -771,7 +783,7 @@ def test_rejected_narrative_does_not_log_acceptance(context, caplog):
     bad = _model_output(facts)
     bad["secciones"][0]["parrafos"] = ["La empresa cotiza a 999.99 USD con un margen enorme para el escenario base registrado en esta tesis provisional."]
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, Provider(payload=bad)) is None
+        assert _is_fallback(_call(context, Provider(payload=bad)))
     assert not [r for r in caplog.records if "narrativa extensa: aceptada" in r.getMessage()]
 def _small(paragraph, facts=None):
     facts = facts or _facts()
@@ -1650,3 +1662,31 @@ def test_deep_section_cannot_use_an_unprinted_seventh_locator():
     section = payload['secciones'][0]
     section['fact_ids'] = [*(fact['id'] for fact in extras), *section['fact_ids']]
     assert svc._validate_sections(payload, [*facts, *extras])[1] == 'cifra_no_citada_en_seccion'
+
+
+def test_deterministic_fallback_uses_real_facts_with_citations_and_no_new_figures(context):
+    provider = Provider(error=RuntimeError("quota"))
+    result = _call(context, provider)
+    assert _is_fallback(result)
+    assert result["fallback_reason"] == "provider_error"
+    text = "\n".join(
+        paragraph
+        for section in result["sections"]
+        for paragraph in section["parrafos"]
+    )
+    # Valoracion de la misma corrida y titular con medio/fecha/fuente.
+    assert "800.00 USD" in text
+    assert "Meta eleva el capex" in text
+    assert "Fuente:" in text
+    assert "sin modelo de lenguaje" in text
+    # Ninguna cifra fuera del paquete de hechos (salvo la salvedad, sin cifras).
+    facts = _facts()
+    allowed, _ = svc._allowed_numbers(facts)
+    for section in result["sections"]:
+        for paragraph in section["parrafos"]:
+            assert not svc._has_unanchored_figure(paragraph, allowed, set())
+
+
+def test_deterministic_sections_require_minimum_facts():
+    assert svc.deterministic_sections([], "provider_error") == []
+    assert svc.deterministic_sections(_facts()[:2], "provider_error") == []
