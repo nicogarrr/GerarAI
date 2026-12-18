@@ -546,7 +546,33 @@ _OPINION_LIST = re.compile(
     r"|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b"
     r"|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b"
     r"|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b"
-    r"|\bqu[eé]\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b",
+    r"|\bqu[eé]\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b"
+    r"|\b(?:bull|bear)\s+case\b|\bcaso\s+(?:alcista|bajista)\b|\b(?:screaming|no[-\s]?brainer|still)\s+(?:a\s+)?(?:buy|sell)\b|\b(?:is|remains|looks)\s+(?:still\s+)?(?:a\s+)?(?:screaming\s+|no[-\s]?brainer\s+)?(?:buy|sell|bargain)\b|\b(?:don'?t|do\s+not|never)\s+buy\b|\bavoid\b[^.?!]{0,40}\b(?:stock|shares)\b|\b(?:looks|seems|is)\s+(?:still\s+)?(?:expensive|cheap)\b|\bmore\s+room\s+to\s+run\b|\bwhy\b[^.?!]{0,60}\b(?:stock|shares)\b[^.?!]{0,40}\bcould\b|\boportunidad\s+de\s+compra\b|\bno\s+comprar\b",
+    re.IGNORECASE,
+)
+# Nota de analista: espejo de news_relevance.is_analyst_action_headline.
+# El productor capaba su materialidad como el rumor, pero la severidad
+# efectiva la dejaba crítica («downgrade/price target cut» casa el lado
+# adverso): opinión profesional, como mucho alta sin hecho duro propio.
+_ANALYST_ACTION = re.compile(
+    r"\b(?:price target|precio objetivo|target price)\b"
+    r"|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}"
+    r"\b(?:rating|coverage|overweight|underweight|outperform|underperform|"
+    r"neutral|buy|sell|hold)\b"
+    r"|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b"
+    r"|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b"
+    r"|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}"
+    r"\b(?:precio objetivo|recomendaci[oó]n)\b",
+    re.IGNORECASE,
+)
+_ANALYST_ACTION_RESCUE = re.compile(
+    r"\b(?:reports?|reported|beats?|miss(?:es|ed)?|tops?)\b[^.?!]{0,40}"
+    r"\b(?:earnings|revenue|estimates|expectations|results|resultados|ingresos)\b"
+    r"|\b(?:cuts?|raises?|lowers?|withdraws?|recorta|eleva|rebaja)\b[^.?!]{0,30}"
+    r"\b(?:guidance|outlook|forecast|previsiones)\b"
+    r"|\b(?:announces?|agrees?|completes?|anuncia|acuerda|cierra)\b[^.?!]{0,40}"
+    r"\b(?:acquisition|merger|buyback|dividend|adquisici[oó]n|fusi[oó]n|recompra|dividendo)\b"
+    r"|\b(?:lawsuit|antitrust|demanda|despidos|layoffs?)\b",
     re.IGNORECASE,
 )
 _RUMOR = re.compile(
@@ -566,8 +592,8 @@ def _genre_cap(row: TriageRow) -> str | None:
     """Techo por género editorial del titular, o None si no capa.
 
     Opinión/lista: «low» (visible, archivable a los 30 días, nunca
-    encabeza la bandeja). Rumor: «high» (se lee hoy, no alarma como
-    crítica hasta confirmación). Un filing enlazado (``event_form``)
+    encabeza la bandeja). Rumor y nota de analista: «high» (se lee hoy,
+    no alarma como crítica sin hecho de la empresa). Un filing enlazado (``event_form``)
     corrobora el hecho y exime; la regla explícita de precio del
     usuario no es noticia y no pasa por aquí (familia no-noticia).
     """
@@ -581,6 +607,8 @@ def _genre_cap(row: TriageRow) -> str | None:
     if _OPINION_LIST.search(text):
         return "low"
     if _RUMOR.search(text):
+        return "high"
+    if _ANALYST_ACTION.search(text) and not _ANALYST_ACTION_RESCUE.search(text):
         return "high"
     return None
 
