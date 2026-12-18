@@ -46,6 +46,11 @@ const BACKEND_TIMELINE_NOTICE = 'Se muestran solo los eventos más recientes del
 // es comparable. Es un aviso de calidad del dato, no una etiqueta de fuente; se sirve traducido
 // desde research.chart.holdingNotice y un aviso desconocido pasa tal cual (precedente: split-text).
 const BACKEND_HOLDING_NOTICE = 'Coste medio no comparable: faltan cantidades/costes válidos o las divisas no coinciden. No se ha inferido un tipo de cambio.';
+// Estimaciones etiquetadas del coste en revisión (stored_holding): la
+// misma cifra sin verificar que enseña el panel de posición, traducida;
+// antes pasaban en español fijo también en la interfaz en inglés.
+const BACKEND_HOLDING_NOTICE_ESTIMATED = 'Precio medio estimado desde tus operaciones importadas: el coste del extracto IBKR está en revisión.';
+const BACKEND_HOLDING_NOTICE_STORED = 'Precio medio sin verificar del extracto IBKR: el coste está en revisión.';
 type TargetsOut = { currency?: string | null; consensus?: { mean?: number | null } | null };
 type FairValueOut = { value?: number | null; currency?: string | null; label?: string | null; source?: string | null; publishable?: boolean; stale?: boolean; plausibility_warning?: { ratio_to_price?: number | null } | null };
 
@@ -85,7 +90,10 @@ export async function getChartEvents(ticker: string, desde: string, hasta: strin
         averageCost: timeline?.holding?.average_cost ?? null,
         averageCostCurrency: typeof timeline?.currency === 'string' && timeline.currency.trim() ? timeline.currency.trim() : null,
         firstBuyDate: timeline?.holding?.first_buy_date ?? null,
-        holdingNotice: notice === BACKEND_HOLDING_NOTICE ? t('research.chart.holdingNotice') : notice,
+        holdingNotice: notice === BACKEND_HOLDING_NOTICE ? t('research.chart.holdingNotice')
+            : notice === BACKEND_HOLDING_NOTICE_ESTIMATED ? t('research.chart.holdingNoticeEstimated')
+            : notice === BACKEND_HOLDING_NOTICE_STORED ? t('research.chart.holdingNoticeStored')
+            : notice,
         eventsNotice,
         target: typeof mean === 'number' && Number.isFinite(mean) && mean > 0 ? mean : null,
         targetCurrency: targets?.currency ?? null,

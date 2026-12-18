@@ -149,6 +149,34 @@ describe('PortfolioAtAGlance', () => {
         expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-12-14)');
     });
 
+    it('avisa del desfase de caja con posiciones mezcladas: manda la posición más reciente, no el corte declarado', async () => {
+        // Caja del vie 11 dic, posiciones del 15 y el 17: el corte
+        // declarado (data_as_of) es el 15 (2 días hábiles, sin aviso),
+        // pero contra la posición más reciente son 4 hábiles y la caja
+        // ya queda fuera de la foto diaria, como dice la frescura.
+        const mixed = summary({
+            cashAsOf: '2026-12-11', positionsAsOf: '2026-12-15',
+            quality: { position_dates: ['2026-12-15', '2026-12-17'], cash_dates: ['2026-12-11'], cash_native: { EUR: 200 } },
+        });
+        await act(async () => {
+            render(<PortfolioAtAGlance summary={mixed} tearsheet={stream(tearsheet(100))} />);
+        });
+        await act(async () => {});
+        expect(screen.getByTestId('portfolio-net-worth-lag')).toHaveTextContent('portfolio.summary.cashLagShort {"days":6}');
+    });
+
+    it('no avisa si la caja está dentro del arrastre hábil aunque el corte declarado sea antiguo', async () => {
+        const carried = summary({
+            cashAsOf: '2026-12-11', positionsAsOf: '2026-12-14',
+            quality: { position_dates: ['2026-12-14', '2026-12-16'], cash_dates: ['2026-12-11'], cash_native: { EUR: 200 } },
+        });
+        await act(async () => {
+            render(<PortfolioAtAGlance summary={carried} tearsheet={stream(tearsheet(100))} />);
+        });
+        await act(async () => {});
+        expect(screen.queryByTestId('portfolio-net-worth-lag')).not.toBeInTheDocument();
+    });
+
     it('sin posiciones el valor es hueco discreto y no hay mayor peso', async () => {
         const empty = summary({ holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 0 });
         await act(async () => {

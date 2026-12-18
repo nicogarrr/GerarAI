@@ -287,6 +287,40 @@ def latest_continuous_segment(
     }
 
 
+def latest_snapshot_blocker(
+    history: Sequence[PortfolioDailySnapshot],
+    segment: Sequence[PortfolioDailySnapshot],
+) -> str | None:
+    """Motivo por el que el tramo verificado no llega a la última foto.
+
+    La foto con caja antigua (o posiciones sin valorar) tiene
+    ``daily_return=None`` y queda FUERA del tramo continuo: el MWRR
+    salía «no calculable: tramo corto/sin tramo» o se publicaba hasta
+    una fecha vieja, sin decir que la causa accionable es la caja del
+    extracto antiguo. El motivo de la última foto manda sobre el
+    genérico cuando el MWRR no se publica.
+    """
+    if not history:
+        return None
+    latest = max(history, key=lambda row: row.snapshot_date)
+    if segment and segment[-1].snapshot_date >= latest.snapshot_date:
+        return None
+    meta = latest.metadata_ or {}
+    if meta.get("cash_stale_forward"):
+        return "caja_antigua"
+    if meta.get("missing_pricing"):
+        return "posiciones_sin_valorar"
+    if meta.get("positions_only"):
+        return "foto_incompleta"
+    if any(meta.get(key) for key in (
+        "ambiguous_external_flows", "manual_cash_change",
+        "unexplained_cash_delta", "twr_blocked_by_gap_flows",
+        "twr_blocked_by_scope_change",
+    )):
+        return "flujos_ambiguos"
+    return None
+
+
 def latest_continuous_returns(
     history: Sequence[PortfolioDailySnapshot],
 ) -> tuple[list[float], dict[str, Any]]:
@@ -341,10 +375,15 @@ class TearsheetService:
             exposure = exposure_from_snapshot(latest, position_rows)
         from app.services.portfolio_performance import performance_from_segment
 
+        performance = performance_from_segment(segment, returns)
+        if performance.get("mwrr_xirr") is None:
+            blocker = latest_snapshot_blocker(history, segment)
+            if blocker:
+                performance = {**performance, "reason": blocker}
         return {
             "status": metrics["status"],
             "metrics": metrics,
-            "performance": performance_from_segment(segment, returns),
+            "performance": performance,
             "qualification": qualification,
             "exposure": exposure,
             "trace": {

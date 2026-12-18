@@ -1435,6 +1435,8 @@
     "lineTargetDistance": "Analyst target · {distance}",
     "lineAverageCost": "Your average cost",
     "holdingNotice": "Average cost not comparable: missing valid quantities/costs or the currencies do not match. No exchange rate was inferred.",
+    "holdingNoticeEstimated": "Average cost estimated from your imported trades: the IBKR statement cost is under review.",
+    "holdingNoticeStored": "Unverified average cost from the IBKR statement: the cost is under review.",
     "noData": "No data",
     "aboveSma50": "Above SMA50",
     "belowSma50": "Below SMA50",

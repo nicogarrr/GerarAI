@@ -5,10 +5,26 @@ import type { PortfolioDataQuality } from '@/lib/actions/portfolio.actions';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { InfoTip } from '@/components/ui/info-tip';
 
-/** A partir de aquí la caja se considera desfasada respecto a las
- *  posiciones y se avisa: con menos de una semana es el desfase habitual
- *  de la sincronización del bróker y las fechas del detalle bastan. */
-export const CASH_STALE_THRESHOLD_DAYS = 7;
+/** Días hábiles que la foto diaria arrastra la caja sin movimientos
+ *  (CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS del backend): pasado ese límite
+ *  la caja queda fuera del NAV de la foto y el MWRR no se calcula. La UI
+ *  avisaba recién a los 7 días naturales, así que una caja del viernes
+ *  con posiciones del jueves siguiente (6 naturales, 4 hábiles) ya
+ *  bloqueaba la rentabilidad sin que ninguna pantalla lo dijera. */
+export const CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS = 3;
+
+/** Días hábiles (lu-vi) en (cash, positions], como el backend. */
+export function cashBusinessLag(cash: string, positions: string): number | null {
+    const start = Date.parse(`${cash}T00:00:00Z`);
+    const end = Date.parse(`${positions}T00:00:00Z`);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+    let days = 0;
+    for (let day = start + 86_400_000; day <= end; day += 86_400_000) {
+        const weekday = new Date(day).getUTCDay();
+        if (weekday >= 1 && weekday <= 5) days += 1;
+    }
+    return days;
+}
 
 function validDates(input: readonly string[]): string[] {
     return input.filter((value) => {
@@ -21,16 +37,26 @@ function validDates(input: readonly string[]): string[] {
 export function cashFreshness(quality: PortfolioDataQuality) {
     const positions = validDates(quality.position_dates);
     const cash = validDates(quality.cash_dates);
-    const positionsDate = positions.at(-1);
+    // Declaración de corte: la fecha MÁS ANTIGUA de cada lado, la misma
+    // que publica el resumen (data_as_of/cash_as_of = mínimo). Antes la
+    // línea de frescura fechaba las posiciones por la más reciente y el
+    // titular por la más antigua: dos fechas de posiciones en la misma
+    // pantalla para el mismo total. El desfase de caja sí se mide
+    // contra la posición más reciente, que es lo que envejece la caja.
+    const positionsDate = positions[0];
+    const positionsNewest = positions.at(-1);
     const cashDate = cash[0];
+    const cashNewest = cash.at(-1);
     const hasCash = quality.cash_dates.length > 0 || Object.keys(quality.cash_native).length > 0;
     const unknown = hasCash && (!positionsDate || !cashDate
         || positions.length !== quality.position_dates.length || cash.length !== quality.cash_dates.length);
-    const lag = positionsDate && cashDate
-        ? (Date.parse(`${positionsDate}T00:00:00Z`) - Date.parse(`${cashDate}T00:00:00Z`)) / 86_400_000 : 0;
-    const stale = positionsDate && cashDate && lag >= CASH_STALE_THRESHOLD_DAYS
-        ? { days: lag, positionsDate, cashDate, mixed: cash.length > 1 || unknown } : null;
-    return { stale, unknown, positionsDate, cashDate };
+    const lag = positionsNewest && cashDate
+        ? (Date.parse(`${positionsNewest}T00:00:00Z`) - Date.parse(`${cashDate}T00:00:00Z`)) / 86_400_000 : 0;
+    const businessLag = positionsNewest && cashDate ? cashBusinessLag(cashDate, positionsNewest) : null;
+    const stale = positionsNewest && cashDate && businessLag !== null
+        && businessLag > CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS
+        ? { days: lag, positionsDate: positionsNewest, cashDate, mixed: cash.length > 1 || unknown } : null;
+    return { stale, unknown, positionsDate, positionsNewest, cashDate, cashNewest };
 }
 
 /**

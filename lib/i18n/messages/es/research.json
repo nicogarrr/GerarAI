@@ -1435,6 +1435,8 @@
     "lineTargetDistance": "Objetivo analistas · {distance}",
     "lineAverageCost": "Tu precio medio",
     "holdingNotice": "Coste medio no comparable: faltan cantidades/costes válidos o las divisas no coinciden. No se ha inferido un tipo de cambio.",
+    "holdingNoticeEstimated": "Precio medio estimado desde tus operaciones importadas: el coste del extracto IBKR está en revisión.",
+    "holdingNoticeStored": "Precio medio sin verificar del extracto IBKR: el coste está en revisión.",
     "noData": "Sin datos",
     "aboveSma50": "Sobre SMA50",
     "belowSma50": "Bajo SMA50",

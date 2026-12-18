@@ -18,7 +18,12 @@ describe('cartera coherencia', () => {
         const tabs = read('components/portfolio/PortfolioTabs.tsx');
         assert.match(tabs, /nav-chart-cutoff/);
         assert.match(tabs, /chartCutoffMismatch/);
-        assert.match(tabs, /valuedAt=\{summary\.valuedAt\}/);
+        // El punto de valoración se fecha por sus componentes, no por
+        // el instante de cálculo, y la fecha viaja ISO al gráfico (que
+        // formatea): pasarla formateada dejaba tabla/resumen en N/D.
+        assert.doesNotMatch(tabs, /valuedAt=\{summary\.valuedAt\}/);
+        assert.match(tabs, /positionsNewest/);
+        assert.doesNotMatch(tabs, /date: f\.formatMarketDate\(date/);
     });
 
     it('cuenta única al 100 % no usa el texto «ninguna supera»', () => {
