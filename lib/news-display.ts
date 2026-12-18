@@ -672,8 +672,10 @@ export function dedupeArticles<T extends {
  * pedido (cartera antes que watchlist): primero el hecho más
  * reciente de cada símbolo (opinión/lista/analista no ocupan la
  * primera ronda), después el resto. Sin símbolos, misma jerarquía.
- * El orden devuelto es el de selección; la
- * superficie pinta cronológico.
+ * Género y rango material deciden QUÉ entra al cortar; lo devuelto
+ * va cronológico descendente, que es el contrato de la superficie
+ * (antes la selección devolvía su orden interno y un hecho duro
+ * antiguo encabezaba sobre lo de hoy).
  */
 export function selectNewsArticles<T extends {
     headline?: string | null;
@@ -693,8 +695,9 @@ export function selectNewsArticles<T extends {
         newsGenreTier(a.headline) - newsGenreTier(b.headline)
         || newsMaterialityRank(b.headline) - newsMaterialityRank(a.headline)
         || (b.datetime ?? 0) - (a.datetime ?? 0);
+    const byChronological = (a: T, b: T) => (b.datetime ?? 0) - (a.datetime ?? 0);
     if (wanted.length === 0 || maxArticles <= 0) {
-        return [...unique].sort(byHierarchy).slice(0, Math.max(0, maxArticles));
+        return [...unique].sort(byHierarchy).slice(0, Math.max(0, maxArticles)).sort(byChronological);
     }
     const queues = new Map<string, T[]>();
     const rest: T[] = [];
@@ -732,7 +735,7 @@ export function selectNewsArticles<T extends {
         if (selected.length >= maxArticles) break;
         selected.push(article);
     }
-    return selected;
+    return selected.sort(byChronological);
 }
 
 function escapeRegExp(value: string): string {
