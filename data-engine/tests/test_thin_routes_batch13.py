@@ -36,7 +36,7 @@ def run_async(coro):
 
 def evento(id=1, metadata=None, source="Reuters", company_id=1, title="Titular"):
     return SimpleNamespace(
-        id=id, date=FECHA, title=title, summary="Resumen", source=source,
+        id=id, company_id=company_id, date=FECHA, title=title, summary="Resumen", source=source,
         url="https://ejemplo.com/n", event_type="news", materiality_score=5,
         impact_direction=None, requires_update=False, metadata_=metadata or {},
     )
@@ -115,6 +115,9 @@ def test_manual_news_delega(monkeypatch):
 
 
 def test_ingest_news_delega(monkeypatch):
+    # Ruta del propietario: ingiere como fuente pública tal cual; la de
+    # usuario fuerza fuente «manual» y acota la tanda (RM-01).
+    monkeypatch.setattr(n, "_is_owner", lambda db: True)
     monkeypatch.setattr(
         n,
         "NewsService",
@@ -159,8 +162,8 @@ def test_related_por_tipo_de_fila(monkeypatch):
     monkeypatch.setattr(n, "related_for_events", relaciona)
     e = evento(1)
     grupo = SimpleNamespace(event=e, company=EMPRESA)
-    rows = [("cluster", ("k",)), ("story", 0), (e, EMPRESA)]
-    result = n._related_tickers_for_rows(Mock(), rows, {}, [grupo])
+    rows = [("cluster", ("k",)), ("story", grupo), (e, EMPRESA)]
+    result = n._related_tickers_for_rows(Mock(), rows, {})
     # La fila cluster no entra en la tira; story y plana si.
     assert [item[0] for item in visto["items"]] == [1, 1]
     assert result == {1: [{"ticker": "ASTS"}]}
@@ -172,7 +175,7 @@ def test_related_fallo_no_tumba_el_feed(monkeypatch):
 
     monkeypatch.setattr(n, "related_for_events", roto)
     e = evento(1)
-    assert n._related_tickers_for_rows(Mock(), [(e, EMPRESA)], {}, []) == {}
+    assert n._related_tickers_for_rows(Mock(), [(e, EMPRESA)], {}) == {}
 
 
 # --- news_events: filtros --------------------------------------------------------
@@ -254,7 +257,12 @@ def test_feed_salta_enlaces_de_visor(monkeypatch):
 
 
 def test_feed_salta_spam_de_bufetes(monkeypatch):
+    real_off_topic = n._is_off_topic
     _aplanar_portada(monkeypatch)
+    # El corte de bufetes vive dentro de _is_off_topic: con el doble
+    # benigno de _aplanar_portada nunca se ejercía y la fila se servía
+    # marcada en vez de saltarse.
+    monkeypatch.setattr(n, "_is_off_topic", real_off_topic)
     monkeypatch.setattr(n, "is_law_firm_solicitation", lambda h, s: True)
     db = DbFalsa([[(evento(1), EMPRESA)]])
     assert n.news_events(db=db, limit=10, offset=0, lane=None, ticker=None, tickers=None) == []
@@ -292,9 +300,12 @@ def test_feed_cluster_13f_agrupa(monkeypatch):
 def test_feed_historia_absorbida_no_se_repite(monkeypatch):
     _aplanar_portada(monkeypatch)
     absorbidos = []
-    monkeypatch.setattr(n, "absorb", lambda group, event: absorbidos.append(event.id))
 
     class IndiceConMatch:
+        # Contrato actual de StoryClusterIndex: absorb(group, event,
+        # sig, company) y merged_count para podar filas fundidas.
+        merged_count = 0
+
         def __init__(self):
             self.groups = []
             self.llamadas = 0
@@ -302,6 +313,9 @@ def test_feed_historia_absorbida_no_se_repite(monkeypatch):
         def find(self, event, company, sig):
             self.llamadas += 1
             return self.groups[0] if self.llamadas > 1 else None
+
+        def absorb(self, group, event, sig, company=None):
+            absorbidos.append(event.id)
 
         def add(self, group):
             self.groups.append(group)
