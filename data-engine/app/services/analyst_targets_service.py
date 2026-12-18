@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.services.connectors.yahoo import yahoo_chart_symbol
+from app.valuation.margin_convention import guarded_upside
 
 SOURCE = "Yahoo Finance (no oficial), agregado de analistas"
 SOURCE_URL = "https://finance.yahoo.com/quote/{symbol}/analysis/"
@@ -132,6 +133,17 @@ def _positive(value: Any) -> float | None:
     return number if math.isfinite(number) and number > 0 else None
 
 
+def _upside_percent(target: object, reference_price: object) -> float | None:
+    """Potencial (%) publicable: misma banda 0,2x-5x que el consenso.
+
+    Un objetivo 12x el precio (o 0,1x) casi siempre es unidad/base rota:
+    la fila y su objetivo se enseñan, el % derivado no. Redondeo a 1 decimal
+    DESPUÉS de la banda, para que 400,04 % no entre disfrazado de 400,0 %.
+    """
+    upside, _reason = guarded_upside(target, reference_price)
+    return round(upside * 100, 1) if upside is not None else None
+
+
 def _clean(value: Any) -> str | None:
     if value is None:
         return None
@@ -181,9 +193,7 @@ def normalize_rows(
             action=_clean(record.get("action")),
             price_target=target,
             prior_target=prior,
-            upside_percent=(
-                round((target / reference_price - 1) * 100, 1) if reference_price else None
-            ),
+            upside_percent=_upside_percent(target, reference_price),
         )
     rows = sorted(latest.values(), key=lambda row: (row.date, row.firm), reverse=True)
     return rows[:MAX_ROWS]
@@ -384,9 +394,7 @@ def merge_press_rows(
             action=target.action,
             price_target=target.price_target,
             prior_target=target.prior_target,
-            upside_percent=(
-                round((target.price_target / reference_price - 1) * 100, 1) if reference_price else None
-            ),
+            upside_percent=_upside_percent(target.price_target, reference_price),
             source=target.outlet,
             source_url=target.url,
         )
