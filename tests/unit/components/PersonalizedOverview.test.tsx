@@ -1344,7 +1344,7 @@ describe('PersonalizedOverview', () => {
         setup({
             portfolio: summary([holding('ASTS', { gainPercent: -35 }), holding('META', { gainPercent: 10 })]),
             alerts: [rule('1')],
-            trig: [triggered()],
+            trig: [triggered({ triggeredAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() })],
             opps: [opp('TOP', 80), opp('MID', 30)],
         });
         const { container } = await renderHome();
@@ -1486,6 +1486,41 @@ describe('PersonalizedOverview', () => {
         }
     });
 
+    it('decisión de hoy: un cierre de ayer no hereda la etiqueta', async () => {
+        // Re-test Inicio: la única fila era el mayor movimiento con
+        // cierre de ayer y salía destacada como «Decisión de hoy».
+        const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const yesterdayMadrid = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(yesterday);
+        setup({
+            trig: [],
+            watch: { unavailable: false, total: 1, items: [watch('ASTS', {
+                priceKind: 'close', priceAsOf: yesterdayMadrid, changePercent: -1.5,
+            })] },
+        });
+        await renderHome();
+        const priority = within(screen.getByTestId('today-priority'));
+        const mover = priority.getByRole('link', { name: /ASTS Inc \(ASTS\) -1,50\s%/ });
+        expect(mover).toHaveTextContent(/cierre/i);
+        expect(priority.queryByText('Decisión de hoy')).not.toBeInTheDocument();
+        expect(mover.closest('li')).not.toHaveAttribute('data-decision');
+    });
+
+    it('decisión de hoy: una alerta antigua no tapa la fila de hoy de debajo', async () => {
+        setup({
+            trig: [triggered({ triggeredAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() })],
+            watch: { unavailable: false, total: 1, items: [watch('NVDA', { changePercent: -4.5 })] },
+        });
+        await renderHome();
+        const priority = within(screen.getByTestId('today-priority'));
+        const alert = priority.getByRole('link', { name: /AST SpaceMobile · 8-K/ });
+        const mover = priority.getByRole('link', { name: /NVDA Inc \(NVDA\) -4,50\s% hoy/ });
+        expect(alert).not.toHaveTextContent('Decisión de hoy');
+        expect(alert.closest('li')).not.toHaveAttribute('data-decision');
+        expect(mover).toHaveTextContent('Decisión de hoy');
+        expect(mover.closest('li')).toHaveAttribute('data-decision', 'true');
+        expect(priority.getAllByText('Decisión de hoy')).toHaveLength(1);
+    });
+
     it('carga parcial: una lectura fallida no oculta una fila útil ni genera un falso vacío', async () => {
         setup({
             alerts: new Error('sin alertas'),
@@ -1521,6 +1556,7 @@ describe('PersonalizedOverview', () => {
         await renderHome();
         expect(within(screen.getByTestId('today-priority')).getByText(/Última foto guardada/)).toBeInTheDocument();
         expect(within(screen.getByTestId('today-priority')).queryByText(/Foto de hoy/)).not.toBeInTheDocument();
+        expect(within(screen.getByTestId('today-priority')).queryByText('Decisión de hoy')).not.toBeInTheDocument();
     });
 
     it('qué ha cambiado hoy: sin disparos no hay fila de relleno y watchlist sin cotización no pinta fila', async () => {
