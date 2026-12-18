@@ -77,7 +77,20 @@ export function netWorthBreakdown(summary: {
 
 export type PortfolioAsOf =
     | { kind: 'single'; date: string }
-    | { kind: 'mixed'; cash: string; positions: string }
+    | {
+        kind: 'mixed';
+        cash: string;
+        positions: string;
+        /** Fecha más reciente de cada lado cuando el propio lado mezcla
+         *  fechas (posiciones de dos días, caja de dos extractos): sin
+         *  esto, caja y posición más antigua del mismo día se declaraban
+         *  «foto única» aunque el total mezclara posiciones de otro día. */
+        cashNewest?: string;
+        positionsNewest?: string;
+        /** false cuando la mezcla es solo entre posiciones (sin caja):
+         *  no se finge una fecha de caja en la declaración. */
+        hasCash?: boolean;
+    }
     | { kind: 'cash-undated'; positions: string }
     | { kind: 'positions-undated'; cash: string }
     | { kind: 'undated' };
@@ -95,6 +108,8 @@ export function portfolioAsOf(summary: {
     marginDebt?: number | null;
     cashAsOf?: string | null;
     positionsAsOf?: string | null;
+    cashNewestAsOf?: string | null;
+    positionsNewestAsOf?: string | null;
 }): PortfolioAsOf {
     const breakdown = netWorthBreakdown({
         equityValue: 0,
@@ -106,13 +121,29 @@ export function portfolioAsOf(summary: {
     const hasCash = breakdown.cashAssets !== 0 || breakdown.marginDebt !== 0;
     const cash = summary.cashAsOf || null;
     const positions = summary.positionsAsOf || null;
+    const cashNewest = summary.cashNewestAsOf || cash;
+    const positionsNewest = summary.positionsNewestAsOf || positions;
     if (!hasCash) {
-        return positions ? { kind: 'single', date: positions } : { kind: 'undated' };
+        if (!positions) return { kind: 'undated' };
+        // Sin caja pero con posiciones de varios días el total también
+        // mezcla fechas: se declara el rango, no una foto única.
+        return positionsNewest && positionsNewest !== positions
+            ? { kind: 'mixed', cash: positions, positions, positionsNewest, hasCash: false }
+            : { kind: 'single', date: positions };
     }
     if (cash && positions) {
-        return cash === positions
+        const sameCut = cash === positions
+            && cashNewest === cash && positionsNewest === positions;
+        return sameCut
             ? { kind: 'single', date: cash }
-            : { kind: 'mixed', cash, positions };
+            : {
+                kind: 'mixed',
+                cash,
+                positions,
+                hasCash: true,
+                ...(cashNewest && cashNewest !== cash ? { cashNewest } : {}),
+                ...(positionsNewest && positionsNewest !== positions ? { positionsNewest } : {}),
+            };
     }
     if (positions) return { kind: 'cash-undated', positions };
     if (cash) return { kind: 'positions-undated', cash };
@@ -134,13 +165,88 @@ export function portfolioAsOfWithQuality(
         cashAsOf?: string | null;
         positionsAsOf?: string | null;
     },
-    qualityDates: { cashDate?: string | null; positionsDate?: string | null } | null,
+    qualityDates: {
+        cashDate?: string | null;
+        positionsDate?: string | null;
+        cashNewest?: string | null;
+        positionsNewest?: string | null;
+    } | null,
 ): PortfolioAsOf {
     return portfolioAsOf({
         ...summary,
         cashAsOf: summary.cashAsOf ?? qualityDates?.cashDate ?? null,
         positionsAsOf: summary.positionsAsOf ?? qualityDates?.positionsDate ?? null,
+        cashNewestAsOf: qualityDates?.cashNewest ?? null,
+        positionsNewestAsOf: qualityDates?.positionsNewest ?? null,
     });
+}
+
+/**
+ * Declaración de fecha del total, única para Inicio y Cartera: clave
+ * i18n y fechas en crudo (cada superficie formatea con su locale).
+ * Con rango en algún lado se declara el rango entero; «foto única»
+ * solo cuando caja y posiciones comparten un único corte.
+ */
+export function portfolioAsOfDeclaration(asOf: PortfolioAsOf): {
+    key:
+        | 'portfolio.summary.cashPositionsAsOf'
+        | 'portfolio.summary.cashPositionsRangeAsOf'
+        | 'portfolio.summary.positionsRangeAsOf'
+        | 'portfolio.summary.cashRangeAsOf'
+        | 'portfolio.summary.asOfSingle'
+        | 'portfolio.summary.cashUndatedPositions'
+        | 'portfolio.summary.positionsUndatedCash'
+        | 'portfolio.summary.asOfUndated';
+    dates: Record<string, string>;
+} {
+    switch (asOf.kind) {
+        case 'single':
+            return { key: 'portfolio.summary.asOfSingle', dates: { date: asOf.date } };
+        case 'cash-undated':
+            return { key: 'portfolio.summary.cashUndatedPositions', dates: { positions: asOf.positions } };
+        case 'positions-undated':
+            return { key: 'portfolio.summary.positionsUndatedCash', dates: { cash: asOf.cash } };
+        case 'undated':
+            return { key: 'portfolio.summary.asOfUndated', dates: {} };
+        case 'mixed': {
+            const positionsRange = Boolean(asOf.positionsNewest && asOf.positionsNewest !== asOf.positions);
+            const cashRange = Boolean(asOf.cashNewest && asOf.cashNewest !== asOf.cash);
+            if (asOf.hasCash === false && positionsRange) {
+                return {
+                    key: 'portfolio.summary.positionsRangeAsOf',
+                    dates: { positions: asOf.positions, positionsNewest: asOf.positionsNewest as string },
+                };
+            }
+            if (positionsRange && cashRange) {
+                return {
+                    key: 'portfolio.summary.cashPositionsRangeAsOf',
+                    dates: {
+                        positions: asOf.positions, positionsNewest: asOf.positionsNewest as string,
+                        cash: asOf.cash, cashNewest: asOf.cashNewest as string,
+                    },
+                };
+            }
+            if (positionsRange) {
+                return {
+                    key: 'portfolio.summary.cashPositionsRangeAsOf',
+                    dates: {
+                        positions: asOf.positions, positionsNewest: asOf.positionsNewest as string,
+                        cash: asOf.cash, cashNewest: asOf.cash,
+                    },
+                };
+            }
+            if (cashRange) {
+                return {
+                    key: 'portfolio.summary.cashRangeAsOf',
+                    dates: { positions: asOf.positions, cash: asOf.cash, cashNewest: asOf.cashNewest as string },
+                };
+            }
+            return {
+                key: 'portfolio.summary.cashPositionsAsOf',
+                dates: { cash: asOf.cash, positions: asOf.positions },
+            };
+        }
+    }
 }
 
 /** Desfase entre los cortes de caja y posiciones que realmente se muestran. */
@@ -179,4 +285,51 @@ export function ledgerQuantityDiffers(
     const position = finite(positionQuantity);
     if (trades === null || position === null) return false;
     return Math.abs(trades - position) > 0.000001;
+}
+
+export type AggregatedUnitCostRow = {
+    quantity: number;
+    avgPrice: number | null;
+    avgPriceUnverified?: number | null;
+    costReviewMessage?: string | null;
+    nativeCurrency: string;
+};
+
+/**
+ * Precio medio de la posición agregada (varias filas del mismo símbolo),
+ * con la MISMA regla que la línea «Tu precio medio» del gráfico
+ * (stored_holding en el backend): solo filas abiertas, sin cortos, una
+ * sola divisa nativa y coste efectivo por fila —el verificado, o la
+ * estimación etiquetada si esa fila está en revisión—. Antes el panel
+ * ponderaba el avgPrice crudo de todas las filas (cerradas incluidas,
+ * cortos incluidos) y exigía estimación sin verificar en TODAS: con una
+ * fila verificada y otra en revisión el gráfico pintaba la cifra
+ * combinada y el panel un «en revisión» sin cifra; con una fila cerrada
+ * sin coste el panel decía N/D y el gráfico sí pintaba línea.
+ * Sin coste efectivo en alguna fila abierta no hay cifra en ninguna de
+ * las dos superficies: null, nunca la media parcial.
+ */
+export function aggregatedUnitCost(rows: readonly AggregatedUnitCostRow[]): {
+    avgPrice: number | null;
+    avgPriceUnverified: number | null;
+    anyCostReview: boolean;
+} {
+    const active = rows.filter((row) => row.quantity !== 0);
+    const anyCostReview = active.some((row) => Boolean(row.costReviewMessage));
+    const none = { avgPrice: null, avgPriceUnverified: null, anyCostReview };
+    if (active.length === 0) return none;
+    if (active.some((row) => !Number.isFinite(row.quantity) || row.quantity < 0)) return none;
+    if (!active.every((row) => row.nativeCurrency === active[0].nativeCurrency)) return none;
+    const effective = active.map((row) =>
+        finite(row.costReviewMessage ? row.avgPriceUnverified : row.avgPrice));
+    if (effective.some((cost) => cost === null || cost <= 0)) return none;
+    const quantity = active.reduce((sum, row) => sum + row.quantity, 0);
+    if (quantity <= 0) return none;
+    const weighted = active.reduce(
+        (sum, row, index) => sum + (effective[index] as number) * row.quantity, 0,
+    ) / quantity;
+    if (!Number.isFinite(weighted) || weighted <= 0) return none;
+    return anyCostReview
+        ? { avgPrice: null, avgPriceUnverified: weighted, anyCostReview }
+        : { avgPrice: weighted, avgPriceUnverified: null, anyCostReview };
 }

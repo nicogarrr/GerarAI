@@ -558,7 +558,10 @@
     "asOfSingle": "Fecha más antigua de caja y posiciones: {date}",
     "cashUndatedPositions": "Caja sin fecha · posiciones (fecha más antigua) {positions}: el total mezcla una caja sin fechar",
     "positionsUndatedCash": "Posiciones sin fecha · caja (fecha más antigua) {cash}: el total mezcla posiciones sin fechar",
-    "asOfUndated": "Caja y posiciones sin fecha: el total no es una foto de un día concreto"
+    "asOfUndated": "Caja y posiciones sin fecha: el total no es una foto de un día concreto",
+    "cashPositionsRangeAsOf": "Fechas mezcladas: posiciones {positions}–{positionsNewest} · caja {cash}–{cashNewest} — el total no es una foto única",
+    "positionsRangeAsOf": "Fechas mezcladas: posiciones {positions}–{positionsNewest} — el total no es una foto única",
+    "cashRangeAsOf": "Fechas mezcladas: posiciones a {positions} · caja {cash}–{cashNewest} — el total no es una foto única"
   },
   "importImage": {
     "cta": "Importar captura",
@@ -794,18 +797,22 @@
     "performancePeriod": "Tramo calculado: {start} – {end} ({days} días).",
     "performanceMissing": "{labels} no calculable todavía: {reason}",
     "performanceReasons": {
-      "noContinuousStretch": "no hay un tramo continuo de fotos verificadas",
-      "noBaseSnapshot": "falta la foto inicial del tramo para fechar los flujos",
-      "noDuration": "el tramo verificado no tiene duración",
-      "currencyChanged": "la divisa base cambió dentro del tramo",
-      "ambiguousFlows": "hay flujos de caja ambiguos o sin explicar en el tramo",
-      "unknownFlow": "falta el flujo externo de una foto del tramo y no se inventa como cero",
-      "incompleteSnapshot": "una foto del tramo está incompleta (caja antigua o posiciones sin valorar) y su patrimonio no es comparable",
-      "staleCash": "la caja de una foto del tramo es de un extracto antiguo y quedó fuera del patrimonio: sincroniza IBKR o importa un extracto posterior para calcularlo",
+      "noContinuousStretch": "no hay un tramo continuo de fotos verificadas: sincroniza o importa un extracto reciente para crear la foto de hoy y poder calcularlo",
+      "noBaseSnapshot": "falta la foto inicial del tramo para fechar los flujos: importa el historial anterior o espera a la próxima foto verificada",
+      "noDuration": "el tramo verificado no tiene duración: hace falta una foto posterior para calcularlo",
+      "currencyChanged": "la divisa base cambió dentro del tramo: el cálculo se reanuda desde la primera foto en la divisa actual",
+      "ambiguousFlows": "hay flujos de caja ambiguos o sin explicar en el tramo: revisa las aportaciones y retiradas registradas para calcularlo",
+      "unknownFlow": "falta el flujo externo de una foto del tramo y no se inventa como cero: importa el extracto de ese periodo para calcularlo",
+      "incompleteSnapshot": "una foto del tramo está incompleta (caja antigua o posiciones sin valorar) y su patrimonio no es comparable: sincroniza o importa un extracto posterior y refresca los precios",
+      "staleCash": "la caja de una foto del tramo es de un extracto antiguo y quedó fuera del patrimonio: sincroniza tu bróker o importa un extracto posterior para calcularlo",
       "unvaluedPositions": "una foto del tramo tiene posiciones sin valorar y su patrimonio no es comparable: refresca los precios para calcularlo",
-      "nonPositiveStart": "el patrimonio inicial del tramo no es positivo",
-      "noRoot": "la TIR no converge con los flujos registrados",
-      "unavailable": "faltan fotos verificadas o flujos fechados suficientes"
+      "nonPositiveStart": "el patrimonio inicial del tramo no es positivo: hace falta una foto inicial con patrimonio positivo para calcularlo",
+      "noRoot": "la TIR no converge con los flujos registrados: revisa las aportaciones y retiradas del tramo",
+      "misalignedReturns": "los retornos diarios no cuadran con las fotos del tramo: sincroniza o importa un extracto reciente para reconstruir el tramo",
+      "nonFiniteReturn": "un retorno diario del tramo no es un número válido: sincroniza o importa un extracto reciente para reconstruir el tramo",
+      "nonIncreasingDates": "las fotos del tramo no están en orden de fecha: sincroniza o importa un extracto reciente para reconstruir el tramo",
+      "nonFiniteFlow": "un flujo externo del tramo no es un número válido: revisa las aportaciones y retiradas registradas",
+      "unavailable": "faltan fotos verificadas o flujos fechados suficientes: sincroniza o importa un extracto reciente para calcularlo"
     },
     "exposurePositions": " · {positions}",
     "returnsAsOf": " · Rentabilidad hasta el {date}",
@@ -996,7 +1003,9 @@
     "actionRefreshQuote": "Actualiza los precios o importa el extracto del bróker.",
     "actionVerifyHold": "Revisa la suspensión de valoración de la posición.",
     "lineageMore": "Y {n} posiciones más en la misma situación.",
-    "lineageExportBlocked": "El precio de {providers} es de uso personal o sin derechos de redistribución acreditados; cantidad y coste son datos tuyos."
+    "lineageExportBlocked": "El precio de {providers} es de uso personal o sin derechos de redistribución acreditados; cantidad y coste son datos tuyos.",
+    "mixedDatesShort": "fechas mezcladas",
+    "mixedDatesWarning": "Las posiciones van de {positions} a {positionsNewest} y la caja de {cash} a {cashNewest}: el patrimonio neto mezcla fechas. Sincroniza o importa un extracto reciente para un corte único."
   },
   "breakdown": {
     "positionsGross": "Posiciones (bruto)",

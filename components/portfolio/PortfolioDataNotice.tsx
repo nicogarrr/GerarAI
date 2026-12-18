@@ -56,7 +56,12 @@ export function cashFreshness(quality: PortfolioDataQuality) {
     const stale = positionsNewest && cashDate && businessLag !== null
         && businessLag > CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS
         ? { days: lag, positionsDate: positionsNewest, cashDate, mixed: cash.length > 1 || unknown } : null;
-    return { stale, unknown, positionsDate, positionsNewest, cashDate, cashNewest };
+    // Mezcla DENTRO de cada lado: posiciones de dos días o caja de dos
+    // extractos. La línea declaraba solo la fecha más antigua de cada
+    // lado y el titular podía decir «foto única» mezclando días.
+    const mixedDates = (positionsDate !== undefined && positionsNewest !== positionsDate)
+        || (cashDate !== undefined && cashNewest !== cashDate);
+    return { stale, unknown, positionsDate, positionsNewest, cashDate, cashNewest, mixedDates };
 }
 
 /**
@@ -74,14 +79,14 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
     const ti = useT();
     const f = useFormat();
     if (!quality || quality.status === 'no_portfolio') return null;
-    const { stale, unknown, positionsDate, cashDate } = cashFreshness(quality);
+    const { stale, unknown, positionsDate, positionsNewest, cashDate, cashNewest, mixedDates } = cashFreshness(quality);
     const costReview = (quality.cost_review_positions ?? 0) > 0;
     // Linaje de precios: solo suma texto a la línea si hay posiciones
     // afectadas; el detalle (nivel, proveedor, fecha, acción) va tras la (i).
     const lineage = quality.lineage ?? null;
     const lineageAffected = lineage?.affected_total ?? 0;
     const lineageBlockedProviders = [...new Set((lineage?.export_blocked_fields ?? []).map((item) => item.provider))];
-    const hasWarnings = stale !== null || unknown || quality.missing_cost_positions > 0
+    const hasWarnings = stale !== null || unknown || mixedDates || quality.missing_cost_positions > 0
         || quality.position_sources.includes('screenshot_confirmed') || costReview
         || lineageAffected > 0 || lineageBlockedProviders.length > 0;
     if (mode === 'warnings' && !hasWarnings && !positionsDate) return null;
@@ -96,9 +101,20 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
         </p>
     ) : null;
     const unknownWarning = unknown ? <p>{ti('portfolio.dataNotice.cashFreshnessUnknown')}</p> : null;
+    const mixedDatesWarning = mixedDates && positionsDate && cashDate ? (
+        <p>
+            {ti('portfolio.dataNotice.mixedDatesWarning', {
+                positions: f.formatDate(positionsDate),
+                positionsNewest: f.formatDate(positionsNewest ?? positionsDate),
+                cash: f.formatDate(cashDate),
+                cashNewest: f.formatDate(cashNewest ?? cashDate),
+            })}
+        </p>
+    ) : null;
     const warningDetail = (
         <>
             {staleWarning}
+            {mixedDatesWarning}
             {unknownWarning}
             {quality.missing_cost_positions > 0 && <p>
                 {ti('portfolio.dataNotice.missingCostPrefix', { count: quality.missing_cost_positions === 1 ? ti('portfolio.dataNotice.positionOne') : ti('portfolio.dataNotice.positionMany', { n: quality.missing_cost_positions }) })}
@@ -177,6 +193,7 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
             : positionsDate
                 ? ti('portfolio.dataNotice.freshnessPositionsOnly', { positions: f.formatDate(positionsDate) })
                 : ti('portfolio.dataNotice.freshnessUnknownShort');
+    const mixedSuffix = mixedDates ? ` · ${ti('portfolio.dataNotice.mixedDatesShort')}` : '';
     const lineageSuffix = lineageAffected > 0
         ? ` · ${lineageAffected === 1
             ? ti('portfolio.dataNotice.lineageOne')
@@ -185,7 +202,7 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
     return (
         <div className="mb-4 text-sm text-gray-400" role="note">
             <p className="flex items-center gap-1" data-testid="portfolio-freshness-line">
-                <span>{line}{lineageSuffix}</span>
+                <span>{line}{mixedSuffix}{lineageSuffix}</span>
                 {hasWarnings ? (
                     <InfoTip label={ti('portfolio.dataNotice.detailTitle')}>{warningDetail}</InfoTip>
                 ) : null}

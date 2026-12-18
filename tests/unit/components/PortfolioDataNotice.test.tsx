@@ -101,6 +101,14 @@ describe('PortfolioDataNotice: aviso de caja desfasada (A11)', () => {
   fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
   expect(screen.getByText(/La caja va 7 días/)).toBeInTheDocument();
  });
+ it('posiciones de dos días con caja al día: línea declara fechas mezcladas y la (i) el rango', () => {
+  render(<PortfolioDataNotice quality={{ ...staleQuality, position_dates: ['2026-12-15', '2026-12-17'], cash_dates: ['2026-12-15'] }} mode="warnings" />);
+  expect(screen.getByTestId('portfolio-freshness-line')).toHaveTextContent(/fechas mezcladas/);
+  fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+  const warning = screen.getByText(/el patrimonio neto mezcla fechas/);
+  expect(warning).toHaveTextContent('15 dic 2026');
+  expect(warning).toHaveTextContent('17 dic 2026');
+ });
  it('con un día de desfase no hay aviso (es el desfase habitual del bróker)', () => {
   render(<PortfolioDataNotice quality={quality} />);
   expect(screen.queryByText(/días por detrás/)).not.toBeInTheDocument();

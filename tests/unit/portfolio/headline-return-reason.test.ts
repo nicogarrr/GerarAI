@@ -19,6 +19,16 @@ describe('headlineReturnReasonText', () => {
             .toBe('portfolio.tearsheetExtra.performanceReasons.staleCash');
         expect(headlineReturnReasonText(t, 'posiciones_sin_valorar', null))
             .toBe('portfolio.tearsheetExtra.performanceReasons.unvaluedPositions');
+        // Motivos que el motor emitía y caían al genérico: cada uno con
+        // su explicación accionable, no «faltan fotos».
+        expect(headlineReturnReasonText(t, 'retornos_desalineados', null))
+            .toBe('portfolio.tearsheetExtra.performanceReasons.misalignedReturns');
+        expect(headlineReturnReasonText(t, 'retorno_no_finito', null))
+            .toBe('portfolio.tearsheetExtra.performanceReasons.nonFiniteReturn');
+        expect(headlineReturnReasonText(t, 'fechas_no_crecientes', null))
+            .toBe('portfolio.tearsheetExtra.performanceReasons.nonIncreasingDates');
+        expect(headlineReturnReasonText(t, 'flujo_no_finito', null))
+            .toBe('portfolio.tearsheetExtra.performanceReasons.nonFiniteFlow');
     });
 
     it('el tramo corto declara sus días', () => {

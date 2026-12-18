@@ -8,7 +8,7 @@ import { buildAllocationSlices, valuedOpenHoldings } from '@/lib/portfolio-alloc
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import Link from 'next/link';
 import { CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS, cashBusinessLag, cashFreshness } from './PortfolioDataNotice';
-import { netWorthBreakdown, portfolioAsOfWithQuality, portfolioSnapshotLag } from '@/lib/portfolio/cartera-canonical';
+import { netWorthBreakdown, portfolioAsOfDeclaration, portfolioAsOfWithQuality, portfolioSnapshotLag } from '@/lib/portfolio/cartera-canonical';
 import { headlineReturnUnavailableText } from '@/lib/portfolio/headline-return-reason';
 import PortfolioBeginnerRamp from './PortfolioBeginnerRamp';
 import { InfoTip } from '@/components/ui/info-tip';
@@ -116,14 +116,18 @@ export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }
     const freshness = summary.quality ? cashFreshness(summary.quality) : null;
     const breakdown = netWorthBreakdown(summary);
     const asOf = portfolioAsOfWithQuality(summary, freshness);
+    const asOfDeclaration = portfolioAsOfDeclaration(asOf);
     // El desfase se mide como en la línea de frescura: caja más antigua
     // contra posición MÁS RECIENTE. asOf.positions es el corte declarado
     // (data_as_of, la posición más antigua), así que con posiciones
     // mezcladas (15 y 17 dic, caja del 11) el titular medía 2 días
     // hábiles y callaba mientras el aviso de frescura sí avisaba de que
     // la caja ya quedaba fuera de la foto. Sin quality, manda asOf.
-    const lagCash = freshness?.cashDate ?? (asOf.kind === 'mixed' ? asOf.cash : null);
-    const lagPositions = freshness?.positionsNewest ?? (asOf.kind === 'mixed' ? asOf.positions : null);
+    // Sin caja (o caja a cero) no hay desfase de caja que avisar: la
+    // mezcla entre posiciones ya la declara la línea de fecha.
+    const hasCashAmount = breakdown.cashAssets > 0 || breakdown.marginDebt > 0;
+    const lagCash = hasCashAmount ? (freshness?.cashDate ?? (asOf.kind === 'mixed' ? asOf.cash : null)) : null;
+    const lagPositions = hasCashAmount ? (freshness?.positionsNewest ?? (asOf.kind === 'mixed' ? asOf.positions : null)) : null;
     const lag = lagCash && lagPositions ? portfolioSnapshotLag(lagCash, lagPositions) : null;
     const businessLag = lagCash && lagPositions ? cashBusinessLag(lagCash, lagPositions) : null;
     const reconciliationDiff = summary.totalValue - (breakdown.equityValue + breakdown.cashNet);
@@ -145,18 +149,9 @@ export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }
                 total se leía como foto de hoy. */}
             {!nothingYet ? (
                 <p className={`mt-1 break-words text-sm ${asOf.kind === 'single' ? 'text-gray-500' : 'font-medium text-gray-200'}`} data-testid="portfolio-cash-positions-as-of">
-                    {asOf.kind === 'mixed'
-                        ? ti('portfolio.summary.cashPositionsAsOf', {
-                            cash: f.formatDate(asOf.cash),
-                            positions: f.formatDate(asOf.positions),
-                        })
-                        : asOf.kind === 'single'
-                            ? ti('portfolio.summary.asOfSingle', { date: f.formatDate(asOf.date) })
-                            : asOf.kind === 'cash-undated'
-                                ? ti('portfolio.summary.cashUndatedPositions', { positions: f.formatDate(asOf.positions) })
-                                : asOf.kind === 'positions-undated'
-                                    ? ti('portfolio.summary.positionsUndatedCash', { cash: f.formatDate(asOf.cash) })
-                                    : ti('portfolio.summary.asOfUndated')}
+                    {ti(asOfDeclaration.key, Object.fromEntries(
+                        Object.entries(asOfDeclaration.dates).map(([name, date]) => [name, f.formatDate(date)]),
+                    ))}
                     {/* Mismo instante de cálculo que declara Inicio
                         (valuedAt): sin él, dos pantallas con totales
                         de distinta hora parecían descuadrar. */}
