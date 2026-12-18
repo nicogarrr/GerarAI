@@ -49,6 +49,9 @@ const normalize = (text: string) =>
 const HOW_TITLE = /como gana|modelo de negocio|ingresos|monetiz|how (it|the company) makes|revenue|business model/;
 const RISKS_TITLE = /riesgo|risk|que puede salir mal|what could go wrong|invalid/;
 const WHAT_TITLE = /que hace|negocio|actividad|descripcion|empresa|what (it|the company) does|business|company|overview/;
+// Una sección combinada nombra expresamente la actividad y también los ingresos.
+// «Modelo de negocio» solo no basta para usar su texto como descripción.
+const COMBINED_WHAT_TITLE = /\b(?:que hace|actividad|descripcion|la empresa (?:y|&)|what (?:it|the company) does|company overview)\b/;
 // Secciones que nunca responden a «qué hace»: son veredicto, no negocio.
 const VERDICT_TITLE = /hipotesis|hypothesis|resumen ejecutivo|executive summary|valoracion|valuation|decision|veredicto|verdict/;
 // Lenguaje de veredicto/hipótesis: un párrafo así no describe el negocio,
@@ -103,9 +106,8 @@ function pick(
     title: RegExp,
     textCue: RegExp,
     gate: (candidate: Candidate) => boolean,
-    excludeTitle?: RegExp,
 ): string | null {
-    const usable = pool.filter((c) => !used.has(c) && gate(c) && !(excludeTitle && excludeTitle.test(c.title)));
+    const usable = pool.filter((c) => !used.has(c) && gate(c));
     // Título y contenido puntúan: en una sección combinada («La empresa y
     // cómo gana dinero») el primer párrafo lleva el título de las dos
     // preguntas, y solo el contenido dice cuál responde cada párrafo.
@@ -138,15 +140,22 @@ export function plainSummary(
     }
     const pool = candidates(readingSections(thesis));
     const used = new Set<Candidate>();
-    const how = pick(pool, used, HOW_TITLE, HOW_TEXT, () => true);
+    const how = pick(pool, used, HOW_TITLE, HOW_TEXT, (c) =>
+        !(HOW_TITLE.test(c.title) && COMBINED_WHAT_TITLE.test(c.title)) || HOW_TEXT.test(normalize(c.paragraph)),
+    );
     const risks = pick(pool, used, RISKS_TITLE, RISKS_TEXT, () => true)
         ?? plainExcerpt(thesis.invalidation_criteria?.find((criterion) => criterion.trim().length >= 40));
-    // «Qué hace» no sale de una sección de modelo de negocio ni de un
-    // párrafo de veredicto; el resumen ejecutivo solo si describe actividad.
+    // Un título de ingresos solo no describe la actividad. Si es combinado,
+    // exige un párrafo de negocio distinto del de ingresos y sin veredicto.
     const whatFromThesis = pick(
         pool, used, WHAT_TITLE, BUSINESS_TEXT,
-        (c) => describesBusiness(c.paragraph) || (WHAT_TITLE.test(c.title) && !VERDICT_TEXT.test(normalize(c.paragraph).slice(0, 240))),
-        HOW_TITLE,
+        (c) => {
+            const text = normalize(c.paragraph);
+            if (HOW_TITLE.test(c.title)) {
+                return COMBINED_WHAT_TITLE.test(c.title) && describesBusiness(c.paragraph) && !HOW_TEXT.test(text);
+            }
+            return describesBusiness(c.paragraph) || (WHAT_TITLE.test(c.title) && !VERDICT_TEXT.test(text.slice(0, 240)));
+        },
     ) ?? (thesis.executive_summary && describesBusiness(thesis.executive_summary)
         ? plainExcerpt(thesis.executive_summary)
         : null);
@@ -168,7 +177,7 @@ export function plainSummary(
     };
 }
 
- Con una sola respuesta sería repetir la tarjeta
+/** ¿Merece panel propio? Con una sola respuesta sería repetir la tarjeta
  *  «Última tesis» que va justo debajo; con dos o más, orienta de verdad. */
 export function plainSummaryWorthShowing(summary: PlainSummary): boolean {
     // Sin «qué hace» no hay panel: «cómo gana» + riesgos sin negocio era
