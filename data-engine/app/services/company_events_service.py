@@ -676,13 +676,22 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
 
         reviews = reconcile_ibkr_costs(db, ibkr_positions)
         masked = [reviews[p.id] for p in ibkr_positions if cost_review_masks(reviews.get(p.id))]
-        # La misma estimación etiquetada que Cartera ya enseña
-        # (cost_derived del ledger, cantidad reconciliada): si existe para
-        # TODA fila enmascarada, la línea del gráfico es esa cifra con su
-        # aviso, no un hueco junto a un panel que sí la muestra. Sin
-        # estimación derivable, ausencia honesta con el motivo.
+        # La misma estimación etiquetada que Cartera/ficha ya enseñan
+        # (cost_unverified de mask_cost_under_review): derivada del ledger
+        # si existe, o la del extracto almacenado cuando su unidad de
+        # divisa sí está verificada. Antes el gráfico solo aceptaba la
+        # derivada: con unidad verificada el panel enseñaba «34,32 sin
+        # verificar» y el gráfico, en la misma ficha, ningún coste.
+        # Sin ninguna de las dos, ausencia honesta con el motivo.
+        def _unverified_estimate(p) -> bool:
+            review = reviews.get(p.id) or {}
+            if (review.get("cost_derived") or {}).get("average_cost"):
+                return True
+            stored = _timeline_float(p.average_cost)
+            return review.get("cost_unit_verified") is True and stored is not None and stored > 0
+
         if masked and any(
-            not (reviews[p.id].get("cost_derived") or {}).get("average_cost")
+            not _unverified_estimate(p)
             for p in ibkr_positions
             if cost_review_masks(reviews.get(p.id))
         ):
@@ -716,6 +725,20 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
             "notice": (
                 "Precio medio estimado desde tus operaciones importadas: "
                 "el coste del extracto IBKR está en revisión."
+            ),
+        }
+    from app.services.ibkr_cost_reconciliation import cost_review_masks as _masks
+
+    if any(_masks(reviews.get(getattr(p, "id", None))) for p, _q in active):
+        # Estimación del extracto almacenado (unidad verificada, importe
+        # en revisión): la misma cifra sin verificar del panel, con su
+        # aviso, nunca como precio medio confirmado.
+        return {
+            "average_cost": round(average, 4),
+            "first_buy_date": start,
+            "notice": (
+                "Precio medio sin verificar del extracto IBKR: "
+                "el coste está en revisión."
             ),
         }
     return {"average_cost": round(average, 4), "first_buy_date": start}
