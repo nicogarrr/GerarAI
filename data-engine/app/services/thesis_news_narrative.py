@@ -1,7 +1,8 @@
-"""Narrativa libre INFERIDA desde noticias persistidas, bajo demanda y a EUR 0.
+"""Compendio atribuido de noticias persistidas para la generación de tesis.
 
-No valida que una inferencia sea cierta: exige atribucion a noticias recibidas,
-idioma limpio y ausencia total de cifras/enlaces en la prosa del modelo. Un fallo deja "Sin datos".
+Los titulares acreditan qué publicó una fuente, no que una afirmación libre
+esté respaldada. La generación de tesis no ejecuta ni publica la antigua
+narrativa de noticias. Se conserva su evaluador para replays aislados.
 """
 from __future__ import annotations
 
@@ -20,7 +21,6 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
 from app.llm.errors import ProviderDisabledError, ProviderHTTPError, ProviderTransportError
-from app.llm.thesis_go import create_thesis_narrative_provider
 from app.models.entities import Company, NewsEvent
 from app.services import thesis_news_cache
 from app.services.async_bridge import run_from_any_context
@@ -133,9 +133,12 @@ def compendio_factual(items: list[dict], now: datetime, razon: str | None = None
         "Compendio factual de evidencia reciente: enumeración de titulares "
         "con fecha y fuente, sin análisis. No es una interpretación.",
     ]
+    if razon in {"unavailable", "validation"}:
+        parrafos[0] += " El análisis automático no está disponible."
     for row in headlines:
         fecha = fecha_es(str(row.get("fecha") or "")[:10]) if row.get("fecha") else "fecha no disponible"
-        linea = f"- {row['titulo']} ({row['medio']}, {fecha}"
+        label = "Titular atribuido" if row["tipo"] == "titular original" else "Resumen guardado, no cita literal"
+        linea = f"- {label}: {row['titulo']} ({row['medio']}, {fecha}"
         if row.get("origen_fecha") and row["origen_fecha"] != "no verificado":
             linea += f", {origen_fecha_es(row['origen_fecha'])}"
         linea += ")"
@@ -161,7 +164,7 @@ def news_context(items: list[dict], now: datetime, ticker: str | None = None,
     rows = []
     seen = set()
     seen_headlines: set[str] = set()
-    seen_signatures: list[set[str]] = []
+    seen_signatures: list[tuple[set[str], datetime]] = []
     for item in items:
         if not isinstance(item, dict) or item.get("id") is None:
             continue
@@ -205,11 +208,11 @@ def news_context(items: list[dict], now: datetime, ticker: str | None = None,
             if key and key in seen_headlines:
                 continue
             sig = signature(headline, {ticker.lower()})
-            if any(same_story(sig, other, at, at) for other in seen_signatures):
+            if any(same_story(sig, other, at, other_at) for other, other_at in seen_signatures):
                 continue
             if key:
                 seen_headlines.add(key)
-            seen_signatures.append(sig)
+            seen_signatures.append((sig, at))
         url = item.get("url")
         try:
             parsed = urlsplit(url) if isinstance(url, str) else None
@@ -298,8 +301,8 @@ def validate_output(raw: dict, headlines: list[dict]) -> list[dict]:
     return sections
 
 
-def maybe_news_narrative_sections(db, company, news_items, *, provider=None, now=None) -> list[dict]:
-    """Invocado solo al generar una versión de tesis. Sin scheduler ni modelo de pago."""
+def _replay_news_narrative_sections(db, company, news_items, *, provider, now=None) -> list[dict]:
+    """Ejecutor histórico de replays; la generación de tesis no lo invoca."""
     if os.getenv("THESIS_NARRATIVE_LLM_ENABLED") != "1":
         return compendio_factual(news_items, now or datetime.now(UTC), "flag",
                                 ticker=company.ticker, company_name=getattr(company, "name", None))
@@ -314,7 +317,6 @@ def maybe_news_narrative_sections(db, company, news_items, *, provider=None, now
         if not headlines:
             return sin_datos()
         request = build_request(company.ticker, headlines)
-        provider = provider or create_thesis_narrative_provider()
         if provider.name == "disabled" or paid_model_risk(provider, request=request):
             # Modelo no disponible NO es ausencia de evidencia: compendio
             # factual (fuentes explícitas, sin LLM, EUR 0) en vez de «Sin datos».
@@ -405,27 +407,21 @@ def maybe_news_narrative_sections(db, company, news_items, *, provider=None, now
             detalle = "disabled"
         logger.warning("Narrativa de noticias: %s %s; compendio factual",
                        type(exc).__name__, detalle)
-        return compendio_factual(list(news_items or []), now or datetime.now(UTC), "error",
+        return compendio_factual(list(news_items or []), now or datetime.now(UTC), "unavailable",
                                          ticker=company.ticker, company_name=getattr(company, "name", None))
     except Exception as exc:  # noqa: BLE001 - upstream inestable nunca rompe la tesis
-        # Salida LLM rechazada (cifras inventadas, URLs, JSON inválido,
-        # inyección) y cualquier otro fallo: FAIL-CLOSED como antes.
-        logger.warning("Narrativa de noticias: %s; Sin datos", type(exc).__name__)
-        return sin_datos()
+        # Se descarta la salida no validada, no las noticias disponibles.
+        logger.warning("Narrativa de noticias: %s; compendio factual", type(exc).__name__)
+        return compendio_factual(list(news_items or []), now or datetime.now(UTC), "validation",
+                                 ticker=company.ticker, company_name=getattr(company, "name", None))
 
 
-def prepare_news_narrative(db: Session, ticker: str, *, provider=None, now=None) -> list[dict]:
-    """Snapshot de escalares antes de abrir el savepoint de generación.
+def prepare_news_narrative(db: Session, ticker: str, *, now=None) -> list[dict]:
+    """Lee titulares persistidos antes del savepoint; no usa proveedor ni caché de prosa.
 
-    La transacción del llamador, si existe, no se toca: se lee con una sesión
-    corta independiente (solo datos ya persistidos) y se cierra antes de
-    presupuesto/LLM.
-
-    Con el flag LLM apagado NO hay llamada ni presupuesto, pero la tesis si
-    conserva el compendio factual rotulado (titulares reales con fecha y
-    fuente, declarado como enumeracion SIN analisis): «Sin datos» queda
-    reservado a cuando tampoco hay evidencia que enumerar. El compendio
-    nunca se presenta como narrativa del modelo.
+    El único insumo de noticias es el titular. Ni citar su ID ni pasar una
+    guarda de formato prueba las afirmaciones de prosa libre. El compendio
+    se rotula como atribución, no como verificación ni análisis automático.
     """
     try:
         with Session(bind=db.get_bind()) as short:
@@ -464,7 +460,7 @@ def prepare_news_narrative(db: Session, ticker: str, *, provider=None, now=None)
                         "requires_update": row.requires_update})
                 except Exception:  # noqa: BLE001 - se salta la fila, no el snapshot
                     continue
-        return maybe_news_narrative_sections(db, company_copy, items, provider=provider, now=now)
+        return compendio_factual(items, now_utc, ticker=company_copy.ticker, company_name=company_copy.name)
     except Exception as exc:  # noqa: BLE001 - preflight no bloquea persistencia
         logger.warning("Snapshot de narrativa: %s; Sin datos", type(exc).__name__)
         return sin_datos()

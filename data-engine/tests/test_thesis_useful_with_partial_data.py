@@ -299,7 +299,7 @@ def test_compendio_factual_no_declara_la_razon_interna():
 
 
 def test_maybe_news_narrative_flag_off_hides_internal_reasons(monkeypatch):
-    from app.services.thesis_news_narrative import maybe_news_narrative_sections
+    from app.services.thesis_news_narrative import _replay_news_narrative_sections
 
     monkeypatch.delenv("THESIS_NARRATIVE_LLM_ENABLED", raising=False)
     items = [{"id": "n1", "source_headline": "HYMC 8-K filed 2026-10-13",
@@ -309,7 +309,7 @@ def test_maybe_news_narrative_flag_off_hides_internal_reasons(monkeypatch):
     class _Co:
         ticker = "HYMC"
 
-    sections = maybe_news_narrative_sections(None, _Co(), items, now=datetime(2026, 10, 21, tzinfo=UTC))
+    sections = _replay_news_narrative_sections(None, _Co(), items, provider=None, now=datetime(2026, 10, 21, tzinfo=UTC))
     text = "\n".join(p for sec in sections for p in sec["parrafos"])
     assert "HYMC 8-K filed 2026-10-13" in text
     for ruido in ("configuración", "proveedor de modelo", "presupuesto", "no está disponible"):
