@@ -80,3 +80,26 @@ describe('analystUpside', () => {
         expect(analystUpside(40, Number.NaN, null)).toBeNull();
     });
 });
+
+describe('analystUpside: banda de plausibilidad 0,2x-5x', () => {
+    it('con cabecera, objetivo 12x/0,1x el precio no deriva %; bordes sí', () => {
+        expect(analystUpside(600, null, { price: 50, basis: 'header' })).toBeNull();
+        expect(analystUpside(5, null, { price: 50, basis: 'header' })).toBeNull();
+        expect(analystUpside(250, null, { price: 50, basis: 'header' })).toBe(400);
+        expect(analystUpside(10, null, { price: 50, basis: 'header' })).toBe(-80);
+        // 400,04 % no entra redondeado a 400,0 %.
+        expect(analystUpside(250.02, null, { price: 50, basis: 'header' })).toBeNull();
+    });
+    it('objetivo no positivo o precio roto: null', () => {
+        expect(analystUpside(0, null, { price: 50, basis: 'header' })).toBeNull();
+        expect(analystUpside(-10, null, { price: 50, basis: 'header' })).toBeNull();
+        expect(analystUpside(40, null, { price: 0, basis: 'header' })).toBeNull();
+        expect(analystUpside(40, null, { price: Number.POSITIVE_INFINITY, basis: 'header' })).toBeNull();
+    });
+    it('potencial del backend fuera de banda tampoco se pinta', () => {
+        expect(analystUpside(600, 1100, { price: 50, basis: 'reference' })).toBeNull();
+        expect(analystUpside(5, -90, null)).toBeNull();
+        expect(analystUpside(250, 400, null)).toBe(400);
+        expect(analystUpside(10, -80, null)).toBe(-80);
+    });
+});
