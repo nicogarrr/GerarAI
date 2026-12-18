@@ -129,6 +129,7 @@ def test_cita_inventada_o_ajena_invalida_el_analisis(monkeypatch):
 def test_cifras_solo_del_contexto(monkeypatch):
     casos = [
         lambda d: d["tesis"][0].update(text="Rentabilidad del 50 %"),  # cifra que no esta en su cita
+        lambda d: d["modelos"][0].update(nombre="Rentabilidad garantizada del 87 %"),
         lambda d: d["escenarios"][0].update(disparador="Cae un 35 % el beneficio"),  # no esta en el contexto
         lambda d: d["no_se"].append("No sé si en 2031 habrá recompras"),
     ]
@@ -238,3 +239,39 @@ def test_clean_quote_punctuation_edges_ok():
     sent = "dijo: «el margen de seguridad es clave», y siguio."
     assert knowledge_analysis.clean_quote("el margen de seguridad es clave", sent) == "el margen de seguridad es clave"
     assert knowledge_analysis.clean_quote("«el margen de seguridad es clave»", sent) == "«el margen de seguridad es clave»"
+
+
+def test_prosa_inglesa_breve_no_degrada_por_notas_del_servidor(monkeypatch):
+    from app.core.i18n import reset_language_scope, set_language_scope
+
+    def english(chunk_id):
+        data = good(chunk_id)
+        for point, text in zip(data["tesis"], ["Price matters.", "Repurchases can add value.", "Buyback era."], strict=True):
+            point["text"] = text
+        data["error"]["text"] = "Overspending."
+        data["modelos"][0].update(nombre="Margin of safety", text="Price discipline.")
+        data["no_se"] = ["Current valuations."]
+        for scenario, title, trigger in zip(
+            data["escenarios"], ["Upside", "Base", "Downside"],
+            ["Cheap shares.", "Fair valuation.", "Expensive shares."], strict=True,
+        ):
+            scenario.update(nombre=title, disparador=trigger)
+        return data
+
+    token = set_language_scope("en")
+    try:
+        result, _ = run(monkeypatch, english)
+    finally:
+        reset_language_scope(token)
+    assert result["status"] == "ok"
+    assert result["analysis"]["tesis"][2]["text"] == "Buyback era."
+    assert result["analysis"]["aviso"] == knowledge_analysis.DISCLAIMER
+    assert result["analysis"]["probabilidades"]
+
+
+def test_model_name_may_keep_a_figure_from_its_own_quote():
+    quote = "The margin of safety is 15% in the stated example."
+    sources = {1: {"text": quote, "citation": {"chunk_id": 1}}}
+    item = {"chunk_id": 1, "quote": quote, "text": "An example of margin of safety.", "nombre": "15% margin of safety"}
+    assert knowledge_analysis._cited(item, sources)["nombre"] == item["nombre"]
+    assert knowledge_analysis._cited(dict(item, nombre="87% margin of safety"), sources) is None
