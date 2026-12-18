@@ -244,7 +244,7 @@
     "what": "¿Qué hace?",
     "how": "¿Cómo gana dinero?",
     "risks": "¿Qué puede salir mal?",
-    "source": "Sale de la tesis vigente; el detalle, en Tesis."
+    "source": "«Qué hace» y el resto salen de la tesis vigente; el detalle y las fuentes, en Tesis."
   },
   "fichaSecTesis": "Tesis",
   "fichaSecCambios": "Cambios y revisiones",
@@ -3838,7 +3838,7 @@
   },
   "fichaSintesis": {
     "identityWhat": "{name} opera en {classification}.",
-    "sourceIdentity": "«Qué hace» sale de la clasificación de la empresa; el resto, de la tesis vigente.",
+    "sourceIdentity": "«Qué hace» es inferido de la clasificación registrada (sector e industria): la tesis aún no describe el negocio con fuentes. El resto sale de la tesis vigente.",
     "draftOutsideDecision": "Queda fuera de la decisión hasta que se publique.",
     "techContradiction": "Diario y semanal se contradicen: diario {daily} ({dailyBullish} alcistas · {dailyBearish} bajistas, velas hasta {dailyDate}) frente a semanal {weekly} ({weeklyBullish} alcistas · {weeklyBearish} bajistas, velas hasta {weeklyDate}). No se promedian: manda el horizonte de tu decisión; la lectura diaria es la más reciente.",
     "techBullishShort": "alcista",
