@@ -27,7 +27,7 @@ const initial = {
     openFacts: 0,
     bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
     actionRequired: 0,
-    requiresAction: false, groupedCopies: 0, acknowledgedFacts: 2, archiveCandidates: 1, archiveMinAgeDays: 30,
+    requiresAction: false, groupedCopies: 0, acknowledgedFacts: 2, staleFacts: 0, archiveCandidates: 1, archiveMinAgeDays: 30,
     oldestOpenDays: 45,
     rules: { total: 3, mine: 0, automatic: 3, unknown: 0, automaticBulkSnoozed: 3 },
 };
