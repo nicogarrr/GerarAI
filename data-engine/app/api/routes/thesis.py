@@ -240,24 +240,22 @@ def _epub_citations(db: Session, claims: list[Claim]) -> list[str]:
 
 
 @router.get("/{ticker}/epub", response_class=Response, responses=download_responses("application/epub+zip"))
-def thesis_epub(ticker: str, db: Session = Depends(get_db)) -> Response:
+def thesis_epub(ticker: str, db: Session = Depends(get_db), published: bool = Query(False)) -> Response:
     """Descarga la última tesis como EPUB (e-reader/Kindle).
 
-    404 limpio cuando no hay tesis: nunca se genera un documento vacío.
+    Con published=1, exporta solo la última publicada, como el memo para PDF.
+    404 limpio si no hay una versión que cumpla la selección.
     """
     company = resolve_company(db, ticker)
-    thesis = (
-        db.scalar(
-            select(ThesisVersion)
-            .where(ThesisVersion.company_id == company.id)
-            .order_by(desc(ThesisVersion.version))
-            .limit(1)
-        )
-        if company
-        else None
-    )
+    detail = "No published thesis for ticker" if published else "No thesis for ticker"
+    if company is None:
+        raise HTTPException(status_code=404, detail=detail)
+    query = select(ThesisVersion).where(ThesisVersion.company_id == company.id)
+    if published:
+        query = query.where(ThesisVersion.status == "published")
+    thesis = db.scalar(query.order_by(desc(ThesisVersion.version)).limit(1))
     if thesis is None:
-        raise HTTPException(status_code=404, detail="No thesis for ticker")
+        raise HTTPException(status_code=404, detail=detail)
     sections = db.scalars(
         select(ThesisSection)
         .where(ThesisSection.thesis_version_id == thesis.id)
@@ -284,7 +282,10 @@ def thesis_epub(ticker: str, db: Session = Depends(get_db)) -> Response:
     return Response(
         content=content,
         media_type="application/epub+zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            **({"X-Thesis-Export-Selection": "published"} if published else {}),
+        },
     )
 
 

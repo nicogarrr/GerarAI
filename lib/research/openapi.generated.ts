@@ -9894,7 +9894,8 @@ export interface paths {
          * Thesis Epub
          * @description Descarga la última tesis como EPUB (e-reader/Kindle).
          *
-         *     404 limpio cuando no hay tesis: nunca se genera un documento vacío.
+         *     Con published=1, exporta solo la última publicada, como el memo para PDF.
+         *     404 limpio si no hay una versión que cumpla la selección.
          */
         get: operations["thesis_epub_api_thesis__ticker__epub_get"];
         put?: never;
@@ -49260,7 +49261,9 @@ export interface operations {
     };
     thesis_epub_api_thesis__ticker__epub_get: {
         parameters: {
-            query?: never;
+            query?: {
+                published?: boolean;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;

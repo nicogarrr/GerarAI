@@ -170420,7 +170420,7 @@
     },
     "/api/thesis/{ticker}/epub": {
       "get": {
-        "description": "Descarga la \u00faltima tesis como EPUB (e-reader/Kindle).\n\n404 limpio cuando no hay tesis: nunca se genera un documento vac\u00edo.",
+        "description": "Descarga la \u00faltima tesis como EPUB (e-reader/Kindle).\n\nCon published=1, exporta solo la \u00faltima publicada, como el memo para PDF.\n404 limpio si no hay una versi\u00f3n que cumpla la selecci\u00f3n.",
         "operationId": "thesis_epub_api_thesis__ticker__epub_get",
         "parameters": [
           {
@@ -170430,6 +170430,16 @@
             "schema": {
               "title": "Ticker",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "published",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Published",
+              "type": "boolean"
             }
           },
           {
