@@ -7,13 +7,15 @@ import type { ExtendedQuote } from '@/lib/market/extended-quote';
  * reintenta; la línea no pinta nada hasta tener dato, igual que cuando la
  * action rechazaba.
  *
- * Plazo cliente de 25 s (A15): supera el peor caso del servidor
- * (researchRequest global 15 s + reintento acotado 1+8 s, en paralelo por
- * símbolo) y solo corta un Next/proxy colgado, que sin signal dejaba la
- * promesa de requestCache pendiente para siempre y sin reintento posible.
+ * Plazo cliente de 12 s: supera el peor caso del servidor (lote con
+ * concurrencia acotada y plazo total de 8 s en getExtendedQuotes, más
+ * auth/serialización) y solo corta un Next/proxy colgado, que sin signal
+ * dejaba la promesa de requestCache pendiente para siempre y sin
+ * reintento posible. Antes eran 25 s porque el lote lanzaba hasta 100
+ * símbolos en paralelo con reintento tras timeout (15 + 1 + 8 s).
  * Mismo criterio que ai-availability-fetch / holding-signals-fetch.
  */
-const EXTENDED_QUOTES_TIMEOUT_MS = 25_000;
+const EXTENDED_QUOTES_TIMEOUT_MS = 12_000;
 export async function fetchExtendedQuotes(symbols: string[]): Promise<Record<string, ExtendedQuote | null>> {
     const params = new URLSearchParams({ symbols: symbols.join(',') });
     const res = await fetch(`/api/market/extended-quotes?${params.toString()}`, { cache: 'no-store', signal: AbortSignal.timeout(EXTENDED_QUOTES_TIMEOUT_MS) });
