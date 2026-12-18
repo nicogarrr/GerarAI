@@ -387,6 +387,29 @@ function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
     return jaccard >= 0.55 || containment >= 0.8;
 }
 
+/**
+ * Jerarquía editorial del titular (espejo de opinion_list_rumor_reason
+ * del backend, data-engine/app/services/news_relevance.py): 0 hecho,
+ * 1 rumor/nota de analista, 2 opinión/lista. En Inicio/«Hoy» las
+ * noticias vienen de agregadores externos sin materialidad del
+ * backend, y sin este criterio una lista («5 stocks to buy») o una
+ * opinión republicada después ocupaba el hueco de cartera/watchlist
+ * y tapaba el hecho de la misma historia al deduplicar.
+ */
+const ANALYST_ACTION = /\b(?:price target|precio objetivo|target price)\b|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}\b(?:rating|coverage|overweight|underweight|outperform|underperform|neutral|buy|sell|hold)\b|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}\b(?:precio objetivo|recomendaci[oó]n)\b/i;
+const ANALYST_RESCUE = /\b(?:reports?|reported|beats?|miss(?:es|ed)?|tops?)\b[^.?!]{0,40}\b(?:earnings|revenue|estimates|expectations|results|resultados|ingresos)\b|\b(?:cuts?|raises?|lowers?|withdraws?|recorta|eleva|rebaja)\b[^.?!]{0,30}\b(?:guidance|outlook|forecast|previsiones)\b|\b(?:announces?|agrees?|completes?|anuncia|acuerda|cierra)\b[^.?!]{0,40}\b(?:acquisition|merger|buyback|dividend|adquisici[oó]n|fusi[oó]n|recompra|dividendo)\b|\b(?:lawsuit|antitrust|demanda|despidos|layoffs?)\b/i;
+const OPINION_LIST = /^\s*(?:opinion|commentary|opini[oó]n|comentario)\s*[:|\u2013-]|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b|\ben\s+mi\s+opini[oó]n\b|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b|\b(?:overvalued|undervalued)\s+stock\b|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b|\btime\s+to\s+(?:sell|buy|trim|exit)\b|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b|\bes\s+momento\s+de\s+(?:vender|comprar)\b|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b|\bprediction\s*[:\-]|\bpredicci[oó]n\s*[:\-]|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b|\bforget\s+[^.?!]{0,40},\s*buy\b|\bif\s+you(?:'d| had)\s+invested\b|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b|\bqu[eé]\s+acciones\s+comprar\b|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b/i;
+const RUMOR = /\breportedly\b|\brumou?red\b|\brumou?rs?\b|\bspeculat(?:ion|ive)\b|\bse\s+rumorea\b|\brumores\s+de\b|\bespeculaci[oó]n\b|\baccording\s+to\s+(?:sources|people\s+familiar)\b|\bsources\s+(?:say|said|tell)\b|\bpeople\s+familiar\s+with\b|\bseg[uú]n\s+fuentes\b|\bis\s+said\s+to\s+be\b|\b(?:may|might|could)\s+(?:be\s+)?(?:considering|explore|weigh)\b|\bpodr[ií]a\s+estar\s+considerando\b/i;
+
+export function newsGenreTier(headline: string | null | undefined): 0 | 1 | 2 {
+    const text = (headline ?? '').trim();
+    if (!text) return 0;
+    if (OPINION_LIST.test(text)) return 2;
+    if (RUMOR.test(text)) return 1;
+    if (ANALYST_ACTION.test(text) && !ANALYST_RESCUE.test(text)) return 1;
+    return 0;
+}
+
 /** Orden cronológico estricto del flujo (auditoría 2026-12-15: salía
  *  14, 29, 37, 51, 39 min porque la materialidad reordenaba dentro de
  *  la hora). Fecha descendente; sin fecha parseable, al final en su
@@ -479,22 +502,31 @@ export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
             out.push(event);
             continue;
         }
-        const representative = matches[0];
-        // Cierre transitivo: los demás grupos casados se funden en el
-        // primero (la copia más reciente en el orden de entrada) y su
-        // identidad pasa a miembros del representante.
-        for (const secondary of matches.slice(1)) {
-            members.set(representative, [
-                ...(members.get(representative) ?? []),
-                secondary,
-                ...(members.get(secondary) ?? []),
-            ]);
-            members.delete(secondary);
-            out.splice(out.indexOf(secondary), 1);
-            absorbCoverage(representative, secondary, true);
+        // Representante por jerarquía editorial, no solo por orden de
+        // llegada: la opinión/lista republicada después no tapa el
+        // hecho absorbido (ni al revés, un grupo hecho ya visible no
+        // se funde dentro de la opinión que hace de puente). Dentro
+        // del mismo género manda el orden de entrada (cronológico:
+        // la copia más reciente), como hasta ahora.
+        const tierOf = (candidate: NewsDedupeEvent) =>
+            newsGenreTier(candidate.original_headline ?? candidate.title);
+        const all = [...matches, event];
+        const bestTier = Math.min(...all.map(tierOf));
+        const representative = all.find((candidate) => tierOf(candidate) === bestTier) as T;
+        const firstPosition = Math.min(...matches.map((match) => out.indexOf(match)));
+        for (const match of matches) out.splice(out.indexOf(match), 1);
+        out.splice(firstPosition, 0, representative);
+        // Cierre transitivo: los demás grupos casados y la copia
+        // puente se funden en el representante y su identidad pasa a
+        // miembros suyos.
+        const memberList = [...(members.get(representative) ?? [])];
+        for (const other of all) {
+            if (other === representative) continue;
+            memberList.push(other, ...(members.get(other) ?? []));
+            members.delete(other);
+            absorbCoverage(representative, other, other !== event);
         }
-        members.set(representative, [...(members.get(representative) ?? []), event]);
-        absorbCoverage(representative, event);
+        members.set(representative, memberList);
     }
     return out;
 }
@@ -506,7 +538,7 @@ export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
  *  la ficha salían fechas que subían y bajaban con el duplicado viejo
  *  como representante (auditoría 2026-12-17). */
 export function orderedDedupedNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
-    return dedupeNewsEvents(sortNewsChronological(events));
+    return sortNewsChronological(dedupeNewsEvents(sortNewsChronological(events)));
 }
 
 /** Noticias de la guía que ya se ven en otra lista de la misma página: la
@@ -571,7 +603,7 @@ export function dedupeArticles<T extends {
     // El ticker relacionado ancla la reescritura: sin él, la misma
     // historia NVDA/Iberdrola de dos agregadores no casaba.
     const ordered = [...items].sort((a, b) => (b.datetime ?? 0) - (a.datetime ?? 0));
-    return dedupeNewsEvents(ordered.map((item) => ({
+    const unique = dedupeNewsEvents(ordered.map((item) => ({
         item,
         title: item.headline ?? '',
         url: item.url ?? undefined,
@@ -580,15 +612,19 @@ export function dedupeArticles<T extends {
         ticker: item.related ?? null,
         date: item.datetime ? new Date(item.datetime * 1000).toISOString() : null,
     }))).map((row) => row.item);
+    // Cronológico por la fecha del representante (el hecho), no por la
+    // de la opinión/lista que lo republicó después.
+    return unique.sort((a, b) => (b.datetime ?? 0) - (a.datetime ?? 0));
 }
 
 /**
  * Selección con jerarquía de cartera para Inicio/«Hoy»: deduplicar
  * ANTES de cortar (los duplicados ocupaban los huecos y la empresa
  * menos cubierta desaparecía) y repartir por símbolo en el orden
- * pedido (cartera antes que watchlist): primero la noticia más
- * reciente de cada símbolo, después el resto por fecha. Sin símbolos,
- * cronológico estricto. El orden devuelto es el de selección; la
+ * pedido (cartera antes que watchlist): primero el hecho más
+ * reciente de cada símbolo (opinión/lista/analista no ocupan la
+ * primera ronda), después el resto. Sin símbolos, misma jerarquía.
+ * El orden devuelto es el de selección; la
  * superficie pinta cronológico.
  */
 export function selectNewsArticles<T extends {
@@ -601,7 +637,16 @@ export function selectNewsArticles<T extends {
 }>(items: T[], symbols: string[] | undefined, maxArticles: number): T[] {
     const unique = dedupeArticles(items);
     const wanted = [...new Set((symbols ?? []).map((s) => s.trim().toUpperCase()).filter(Boolean))];
-    if (wanted.length === 0 || maxArticles <= 0) return unique.slice(0, Math.max(0, maxArticles));
+    // Jerarquía editorial antes que recencia al cortar: con 6 huecos,
+    // la lista/opinión de hoy no deja fuera el hecho de ayer de la
+    // misma empresa (ni el de otra en cartera). Dentro del género,
+    // cronológico estricto.
+    const byHierarchy = (a: T, b: T) =>
+        newsGenreTier(a.headline) - newsGenreTier(b.headline)
+        || (b.datetime ?? 0) - (a.datetime ?? 0);
+    if (wanted.length === 0 || maxArticles <= 0) {
+        return [...unique].sort(byHierarchy).slice(0, Math.max(0, maxArticles));
+    }
     const base = (symbol: string) => symbol.replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
     const queues = new Map<string, T[]>();
     const rest: T[] = [];
@@ -611,6 +656,11 @@ export function selectNewsArticles<T extends {
         if (owner) queues.set(owner, [...(queues.get(owner) ?? []), article]);
         else rest.push(article);
     }
+    // Dentro de cada símbolo manda el hecho sobre la opinión/lista
+    // aunque sea anterior: la primera ronda reparte hechos, no
+    // republicaciones. El resto general, misma jerarquía.
+    for (const queue of queues.values()) queue.sort(byHierarchy);
+    rest.sort(byHierarchy);
     const selected: T[] = [];
     // Rondas por símbolo: ninguna empresa con noticia queda fuera
     // porque otra (NVDA) llene la lista con sus últimas seis.

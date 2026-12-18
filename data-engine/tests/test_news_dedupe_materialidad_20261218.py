@@ -244,3 +244,115 @@ def test_materialidad_guardada_inflada_discrimina_en_lectura():
     assert effective_materiality(
         9, headline=headline, source="SEC", source_tier="tier_1_regulatory",
     ) == 9
+
+
+def test_opinion_y_lista_capan_en_ingesta_no_solo_en_lectura():
+    # Antes solo effective_materiality capaba en lectura: la fila nacía
+    # con score alto y requires_update=True y el flag quedaba incoherente
+    # con el 2/10 servido.
+    opinion = _assess_headline(
+        "Why I sold NVDA after the fraud headlines",
+        "Why I sold NVDA after the fraud headlines. Revenue, margin, "
+        "guidance, a new contract, dividend and SEC regulatory approval.",
+    )
+    assert opinion.materiality_score <= 2
+    assert opinion.requires_update is False
+    lista = _assess_headline(
+        "5 stocks to buy right now for earnings growth",
+        "5 stocks to buy right now for earnings growth. NVDA revenue, "
+        "guidance, contract, dividend and buyback are covered.",
+    )
+    assert lista.materiality_score <= 2
+    assert lista.requires_update is False
+    rumor = _assess_headline(
+        "NVDA reportedly considering a major acquisition",
+        "NVDA reportedly considering a major acquisition, sources say.",
+    )
+    assert rumor.materiality_score <= 6
+
+
+def test_requires_update_heredado_coherente_con_score_servido():
+    from app.services.news_relevance import effective_requires_update
+
+    # Fila heredada: score capado en lectura pero flag persistido True.
+    assert effective_requires_update(
+        True, 2, headline="5 stocks to buy right now",
+        source_tier="tier_4_reputable_media", portfolio_weight=0.2,
+    ) is False
+    assert effective_requires_update(
+        True, 6, headline="NVDA analyst raises price target",
+        source_tier="tier_4_reputable_media", portfolio_weight=0.2,
+    ) is False
+    # El hecho material conserva su revisión; el viejo no la reabre.
+    assert effective_requires_update(
+        True, 8, headline="NVDA reports earnings and cuts guidance",
+        source_tier="tier_4_reputable_media", portfolio_weight=0.0,
+    ) is True
+    assert effective_requires_update(
+        False, 9, headline="NVDA reports earnings and cuts guidance",
+        source_tier="tier_4_reputable_media", portfolio_weight=0.2,
+    ) is False
+    # Fuente primaria exenta del género.
+    assert effective_requires_update(
+        True, 9, headline="Opinion: 8-K presentado",
+        source_tier="tier_1_regulatory", portfolio_weight=0.0,
+    ) is True
+
+
+def test_representante_hecho_sobre_opinion_republicada_cross_ticker():
+    from app.api.routes.news import _promote_material_representative
+
+    asts = _company("ASTS", "AST SpaceMobile Inc")
+    asts.id = 1
+    att = _company("T", "AT&T Inc")
+    att.id = 2
+    opinion = _event(
+        "Why I am buying AST SpaceMobile after the FirstNet satellite deal",
+        "https://a.example/opinion", date=NOW, source="Motley Fool",
+        summary=BODY,
+    )
+    opinion.id = 10
+    opinion.company_id = 1
+    opinion.materiality_score = 9
+    hecho = _event(
+        "AT&T and AST SpaceMobile expand FirstNet satellite coverage nationwide",
+        "https://b.example/hecho", date=NOW - timedelta(days=1),
+        source="Reuters", summary=BODY,
+    )
+    hecho.id = 9
+    hecho.company_id = 2
+    hecho.materiality_score = 8
+    groups = _scan([(opinion, asts), (hecho, att)])
+    assert len(groups) == 1
+    _promote_material_representative(groups[0], {1: asts, 2: att})
+    # El hecho manda como representante (titular, ticker y fecha), la
+    # opinión queda como cobertura declarada, no al revés.
+    assert groups[0].event is hecho
+    assert groups[0].company is att
+    assert [c["source"] for c in groups[0].coverage] == ["Motley Fool"]
+
+
+def test_representante_mismo_genero_manda_recencia():
+    from app.api.routes.news import _promote_material_representative
+
+    ibe = _company("IBE.MC", "Iberdrola SA")
+    ibe.id = 3
+    reciente = _event(
+        "Iberdrola firma un acuerdo solar de largo plazo en España",
+        "https://a.example/ibe", date=NOW, source="Reuters", summary=BODY,
+    )
+    reciente.id = 20
+    reciente.company_id = 3
+    reciente.materiality_score = 5
+    vieja = _event(
+        "Iberdrola firma un acuerdo solar de largo plazo en España",
+        "https://b.example/ibe", date=NOW - timedelta(days=2),
+        source="EFE", summary=BODY,
+    )
+    vieja.id = 19
+    vieja.company_id = 3
+    vieja.materiality_score = 9
+    groups = _scan([(reciente, ibe), (vieja, ibe)])
+    assert len(groups) == 1
+    _promote_material_representative(groups[0], {3: ibe})
+    assert groups[0].event is reciente
