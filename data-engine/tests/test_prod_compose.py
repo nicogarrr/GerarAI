@@ -560,12 +560,18 @@ def test_knowledge_runs_two_coded_replicas_without_container_name():
 
 
 def test_knowledge_replicas_cpu_aggregate_leaves_half_the_host_to_the_web():
-    """2 replicas x techo por replica <= 2,00 CPU (host de 4): al codificar
-    la segunda replica el techo de 2,50 no se dividio y el agregado quedo
-    en 5,00, hambreando backend/postgres/frontend (17-dic-2026: load
-    7,7-9,8, peticiones de 6-16 s y timeouts del frontend sin reinicios).
-    El indexado es lote; el camino interactivo manda."""
+    """2 replicas x techo por replica <= 1,00 CPU agregado (host de 4).
+
+    17-dic-2026: al codificar la segunda replica el techo de 2,50 no se
+    dividio y el agregado quedo en 5,00 (load 7,7-9,8). Se acoto a 2,00
+    y aun asi el 18-dic-2026 las 2 replicas al ~100 % + el worker
+    default al 96 % sumaron ~3 de 4 vCPU: load 14,75, peticiones de
+    50-206 s y pool 30/30 con Postgres sano. El indexado es lote y
+    cede: agregado 1,00 e hilos nativos a 1 por replica."""
     service = _load_compose()["services"]["worker-knowledge"]
     replicas = int(service["deploy"]["replicas"])
     cpus = float(service["deploy"]["resources"]["limits"]["cpus"])
-    assert replicas * cpus <= 2.0, (replicas, cpus)
+    assert replicas * cpus <= 1.0, (replicas, cpus)
+    env = _service_env(_load_compose(), "worker-knowledge")
+    for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        assert env.get(key) == "1", key
