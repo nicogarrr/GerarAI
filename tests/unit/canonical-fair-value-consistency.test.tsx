@@ -321,6 +321,6 @@ describe('canonical fair value consistency', () => {
     );
     const gem = screen.getByText(/Destaca en el embudo/);
     expect(gem.className).not.toContain('animate-pulse');
-    expect(screen.getByText(/estimado · embudo/)).toBeInTheDocument();
+    expect(screen.getByText(/estimación del embudo/)).toBeInTheDocument();
   });
 });
