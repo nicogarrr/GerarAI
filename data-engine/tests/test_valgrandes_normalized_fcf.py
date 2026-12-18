@@ -251,9 +251,13 @@ def test_pltr_like_multistage_with_implied_growth_explanation(db):
     assert projection["stage1_growth_basis"] == "revenue_cagr_3y"
     assert projection["stage1_growth"] == pytest.approx((4475.4 / 1905.9) ** (1 / 3) - 1)
     reverse = result["reverse_dcf"]
-    assert reverse["status"] == "ok"
-    assert reverse["required_revenue_growth"] > projection["stage1_growth"]
-    assert "El precio de 178,34 descuenta un crecimiento" in reverse["explanation_es"]
+    # Ni creciendo al 75 % anual (techo del solver) con el margen del
+    # modelo se justifica el precio: el DCF inverso lo dice así, con
+    # explicación, en vez de inventar un crecimiento requerido.
+    assert reverse["status"] == "out_of_bounds"
+    assert reverse["out_of_bounds"] is True
+    assert reverse["required_revenue_growth"] is None
+    assert "justifica el precio de 178,34" in reverse["explanation_es"]
 
 
 def test_plausibility_band_warns_never_wipes(db):
