@@ -742,6 +742,8 @@ export type PortfolioAnalyticsResult = {
 export type PortfolioPerformanceHistory = {
     dates: string[];
     nav: number[];
+    /** Flujo externo neto por foto, alineado con dates/nav (explica saltos del total). */
+    flows?: number[];
     daily_returns: number[];
     twr: number;
     start_date: string;
