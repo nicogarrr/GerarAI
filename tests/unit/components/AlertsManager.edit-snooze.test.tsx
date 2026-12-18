@@ -279,6 +279,17 @@ describe('silenciar y reactivar', () => {
         expect(toast.success).not.toHaveBeenCalledWith('Alerta reactivada');
     });
 
+    it('actualiza el estado al vencer el silencio sin recargar', async () => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true,
+            alerts: [baseAlert({ snoozedUntil: new Date(Date.now() + 1500).toISOString() })],
+        });
+        render(<AlertsManager />);
+        expect(await screen.findByText(/^Silenciada hasta/)).toBeVisible();
+        await waitFor(() => expect(screen.queryByText(/^Silenciada hasta/)).toBeNull(), { timeout: 3500 });
+        expect(api.getUserAlertsResult).toHaveBeenCalledTimes(1);
+    });
+
     it('una regla silenciada se anuncia y ofrece reactivar sin PATCH de fecha', async () => {
         api.getUserAlertsResult.mockResolvedValue({
             ok: true,

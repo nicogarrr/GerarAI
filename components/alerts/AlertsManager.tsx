@@ -363,6 +363,38 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         earnings: ti('alerts.types.earnings'),
     };
     const [alerts, setAlerts] = useState<Alert[]>([]);
+    const [, refreshSnoozeStatus] = useState(0);
+    useEffect(() => {
+        if (!alerts.some((alert) => alert.snoozedUntil)) return;
+        let timer: number | undefined;
+        const schedule = () => {
+            window.clearTimeout(timer);
+            const now = Date.now();
+            let next = Infinity;
+            for (const alert of alerts) {
+                const until = Date.parse(alert.snoozedUntil ?? '');
+                if (until > now && until < next) next = until;
+            }
+            if (Number.isFinite(next)) {
+                // El navegador limita el retraso a un entero de 32 bits.
+                timer = window.setTimeout(update, Math.min(next - now, 2_147_483_647));
+            }
+        };
+        const update = () => {
+            refreshSnoozeStatus((version) => version + 1);
+            schedule();
+        };
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') update();
+        };
+        schedule();
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [alerts]);
+
     const [loading, setLoading] = useState(true);
     /** Secuencia de recargas: manda la última; las tardías se descartan. */
     const loadSeq = useRef(0);
