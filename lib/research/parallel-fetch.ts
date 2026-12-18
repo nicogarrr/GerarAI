@@ -219,6 +219,54 @@ async function attemptWithin<T>(promise: Promise<T>, ms: number): Promise<Attemp
   }
 }
 
+/**
+ * Resuelve UNA entrada con su presupuesto y su reintento. Es la unidad que
+ * cada sección de la ficha espera: antes `viewData` esperaba el lote entero
+ * (`rest`), así un módulo ya listo (insiders) quedaba en esqueleto hasta que
+ * el más lento de la pestaña agotaba presupuesto+gracia (18 s) o fallaba.
+ */
+export async function settleResearchEntry<T>(
+  entry: ResearchEntry<T>,
+  budgetMs: number = RESEARCH_RENDER_BUDGET_MS,
+): Promise<ResearchSettled<T>> {
+  const startedAt = Date.now();
+  // El primer intento dispone del presupuesto entero: caparlo a 8 s
+  // para «dejar sitio» al reintento lanzaba el duplicado sobre la
+  // lectura en vuelo justo cuando el motor estaba frío.
+  const first = await attemptWithin(entry.promise, budgetMs);
+  if (first.ok) return { key: entry.key, ok: true, value: first.value };
+  if (first.deadline) {
+    // Sigue en vuelo: gracia sobre la promesa ORIGINAL, sin trabajo
+    // nuevo. Si aun así no llega, timeout honesto de la sección.
+    const graceMs = Math.min(RESEARCH_INFLIGHT_GRACE_MS, Math.floor(budgetMs / 2));
+    const graced = graceMs > 0
+      ? await attemptWithin(entry.promise, graceMs)
+      : first;
+    if (graced.ok) return { key: entry.key, ok: true, value: graced.value };
+    return graced.deadline
+      ? { key: entry.key, ok: false, reason: 'timeout' }
+      : { key: entry.key, ok: false, reason: researchFailureReason(graced.error), error: graced.error };
+  }
+  const retryable = isTransientResearchFailure(first.error);
+  const remaining = budgetMs - (Date.now() - startedAt) - RESEARCH_RETRY_DELAY_MS;
+  if (!entry.retry || !retryable || remaining <= 0) {
+    return { key: entry.key, ok: false, reason: researchFailureReason(first.error), error: first.error };
+  }
+  await new Promise((resolve) => setTimeout(resolve, RESEARCH_RETRY_DELAY_MS));
+  let secondPromise: Promise<T>;
+  try {
+    secondPromise = entry.retry();
+  } catch (error) {
+    return { key: entry.key, ok: false, reason: researchFailureReason(error), error };
+  }
+  void secondPromise.catch(() => null);
+  const second = await attemptWithin(secondPromise, remaining);
+  if (second.ok) return { key: entry.key, ok: true, value: second.value };
+  return second.deadline
+    ? { key: entry.key, ok: false, reason: 'timeout' }
+    : { key: entry.key, ok: false, reason: researchFailureReason(second.error), error: second.error };
+}
+
 export async function settleResearchBatch<T>(
   promises: Array<ResearchEntry<T>>,
   budgetMs: number = RESEARCH_RENDER_BUDGET_MS,
@@ -226,46 +274,7 @@ export async function settleResearchBatch<T>(
   // El presupuesto se aplica ENTRADA POR ENTRADA, no al lote entero: una
   // lectura lenta no puede tirar abajo una que ya ha respondido. Si una
   // colgada deploma tambien a la rapida, el "N-K valores se usan" es mentira.
-  return Promise.all(
-    promises.map(async (entry) => {
-      const startedAt = Date.now();
-      // El primer intento dispone del presupuesto entero: caparlo a 8 s
-      // para «dejar sitio» al reintento lanzaba el duplicado sobre la
-      // lectura en vuelo justo cuando el motor estaba frío.
-      const first = await attemptWithin(entry.promise, budgetMs);
-      if (first.ok) return { key: entry.key, ok: true, value: first.value };
-      if (first.deadline) {
-        // Sigue en vuelo: gracia sobre la promesa ORIGINAL, sin trabajo
-        // nuevo. Si aun así no llega, timeout honesto de la sección.
-        const graceMs = Math.min(RESEARCH_INFLIGHT_GRACE_MS, Math.floor(budgetMs / 2));
-        const graced = graceMs > 0
-          ? await attemptWithin(entry.promise, graceMs)
-          : first;
-        if (graced.ok) return { key: entry.key, ok: true, value: graced.value };
-        return graced.deadline
-          ? { key: entry.key, ok: false, reason: 'timeout' }
-          : { key: entry.key, ok: false, reason: researchFailureReason(graced.error), error: graced.error };
-      }
-      const retryable = isTransientResearchFailure(first.error);
-      const remaining = budgetMs - (Date.now() - startedAt) - RESEARCH_RETRY_DELAY_MS;
-      if (!entry.retry || !retryable || remaining <= 0) {
-        return { key: entry.key, ok: false, reason: researchFailureReason(first.error), error: first.error };
-      }
-      await new Promise((resolve) => setTimeout(resolve, RESEARCH_RETRY_DELAY_MS));
-      let secondPromise: Promise<T>;
-      try {
-        secondPromise = entry.retry();
-      } catch (error) {
-        return { key: entry.key, ok: false, reason: researchFailureReason(error), error };
-      }
-      void secondPromise.catch(() => null);
-      const second = await attemptWithin(secondPromise, remaining);
-      if (second.ok) return { key: entry.key, ok: true, value: second.value };
-      return second.deadline
-        ? { key: entry.key, ok: false, reason: 'timeout' }
-        : { key: entry.key, ok: false, reason: researchFailureReason(second.error), error: second.error };
-    }),
-  );
+  return Promise.all(promises.map((entry) => settleResearchEntry(entry, budgetMs)));
 }
 
 /**
@@ -310,11 +319,18 @@ export function splitSettleByEntry<T>(
   tasks: Array<ResearchEntry<T>>,
   entryKey: string | undefined,
   budgetMs: number = RESEARCH_RENDER_BUDGET_MS,
-): { entry: Promise<ResearchSettled<T>[]>; rest: Promise<ResearchSettled<T>[]> } {
-  const entryTasks = tasks.filter((task) => task.key === entryKey);
-  const restTasks = tasks.filter((task) => task.key !== entryKey);
-  const entry = settleResearchBatch(entryTasks, budgetMs);
-  const rest = settleResearchBatch(restTasks, budgetMs);
+): {
+  entry: Promise<ResearchSettled<T>[]>;
+  rest: Promise<ResearchSettled<T>[]>;
+  /** Cada lectura por su clave: la sección espera SOLO la suya, no el lote. */
+  byKey: Map<string, Promise<ResearchSettled<T>>>;
+} {
+  // Una sola resolución por tarea (reintento incluido): entry/rest/byKey
+  // comparten las mismas promesas, nadie relanza trabajo por recogerla
+  // por otro camino.
+  const settled = tasks.map((task) => ({ key: task.key, promise: settleResearchEntry(task, budgetMs) }));
+  const entry = Promise.all(settled.filter((s) => s.key === entryKey).map((s) => s.promise));
+  const rest = Promise.all(settled.filter((s) => s.key !== entryKey).map((s) => s.promise));
   rest.catch(() => undefined);
-  return { entry, rest };
+  return { entry, rest, byKey: new Map<string, Promise<ResearchSettled<T>>>(settled.map((s) => [s.key, s.promise] as const)) };
 }

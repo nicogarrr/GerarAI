@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MACD_BARS_NEEDED, MIN_CLOSED_BARS_FOR_SIGNALS, buildTechnicalCard, technicalContradiction, technicalEventKey } from '@/lib/market/technical-card';
+import { MACD_BARS_NEEDED, MIN_CLOSED_BARS_FOR_SIGNALS, buildTechnicalCard, technicalBalanceOf, technicalContradiction, technicalEventKey } from '@/lib/market/technical-card';
 import type { TechnicalBar } from '@/lib/market/technical';
 
 /**
@@ -141,5 +141,16 @@ describe('technicalContradiction', () => {
         expect(technicalContradiction({ daily: view('bullish'), weekly: view('bullish') } as never)).toBeNull();
         expect(technicalContradiction({ daily: view('even'), weekly: view('bearish') } as never)).toBeNull();
         expect(technicalContradiction({ daily: view('bearish', { state: 'no-data' }), weekly: view('bullish') } as never)).toBeNull();
+    });
+});
+
+describe('balance técnico: un margen de una señal no es predominio', () => {
+    it('5-4 y 4-5 son equilibradas; el margen claro sí predomina', () => {
+        expect(technicalBalanceOf({ bullish: 5, bearish: 4 })).toBe('even');
+        expect(technicalBalanceOf({ bullish: 4, bearish: 5 })).toBe('even');
+        expect(technicalBalanceOf({ bullish: 1, bearish: 0 })).toBe('even');
+        expect(technicalBalanceOf({ bullish: 0, bearish: 0 })).toBe('none');
+        expect(technicalBalanceOf({ bullish: 7, bearish: 2 })).toBe('bullish');
+        expect(technicalBalanceOf({ bullish: 1, bearish: 6 })).toBe('bearish');
     });
 });

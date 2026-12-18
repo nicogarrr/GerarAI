@@ -178,3 +178,35 @@ describe('splitSettleByEntry', () => {
         expect(await splitSettleByEntry([], 'a').rest).toEqual([]);
     });
 });
+
+describe('splitSettleByEntry byKey: cada módulo espera solo su lectura', () => {
+    it('insiders listo no espera a holders colgado (antes: lote entero, 18 s de esqueleto)', async () => {
+        const { byKey, rest } = splitSettleByEntry([
+            { key: 'insiders', promise: Promise.resolve('form4') },
+            { key: 'holders', promise: new Promise<string>(() => {}) },
+            { key: 'politicos', promise: Promise.resolve('trades') },
+        ], undefined, 1000);
+        // Sin avanzar el reloj: la lectura rápida ya está recogida.
+        expect(await byKey.get('insiders')).toEqual({ key: 'insiders', ok: true, value: 'form4' });
+        expect(await byKey.get('politicos')).toEqual({ key: 'politicos', ok: true, value: 'trades' });
+        let restDone = false;
+        void rest.then(() => { restDone = true; });
+        await Promise.resolve();
+        expect(restDone).toBe(false);
+        await vi.advanceTimersByTimeAsync(1501);
+        expect(await byKey.get('holders')).toEqual({ key: 'holders', ok: false, reason: 'timeout' });
+        expect((await rest).map((e) => e.key)).toEqual(['insiders', 'holders', 'politicos']);
+    });
+
+    it('byKey y rest comparten resolución: el reintento no se duplica por recoger dos veces', async () => {
+        const retry = vi.fn(async () => 42);
+        const err = Object.assign(new Error('motor 503'), { statusCode: 503 });
+        const { byKey, rest } = splitSettleByEntry([
+            { key: 'tesis', promise: Promise.reject(err), retry },
+        ], undefined, 12_000);
+        await vi.advanceTimersByTimeAsync(401);
+        expect(await byKey.get('tesis')).toEqual({ key: 'tesis', ok: true, value: 42 });
+        expect(await rest).toEqual([{ key: 'tesis', ok: true, value: 42 }]);
+        expect(retry).toHaveBeenCalledTimes(1);
+    });
+});

@@ -59,10 +59,10 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
         expect(longToken.what).toBeNull();
         const summary = plainSummary({
             narrative_sections: [
-                section('Qué hace', `${'palabra '.repeat(36)}cotiza a 82,40 dólares por acción y sigue el texto de la tesis con más detalle para el lector.`),
+                section('Qué hace', `Fabrica componentes industriales para clientes de varios países. ${'palabra '.repeat(30)}sigue el texto de la tesis con más detalle para el lector que lo lee entero.`),
             ],
         });
-        expect(summary.what).toMatch(/dólares…$/);
+        expect(summary.what).toMatch(/Fabrica componentes/);
         expect(summary.what).not.toMatch(/\bpor…$/);
     });
 
@@ -182,5 +182,54 @@ describe('precio de «En llano»: misma cotización canónica de la cabecera, fe
         expect(plainSummaryPrice(quote({ status: 'unavailable' }), 'es', NOW)).toBeNull();
         expect(plainSummaryPrice(quote({ price: null }), 'es', NOW)).toBeNull();
         expect(plainSummaryPrice(quote({ currency: null }), 'es', NOW)).toBeNull();
+    });
+});
+
+describe('«qué hace» nunca es la hipótesis, en cualquier empresa', () => {
+    const casos = [
+        {
+            identidad: 'AST SpaceMobile opera en Comunicaciones · Telecomunicaciones.',
+            hipotesis: 'La compañía cotiza con un descuento frente a comparables porque el mercado duda de su capacidad para desplegar la constelación sin diluir al accionista.',
+        },
+        {
+            identidad: 'Banco Ejemplo opera en Finanzas · Banca.',
+            hipotesis: 'Creemos que el mercado infravalora su franquicia de depósitos y que el potencial de revalorización es amplio si el crédito se normaliza.',
+        },
+        {
+            identidad: 'Farma Ejemplo opera en Salud · Biotecnología.',
+            hipotesis: 'Si logra la aprobación regulatoria, la empresa podría valer varias veces su capitalización actual según nuestro escenario base.',
+        },
+        {
+            identidad: 'Retail Ejemplo opera en Consumo · Comercio minorista.',
+            hipotesis: 'La tesis es que cotiza a múltiplos deprimidos frente a su historia y que el descuento se cerrará cuando vuelva el crecimiento.',
+        },
+    ];
+    it.each(casos)('hipótesis en sección «La empresa» no responde; manda la identidad ($identidad)', ({ identidad, hipotesis }) => {
+        const summary = plainSummary({
+            narrative_sections: [
+                section('La empresa y su momento', hipotesis),
+                section('Modelo de negocio', 'Cobra a sus clientes por el servicio prestado, con contratos recurrentes y tarifas revisables cada año.'),
+                section('Riesgos', 'Depende de financiación externa y de que la demanda se mantenga; si cae, la caja se tensa con rapidez.'),
+            ],
+        }, identidad);
+        expect(summary.what).toBe(identidad);
+        expect(summary.whatSource).toBe('identity');
+    });
+
+    it('negocio real en la misma sección sí responde (banco, farma, retail)', () => {
+        for (const negocio of [
+            'Presta dinero a familias y empresas y capta depósitos de clientes particulares en su red de oficinas.',
+            'Desarrolla fármacos oncológicos y los vende a hospitales de Europa y Estados Unidos tras su aprobación.',
+            'Opera una red de tiendas de alimentación y distribuye marca propia con logística centralizada.',
+        ]) {
+            const summary = plainSummary({
+                narrative_sections: [
+                    section('La empresa', negocio),
+                    section('Riesgos', 'Depende de la demanda y de los costes; si ambos empeoran a la vez, el margen se comprime.'),
+                ],
+            }, 'Identidad de respaldo que no debe usarse aquí.');
+            expect(summary.what).toBe(negocio);
+            expect(summary.whatSource).toBe('thesis');
+        }
     });
 });

@@ -28,9 +28,11 @@ export type TechnicalCardPeriodView = {
 
 export type TechnicalCardView = { daily: TechnicalCardPeriodView; weekly: TechnicalCardPeriodView };
 
-function balanceOf(summary: TechnicalEventsSummary): TechnicalBalance {
+export function technicalBalanceOf(summary: Pick<TechnicalEventsSummary, 'bullish' | 'bearish'>): TechnicalBalance {
     if (summary.bullish === 0 && summary.bearish === 0) return 'none';
-    if (summary.bullish === summary.bearish) return 'even';
+    // Un margen de una señal (5-4) no es predominio: declararlo fabricaba
+    // la contradicción diario/semanal cuando el otro horizonte iba 4-5.
+    if (Math.abs(summary.bullish - summary.bearish) < 2) return 'even';
     return summary.bullish > summary.bearish ? 'bullish' : 'bearish';
 }
 
@@ -43,7 +45,7 @@ function periodView(period: TechnicalCardPeriod, bars: readonly TechnicalBar[], 
         windowUsed: Math.min(summary.windowBars, summary.confirmedBars),
         state: noData ? 'no-data' : 'ok',
         shortHistory: !noData && summary.confirmedBars < MACD_BARS_NEEDED,
-        balance: noData ? 'none' : balanceOf(summary),
+        balance: noData ? 'none' : technicalBalanceOf(summary),
     };
 }
 
