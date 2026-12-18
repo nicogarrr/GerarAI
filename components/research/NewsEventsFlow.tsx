@@ -18,6 +18,7 @@ import { FichaNewsShowMore } from '@/components/research/FichaNewsShowMore';
 import { FICHA_NEWS_SHOW_MORE_DESKTOP, FICHA_NEWS_SHOW_MORE_MOBILE } from '@/lib/ficha-news-display';
 import { NewsSecondOrder } from '@/components/research/NewsSecondOrder';
 import { etiquetaDireccionImpacto, etiquetaTemaMacro, etiquetaTierFuente, etiquetaTipoEvento } from "@/lib/labels";
+import { distinctNewsSourceCount, newsImpactDirection, singleNewsTicker, tickerBase, validMaterialityScore } from '@/lib/news-display';
 
 const CARRILES = [
   { key: null, labelKey: 'research.flow.lane.all' },
@@ -105,9 +106,11 @@ export function eventDateText(value: string, locale: Locale = 'es'): string {
 
 /** Materialidad como indicador visual: barra proporcional + número, color por impacto. */
 function MaterialityIndicator({ score, t }: { score: number; t: TranslateFn }) {
-  // Número, barra y nivel salen del mismo valor acotado 0-10: una fila
-  // heredada con score fuera de escala no pinta «90/10» con nivel alto.
-  const clamped = Number.isFinite(score) ? Math.min(10, Math.max(0, score)) : 0;
+  // Solo una puntuación real en escala: un 0 sin evaluar no es «baja»
+  // y un 90 heredado no se recorta a «10/10 alta». Sin dato válido no
+  // hay indicador (la columna queda vacía, no con una cifra inventada).
+  const clamped = validMaterialityScore(score);
+  if (clamped === null) return null;
   const color =
     clamped >= 7 ? 'bg-red-400' : clamped >= 4 ? 'bg-gray-500' : 'bg-gray-600';
   const text =
@@ -134,7 +137,6 @@ function MaterialityIndicator({ score, t }: { score: number; t: TranslateFn }) {
 const IMPACTO_ESTILO: Record<string, string> = {
   positive: 'bg-teal-950/60 text-teal-300',
   negative: 'bg-red-950/60 text-red-300',
-  neutral: 'bg-gray-800/60 text-gray-400',
   mixed: 'bg-gray-800/60 text-gray-400',
 };
 
@@ -150,8 +152,12 @@ export function ImpactBadge({
   t?: TranslateFn;
   locale?: Locale;
 }) {
-  if (!direction) return null;
-  const estilo = IMPACTO_ESTILO[direction] ?? 'bg-gray-800/60 text-gray-400';
+  // «Neutral» es la ausencia de términos direccionales, no un
+  // sentimiento medido, y un código desconocido no es una
+  // clasificación: ninguno de los dos lleva chip.
+  const known = newsImpactDirection(direction);
+  if (!known) return null;
+  const estilo = IMPACTO_ESTILO[known];
   const nota = t('research.flow.impactNote');
   // Motivo en una línea: el tipo de evento casado por las reglas (dilución,
   // resultados…). «Noticia general» y «Desconocido» no explican nada: se
@@ -162,26 +168,30 @@ export function ImpactBadge({
       : null;
   return (
     <span
-      aria-label={motivo ? t('research.flow.impactAriaReason', { impact: etiquetaDireccionImpacto(direction, locale), reason: motivo, note: nota }) : t('research.flow.impactAria', { impact: etiquetaDireccionImpacto(direction, locale), note: nota })}
+      aria-label={motivo ? t('research.flow.impactAriaReason', { impact: etiquetaDireccionImpacto(known, locale), reason: motivo, note: nota }) : t('research.flow.impactAria', { impact: etiquetaDireccionImpacto(known, locale), note: nota })}
       className={`rounded-full px-2 py-0.5 text-xs font-semibold ${estilo}`}
       title={nota}
     >
-      {etiquetaDireccionImpacto(direction, locale)}
+      {etiquetaDireccionImpacto(known, locale)}
       {motivo ? ` · ${motivo}` : ''}
     </span>
   );
 }
 
 /** «N fuentes»: la misma historia la cubrieron varios medios y la portada la
- *  agrupa en una fila (PR story clusters). El detalle lista las fuentes. */
+ *  agrupa en una fila (PR story clusters). El detalle lista las fuentes.
+ *  N son medios DISTINTOS nombrados, no copias agrupadas: tres
+ *  republicaciones del mismo medio no son «3 fuentes», y un
+ *  coverage_count sin lista trazable no acredita ningún conteo. */
 function CoverageChip({ event, t }: { event: ResearchNewsEvent; t: TranslateFn }) {
-  if (!event.coverage_count || event.coverage_count < 2) return null;
+  const count = distinctNewsSourceCount(event);
+  if (count < 2) return null;
   return (
     <span
       className="rounded-full bg-teal-950/60 px-2 py-0.5 text-xs font-semibold text-teal-300"
       title={t('research.flow.coverageTitle')}
     >
-      {t('research.flow.coverageSources', { count: event.coverage_count })}
+      {t('research.flow.coverageSources', { count })}
     </span>
   );
 }
@@ -209,6 +219,9 @@ function GobiernoChip({ event, t }: { event: ResearchNewsEvent; t: TranslateFn }
  *  solo se leia dentro de «Ver contexto». Es la clasificacion automatica del motor, no una verificacion
  *  editorial: el title lo dice. Sin tier o con otro tier no se pinta nada. */
 function PrimarySourceChip({ event, t }: { event: ResearchNewsEvent; t: TranslateFn }) {
+  // Sin medio nombrado, el chip contradice la propia fila («N/D ·
+  // Fuente primaria»): el tier sin fuente no acredita nada.
+  if (!event.source?.trim()) return null;
   const label =
     event.source_tier === 'tier_1_regulatory'
       ? t('research.flow.primaryRegulatory')
@@ -286,8 +299,8 @@ function CoverageList({ event, t, locale }: { event: ResearchNewsEvent; t: Trans
               ) : (
                 <span>{name}</span>
               )}
-              {item.ticker && item.ticker !== event.ticker ? (
-                <span className="text-gray-500"> · {item.ticker}</span>
+              {singleNewsTicker(item.ticker) && tickerBase(item.ticker) !== tickerBase(event.ticker) ? (
+                <span className="text-gray-500"> · {singleNewsTicker(item.ticker)}</span>
               ) : null}
               {item.title ? <span className="block text-gray-500">{item.title}</span> : null}
             </li>
@@ -422,33 +435,42 @@ export async function NewsEventsFlow({
               </tr>
             </thead>
             <tbody className="block space-y-3 md:@2xl:table-row-group md:@2xl:space-y-0">
-              {events.map((event) => (
+              {events.map((event) => {
+                // Un solo ticker trazable por fila: una lista de
+                // relacionados no acredita principal y no se enlaza.
+                const eventTicker = singleNewsTicker(event.ticker);
+                const publishedAt = Date.parse(event.date);
+                // Fecha futura de la fuente: «ahora mismo» sería falso;
+                // se pinta solo la fecha absoluta de abajo.
+                const showRelativeDate = event.date_source === 'source'
+                  && Number.isFinite(publishedAt) && publishedAt <= Date.now();
+                return (
                 <tr key={event.id} className="block break-words rounded-lg border border-gray-800 bg-black/20 p-3 align-top md:@2xl:table-row md:@2xl:rounded-none md:@2xl:border-0 md:@2xl:border-b md:@2xl:border-gray-900 md:@2xl:bg-transparent md:@2xl:p-0 md:@2xl:last:border-0">
                   <th className="flex flex-wrap items-center gap-x-2 text-left text-sm font-semibold md:@2xl:table-cell md:@2xl:w-28 md:@2xl:min-w-28 md:@2xl:py-2.5" scope="row">
                     {/* En la ficha todas las filas son esta empresa: repetir
                         ticker y badges de contexto en cada noticia es ruido.
                         Los chips (macro/gobierno/cobertura) sí se quedan. */}
-                    {inFicha && ticker && event.ticker?.toUpperCase() === ticker.toUpperCase() ? null : (<>
+                    {inFicha && ticker && eventTicker && tickerBase(eventTicker) === tickerBase(ticker) ? null : (<>
                     <span className="block basis-full text-xs font-normal normal-case text-gray-500 md:@2xl:hidden">{t('research.flow.colTicker')}</span>
-                    {event.ticker ? (
+                    {eventTicker ? (
                       <Link
                         className="inline-flex min-h-11 min-w-11 items-center text-teal-300 hover:text-teal-200"
-                        href={`/research/${event.ticker}`}
+                        href={`/research/${encodeURIComponent(eventTicker)}`}
                       >
-                        {event.ticker}
+                        {eventTicker}
                       </Link>
                     ) : (
                       <span className="text-gray-500">—</span>
                     )}
-                    {event.ticker && pendingSets ? (
+                    {eventTicker && pendingSets ? (
                       <Suspense fallback={null}>
-                        <DeferredBadges sets={pendingSets} ticker={event.ticker} locale={locale} />
+                        <DeferredBadges sets={pendingSets} ticker={eventTicker} locale={locale} />
                       </Suspense>
-                    ) : event.ticker ? (
+                    ) : eventTicker ? (
                       <TickerContextBadges
                         locale={locale}
                         portfolioTickers={portfolioSet}
-                        ticker={event.ticker}
+                        ticker={eventTicker}
                         watchlistTickers={watchlistSet}
                       />
                     ) : null}
@@ -461,7 +483,7 @@ export async function NewsEventsFlow({
                   </th>
                   <td className="block min-w-0 text-gray-400 md:@2xl:table-cell md:@2xl:min-w-[120px] md:@2xl:px-3 md:@2xl:py-2.5">
                     <span className="block text-xs text-gray-500 md:@2xl:hidden">{t('research.flow.colDate')}</span>
-                    {event.date_source === 'source' ? <div data-testid="news-relative-date">{formatTimeAgo(event.date, Date.now(), locale)}</div> : null}
+                    {showRelativeDate ? <div data-testid="news-relative-date">{formatTimeAgo(event.date, Date.now(), locale)}</div> : null}
                     <div className="mt-0.5 text-xs text-gray-500">{eventDateText(event.date, locale)}</div>
                     <DateNotes event={event} t={t} />
                   </td>
@@ -481,7 +503,7 @@ export async function NewsEventsFlow({
                   <td className="block text-gray-300 md:@2xl:table-cell md:@2xl:py-2.5">
                     <span className="block text-xs text-gray-500 md:@2xl:hidden">{t('research.flow.colStatus')}</span>
                     {event.requires_update ? (
-                      event.ticker ? (
+                      eventTicker ? (
                         <Link
                           aria-label={`${t('research.flow.review')}: ${t('research.fichaLatestChanges')}`}
                           // Medido a 375 px (29-nov-2026): la píldora quedaba en
@@ -490,7 +512,7 @@ export async function NewsEventsFlow({
                           // eventos del gráfico, 18-nov-2026). md:@2xl:min-h-0 devuelve
                           // el ritmo denso de escritorio.
                           className="inline-flex min-h-11 items-center rounded-full bg-gray-800/60 px-2 py-0.5 text-xs text-gray-400 hover:text-gray-300 md:@2xl:min-h-0"
-                          href={reviewHref(event.ticker)}
+                          href={reviewHref(eventTicker)}
                         >
                           {t('research.flow.review')}
                         </Link>
@@ -498,12 +520,13 @@ export async function NewsEventsFlow({
                         <span className="rounded-full bg-gray-800/60 px-2 py-0.5 text-xs text-gray-400">{t('research.flow.review')}</span>
                       )
                     ) : null}
-                    <NewsSecondOrder eventId={event.id} subjectTicker={event.ticker} summary={t('research.flow.viewContext')}>
+                    <NewsSecondOrder eventId={event.id} subjectTicker={eventTicker} summary={t('research.flow.viewContext')}>
                       <ContextAndCoverage event={event} t={t} locale={locale} />
                     </NewsSecondOrder>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {!events.length ? (
                 <tr className="block md:@2xl:table-row">
                   <td className="block p-0 md:@2xl:table-cell" colSpan={5}>

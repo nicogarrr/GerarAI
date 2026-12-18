@@ -55,7 +55,7 @@ describe('NewsEventsFlow cobertura de ramas',()=>{
  });
  it('chips de cobertura, gobierno y macro con/sin tema',async()=>{
   render(await view({events:[
-   event(1,{coverage_count:3,news_lane:'gobierno'}),
+   event(1,{coverage_count:3,news_lane:'gobierno',source:'Reuters',coverage:[{source:'Yahoo',url:'https://y.example/1'},{source:'Bloomberg',url:'https://b.example/1'}]}),
    event(2,{news_lane:'macro',macro_theme:'tipos'}),
    event(3,{news_lane:'macro',coverage_count:1}),
   ], hasMore:false, lane:'empresa', page:1, portfolioTickers:[], watchlistTickers:[]}));
@@ -78,6 +78,30 @@ describe('NewsEventsFlow cobertura de ramas',()=>{
   expect(a.firstChild).toBeTruthy();
   const {container:b}=render(await view({events:[], hasMore:false, lane:'macro', page:1, portfolioTickers:['ASTS'], watchlistTickers:[]}));
   expect(b.firstChild).toBeTruthy();
+ });
+ it('copias del mismo medio o conteo sin lista no son «N fuentes»',async()=>{
+  render(await view({events:[
+   event(1,{coverage_count:3,source:'Reuters',coverage:[{source:'Reuters',url:'https://r.example/2'},{source:'reuters',url:'https://r.example/3'}]}),
+   event(2,{coverage_count:4}),
+   event(3,{coverage_count:2,source:'Reuters',coverage:[{source:'Yahoo',url:'https://y.example/3'}]}),
+  ], hasMore:false, lane:'empresa', page:1, portfolioTickers:[], watchlistTickers:[]}));
+  expect(screen.queryByText(/3 fuentes/)).toBeNull();
+  expect(screen.queryByText(/4 fuentes/)).toBeNull();
+  expect(screen.getByText(/2 fuentes/)).toBeInTheDocument();
+ });
+ it('materialidad fuera de escala o sin evaluar no pinta cifra; ticker-lista no enlaza; fecha futura no es «ahora»',async()=>{
+  const future=new Date(Date.now()+86400000).toISOString();
+  const {container}=render(await view({events:[
+   event(1,{materiality_score:90}),
+   event(2,{materiality_score:0}),
+   event(3,{ticker:'AAPL,MSFT',date:future,date_source:'source'}),
+  ], hasMore:false, lane:'empresa', page:1, portfolioTickers:['AAPL'], watchlistTickers:[]}));
+  expect(container).not.toHaveTextContent('10/10');
+  expect(container).not.toHaveTextContent('0/10');
+  expect(screen.queryByRole('link',{name:'AAPL,MSFT'})).toBeNull();
+  expect(screen.queryByRole('link',{name:'AAPL'})).toBeNull();
+  expect(screen.queryByTestId('news-relative-date')).toBeNull();
+  expect(container).not.toHaveTextContent('ahora mismo');
  });
  it('eventDateText: día sin hora, medianoche ISO y hora real',()=>{
   const day=eventDateText('2026-10-24','es');

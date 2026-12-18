@@ -46,3 +46,10 @@ describe('NewsEventsFlow: marca de fuente primaria', () => {
     expect(chip.parentElement?.textContent).toContain('SEC EDGAR');
   });
 });
+
+describe('NewsEventsFlow: fuente primaria sin medio nombrado', () => {
+  it('sin nombre de fuente no hay chip que contradiga el N/D de la fila', async () => {
+    render(await NewsEventsFlow({ ...props, events: [event(1, { source_tier: 'tier_1_regulatory', source: '' })] }));
+    expect(screen.queryByText(/Fuente primaria/)).toBeNull();
+  });
+});

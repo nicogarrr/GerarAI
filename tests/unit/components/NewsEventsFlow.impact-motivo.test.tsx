@@ -11,11 +11,13 @@ describe('etiqueta de impacto con motivo en una linea',()=>{
   expect(badge).toHaveAttribute('aria-label',expect.stringContaining('motivo: Dilución'));
  });
  it('omite el motivo cuando el tipo no explica nada (general/unknown) en vez de rellenar',()=>{
-  const {container}=render(<><ImpactBadge direction="neutral" eventType="general_news"/><ImpactBadge direction="positive" eventType="unknown"/></>);
-  expect(screen.getByText('Neutro')).toBeInTheDocument();
+  const {container}=render(<ImpactBadge direction="positive" eventType="unknown"/>);
   expect(screen.getByText('Positivo')).toBeInTheDocument();
-  expect(container).not.toHaveTextContent('Noticia general');
   expect(container).not.toHaveTextContent('Desconocido');
+ });
+ it('neutral y código desconocido no llevan chip: sin evidencia direccional no hay sentimiento',()=>{
+  const {container}=render(<><ImpactBadge direction="neutral" eventType="general_news"/><ImpactBadge direction="sideways" eventType="earnings"/></>);
+  expect(container).toBeEmptyDOMElement();
  });
  it('sin direction no pinta nada (dato ausente, nunca inventado)',()=>{
   const {container}=render(<ImpactBadge direction={null} eventType="earnings"/>);

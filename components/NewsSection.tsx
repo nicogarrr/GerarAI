@@ -90,9 +90,13 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                             const badge = newsBadge(article, symbols);
                             const ticker = badge.kind === 'general' ? null : badge.ticker;
                             const relatedHolding = badge.kind === 'mentioned' ? badge.relatedHolding : undefined;
+                            // Fecha futura del proveedor: «ahora» sería falso;
+                            // se pinta la fecha absoluta que declara.
                             const age =
                                 typeof article.datetime === 'number' && Number.isFinite(article.datetime) && article.datetime > 0
-                                    ? (formatAgeShort(article.datetime, renderedAt, locale) ??
+                                    ? ((article.datetime * 1000 <= renderedAt
+                                          ? formatAgeShort(article.datetime, renderedAt, locale)
+                                          : null) ??
                                       formatMarketDate(new Date(article.datetime * 1000), { day: 'numeric', month: 'short', year: 'numeric' }, undefined, locale))
                                     : t('home.news.noDate');
                             return (

@@ -65,7 +65,8 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
         const out = await getNewsWithFallback(undefined, 5);
         expect(out).toHaveLength(1);
         expect(out[0].id).toBe('marketaux-m1');
-        expect(out[0].source).toBe('Marketaux');
+        // Sin medio en el payload, el agregador no se pinta como fuente.
+        expect(out[0].source).toBe('');
         // Segunda ronda: cada proveedor pasa por su otro camino de fallo
         // (payload sin su array propio: feed / articles / data).
         fetchMock.mockImplementation(async (url: string) => {

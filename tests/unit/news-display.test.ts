@@ -3,19 +3,23 @@ import { describe, expect, it } from 'vitest';
 import {
     dedupeArticles,
     dedupeNewsEvents,
+    distinctNewsSourceCount,
     dedupeRepeatedHeadline,
     excludeShownGuideNews,
     newsDedupeKeys,
     newsDisplayTitle,
     newsGenreTier,
+    newsImpactDirection,
     type NewsDedupeEvent,
     orderedDedupedNewsEvents,
     parseRelatedTickers,
     selectNewsArticles,
+    singleNewsTicker,
     sortNewsChronological,
     stripLeadingTicker,
     stripSourceSuffix,
     untokenizeHeadline,
+    validMaterialityScore,
 } from '@/lib/news-display';
 
 // Reglas de pintado de titulares de lib/news-display.ts: nunca se recorta el
@@ -900,5 +904,40 @@ describe('clúster coherente: género, tipo y atribución (re-test 2026-12-18)',
             [reciente, absorbida], ['ASTS'], 1);
         expect(selected).toHaveLength(1);
         expect(selected[0].url).toBe('https://a.example/reciente');
+    });
+});
+
+describe('chips de noticias solo con dato trazable', () => {
+    it('singleNewsTicker: una lista de relacionados no acredita principal', () => {
+        expect(singleNewsTicker('asts')).toBe('ASTS');
+        expect(singleNewsTicker('BRK/B')).toBe('BRK/B');
+        expect(singleNewsTicker('AAPL,MSFT')).toBeNull();
+        expect(singleNewsTicker('')).toBeNull();
+        expect(singleNewsTicker(null)).toBeNull();
+    });
+
+    it('validMaterialityScore: ni 0 sin evaluar ni recorte de fuera de escala', () => {
+        expect(validMaterialityScore(7)).toBe(7);
+        expect(validMaterialityScore(0)).toBeNull();
+        expect(validMaterialityScore(90)).toBeNull();
+        expect(validMaterialityScore(Number.NaN)).toBeNull();
+        expect(validMaterialityScore('7')).toBeNull();
+    });
+
+    it('newsImpactDirection: neutral/desconocido no es sentimiento', () => {
+        expect(newsImpactDirection('positive')).toBe('positive');
+        expect(newsImpactDirection('mixed')).toBe('mixed');
+        expect(newsImpactDirection('neutral')).toBeNull();
+        expect(newsImpactDirection('sideways')).toBeNull();
+        expect(newsImpactDirection(null)).toBeNull();
+    });
+
+    it('distinctNewsSourceCount: copias del mismo medio cuentan una vez', () => {
+        expect(distinctNewsSourceCount({
+            source: 'Reuters',
+            coverage: [{ source: 'reuters' }, { source: 'Yahoo' }, { source: '' }, { source: 'Noticia de la empresa' }],
+        })).toBe(2);
+        expect(distinctNewsSourceCount({ source: 'Reuters', coverage: null })).toBe(1);
+        expect(distinctNewsSourceCount({ source: '', coverage: [{ source: 'Yahoo' }] })).toBe(1);
     });
 });
