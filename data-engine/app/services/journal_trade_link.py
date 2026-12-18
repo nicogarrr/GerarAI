@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -34,6 +35,7 @@ from app.schemas.api import valuation_uses_inferred_inputs
 from app.services.decision_memory import decision_memory
 from app.services.fair_value_service import listed_value
 from app.valuation.currency import normalize_currency
+from app.valuation.margin_convention import guarded_upside, percent_sanity_reason_es
 
 logger = logging.getLogger(__name__)
 
@@ -72,9 +74,11 @@ def _positive(raw: object) -> float | None:
         return None
     try:
         value = float(Decimal(str(raw)))
-    except (InvalidOperation, ValueError):
+    except (InvalidOperation, ValueError, OverflowError):
         return None
-    return value if value > 0 else None
+    # Decimal('Infinity') y un Decimal enorme convertido a float dan inf:
+    # un precio infinito no es positivo comparable, es ausencia de precio.
+    return value if math.isfinite(value) and value > 0 else None
 
 
 def _unit_factor(trade_currency: str | None, company_currency: str | None) -> float | None:
@@ -217,6 +221,8 @@ def fair_value_on(
             "version": row.version,
             "as_of": as_of.isoformat() if as_of else None,
             "stale": stale,
+            # Publicada = cifra final; si es antigua, ``stale`` veta el % derivado.
+            "publishable": True,
             "label": f"Tesis publicada v{row.version}" + (" (antigua)" if stale else ""),
         }
 
@@ -229,6 +235,7 @@ def fair_value_on(
             "version": model.version,
             "as_of": as_of.isoformat() if as_of else None,
             "stale": False,
+            "publishable": publishable,
             "label": f"Motor de valoración v{model.version}" + ("" if publishable else " (orientativo)"),
         }
 
@@ -248,7 +255,16 @@ def fair_value_on(
     note = None
     margin = None
     trade_price = _positive(price)
-    if trade_price is None:
+    if reading.get("stale") or not reading.get("publishable"):
+        # Misma puerta que la ficha (assessSafetyMargin): una cifra antigua u
+        # orientativa (borrador) se enseña etiquetada, pero no deriva un %
+        # que se lea como señal. El diario conserva el valor de ese día.
+        note = (
+            "Tesis antigua ese día: se muestra la cifra sin margen derivado."
+            if reading.get("stale")
+            else "Valoración orientativa (borrador): se muestra la cifra sin margen derivado."
+        )
+    elif trade_price is None:
         note = "Sin precio de ejecución: no se calcula el margen."
     elif not currency or not company.currency:
         note = "Divisa desconocida: no se calcula el margen."
@@ -262,7 +278,11 @@ def fair_value_on(
         # ficha en subunidad («GBX»): el precio se pasa a libras, no a la
         # unidad de la ficha (2.650 GBp contra 30 £ salía −98,9 %).
         to_major = to_company / normalize_currency(company.currency)[1]
-        margin = reading["value"] / (trade_price * to_major) - 1
+        # Banda de plausibilidad 0,2x-5x compartida (guarded_upside): fuera
+        # de ella el % sale desproporcionado y no se publica como señal.
+        margin, reason = guarded_upside(reading["value"], trade_price * to_major)
+        if margin is None:
+            note = f"No se publica el margen: {percent_sanity_reason_es(reason)}."
     reading["margin_vs_trade_price"] = margin
     reading["note"] = note
     return reading
