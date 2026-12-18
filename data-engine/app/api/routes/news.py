@@ -75,6 +75,11 @@ async def translate_external(payload: ExternalHeadlineRequest, db: Session = Dep
     return await translate_external_headline(db, payload.headline)
 
 
+# Techo de fecha del feed: una fila con fecha de publicacion futura (RSS con
+# la zona horaria mal etiquetada, fecha programada) encabezaba el flujo
+# cronologico hasta que llegaba su fecha, con un «hace -X» imposible. Se
+# sirve cuando su fecha llega; 15 min de margen para relojes de la fuente.
+_FUTURE_SKEW = timedelta(minutes=15)
 _SCAN_CHUNK = 200
 _SCAN_LIMIT = 2000
 _SCAN_CHUNK_MIN = 32
@@ -405,6 +410,7 @@ def news_events(
     # Retired social stream: preserve stored rows but never serve them as news.
     retired_lane = NewsEvent.metadata_["news_lane"].as_string()
     stmt = stmt.where((retired_lane.is_(None)) | (retired_lane != "social"))
+    stmt = stmt.where(NewsEvent.date <= datetime.now(UTC) + _FUTURE_SKEW)
     if ticker:
         stmt = stmt.where(Company.ticker == ticker.strip().upper())
     elif tickers:
