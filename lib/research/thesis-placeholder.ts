@@ -12,7 +12,7 @@
  * una afirmación, o cite una fuente, no se toca.
  */
 const PLACEHOLDER_OPENING =
-  /^(?:tesis\s+(?:de\s+\S+\s+)?no\s+publicable\s+todav[ií]a|tesis\s+provisional\s+de\b|sin\s+hip[oó]tesis\s+comprobable\s+todav[ií]a|hip[oó]tesis\s+en\s+formaci[oó]n\b|pendiente\s*:|sin\s+evidencia\b|no\s+hay\s+evidencia\b|sin\s+datos\s+(?:suficientes|disponibles|verificables)\b|contenido\s+(?:de\s+)?plantilla\b|texto\s+de\s+plantilla\b|lorem\s+ipsum\b|unpublished\s+draft\b|no\s+publishable\s+thesis\b|placeholder\b)/i;
+  /^(?:tesis\s+(?:de\s+\S+\s+)?no\s+publicable\s+todav[ií]a|tesis\s+provisional\s+de\b|sin\s+hip[oó]tesis\s+comprobable\s+todav[ií]a|hip[oó]tesis\s+en\s+formaci[oó]n\b|hip[oó]tesis\s+(?:a[uú]n\s+)?sin\s+confirmar\b|hip[oó]tesis\s+no\s+confirmada\b|sin\s+confirmar\s*:|por\s+confirmar\s*:|unconfirmed\s+hypothesis\b|pendiente\s*:|sin\s+evidencia\b|no\s+hay\s+evidencia\b|sin\s+datos\s+(?:suficientes|disponibles|verificables)\b|contenido\s+(?:de\s+)?plantilla\b|texto\s+de\s+plantilla\b|lorem\s+ipsum\b|unpublished\s+draft\b|no\s+publishable\s+thesis\b|placeholder\b)/i;
 
 const PLACEHOLDER_MARKER =
   /\{\{\s*[^}]+\}\}|\{(?:ticker|empresa|company|nombre|name)\}|\[[^\]]*(?:placeholder|pendiente|por\s+completar|todo|xxx)\b[^\]]*\]/i;
