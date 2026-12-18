@@ -50,6 +50,11 @@ from app.models.community_thesis import (
     CommunityThesisPublication,
 )
 from app.services import thesis_comments as _thesis_comments
+from app.services.community_demo_visibility import (
+    demo_visible,
+    not_demo_author,
+    not_demo_title,
+)
 from app.services.community_thesis_rules import (
     PAYWALL_PREPARED,
     can_read_full,
@@ -112,11 +117,10 @@ def _is_owner(pub: CommunityThesisPublication, tenant_id: int, user_id: str) -> 
 
 
 def _not_demo(column):
-    """El seed demo (demo_*) se ve etiquetado dentro de Comunidad, pero
-    nunca cuenta como actividad real: fuera de las cifras públicas y de
-    los conteos de me gusta/comentarios/forks de cada tesis. Un me gusta
-    o comentario de una persona real sobre una tesis demo sí cuenta."""
-    return or_(column.is_(None), ~column.like("demo\\_%", escape="\\"))
+    """Autor real, ni demo ni de prueba: nunca cuenta como actividad
+    real en cifras públicas ni en me gusta/comentarios/forks. Un me
+    gusta o comentario de una persona real sobre la demo sí cuenta."""
+    return not_demo_author(column)
 
 
 def _author_social(db: Session, pairs: set[tuple[int, str]], tenant_id: int,
@@ -462,6 +466,18 @@ def feed(db: Session, *, limit: int = 50, offset: int = 0,
         (CommunityThesisPublication.tenant_id == tenant_id)
         & (CommunityThesisPublication.user_id == user_id),
     ))
+    if not demo_visible():
+        # Beta honesta: sin opt-in demo, el feed de una persona real no
+        # enseña el seed ni pruebas E2E (lo propio siempre se ve, para
+        # que quien prueba con su cuenta no pierda su publicación).
+        # El total sale del mismo stmt: contador real, cero si no hay
+        # tesis de personas.
+        stmt = stmt.where(or_(
+            (CommunityThesisPublication.tenant_id == tenant_id)
+            & (CommunityThesisPublication.user_id == user_id),
+            and_(_not_demo(CommunityThesisPublication.author_username),
+                 not_demo_title(CommunityThesisPublication.title)),
+        ))
     needle = (query or "").strip()[:120]
     if needle:
         # Sin comodines del usuario: % y _ se buscan literales.
@@ -504,7 +520,7 @@ def feed(db: Session, *, limit: int = 50, offset: int = 0,
     # Búsqueda ambigua: «SAN» casa por subcadena con «santander» o
     # «saneamiento» en cualquier título; la tesis cuyo ticker ES el
     # término buscado va primero, no enterrada por fecha ni por follow.
-    # La demo se ve, pero nunca desplaza actividad real: tras el ticker
+    # Con opt-in demo, nunca desplaza actividad real: tras el ticker
     # exacto y los autores seguidos (elección expresa del lector), las
     # tesis reales van antes que las del seed aunque re-sembrar las
     # refresque y las pondría arriba por fecha.
