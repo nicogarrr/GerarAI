@@ -1,3 +1,5 @@
+import { isPlaceholderThesisText } from './thesis-placeholder';
+
 /** ThesisApprovalService maps approve to ThesisVersion.status = published.
  *  "approved" is an approval-section state; "final" is not publication. */
 export function thesisIsPublic(status: string | null | undefined): boolean {
@@ -37,16 +39,36 @@ const PLACEHOLDER_PARAGRAPHS = new Set([
 
 function meaningfulChars(text: string | null | undefined): number {
     if (!text) return 0;
-    const cleaned = text
-        .split('\n')
-        .map((line) => line.replace(/^#{1,6}\s+/, '').trim())
-        .filter((line) => line && !PLACEHOLDER_PARAGRAPHS.has(line.toLowerCase().replace(/[.\s]+$/, '')))
-        .join(' ')
-        .trim();
-    // El aviso de tesis archivada sustituye al contenido retenido: no es
-    // una tesis publicable aunque el texto del aviso sea largo.
-    if (/^(tesis archivada|archived thesis)\b/i.test(cleaned)) return 0;
-    return cleaned.length;
+    // Unidades de contenido: cada párrafo, encabezado o viñeta se juzga por
+    // separado. Un placeholder largo («Tesis provisional: pendiente de
+    // completar el análisis…») no suma caracteres publicables aunque supere
+    // el mínimo, y tampoco tapa el contenido real de las demás unidades.
+    const units: string[] = [];
+    let prose: string[] = [];
+    const flush = () => {
+        if (prose.length) units.push(prose.join(' '));
+        prose = [];
+    };
+    for (const rawLine of text.split('\n')) {
+        const line = rawLine.trim();
+        if (!line) {
+            flush();
+        } else if (/^#{1,6}\s+/.test(line) || /^(?:[-*+]|\d+[.)])\s+/.test(line)) {
+            flush();
+            units.push(line.replace(/^#{1,6}\s+/, '').trim());
+        } else {
+            prose.push(line);
+        }
+    }
+    flush();
+    return units.reduce((total, unit) => {
+        // El aviso de tesis archivada sustituye al contenido retenido: no es
+        // una tesis publicable aunque el texto del aviso sea largo.
+        if (/^(tesis archivada|archived thesis)\b/i.test(unit)) return total;
+        if (PLACEHOLDER_PARAGRAPHS.has(unit.toLowerCase().replace(/[.\s]+$/, ''))) return total;
+        if (isPlaceholderThesisText(unit)) return total;
+        return total + unit.length;
+    }, 0);
 }
 
 export function thesisContentState(
@@ -83,6 +105,9 @@ export function thesisApproveBlockReason(input: {
     // criterio histórico y manda la puerta de versión del botón.
     if (status && !APPROVABLE_STATUSES.has(status)) return 'not_approvable_status';
     if (withheld) return 'withheld';
-    if (contentState === 'empty') return 'empty_content';
+    // Sin contenido real verificado no se aprueba ni se rechaza: 'empty' es
+    // placeholder/vacío y 'unknown' es que nadie comprobó el contenido de
+    // la versión mostrada. Fail-closed, igual que la puerta del backend.
+    if (contentState !== 'present') return 'empty_content';
     return null;
 }
