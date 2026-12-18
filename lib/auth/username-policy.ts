@@ -59,10 +59,16 @@ export function normalizeUsername(value: string): string {
  */
 export const DEMO_USERNAME_PREFIX = 'demo_';
 
+/** Prefijo de las cuentas de prueba E2E: su contenido se oculta de
+ * Comunidad igual que el seed demo, así que tampoco se puede reclamar
+ * como nombre real (quien lo eligiera saldría oculto sin saberlo). */
+export const E2E_USERNAME_PREFIX = 'e2e_';
+
 export function validateUsernameForClaim(raw: string): { ok: true; username: string } | { ok: false; reason: UsernameInvalid } {
   const checked = validateUsername(raw);
   if (!checked.ok) return checked;
   if (checked.username.startsWith(DEMO_USERNAME_PREFIX)) return { ok: false, reason: 'reserved' };
+  if (checked.username.startsWith(E2E_USERNAME_PREFIX)) return { ok: false, reason: 'reserved' };
   return checked;
 }
 

@@ -93,11 +93,11 @@
     "evidence": "Evidence",
     "hubAlertsSummaryOne": "You have 1 active alert rule. That is your configuration, not the number of open inbox events.",
     "hubShowRest": "See your forums with no discussion yet ({count})",
-    "hubQuietTitle": "There is no discussion in the community yet",
+    "hubQuietTitle": "Community in beta: no real discussion yet",
     "hubQuietFollowedTitle": "Forums of the stocks you follow",
     "hubQuietOwnedTitle": "Forums of companies you already hold",
     "hubQuietSteps": "To get started: pick a company below, open its forum and write your first question or thesis. You do not need market experience to ask.",
-    "hubQuietDemoNote": "If you see theses labelled Demo above, they are examples for testing Community: they do not count as discussion or in public figures.",
+    "hubQuietDemoNote": "There are no theses or comments from real people yet. Demo and test examples are hidden: they do not count as activity or in public figures.",
     "starterTitle": "Start from a template (edit it, it is your draft)",
     "starterThesisLabel": "My thesis",
     "starterThesis": "My thesis on {ticker} is … because … What fact would invalidate it?",
@@ -185,7 +185,7 @@
     "manageThesis": "Manage your thesis",
     "adoptForkHelp": "Adopting follows the author's versions and corrections in your Brain. Creating your own copy gives you a private thesis of yours to edit, without following the author's changes.",
     "demoBadge": "Demo",
-    "demoNotice": "Labelled demo content for testing Community: it is not real activity and does not count in public figures."
+    "demoNotice": "Demo test content, visible only in demo mode: it is not real activity and does not count in public figures."
   },
   "fichaTerminalEmpty": "No financial terminal data yet: it loads with the company's financials.",
   "fichaDirectivaEmpty": "No management commitments recorded yet.",

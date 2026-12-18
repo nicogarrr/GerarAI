@@ -44,6 +44,9 @@ describe('política de nombre de usuario', () => {
     expect(validateUsernameForClaim('Demo_Nuevo')).toMatchObject({ ok: false, reason: 'reserved' });
     expect(validateUsername('demo_lucia')).toMatchObject({ ok: true });
     expect(validateUsernameForClaim('democracia')).toMatchObject({ ok: true });
+    // e2e_* es de las cuentas de prueba: su contenido se oculta de
+    // Comunidad, así que tampoco se reclama como nombre real.
+    expect(validateUsernameForClaim('e2e_lista')).toMatchObject({ ok: false, reason: 'reserved' });
     expect(validateUsernameForClaim('inversor_2026')).toMatchObject({ ok: true });
   });
 });

@@ -1,7 +1,10 @@
-"""Seed demo de Comunidad: etiquetado, idempotente y limpiable.
+"""Seed demo de Comunidad: oculto por defecto, idempotente y limpiable.
 
-La demo se ve dentro de Comunidad para probar el feed con varios
-autores, pero nunca cuenta como actividad real en la puerta pública.
+Con cero usuarios reales, la demo etiquetada era toda la comunidad
+que veía una persona real. Sin opt-in (COMMUNITY_DEMO_VISIBLE=1) no
+sale en feed, recientes ni descubrimiento y nunca cuenta como
+actividad real; con opt-in se ve etiquetada tras lo real. El seed
+sigue en la base de datos: limpiarlo es decisión de su dueño.
 """
 import sqlalchemy as sa
 from sqlalchemy import func, select
@@ -13,6 +16,7 @@ from app.models import (
     CommunityProfile,
     Company,
     CompanyPost,
+    SharedList,
     Tenant,
     ThesisInvestorFollow,
 )
@@ -22,6 +26,8 @@ from app.models.community_thesis import (
     CommunityThesisPublication,
 )
 from app.services import community_profiles as profiles_service
+from app.services import shared_lists as shared_lists_service
+from app.services.thesis_comments import CommentError
 from app.services import community_thesis_service as service
 from app.services import company_forum as forum
 from app.services.activation_funnel import build_activation_funnel
@@ -53,7 +59,7 @@ def _companies(db, tickers):
     db.commit()
 
 
-def test_seed_demo_idempotente_etiquetado_y_fuera_de_conteos_publicos():
+def test_seed_demo_idempotente_oculto_y_fuera_de_conteos_publicos(monkeypatch):
     eng, db = _session()
     try:
         # Solo dos empresas en catálogo: su debate demo se siembra y el
@@ -97,7 +103,8 @@ def test_seed_demo_idempotente_etiquetado_y_fuera_de_conteos_publicos():
         assert all(p.summary.startswith("DEMO") for p in publications)
         assert all(p.visibility == "public" for p in publications)
 
-        # Dentro se ve; fuera no cuenta como actividad real.
+        # Beta honesta: contadores reales a cero y, sin opt-in, una
+        # persona real no ve la demo en ninguna lista de Comunidad.
         assert service.public_summary(db) == {
             "public_theses": 0,
             "authors": 0,
@@ -105,6 +112,23 @@ def test_seed_demo_idempotente_etiquetado_y_fuera_de_conteos_publicos():
             "public_profiles": 0,
         }
         db.info.update(tenant_id=999, user_id="lector", username="lector")
+        feed = service.feed(db)
+        assert feed["total"] == 0
+        assert feed["items"] == []
+        assert profiles_service.discover(db)["profiles"] == []
+        hub = forum.hub(db, "MSFT,NVDA")
+        assert hub["recent"] == []
+        assert hub["followed_recent"] == []
+        assert hub["active"] == []
+        assert hub["followed"] == []
+        assert hub["leaders"] == []
+        assert forum.feed(db, "MSFT")["posts"] == []
+        # El enlace directo al perfil demo sigue resolviendo etiquetado:
+        # ocultar de las listas no borra el seed.
+        assert profiles_service.get_profile(db, "demo_lucia")["followers"] == 0
+
+        # Opt-in claro de staging/demo: se ve etiquetada, sin contar.
+        monkeypatch.setenv("COMMUNITY_DEMO_VISIBLE", "1")
         feed = service.feed(db)
         assert feed["total"] == 6
         assert {item["author"] for item in feed["items"]} == {
@@ -132,8 +156,8 @@ def test_seed_demo_idempotente_etiquetado_y_fuera_de_conteos_publicos():
         # Los tenants demo no diluyen el embudo de activación.
         assert build_activation_funnel(db).tenants_total == 0
 
-        # Debate: visible en recientes (etiquetado en UI), pero no
-        # cuenta como actividad en activos, seguidas ni referentes.
+        # Debate con opt-in: visible en recientes (etiquetado en UI),
+        # pero no cuenta en activos, seguidas ni referentes.
         hub = forum.hub(db, "MSFT,NVDA")
         assert len(hub["recent"]) == 4
         assert all(p["author"].startswith("demo_") for p in hub["recent"])
@@ -178,7 +202,7 @@ def test_cleanup_demo_deja_la_comunidad_como_estaba():
         eng.dispose()
 
 
-def test_la_actividad_real_va_antes_que_la_demo_aunque_se_resiembre():
+def test_la_actividad_real_va_antes_que_la_demo_aunque_se_resiembre(monkeypatch):
     from app.models import KnowledgeDocument
 
     eng, db = _session()
@@ -214,6 +238,16 @@ def test_la_actividad_real_va_antes_que_la_demo_aunque_se_resiembre():
         # …y re-sembrar refresca la demo: no debe desplazar a la real.
         seed_community_demo(db)
         db.info.update(tenant_id=999, user_id="lector", username="lector")
+        # Sin opt-in solo existe la actividad real, también en el total.
+        feed = service.feed(db)
+        assert feed["total"] == 1
+        assert [item["author"] for item in feed["items"]] == ["inversora"]
+        assert [p["username"] for p in
+                profiles_service.discover(db)["profiles"]] == ["inversora"]
+        hub = forum.hub(db, "MSFT")
+        assert [p["author"] for p in hub["recent"]] == ["inversora"]
+        # Con opt-in, la real sigue antes que la demo re-sembrada.
+        monkeypatch.setenv("COMMUNITY_DEMO_VISIBLE", "1")
         feed = service.feed(db)
         assert feed["items"][0]["author"] == "inversora"
         assert {item["author"] for item in feed["items"][1:]} == {
@@ -228,6 +262,54 @@ def test_la_actividad_real_va_antes_que_la_demo_aunque_se_resiembre():
             "public_theses": 1, "authors": 1, "comments": 0,
             "public_profiles": 1,
         }
+    finally:
+        db.close()
+        eng.dispose()
+
+
+def test_listas_e2e_fuera_de_la_biblioteca_sin_opt_in(monkeypatch):
+    """Regresión re-test: listas E2E en la biblioteca de Comunidad.
+
+    Ni la de una cuenta de prueba (e2e_*) ni la titulada «E2E …» creada
+    probando con una cuenta real salen a otra persona; la propia sí se
+    ve (para revocarla) y copiar una oculta por id es el mismo 404.
+    """
+    eng, db = _session()
+    try:
+        def lista(tenant_id, user_id, author, title):
+            row = SharedList(
+                tenant_id=tenant_id, user_id=user_id,
+                author_username=author, kind="model", title=title,
+                description="", visibility="community",
+                items=[{"symbol": "MSFT", "weight_pct": 100.0}],
+                token_hash="x" * 64)
+            db.add(row)
+            db.flush()
+            return row.id
+
+        oculta_autor = lista(7, "e2e-user-1", "e2e_bot", "Cartera de prueba")
+        oculta_titulo = lista(8, "real-2", "inversora", "E2E cartera")
+        lista(8, "real-2", "inversora", "Cartera real")
+        lista(999, "lector", "lector", "E2E mía")
+        db.commit()
+
+        db.info.update(tenant_id=999, user_id="lector", username="lector")
+        titles = {row["title"] for row in
+                  shared_lists_service.community_library(db)["lists"]}
+        assert titles == {"Cartera real", "E2E mía"}
+        for list_id in (oculta_autor, oculta_titulo):
+            try:
+                shared_lists_service.copy_community_list(db, list_id)
+            except CommentError as exc:
+                assert exc.status == 404
+            else:
+                raise AssertionError("lista E2E copiable por id")
+
+        monkeypatch.setenv("COMMUNITY_DEMO_VISIBLE", "1")
+        titles = {row["title"] for row in
+                  shared_lists_service.community_library(db)["lists"]}
+        assert titles == {"Cartera de prueba", "E2E cartera",
+                          "Cartera real", "E2E mía"}
     finally:
         db.close()
         eng.dispose()
