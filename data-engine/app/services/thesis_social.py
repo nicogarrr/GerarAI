@@ -25,7 +25,7 @@ import re
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, case, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -52,6 +52,8 @@ from app.services.community_demo_visibility import (
     demo_visible,
     not_demo_author,
     not_demo_body,
+    not_demo_tenant,
+    not_demo_title,
 )
 from app.services.thesis_social_copy import UNAVAILABLE, message, notice_title, public_alias
 from app.services.thesis_votes import VoteError, votable_thesis
@@ -189,10 +191,29 @@ def _collection_out(
     }
 
 
-def _own_collections(db: Session, tenant_id: int, user_id: str) -> list[ThesisCollection]:
+def _collection_real():
+    """Colección real: ni autor/nombre/descripción de prueba ni tenant
+    demo. Las colecciones públicas eran la única lista de Comunidad
+    sin este filtro: una colección «[E2E] …» o de ``demo_*`` salía en
+    la bandeja como actividad de un miembro más."""
+    return and_(
+        not_demo_author(ThesisCollection.author_username),
+        not_demo_title(ThesisCollection.name),
+        not_demo_title(ThesisCollection.description),
+        not_demo_tenant(ThesisCollection.tenant_id),
+    )
+
+
+def _own_collections(db: Session, tenant_id: int, user_id: str,
+                     *, visible_only: bool = False) -> list[ThesisCollection]:
+    # visible_only para pintar (bandeja y «guardar en»): lo propio de
+    # prueba tampoco se ve sin opt-in, como tus listas E2E. El conteo
+    # del máximo sigue sobre todas, para no crear por encima del tope
+    # con colecciones ocultas.
     return list(db.scalars(
         select(ThesisCollection)
-        .where(ThesisCollection.tenant_id == tenant_id, ThesisCollection.user_id == user_id)
+        .where(ThesisCollection.tenant_id == tenant_id, ThesisCollection.user_id == user_id,
+               *(_collection_real(),) if visible_only and not demo_visible() else ())
         .order_by(ThesisCollection.created_at, ThesisCollection.id)
         .execution_options(include_all_tenants=True)
     ).all())
@@ -200,12 +221,17 @@ def _own_collections(db: Session, tenant_id: int, user_id: str) -> list[ThesisCo
 
 def list_collections(db: Session) -> dict:
     tenant_id, user_id = _identity(db)
-    mine = _own_collections(db, tenant_id, user_id)
+    mine = _own_collections(db, tenant_id, user_id, visible_only=True)
+    # Sin opt-in, fuera demo/E2E antes del límite (si no, 20 colecciones
+    # de prueba recientes tapaban las reales); con opt-in van etiquetadas
+    # en la bandeja y detrás de las reales.
     public_rows = db.scalars(
         select(ThesisCollection)
         .where(ThesisCollection.visibility == "public",
-               ThesisCollection.tenant_id != tenant_id)
-        .order_by(ThesisCollection.created_at.desc(), ThesisCollection.id.desc())
+               ThesisCollection.tenant_id != tenant_id,
+               *(() if demo_visible() else (_collection_real(),)))
+        .order_by(case((_collection_real(), 0), else_=1),
+                  ThesisCollection.created_at.desc(), ThesisCollection.id.desc())
         .limit(20)
         .execution_options(include_all_tenants=True)
     ).all()
@@ -1140,7 +1166,7 @@ def social_state(db: Session, ticker: str) -> dict:
     tenant_id, user_id = _identity(db)
     thesis = _thesis(db, ticker)
     collections = []
-    for row in _own_collections(db, tenant_id, user_id):
+    for row in _own_collections(db, tenant_id, user_id, visible_only=True):
         contains = db.scalar(
             select(ThesisCollectionItem.id).where(
                 ThesisCollectionItem.collection_id == row.id,

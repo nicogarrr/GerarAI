@@ -13,6 +13,7 @@ import {
   type ThesisSocialNotification,
   type ThesisSocialOverview,
 } from '@/lib/actions/thesis-social.actions';
+import { isCommunityDemoAuthor, isCommunityDemoTitle } from '@/lib/research/community-demo';
 
 /**
  * Bandeja social de tesis en Comunidad: notificaciones de actualizaciones
@@ -156,12 +157,33 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
     }
   });
 
+  const isDemoCollection = (collection: ThesisCollection) =>
+    isCommunityDemoAuthor(collection.author)
+    || isCommunityDemoTitle(collection.name)
+    || isCommunityDemoTitle(collection.description);
+  const hasDemo = [...collections, ...overview.public_collections]
+    .some(isDemoCollection);
+
   const collectionCard = (collection: ThesisCollection) => (
     <li key={collection.id} className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid={`thesis-collection-${collection.id}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="flex min-w-0 items-center gap-2 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">
           <Bookmark aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
           {collection.name}
+          {isDemoCollection(collection) ? (
+            <span className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-sm font-semibold uppercase tracking-wide text-teal-300" data-testid="community-demo-badge">
+              {t('research.communityTheses.demoBadge')}
+            </span>
+          ) : null}
+          {/* En las tuyas, quién la ve: privada (solo tú) o pública
+              para miembros. En las ajenas ya lo dice la sección. */}
+          {collection.mine ? (
+            <span className="text-sm font-normal text-gray-400">
+              {collection.visibility === 'public'
+                ? t('research.communityTheses.public')
+                : t('research.communityTheses.private')}
+            </span>
+          ) : null}
         </p>
         {collection.mine ? (
           <button
@@ -221,6 +243,11 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
         ) : null}
       </div>
       {error && changes?.source === overview ? <p className="mt-2 text-sm text-red-300" role="alert">{error}</p> : null}
+      {hasDemo ? (
+        <p className="mt-3 rounded-lg border border-teal-500/30 bg-teal-500/5 px-3 py-2 text-sm text-gray-300" data-testid="community-demo-notice" role="status">
+          {t('research.communityTheses.demoNotice')}
+        </p>
+      ) : null}
       {notifications.length === 0 ? null : (
         <ul className="mt-3 flex flex-col gap-3">
           {notifications.map((notification) => (

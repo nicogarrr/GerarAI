@@ -165,7 +165,9 @@ test('sin opt-in tampoco hay enlace directo ni comentarios demo/E2E', () => {
   const comments = source('data-engine/app/services/thesis_comments.py');
   assert.match(comments, /is_demo_author\(row\.author_username\)/);
   const forum = source('data-engine/app/services/company_forum.py');
-  assert.match(forum, /is_demo_body\(parent\.body\)/);
+  // El hilo directo usa _demo_post (autor/cuerpo/tenant), no solo cuerpo.
+  assert.match(forum, /_demo_post\(db, parent\)/);
+  assert.match(forum, /is_demo_body\(row\.body\)/);
   const social = source('data-engine/app/services/thesis_social.py');
   assert.match(social, /not_demo_body\(CompanyPost\.body\)/);
   // Username único: sin alias de foro aparte y demo/e2e no reclamables.
@@ -192,4 +194,56 @@ test('identidad prueba_e2e y seguidos tampoco salen sin opt-in', () => {
   const unit = source('data-engine/tests/test_community_demo_visibility.py');
   assert.match(unit, /prueba_e2e_gerarai/);
   assert.match(unit, /democracia/);
+});
+
+test('colecciones y listas demo no salen como actividad real y la visibilidad se lee', () => {
+  // Colecciones públicas: era la única lista sin filtro demo/E2E.
+  const social = source('data-engine/app/services/thesis_social.py');
+  assert.match(social, /def _collection_real\(\)/);
+  assert.match(social, /not_demo_author\(ThesisCollection\.author_username\)/);
+  assert.match(social, /not_demo_title\(ThesisCollection\.name\)/);
+  assert.match(social, /not_demo_title\(ThesisCollection\.description\)/);
+  assert.match(social, /not_demo_tenant\(ThesisCollection\.tenant_id\)/);
+  assert.match(social, /visible_only=True/);
+
+  // En modo demo, listas y colecciones van con insignia y aviso, como
+  // tesis/perfiles/foro; y tus listas/colecciones dicen quién las ve.
+  for (const file of [
+    'components/research/SharedListsPanel.tsx',
+    'components/research/ThesisSocialInbox.tsx',
+  ]) {
+    const panel = source(file);
+    assert.match(panel, /isCommunityDemoAuthor/, file);
+    assert.match(panel, /isCommunityDemoTitle/, file);
+    assert.match(panel, /data-testid="community-demo-badge"/, file);
+    assert.match(panel, /data-testid="community-demo-notice"/, file);
+  }
+  const lists = source('components/research/SharedListsPanel.tsx');
+  assert.match(lists, /list\.visibility === 'community'/);
+  const inbox = source('components/research/ThesisSocialInbox.tsx');
+  assert.match(inbox, /collection\.visibility === 'public'/);
+
+  // Tesis de biblioteca en el hub y tesis/listas del perfil: insignia
+  // demo también ahí, no solo en el feed.
+  const hub = source('app/(root)/comunidad/page.tsx');
+  assert.match(hub, /isCommunityDemoTitle\(thesis\.title\)/);
+  const profile = source('app/(root)/comunidad/inversor/[username]/page.tsx');
+  assert.match(profile, /isCommunityDemoTitle\(thesis\.title\)/);
+  assert.match(profile, /isCommunityDemoTitle\(list\.title\)/);
+
+  // «Pública» a secas se leía como internet: las etiquetas dicen
+  // miembros, y la lista solo-enlace dice que no pide cuenta.
+  const es = JSON.parse(source('lib/i18n/messages/es/research.json'));
+  const en = JSON.parse(source('lib/i18n/messages/en/research.json'));
+  const esUi = JSON.parse(source('lib/i18n/messages/es/ui.json'));
+  const enUi = JSON.parse(source('lib/i18n/messages/en/ui.json'));
+  assert.match(es.communityTheses.public, /miembros/);
+  assert.match(es.communityTheses.private, /solo tú/);
+  assert.match(es.sharedLists.visibilityLink, /sin cuenta/);
+  assert.match(es.sharedLists.visibilityCommunity, /miembros/);
+  assert.match(esUi.thesisSocial.publicCollections, /miembros/);
+  assert.match(en.communityTheses.public, /members/);
+  assert.match(en.communityTheses.private, /only you/);
+  assert.match(en.sharedLists.visibilityLink, /no account/);
+  assert.match(enUi.thesisSocial.publicCollections, /members/);
 });
