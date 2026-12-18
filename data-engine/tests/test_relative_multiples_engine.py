@@ -576,14 +576,21 @@ def test_relative_engine_needs_a_real_price(db):
     assert result["missing_inputs"] == ["current_price"]
 
 
-def test_relative_engine_needs_shares(db):
+def test_relative_engine_without_shares_still_reads_per(db):
+    """Sin shares_diluted el PER (precio/BPA) sigue calculable: la pantalla
+    corre con headline PER y los multiplos agregados/EV salen N/D con su
+    motivo, en vez de tumbar tambien la lectura por accion que si existe."""
     company = _company(db, "RELNOSHARES")
     _facts(db, company, {k: v for k, v in SUBJECT_FACTS.items() if k != "shares_diluted"})
     _peers(db)
     result = _value(db, company)
 
-    assert result["status"] == "insufficient_data"
-    assert result["missing_inputs"] == ["shares_diluted"]
+    assert result["status"] == "ok"
+    assert result["missing_inputs"] == []
+    assert result["trace"]["headline_multiple"] == "pe"
+    assert result["base_value"] is not None
+    ev_screen = result["trace"]["screens"]["ev_to_ebitda"]
+    assert ev_screen["implied_value_per_share"]["median"] is None
 
 
 def test_relative_engine_refuses_an_adr_without_a_ratio(db):
