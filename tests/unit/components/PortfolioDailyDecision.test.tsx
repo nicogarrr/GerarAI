@@ -89,6 +89,11 @@ describe('PortfolioDailyDecision (decisión diaria sin ruido)', () => {
         });
         render(<PortfolioDailyDecision summary={s} />);
         expect(screen.getByTestId('portfolio-daily-decision').textContent).toMatch(/Última foto \(11 dic 2026\): \+1,23\s?%/);
+        // Con cierre de otro día el título no se fecha «Hoy» ni el
+        // «sin acciones» dice «hoy».
+        expect(screen.getByText('Última sesión')).toBeInTheDocument();
+        expect(screen.getByText('Sin acciones pendientes')).toBeInTheDocument();
+        expect(screen.queryByText('Sin acciones hoy')).not.toBeInTheDocument();
     });
 });
 

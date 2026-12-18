@@ -801,6 +801,8 @@
       "ambiguousFlows": "there are ambiguous or unexplained cash flows in the stretch",
       "unknownFlow": "an external flow is missing for a snapshot in the stretch and is not invented as zero",
       "incompleteSnapshot": "a snapshot in the stretch is incomplete (stale cash or unvalued positions) and its net worth is not comparable",
+      "staleCash": "cash in a snapshot of the stretch comes from an old statement and was left out of net worth: sync IBKR or import a later statement to compute it",
+      "unvaluedPositions": "a snapshot in the stretch has unvalued positions and its net worth is not comparable: refresh prices to compute it",
       "nonPositiveStart": "net worth at the start of the stretch is not positive",
       "noRoot": "the IRR does not converge with the recorded flows",
       "unavailable": "verified snapshots or dated flows are insufficient"
@@ -1678,7 +1680,9 @@
   },
   "decision": {
     "title": "Today",
+    "titleStale": "Latest session",
     "noActions": "No actions today",
+    "noActionsStale": "No pending actions",
     "changedDaily": "Latest snapshot ({date}): {pct} ({amount})",
     "costReview": "Cost to verify",
     "valuationHold": "Valuation suspended: {tickers}",

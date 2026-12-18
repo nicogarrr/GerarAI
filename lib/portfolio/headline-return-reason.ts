@@ -15,6 +15,8 @@ const REASON_KEYS: Record<string, Parameters<TranslateFn>[0]> = {
     flujos_ambiguos: 'portfolio.tearsheetExtra.performanceReasons.ambiguousFlows',
     flujo_desconocido: 'portfolio.tearsheetExtra.performanceReasons.unknownFlow',
     foto_incompleta: 'portfolio.tearsheetExtra.performanceReasons.incompleteSnapshot',
+    caja_antigua: 'portfolio.tearsheetExtra.performanceReasons.staleCash',
+    posiciones_sin_valorar: 'portfolio.tearsheetExtra.performanceReasons.unvaluedPositions',
     nav_inicial_no_positivo: 'portfolio.tearsheetExtra.performanceReasons.nonPositiveStart',
     xirr_sin_raiz: 'portfolio.tearsheetExtra.performanceReasons.noRoot',
 };

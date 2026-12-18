@@ -1982,6 +1982,21 @@ class IBKRImportService:
                     cash_rows_skipped += 1
                     continue
                 cash = db.scalar(select(CashBalance).where(CashBalance.currency == currency))
+                cash_day = _date(raw_cash_date)
+                if (
+                    cash is not None
+                    and cash.source == "ibkr_flex"
+                    and cash.as_of is not None
+                    and cash.as_of > cash_day
+                ):
+                    # Extracto mas antiguo que el saldo ya guardado: la caja
+                    # no retrocede (la misma guarda que las posiciones con
+                    # statement_as_of). Sin ella, reimportar un Flex viejo
+                    # dejaba la caja fechada dias antes que las posiciones
+                    # refrescadas y el total mezclaba dos fotos.
+                    rows_skipped += 1
+                    cash_rows_skipped += 1
+                    continue
                 imported_cash_currencies.add(currency)
                 if cash is None and abs(_decimal(_attr(element, "endingCash", "cash", "balance"))) < Decimal("0.005"):
                     # Polvo de redondeo (1e-5): no crea una divisa fantasma.

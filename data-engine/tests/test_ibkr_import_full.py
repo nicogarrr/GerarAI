@@ -161,6 +161,23 @@ def test_extracto_antiguo_no_retrocede_la_posicion(db, encolados):
     assert posicion.statement_as_of == date(2026, 4, 1)
 
 
+def test_extracto_antiguo_no_retrocede_la_caja(db, encolados):
+    caja = CashBalance(
+        currency="USD", balance=Decimal("999.99"),
+        as_of=date(2026, 4, 1), source="ibkr_flex",
+    )
+    db.add(caja)
+    db.commit()
+    # El extracto (31 de marzo) es anterior al saldo ya guardado
+    # (1 de abril): la caja no retrocede ni en importe ni en fecha,
+    # igual que la posición con statement_as_of posterior.
+    resultado = IBKRImportService().import_flex_xml(db, _flex(_POSICION_AAPL, _CAJA_USD))
+    assert resultado["cash_imported"] == 0
+    db.refresh(caja)
+    assert caja.balance == Decimal("999.99")
+    assert caja.as_of == date(2026, 4, 1)
+
+
 def test_reconcile_sin_attestacion_bloquea_y_no_borra(db, encolados):
     company = _emisor(db, ticker="MSFT")
     posicion = Position(

@@ -167,3 +167,21 @@ def test_thesis_memo_masks_review_cost_and_dates_stored_price(monkeypatch):
     assert '100 USD' not in text
     assert 'Plusvalía latente' not in text
     assert '25.53 USD (2026-12-16)' in text
+
+
+def test_masked_cost_with_ledger_estimate_draws_labelled_line(monkeypatch):
+    """Same labelled estimate Cartera shows (cost_derived): the chart
+    draws it with its notice instead of a hole next to a panel that
+    does show the figure."""
+    _patch_reviews(monkeypatch, {1: {
+        'status': 'review_required', 'message': 'Coste pendiente de revisión',
+        'cost_unit_verified': True,
+        'cost_derived': {'average_cost': 87.5, 'currency': 'USD',
+                         'basis': 'trades_ledger', 'trades_quantity': 10},
+    }})
+    result = svc.stored_holding(
+        DB([ibkr_position()]),
+        SimpleNamespace(id=1, currency='USD'),
+    )
+    assert result['average_cost'] == 87.5
+    assert 'estimado desde tus operaciones' in result['notice']

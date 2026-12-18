@@ -226,9 +226,10 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
     const averageCost = inVisibleUnit(rawAverageCost, eventData?.averageCostCurrency);
     // Aviso de calidad del dato: solo cuando hay posición pero el coste medio no es comparable
     // (sin línea «Tu precio medio»). No es una etiqueta de fuente.
-    const holdingNotice = averageCost == null
-        ? (eventData?.holdingNotice ?? (rawAverageCost != null ? t('research.chart.holdingNotice') : null))
-        : null;
+    // Con estimación derivada la línea se dibuja Y su aviso se enseña:
+    // ocultarlo la presentaba como coste verificado.
+    const holdingNotice = eventData?.holdingNotice
+        ?? (averageCost == null && rawAverageCost != null ? t('research.chart.holdingNotice') : null);
     // Aviso de recorte del timeline (#6009): el tramo puede no mostrar todos
     // los eventos. Distinto del holdingNotice (calidad del coste medio).
     const eventsNotice = rangeEventData?.eventsNotice ?? null;

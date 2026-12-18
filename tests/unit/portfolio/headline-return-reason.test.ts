@@ -14,6 +14,11 @@ describe('headlineReturnReasonText', () => {
             .toBe('portfolio.tearsheetExtra.performanceReasons.noContinuousStretch');
         expect(headlineReturnReasonText(t, 'xirr_sin_raiz', null))
             .toBe('portfolio.tearsheetExtra.performanceReasons.noRoot');
+        // Motivos accionables separados: caja antigua vs sin valorar.
+        expect(headlineReturnReasonText(t, 'caja_antigua', null))
+            .toBe('portfolio.tearsheetExtra.performanceReasons.staleCash');
+        expect(headlineReturnReasonText(t, 'posiciones_sin_valorar', null))
+            .toBe('portfolio.tearsheetExtra.performanceReasons.unvaluedPositions');
     });
 
     it('el tramo corto declara sus días', () => {
