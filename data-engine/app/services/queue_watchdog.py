@@ -532,11 +532,15 @@ def tick_result(client: Any, *, namespace: str, queues: tuple[str, ...], now: da
 def _message(item: dict[str, Any]) -> tuple[str, str, str]:
     title = f"Cola {item['queue']} atascada"
     if item.get("no_consumer"):
+        # Tambien con lo medido, como la rama generica: la variacion neta es
+        # uno de los dos criterios del atasco y el operador la necesita para
+        # distinguir cola parada de cola que crece sin consumidor.
         message = (
             f"La cola {item['queue']} tiene {item['depth']} mensajes pendientes y NINGUN "
             f"consumidor activo (sin lease de consumo reciente); el mensaje en cabeza lleva "
-            f"{item['ready_age_seconds']:.0f} s listo. Comprobar que el worker de esa cola "
-            "esta arrancado y sano (docker ps / logs)."
+            f"{item['ready_age_seconds']:.0f} s listo y la variacion neta de profundidad "
+            f"entre ticks es {item['net_rate_per_s']} msg/s. Comprobar que el worker de "
+            "esa cola esta arrancado y sano (docker ps / logs)."
         )
         return "high", f"Cola {item['queue']} sin consumidor", message
     message = (
