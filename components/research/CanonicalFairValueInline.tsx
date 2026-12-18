@@ -21,6 +21,10 @@ export type CanonicalFairValueInlineProps = {
   label?: string | null;
   asOf?: string | null;
   publishable?: boolean;
+  /** Aviso de banda de plausibilidad: la cifra no es señal publicable
+   *  aunque `publishable` llegue a true (misma regla que la cobertura de
+   *  cartera); sin esto la fila se pintaba firme y el contador decía 0. */
+  plausibilityWarning?: boolean;
   stale?: boolean;
   /** Extremo no publicable en cuarentena: sin cifra, con motivo visible. */
   quarantined?: boolean;
@@ -52,6 +56,7 @@ export function CanonicalFairValueInline({
   label = null,
   asOf = null,
   publishable = false,
+  plausibilityWarning = false,
   stale = false,
   quarantined = false,
   warnings,
@@ -67,11 +72,12 @@ export function CanonicalFairValueInline({
   const t = createTranslator(locale);
   const { formatMarketDate, formatNumber, formatPercent, formatPrice } = createFormatters(locale);
 
+  const effectivePublishable = publishable && !plausibilityWarning;
   const rawHasValue = typeof value === 'number' && Number.isFinite(value) && value > 0;
   // Cuarentena general también en la superficie: extremo no publicable
   // (declarado por el llamador o deducido de un potencial fuera de
   // [-80 %, +400 %]) no pinta cifra ni avisos con la cifra dentro.
-  const extremeUpside = !publishable && typeof upsidePct === 'number'
+  const extremeUpside = !effectivePublishable && typeof upsidePct === 'number'
     && Number.isFinite(upsidePct) && plausibleUpsidePct(upsidePct) === null;
   const isQuarantined = rawHasValue && (quarantined || extremeUpside);
   const hasValue = rawHasValue && !isQuarantined;
@@ -96,21 +102,21 @@ export function CanonicalFairValueInline({
     ? t('researchShared.canonicalFairValue.statusQuarantined')
     : !hasValue
     ? t('researchShared.canonicalFairValue.statusNoData')
-    : !publishable
+    : !effectivePublishable
       ? t('researchShared.canonicalFairValue.statusIndicative')
       : stale
         ? t('researchShared.canonicalFairValue.statusStale')
         : t('researchShared.canonicalFairValue.statusPublishable');
 
   const badgeVariant: 'default' | 'outline' =
-    hasValue && publishable && !stale ? 'default' : 'outline';
+    hasValue && effectivePublishable && !stale ? 'default' : 'outline';
 
   // Una sola indicación donde la cifra decide (criterio 12-dic): en listas
   // (compact) la insignia solo marca la excepción (orientativo/antiguo);
   // «Publicable» es el caso normal y repetía lo que ya dice la línea de
   // procedencia. Sin cifra no hay insignia ni línea de procedencia: el
   // «Sin datos» se dice una vez, no tres (cifra + insignia + SIN_DATOS).
-  const showBadge = isQuarantined || (hasValue && (!compact || !publishable || stale));
+  const showBadge = isQuarantined || (hasValue && (!compact || !effectivePublishable || stale));
 
   const formattedValue = hasValue
     ? currency && isValidCurrencyCode(currency)
@@ -122,7 +128,7 @@ export function CanonicalFairValueInline({
   // ([-80 %, +400 %]) no se pinta aunque un llamador lo calcule sin guarda.
   // Potencial solo con valor publicable: junto a «Orientativo» un % de
   // margen/potencial se lee como señal decisoria de una cifra retenida.
-  const hasUpside = publishable && plausibleUpsidePct(upsidePct) !== null;
+  const hasUpside = effectivePublishable && plausibleUpsidePct(upsidePct) !== null;
   const formattedLabel = label ? valuationSummaryText(fairValueLabelText(label, locale), locale) : null;
   const dateText = asOf ? formatMarketDate(asOf) : t('researchShared.canonicalFairValue.noDate');
 
