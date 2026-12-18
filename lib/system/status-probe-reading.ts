@@ -19,6 +19,28 @@
 
 export type ClientProbeStatus = 'ok' | 'degraded' | 'down' | 'unknown';
 
+/**
+ * Presupuestos anidados de UNA sola sonda (2026-12-18): readiness decía
+ * «ready 12/12» mientras /api/backend-status seguía «down» porque cada
+ * ruta medía el mismo /health/ready con un reloj distinto (5 s frente a
+ * 3 s, bajo presión de pool la respuesta cae entre ambos) y la banda
+ * abortaba a los 5 s, justo cuando la sonda servidor aún podía
+ * responder. Una sola fuente exige un solo presupuesto servidor para
+ * readiness y backend-status, y un presupuesto cliente mayor que lo
+ * contiene: si el cliente aborta antes, pinta «sin comprobar» sobre un
+ * estado que el servidor estaba a punto de confirmar.
+ */
+export const BACKEND_PROBE_TIMEOUT_MS = 5_000;
+
+/** Cliente (banda y /estado): contiene al presupuesto servidor + red. */
+export const PROBE_CLIENT_TIMEOUT_MS = 8_000;
+
+/** Cadencia de refresco cliente compartida por banda y /estado. La
+ * caché servidor de 15 s coalesce pestañas: sondear cada 60 s no
+ * amplifica contra el motor, y /estado ya no se queda con el estado
+ * del SSR para siempre tras una recuperación. */
+export const PROBE_POLL_MS = 60_000;
+
 /** Lecturas seguidas sin confirmar antes de pintar «sin comprobar». */
 export const PROBE_UNKNOWN_CONFIRMATIONS = 2;
 
