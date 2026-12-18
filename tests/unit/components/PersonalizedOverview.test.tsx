@@ -907,7 +907,7 @@ describe('PersonalizedOverview', () => {
     });
 
     it('la cabecera omite la fecha del hecho si es la misma que la de entrega', async () => {
-        setup({ trig: [triggered({ eventDate: '2026-10-27T10:00:00Z', eventForm: '10-K' }), triggered({ id: 2, eventDate: '2025-01-05T10:00:00Z', eventForm: '10-Q' })], alerts: [rule('1')] });
+        setup({ trig: [triggered({ eventDate: '2026-10-27T10:00:00Z', eventForm: '10-K' }), triggered({ id: 2, eventDate: '2025-01-05T10:00:00Z', eventForm: '10-Q', sourceUrl: 'https://sec.gov/doc?doc=10-q-2025' })], alerts: [rule('1')] });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
         // La 10-K encabeza «Qué ha cambiado» sin fecha repetida y no se
