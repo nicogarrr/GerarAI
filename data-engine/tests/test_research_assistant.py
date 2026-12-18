@@ -136,9 +136,10 @@ def test_connector_summary_cannot_become_attributed_headline(db, monkeypatch):
     def ingest_stub(self, session, items, default_source="feed", connector=None,
                     date_source_label=None, source_headline=None,
                     news_lane=None, macro_theme=None, detect_company=True,
-                    llm_deadline=None):
+                    llm_deadline=None, *, is_public):
+        assert is_public is True  # El conector declara el alcance de la ingesta pública.
         for item in items:
-            metadata = {"date_source": date_source_label or "source"}
+            metadata = {"date_source": date_source_label or "source", "public": is_public}
             if connector:
                 metadata["connector"] = connector
             headline = source_headline or item.title
@@ -434,3 +435,68 @@ def test_assistant_keeps_retrieval_limitations_without_citations(db, monkeypatch
     assert result["status"] == "insufficient_data"
     assert any("búsqueda documental" in note for note in result["missing_data"])
     assert "provider details" not in result["answer"]
+
+
+@pytest.mark.parametrize(('source_type', 'primary'), [
+    ('news', False), ('news_about_sec', False), ('unknown', False),
+    ('regulatory', True), ('company_ir', True),
+])
+def test_primary_source_requires_document_provenance_not_merely_a_date_and_url(db, monkeypatch, source_type, primary):
+    import asyncio
+
+    from app.models.entities import DocumentChunk
+    from app.services.research_assistant_narrative import synthesize
+    from app.services.unified_retrieval import UnifiedResult
+
+    monkeypatch.setattr('app.services.unified_retrieval.retrieve_unified', lambda *_, **__: UnifiedResult())
+    tenant, _, company = setup(db)
+    doc = Document(tenant_id=tenant.id, company_id=company.id, title='Documento sobre ASTS',
+                   source_type=source_type, source_url='https://publisher.example/investor/analysis',
+                   published_at=datetime(2026, 12, 16, tzinfo=UTC))
+    db.add(doc)
+    db.flush()
+    text = ('El regulador registró el contrato de espectro de ASTS.' if primary else
+            'Nuestra opinión editorial sobre el contrato de ASTS es que se anunciará pronto y no está confirmado.')
+    db.add(DocumentChunk(tenant_id=tenant.id, document_id=doc.id, chunk_index=0, text=text, token_count=20))
+    db.commit()
+    payload = AssistantRequest(mode='guide', ticker='ASTS', question='¿Qué sabemos sobre el contrato de ASTS?')
+    result = answer(db, payload)
+    assert result['status'] == 'answered' and len(result['citations']) == 1
+    citation = result['citations'][0]
+    assert citation['source_type'] == source_type and citation['is_primary'] is primary
+    assert citation['excerpt'] == text
+    by_key = {section['key']: section for section in result['sections']}
+    if primary:
+        assert by_key['facts']['citation_ids'] == [citation['id']]
+        assert 'Fuente primaria documental disponible' in result['answer'] and not result['missing_data']
+    else:
+        assert 'facts' not in by_key and by_key['inferences']['citation_ids'] == [citation['id']]
+        assert 'Fuente primaria no consultada' in result['answer'] and result['missing_data']
+        assert 'fuente no primaria' in AssistantResponse.model_validate(result).citations[0].source
+
+        class NoProvider:
+            @property
+            def name(self):
+                pytest.fail('el contexto editorial no activa síntesis')
+
+        assert asyncio.run(synthesize(db, payload, result, provider=NoProvider())) == result
+
+
+@pytest.mark.parametrize(('doc_type', 'url', 'primary'), [
+    ('article', 'https://www.sec.gov/Archives/a', False),
+    ('filing', 'https://publisher.example/investor/analysis', False),
+    ('filing', 'https://www.sec.gov/Archives/a', True),
+])
+def test_verified_rag_passage_requires_primary_type_and_attributed_regulator(db, monkeypatch, doc_type, url, primary):
+    from app.services.research_assistant_service import _rag_document_citations
+    from app.services.unified_retrieval import RetrievedPassage, UnifiedResult
+
+    tenant, _, company = setup(db)
+    passage = RetrievedPassage(origin='knowledge_rag_v2', text='El documento registra el contrato de ASTS.',
+                               title='Pasaje verificado', doc_type=doc_type, source_uri=url,
+                               verified=True, published_date='2026-12-16', point_id='test')
+    monkeypatch.setattr('app.services.unified_retrieval.retrieve_unified',
+                        lambda *_, **__: UnifiedResult(passages=[passage], abstain=False))
+    citations = _rag_document_citations(db, company, tenant.id, '¿Qué se sabe del contrato?', unavailable=[])
+    assert len(citations) == 1 and citations[0]['is_primary'] is primary
+    assert citations[0]['source_type'] == doc_type

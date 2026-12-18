@@ -56,20 +56,17 @@ def _prompt_payload(payload, citations: list[dict]) -> dict:
 async def synthesize(db, payload, baseline: dict, *, provider=None) -> dict:
     if baseline["status"] != "answered" or not baseline["citations"]:
         return baseline
-    # Structured local calculations already contain their answer. Never spend
-    # or rewrite a DCA reading as a generic research quotation.
-    if not any(c["kind"] in {"document_chunk", "financial_fact"} for c in baseline["citations"]):
+    # Keep news and editorial passages in their attributed deterministic
+    # baseline. Only primary documentary evidence can be rewritten; otherwise
+    # a literal editorial quote could read as the assistant's conclusion.
+    citations = [c for c in baseline["citations"] if c.get("is_primary") is True]
+    if not citations or len(citations) != len(baseline["citations"]):
         return baseline
     provider = provider or create_chat_llm_provider()
     if provider.name == "disabled":
         return baseline
     budget = BudgetController()
     if not budget.can_spend(db, 0.02):
-        return baseline
-    citations = baseline["citations"]
-    # News headlines alone cannot verify the underlying event. Deterministic
-    # cited headlines already appear in baseline, so no LLM call is needed.
-    if not any(c["kind"] in {"document_chunk", "financial_fact"} for c in citations):
         return baseline
     system = (
         "Eres un asistente de investigación en español. Usa SOLAMENTE la evidencia indicada. "

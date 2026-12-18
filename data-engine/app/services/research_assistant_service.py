@@ -31,6 +31,7 @@ from app.services.news_story_cluster import (
     exact_key,
     same_story,
 )
+from app.services.source_hierarchy_service import SOURCE_TIER_BY_TYPE, source_tier_key
 from app.services.text_clip import clip_words
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.valuation.margin_convention import (
@@ -279,6 +280,19 @@ def _rank(citations: list[dict], question: str, ticker: str, company_name: str |
     return [citation for score, citation in ranked if score == best]
 
 
+_PRIMARY_DOCUMENT_TYPES = frozenset({
+    key for key, tier in SOURCE_TIER_BY_TYPE.items()
+    if tier in {"tier_1_regulatory", "tier_2_company"}
+}) | {"regulatory"}
+
+
+def _document_provenance(source_type: str | None, *, primary_allowed: bool = True) -> dict:
+    # Match the stored type as a whole; `news_about_sec` and a plausible URL
+    # do not make an editorial a filing. Unknown types fail closed.
+    kind = (source_type or "").strip().casefold()
+    return {"source_type": source_type, "is_primary": primary_allowed and kind in _PRIMARY_DOCUMENT_TYPES}
+
+
 def _rag_document_citations(
     db: Session, company: Company, tenant_id: int, question: str, *, unavailable: list[str],
 ) -> list[dict]:
@@ -348,6 +362,13 @@ def _rag_document_citations(
                     "url": url,
                     "as_of": p.as_of or p.published_date or "fecha sin datos",
                     "excerpt": clip_words(p.text, 450, ellipsis=""),
+                    # A verified index passage proves the match to the stored
+                    # text, not who published it. For virtual filings require
+                    # in addition a known regulator URL and a recorded date.
+                    **_document_provenance(p.doc_type, primary_allowed=(
+                        bool(_url(p.source_uri) and re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:T.*)?", p.published_date or p.as_of or ""))
+                        and source_tier_key(url=p.source_uri) == "tier_1_regulatory"
+                    )),
                 }
             )
         elif p.origin == "legacy_vector" and type(p.entity_id) is int:
@@ -370,6 +391,7 @@ def _rag_document_citations(
                     ),
                     "as_of": doc.published_at.isoformat(),
                     "excerpt": clip_words(chunk.text, 450, ellipsis=""),
+                    **_document_provenance(doc.source_type),
                 }
             )
     return citations
@@ -397,7 +419,8 @@ def _evidence(
         citations.append({"id": f"financial_fact:{row.id}", "kind": "financial_fact",
                           "source": document.title, "url": _url(document.source_url),
                           "as_of": f"{row.fiscal_year or 'año no indicado'} {row.period}",
-                          "excerpt": f"{row.metric}: {row.value} {row.unit}"})
+                          "excerpt": f"{row.metric}: {row.value} {row.unit}",
+                          **_document_provenance(document.source_type)})
     news = db.scalars(select(NewsEvent).where(
         NewsEvent.tenant_id == tenant_id, NewsEvent.company_id == company.id,
     ).order_by(desc(NewsEvent.date)).limit(200)).all()
@@ -429,7 +452,8 @@ def _evidence(
                               chunk_id=chunk.id,
                               page_start=getattr(chunk, "page_number", None),
                           ),
-                          "as_of": doc.published_at.isoformat(), "excerpt": clip_words(chunk.text, 450, ellipsis="")})
+                          "as_of": doc.published_at.isoformat(), "excerpt": clip_words(chunk.text, 450, ellipsis=""),
+                          **_document_provenance(doc.source_type)})
     citations.extend(_thesis_citations(db, company, tenant_id))
     ranked_sql = _rank(citations, question, company.ticker, company.name)
     if not rag_citations:
@@ -633,31 +657,47 @@ def answer(db: Session, payload) -> dict:
         return response
     # The deterministic baseline quotes only retrieved, tenant-validated rows.
     # It is not an LLM conclusion and does not elevate a headline to a fact.
-    selected = citations[:6]
-    lines = []
-    primary = any(citation["kind"] in {"financial_fact", "document_chunk"} for citation in selected)
+    selected = [dict(citation) for citation in citations[:6]]
+    lines: list[str] = []
+    facts: list[tuple[str, str]] = []
+    context: list[tuple[str, str]] = []
     for citation in selected:
         stamp = re.sub(r"(\d{4}-\d{2}-\d{2})T[\d:.+\-Z]+", r"\1", citation["as_of"] or "fecha sin datos")
-        statement = (f"Dato documentado en {citation['source']} ({stamp}): {citation['excerpt']}"
-                     if citation["kind"] == "financial_fact"
-                     else f"Registro guardado, {citation['source']} ({stamp}): {citation['excerpt']}"
-                     if citation["kind"] == "thesis_record"
-                     else f"Extracto de {citation['source']} ({stamp}): {citation['excerpt']}"
-                     if citation["kind"] == "document_chunk"
-                     else f"Titular atribuido a {citation['source']} ({stamp}): {citation['excerpt']}")
-        lines.append(f"{statement} [{citation['id']}]")
+        is_primary = citation.get("is_primary") is True
+        kind = citation["kind"]
+        if kind in {"document_chunk", "financial_fact"} and not is_primary:
+            # Expose the classification on the citation the UI already renders,
+            # without extending the API schema; the raw type stays internal.
+            citation["source"] += " (fuente no primaria)"
+            label = "Extracto atribuido, sin confirmación primaria"
+        elif kind == "financial_fact":
+            label = "Dato documentado en"
+        elif kind == "thesis_record":
+            label = "Registro guardado"
+        elif kind == "document_chunk":
+            label = "Extracto de"
+        else:
+            label = "Titular atribuido a"
+        line = f"{label} {citation['source']} ({stamp}): {citation['excerpt']} [{citation['id']}]"
+        lines.append(line)
+        (facts if is_primary else context).append((line, citation["id"]))
+    primary = bool(facts)
     note = ("Fuente primaria documental disponible para consulta; este resumen no verifica el documento completo."
-            if primary else "Fuente primaria no consultada o no disponible; los titulares no verifican sus afirmaciones.")
+            if primary else "Fuente primaria no consultada o no disponible; los titulares y extractos no confirman por sí solos sus afirmaciones.")
     if is_general_question(payload.question, company.ticker):
         note = "Pregunta general: se muestran las fuentes más recientes, sin filtrar por tema. " + note
     if payload.mode == "guide":
         note += " Contrasta el documento primario antes de aceptar una conclusión del ticket."
     note = " ".join([note, *unavailable])
     missing = [] if primary else ["Fuente primaria no consultada o no disponible."]
+    sections = [
+        {"key": key, "body": "\n".join(line for line, _ in rows),
+         "citation_ids": [cid for _, cid in rows]}
+        for key, rows in (("facts", facts), ("inferences", context)) if rows
+    ]
+    sections.append({"key": "insufficient_data", "body": note, "citation_ids": []})
     return {"mode": payload.mode, "status": "answered", "answer": "\n".join([*lines, note]),
-            "sections": [{"key": "facts", "body": "\n".join(lines),
-                          "citation_ids": [c["id"] for c in selected]},
-                         {"key": "insufficient_data", "body": note, "citation_ids": []}],
+            "sections": sections,
             "citations": selected,
             "missing_data": [*missing, *unavailable],
             "suggested_next_steps": ["Abrir las fuentes y contrastar los hechos antes de concluir."],
