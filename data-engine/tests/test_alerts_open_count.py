@@ -576,6 +576,36 @@ def test_home_sample_generic_criticals_do_not_evict_actionable_with_source(db):
     assert alert_inbox(db=db, limit=3).items[0].id == preview[0].id
 
 
+def test_home_sample_thesis_high_without_headline_does_not_evict_or_count(db):
+    # 250 invalidaciones de tesis «altas» sin titular (con enlace, que
+    # no acredita el hecho) llenaban el recorte de Inicio y contaban
+    # por revisar, mientras Inicio las enseñaba sin titular y no
+    # accionables. Ni cuentan alta ni expulsan a la accionable real.
+    now = datetime.now(UTC)
+    db.execute(insert(ResearchAlert), [
+        {
+            "tenant_id": "tenant-test", "alert_type": "thesis_invalidation",
+            "severity": "high", "status": "open",
+            "title": "Invalidación de tesis por cambio material", "message": "m",
+            "fingerprint": f"tesis-sin-titular-{i}", "channels": ["in_app"],
+            "last_triggered_at": now,
+            "metadata_": {"source_url": "https://example.test/fuente"},
+        }
+        for i in range(250)
+    ])
+    _alert(db, "con-titular", severity="high", alert_type="tracked_news",
+           metadata={"source_url": "https://example.test/noticia",
+                     "headline": "La empresa publica resultados mejores de lo previsto"})
+    db.commit()
+
+    preview = list_alerts(db=db, limit=3)
+    inbox = alert_inbox(db=db, limit=3)
+    assert preview[0].id == inbox.items[0].id
+    assert preview[0].severity == "high"
+    assert inbox.open_count.high == 1
+    assert inbox.open_count.critical == 0
+
+
 def test_inbox_search_filters_whole_inbox_without_shrinking_badge(db):
     # Buscar un ticker filtraba solo la página ya cargada: un aviso
     # del valor en otra página no aparecía y el «sin coincidencias»

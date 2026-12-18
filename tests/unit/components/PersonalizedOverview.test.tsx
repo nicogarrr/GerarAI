@@ -736,23 +736,23 @@ describe('PersonalizedOverview', () => {
                 triggered({ id: 2, createdAt: recent, severity: 'low', ticker: null, sourceUrl: 'https://x.com/n', alert_type: 'tracked_news', title: 'Noticia sobre META: Lanza algo', eventForm: null, companyName: 'Meta' }),
                 // Crítica publicable: titular adverso verificable + fuente
                 // + fecha (sin lado adverso confirmado sería alta).
-                triggered({ id: 3, createdAt: recent, ticker: 'ZZZ', sourceUrl: 'https://example.com/noticia-real', severity: 'critical', alert_type: 'news_material_update', eventHeadline: 'ZZZ recorta su previsión anual', eventForm: null }),
+                triggered({ id: 3, createdAt: recent, ticker: 'ZZZ', companyName: 'ZZZ Inc', title: 'ZZZ aviso material', sourceUrl: 'https://example.com/noticia-real', severity: 'critical', alert_type: 'news_material_update', eventHeadline: 'ZZZ recorta su previsión anual', eventForm: null }),
                 // Sin evidencia no se publica como crítica: queda pendiente
                 // de revisión y no lleva insignia de severidad.
-                triggered({ id: 4, createdAt: recent, ticker: 'QQQ', sourceUrl: 'https://example.com/sin-evidencia', severity: 'critical', alert_type: 'news_material_update', eventHeadline: null, eventForm: null, title: 'Aviso sin evidencia verificable' }),
+                triggered({ id: 4, createdAt: recent, ticker: 'QQQ', companyName: 'QQQ Inc', sourceUrl: 'https://example.com/sin-evidencia', severity: 'critical', alert_type: 'news_material_update', eventHeadline: null, eventForm: null, title: 'Aviso sin evidencia verificable' }),
             ],
         });
         await renderHome();
-        // Solo la crítica con evidencia lleva insignia: la sin evidencia
-        // se degrada y no se presenta como crítica.
-        expect(screen.getAllByText('crítica')).toHaveLength(1);
+        // Cola de Inicio = bandeja: la crítica accionable encabeza
+        // «Qué ha cambiado» (antes mandaba la disparada más reciente)
+        // y no se repite en la tarjeta de Alertas.
+        const today = within(screen.getByTestId('today-priority'));
+        expect(today.getByRole('link', { name: /ZZZ/ })).toHaveAttribute(
+            'href', '/research/ZZZ?view=fuentes#thesis-alert-3');
         expect(screen.queryByText('baja')).not.toBeInTheDocument();
         const alertsCard = cardWithHeading('Alertas');
-        // La disparada más reciente encabeza «Qué ha cambiado» y no se
-        // repite en la tarjeta de Alertas: una sola vez en pantalla.
-        expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(1);
-        expect(within(alertsCard).queryByText(/AST SpaceMobile · 8-K/)).not.toBeInTheDocument();
-        expect(within(alertsCard).getByText('ZZZ recorta su previsión anual')).toBeInTheDocument();
+        expect(within(alertsCard).queryByText('ZZZ recorta su previsión anual')).not.toBeInTheDocument();
+        expect(within(alertsCard).getByText(/AST SpaceMobile · 8-K/)).toBeInTheDocument();
         expect(screen.getByText('2 reglas activas · muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas')).toBeInTheDocument();
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
     });

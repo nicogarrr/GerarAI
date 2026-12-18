@@ -8,7 +8,7 @@ vi.mock('@/lib/research/client', () => ({ researchRequest: h.researchRequest, js
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireAuthenticatedUser }));
 vi.mock('@/lib/cache/memoryTTL', () => ({ cachedFetch: (_k: string, fetcher: () => Promise<unknown>) => fetcher() }));
 vi.mock('@/lib/cache/requestCache', () => ({ requestCache: { invalidate: vi.fn() } }));
-vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: async () => [], getRecentTriggeredAlerts: async () => [] }));
+vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: async () => [], getRecentTriggeredAlerts: async () => [], getAlertInbox: async () => ({ recent: [], page: null }) }));
 vi.mock('@/lib/actions/home-overview.actions', () => ({
     getHomeWatchlistPreview: async () => ({ unavailable: false, total: 0, items: [] }),
     getHomeOpportunities: async () => [],

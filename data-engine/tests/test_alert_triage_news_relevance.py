@@ -47,10 +47,12 @@ def test_critica_solo_con_titular_fuente_y_fecha():
     assert by_id[3] == "high"    # fuente declarada sin URL verificable
 
 
-def test_tesis_auto_evidenciada_conserva_su_severidad():
-    # La regla de tesis disparada es su propia evidencia (como las de
-    # precio): no degrada por faltar titular o fuente. Espejo de
-    # displaySeverity; campana y bandeja cuentan lo mismo.
+def test_tesis_sin_titular_no_cuenta_critica_ni_alta_accionable():
+    # La invalidación nace de una noticia: sin titular concreto y
+    # fuente no cuenta por revisar, aunque la regla acredite el cambio.
+    # Inicio la enseñaba «sin titular» y no accionable mientras la
+    # campana la contaba alta (re-test 2026-12-18). Espejo de
+    # displaySeverity; campana, bandeja e Inicio cuentan lo mismo.
     rows = triage([
         _row(1),
         _row(2, company_id=2, ticker="SAN", source_url=None, source_name=None,
@@ -59,12 +61,19 @@ def test_tesis_auto_evidenciada_conserva_su_severidad():
              source_name=None, headline=None),
         _row(4, company_id=4, ticker="BBB", source_url=None, source_name=None,
              headline=None, title="Revisión necesaria: cambio de tesis"),
+        _row(5, company_id=5, ticker="AAA", severity="high",
+             source_url="https://example.com/aaa", source_name=None,
+             headline=None),
+        _row(6, company_id=6, ticker="CCC", severity="high",
+             source_url=None, source_name="Reuters"),
     ], NOW)
     by_id = {r.id: r.effective_severity for r in rows}
     assert by_id[1] == "critical"
-    assert by_id[2] == "critical"  # sin titular: conserva, la regla acredita
-    assert by_id[3] == "high"
-    assert by_id[4] == "medium"    # título plantilla sin titular sí degrada
+    assert by_id[2] == "medium"   # crítica sin titular ni fuente
+    assert by_id[3] == "medium"   # alta sin titular ni fuente
+    assert by_id[4] == "medium"   # título plantilla sin titular
+    assert by_id[5] == "medium"   # enlace sin titular no acredita el hecho
+    assert by_id[6] == "high"     # titular concreto + fuente declarada
 
 
 def test_clickbait_con_url_no_crea_critica_ni_alta_sin_evento_enlazado():
@@ -72,13 +81,16 @@ def test_clickbait_con_url_no_crea_critica_ni_alta_sin_evento_enlazado():
     # clickbait promocional con URL seguía contando como crítica.
     rows = triage([
         _row(1, alert_type="tracked_news", promotional=True,
-             headline="Is Nvidia stock a buy right now?"),
+             headline="Is Nvidia stock a buy right now?",
+             source_url="https://example.com/clickbait-1"),
         _row(2, company_id=2, alert_type="news_material_update", severity="high",
-             promotional=True, headline="3 reasons to buy Nvidia before the split"),
+             promotional=True, headline="3 reasons to buy Nvidia before the split",
+             source_url="https://example.com/clickbait-2"),
         _row(3, company_id=3),
     ], NOW)
     by_id = {r.id: r.effective_severity for r in rows}
-    assert by_id == {1: "medium", 2: "medium", 3: "critical"}
+    # Opinión/lista capa a low por género (visible, nunca encabeza).
+    assert by_id == {1: "low", 2: "low", 3: "critical"}
 
 
 def test_regla_de_usuario_de_noticias_sin_titular_no_cuenta_alta():
@@ -99,9 +111,15 @@ def test_regla_de_usuario_de_noticias_sin_titular_no_cuenta_alta():
 def test_oportunidad_y_vieja_nunca_critica():
     rows = triage([
         _row(1, alert_type="dca_signal"),
-        _row(2, company_id=2, triggered_at=NOW - timedelta(days=60),
+        _row(2, company_id=2, ticker="SAN",
+             headline="Santander confirma restricción de dividendos",
+             source_url="https://example.com/san-vieja",
+             triggered_at=NOW - timedelta(days=60),
              created_at=NOW - timedelta(days=60)),
-        _row(3, company_id=3, triggered_at=NOW - timedelta(days=200),
+        _row(3, company_id=3, ticker="MSFT",
+             headline="Microsoft confirma restricción de exportaciones",
+             source_url="https://example.com/msft-vieja",
+             triggered_at=NOW - timedelta(days=200),
              created_at=NOW - timedelta(days=200)),
     ], NOW)
     by_id = {r.id: r.effective_severity for r in rows}
@@ -457,8 +475,12 @@ def test_suceso_con_url_no_crea_critica_ni_alta():
 def test_critica_exige_url_del_hecho_no_portada():
     rows = triage([
         _row(1, source_url="https://reuters.com/"),
-        _row(2, company_id=2, source_url="http://localhost:8000/noticia"),
-        _row(3, company_id=3, source_url="https://reuters.com/markets/bn-dividendo"),
+        _row(2, company_id=2, ticker="SAN",
+             headline="Santander confirma restricción de dividendos",
+             source_url="http://localhost:8000/noticia"),
+        _row(3, company_id=3, ticker="MSFT",
+             headline="Microsoft confirma restricción de exportaciones",
+             source_url="https://reuters.com/markets/bn-dividendo"),
     ], NOW)
     by_id = {r.id: r.effective_severity for r in rows}
     # Portada/host local: fuente declarada, no verificable del hecho.

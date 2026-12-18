@@ -192,7 +192,7 @@ const LAWSUIT_ROUNDUP = /\b(?:sued|lawsuit|faces? (?:a )?suit)\b[^.]{0,120}\b(?:
 // positivo nunca crítica tampoco sin dirección declarada.
 const POSITIVE_HEADLINE = /\b(?:beats?|tops?|exceeds?|surpass\w*)\b[^.]{0,40}\b(?:estimates?|expectations?|forecasts?|consensus)\b|\b(?:raises?|raised|hikes?|lifts?|boosts?|increases?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend|buyback)\b|\b(?:dividend (?:increase|hike|raise)|increases? (?:the )?dividend|raises? (?:the )?dividend)\b|\b(?:share buyback|buyback (?:program|programme|authorization)|repurchase program)\b|\b(?:upgrad\w+|price target (?:raised|increased|hiked))\b|\b(?:record (?:revenue|profit|earnings|sales)|all-time high (?:revenue|profit))\b|\b(?:supera|bate)\b[^.]{0,40}\b(?:previsi[oó]n(?:es)?|estimaciones|consenso)\b|\b(?:sube|eleva|mejora|aumenta)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|dividendo|gu[ií]a)\b|\b(?:recompra de acciones|dividendo extraordinario|beneficio r[eé]cord|ingresos r[eé]cord)\b|\bmejora (?:su |la )?recomendaci[oó]n\b|\b(?:fda|regulator\w*|ema) (?:approv\w+|approval|clearance)\b|\bapprov\w+\b[^.]{0,30}\b(?:drug|treatment|therapy|device|vaccine)\b|\bwins?\b[^.]{0,30}\b(?:contract|deal|order|tender)\b|\b(?:profit|revenue|sales|earnings|income) (?:jumps?|surges?|soars?|rises?|grows?|climbs?)\b|\baprobaci[oó]n\b[^.]{0,30}\b(?:f[aá]rmaco|medicamento|tratamiento|vacuna)\b|\bgana\b[^.]{0,30}\b(?:contrato|concurso|licitaci[oó]n|pedido)\b|\b(?:beneficio|ingresos|ventas)\b[^.]{0,30}\b(?:crece\w*|sube\w*|aumenta\w*|se dispara\w*)\b/i;
 const NEUTRAL_HEADLINE = /\b(?:in line with|meets?)\b[^.]{0,30}\b(?:estimates?|expectations?|forecasts?|consensus)\b|\b(?:reaffirms?|maintains?|keeps?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b|\b(?:en l[ií]nea con|cumple)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|estimaciones|consenso)\b|\b(?:mantiene|confirma|reitera)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|dividendo|gu[ií]a)\b|\bsin cambios en (?:las )?previsi[oó]n(?:es)?\b/i;
-const ADVERSE_HEADLINE = /\b(?:miss(?:es|ed)?|falls? short of|below)\b[^.]{0,40}\b(?:estimates?|expectations?|forecasts?|consensus)\b|\b(?:cuts?|lowers?|reduces?|slashes?|withdraws?|suspends?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b|\b(?:downgrad\w+|price target (?:cut|lowered|reduced))\b|\b(?:profit warning|warns? on (?:profit|earnings)|guidance cut)\b|\b(?:por debajo de|incumple)\b[^.]{0,40}\b(?:previsi[oó]n(?:es)?|estimaciones|consenso)\b|\b(?:recorta|rebaja|reduce|suspende|retira)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|dividendo|gu[ií]a)\b|\b(?:aviso de beneficios|rebaja (?:su |la )?recomendaci[oó]n)\b|\b(?:fda|regulator\w*|ema) (?:reject\w+|denies|refus\w+)\b|\bloses?\b[^.]{0,30}\b(?:contract|deal|order|tender)\b|\b(?:profit|revenue|sales|earnings|income) (?:falls?|drops?|declines?|slumps?|shrinks?)\b|\bpierde\b[^.]{0,30}\b(?:contrato|concurso|licitaci[oó]n|pedido)\b|\b(?:beneficio|ingresos|ventas)\b[^.]{0,30}\b(?:cae\w*|baja\w*|retrocede\w*|se desploma\w*)\b|\b(?:resign\w*|dimite|dimisi[oó]n|fired|sacked|despid\w*|under investigation|investigation into|investigated for|investigada? por|acusad\w*|charged with|indicted|fraud charges?|delay(?:s|ed)?|retras\w*|recall|retirada)\b|\b(?:retira|withdraws?)\b[^.]{0,30}\b(?:producto|product)\b|\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|director general|fundador|presidente|consejero delegado)\b[^.]{0,40}\b(?:dies|died|death|muere|fallece)\b|\b(?:dies|died|muere|fallece)\b[^.]{0,40}\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|director general|fundador|presidente|consejero delegado)\b/i;
+const ADVERSE_HEADLINE = /\b(?:miss(?:es|ed)?|falls? short of|below)\b[^.]{0,40}\b(?:estimates?|expectations?|forecasts?|consensus)\b|\b(?:cuts?|lowers?|reduces?|slashes?|withdraws?|suspends?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b|\b(?:downgrad\w+|price target (?:cut|lowered|reduced))\b|\b(?:profit warning|warns? on (?:profit|earnings)|guidance cut)\b|\b(?:por debajo de|incumple)\b[^.]{0,40}\b(?:previsi[oó]n(?:es)?|estimaciones|consenso)\b|\b(?:recorta|rebaja|reduce|suspende|retira)\b[^.]{0,30}\b(?:previsi[oó]n(?:es)?|dividendo|gu[ií]a)\b|\b(?:aviso de beneficios|rebaja (?:su |la )?recomendaci[oó]n)\b|\b(?:fda|regulator\w*|ema) (?:reject\w+|denies|refus\w+)\b|\bloses?\b[^.]{0,30}\b(?:contract|deal|order|tender)\b|\b(?:profit|revenue|sales|earnings|income) (?:falls?|drops?|declines?|slumps?|shrinks?)\b|\bpierde\b[^.]{0,30}\b(?:contrato|concurso|licitaci[oó]n|pedido)\b|\b(?:beneficio|ingresos|ventas)\b[^.]{0,30}\b(?:cae\w*|baja\w*|retrocede\w*|se desploma\w*)\b|\b(?:resign\w*|dimite|dimisi[oó]n|fired|sacked|despid\w*|under investigation|investigation into|investigated for|investigada? por|acusad\w*|charged with|indicted|fraud charges?|delay(?:s|ed)?|retras\w*|recall|retirada)\b|\b(?:retira|withdraws?)\b[^.]{0,30}\b(?:producto|product)\b|\b(?:restricci[oó]n|prohibici[oó]n|sanci[oó]n|veto|embargo|restriction|prohibition|sanction|ban|export controls?)\b|\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|director general|fundador|presidente|consejero delegado)\b[^.]{0,40}\b(?:dies|died|death|muere|fallece)\b|\b(?:dies|died|muere|fallece)\b[^.]{0,40}\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|director general|fundador|presidente|consejero delegado)\b/i;
 
 function headlineDirectionCap(headlineText: string): 'high' | 'medium' | null {
   if (!headlineText.trim()) return null;
@@ -222,6 +222,8 @@ function directionCap(item: TriggeredGroupable, headlineText: string): 'high' | 
     adverse: 'negative', adverso: 'negative', bajista: 'negative', down: 'negative',
     neutro: 'neutral', neutra: 'neutral', mixto: 'mixed', mixta: 'mixed',
   } as Record<string, string>)[rawDirection] ?? rawDirection;
+  // El tipo ya declara el lado adverso: la dirección neutra del evento no lo degrada.
+  if (item.alert_type.toLowerCase() === 'news_potential_invalidation') return null;
   if (item.alert_type.toLowerCase() === 'news_material_positive' || direction === 'positive') return 'high';
   if (direction === 'neutral') return 'medium';
   if (direction === 'mixed') return 'high';
@@ -315,18 +317,20 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   const rawDirection = (item.impactDirection ?? '').trim().toLowerCase();
   const adverseDeclared = ['negative', 'negativo', 'negativa', 'bearish',
     'adverse', 'adverso', 'bajista', 'down'].includes(rawDirection);
-  if (capped === 'critical' && kind !== 'thesis_invalidation'
+  if (capped === 'critical' && kind !== 'thesis_invalidation' && kind !== 'news_potential_invalidation'
     && triggeredFamily(item.alert_type) === 'news' && !alertSourceForm(item)
     && !adverseDeclared && !ADVERSE_HEADLINE.test(headlineText)) {
     capped = 'high';
   }
-  // thesis_invalidation es familia noticia para agrupar y plegar (nace de
-  // la misma noticia), pero la regla disparada es su propia evidencia,
-  // como las de precio: conserva su severidad y no degrada como noticia.
-  // Espejo de alert_triage.effective_severity.
+  // thesis_invalidation es familia noticia para agrupar, plegar y la
+  // puerta de titular: sin titular concreto y fuente no cuenta como
+  // crítica/alta accionable, aunque la regla disparada acredite que
+  // algo cambió (Inicio la enseñaba «sin titular» y no accionable
+  // mientras la campana la contaba por revisar). Solo se exime del
+  // cap por genérica/rutinaria, como en alert_triage.effective_severity.
   const family = triggeredFamily(item.alert_type);
-  const selfEvidencing = family !== 'news' || kind === 'thesis_invalidation';
-  if (!selfEvidencing
+  const selfEvidencing = family !== 'news';
+  if (!selfEvidencing && kind !== 'thesis_invalidation'
     && (isGenericNews(headlineText) || isRoutineNews(headlineText))) {
     return ageCap(capMedium(capped), item, nowMs);
   }
@@ -358,8 +362,8 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
  * del badge de «Últimos disparos»: contar todas las filas (o todas las
  * reglas) es el ruido que la auditoría señaló.
  */
-export function countActionableTriggered(alerts: TriggeredGroupable[]): number {
-  return alerts.filter(isActionable).length;
+export function countActionableTriggered(alerts: TriggeredGroupable[], nowMs: number = Date.now()): number {
+  return alerts.filter((item) => isActionable(item, nowMs)).length;
 }
 
 /** Máximo creíble visible por defecto: una lista de trabajo, no un volcado. */
@@ -378,9 +382,44 @@ function isOpen(item: TriggeredGroupable): boolean {
   return item.status !== 'acknowledged' && item.status !== 'resolved' && item.status !== 'snoozed';
 }
 
-export function isActionable(item: TriggeredGroupable): boolean {
-  const severity = displaySeverity(item);
+export function isActionable(item: TriggeredGroupable, nowMs: number = Date.now()): boolean {
+  const severity = displaySeverity(item, nowMs);
   return (severity === 'critical' || severity === 'high') && isOpen(item);
+}
+
+/**
+ * Orden determinista único de la cola prioritaria, el mismo de la
+ * bandeja del servidor (_ordered_inbox): banda de estado (abiertas
+ * accionables, abiertas resto, reconocidas, silenciadas, cerradas),
+ * severidad pintada, tus posiciones por peso, disparo más reciente e
+ * id como desempate total. El reloj viaja explícito: con Date.now()
+ * dentro de cada comparación, la misma cola podía ordenarse distinto
+ * entre Inicio y la bandeja al cruzar un cap por edad.
+ */
+export function comparePriorityAlerts(
+  a: TriggeredGroupable,
+  b: TriggeredGroupable,
+  nowMs: number = Date.now(),
+): number {
+  const band = (item: TriggeredGroupable): number => (isOpen(item)
+    ? (isActionable(item, nowMs) ? 0 : 1)
+    : item.status === 'acknowledged' ? 2
+      : item.status === 'snoozed' ? 3 : 4);
+  const at = (item: TriggeredGroupable) =>
+    Date.parse(item.triggeredAt ?? item.createdAt) || 0;
+  return band(a) - band(b)
+    || severityRank(displaySeverity(a, nowMs)) - severityRank(displaySeverity(b, nowMs))
+    || portfolioWeight(b) - portfolioWeight(a)
+    || at(b) - at(a)
+    || b.id - a.id;
+}
+
+/** La cola de Inicio en el orden de la bandeja, sin mutar la entrada. */
+export function sortPriorityAlerts<T extends TriggeredGroupable>(
+  alerts: T[],
+  nowMs: number = Date.now(),
+): T[] {
+  return [...alerts].sort((a, b) => comparePriorityAlerts(a, b, nowMs));
 }
 
 /**
@@ -399,25 +438,15 @@ export function isActionable(item: TriggeredGroupable): boolean {
 export function triageTriggeredView<T extends TriggeredGroupable>(
   alerts: T[],
   showAll = false,
+  nowMs: number = Date.now(),
 ): TriggeredTriageView<T> {
-  const at = (item: T) => Date.parse(item.triggeredAt ?? item.createdAt) || 0;
-  // Mismo orden determinista que la bandeja del servidor: accionable,
-  // severidad, tus posiciones por peso a igual severidad, recencia e id.
-  // El peso manda sobre la fecha: con recencia primero, una alta de una
-  // posición del 3,6 % encabezaba sobre otra del 61,3 % contra el
-  // criterio declarado en la UI («tus posiciones por peso y luego lo
-  // más reciente»).
-  // Antes la cartera mandaba sobre la severidad y una alta propia
-  // encabezaba sobre una crítica ajena sin que nada lo explicara.
-  const sorted = [...alerts].sort((a, b) =>
-    Number(isActionable(b)) - Number(isActionable(a))
-    || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
-    || portfolioWeight(b) - portfolioWeight(a)
-    || at(b) - at(a)
-    || b.id - a.id);
-  const actionableCount = sorted.filter(isActionable).length;
+  // Mismo orden determinista que la bandeja del servidor
+  // (comparePriorityAlerts): el peso manda sobre la fecha a igual
+  // severidad y la severidad sobre la cartera.
+  const sorted = sortPriorityAlerts(alerts, nowMs);
+  const actionableCount = sorted.filter((item) => isActionable(item, nowMs)).length;
   if (showAll) return { visible: sorted, hiddenCount: 0, actionableCount };
-  const actionable = sorted.filter(isActionable);
+  const actionable = sorted.filter((item) => isActionable(item, nowMs));
   const visible = actionable.length > 0
     ? actionable.slice(0, TRIAGE_DEFAULT_MAX)
     : sorted.filter((item) => item.status !== 'resolved').slice(0, 5);
@@ -652,13 +681,11 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
   // sigue sin encabezar si hay otro hecho reciente que sí lo trae.
   const pool = recent.filter((entry) => !needsHeadlineReview(entry));
   const candidates = pool.length > 0 ? pool : recent;
-  const at = (entry: T) => Date.parse(entry.triggeredAt ?? '') || 0;
-  const item = [...candidates].sort((a, b) =>
-    Number(isActionable(b)) - Number(isActionable(a))
-    || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
-    || portfolioWeight(b) - portfolioWeight(a)
-    || at(b) - at(a)
-    || b.id - a.id)[0] ?? eligible[0] ?? null;
+  // Mismo comparador y mismo reloj que la cola de la bandeja; sin
+  // recientes, la última conocida también sale de ese orden, no del
+  // orden en que la muestra trajo las filas.
+  const item = sortPriorityAlerts(candidates, nowMs)[0]
+    ?? sortPriorityAlerts(eligible, nowMs)[0] ?? null;
   return {
     item,
     recentCount: new Set(recent.map((entry) => entry.id)).size,

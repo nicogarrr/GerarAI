@@ -24,7 +24,7 @@ import { allocationWeightByHolding } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { researchHref } from '@/lib/research/research-href';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
-import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
+import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert, sortPriorityAlerts } from '@/lib/alerts/triggered-groups';
 import { pendingReviewCount } from '@/lib/alerts/badge';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
 import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
@@ -603,7 +603,10 @@ function TodayPriority({
             const dateNote = copy.dateSuffix && heading === copy.heading ? null : noticeAt
                 ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) })
                 : t('home.news.noDate');
-            const urgent = item.severity === 'critical' || item.severity === 'high';
+            // Severidad pintada, no la guardada: una alta sin titular
+            // ya va degradada a media y no pide decisión como alta.
+            const shownSeverity = displaySeverity(item, mountedAt);
+            const urgent = shownSeverity === 'critical' || shownSeverity === 'high';
             const reviewNote = reviewSource
                 ? t('researchShared.sourceLabels.evidenceStatus.pendingReview')
                 : urgent && !copy.sourceHeadline && !sourceLabel ? t('home.alerts.noHeadline') : null;
@@ -1203,6 +1206,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             : caption;
     }
 
+    // «Ahora» fijado al montar, compartido por la cola de Alertas y
+    // «Qué ha cambiado»: mismo reloj para ordenar y degradar por edad,
+    // como la bandeja ordena con su `now` de proyección.
+    const [homeMountedAt] = useState(() => Date.now());
     // Mismo recorte que pinta HomeOpportunitiesSection (OPPORTUNITY_TILE_LIMIT=3,
     // local a ese chunk): la tarjeta de prioridad mira solo las visibles.
     const visibleOpportunities = opportunities.slice(0, 3);
@@ -1212,9 +1219,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
      *  mismo hecho entregado por dos reglas se pinta una sola vez. */
     // Las copias locales antiguas no pasaron necesariamente por el lector
     // HTTP actual. Nunca usar un enlace no navegable como salida principal.
-    const publishableTriggered = dedupeTriggeredAlerts(triggeredAlerts
+    // Cola en el orden determinista de la bandeja (sortPriorityAlerts),
+    // también cuando la fuente es la muestra de reserva o una copia
+    // guardada: Inicio no reordena a otro criterio.
+    const publishableTriggered = sortPriorityAlerts(dedupeTriggeredAlerts(triggeredAlerts
         .map((item) => ({ ...item, sourceUrl: safeSourceUrl(item.sourceUrl) }))
-        .filter(alertCardIsPublishable));
+        .filter(alertCardIsPublishable)), homeMountedAt);
 
     // Sin posiciones pero con caja/deuda el total existe y Cartera lo
     // muestra: Inicio no puede decir «vacía» y esconder esa cifra.
@@ -1544,11 +1554,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         ? { ...layout, hidden: layout.hidden.filter((block) => block !== 'onboarding'), order: ['today', 'market', 'onboarding', 'portfolio', 'attention', 'alerts', 'calendar', 'watchlist', 'opportunities', 'news'] }
         : layout;
 
-    // «Ahora» fijado al montar, compartido por «Qué ha cambiado» y la
-    // tarjeta de Alertas: la alerta que encabeza el resumen no se repite
-    // en la tarjeta de abajo (duplicado verbatim en la misma pantalla).
-    // Si el usuario ocultó el bloque de hoy, la tarjeta lo muestra todo.
-    const [homeMountedAt] = useState(() => Date.now());
+    // La alerta que encabeza el resumen no se repite en la tarjeta de
+    // abajo (duplicado verbatim en la misma pantalla). Si el usuario
+    // ocultó el bloque de hoy, la tarjeta lo muestra todo.
     const todayAlertShown = visibleHomeBlocks(effectiveLayout).includes('today')
         && !alertsLoading
         && !(alertsError && alerts.length === 0 && publishableTriggered.length === 0)
@@ -1667,7 +1675,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         const copy = alertCardCopy(item, t, locale);
                         const sourceLabel = alertSourceLabel(item);
                         const pending = needsHeadlineReview(item);
-                        const severity = displaySeverity(item);
+                        const severity = displaySeverity(item, homeMountedAt);
                         const sourceFirst = pending || !item.ticker;
                         const primary = "after:absolute after:inset-0 after:rounded-lg after:content-['']";
                         const secondary = 'relative z-10';
