@@ -52,7 +52,10 @@ from app.models.community_thesis import (
 from app.services import thesis_comments as _thesis_comments
 from app.services.community_demo_visibility import (
     demo_visible,
+    is_demo_author,
+    is_demo_title,
     not_demo_author,
+    not_demo_body,
     not_demo_title,
 )
 from app.services.community_thesis_rules import (
@@ -208,6 +211,9 @@ def _corrections(db: Session, pub_id: int) -> list[CommunityThesisCorrection]:
         .join(CommunityThesisPublication, CommunityThesisPublication.id == CommunityThesisCorrection.publication_id)
         .where(CommunityThesisCorrection.publication_id == pub_id,
                CommunityThesisCorrection.status == "open",
+            *(() if demo_visible() else (
+                _not_demo(CommunityThesisPublication.author_username),
+                not_demo_title(CommunityThesisPublication.title))),
                *_shared_correction_conditions())
         .order_by(CommunityThesisCorrection.created_at, CommunityThesisCorrection.id)
         .execution_options(include_all_tenants=True)
@@ -254,6 +260,7 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
                 CommunityThesisComment.publication_id == pub.id,
                 CommunityThesisComment.status == "visible",
                 _not_demo(CommunityThesisComment.author_username),
+                not_demo_body(CommunityThesisComment.body),
             ).execution_options(include_all_tenants=True)) or 0
         fork_count = db.scalar(
             select(func.count()).select_from(CommunityThesisPublication).where(
@@ -423,14 +430,16 @@ def public_summary(db: Session) -> dict[str, int]:
 
     theses = db.scalar(
         select(func.count(CommunityThesisPublication.id))
-        .where(public, not_demo(CommunityThesisPublication.author_username))
+        .where(public, not_demo(CommunityThesisPublication.author_username),
+               not_demo_title(CommunityThesisPublication.title))
         .execution_options(include_all_tenants=True)) or 0
     authors = db.scalar(
         select(func.count(func.distinct(
             CommunityThesisPublication.author_username)))
         .where(public,
                CommunityThesisPublication.author_username.is_not(None),
-               not_demo(CommunityThesisPublication.author_username))
+               not_demo(CommunityThesisPublication.author_username),
+               not_demo_title(CommunityThesisPublication.title))
         .execution_options(include_all_tenants=True)) or 0
     comments = db.scalar(
         select(func.count(CommunityThesisComment.id))
@@ -439,7 +448,9 @@ def public_summary(db: Session) -> dict[str, int]:
               == CommunityThesisPublication.id)
         .where(public, CommunityThesisComment.status == "visible",
                not_demo(CommunityThesisPublication.author_username),
-               not_demo(CommunityThesisComment.author_username))
+               not_demo_title(CommunityThesisPublication.title),
+               not_demo(CommunityThesisComment.author_username),
+               not_demo_body(CommunityThesisComment.body))
         .execution_options(include_all_tenants=True)) or 0
     profiles = db.scalar(
         select(func.count(CommunityProfile.id))
@@ -597,7 +608,8 @@ def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,
         _not_demo(CommunityThesisLike.author_username))
     empty["comment_counts"] = counts(
         CommunityThesisComment.publication_id, CommunityThesisComment.status == "visible",
-        _not_demo(CommunityThesisComment.author_username))
+        _not_demo(CommunityThesisComment.author_username),
+        not_demo_body(CommunityThesisComment.body))
     empty["fork_counts"] = counts(
         CommunityThesisPublication.forked_from_publication_id,
         _not_demo(CommunityThesisPublication.author_username))
@@ -633,10 +645,19 @@ def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,
     return empty
 
 
+def _demo_hidden(pub: CommunityThesisPublication, tenant_id: int, user_id: str) -> bool:
+    """Demo/E2E ajena sin opt-in: el enlace directo no es opt-in. Sin
+    esto, el feed la ocultaba pero ?leer=<id> la enseñaba entera."""
+    return (not demo_visible() and not _is_owner(pub, tenant_id, user_id)
+            and (is_demo_author(pub.author_username)
+                 or is_demo_title(pub.title)))
+
+
 def detail(db: Session, publication_id: int) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
     pub = _publication(db, publication_id)
-    if not can_see_in_feed(pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id)):
+    if _demo_hidden(pub, tenant_id, user_id) or not can_see_in_feed(
+            pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id)):
         raise CommunityThesisError(404, "Tesis no encontrada.")
     return _serialize(db, pub, tenant_id, user_id, full=True)
 
@@ -1232,7 +1253,10 @@ MAX_COMMENTS_PER_DAY = 30
 def _visible_publication(db: Session, publication_id: int,
                          tenant_id: int, user_id: str, *, for_update: bool = False) -> CommunityThesisPublication:
     pub = _publication(db, publication_id, for_update=for_update)
-    if not can_see_in_feed(pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id)):
+    # Comentar/me gusta/fork/adopción sobre demo oculta: mismo 404 que
+    # el detalle, para no interactuar con lo que no se puede ver.
+    if _demo_hidden(pub, tenant_id, user_id) or not can_see_in_feed(
+            pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id)):
         raise CommunityThesisError(404, "Tesis no encontrada.")
     return pub
 
@@ -1262,10 +1286,20 @@ def list_comments(db: Session, publication_id: int, *, limit: int = 100,
     pub = _visible_publication(db, publication_id, tenant_id, user_id)
     page_limit = max(1, min(limit, 200))
     page_offset = max(0, offset)
-    visible = (
+    visible = [
         CommunityThesisComment.publication_id == pub.id,
         CommunityThesisComment.status == "visible",
-    )
+    ]
+    if not demo_visible():
+        # Comentarios demo/E2E sobre una tesis real: fuera de la lista y
+        # de su total (el contador del feed ya los excluía). Lo propio
+        # se ve para poder borrarlo.
+        visible.append(or_(
+            and_(CommunityThesisComment.tenant_id == tenant_id,
+                 CommunityThesisComment.user_id == user_id),
+            and_(_not_demo(CommunityThesisComment.author_username),
+                 not_demo_body(CommunityThesisComment.body)),
+        ))
     # Total real + has_more/next_offset como el feed: sin esto, el
     # comentario 101 en adelante no existía para quien leía la
     # conversación (truncado silencioso a los 100 primeros).
@@ -1503,14 +1537,19 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
     # biblioteca ni replica un IN sin límite en las tres consultas de actividad.
     for kind, model, origin_id, filters in (
         ("comment", CommunityThesisComment, CommunityThesisComment.publication_id,
-         (CommunityThesisComment.status == "visible",)),
+         (CommunityThesisComment.status == "visible",
+          *(() if demo_visible() else (
+              not_demo_body(CommunityThesisComment.body),)))),
         ("like", CommunityThesisLike, CommunityThesisLike.publication_id, ()),
         ("fork", CommunityThesisPublication, CommunityThesisPublication.forked_from_publication_id, ()),
     ):
         rows = db.execute(
             select(model, origin.title).join(origin, origin.id == origin_id)
             .where(origin.tenant_id == tenant_id, origin.user_id == user_id,
-                   ~((model.tenant_id == tenant_id) & (model.user_id == user_id)), *filters)
+                   ~((model.tenant_id == tenant_id) & (model.user_id == user_id)),
+                   # Actividad demo/E2E sobre mis tesis no es bandeja real.
+                   *(() if demo_visible() else (_not_demo(model.author_username),)),
+                   *filters)
             .order_by(model.created_at.desc(), model.id.desc()).limit(cap + 1)
             .execution_options(include_all_tenants=True)
         )

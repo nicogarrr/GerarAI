@@ -69,6 +69,9 @@ export function validateUsernameForClaim(raw: string): { ok: true; username: str
   if (!checked.ok) return checked;
   if (checked.username.startsWith(DEMO_USERNAME_PREFIX)) return { ok: false, reason: 'reserved' };
   if (checked.username.startsWith(E2E_USERNAME_PREFIX)) return { ok: false, reason: 'reserved' };
+  // Los exactos también: «e2e»/«demo» a secas saldrían marcados como
+  // prueba y ocultos de Comunidad igual que sus prefijos.
+  if (checked.username === 'demo' || checked.username === 'e2e') return { ok: false, reason: 'reserved' };
   return checked;
 }
 

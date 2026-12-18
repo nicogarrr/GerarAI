@@ -148,3 +148,28 @@ test('copy beta vacía honesta y demo en es y en', () => {
     assert.match(dict.forum.hubQuietTitle, /beta/i);
   }
 });
+
+test('sin opt-in tampoco hay enlace directo ni comentarios demo/E2E', () => {
+  // El feed ocultaba la demo pero ?leer=<id>, el perfil directo, los
+  // comentarios de tesis/empresa y la bandeja la seguían enseñando.
+  const visibility = source('data-engine/app/services/community_demo_visibility.py');
+  assert.match(visibility, /def is_demo_author/);
+  assert.match(visibility, /def is_demo_title/);
+  assert.match(visibility, /def is_demo_body/);
+  const service = source('data-engine/app/services/community_thesis_service.py');
+  assert.match(service, /def _demo_hidden/);
+  assert.match(service, /not_demo_body\(CommunityThesisComment\.body\)/);
+  assert.match(service, /not_demo_title\(CommunityThesisPublication\.title\)/);
+  const profiles = source('data-engine/app/services/community_profiles.py');
+  assert.match(profiles, /is_demo_author\(row\.username\)/);
+  const comments = source('data-engine/app/services/thesis_comments.py');
+  assert.match(comments, /is_demo_author\(row\.author_username\)/);
+  const forum = source('data-engine/app/services/company_forum.py');
+  assert.match(forum, /is_demo_body\(parent\.body\)/);
+  const social = source('data-engine/app/services/thesis_social.py');
+  assert.match(social, /not_demo_body\(CompanyPost\.body\)/);
+  // Username único: sin alias de foro aparte y demo/e2e no reclamables.
+  const policy = source('lib/auth/username-policy.ts');
+  assert.match(policy, /checked\.username === 'demo'/);
+  assert.match(policy, /checked\.username === 'e2e'/);
+});

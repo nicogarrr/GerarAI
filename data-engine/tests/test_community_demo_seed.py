@@ -123,9 +123,20 @@ def test_seed_demo_idempotente_oculto_y_fuera_de_conteos_publicos(monkeypatch):
         assert hub["followed"] == []
         assert hub["leaders"] == []
         assert forum.feed(db, "MSFT")["posts"] == []
-        # El enlace directo al perfil demo sigue resolviendo etiquetado:
-        # ocultar de las listas no borra el seed.
-        assert profiles_service.get_profile(db, "demo_lucia")["followers"] == 0
+        # El enlace directo tampoco es opt-in: perfil y detalle demo
+        # responden el mismo 404 que lo inexistente. El seed sigue en
+        # la base (conteos de arriba), no se borra en silencio.
+        for direct in (
+                lambda: profiles_service.get_profile(db, "demo_lucia"),
+                lambda: service.detail(db, publications[0].id),
+                lambda: service.list_comments(db, publications[0].id),
+                lambda: profiles_service.follow(db, "demo_lucia")):
+            try:
+                direct()
+            except Exception as exc:  # CommentError/CommunityThesisError
+                assert getattr(exc, "status_code", getattr(exc, "status", None)) == 404
+            else:
+                raise AssertionError("contenido demo visible sin opt-in")
 
         # Opt-in claro de staging/demo: se ve etiquetada, sin contar.
         monkeypatch.setenv("COMMUNITY_DEMO_VISIBLE", "1")
@@ -310,6 +321,112 @@ def test_listas_e2e_fuera_de_la_biblioteca_sin_opt_in(monkeypatch):
                   shared_lists_service.community_library(db)["lists"]}
         assert titles == {"Cartera de prueba", "E2E cartera",
                           "Cartera real", "E2E mía"}
+    finally:
+        db.close()
+        eng.dispose()
+
+
+def test_e2e_con_cuenta_real_oculto_en_detalle_comentarios_y_conteos(monkeypatch):
+    """«E2E …» firmado por una cuenta real: el filtro por autor no lo
+    caza, así que detalle, comentarios y conteos miran título/cuerpo."""
+    from app.models import KnowledgeDocument, ThesisComment, ThesisVersion
+    from app.services import thesis_comments as comments_service
+
+    eng, db = _session()
+    try:
+        _companies(db, ("MSFT",))
+        tenant = Tenant(external_id="real-9", name="Real", status="active")
+        db.add(tenant)
+        db.flush()
+        document = KnowledgeDocument(
+            tenant_id=tenant.id, title="Tesis real", author="inversora",
+            document_type="own_thesis", language="es", status="ready",
+            checksum="real-9", ticker="MSFT", metadata_={})
+        document_prueba = KnowledgeDocument(
+            tenant_id=tenant.id, title=" E2E flujo de comunidad",
+            author="inversora", document_type="own_thesis", language="es",
+            status="ready", checksum="real-9-e2e", ticker="MSFT",
+            metadata_={})
+        db.add_all([document, document_prueba])
+        db.flush()
+        real = CommunityThesisPublication(
+            tenant_id=tenant.id, user_id="real-user",
+            author_username="inversora", document_id=document.id,
+            title="Tesis real", ticker="MSFT", summary="Real",
+            visibility="public", version=1)
+        prueba = CommunityThesisPublication(
+            tenant_id=tenant.id, user_id="real-user",
+            author_username="inversora", document_id=document_prueba.id,
+            title=" E2E flujo de comunidad", ticker="MSFT", summary="Prueba",
+            visibility="public", version=1)
+        db.add_all([real, prueba])
+        db.flush()
+        db.add_all([
+            CommunityThesisComment(
+                tenant_id=tenant.id, user_id="real-user",
+                author_username="inversora", publication_id=real.id,
+                body="Comentario real", status="visible"),
+            CommunityThesisComment(
+                tenant_id=tenant.id, user_id="otro",
+                author_username="e2e_bot", publication_id=real.id,
+                body="Comentario de prueba", status="visible"),
+            CommunityThesisComment(
+                tenant_id=tenant.id, user_id="otro2",
+                author_username="vecina", publication_id=real.id,
+                body="E2E probando el flujo", status="visible"),
+        ])
+        company = db.scalar(select(Company).where(Company.ticker == "MSFT"))
+        version = ThesisVersion(
+            tenant_id=tenant.id, company_id=company.id, version=1,
+            status="published", rating="mantener",
+            thesis_markdown="# Tesis", executive_summary="Resumen")
+        db.add(version)
+        db.flush()
+        db.add_all([
+            ThesisComment(
+                tenant_id=tenant.id, user_id="real-user",
+                author_username="inversora", company_id=company.id,
+                thesis_version_id=version.id, body="Opinion real",
+                status="visible"),
+            ThesisComment(
+                tenant_id=tenant.id, user_id="e2e-user-1",
+                author_username="e2e_bot", company_id=company.id,
+                thesis_version_id=version.id, body="Opinion de prueba",
+                status="visible"),
+        ])
+        db.commit()
+
+        db.info.update(tenant_id=999, user_id="lector", username="lector")
+        # Solo la tesis real cuenta y se lista; la E2E ni por enlace.
+        assert service.public_summary(db) == {
+            "public_theses": 1, "authors": 1, "comments": 1,
+            "public_profiles": 0}
+        assert [i["title"] for i in service.feed(db)["items"]] == ["Tesis real"]
+        try:
+            service.detail(db, prueba.id)
+        except Exception as exc:
+            assert getattr(exc, "status", None) == 404
+        else:
+            raise AssertionError("tesis E2E visible por enlace directo")
+        comments = service.list_comments(db, real.id)
+        assert comments["total"] == 1
+        assert [c["body"] for c in comments["items"]] == ["Comentario real"]
+        assert service.detail(db, real.id)["comment_count"] == 1
+        db.info.update(tenant_id=tenant.id, user_id="lector",
+                       username="lector")
+        thesis_comments = comments_service.list_comments(db, "MSFT")
+        db.info.update(tenant_id=999, user_id="lector", username="lector")
+        assert [c["body"] for c in thesis_comments["comments"]] == [
+            "Opinion real"]
+        # La bandeja del autor no se llena de actividad de prueba.
+        db.info.update(tenant_id=tenant.id, user_id="real-user",
+                       username="inversora")
+        assert service.notifications(db)["items"] == []
+        # Con opt-in expreso vuelve todo, etiquetado por la UI.
+        monkeypatch.setenv("COMMUNITY_DEMO_VISIBLE", "1")
+        db.info.update(tenant_id=999, user_id="lector", username="lector")
+        assert service.detail(db, prueba.id)["title"].strip().startswith("E2E")
+        assert service.list_comments(db, real.id)["total"] == 3
     finally:
         db.close()
         eng.dispose()

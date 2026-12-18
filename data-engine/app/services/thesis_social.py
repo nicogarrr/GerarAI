@@ -48,6 +48,11 @@ from app.models import (
 )
 from app.services import thesis_comments as _comments
 from app.services import thesis_votes as _votes
+from app.services.community_demo_visibility import (
+    demo_visible,
+    not_demo_author,
+    not_demo_body,
+)
 from app.services.thesis_social_copy import UNAVAILABLE, message, notice_title, public_alias
 from app.services.thesis_votes import VoteError, votable_thesis
 
@@ -460,7 +465,12 @@ def _published_comments():
         select(ThesisComment)
         .join(ThesisVersion, ThesisVersion.id == ThesisComment.thesis_version_id)
         .where(ThesisComment.status == "visible", ThesisVersion.status == "published",
-               ThesisVersion.company_id == ThesisComment.company_id)
+               ThesisVersion.company_id == ThesisComment.company_id,
+               # Un aviso viejo sobre un comentario demo/E2E se retira
+               # como no disponible sin opt-in, no se reenseña.
+               *(() if demo_visible() else (
+                   not_demo_author(ThesisComment.author_username),
+                   not_demo_body(ThesisComment.body))))
     )
 
 
@@ -498,7 +508,10 @@ def _forum_replies(tenant_id: int, user_id: str):
         .join(parent, CompanyPost.reply_to_id == parent.id)
         .where(parent.tenant_id == tenant_id, parent.user_id == user_id,
                parent.company_id == CompanyPost.company_id, CompanyPost.status == "visible",
-               ~((CompanyPost.tenant_id == tenant_id) & (CompanyPost.user_id == user_id)))
+               ~((CompanyPost.tenant_id == tenant_id) & (CompanyPost.user_id == user_id)),
+               *(() if demo_visible() else (
+                   not_demo_author(CompanyPost.author_username),
+                   not_demo_body(CompanyPost.body))))
     )
 
 
@@ -537,7 +550,11 @@ def _notified_posts_and_proposals(
     posts, proposals = {}, {}
     for kind, query in (
         ("forum_reply", _forum_replies(tenant_id, user_id)),
-        ("author_forum_post", select(CompanyPost).where(CompanyPost.status == "visible")),
+        ("author_forum_post", select(CompanyPost).where(
+            CompanyPost.status == "visible",
+            *(() if demo_visible() else (
+                not_demo_author(CompanyPost.author_username),
+                not_demo_body(CompanyPost.body))))),
     ):
         ids = _source_ids(rows, kind)
         if ids:
@@ -584,7 +601,9 @@ def _follow_activity(
                            & (CommunityProfile.user_id == follow.followed_user_id))
             .join(ThesisVersion, ThesisVersion.tenant_id == follow.followed_tenant_id)
             .where(CommunityProfile.profile_public.is_(True),
-                   CommunityProfile.username.not_like("~%"), ThesisVersion.status == "published")
+                   CommunityProfile.username.not_like("~%"), ThesisVersion.status == "published",
+                   *(() if demo_visible() else (
+                       not_demo_author(CommunityProfile.username),)))
             .add_columns(CommunityProfile.username.label("author"), ThesisVersion.version,
                          ThesisVersion.id.label("thesis_version_id"))
         )
@@ -593,7 +612,10 @@ def _follow_activity(
         statement = (
             statement.join(source, (source.tenant_id == follow.followed_tenant_id)
                            & (source.user_id == follow.followed_user_id))
-            .where(source.status == "visible")
+            .where(source.status == "visible",
+                   *(() if demo_visible() else (
+                       not_demo_author(source.author_username),
+                       not_demo_body(source.body))))
             .add_columns(source.author_username.label("author"))
         )
         if source is ThesisComment:
@@ -1152,7 +1174,9 @@ def social_state(db: Session, ticker: str) -> dict:
                           .execution_options(include_all_tenants=True)) or 0
         comments = db.scalar(select(func.count(ThesisComment.id))
                              .where(ThesisComment.thesis_version_id == version.id,
-                                    ThesisComment.status == "visible")
+                                    ThesisComment.status == "visible",
+                                    not_demo_author(ThesisComment.author_username),
+                                    not_demo_body(ThesisComment.body))
                              .execution_options(include_all_tenants=True)) or 0
         forks = db.scalar(select(func.count(ThesisFork.id))
                           .where(ThesisFork.source_thesis_version_id == version.id)
