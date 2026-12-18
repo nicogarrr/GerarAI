@@ -681,3 +681,37 @@ def test_published_memo_keeps_all_invalidation_criteria(db):
     db.commit()
 
     assert "37,3 % anual" in build_memo_markdown(db, company, thesis)
+
+
+def test_sensitivity_vs_price_uses_plausibility_band():
+    from app.services.thesis_memo import _sensitivity_lines
+
+    lines = _sensitivity_lines(
+        {"bear": 1.0, "base": 20.0, "bull": 100.0, "expected": 35.2},
+        {"bear": 0.2, "base": 0.5, "bull": 0.3},
+        money=lambda value: "s/d" if value is None else f"{value:.2f}",
+        pct=lambda value, decimals=1: f"{value * 100:.{decimals}f}%",
+        tr=lambda es, _en: es,
+        price=10.0,
+    )
+    text = "\n".join(lines)
+    # 0,1x (-90 %) y 10x (+900 %) no se imprimen; 2x (+100 %) sí.
+    assert "-90" not in text and "900" not in text
+    assert text.count("no calculable") == 2
+    assert "100.0%" in text
+
+
+def test_sensitivity_non_finite_value_derives_nothing():
+    from app.services.thesis_memo import _sensitivity_lines
+
+    lines = _sensitivity_lines(
+        {"bear": float("inf"), "base": 20.0, "bull": None, "expected": None},
+        {"bear": 0.2, "base": 0.5, "bull": 0.3},
+        money=lambda value: "s/d" if value is None else str(value),
+        pct=lambda value, decimals=1: f"{value * 100:.{decimals}f}%",
+        tr=lambda es, _en: es,
+        price=10.0,
+    )
+    text = "\n".join(lines)
+    assert "inf%" not in text and "nan" not in text.lower()
+    assert "no calculable" in text and "pendiente" in text
