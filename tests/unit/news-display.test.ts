@@ -163,6 +163,31 @@ describe('newsDedupeKeys', () => {
             .not.toContain('u:example.com/?p=123');
     });
 
+    it('variantes de presentación de la misma URL comparten clave', () => {
+        // Espejo de canonical_url_key (backend): el mismo artículo servido
+        // como m./amp./mobile., con sufijo de formato o percent-encoded
+        // re-entraba como fila nueva con el titular reescrito.
+        const base = newsDedupeKeys({ url: 'https://example.com/noticia/123' });
+        expect(base).toContain('u:example.com/noticia/123');
+        for (const variant of [
+            'https://www.example.com/noticia/123/',
+            'https://m.example.com/noticia/123.html',
+            'https://mobile.example.com/noticia/123.htm',
+            'https://amp.example.com/noticia/123/amp',
+            'https://example.com/noticia/123.amp',
+            'https://example.com/noticia/123/amp.html',
+            'https://example.com/noticia/123/index.html',
+            'http://example.com/noticia/123?utm_source=x&fbclid=y',
+        ]) {
+            expect(newsDedupeKeys({ url: variant })).toContain('u:example.com/noticia/123');
+        }
+        expect(newsDedupeKeys({ url: 'https://example.com/noticia%20uno' }))
+            .toContain('u:example.com/noticia uno');
+        // «m.com» es un dominio registrable, no presentación de «com».
+        expect(newsDedupeKeys({ url: 'https://m.com/noticia/1' }))
+            .toContain('u:m.com/noticia/1');
+    });
+
     it('URL inválida: usa el texto tal cual y no lanza', () => {
         const keys = newsDedupeKeys({ url: 'no-es-una-url' });
         expect(keys).toContain('u:no-es-una-url');
@@ -190,6 +215,27 @@ describe('dedupeNewsEvents', () => {
         const b = { title: 'AST SpaceMobile lanza satélite', ticker: 'ASTS', source: 'EFE' };
         const c = { title: 'AST SpaceMobile lanza satélite - EFE', ticker: 'ASTS', source: 'EFE' };
         expect(dedupeNewsEvents([a, b, c])).toEqual([a]);
+    });
+
+    it('misma URL variante atribuida a otro ticker es la misma noticia', () => {
+        // Historia de dos empresas ingerida una vez por empresa, con el
+        // titular reescrito y la URL en presentación móvil: identidad
+        // exacta sin ámbito de ticker (espejo del backend).
+        const a = {
+            title: 'NVIDIA y Microsoft expanden su alianza en la nube',
+            url: 'https://example.com/noticia/alianza-123',
+            ticker: 'NVDA', source: 'Reuters', date: '2026-12-18T08:00:00Z',
+        };
+        const b = {
+            title: 'Azure crece con nuevas regiones anunciadas hoy',
+            url: 'https://m.example.com/noticia/alianza-123.html?utm_source=feed',
+            ticker: 'MSFT', source: 'EFE', date: '2026-12-18T07:00:00Z',
+        };
+        expect(dedupeNewsEvents([a, b])).toEqual([a]);
+        // Parámetro identificador distinto entre tickers no junta.
+        const c = { ...b, url: 'https://example.com/noticia?id=2' };
+        const d = { ...a, url: 'https://example.com/noticia?id=1' };
+        expect(dedupeNewsEvents([d, c])).toHaveLength(2);
     });
 
     it('titulares parecidos sin coincidir no se juntan', () => {
