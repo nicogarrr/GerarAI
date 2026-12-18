@@ -420,6 +420,26 @@ def _thesis_gap_text(row: ThesisVersion, withheld: str | None) -> str:
     return f"La última tesis publicada (v{int(row.version)}) no trae valor por acción cotizada"
 
 
+def _published_positive(raw: object) -> float | None:
+    """Cifra positiva publicable sin que el redondeo la convierta en 0,0.
+
+    ``round(0.00001, 4) == 0.0``: un valor justo diminuto pero positivo
+    salía como cero (y un rango 0,00001-0,00003 como 0,0-0,0). Con 4
+    decimales basta para cifras normales; por debajo se conservan 4 cifras
+    significativas. No positivo/no finito/bool: None, nunca un cero inventado.
+    """
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(value) or value <= 0:
+        return None
+    rounded = round(value, 4)
+    return rounded if rounded > 0 else float(f"{value:.4g}")
+
+
 def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> dict:
     if source == "tesis":
         label = f"Tesis publicada v{candidate.thesis_version}"
@@ -435,21 +455,30 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         label += f" · {candidate.method_label}"
     if candidate.warnings and source != "tesis":
         label += " · con avisos del modelo"
+    value = _published_positive(candidate.value)
+    base_value = _published_positive(candidate.base_value)
+    expected_value = _published_positive(candidate.expected_value)
     scenario_range = None
-    if (
-        candidate.range_low is not None
-        and candidate.range_high is not None
-        and 0 < candidate.range_low < candidate.range_high
-    ):
-        scenario_range = {
-            "low": round(candidate.range_low, 4),
-            "high": round(candidate.range_high, 4),
-        }
+    range_low = _published_positive(candidate.range_low)
+    range_high = _published_positive(candidate.range_high)
+    if range_low is not None and range_high is not None and range_low < range_high:
+        # El rango debe CONTENER las cifras de su misma corrida que se
+        # publican junto a él (valor/base/esperado): un rango que deja el
+        # base o el esperado fuera es de otra corrida o está roto, y
+        # pintarlo junto a la cifra contradice la propia lectura. Fuera el
+        # rango, nunca la cifra ni un rango recortado a mano.
+        contained = all(
+            figure is None
+            or range_low * (1 - 1e-9) <= figure <= range_high * (1 + 1e-9)
+            for figure in (value, base_value, expected_value)
+        )
+        if contained:
+            scenario_range = {"low": range_low, "high": range_high}
     plausibility_warning = _computed_plausibility_warning(candidate)
     if plausibility_warning:
         label += " · fuera de banda de plausibilidad"
     return {
-        "value": round(candidate.value, 4),
+        "value": value,
         "scenario_range": scenario_range,
         "source": source,
         "label": label,
@@ -465,8 +494,8 @@ def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> di
         "rule": rule,
         "reason": None,
         "missing_inputs": [],
-        "base_value": round(candidate.base_value, 4) if candidate.base_value else None,
-        "expected_value": round(candidate.expected_value, 4) if candidate.expected_value else None,
+        "base_value": base_value,
+        "expected_value": expected_value,
         "publication_blockers": list(candidate.publication_blockers),
     }
 
