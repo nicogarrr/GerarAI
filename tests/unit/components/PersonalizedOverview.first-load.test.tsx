@@ -309,8 +309,14 @@ describe('PersonalizedOverview primera carga', () => {
         respond('/api/home/portfolio', { data: summary, error: null });
         respond('/api/home/alerts', { data: { rules: [], triggered: [] }, error: null });
         respond('/api/home/thesis', { data: { tickers: [] }, error: null });
-        respond('/api/home/watchlist?limit=3', { data: { unavailable: false, total: 0, items: [] }, error: null });
-        expect(await screen.findByText(/5\.000,00\s*€/)).toBeInTheDocument();
+        // La watchlist de la cuenta anterior queda EN VUELO al cambiar:
+        // es la respuesta tardía que debe descartarse. Antes el test la
+        // resolvía aquí y luego «respondía» dos veces a la watchlist de
+        // la cuenta nueva (la primera respuesta pintaba VIE1 en la cuenta
+        // nueva y la segunda no tenía petición que resolver), así que
+        // «Cuenta Nueva SA» no podía aparecer nunca.
+        await act(async () => {});
+        expect(screen.getByTestId('home-first-load-skeleton')).toBeInTheDocument();
 
         // Mismo componente, otra cuenta: todas las secciones se relanzan.
         // Regresión medida por el auditor: solo cartera recargaba.
