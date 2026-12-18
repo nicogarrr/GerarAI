@@ -428,3 +428,79 @@ class TestIdentidadUrlSinAmbito:
         assert canonical_url_key("https://example.com/?p=123&utm_source=x") == "example.com/?p=123"
         assert canonical_url_key("https://example.com/?p=124") != "example.com/?p=123"
         assert canonical_url_key("https://example.com/") == ""
+
+
+class TestCierreTransitivoPuente:
+    """Una copia puente casa con dos grupos ya visibles a la vez (URL de
+    uno, titular/firma del otro): deben fundirse en una sola historia.
+    Absorberla solo en el primer grupo dejaba el segundo pintado como
+    duplicado (re-test producción 308a2adc)."""
+
+    def _ev(self, title, url, *, hours_ago=0):
+        return NewsEvent(
+            tenant_id=1, company_id=None, title=title, source="rss",
+            url=url, date=NOW - timedelta(hours=hours_ago),
+            metadata_={"connector": "rss", "date_source": "source"},
+        )
+
+    def test_puente_url_y_titular_funde_ambos_grupos(self):
+        events = [
+            self._ev("acme wins satellite contract rural broadband network",
+                     "https://a.example/1"),
+            self._ev("quarterly outlook raised strong demand regions",
+                     "https://b.example/2", hours_ago=1),
+            # Puente: URL del primer grupo, titular literal del segundo.
+            self._ev("quarterly outlook raised strong demand regions",
+                     "https://www.a.example/1?utm_source=feed", hours_ago=2),
+        ]
+        assert _indexed(events) == [("https://a.example/1", 2)]
+        assert _naive(events) == [("https://a.example/1", 2)]
+
+    def test_puente_firma_y_firma_funde_ambos_grupos(self):
+        events = [
+            self._ev("acme wins satellite contract rural broadband network",
+                     "https://a.example/1"),
+            self._ev("acme expands fiber coverage schools clinics hospitals",
+                     "https://b.example/2", hours_ago=1),
+            # Reescritura que conserva la firma de ambas: A y B entre sí
+            # solo comparten «acme» y no se agrupaban.
+            self._ev("acme wins satellite contract rural fiber coverage schools clinics",
+                     "https://c.example/3", hours_ago=2),
+        ]
+        assert _indexed(events) == [("https://a.example/1", 2)]
+        assert _naive(events) == [("https://a.example/1", 2)]
+
+    def test_identidad_del_grupo_fundido_sigue_absorbiendo(self):
+        events = [
+            self._ev("acme wins satellite contract rural broadband network",
+                     "https://a.example/1"),
+            self._ev("quarterly outlook raised strong demand regions",
+                     "https://b.example/story-2", hours_ago=1),
+            self._ev("quarterly outlook raised strong demand regions",
+                     "https://www.a.example/1?utm_source=feed", hours_ago=2),
+            # Republicación de la URL del grupo fundido, titular nuevo y
+            # fuera de ventana: la identidad fundida sigue casando.
+            self._ev("board approves share repurchase program investors",
+                     "https://amp.b.example/story-2/amp", hours_ago=72),
+        ]
+        assert _indexed(events) == [("https://a.example/1", 3)]
+        assert _naive(events) == [("https://a.example/1", 3)]
+
+    def test_sin_puente_las_historias_distintas_no_se_funden(self):
+        events = [
+            self._ev("acme wins satellite contract rural broadband network",
+                     "https://a.example/1"),
+            self._ev("quarterly outlook raised strong demand regions",
+                     "https://b.example/2", hours_ago=1),
+            # Casa solo con el primer grupo: el segundo sigue visible.
+            self._ev("acme wins satellite contract rural broadband towns",
+                     "https://c.example/3", hours_ago=2),
+            self._ev("board approves share repurchase program investors",
+                     "https://d.example/4", hours_ago=3),
+        ]
+        assert _indexed(events) == [
+            ("https://a.example/1", 1),
+            ("https://b.example/2", 0),
+            ("https://d.example/4", 0),
+        ]
+        assert _naive(events) == _indexed(events)
