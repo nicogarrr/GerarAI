@@ -15,17 +15,17 @@ export type HorizonUpdateResult =
 /** Guardar el horizonte (intradía/corto/medio/largo) en el documento de usuario. */
 export async function updateTradingHorizon(raw: string): Promise<HorizonUpdateResult> {
   const t = await getT();
-  const auth = await getAuth();
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user?.id) return { ok: false, message: t('ui.thesisCommunity.signIn') };
-  if (!isTradingHorizon(raw)) return { ok: false, message: t('settings.horizon.invalid') };
   try {
+    const auth = await getAuth();
+    const session = await auth.api.getSession({ headers: await headers() });
+    if (!session?.user?.id) return { ok: false, message: t('ui.thesisCommunity.signIn') };
+    if (!isTradingHorizon(raw)) return { ok: false, message: t('settings.horizon.invalid') };
     await callAuthEndpoint('/update-user', { tradingHorizon: raw });
+    return { ok: true, horizon: raw };
   } catch (error) {
     if (error instanceof AppError && error.statusCode === 503) {
       return { ok: false, message: t('auth.endpointErrors.unavailable') };
     }
-    return { ok: false, message: t('settings.horizon.invalid') };
+    return { ok: false, message: t('errors.mutationFailed') };
   }
-  return { ok: true, horizon: raw };
 }

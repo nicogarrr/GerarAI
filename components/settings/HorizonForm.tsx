@@ -20,14 +20,19 @@ export default function HorizonForm({ initial }: { initial: string | null }) {
     if (pending || horizon === current) return;
     setPending(true);
     setMessage(null);
-    const result = await updateTradingHorizon(horizon);
-    if (result.ok) {
-      setCurrent(result.horizon);
-      setMessage({ kind: 'ok', text: t('settings.horizon.saved') });
-    } else {
-      setMessage({ kind: 'error', text: result.message });
+    try {
+      const result = await updateTradingHorizon(horizon);
+      if (result.ok) {
+        setCurrent(result.horizon);
+        setMessage({ kind: 'ok', text: t('settings.horizon.saved') });
+      } else {
+        setMessage({ kind: 'error', text: result.message });
+      }
+    } catch {
+      setMessage({ kind: 'error', text: t('errors.mutationFailed') });
+    } finally {
+      setPending(false);
     }
-    setPending(false);
   };
 
   return (
