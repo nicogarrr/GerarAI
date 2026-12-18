@@ -8,7 +8,8 @@ fuente sale y que no sabemos. El anclaje es por construccion:
 - El paquete de hechos lo monta el codigo con las relaciones cifra-campo-
   unidad-periodo ya verificadas (mismas plantillas deterministicas de base).
 - La salida se valida fail-closed: ninguna cifra ni URL que no este en el
-  paquete, secciones obligatorias, gaps explicitos siempre, sin veredictos de
+  paquete; cada cifra de un título o párrafo requiere un hecho citado en la
+  misma sección, con secciones obligatorias y gaps explicitos, sin veredictos de
   compra/venta (tesis provisional explicativa, no recomendacion publicable).
 - El RAG NO se vuelca: el paquete solo expone titulo y localizador de cada
   documento (nunca el texto del chunk), asi el modelo no puede transcribir
@@ -101,6 +102,10 @@ _RETRY_NOTES = {
     "cifra_no_anclada": (
         "No escribas ninguna cifra que no aparezca exactamente en un hecho "
         "del paquete: ni redondeos, ni derivadas, ni ordinales."
+    ),
+    "cifra_no_citada_en_seccion": (
+        "Cada cifra del título o párrafo debe aparecer en alguno de los "
+        "hechos citados por esa misma sección: añade la cita correcta o retira la cifra."
     ),
     "obligatorias_ausentes": (
         "Incluye todas las secciones obligatorias del contrato."
@@ -743,7 +748,7 @@ def _validate_sections(
     raw = parsed.get("secciones")
     if not isinstance(raw, list) or not raw:
         return None, "sin_secciones"
-    fact_ids = {fact["id"] for fact in facts}
+    facts_by_id = {fact["id"]: fact for fact in facts}
     allowed, ambiguas = _allowed_numbers(facts)
     seen: set[str] = set()
     validated: list[dict] = []
@@ -764,7 +769,7 @@ def _validate_sections(
             return None, "idioma_o_corrupcion"
         if not isinstance(parrafos, list) or not 1 <= len(parrafos) <= 6:
             return None, "seccion_invalida"
-        if not isinstance(cited, list) or not cited or any(c not in fact_ids for c in cited):
+        if not isinstance(cited, list) or not cited or any(not isinstance(c, str) or c not in facts_by_id for c in cited):
             return None, "fact_ids_invalidos"
         clean: list[str] = []
         for parrafo in parrafos:
@@ -784,20 +789,16 @@ def _validate_sections(
                 return None, "markup_detectado"
             if inspect_text(text, expected_language=current_language()):
                 return None, "idioma_o_corrupcion"
-            for match in _NUMBER_RE.findall(text):
-                surface = _surface_key(match)
-                if surface and _AMBIGUOUS_SURFACE_RE.match(surface):
-                    # Superficie ambigua: solo ancla su copia literal en el
-                    # pack; jamás por equivalencia canónica cruzada.
-                    if surface not in ambiguas:
-                        return None, "cifra_no_anclada"
-                    continue
-                norm = _norm_number(match)
-                if norm is None or norm not in allowed:
-                    # Cifra no anclada al paquete: posible alucinacion.
-                    return None, "cifra_no_anclada"
             clean.append(text)
             total_chars += len(text)
+        texts = [titulo.strip(), *clean]
+        if any(_has_unanchored_figure(text, allowed, ambiguas) for text in texts):
+            return None, "cifra_no_anclada"
+        visible_locators = list(dict.fromkeys(facts_by_id[c]["fuente"] for c in cited))[:6]
+        visible_facts = [facts_by_id[c] for c in cited if facts_by_id[c]["fuente"] in visible_locators]
+        local_numbers, local_surfaces = _allowed_numbers(visible_facts)
+        if any(_has_unanchored_figure(text, local_numbers, local_surfaces) for text in texts):
+            return None, "cifra_no_citada_en_seccion"
         validated.append({"id": sid, "titulo": titulo.strip(), "parrafos": clean, "fact_ids": cited})
     if not _MANDATORY_IDS.issubset(seen):
         return None, "obligatorias_ausentes"
@@ -821,35 +822,26 @@ def _validate_sections(
     return [*validated, dict(_DISCLAIMER_SECTION)], None
 
 
-def sections_with_uncited_figures(parsed, facts: list[dict]) -> list[str]:
-    """Ids de seccion con cifras que NO estan en los hechos que esa seccion cita.
-
-    ``_validate_sections`` ancla cada cifra contra todo el paquete, asi que una
-    seccion puede mostrar una cifra con «Fuentes citadas» que no la contienen.
-    Esto solo MIDE (no cambia que se acepta): devuelve ids, nunca contenido.
-    Se llama con una salida ya validada.
-
-    La logica de normalizacion y de superficies ambiguas copia la de
-    ``_validate_sections``: si una cambia, la otra debe cambiar igual.
-    """
-    by_id = {fact["id"]: fact for fact in facts}
-
-    def _uncited(text: str, allowed: set[str], ambiguas: set[str]) -> bool:
-        for match in _NUMBER_RE.findall(text):
-            surface = _surface_key(match)
-            if surface and _AMBIGUOUS_SURFACE_RE.match(surface):
-                if surface not in ambiguas:
-                    return True
-                continue
-            norm = _norm_number(match)
-            if norm is None or norm not in allowed:
+def _has_unanchored_figure(text: str, allowed: set[str], ambiguas: set[str]) -> bool:
+    for match in _NUMBER_RE.findall(text):
+        surface = _surface_key(match)
+        if surface and _AMBIGUOUS_SURFACE_RE.match(surface):
+            # An ambiguous quantity may only be copied literally.
+            if surface not in ambiguas:
                 return True
-        return False
+        elif _norm_number(match) not in allowed:
+            return True
+    return False
 
+
+def sections_with_uncited_figures(parsed, facts: list[dict]) -> list[str]:
+    """Ids de secciones con cifras no respaldadas por sus propios hechos."""
+    by_id = {fact["id"]: fact for fact in facts}
     loose: list[str] = []
     for item in parsed["secciones"]:
         allowed, ambiguas = _allowed_numbers([by_id[c] for c in item["fact_ids"]])
-        if any(_uncited(_strip_markup(p.strip()), allowed, ambiguas) for p in item["parrafos"]):
+        texts = [item.get("titulo", "").strip(), *(_strip_markup(p.strip()) for p in item["parrafos"])]
+        if any(_has_unanchored_figure(text, allowed, ambiguas) for text in texts):
             loose.append(item["id"])
     return loose
 
@@ -1483,8 +1475,7 @@ def maybe_deep_narrative(
                 list(getattr(response, "fallback_trail", ()) or ()),
             )
             continue
-        # Denominador de la tasa de cifra_no_citada_en_seccion. Nivel warning a
-        # proposito: la config de logs por defecto no emite INFO. Sin contenido.
+        # Nivel warning: la config de logs por defecto no emite INFO. Sin contenido.
         logger.warning(
             "narrativa extensa: aceptada modelo=%s intento=%s", response.model, attempt + 1
         )
@@ -1503,14 +1494,6 @@ def maybe_deep_narrative(
                 logger.warning(
                     "narrativa extensa: cifra_unidad_no_anclada secciones=%s modelo=%s",
                     unit_loose,
-                    response.model,
-                )
-            loose = sections_with_uncited_figures(parsed, facts)
-            if loose:
-                # Medicion para decidir el endurecimiento: grep «cifra_no_citada_en_seccion».
-                logger.warning(
-                    "narrativa extensa: cifra_no_citada_en_seccion secciones=%s modelo=%s",
-                    loose,
                     response.model,
                 )
             loose_months = sections_with_unanchored_months(parsed, facts)
