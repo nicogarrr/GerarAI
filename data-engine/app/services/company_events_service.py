@@ -649,10 +649,37 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
     qty = sum(quantities)
     if qty <= 0:
         return None
+    if any(quantity < 0 for quantity in quantities):
+        # Largo + corto no tienen un único precio medio comparable con las
+        # velas: ponderar con signo puede dar un coste fuera de ambos
+        # costes (o explotar si el neto se acerca a cero), mientras Cartera
+        # enseña cada fila por separado. Sin línea, con aviso.
+        return {"average_cost": None, "first_buy_date": start, "notice": notice}
     from app.valuation.currency import canonical_currency_code
 
     expected = canonical_currency_code(company.currency)
     active = [(p, quantity) for p, quantity in zip(positions, quantities, strict=True) if quantity != 0]
+    # La misma máscara de conciliación IBKR que Cartera/ficha/export: el
+    # gráfico leía Position.average_cost crudo y pintaba «Tu precio medio»
+    # como hecho en la misma ficha donde Tu posición dice «en revisión» y
+    # Cartera lo etiqueta sin verificar (o enseña la estimación del
+    # ledger, otra cifra). Coste en revisión = sin línea, con su aviso.
+    ibkr_positions = [p for p, _quantity in active if getattr(p, "source", None) == "ibkr_flex"]
+    if ibkr_positions:
+        from app.services.ibkr_cost_reconciliation import (
+            UNKNOWN_MESSAGE,
+            cost_review_masks,
+            reconcile_ibkr_costs,
+        )
+
+        reviews = reconcile_ibkr_costs(db, ibkr_positions)
+        masked = [reviews[p.id] for p in ibkr_positions if cost_review_masks(reviews.get(p.id))]
+        if masked:
+            return {
+                "average_cost": None,
+                "first_buy_date": start,
+                "notice": masked[0].get("message") or UNKNOWN_MESSAGE,
+            }
     costs = [_timeline_float(p.average_cost) for p, _quantity in active]
     comparable = bool(expected) and all(
         canonical_currency_code(p.currency) == expected for p, _quantity in active
