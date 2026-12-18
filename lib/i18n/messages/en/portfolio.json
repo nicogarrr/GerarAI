@@ -558,7 +558,10 @@
     "asOfSingle": "Oldest cash and positions date: {date}",
     "cashUndatedPositions": "Cash undated · positions (oldest date) {positions}: the total mixes undated cash",
     "positionsUndatedCash": "Positions undated · cash (oldest date) {cash}: the total mixes undated positions",
-    "asOfUndated": "Cash and positions undated: the total is not a snapshot of a single day"
+    "asOfUndated": "Cash and positions undated: the total is not a snapshot of a single day",
+    "cashPositionsRangeAsOf": "Mixed dates: positions {positions}–{positionsNewest} · cash {cash}–{cashNewest} — the total is not a single snapshot",
+    "positionsRangeAsOf": "Mixed dates: positions {positions}–{positionsNewest} — the total is not a single snapshot",
+    "cashRangeAsOf": "Mixed dates: positions as of {positions} · cash {cash}–{cashNewest} — the total is not a single snapshot"
   },
   "importImage": {
     "cta": "Import screenshot",
@@ -794,18 +797,22 @@
     "performancePeriod": "Calculated stretch: {start} – {end} ({days} days).",
     "performanceMissing": "{labels} not calculable yet: {reason}",
     "performanceReasons": {
-      "noContinuousStretch": "there is no continuous stretch of verified snapshots",
-      "noBaseSnapshot": "the starting snapshot needed to date the flows is missing",
-      "noDuration": "the verified stretch has no duration",
-      "currencyChanged": "the base currency changed within the stretch",
-      "ambiguousFlows": "there are ambiguous or unexplained cash flows in the stretch",
-      "unknownFlow": "an external flow is missing for a snapshot in the stretch and is not invented as zero",
-      "incompleteSnapshot": "a snapshot in the stretch is incomplete (stale cash or unvalued positions) and its net worth is not comparable",
-      "staleCash": "cash in a snapshot of the stretch comes from an old statement and was left out of net worth: sync IBKR or import a later statement to compute it",
+      "noContinuousStretch": "there is no continuous stretch of verified snapshots: sync or import a recent statement to create today's snapshot and compute it",
+      "noBaseSnapshot": "the opening snapshot of the stretch is missing, so flows cannot be dated: import earlier history or wait for the next verified snapshot",
+      "noDuration": "the verified stretch has no duration: a later snapshot is needed to compute it",
+      "currencyChanged": "the base currency changed within the stretch: calculation resumes from the first snapshot in the current currency",
+      "ambiguousFlows": "there are ambiguous or unexplained cash flows in the stretch: review the recorded deposits and withdrawals to compute it",
+      "unknownFlow": "an external flow is missing from a snapshot in the stretch and is not invented as zero: import the statement for that period to compute it",
+      "incompleteSnapshot": "a snapshot in the stretch is incomplete (stale cash or unvalued positions) and its net worth is not comparable: sync or import a later statement and refresh prices",
+      "staleCash": "cash in a snapshot of the stretch comes from an old statement and was left out of net worth: sync your broker or import a later statement to compute it",
       "unvaluedPositions": "a snapshot in the stretch has unvalued positions and its net worth is not comparable: refresh prices to compute it",
-      "nonPositiveStart": "net worth at the start of the stretch is not positive",
-      "noRoot": "the IRR does not converge with the recorded flows",
-      "unavailable": "verified snapshots or dated flows are insufficient"
+      "nonPositiveStart": "net worth at the start of the stretch is not positive: an opening snapshot with positive net worth is needed to compute it",
+      "noRoot": "the IRR does not converge with the recorded flows: review the deposits and withdrawals in the stretch",
+      "misalignedReturns": "daily returns do not line up with the snapshots in the stretch: sync or import a recent statement to rebuild the stretch",
+      "nonFiniteReturn": "a daily return in the stretch is not a valid number: sync or import a recent statement to rebuild the stretch",
+      "nonIncreasingDates": "snapshots in the stretch are not in date order: sync or import a recent statement to rebuild the stretch",
+      "nonFiniteFlow": "an external flow in the stretch is not a valid number: review the recorded deposits and withdrawals",
+      "unavailable": "there are not enough verified snapshots or dated flows: sync or import a recent statement to compute it"
     },
     "exposurePositions": " · {positions}",
     "returnsAsOf": " · Returns through {date}",
@@ -996,7 +1003,9 @@
     "actionRefreshQuote": "Refresh prices or import the broker statement.",
     "actionVerifyHold": "Check the valuation hold on the position.",
     "lineageMore": "And {n} more positions in the same situation.",
-    "lineageExportBlocked": "Prices from {providers} are for personal use or have no verified redistribution rights; quantity and cost are your own data."
+    "lineageExportBlocked": "Prices from {providers} are for personal use or have no verified redistribution rights; quantity and cost are your own data.",
+    "mixedDatesShort": "mixed dates",
+    "mixedDatesWarning": "Positions run from {positions} to {positionsNewest} and cash from {cash} to {cashNewest}: net worth mixes dates. Sync or import a recent statement for a single cut-off."
   },
   "breakdown": {
     "positionsGross": "Positions (gross)",
