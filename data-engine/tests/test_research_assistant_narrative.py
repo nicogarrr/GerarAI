@@ -28,7 +28,7 @@ def test_synthesis_retains_partial_retrieval_warning_in_answer_and_limits(monkey
     ))
     warning = 'La búsqueda documental fue parcial; se consultaron las fuentes restantes.'
     excerpt = 'El documento registró la solicitud de espectro de ASTS ante el regulador.'
-    citation = dict(id='document_chunk:1', kind='document_chunk', excerpt=excerpt)
+    citation = dict(id='document_chunk:1', kind='document_chunk', excerpt=excerpt, is_primary=True)
     baseline = dict(status='answered', mode='guide', citations=[citation], answer=warning,
                     sections=[dict(key='insufficient_data', body=warning, citation_ids=[])], missing_data=[warning])
 
