@@ -91,12 +91,14 @@ describe('home section HTTP boundary', () => {
         expect(isAlertsSection({ rules: [], triggered: [], channels })).toBe(true);
         expect(isAlertsSection({ rules: [], triggered: [], channels: null })).toBe(true);
         expect(isAlertsSection({ rules: [], triggered: [], channels: { ...channels, telegram: { state: 'quizá', reason: 'server' } } })).toBe(false);
-        // Conteos de bandeja: válidos, ausentes (caché vieja) o null;
-        // nunca accionables por encima del total abierto.
-        expect(isAlertsSection({ rules: [], triggered: [], backlog: { openFacts: 4646, actionRequired: 58 } })).toBe(true);
-        expect(isAlertsSection({ rules: [], triggered: [], backlog: null })).toBe(true);
-        expect(isAlertsSection({ rules: [], triggered: [], backlog: { openFacts: 3, actionRequired: 58 } })).toBe(false);
-        expect(isAlertsSection({ rules: [], triggered: [], backlog: { openFacts: -1, actionRequired: 0 } })).toBe(false);
+        // Conteo canónico compartido con campana/bandeja: válido,
+        // ausente (caché vieja) o null; un desglose que no cuadra con
+        // el total abierto invalida la sección, no se numera a medias.
+        expect(isAlertsSection({ rules: [], triggered: [], openCount: { open: 4660, critical: 20, high: 54, medium: 2000, low: 1500, info: 1086 } })).toBe(true);
+        expect(isAlertsSection({ rules: [], triggered: [], openCount: null })).toBe(true);
+        expect(isAlertsSection({ rules: [], triggered: [] })).toBe(true);
+        expect(isAlertsSection({ rules: [], triggered: [], openCount: { open: 3, critical: 20, high: 54, medium: 0, low: 0, info: 0 } })).toBe(false);
+        expect(isAlertsSection({ rules: [], triggered: [], openCount: { open: -1, critical: 0, high: 0, medium: 0, low: 0, info: 0 } })).toBe(false);
         expect(isWatchlistSection({ unavailable: false, total: 1, items: [{ symbol: 'AAPL', name: 'Apple', price: null, currency: null, changePercent: null, priceKind: null, priceAsOf: null }] })).toBe(true);
         expect(isWatchlistSection({ unavailable: true, total: 0, items: [] })).toBe(false);
         expect(isWatchlistSection({ unavailable: false, total: 1, items: [{ symbol: 'AAPL', price: '123' }] })).toBe(false);

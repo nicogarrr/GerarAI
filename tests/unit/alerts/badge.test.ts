@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { badgeLabel, decrementOpenCount, parseOpenAlertsCount, severitySummary } from '@/lib/alerts/badge';
+import { badgeLabel, decrementOpenCount, parseOpenAlertsCount, pendingReviewCount, severitySummary } from '@/lib/alerts/badge';
 
 describe('parseOpenAlertsCount', () => {
   it('acepta un conteo que cuadra por severidad', () => {
@@ -32,6 +32,18 @@ describe('badgeLabel', () => {
     expect(badgeLabel({ open: 59, critical: 0, high: 59, medium: 0, low: 0, info: 0 })).toBe('59');
     expect(badgeLabel({ open: 1000, critical: 999, high: 0, medium: 1, low: 0, info: 0 })).toBe('999');
     expect(badgeLabel({ open: 1001, critical: 1000, high: 1, medium: 0, low: 0, info: 0 })).toBe('999+');
+  });
+});
+
+describe('pendingReviewCount (definición canónica Inicio/campana/bandeja)', () => {
+  it('es crítica+alta del mismo conteo: Inicio y campana numeran lo mismo', () => {
+    // Re-test 2026-12-18 (308a2adc): Inicio decía «3 requieren acción
+    // hoy» (resumen de backlog) con la campana en 74. Con la fuente
+    // única, el número de Inicio es el del badge.
+    const count = { open: 4660, critical: 20, high: 54, medium: 2000, low: 1500, info: 1086 };
+    expect(pendingReviewCount(count)).toBe(74);
+    expect(badgeLabel(count)).toBe('74');
+    expect(pendingReviewCount({ open: 3, critical: 0, high: 0, medium: 3, low: 0, info: 0 })).toBe(0);
   });
 });
 

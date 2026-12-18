@@ -25,6 +25,7 @@ import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destina
 import { researchHref } from '@/lib/research/research-href';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
+import { pendingReviewCount } from '@/lib/alerts/badge';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
 import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
@@ -1059,7 +1060,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // (lib/home/use-home-sections.ts): el componente solo pinta.
     const {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, backlog: alertBacklog, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, openCount: alertOpenCount, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
@@ -1209,7 +1210,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         && portfolioSummary.holdings.length === 0
         && !watchlistLoading && !watchlistError && watchlistTotal === 0
         && !alertsLoading && !alertsError && alertsTotal === 0
-        && triggeredAlerts.length === 0 && alertBacklog?.openFacts === 0;
+        && triggeredAlerts.length === 0 && alertOpenCount?.open === 0;
 
     // 1 · Cartera hoy. La frase «tu cartera en una línea» vive DENTRO de
     // esta tarjeta (antes era una tarjeta suelta con el mismo
@@ -1582,8 +1583,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         </p>
     ) : null;
 
-    // Conteos reales de la bandeja en el pie de la tarjeta: la muestra
-    // de 3 disparadas no es el total. Sin resumen leído se conserva el
+    // Conteo canónico compartido con campana/bandeja en el pie: la
+    // muestra de 3 disparadas no es el total. Sin conteo leído se conserva el
     // texto que declara el alcance de la muestra, nunca un cero.
     // Solo con hechos abiertos: «0 hechos abiertos» bajo tarjetas ya
     // cerradas/reconocidas se leía como «sin avisos» contra la propia
@@ -1591,14 +1592,18 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // Concordancia por cifra: con un solo hecho salía «1 hechos
     // abiertos · 1 requieren acción hoy». Cada mitad elige su
     // singular/plural, como rulesActiveOne/Other justo debajo.
-    const alertsBacklogNote = alertBacklog && alertBacklog.openFacts > 0
-        ? `${t(alertBacklog.openFacts === 1 ? 'home.alerts.backlogOpenOne' : 'home.alerts.backlogOpenOther', {
-            open: formatNumber(alertBacklog.openFacts),
-        })} · ${alertBacklog.actionRequired > 0
-            ? t(alertBacklog.actionRequired === 1 ? 'home.alerts.backlogActionOne' : 'home.alerts.backlogActionOther', {
-                action: formatNumber(alertBacklog.actionRequired),
+    // Misma cifra y misma etiqueta que la campana y la bandeja:
+    // «por revisar» = crítica+alta del conteo canónico compartido
+    // (pendingReviewCount). Sin conteo leído no se numera nada.
+    const alertsPendingReview = alertOpenCount ? pendingReviewCount(alertOpenCount) : 0;
+    const alertsBacklogNote = alertOpenCount && alertOpenCount.open > 0
+        ? `${t(alertOpenCount.open === 1 ? 'home.alerts.backlogOpenOne' : 'home.alerts.backlogOpenOther', {
+            open: formatNumber(alertOpenCount.open),
+        })} · ${alertsPendingReview > 0
+            ? t(alertsPendingReview === 1 ? 'home.alerts.backlogActionOne' : 'home.alerts.backlogActionOther', {
+                action: formatNumber(alertsPendingReview),
             })
-            : t(alertBacklog.openFacts === 1 ? 'home.alerts.backlogNoActionOne' : 'home.alerts.backlogNoActionOther')}`
+            : t(alertOpenCount.open === 1 ? 'home.alerts.backlogNoActionOne' : 'home.alerts.backlogNoActionOther')}`
         : null;
 
     // 2 · Alertas: la sección que faltaba en el inicio pese a existir /alerts.
@@ -1706,16 +1711,16 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         </IntentLink>
                     ))}
                     <p className="text-sm text-gray-500">
-                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t(triggeredAlerts.length === 0 && alertBacklog?.openFacts === 0 ? 'home.alerts.noneTriggered' : 'home.alerts.evaluated')}`}
+                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t(triggeredAlerts.length === 0 && alertOpenCount?.open === 0 ? 'home.alerts.noneTriggered' : 'home.alerts.evaluated')}`}
                     </p>
                 </div>
-            ) : triggeredAlerts.length > 0 || alertBacklog === null || alertBacklog.openFacts > 0 ? (
+            ) : triggeredAlerts.length > 0 || alertOpenCount === null || alertOpenCount.open > 0 ? (
                 // La única disparada ya encabeza «Qué ha cambiado», hay
                 // hechos abiertos automáticos sin reglas propias, o el
                 // resumen de la bandeja no llegó a tiempo (null = no
                 // comprobado, nunca cero): aquí no se repite ni se dice
                 // «sin alertas / crea la primera» contra una bandeja que
-                // puede contar miles de eventos. Solo un backlog leído
+                // puede contar miles de eventos. Solo un conteo leído
                 // con 0 hechos y 0 reglas llega al alta de abajo.
                 <p className="text-sm text-gray-500">
                     {`${t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t('home.alerts.evaluated')}`}

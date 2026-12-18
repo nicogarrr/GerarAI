@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
     getPortfolioTearsheet: vi.fn(),
     getUserAlerts: vi.fn(),
     getRecentTriggeredAlerts: vi.fn(),
-    getAlertBacklogSummary: vi.fn(),
+    getOpenAlertsCount: vi.fn(),
     getTelegramStatus: vi.fn(),
     getTelegramSubscriptions: vi.fn(),
     getEmailAlertStatus: vi.fn(),
@@ -20,7 +20,8 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireAuthenticatedUser }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: h.getPortfolioSummary, getPortfolioTearsheet: h.getPortfolioTearsheet }));
-vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts, getAlertBacklogSummary: h.getAlertBacklogSummary }));
+vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts }));
+vi.mock('@/lib/alerts/open-count', () => ({ getOpenAlertsCount: h.getOpenAlertsCount }));
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: h.getTelegramStatus, getTelegramSubscriptions: h.getTelegramSubscriptions }));
 vi.mock('@/lib/actions/email-alerts.actions', () => ({ getEmailAlertStatus: h.getEmailAlertStatus }));
 vi.mock('@/lib/actions/push.actions', () => ({ getPushStatus: h.getPushStatus }));
@@ -44,7 +45,7 @@ beforeEach(() => {
     h.getTelegramSubscriptions.mockResolvedValue([]);
     h.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
     h.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
-    h.getAlertBacklogSummary.mockResolvedValue({ openFacts: 0, actionRequired: 0 });
+    h.getOpenAlertsCount.mockResolvedValue({ open: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 });
 });
 
 describe('GET /api/home/portfolio', () => {
@@ -96,7 +97,7 @@ describe('GET /api/home/alerts', () => {
         try {
             h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
             h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9 }]);
-            h.getAlertBacklogSummary.mockReturnValue(new Promise(() => {}));
+            h.getOpenAlertsCount.mockReturnValue(new Promise(() => {}));
             h.getEmailAlertStatus.mockReturnValue(new Promise(() => {}));
             const result = alertsGET().then((res) => res.json());
             await vi.advanceTimersByTimeAsync(2_500);
@@ -104,29 +105,34 @@ describe('GET /api/home/alerts', () => {
             expect(body?.error).toBeNull();
             expect(body.data).toMatchObject({
                 total: 1, rules: [{ _id: 'r1' }], triggered: [{ id: 9 }],
-                backlog: null,
+                openCount: null,
                 channels: { email: { state: 'unknown' }, push: { state: 'off' } },
             });
-            expect(h.getAlertBacklogSummary).toHaveBeenCalledTimes(1);
+            expect(h.getOpenAlertsCount).toHaveBeenCalledTimes(1);
         } finally {
             vi.useRealTimers();
         }
     });
 
-    it('conserva los conteos de bandeja a tiempo, sin publicar el resto del resumen', async () => {
+    it('viaja el conteo canónico de la campana/bandeja, no el resumen de backlog', async () => {
+        // Re-test 2026-12-18: Inicio numeraba 3 (backlog) con la
+        // campana en 74. La ruta ya no lee el backlog: publica el
+        // mismo OpenAlertsCount que /api/alerts/badge.
         h.getUserAlerts.mockResolvedValue([]);
         h.getRecentTriggeredAlerts.mockResolvedValue([]);
-        h.getAlertBacklogSummary.mockResolvedValue({ openFacts: 4660, actionRequired: 3, rules: { total: 500 } });
+        h.getOpenAlertsCount.mockResolvedValue({ open: 4660, critical: 20, high: 54, medium: 2000, low: 1500, info: 1086 });
         const body = await (await alertsGET()).json();
-        expect(body.data.backlog).toEqual({ openFacts: 4660, actionRequired: 3 });
+        expect(body.data.openCount).toEqual({ open: 4660, critical: 20, high: 54, medium: 2000, low: 1500, info: 1086 });
+        expect(body.data).not.toHaveProperty('backlog');
+        expect(h.getOpenAlertsCount).toHaveBeenCalledWith('u1');
     });
 
-    it('un conteo incoherente no invalida toda la sección ni se interpreta como cero', async () => {
+    it('conteo no leído viaja null sin invalidar la sección ni leerse como cero', async () => {
         h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
         h.getRecentTriggeredAlerts.mockResolvedValue([]);
-        h.getAlertBacklogSummary.mockResolvedValue({ openFacts: 1, actionRequired: 2 });
+        h.getOpenAlertsCount.mockResolvedValue(null);
         const body = await (await alertsGET()).json();
-        expect(body.data.backlog).toBeNull();
+        expect(body.data.openCount).toBeNull();
         expect(body.data.total).toBe(1);
         expect(body.error).toBeNull();
     });
@@ -151,9 +157,9 @@ describe('GET /api/home/alerts', () => {
         expect(body.error).toBeNull();
         expect(body.data.total).toBe(7);
         expect(body.data.rules.map((r: { _id: string }) => r._id)).toEqual(['r0', 'r1', 'r2']);
-        // `backlog` es contrato vigente de la ruta (conteos de bandeja);
+        // `openCount` es el conteo canónico compartido con la campana;
         // el guard de tamaño de abajo sigue cubriendo el recorte de reglas.
-        expect(Object.keys(body.data).sort()).toEqual(['backlog', 'channels', 'rules', 'total', 'triggered']);
+        expect(Object.keys(body.data).sort()).toEqual(['channels', 'openCount', 'rules', 'total', 'triggered']);
         expect(JSON.stringify(body).length).toBeLessThan(JSON.stringify({ data: { rules }, error: null }).length);
     });
 
@@ -193,7 +199,7 @@ describe('GET /api/home/alerts', () => {
     it('un fallo deja listas vacías con clave de error', async () => {
         h.getUserAlerts.mockRejectedValue(new Error('500 del backend'));
         const body = await (await alertsGET()).json();
-        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [], channels: null, backlog: null }, error: 'ui.sectionError.server' });
+        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [], channels: null, openCount: null }, error: 'ui.sectionError.server' });
     });
 });
 

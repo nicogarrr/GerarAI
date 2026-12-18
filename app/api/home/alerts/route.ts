@@ -1,11 +1,12 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { getAlertBacklogSummary, getRecentTriggeredAlerts, getUserAlerts } from '@/lib/actions/alerts.actions';
+import { getRecentTriggeredAlerts, getUserAlerts } from '@/lib/actions/alerts.actions';
+import { getOpenAlertsCount } from '@/lib/alerts/open-count';
 import { getTelegramStatus, getTelegramSubscriptions } from '@/lib/actions/telegram.actions';
 import { getEmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import { getPushStatus } from '@/lib/actions/push.actions';
 import { summarizeAlertChannels, type AlertChannelSummary } from '@/lib/alerts/channel-status';
-import { HOME_ALERT_AUXILIARY_MS, isHomeAlertBacklog, type HomeAlerts } from '@/lib/home/read-section';
+import { HOME_ALERT_AUXILIARY_MS, type HomeAlerts } from '@/lib/home/read-section';
 import { withinBudget } from '@/lib/watchlist/read-budget';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
@@ -39,7 +40,7 @@ async function optionalRead<T>(promise: Promise<T>): Promise<T | null> {
  */
 async function getHandler() {
     const timer = createServerTimer();
-    await requireAuthenticatedUser();
+    const { id } = await requireAuthenticatedUser();
     timer.lap('auth');
     return sectionResponse<HomeAlerts>(
         () => Promise.all([
@@ -49,12 +50,15 @@ async function getHandler() {
             optionalRead(getTelegramSubscriptions()),
             optionalRead(getEmailAlertStatus()),
             optionalRead(getPushStatus()),
-            // Conteos de la bandeja (misma proyección deduplicada): la
-            // muestra de 3 disparadas no puede leerse como «sin avisos»
-            // con miles de hechos abiertos. Si cae, null y la tarjeta
-            // conserva su texto de alcance de muestra.
-            optionalRead(getAlertBacklogSummary('home')),
-        ]).then(([rules, triggered, telegramStatus, telegramSubs, emailStatus, pushStatus, backlogSummary]) => {
+            // Conteo canónico de abiertas: LA MISMA lectura (y caché)
+            // que la campana y el desglose que publica la bandeja.
+            // Antes Inicio numeraba con el resumen de backlog
+            // (actionRequired, alcance con reconocidas) y decía «3
+            // requieren acción hoy» con la campana en 74 por revisar.
+            // Si cae, null y la tarjeta conserva su texto de alcance
+            // de muestra, sin inventar un total.
+            optionalRead(getOpenAlertsCount(id)),
+        ]).then(([rules, triggered, telegramStatus, telegramSubs, emailStatus, pushStatus, openCount]) => {
             const summary = summarizeAlertChannels(
                 telegramStatus,
                 { telegramSubs, emailStatus, pushStatus },
@@ -72,13 +76,10 @@ async function getHandler() {
                 total: rules.length,
                 triggered,
                 channels,
-                backlog: backlogSummary && isHomeAlertBacklog(backlogSummary) ? {
-                    openFacts: backlogSummary.openFacts,
-                    actionRequired: backlogSummary.actionRequired,
-                } : null,
+                openCount: openCount ?? null,
             };
         }),
-        { rules: [], total: 0, triggered: [], channels: null, backlog: null },
+        { rules: [], total: 0, triggered: [], channels: null, openCount: null },
         timer,
     );
 }
