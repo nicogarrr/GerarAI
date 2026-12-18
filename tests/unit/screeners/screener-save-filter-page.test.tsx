@@ -166,23 +166,36 @@ describe('/screeners: ejecución y desconexión', () => {
   const notices = (doc: Document) => [...doc.querySelectorAll('h1')].filter((h) => h.textContent?.includes('no está disponible'));
   const retries = (doc: Document) => [...doc.querySelectorAll('a')].filter((a) => a.textContent?.includes('Reintentar'));
 
-  it('una caída del workspace vence a una ejecución pendiente y deja un único aviso con el filtro original', async () => {
+  it('un 503 del constructor no descarta las coincidencias de una ejecución aún en curso', async () => {
     mocks.getScreenerMetrics.mockRejectedValueOnce(offline());
-    mocks.runAdHocScreen.mockReturnValueOnce(new Promise(() => {}));
-    const doc = dom(await renderPage(query));
-    expect(notices(doc)).toHaveLength(1);
-    expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual([retry]);
+    const execution = Promise.withResolvers<ScreenResult>();
+    mocks.runAdHocScreen.mockReturnValueOnce(execution.promise);
+    const page = await ScreenersPage({ searchParams: Promise.resolve(query) });
+    const rendering = prerender(page);
+    // El GET ya rechazó mientras el POST sigue pendiente; no se simula una red real.
+    await Promise.resolve();
+    execution.resolve(resultOf({ company_count: 1, results: [rowOf()] }));
+    const { prelude } = await rendering;
+    const doc = dom(await new Response(prelude).text());
+    expect(doc.querySelector('a[href="/research/AAA"]')).not.toBeNull();
     expect(doc.querySelectorAll('main')).toHaveLength(1);
-    // El pre-render es streaming: el esqueleto del Suspense de resultados
-    // sale en el prelude y el contenido resuelto llega en su segmento (S:0 +
-    // script $RC que lo sustituye en el navegador). El invariante real: la
-    // caída del workspace VENCE a la ejecución pendiente y el aviso offline
-    // de la corrida (con el filtro original) esta en el documento.
-    const resolved = doc.querySelector('[data-backend-offline="true"]');
-    expect(resolved).not.toBeNull();
-    expect(resolved?.textContent).toContain('no está disponible');
-    expect(resolved?.querySelector('a')?.getAttribute('href')).toBe(retry);
+    const outages = doc.querySelectorAll('[data-backend-offline="true"]');
+    expect(outages).toHaveLength(1);
+    expect(outages[0].textContent).toContain('Constructor de filtros');
+    expect(outages[0].querySelector('a')?.getAttribute('href')).toBe(retry);
     expect(mocks.getScreenerMetrics).toHaveBeenCalledTimes(1);
+    expect(mocks.runAdHocScreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('un 503 del POST sí marca fallida la ejecución aunque el constructor cargue', async () => {
+    mocks.runAdHocScreen.mockRejectedValueOnce(offline());
+    const doc = dom(await renderPage(query));
+    const outages = doc.querySelectorAll('[data-backend-offline="true"]');
+    expect(outages).toHaveLength(1);
+    expect(outages[0].textContent).toContain('Ejecución del filtro');
+    expect(outages[0].querySelector('a')?.getAttribute('href')).toBe(retry);
+    expect(doc.querySelector('a[href="/research/AAA"]')).toBeNull();
+    expect(mocks.runAdHocScreen).toHaveBeenCalledTimes(1);
   });
 
   it('una caída de la ejecución conserva una única acción de reintento si el workspace también cae', async () => {
