@@ -18,6 +18,7 @@ dueño con ``scripts/seed_community_demo.py --cleanup --apply``.
 from __future__ import annotations
 
 import os
+import re
 
 from sqlalchemy import and_, func, or_
 
@@ -28,12 +29,24 @@ def demo_visible() -> bool:
         "1", "true", "yes", "on")
 
 
+_TEST_FIRST_SEGMENTS = ("prueba", "test", "testing")
+
+
 def is_demo_author(author: str | None) -> bool:
-    """Alias de seed/prueba: demo_*, e2e_*/e2e-* y los exactos demo/e2e
-    (reclamables antes de reservar los prefijos). «democracia» no."""
+    """Alias de seed/prueba por segmentos, no solo por prefijo.
+
+    ``demo_lucia`` y ``e2e_bot`` ya se ocultaban, pero la cuenta de
+    prueba real ``prueba_e2e_gerarai`` salía como identidad normal en
+    feed, descubrir, seguidos y biblioteca de listas. Segmento exacto
+    ``demo``/``e2e`` en cualquier posición, o primer segmento
+    ``prueba``/``test``/``testing``. «democracia» y «testigo» no: el
+    segmento tiene que ser la palabra entera."""
     lowered = (author or "").strip().lower().lstrip("@")
-    return lowered in ("demo", "e2e") or lowered.startswith(
-        ("demo_", "demo-", "e2e_", "e2e-"))
+    segments = [seg for seg in re.split(r"[_-]+", lowered) if seg]
+    if not segments:
+        return False
+    return (any(seg in ("demo", "e2e") for seg in segments)
+            or segments[0] in _TEST_FIRST_SEGMENTS)
 
 
 def is_demo_title(title: str | None) -> bool:
@@ -54,14 +67,22 @@ def not_demo_author(column):
     """Autor real: ni seed demo ni cuenta de prueba. Sin autor (alias
     aparcado) no es demo."""
     lowered = func.lower(func.trim(column))
+    # Mismo contrato por segmentos que is_demo_author, en SQL: demo/e2e
+    # como segmento en cualquier posición y prueba/test/testing solo
+    # al principio. Sin esto, «prueba_e2e_*» se colaba en cada lista
+    # que filtra por autor (feed, descubrir, listas, bandeja).
+    patterns = []
+    for token in ("demo", "e2e"):
+        patterns += [f"{token}\\_%", f"{token}-%",
+                     f"%\\_{token}\\_%", f"%\\_{token}",
+                     f"%-{token}-%", f"%-{token}"]
+    for token in _TEST_FIRST_SEGMENTS:
+        patterns += [f"{token}\\_%", f"{token}-%"]
     return or_(
         column.is_(None),
         and_(
-            lowered.notin_(("demo", "e2e")),
-            ~lowered.like("demo\\_%", escape="\\"),
-            ~lowered.like("demo-%"),
-            ~lowered.like("e2e\\_%", escape="\\"),
-            ~lowered.like("e2e-%"),
+            lowered.notin_(("demo", "e2e", *_TEST_FIRST_SEGMENTS)),
+            *(~lowered.like(pattern, escape="\\") for pattern in patterns),
         ),
     )
 

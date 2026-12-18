@@ -16,7 +16,10 @@ describe('predicado demo/E2E de Comunidad (mismo contrato que el motor)', () => 
     expect(isCommunityDemoAuthor('e2e')).toBe(true);
     expect(isCommunityDemoAuthor('@demo_ana')).toBe(true);
     expect(isCommunityDemoAuthor('democracia')).toBe(false);
-    expect(isCommunityDemoAuthor('ana_e2e')).toBe(false);
+    expect(isCommunityDemoAuthor('ana_e2e')).toBe(true);
+    expect(isCommunityDemoAuthor('prueba_e2e_gerarai')).toBe(true);
+    expect(isCommunityDemoAuthor('ana_prueba')).toBe(false);
+    expect(isCommunityDemoAuthor('testigo')).toBe(false);
     expect(isCommunityDemoAuthor(null)).toBe(false);
     expect(isCommunityDemoAuthor(undefined)).toBe(false);
   });

@@ -8,13 +8,15 @@
  */
 export function isCommunityDemoAuthor(author?: string | null): boolean {
   if (!author) return false;
-  const lowered = author.trim().toLowerCase().replace(/^@/, '');
-  return lowered === 'demo'
-    || lowered === 'e2e'
-    || lowered.startsWith('demo_')
-    || lowered.startsWith('demo-')
-    || lowered.startsWith('e2e_')
-    || lowered.startsWith('e2e-');
+  // Por segmentos, espejo del motor: «prueba_e2e_gerarai» también es
+  // cuenta de prueba aunque no empiece por e2e_. «democracia» no.
+  const segments = author.trim().toLowerCase().replace(/^@/, '')
+    .split(/[_-]+/).filter(Boolean);
+  if (segments.length === 0) return false;
+  return segments.some((seg) => seg === 'demo' || seg === 'e2e')
+    || segments[0] === 'prueba'
+    || segments[0] === 'test'
+    || segments[0] === 'testing';
 }
 
 export function isCommunityDemoTitle(title?: string | null): boolean {

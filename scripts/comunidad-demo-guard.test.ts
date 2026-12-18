@@ -170,6 +170,26 @@ test('sin opt-in tampoco hay enlace directo ni comentarios demo/E2E', () => {
   assert.match(social, /not_demo_body\(CompanyPost\.body\)/);
   // Username único: sin alias de foro aparte y demo/e2e no reclamables.
   const policy = source('lib/auth/username-policy.ts');
-  assert.match(policy, /checked\.username === 'demo'/);
-  assert.match(policy, /checked\.username === 'e2e'/);
+  assert.match(policy, /segments\.some\(\(seg\) => seg === 'demo' \|\| seg === 'e2e'\)/);
+  assert.match(policy, /segments\[0\] === 'prueba'/);
+});
+
+test('identidad prueba_e2e y seguidos tampoco salen sin opt-in', () => {
+  // «prueba_e2e_gerarai» no empieza por e2e_: el predicado es por
+  // segmentos en motor, frontend y reserva de nombre, y la lista de
+  // seguidos (perfil y alias) aplica el mismo filtro.
+  const visibility = source('data-engine/app/services/community_demo_visibility.py');
+  assert.match(visibility, /_TEST_FIRST_SEGMENTS = \("prueba", "test", "testing"\)/);
+  assert.match(visibility, /prueba_e2e_gerarai/);
+  const demo = source('lib/research/community-demo.ts');
+  assert.match(demo, /segments\[0\] === 'prueba'/);
+  const policy = source('lib/auth/username-policy.ts');
+  assert.match(policy, /segments\.some\(\(seg\) => seg === 'demo' \|\| seg === 'e2e'\)/);
+  const profiles = source('data-engine/app/services/community_profiles.py');
+  assert.match(profiles, /if not is_demo_author\(row\.username\)/);
+  assert.match(profiles, /if not is_demo_author\(alias\)/);
+  assert.match(profiles, /if is_demo_author\(username\):/);
+  const unit = source('data-engine/tests/test_community_demo_visibility.py');
+  assert.match(unit, /prueba_e2e_gerarai/);
+  assert.match(unit, /democracia/);
 });

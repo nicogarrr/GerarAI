@@ -69,9 +69,13 @@ export function validateUsernameForClaim(raw: string): { ok: true; username: str
   if (!checked.ok) return checked;
   if (checked.username.startsWith(DEMO_USERNAME_PREFIX)) return { ok: false, reason: 'reserved' };
   if (checked.username.startsWith(E2E_USERNAME_PREFIX)) return { ok: false, reason: 'reserved' };
-  // Los exactos también: «e2e»/«demo» a secas saldrían marcados como
-  // prueba y ocultos de Comunidad igual que sus prefijos.
-  if (checked.username === 'demo' || checked.username === 'e2e') return { ok: false, reason: 'reserved' };
+  // Mismo contrato por segmentos que la visibilidad de Comunidad:
+  // «prueba_e2e_gerarai» se oculta como cuenta de prueba, así que una
+  // persona real tampoco puede reclamarlo y salir oculta sin saberlo.
+  const segments = checked.username.split(/[_-]+/).filter(Boolean);
+  if (segments.some((seg) => seg === 'demo' || seg === 'e2e')
+    || segments[0] === 'prueba' || segments[0] === 'test'
+    || segments[0] === 'testing') return { ok: false, reason: 'reserved' };
   return checked;
 }
 
