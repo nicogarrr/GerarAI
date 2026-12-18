@@ -171,7 +171,7 @@ describe('canonical fair value consistency', () => {
     expect(block).toHaveTextContent(/\+25,4\s?%/);
     expect(within(block).getByText('estimado')).toBeInTheDocument();
     expect(within(block).queryByText('fuente oficial')).not.toBeInTheDocument();
-    expect(within(block).getByText('Publicable')).toBeInTheDocument();
+    expect(within(block).getByText('Valor justo publicable')).toBeInTheDocument();
     expect(within(block).getByText(/28 nov 2026/i)).toBeInTheDocument();
 
     rerender(
@@ -187,7 +187,7 @@ describe('canonical fair value consistency', () => {
     );
     block = screen.getByTestId('canonical-fair-value-inline');
     expect(within(block).getByText('estimado')).toBeInTheDocument();
-    expect(within(block).getByText('Orientativo')).toBeInTheDocument();
+    expect(within(block).getByText('Valor justo orientativo')).toBeInTheDocument();
     expect(within(block).getByText('1 aviso(s)')).toBeInTheDocument();
     expect(within(block).getByText('Tope P/B aplicado')).toBeInTheDocument();
 
@@ -203,6 +203,24 @@ describe('canonical fair value consistency', () => {
       />,
     );
     expect(within(screen.getByTestId('canonical-fair-value-inline')).getByText('Desactualizado')).toBeInTheDocument();
+
+    rerender(
+      <CanonicalFairValueInline
+        asOf="2026-11-28"
+        currency="USD"
+        label="Tesis publicada v3"
+        plausibilityWarning
+        publishable
+        source="tesis"
+        upsidePct={300}
+        value={400}
+      />,
+    );
+    block = screen.getByTestId('canonical-fair-value-inline');
+    // Publicable con aviso de banda: la cobertura de cartera lo excluye,
+    // así que la fila tampoco lo presenta como firme ni con potencial.
+    expect(within(block).getByText('Valor justo orientativo')).toBeInTheDocument();
+    expect(block).not.toHaveTextContent(/\+300/);
 
     rerender(<CanonicalFairValueInline value={null} />);
     block = screen.getByTestId('canonical-fair-value-inline');
@@ -222,7 +240,7 @@ describe('canonical fair value consistency', () => {
     );
     block = screen.getByTestId('canonical-fair-value-inline');
     expect(within(block).getByText('estimated')).toBeInTheDocument();
-    expect(within(block).getByText('Publishable')).toBeInTheDocument();
+    expect(within(block).getByText('Publishable fair value')).toBeInTheDocument();
   });
 
   it('HoldingSignals FairValueLine shows visible asOf date and status badge', () => {
@@ -254,7 +272,8 @@ describe('canonical fair value consistency', () => {
     expect(within(block).getByText('estimado')).toBeInTheDocument();
     expect(within(block).queryByText('fuente oficial')).not.toBeInTheDocument();
     expect(within(block).getByText(/20 nov 2026/i)).toBeInTheDocument();
-    expect(block).toHaveTextContent(/\+40,0\s?%/);
+    // Tesis antigua: cifra etiquetada, sin potencial como señal.
+    expect(block).not.toHaveTextContent(/\+40,0\s?%/);
   });
 
   it('PersonalizedOverview links to ?view=valoracion and avoids legacy bg-gray-900 surfaces', () => {

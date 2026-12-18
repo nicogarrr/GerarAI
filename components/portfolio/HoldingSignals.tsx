@@ -140,6 +140,7 @@ export function FairValueLine({
             label={fair.label}
             locale={locale}
             publishable={fair.publishable}
+            plausibilityWarning={Boolean(fair.plausibilityWarning)}
             quarantined={quarantined}
             source={fair.source}
             stale={fair.stale}

@@ -13,6 +13,15 @@
  */
 export type NavPoint = { date: string; value: number };
 
+/** Fecha de calendario real (YYYY-MM-DD existente): «2026-02-31» pasaba el
+ *  regex y Date.parse lo rodaba a marzo, fechando el punto en un día que
+ *  ninguna foto verificó y descuadrando huecos y ventanas. */
+export function isNavCalendarDate(date: string | null | undefined): date is string {
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsed = new Date(`${date}T00:00:00Z`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
 export function windowNav(dates: string[], nav: (number | null)[], period: string): NavPoint[] {
     if (!dates.length) return [];
     const dayMs = (date: string) => Date.parse(`${date}T00:00:00Z`);
@@ -30,7 +39,7 @@ export function windowNav(dates: string[], nav: (number | null)[], period: strin
     while (start > 0 && inWindow(dates[start - 1])) start -= 1;
     return dates.slice(start).flatMap((date, offset) => {
         const value = nav[start + offset];
-        return value == null ? [] : [{ date, value }];
+        return value == null || !isNavCalendarDate(date) ? [] : [{ date, value }];
     });
 }
 
@@ -120,7 +129,7 @@ export function extendNavToValuation(
 ): ExtendedNav {
     const unchanged: ExtendedNav = { dates: [...dates], nav: [...nav], valuationPoint: false, gapDays: 0 };
     const { date, value, complete } = valuation;
-    if (!complete || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    if (!complete || !isNavCalendarDate(date) ||
         !Number.isFinite(value) || value <= 0 || !dates.length) return unchanged;
     const lastDate = dates.at(-1) as string;
     const gapDays = Math.round((navDayMs(date) - navDayMs(lastDate)) / 86_400_000);
@@ -155,4 +164,51 @@ export function breakNavGaps(points: readonly NavPoint[], source: readonly NavPo
         }
     }
     return out;
+}
+
+export type NavFlowJump = {
+    /** Fecha de la foto que ya incluye el flujo. */
+    date: string;
+    previousDate: string;
+    /** Flujo externo neto de esa foto (aportación +, retirada −), en divisa base. */
+    flow: number;
+    /** Variación del valor total entre las dos fotos (flujo + mercado). */
+    change: number;
+};
+
+/** Materialidad de un flujo para explicar el salto: 1 % del valor anterior.
+ *  Por debajo, el movimiento no se distingue del mercado en el gráfico. */
+export const NAV_FLOW_JUMP_RATIO = 0.01;
+
+/**
+ * Saltos del valor total explicados por flujo externo (aportación o
+ * retirada), no por rentabilidad: la serie pinta el total, así que meter
+ * dinero dibujaba una subida vertical sin motivo y retirar, una caída,
+ * mientras el TWR (que excluye flujos) contaba otra cosa. Cada salto
+ * material se declara con su fecha e importe; sin flujo registrado para
+ * esa fecha no se atribuye nada. El primer punto visible no cuenta: su
+ * salto ocurrió antes de la ventana y no se ve en el gráfico.
+ */
+export function navFlowJumps(
+    points: readonly NavPoint[],
+    flows: Readonly<Record<string, number>> | ReadonlyMap<string, number>,
+): NavFlowJump[] {
+    const flowOf = (date: string): number | undefined =>
+        flows instanceof Map ? flows.get(date) : (flows as Readonly<Record<string, number>>)[date];
+    const jumps: NavFlowJump[] = [];
+    for (let i = 1; i < points.length; i += 1) {
+        const previous = points[i - 1];
+        const point = points[i];
+        const flow = flowOf(point.date);
+        if (flow === undefined || !Number.isFinite(flow) || flow === 0) continue;
+        if (!Number.isFinite(previous.value) || previous.value <= 0) continue;
+        if (Math.abs(flow) < NAV_FLOW_JUMP_RATIO * previous.value) continue;
+        jumps.push({
+            date: point.date,
+            previousDate: previous.date,
+            flow,
+            change: point.value - previous.value,
+        });
+    }
+    return jumps;
 }
