@@ -435,6 +435,8 @@ export interface TriggeredAlertDelivery {
     createdAt: string;
     /** Copias del mismo hecho plegadas en este representante (triaje backend). */
     groupedCount?: number;
+    /** Ruido informativo caducado: fuera del conteo abierto (historial). */
+    staleNoise?: boolean;
     /** Peso (%) en tus posiciones; ausente si el valor no está en cartera. */
     portfolioWeightPct?: number;
 }
@@ -455,6 +457,7 @@ type ResearchAlertRow = {
         digest_items?: unknown;
         anomaly?: unknown;
         grouped_count?: unknown;
+        stale_noise?: unknown;
         portfolio_weight_pct?: unknown;
         severity_original?: unknown;
         impact_direction?: unknown;
@@ -525,6 +528,7 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
         digest: row.alert_type === 'daily_digest' ? parseDailyDigest(row.metadata) : null,
         anomaly: parseAnomaly(row.metadata?.anomaly),
         groupedCount: typeof row.metadata?.grouped_count === 'number' && row.metadata.grouped_count > 0 ? row.metadata.grouped_count : undefined,
+        staleNoise: row.metadata?.stale_noise === true ? true : undefined,
         portfolioWeightPct: typeof row.metadata?.portfolio_weight_pct === 'number'
             && Number.isFinite(row.metadata.portfolio_weight_pct) && row.metadata.portfolio_weight_pct > 0
             ? row.metadata.portfolio_weight_pct : undefined,
@@ -681,6 +685,8 @@ export interface AlertBacklogSummary {
     requiresAction: boolean;
     groupedCopies: number;
     acknowledgedFacts: number;
+    /** Caducados baja/info 30+ días: fuera del abierto, archivales. */
+    staleFacts: number;
     archiveCandidates: number;
     archiveMinAgeDays: number;
     oldestOpenDays: number | null;
@@ -700,6 +706,7 @@ interface AlertBacklogSummaryRow {
     requires_action: boolean;
     grouped_copies: number;
     acknowledged_facts?: number;
+    stale_facts?: number;
     archive_candidates: number;
     archive_min_age_days: number;
     oldest_open_days: number | null;
@@ -728,6 +735,7 @@ export async function getAlertBacklogSummary(scope: 'full' | 'home' = 'full'): P
         requiresAction: row.requires_action,
         groupedCopies: row.grouped_copies,
         acknowledgedFacts: row.acknowledged_facts ?? 0,
+        staleFacts: row.stale_facts ?? 0,
         archiveCandidates: row.archive_candidates,
         archiveMinAgeDays: row.archive_min_age_days,
         oldestOpenDays: row.oldest_open_days,
