@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useFormat, useT } from '@/lib/i18n/client';
 import type { TechnicalBar } from '@/lib/market/technical';
-import { MIN_CLOSED_BARS_FOR_SIGNALS, buildTechnicalCard, technicalEventKey, type TechnicalBalance, type TechnicalCardPeriod } from '@/lib/market/technical-card';
+import { MIN_CLOSED_BARS_FOR_SIGNALS, buildTechnicalCard, technicalContradiction, technicalEventKey, type TechnicalBalance, type TechnicalCardPeriod } from '@/lib/market/technical-card';
 
 const VISIBLE_EVENTS = 5;
 const BALANCE_KEYS = {
@@ -32,6 +32,9 @@ export default function TechnicalSignalsCard({ bars, today }: { bars: readonly T
     const view = card[period];
     const { summary } = view;
     const shown = expanded ? summary.events : summary.events.slice(0, VISIBLE_EVENTS);
+    const contradiction = technicalContradiction(card);
+    const balanceShort = (balance: TechnicalBalance) =>
+        t(balance === 'bullish' ? 'research.fichaSintesis.techBullishShort' : 'research.fichaSintesis.techBearishShort');
     const windowLabel = t(period === 'daily' ? 'research.chart.techWindowDaily' : 'research.chart.techWindowWeekly', { count: view.windowUsed });
     return (
         <section className="border-t border-gray-800 p-3 sm:p-5" data-testid="technical-signals" aria-label={t('research.chart.techAria')}>
@@ -78,6 +81,20 @@ export default function TechnicalSignalsCard({ bars, today }: { bars: readonly T
                     {summary.observedUntil ? <p className="text-gray-500">{t('research.chart.techObserved', { date: formatMarketDate(summary.observedUntil) })}</p> : null}
                 </div>
             )}
+            {contradiction ? (
+                <p role="note" className="mt-3 text-xs leading-5 text-gray-300" data-testid="technical-signals-contradiction">
+                    {t('research.fichaSintesis.techContradiction', {
+                        daily: balanceShort(contradiction.dailyBalance),
+                        dailyBullish: contradiction.dailyBullish,
+                        dailyBearish: contradiction.dailyBearish,
+                        dailyDate: formatMarketDate(contradiction.dailyObservedUntil),
+                        weekly: balanceShort(contradiction.weeklyBalance),
+                        weeklyBullish: contradiction.weeklyBullish,
+                        weeklyBearish: contradiction.weeklyBearish,
+                        weeklyDate: formatMarketDate(contradiction.weeklyObservedUntil),
+                    })}
+                </p>
+            ) : null}
             <p className="mt-3 text-xs leading-5 text-gray-500">{t('research.chart.techNote')}</p>
         </section>
     );
