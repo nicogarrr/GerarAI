@@ -115,8 +115,11 @@ def test_resumen_que_cambio_y_si_requiere_accion():
     assert summary["by_severity"]["critical"] == 1
     assert summary["by_severity"]["high"] == 1
     assert summary["archive_candidates"] >= 1
-    assert summary["oldest_open_days"] == 60
-    assert summary["open_facts"] == len(rows)
+    # Lo viejo baja/info ya no cuenta como abierto (caducado declarado
+    # aparte): el abierto más viejo es el de hoy, no el de hace 60 días.
+    assert summary["stale_facts"] == 1
+    assert summary["oldest_open_days"] == 0
+    assert summary["open_facts"] == len(rows) - 1
 
 
 def test_resumen_sin_accion_cuando_todo_es_viejo():
@@ -196,9 +199,10 @@ def test_resumen_desglose_suma_el_total_abierto_sin_reconocidas():
     ], NOW)
     summary = backlog_summary(rows, NOW)
     # El desglose suma open_facts (lo que cuenta la campana); la
-    # reconocida viaja aparte y no infla ninguna severidad.
-    assert sum(summary["by_severity"].values()) == summary["open_facts"] == 2
+    # reconocida y lo caducado viajan aparte y no inflan severidades.
+    assert sum(summary["by_severity"].values()) == summary["open_facts"] == 1
     assert summary["acknowledged_facts"] == 1
+    assert summary["stale_facts"] == 1
     assert summary["action_required"] == (
         summary["by_severity"]["critical"] + summary["by_severity"]["high"]
     )
@@ -250,6 +254,9 @@ def test_resumen_ve_reconocidas_coherente_con_la_poda():
             ))
         db.commit()
         summary = alert_backlog_summary(db)
-    assert summary["open_facts"] == 1
+    # La abierta vieja en info está caducada: fuera del conteo abierto,
+    # declarada aparte y aún archivable junto a la reconocida.
+    assert summary["open_facts"] == 0
+    assert summary["stale_facts"] == 1
     assert summary["acknowledged_facts"] == 1
     assert summary["archive_candidates"] == 2  # open + acknowledged; nunca resolved
