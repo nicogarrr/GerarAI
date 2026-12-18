@@ -120,7 +120,9 @@ def test_mwrr_foto_final_sin_caja_antigua_no_publica():
     ]
     result = performance_from_segment(segment, [-0.45])
     assert result["mwrr_xirr"] is None
-    assert result["reason"] == "foto_incompleta"
+    # Motivo accionable: es la caja antigua (sincronizar/importar
+    # extracto posterior), no un genérico foto_incompleta.
+    assert result["reason"] == "caja_antigua"
 
 
 def test_mwrr_caja_arrastrada_verificada_si_publica():
@@ -258,3 +260,13 @@ def test_xirr_inteligencia_tramo_corto_no_anualiza(db, monkeypatch):
     assert value is None
     assert trace["status"] == "insufficient_period"
     assert trace["span_days"] == 10
+
+
+def test_mwrr_posiciones_sin_valorar_motivo_propio():
+    segment = [
+        _row(0, 1000),
+        _row(365, 900, meta={"missing_pricing": [{"company_id": 1}]}),
+    ]
+    result = performance_from_segment(segment, [-0.10])
+    assert result["mwrr_xirr"] is None
+    assert result["reason"] == "posiciones_sin_valorar"
