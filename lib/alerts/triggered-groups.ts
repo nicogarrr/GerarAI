@@ -320,13 +320,15 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
     && !adverseDeclared && !ADVERSE_HEADLINE.test(headlineText)) {
     capped = 'high';
   }
-  // thesis_invalidation es familia noticia para agrupar y plegar (nace de
-  // la misma noticia), pero la regla disparada es su propia evidencia,
-  // como las de precio: conserva su severidad y no degrada como noticia.
-  // Espejo de alert_triage.effective_severity.
+  // thesis_invalidation es familia noticia para agrupar, plegar y la
+  // puerta de titular: sin titular concreto y fuente no cuenta como
+  // crítica/alta accionable, aunque la regla disparada acredite que
+  // algo cambió (Inicio la enseñaba «sin titular» y no accionable
+  // mientras la campana la contaba por revisar). Solo se exime del
+  // cap por genérica/rutinaria, como en alert_triage.effective_severity.
   const family = triggeredFamily(item.alert_type);
-  const selfEvidencing = family !== 'news' || kind === 'thesis_invalidation';
-  if (!selfEvidencing
+  const selfEvidencing = family !== 'news';
+  if (!selfEvidencing && kind !== 'thesis_invalidation'
     && (isGenericNews(headlineText) || isRoutineNews(headlineText))) {
     return ageCap(capMedium(capped), item, nowMs);
   }
@@ -358,8 +360,8 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
  * del badge de «Últimos disparos»: contar todas las filas (o todas las
  * reglas) es el ruido que la auditoría señaló.
  */
-export function countActionableTriggered(alerts: TriggeredGroupable[]): number {
-  return alerts.filter(isActionable).length;
+export function countActionableTriggered(alerts: TriggeredGroupable[], nowMs: number = Date.now()): number {
+  return alerts.filter((item) => isActionable(item, nowMs)).length;
 }
 
 /** Máximo creíble visible por defecto: una lista de trabajo, no un volcado. */
@@ -378,9 +380,44 @@ function isOpen(item: TriggeredGroupable): boolean {
   return item.status !== 'acknowledged' && item.status !== 'resolved' && item.status !== 'snoozed';
 }
 
-export function isActionable(item: TriggeredGroupable): boolean {
-  const severity = displaySeverity(item);
+export function isActionable(item: TriggeredGroupable, nowMs: number = Date.now()): boolean {
+  const severity = displaySeverity(item, nowMs);
   return (severity === 'critical' || severity === 'high') && isOpen(item);
+}
+
+/**
+ * Orden determinista único de la cola prioritaria, el mismo de la
+ * bandeja del servidor (_ordered_inbox): banda de estado (abiertas
+ * accionables, abiertas resto, reconocidas, silenciadas, cerradas),
+ * severidad pintada, tus posiciones por peso, disparo más reciente e
+ * id como desempate total. El reloj viaja explícito: con Date.now()
+ * dentro de cada comparación, la misma cola podía ordenarse distinto
+ * entre Inicio y la bandeja al cruzar un cap por edad.
+ */
+export function comparePriorityAlerts(
+  a: TriggeredGroupable,
+  b: TriggeredGroupable,
+  nowMs: number = Date.now(),
+): number {
+  const band = (item: TriggeredGroupable): number => (isOpen(item)
+    ? (isActionable(item, nowMs) ? 0 : 1)
+    : item.status === 'acknowledged' ? 2
+      : item.status === 'snoozed' ? 3 : 4);
+  const at = (item: TriggeredGroupable) =>
+    Date.parse(item.triggeredAt ?? item.createdAt) || 0;
+  return band(a) - band(b)
+    || severityRank(displaySeverity(a, nowMs)) - severityRank(displaySeverity(b, nowMs))
+    || portfolioWeight(b) - portfolioWeight(a)
+    || at(b) - at(a)
+    || b.id - a.id;
+}
+
+/** La cola de Inicio en el orden de la bandeja, sin mutar la entrada. */
+export function sortPriorityAlerts<T extends TriggeredGroupable>(
+  alerts: T[],
+  nowMs: number = Date.now(),
+): T[] {
+  return [...alerts].sort((a, b) => comparePriorityAlerts(a, b, nowMs));
 }
 
 /**
@@ -399,25 +436,15 @@ export function isActionable(item: TriggeredGroupable): boolean {
 export function triageTriggeredView<T extends TriggeredGroupable>(
   alerts: T[],
   showAll = false,
+  nowMs: number = Date.now(),
 ): TriggeredTriageView<T> {
-  const at = (item: T) => Date.parse(item.triggeredAt ?? item.createdAt) || 0;
-  // Mismo orden determinista que la bandeja del servidor: accionable,
-  // severidad, tus posiciones por peso a igual severidad, recencia e id.
-  // El peso manda sobre la fecha: con recencia primero, una alta de una
-  // posición del 3,6 % encabezaba sobre otra del 61,3 % contra el
-  // criterio declarado en la UI («tus posiciones por peso y luego lo
-  // más reciente»).
-  // Antes la cartera mandaba sobre la severidad y una alta propia
-  // encabezaba sobre una crítica ajena sin que nada lo explicara.
-  const sorted = [...alerts].sort((a, b) =>
-    Number(isActionable(b)) - Number(isActionable(a))
-    || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
-    || portfolioWeight(b) - portfolioWeight(a)
-    || at(b) - at(a)
-    || b.id - a.id);
-  const actionableCount = sorted.filter(isActionable).length;
+  // Mismo orden determinista que la bandeja del servidor
+  // (comparePriorityAlerts): el peso manda sobre la fecha a igual
+  // severidad y la severidad sobre la cartera.
+  const sorted = sortPriorityAlerts(alerts, nowMs);
+  const actionableCount = sorted.filter((item) => isActionable(item, nowMs)).length;
   if (showAll) return { visible: sorted, hiddenCount: 0, actionableCount };
-  const actionable = sorted.filter(isActionable);
+  const actionable = sorted.filter((item) => isActionable(item, nowMs));
   const visible = actionable.length > 0
     ? actionable.slice(0, TRIAGE_DEFAULT_MAX)
     : sorted.filter((item) => item.status !== 'resolved').slice(0, 5);
@@ -652,13 +679,11 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
   // sigue sin encabezar si hay otro hecho reciente que sí lo trae.
   const pool = recent.filter((entry) => !needsHeadlineReview(entry));
   const candidates = pool.length > 0 ? pool : recent;
-  const at = (entry: T) => Date.parse(entry.triggeredAt ?? '') || 0;
-  const item = [...candidates].sort((a, b) =>
-    Number(isActionable(b)) - Number(isActionable(a))
-    || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
-    || portfolioWeight(b) - portfolioWeight(a)
-    || at(b) - at(a)
-    || b.id - a.id)[0] ?? eligible[0] ?? null;
+  // Mismo comparador y mismo reloj que la cola de la bandeja; sin
+  // recientes, la última conocida también sale de ese orden, no del
+  // orden en que la muestra trajo las filas.
+  const item = sortPriorityAlerts(candidates, nowMs)[0]
+    ?? sortPriorityAlerts(eligible, nowMs)[0] ?? null;
   return {
     item,
     recentCount: new Set(recent.map((entry) => entry.id)).size,
