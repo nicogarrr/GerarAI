@@ -122,7 +122,13 @@ usuario):
   multi-clave (evento enlazado, titular-día y URL): una copia con
   ``news_event_id`` y otra solo con el titular del mismo día son el
   mismo hecho aunque ninguna clave coincida con la primera que se
-  eligió para la otra (duplicados ASTS en la bandeja). En reglas de
+  eligió para la otra (duplicados ASTS en la bandeja). La misma
+  historia reescrita por otro medio (URL y titular propios, el clúster
+  que Noticias agrupa en una fila «N fuentes») también se pliega, con
+  el mismo criterio de firma/ventana del clúster, y el impacto del
+  representante es el de la historia: copias del mejor género con
+  signos opuestos son «mixed» y no encabezan como crítica, igual que
+  en Noticias. En reglas de
   precio solo se pliegan copias de la misma regla, condición exacta y
   observación. Un titular redondeado o la URL de la ficha no
   identifica un cruce.
@@ -1205,6 +1211,159 @@ def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
     return tuple(keys) or (dedup_key(row),)
 
 
+# Misma historia reescrita por otro medio: en Noticias el clúster
+# (news_story_cluster.same_story) la agrupa en una fila con «N fuentes»,
+# pero la alerta de cada copia llegaba aquí con URL y titular propios y
+# solo plegaba por identidad exacta (evento/titular-día/URL): tres
+# tarjetas del mismo hecho, cada una con su severidad e impacto
+# (crítica negativa, alta positiva, media neutra). Espejo mínimo del
+# criterio del clúster —este módulo sigue sin dependencias—: misma
+# empresa, ventana de 48 h y firma de tokens con solape fuerte
+# (Jaccard >= 0,50, contención >= 0,65 o >= 2 tokens distintivos).
+# Cifras distintas en el titular son hechos distintos (precio objetivo
+# 110 frente a 95) y dos revisiones direccionales opuestas sobre la
+# historia son decisiones distintas: ninguno de los dos se pliega.
+_STORY_STOPWORDS = frozenset({
+    "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with",
+    "as", "at", "by", "from", "over", "after", "amid", "says", "said",
+    "its", "it", "is", "are", "was", "were", "be", "been", "has", "have",
+    "had", "will", "would", "could", "can", "may", "might", "new", "now",
+    "this", "that", "these", "those", "his", "her", "their", "our",
+    "your", "per", "via", "into", "than", "then", "when", "while",
+    "what", "which", "who", "how", "why", "not", "no", "up", "out",
+    "about", "against", "between", "under", "again", "here", "there",
+    "all", "any", "both", "each", "more", "most", "other", "some",
+    "such", "only", "own", "same", "so", "too", "very", "just", "but",
+    "if", "because", "until", "also", "us", "we", "you", "they", "them",
+    "he", "she", "do", "does", "did", "don",
+    "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del",
+    "al", "y", "o", "en", "con", "por", "para", "que", "se", "su", "sus",
+    "es", "son", "fue", "han", "ha", "como", "tras", "ante", "segun",
+    "mas", "ya", "si", "este", "esta", "estos", "estas", "ese", "esa",
+    "lo", "le", "les", "mi", "tu", "nos", "me", "te", "ser", "estar",
+    "hace", "desde", "hasta", "donde", "cuando", "quien", "cual",
+    "cuales", "esto", "eso",
+})
+# Vocabulario financiero genérico: no distingue una historia de otra
+# (espejo de news_story_cluster._GENERIC_FINANCE, con formas stemmed).
+_STORY_GENERIC = frozenset({
+    "earnings", "earning", "revenue", "shares", "share", "stock",
+    "stocks", "price", "target", "rating", "ratings", "upgrade",
+    "upgrades", "downgrade", "downgrades", "analyst", "analysts",
+    "market", "markets", "investor", "investors", "guidance", "profit",
+    "profits", "quarter", "quarterly", "results", "result", "growth",
+    "outlook", "forecast", "dividend", "buyback", "stake", "position",
+    "holdings", "holding", "bolsa", "acciones", "mercado", "mercados",
+    "resultados", "resultado", "beneficio", "beneficios", "dividendo",
+    "compra", "venta", "recomendacion", "analistas", "precio",
+    "objetivo", "titulos", "valores", "inversores", "inversion",
+    "crecimiento", "prevision", "trimestre", "trimestral",
+    "historia", "historias", "portada", "noticia", "noticias",
+    "titular", "titulares", "prensa", "headline", "headlines",
+    "article", "articles",
+})
+_STORY_WINDOW = timedelta(hours=48)
+
+
+def _story_stem(token: str) -> str:
+    if len(token) > 4 and token.endswith("s") and not token.endswith(
+            ("ss", "us", "is")):
+        return token[:-1]
+    return token
+
+
+def _story_signature(row: TriageRow) -> set[str]:
+    ticker = company_identity(row.ticker).lower()
+    return {
+        _story_stem(token)
+        for token in _tokens(_evidence_headline(row))
+        # Las cifras de un dígito también son identidad («informe 1»
+        # frente a «informe 2»): sin ellas la guarda de cifras
+        # distintas no veía el número y la plantilla plegaba hechos.
+        if token not in _STORY_STOPWORDS and token != ticker
+        and (len(token) > 1 or token.isdigit())
+    }
+
+
+def _story_distinctive(tokens: set[str]) -> set[str]:
+    return {
+        token for token in tokens
+        if token.isalpha() and len(token) >= 7
+        and token not in _STORY_GENERIC
+    }
+
+
+def _same_story_rewrite(
+    a: TriageRow, sig_a: set[str], b: TriageRow, sig_b: set[str],
+) -> bool:
+    """¿Dos alertas de noticia son la misma historia reescrita?"""
+    if _family(a.alert_type) != "news" or _family(b.alert_type) != "news":
+        return False
+    if state_key(a) is not None or state_key(b) is not None:
+        return False
+    if _company_key(a) != _company_key(b) or not _company_key(a):
+        return False
+    types = {(a.alert_type or "").lower(), (b.alert_type or "").lower()}
+    if len(types) == 2 and types <= _DIRECTIONAL_REVIEWS:
+        return False
+    at_a = _aware(a.event_date) or _aware(a.triggered_at) or _aware(a.created_at)
+    at_b = _aware(b.event_date) or _aware(b.triggered_at) or _aware(b.created_at)
+    if at_a is None or at_b is None or abs(at_a - at_b) > _STORY_WINDOW:
+        return False
+    if len(sig_a) < 3 or len(sig_b) < 3:
+        return False
+    numbers_a = {token for token in sig_a if token.isdigit()}
+    numbers_b = {token for token in sig_b if token.isdigit()}
+    if numbers_a and numbers_b and not (numbers_a & numbers_b):
+        return False
+    shared = sig_a & sig_b
+    # Dos tokens compartidos es plantilla («nuevo informe…» en un
+    # filing y en una nota manual), no la misma historia: el titular
+    # literal corto ya pliega por titular-día.
+    if len(shared) < 3:
+        return False
+    if len(shared) / len(sig_a | sig_b) >= 0.50:
+        return True
+    if len(shared) / min(len(sig_a), len(sig_b)) >= 0.65:
+        return True
+    # La fila no trae el nombre de la empresa para quitarlo de la
+    # firma (el clúster de Noticias sí), así que el camino distintivo
+    # exige además solape global: solo el nombre + el tema («AST
+    # SpaceMobile satellite…» en un lanzamiento y en un acuerdo,
+    # Jaccard ~0,2) no pliega hechos distintos.
+    return (
+        len(shared) >= 3
+        and len(shared) / len(sig_a | sig_b) >= 0.30
+        and len(_story_distinctive(sig_a) & _story_distinctive(sig_b)) >= 2
+    )
+
+
+def _genre_tier(row: TriageRow) -> int:
+    """0 hecho, 1 rumor/analista, 2 opinión/lista (news_genre_tier)."""
+    cap = _genre_cap(row)
+    return 2 if cap == "low" else 1 if cap == "high" else 0
+
+
+def _cluster_impact(group: list[TriageRow]) -> str | None:
+    """Impacto DE LA HISTORIA agrupada, espejo de
+    news._cluster_served_fields: solo contribuyen las copias del mejor
+    género presente (la opinión absorbida no tiñe el hecho) y positivo
+    + negativo conviviendo es «mixed», no el signo de la copia que
+    tocó de representante. Sin esto la misma historia salía «Mixto»
+    en Noticias y «Crítica» (negativa) en Alertas."""
+    news = [row for row in group if _family(row.alert_type) == "news"]
+    if len(news) < 2:
+        return None
+    best = min(_genre_tier(row) for row in news)
+    directions = {
+        normalize_direction(row.impact_direction)
+        for row in news if _genre_tier(row) == best
+    } & {"positive", "negative", "mixed"}
+    if "mixed" in directions or {"positive", "negative"} <= directions:
+        return "mixed"
+    return next(iter(directions)) if len(directions) == 1 else None
+
+
 def is_open(row: TriageRow, now: datetime) -> bool:
     until = _aware(row.snoozed_until)
     return row.status == "open" or (row.status == "snoozed" and until is not None and until <= now)
@@ -1249,6 +1408,46 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
             if first != index:
                 parent[find(index)] = find(first)
 
+    # Reescrituras de la misma historia (ver _same_story_rewrite): la
+    # identidad exacta no las encontraba y cada copia era una tarjeta.
+    # Candidatas por los tokens más raros de cada titular dentro de su
+    # empresa: las copias comparten los tokens de la historia (los
+    # raros), no solo el nombre/tema permanente, y comparar todos los
+    # pares de una empresa con miles de filas en 48 h era cuadrático
+    # (medido: 2.100 filas plantilla, 9 s). shortcut: un token que
+    # indexa >200 filas no genera candidatas (la identidad exacta ya
+    # pliega la plantilla idéntica); revisar si un lote real supera
+    # ese tamaño por empresa y ventana.
+    signatures = [_story_signature(row) for row in rows]
+    indexes_by_company: dict[object, list[int]] = {}
+    for index, row in enumerate(rows):
+        if _family(row.alert_type) == "news" and _company_key(row):
+            indexes_by_company.setdefault(_company_key(row), []).append(index)
+    candidate_pairs: set[tuple[int, int]] = set()
+    for company, indexes in indexes_by_company.items():
+        frequency: dict[str, int] = {}
+        for index in indexes:
+            for token in signatures[index]:
+                frequency[token] = frequency.get(token, 0) + 1
+        buckets: dict[str, list[int]] = {}
+        for index in indexes:
+            rarest = sorted(
+                signatures[index],
+                key=lambda token: (frequency[token], token),
+            )[:4]
+            for token in rarest:
+                buckets.setdefault(token, []).append(index)
+        for bucket in buckets.values():
+            if len(bucket) > 200:
+                continue
+            for pos, left in enumerate(bucket):
+                for right in bucket[pos + 1:]:
+                    candidate_pairs.add((min(left, right), max(left, right)))
+    for left, right in candidate_pairs:
+        if find(left) != find(right) and _same_story_rewrite(
+                rows[left], signatures[left], rows[right], signatures[right]):
+            parent[find(left)] = find(right)
+
     groups: dict[int, list[TriageRow]] = {}
     for index, row in enumerate(rows):
         groups.setdefault(find(index), []).append(row)
@@ -1274,6 +1473,16 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
             representative = min(
                 group, key=lambda item: (not is_open(item, now), sort_key(item)))
         representative.grouped_count = len(group) - 1
+        # Impacto de la historia, no de la copia representante: si las
+        # copias del mejor género discrepan de signo, la pieza es
+        # mixta (como en Noticias) y no encabeza como crítica por el
+        # lado negativo de una sola copia.
+        cluster_impact = _cluster_impact(group)
+        if cluster_impact is not None:
+            representative.impact_direction = cluster_impact
+            if cluster_impact in ("mixed", "positive"):
+                representative.effective_severity = _cap(
+                    representative.effective_severity, "high")
         representatives.append(representative)
 
     result = sorted(representatives, key=sort_key)
