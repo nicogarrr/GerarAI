@@ -6,7 +6,7 @@ import { CompanyForum } from '@/components/research/CompanyForum';
 import { PageHeader } from '@/components/ui/page-header';
 import { getCompanyForum, getCompanyForumAtPost } from '@/lib/actions/company-forum.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { validateUsername } from '@/lib/auth/username-policy';
+import { validateUsernameForClaim } from '@/lib/auth/username-policy';
 import { getT } from '@/lib/i18n/server';
 import { watchlistAddTarget } from '@/lib/watchlist/add-target';
 import { assertTickerShape } from '@/lib/research/assert-ticker-shape';
@@ -63,7 +63,7 @@ export default async function ForumPage({ params, searchParams }: Props) {
         )}
       />
       <CompanyForum key={`${symbol}:${postId ?? ''}`} ticker={symbol} initial={feed} selectedId={postId}
-        username={username && validateUsername(username).ok ? username : null} />
+        username={username && validateUsernameForClaim(username).ok ? username : null} />
     </main>
   );
 }
