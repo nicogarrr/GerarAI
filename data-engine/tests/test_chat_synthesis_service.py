@@ -10,6 +10,8 @@ unverifiable LLM answer presented as grounded.
 import asyncio
 import json
 
+import pytest
+
 from app.llm import LLMResponse, Message
 from app.llm.contracts import Usage
 from app.schemas import ChatResponse, SynthesisSection
@@ -348,3 +350,54 @@ def test_autor_ausente_con_busqueda_parcial_lo_declara():
     ))
     assert "retrieval_degraded" in [r.kind for r in result.risks]
     assert result.llm_trace["retrieval_degraded"] == ["knowledge_rag_v2"]
+
+
+@pytest.mark.parametrize(('answer', 'supported'), [
+    ('Los ingresos fueron de 150 USD.', True),
+    ('El beneficio es de 150 EUR y el crecimiento de los ingresos es del 87 %.', False),
+    ('El beneficio fue de 150 USD.', False),
+    ('Los ingresos fueron de 150 EUR.', False),
+    ('Los ingresos crecieron un 87 %.', False),
+    ('Los ingresos fueron de 150.', False),
+])
+def test_numeric_financial_claim_needs_same_metric_unit_and_amount_in_cited_source(answer, supported):
+    baseline = _baseline()
+    baseline.sections[0].body = 'Ingreso confirmado de 150 USD.'
+    baseline.sources[0]['excerpt'] = 'Ingreso confirmado de 150 USD.'
+    payload = _llm_payload()
+    payload['answer'] = answer
+    payload['sections'][0]['body'] = answer
+    result = asyncio.run(ChatSynthesisService(StubProvider(payload=payload)).synthesize(
+        question='¿Es cierto que los ingresos crecieron un 87 % y que el beneficio es de 150 EUR?',
+        ticker='AAA', baseline=baseline,
+    ))
+    assert result.llm_trace['citation_verification'] is supported
+    assert (result.model == 'stub-model') is supported
+    if not supported:
+        assert result.answer != answer
+
+
+def test_unprinted_section_body_cannot_borrow_numeric_proof_from_a_different_citation():
+    baseline = _two_source_baseline()
+    baseline.sources[0]['excerpt'] = 'Ingreso declarado de 150 USD.'
+    baseline.sources[1]['excerpt'] = 'Precio de mercado de 25 USD.'
+    payload = _per_section_payload(['financial_fact:1'], ['market_price:2'])
+    payload['sections'][1]['body'] = 'Los ingresos fueron de 150 USD.'
+    result = asyncio.run(ChatSynthesisService(StubProvider(payload=payload)).synthesize(
+        question='¿Qué se sabe?', ticker='AAA', baseline=baseline,
+    ))
+    assert result.llm_trace['citation_verification'] is False
+    assert result.sections[1].body == 'baseline calculations'
+
+
+def test_structured_financial_fact_does_not_need_free_text_and_preserves_scale():
+    baseline = _baseline()
+    baseline.sources[0].update(metric='revenue', value='150000000', unit='USD', fiscal_year=2025)
+    payload = _llm_payload()
+    payload['answer'] = 'Los ingresos de 2025 fueron de 150 millones USD.'
+    payload['sections'][0]['body'] = payload['answer']
+    result = asyncio.run(ChatSynthesisService(StubProvider(payload=payload)).synthesize(
+        question='¿Qué se sabe?', ticker='AAA', baseline=baseline,
+    ))
+    assert result.model == 'stub-model', result.llm_trace
+    assert result.llm_trace['citation_verification'] is True
