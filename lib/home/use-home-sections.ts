@@ -295,7 +295,12 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
             // la lectura se resuelve (el éxito lo borra con setAlertsError(null)
             // al final; el fallo lo sustituye).
             if (retryTokens.alerts === 0) setAlertsError(null);
-            const result = await readHomeSection<HomeAlerts>('/api/home/alerts', isAlertsSection, { rules: [], total: 0, triggered: [], channels: null, openCount: null }, controller.signal);
+            // Primera carga con reintento automático único ante fallo
+            // transitorio: en frío la cola exacta puede agotar el
+            // presupuesto calentando cachés y el reintento manual salía
+            // bien; el usuario no debe ver error por eso. El reintento
+            // manual sigue siendo una sola lectura.
+            const result = await readHomeSection<HomeAlerts>('/api/home/alerts', isAlertsSection, { rules: [], total: 0, triggered: [], channels: null, openCount: null }, controller.signal, { retryTransientOnce: retryTokens.alerts === 0 });
             if (!active) return;
             if (!result.error) {
                 // Solo el dato real y fresco sustituye al cacheado y se guarda;
