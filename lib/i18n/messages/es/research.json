@@ -3832,5 +3832,19 @@
     "epsShareCount": "BPA pendiente de auditoría: las acciones que implica quedan muy lejos del último recuento reportado",
     "balanceMismatch": "El balance no cuadra en este periodo: el activo difiere del pasivo + patrimonio en un {pct} %",
     "staleFigure": "Último dato disponible: {year}, sin refresco posterior"
+  },
+  "fichaSintesis": {
+    "identityWhat": "{name} opera en {classification}.",
+    "sourceIdentity": "«Qué hace» sale de la clasificación de la empresa; el resto, de la tesis vigente.",
+    "draftOutsideDecision": "Queda fuera de la decisión hasta que se publique.",
+    "techContradiction": "Diario y semanal se contradicen: diario {daily} ({dailyBullish} alcistas · {dailyBearish} bajistas, velas hasta {dailyDate}) frente a semanal {weekly} ({weeklyBullish} alcistas · {weeklyBearish} bajistas, velas hasta {weeklyDate}). No se promedian: manda el horizonte de tu decisión; la lectura diaria es la más reciente.",
+    "techBullishShort": "alcista",
+    "techBearishShort": "bajista",
+    "ownershipContradiction": "Directivos y fondos se contradicen: directivos en {insider} (Form 4, ventana de {days} días, última operación: {insiderDate}) frente a fondos en {holders} (13F trimestral, informe: {holdersDate}). El 13F llega con retraso: no es la foto de hoy.",
+    "insiderNetBuy": "compra neta",
+    "insiderNetSell": "venta neta",
+    "holdersNetIncrease": "aumento neto",
+    "holdersNetDecrease": "reducción neta",
+    "noDate": "sin fecha declarada"
   }
 }
