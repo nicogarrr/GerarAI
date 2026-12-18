@@ -423,7 +423,7 @@ class MaterialityService:
         # regulatorio, contrato, capital) ni termino critico, la nota solo
         # sube por contexto (peso en cartera, empresa especulativa, triaje).
         # Eso no es una cifra ni un riesgo de la tesis: no abre revision.
-        if requires_update and not matched_types and not critical_hits:
+        if not matched_types and not critical_hits:
             requires_update = False
             reasons.append("titular generico: sin evento concreto => sin revision de tesis")
         requires_update = apply_recency_policy(requires_update, published_at, reasons)
