@@ -7,6 +7,7 @@ import { CommunityTheses } from '@/components/research/CommunityTheses';
 import { InvestorDiscoverPanel } from '@/components/research/InvestorProfilePanel';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 import { communityPublicAlias } from '@/lib/research/community-public-alias';
+import { isCommunityDemoAuthor, isCommunityDemoBody } from '@/lib/research/community-demo';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
 import UsernameForm from '@/components/settings/UsernameForm';
@@ -210,7 +211,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
   // como actividad real (el hub ya lo excluye de activos/seguidas/
   // referentes; aquí no suma puntos ni reputación a la vista).
   const isDemoPost = (post: ForumHubPost) =>
-    post.author.startsWith('demo_') || post.body.startsWith('[DEMO]');
+    isCommunityDemoAuthor(post.author) || isCommunityDemoBody(post.body);
   const demoBadge = (
     <span
       className="ml-2 inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 align-middle text-sm font-semibold uppercase tracking-wide text-teal-300"
