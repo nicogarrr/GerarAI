@@ -310,13 +310,27 @@ describe('Cartera: jerarquía y periodos honestos', () => {
         expect(screen.getByText(/Serie continua desde/)).toHaveTextContent(/2025/);
         expect(screen.queryByTestId('twr-rebuild-reset')).not.toBeInTheDocument();
     });
-    it('una ventana sin dos puntos se desactiva, Todo sigue accesible y G/P no cambia de significado', async () => {
+    it('una ventana sin dos puntos no se ofrece y G/P no cambia de significado', async () => {
         await renderTabs({ scores: { history: { dates: ['2025-01-01', '2026-01-02'], nav: [100, 120] } } });
-        expect(screen.getByRole('button', { name: '1M' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Todo' })).toBeEnabled();
-        fireEvent.click(screen.getByRole('button', { name: 'Todo' }));
+        // Solo Todo pinta dos puntos: no hay selector que ofrecer (antes
+        // salían seis botones desactivados y un Todo idéntico a nada).
+        expect(screen.queryByRole('group', { name: 'Periodo del gráfico de valor' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '1M' })).not.toBeInTheDocument();
         expect(await screen.findByTestId('nav-chart')).toHaveAttribute('data-points', '2');
         expect(screen.getAllByText(/\+25,00\s?%/)).toHaveLength(1);
+    });
+    it('con 4 fotos de 10 días no ofrece 1M idéntico a Todo: solo rangos reales', async () => {
+        await renderTabs({ scores: { history: {
+            dates: ['2026-12-07', '2026-12-10', '2026-12-14', '2026-12-17'], nav: [100, 101, 102, 103],
+        } } });
+        const group = screen.getByRole('group', { name: 'Periodo del gráfico de valor' });
+        expect(within(group).getAllByRole('button').map(button => button.textContent)).toEqual(['1S', 'Todo']);
+        // El 1M inicial no es un rango real: se pinta Todo (las 4 fotos),
+        // marcado como activo, no una ventana de un mes fingida.
+        expect(within(group).getByRole('button', { name: 'Todo' })).toHaveAttribute('aria-pressed', 'true');
+        expect(await screen.findByTestId('nav-chart')).toHaveAttribute('data-points', '4');
+        fireEvent.click(within(group).getByRole('button', { name: '1S' }));
+        expect(screen.getByTestId('nav-chart')).toHaveAttribute('data-points', '2');
     });
 });
 
