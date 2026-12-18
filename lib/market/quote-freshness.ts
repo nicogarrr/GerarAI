@@ -142,9 +142,12 @@ export function expectedLatestCloseDate(nowMs: number = Date.now()): string {
     return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-/** True si la fecha de cierre es la última sesión exigible (o posterior). */
+/** Fecha de sesión válida entre el último cierre exigible y hoy en Nueva York. */
 export function isLatestSessionClose(priceDate: string | null | undefined, nowMs: number = Date.now()): boolean {
-    return typeof priceDate === 'string' && priceDate >= expectedLatestCloseDate(nowMs);
+    const day = validCalendarDate(priceDate);
+    // La sesión de hoy puede estar en curso antes del próximo cierre exigible.
+    // La fecha civil de Nueva York, no el día UTC, acota el extremo superior.
+    return day !== null && day <= sessionDateEt(nowMs / 1000) && day >= expectedLatestCloseDate(nowMs);
 }
 
 export function classifyQuoteKind(tSeconds: number, nowMs: number = Date.now()): QuoteKind {

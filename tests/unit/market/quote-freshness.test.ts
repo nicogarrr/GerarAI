@@ -188,6 +188,14 @@ describe('expectedLatestCloseDate / isLatestSessionClose (cierre de sesión del 
         expect(isLatestSessionClose('2026-12-10', mondayPre)).toBe(false);
         expect(isLatestSessionClose(null, mondayPre)).toBe(false);
     });
+    it('acepta el día de sesión vigente pero no el día futuro en ET ni una fecha imposible', () => {
+        const lateSundayEt = Date.UTC(2026, 11, 14, 2, 0); // lunes UTC, domingo ET
+        expect(isLatestSessionClose('2026-12-11', lateSundayEt)).toBe(true);
+        expect(isLatestSessionClose('2026-12-14', lateSundayEt)).toBe(false);
+        expect(isLatestSessionClose('2026-12-14', mondayPre)).toBe(true);
+        expect(isLatestSessionClose('2027-02-30', mondayPre)).toBe(false);
+        expect(isLatestSessionClose('2026-12-14junk', mondayPre)).toBe(false);
+    });
     it('margen tras el cierre para el sync: la sesión de hoy se exige desde las 19:00 ET', () => {
         expect(expectedLatestCloseDate(Date.UTC(2026, 11, 14, 23, 0))).toBe('2026-12-11'); // 18:00 ET
         expect(expectedLatestCloseDate(Date.UTC(2026, 11, 15, 0, 30))).toBe('2026-12-14'); // 19:30 ET
