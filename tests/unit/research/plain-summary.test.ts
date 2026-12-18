@@ -34,7 +34,7 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
 
     it('sin texto de tesis no inventa respuestas ni merece panel', () => {
         const summary = plainSummary(null);
-        expect(summary).toEqual({ what: null, how: null, risks: null, whatSource: null });
+        expect(summary).toEqual({ what: null, how: null, risks: null });
         expect(plainSummaryWorthShowing(summary)).toBe(false);
         const onlySummary = plainSummary({ executive_summary: 'Resumen ejecutivo único que ya pinta la tarjeta de última tesis justo debajo de este panel.' });
         expect(plainSummaryWorthShowing(onlySummary)).toBe(false);
@@ -80,7 +80,6 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
         expect(summary.what).toMatch(/satélites/);
         expect(summary.what).not.toMatch(/Hipótesis/);
         expect(summary.how).toMatch(/operadoras/);
-        expect(summary.whatSource).toBe('thesis');
         expect(plainSummaryWorthShowing(summary)).toBe(true);
     });
 
@@ -100,17 +99,19 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
         expect(plainSummaryWorthShowing(summary)).toBe(false);
     });
 
-    it('el resumen ejecutivo de veredicto no responde a «qué hace»; manda la identidad', () => {
+    it('el resumen ejecutivo de veredicto no responde a «qué hace» y el sector no lo sustituye', () => {
         const summary = plainSummary({
             executive_summary: 'Hipótesis sin confirmar: está infravalorada y el precio objetivo duplica la cotización actual con margen de seguridad.',
             narrative_sections: [
                 section('Modelo de negocio', 'Cobra a las operadoras por el tráfico de su constelación, con reparto de ingresos por país y contratos largos.'),
                 section('Riesgos', 'Quema caja hasta desplegar la constelación y depende de financiación externa para completar los lanzamientos.'),
             ],
-        }, 'AST SpaceMobile opera en Comunicaciones · Servicios de telecomunicaciones.');
-        expect(summary.what).toMatch(/AST SpaceMobile opera en/);
-        expect(summary.whatSource).toBe('identity');
-        expect(plainSummaryWorthShowing(summary)).toBe(true);
+        });
+        // Sin negocio verificado en la tesis no hay «qué hace»: la
+        // clasificación sector/industria es identidad de cabecera, no
+        // una descripción inferida, y sin «qué hace» no hay panel.
+        expect(summary.what).toBeNull();
+        expect(plainSummaryWorthShowing(summary)).toBe(false);
     });
 
     it('sin «qué hace» no hay panel aunque haya cómo gana y riesgos', () => {
@@ -141,7 +142,6 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
             expect(messages.plainSummary.what).toBeTruthy();
             expect(messages.plainSummary.how).toBeTruthy();
             expect(messages.plainSummary.risks).toBeTruthy();
-            expect(messages.fichaSintesis.identityWhat).toBeTruthy();
             expect(messages.fichaSintesis.techContradiction).toBeTruthy();
             expect(messages.fichaSintesis.ownershipContradiction).toBeTruthy();
             expect(messages.fichaSecIntro.resumen).toBeTruthy();
@@ -204,16 +204,16 @@ describe('«qué hace» nunca es la hipótesis, en cualquier empresa', () => {
             hipotesis: 'La tesis es que cotiza a múltiplos deprimidos frente a su historia y que el descuento se cerrará cuando vuelva el crecimiento.',
         },
     ];
-    it.each(casos)('hipótesis en sección «La empresa» no responde; manda la identidad ($identidad)', ({ identidad, hipotesis }) => {
+    it.each(casos)('hipótesis en sección «La empresa» no responde y el sector no la sustituye ($identidad)', ({ hipotesis }) => {
         const summary = plainSummary({
             narrative_sections: [
                 section('La empresa y su momento', hipotesis),
                 section('Modelo de negocio', 'Cobra a sus clientes por el servicio prestado, con contratos recurrentes y tarifas revisables cada año.'),
                 section('Riesgos', 'Depende de financiación externa y de que la demanda se mantenga; si cae, la caja se tensa con rapidez.'),
             ],
-        }, identidad);
-        expect(summary.what).toBe(identidad);
-        expect(summary.whatSource).toBe('identity');
+        });
+        expect(summary.what).toBeNull();
+        expect(plainSummaryWorthShowing(summary)).toBe(false);
     });
 
     it('negocio real en la misma sección sí responde (banco, farma, retail)', () => {
@@ -227,16 +227,14 @@ describe('«qué hace» nunca es la hipótesis, en cualquier empresa', () => {
                     section('La empresa', negocio),
                     section('Riesgos', 'Depende de la demanda y de los costes; si ambos empeoran a la vez, el margen se comprime.'),
                 ],
-            }, 'Identidad de respaldo que no debe usarse aquí.');
+            });
             expect(summary.what).toBe(negocio);
-            expect(summary.whatSource).toBe('thesis');
-        }
+            }
     });
 });
 
 describe('«qué hace» describe el negocio real en cada tipo de empresa', () => {
     const riesgos = section('Riesgos', 'Depende de la demanda y de los costes; si ambos empeoran a la vez, el margen se comprime con rapidez.');
-    const identidad = 'Empresa Ejemplo opera en Sector · Industria.';
 
     it('pre-revenue: rescata la frase de actividad y corta la hipótesis del mismo párrafo', () => {
         const summary = plainSummary({
@@ -244,16 +242,15 @@ describe('«qué hace» describe el negocio real en cada tipo de empresa', () =>
                 section('La empresa', 'Constelación de satélites en despliegue para dar conectividad directa al móvil a clientes de operadoras, aún sin ingresos comerciales. Hipótesis sin confirmar: si completa el despliegue, el valor justo sería muy superior al precio actual.'),
                 riesgos,
             ],
-        }, identidad);
+        });
         expect(summary.what).toMatch(/Constelación de satélites/);
         expect(summary.what).toMatch(/sin ingresos comerciales/);
         expect(summary.what).not.toMatch(/Hipótesis|valor justo/);
-        expect(summary.whatSource).toBe('thesis');
     });
 
     it('banco: descripción nominal con clientes y actividad responde', () => {
         const negocio = 'Banco comercial español que capta depósitos de particulares y concede préstamos a familias y pequeñas empresas.';
-        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] }, identidad);
+        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] });
         expect(summary.what).toBe(negocio);
     });
 
@@ -264,46 +261,45 @@ describe('«qué hace» describe el negocio real en cada tipo de empresa', () =>
                 section('Modelo de negocio', 'Cobra intereses a familias y empresas por los préstamos concedidos y comisiones por las cuentas de sus clientes.'),
                 riesgos,
             ],
-        }, identidad);
-        expect(summary.what).toBe(identidad);
-        expect(summary.whatSource).toBe('identity');
+        });
+        expect(summary.what).toBeNull();
         expect(summary.how).toMatch(/intereses/);
     });
 
     it('farma: biotecnológica en fase clínica sin verbo de la lista antigua responde', () => {
         const negocio = 'Biotecnológica en fase clínica con un fármaco oncológico en fase III dirigido a hospitales de Europa y Estados Unidos.';
-        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] }, identidad);
+        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] });
         expect(summary.what).toBe(negocio);
     });
 
     it('retail: cadena de supermercados sin verbo de la lista antigua responde', () => {
         const negocio = 'Cadena de supermercados de proximidad con tiendas en España y marca propia de alimentación para hogares.';
-        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] }, identidad);
+        const summary = plainSummary({ narrative_sections: [section('La empresa', negocio), riesgos] });
         expect(summary.what).toBe(negocio);
     });
 
     it('europea en inglés: banco minorista descrito en inglés responde', () => {
         const negocio = 'Spanish retail bank that takes deposits from households and lends to small businesses across Spain.';
-        const summary = plainSummary({ narrative_sections: [section('Company overview', negocio), riesgos] }, identidad);
+        const summary = plainSummary({ narrative_sections: [section('Company overview', negocio), riesgos] });
         expect(summary.what).toBe(negocio);
     });
 
-    it('placeholder en la sección de negocio no responde; manda la identidad etiquetada', () => {
+    it('placeholder en la sección de negocio no responde; sin negocio verificado no hay «qué hace»', () => {
         const summary = plainSummary({
             narrative_sections: [
                 section('Qué hace', 'Pendiente: describir la actividad, los clientes y cómo gana dinero la empresa cuando haya fuentes.'),
                 section('Modelo de negocio', 'Cobra a sus clientes por el servicio prestado, con contratos recurrentes y tarifas revisables cada año.'),
                 riesgos,
             ],
-        }, identidad);
-        expect(summary.what).toBe(identidad);
-        expect(summary.whatSource).toBe('identity');
+        });
+        expect(summary.what).toBeNull();
+        expect(plainSummaryWorthShowing(summary)).toBe(false);
     });
 
-    it('una identidad que es hipótesis no se pinta como negocio', () => {
-        const summary = plainSummary(null, 'Hipótesis sin confirmar: está infravalorada y el precio objetivo duplica la cotización actual.');
+    it('sin tesis no hay «qué hace» aunque la empresa tenga sector e industria', () => {
+        const summary = plainSummary(null);
         expect(summary.what).toBeNull();
-        expect(summary.whatSource).toBeNull();
+        expect(plainSummaryWorthShowing(summary)).toBe(false);
     });
 
     it('cómo gana tampoco arrastra la hipótesis del mismo párrafo', () => {
@@ -313,7 +309,7 @@ describe('«qué hace» describe el negocio real en cada tipo de empresa', () =>
                 section('Modelo de negocio', 'Cobra a los hogares por la compra en tienda y por la entrega a domicilio con cuota mensual. Nuestra tesis es que cotiza barata frente a comparables.'),
                 riesgos,
             ],
-        }, identidad);
+        });
         expect(summary.how).toMatch(/Cobra a los hogares/);
         expect(summary.how).not.toMatch(/tesis|barata/);
     });
@@ -324,7 +320,7 @@ describe('«qué hace» describe el negocio real en cada tipo de empresa', () =>
                 section('Ingresos', 'El 60 % viene de España y el 40 % de Portugal, con contratos anuales renovables con distribuidores locales. Nuestra tesis es que cotiza barata frente a comparables.'),
                 riesgos,
             ],
-        }, identidad);
+        });
         expect(summary.how).toMatch(/60 % viene de España/);
         expect(summary.how).not.toMatch(/tesis|barata/);
     });
