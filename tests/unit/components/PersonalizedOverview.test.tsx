@@ -1307,7 +1307,12 @@ describe('PersonalizedOverview', () => {
     it('error de oportunidades se muestra y se reintenta; sin candidatas no hay bloque', async () => {
         setup({ opps: new Error('dcf') });
         const { unmount } = await renderHome();
-        expect(screen.getByText(/Oportunidades por valor intrínseco/)).toBeInTheDocument();
+        // Como en el test de orden de arriba: la sección de error vive en el
+        // chunk dynamic(ssr:false) y solo se monta cuando el sondeo termina
+        // con error; renderHome vuelve al pintarse las secciones rápidas,
+        // antes de que el import resuelva. findByRole espera ese chunk en
+        // vez de exigir el texto síncrono (carrera bajo carga del gate).
+        expect(await screen.findByRole('heading', { name: /Oportunidades por valor intrínseco/ })).toBeInTheDocument();
         getHomeOpportunities.mockResolvedValue([opp('OK', 20)]);
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
