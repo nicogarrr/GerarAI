@@ -439,7 +439,9 @@ def test_home_sample_ranks_actual_alerts_ahead_of_automatic_opportunities(db, mo
     db.commit()
 
     counts = open_alerts_count(db=db)
-    assert (counts.open, counts.critical, counts.high, counts.medium) == (2003, 1, 1, 2001)
+    # El DAILY_DIGEST del lote se pliega a su edición vigente (500 -> 1,
+    # estado periódico): el total ya no es el historial de envíos.
+    assert (counts.open, counts.critical, counts.high, counts.medium) == (1504, 1, 1, 1502)
     expected = alert_inbox(db=db, limit=3)
     assert [item.alert_type for item in expected.items] == ["valuation_level", "thesis_watch"]
 
