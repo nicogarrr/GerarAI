@@ -240,6 +240,37 @@ export function fairValueGapPercent(
     return ((fair.value - major) / major) * 100;
 }
 
+
+/** Por qué una fila con valor justo no lleva margen frente al precio. */
+export type FairValueGapAbsenceReason =
+    | 'indicative' | 'stale' | 'out-of-band' | 'currency' | 'no-price';
+
+/**
+ * Motivo de la ausencia de margen, con las MISMAS puertas que
+ * fairValueGapPercent y en su orden: null si el margen sí se publica o si
+ * no hay valor justo (eso ya lo dice la fila). Antes unas filas llevaban
+ * «(+X % vs precio)» y otras solo la cifra, sin decir si faltaba por
+ * orientativo, tesis antigua, divisa distinta o banda: el hueco se leía
+ * como un olvido y el margen, como incoherente entre filas.
+ */
+export function fairValueGapAbsenceReason(
+    price: number | null | undefined,
+    priceCurrency: string | null | undefined,
+    fair: HoldingFairValue | null | undefined,
+): FairValueGapAbsenceReason | null {
+    if (!fair || !Number.isFinite(fair.value) || fair.value <= 0) return null;
+    if (fair.plausibilityWarning) return 'out-of-band';
+    if (!fair.publishable || fair.source === 'motor_orientativo') return 'indicative';
+    if (fair.stale) return 'stale';
+    if (price == null || !(price > 0) || !Number.isFinite(price)) return 'no-price';
+    const quoteUnit = chartPriceUnit(priceCurrency);
+    const fairUnit = chartPriceUnit(fair.currency);
+    if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return 'currency';
+    const ratio = fair.value / (price / quoteUnit.divisor);
+    if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return 'out-of-band';
+    return null;
+}
+
 /**
  * Cobertura de valor justo PUBLICABLE con denominador único y declarado,
  * para que Cartera e Inicio cuenten lo mismo: símbolos únicos de posiciones
