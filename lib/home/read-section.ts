@@ -157,6 +157,11 @@ async function readHomeSectionOnce<T>(url: HomeUrl, isData: (value: unknown) => 
         return await Promise.race([load(), interrupt]);
     } finally {
         clearTimeout(timer);
-        signal.removeEventListener('abort', cancel);
+        // El listener de abort NO se retira al terminar: el signal que
+        // recibió fetch debe seguir espejando al del llamador (cambio de
+        // cuenta/desmontaje abortan también una lectura ya resuelta, y
+        // quien mire ese signal ve el aborto). Es { once: true } sobre
+        // un signal por efecto que el propio llamador aborta al limpiar,
+        // así que no acumula: muere con ese aborto.
     }
 }

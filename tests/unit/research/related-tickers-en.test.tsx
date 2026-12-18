@@ -17,7 +17,7 @@ describe('tickers relacionados de una noticia en inglés', () => {
         expect(within(first).getByText('$1,234.50')).toBeVisible();
         expect(within(first).getByText('+2.50%')).toBeVisible();
         const old = within(list).getByRole('link', { name: 'OLD' }).closest('li')!;
-        expect(within(old).getByText('close 01/31')).toBeVisible();
+        expect(within(old).getByText('close Jan 31')).toBeVisible();
         expect(within(old).getByText('N/A')).toBeVisible();
         const none = within(list).getByRole('link', { name: 'NOP' }).closest('li')!;
         expect(none).toHaveAttribute('title', 'Synthetic · no close available');
@@ -34,6 +34,6 @@ describe('tickers relacionados de una noticia en inglés', () => {
         render(<RelatedTickersStrip items={[item({ change_pct: null })]} />);
         const list = screen.getByRole('list', { name: 'Tickers de la noticia: principal y relacionados' });
         expect(within(list).getByText('1.234,50 US$')).toBeVisible();
-        expect(within(list).getByText('cierre 31/01')).toBeVisible();
+        expect(within(list).getByText('cierre 31 ene')).toBeVisible();
     });
 });

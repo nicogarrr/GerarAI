@@ -1295,6 +1295,10 @@ describe('PersonalizedOverview', () => {
     it('un potencial por encima de 100 no desborda la barra', async () => {
         setup({ opps: [opp('BIG', 250)] });
         const { container } = await renderHome();
+        // El bloque es un chunk dynamic(ssr:false) tras la puerta de
+        // oportunidades: renderHome vuelve al publicarse la foto, antes
+        // de que el chunk pinte la barra (como en el test de arriba).
+        await screen.findByRole('heading', { name: /Oportunidades por valor intrínseco/ });
         const bar = container.querySelector('div[style]') as HTMLElement;
         expect(bar.style.width).toBe('100%');
         expect(screen.queryByText(/Mostramos 3 de/)).not.toBeInTheDocument();
@@ -1364,10 +1368,15 @@ describe('PersonalizedOverview', () => {
     });
 
     it('hoy: una sola columna de prioridad arriba de la foto sincronizada (la cartera y la recomendación viven en sus tarjetas)', async () => {
+        // Reloj fijo a mediodía de Madrid: con «hace 1 h» real, entre las
+        // 00:00 y la 01:00 la alerta era de AYER y la fila dejaba de ser
+        // «Decisión de hoy» (gate de las 00:05, 2026-12-19).
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-18T11:00:00Z'));
+        try {
         setup({
             portfolio: summary([holding('ASTS', { gainPercent: -35 }), holding('META', { gainPercent: 10 })]),
             alerts: [rule('1')],
-            trig: [triggered({ triggeredAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() })],
+            trig: [triggered({ triggeredAt: '2026-12-18T10:00:00Z' })],
             opps: [opp('TOP', 80), opp('MID', 30)],
         });
         const { container } = await renderHome();
@@ -1405,6 +1414,9 @@ describe('PersonalizedOverview', () => {
         // Dato fresco: la columna no lleva marca de «Guardado de …».
         expect(within(priority).queryByText(/Guardado de/)).not.toBeInTheDocument();
         expect(container.querySelectorAll('[data-testid="today-priority"]')).toHaveLength(1);
+        } finally {
+            clock.mockRestore();
+        }
     });
 
     it('hoy: una oportunidad caducada no se anuncia como la de más potencial (IAW-01)', async () => {

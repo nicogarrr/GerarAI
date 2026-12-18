@@ -548,7 +548,8 @@ interface TodayPriorityProps {
     portfolioLoading: boolean;
     portfolioDailyChange: PortfolioSummary['dailyChange'];
     portfolioStaleAt: string | null;
-    earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
+    /** Calendario ya resuelto por el padre al publicar la foto (ver abajo). */
+    earningsCalendar?: FollowedEarningsCalendar | null;
     /** «Ahora» del padre: la tarjeta de Alertas elige con el mismo reloj. */
     nowMs: number;
     /** La cola traída es un recorte (hay más por revisar que filas):
@@ -762,29 +763,16 @@ function TodayPriority({
     }
 
     // Resultados de hoy (A21, cierre de «qué ha cambiado hoy»): la lectura
-    // ya la hace la tira de días de abajo; aquí solo se espera la misma
-    // promesa. Sin resultados hoy no hay fila: la tira semanal ya cuenta
-    // la semana y una fila diaria de «ninguno» sería ruido. Si la lectura
-    // falla, la fila no aparece (la tira se omite entera, dueña del dato).
-    const [resolvedEarnings, setResolvedEarnings] = useState<{
-        source: NonNullable<typeof earningsCalendar>;
-        calendar: FollowedEarningsCalendar | null;
-    } | null>(null);
-    useEffect(() => {
-        if (!earningsCalendar) return;
-        let alive = true;
-        // OJO (P0 A22): earningsCalendar llega del servidor como thenable
-        // de Flight (ReactPromise), cuyo then() NO devuelve una promesa:
-        // encadenar .then(...).catch(...) lanzaba TypeError en cada carga
-        // y el ErrorBoundary dejaba /inicio caído. Promise.resolve lo
-        // asimila a una promesa nativa antes de encadenar.
-        Promise.resolve(earningsCalendar).then((calendar) => {
-            if (alive) setResolvedEarnings({ source: earningsCalendar, calendar });
-        }).catch(() => { /* sin fila: la tira ya omite el bloque */ });
-        return () => { alive = false; };
-    }, [earningsCalendar]);
-
-    const followedCalendar = resolvedEarnings?.source === earningsCalendar ? resolvedEarnings?.calendar : null;
+    // ya la hace la tira de días de abajo y el padre la resuelve UNA vez
+    // para la foto sincronizada; aquí llega el calendario ya resuelto.
+    // Antes esta tarjeta re-resolvía la promesa al montar (tras el
+    // esqueleto) y la fila entraba un tick después del primer pintado
+    // —con el thenable de Flight, ticks de más—, reescribiendo el
+    // titular que la foto debía fijar. Sin resultados hoy no hay fila:
+    // la tira semanal ya cuenta la semana y una fila diaria de
+    // «ninguno» sería ruido. Si la lectura falla, el padre pasa null
+    // y la fila no aparece (la tira se omite entera, dueña del dato).
+    const followedCalendar = earningsCalendar ?? null;
     const earningsToday = followedCalendar?.followed_count
         ? followedCalendar.days.find((day) => day.date === todayMadrid && day.events.length > 0)
         : undefined;
@@ -1138,24 +1126,39 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // parte de la foto para que su contador no cambie tras el primer
     // pintado. Los resultados de hoy solo entran en el titular si su
     // lectura ya había llegado al publicarse la foto (latch de abajo).
-    const earningsArrived = useRef(false);
+    const earningsArrived = useRef<{
+        source: NonNullable<typeof earningsCalendar>;
+        calendar: FollowedEarningsCalendar | null;
+    } | null>(null);
     useEffect(() => {
-        earningsArrived.current = false;
+        earningsArrived.current = null;
         if (!earningsCalendar) return;
         let alive = true;
-        // Thenable de Flight: Promise.resolve lo asimila (ver TodayPriority).
-        Promise.resolve(earningsCalendar).then(() => {
-            if (alive) earningsArrived.current = true;
+        // OJO (P0 A22): earningsCalendar llega del servidor como thenable
+        // de Flight (ReactPromise), cuyo then() NO devuelve una promesa:
+        // encadenar .then(...).catch(...) lanzaba TypeError en cada carga
+        // y el ErrorBoundary dejaba /inicio caído. Promise.resolve lo
+        // asimila a una promesa nativa antes de encadenar. Se guarda el
+        // VALOR, no solo que llegó: el latch de abajo lo entrega a la
+        // columna de prioridad ya resuelto, para que la fila pinte en el
+        // mismo commit que el resto de la foto y no un tick después.
+        Promise.resolve(earningsCalendar).then((calendar) => {
+            if (alive) earningsArrived.current = { source: earningsCalendar, calendar };
         }).catch(() => { /* sin fila: la tira ya omite el bloque */ });
         return () => { alive = false; };
     }, [earningsCalendar]);
-    const [todayEarningsInSnapshot, setTodayEarningsInSnapshot] = useState<boolean | null>(null);
+    const [todayEarningsInSnapshot, setTodayEarningsInSnapshot] = useState<{
+        calendar: FollowedEarningsCalendar | null;
+    } | null>(null);
     /* eslint-disable react-hooks/set-state-in-effect -- latches de la foto: se fijan una sola vez al publicarse, sin fuente externa suscribible. */
     useEffect(() => {
         if (firstLoadSettled && todayEarningsInSnapshot === null) {
-            setTodayEarningsInSnapshot(earningsArrived.current);
+            const arrived = earningsArrived.current;
+            setTodayEarningsInSnapshot({
+                calendar: arrived && arrived.source === earningsCalendar ? arrived.calendar : null,
+            });
         }
-    }, [firstLoadSettled, todayEarningsInSnapshot]);
+    }, [firstLoadSettled, todayEarningsInSnapshot, earningsCalendar]);
     const snapshotReady = firstLoadSettled
         && todayEarningsInSnapshot !== null
         && (!sectionsEnabled.thesis || visited.status !== 'pending');
@@ -1698,7 +1701,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         portfolioDailyChange={portfolioSummary?.dailyChange ?? null}
         portfolioLoading={portfolioLoading}
         portfolioStaleAt={portfolioStaleAt}
-        earningsCalendar={todayEarningsInSnapshot ? earningsCalendar : undefined}
+        earningsCalendar={todayEarningsInSnapshot?.calendar ?? undefined}
         nowMs={homeNow}
         alertsQueueTruncated={alertOpenCount
             ? alertOpenCount.critical + alertOpenCount.high > triggeredAlerts.length
@@ -2046,8 +2049,8 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 publica de una vez. Sin bloques a medias ni contadores
                 cambiando según llega cada lectura. */}
             {!snapshotReady ? (
-                <div data-testid="home-first-load-skeleton" role="status" aria-busy="true">
-                    <span className="sr-only">{t('common.states.loading')}</span>
+                <div data-testid="home-first-load-skeleton">
+                    <span className="sr-only" role="status" aria-busy="true">{t('common.states.loading')}</span>
                     <div aria-hidden="true" className="space-y-4 sm:space-y-6">
                         <Skeleton className="h-28 w-full rounded-xl" />
                         <Skeleton className="h-64 w-full rounded-xl" />
