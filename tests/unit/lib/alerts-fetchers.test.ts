@@ -29,7 +29,10 @@ const channels = {
     pushStatus: { configured: true, public_key: 'k', preferences: [] },
 };
 
-beforeEach(() => fetchMock.mockReset());
+// Con llaves: sin ellas el arrow devuelve el mock y Vitest lo registra
+// como cleanup, llamando fetchMock() sin argumentos tras cada test
+// (rompía el mock que lee init.signal en el test de los 20 s).
+beforeEach(() => { fetchMock.mockReset(); });
 
 describe('fetchAlertsOverview', () => {
     const sample = { ...overview, recent: [{ id: 1 }] };
