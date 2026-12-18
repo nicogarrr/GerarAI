@@ -162,7 +162,8 @@ export function NextStep({
 }
 
 /**
- * Acceso visible al nivel desde la propia pantalla (Inicio, ficha):
+ * Acceso visible al nivel desde la propia pantalla (Inicio, ficha) solo en móvil:
+ * desde sm la cabecera ya lo muestra y repetirlo era ruido duplicado.
  * dice el nivel efectivo y lleva a Ajustes > Perfil, donde el selector
  * lo muestra marcado. Objetivo táctil de 44 px.
  */
@@ -175,7 +176,7 @@ export function ExperienceLevelLink({ className = '' }: { className?: string }) 
       data-testid="experience-level-link"
       data-experience-mode={mode}
       aria-label={`${t('settings.experience.title')}: ${t(`settings.experience.options.${mode}`)}`}
-      className={`inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1.5 rounded-lg border border-theme-separator/60 px-3 text-base text-ink-emphasis transition-colors hover:border-chrome-level-border/60 hover:text-chrome-level ${className}`}
+      className={`inline-flex min-h-11 sm:hidden min-w-11 shrink-0 items-center gap-1.5 rounded-lg border border-theme-separator/60 px-3 text-base text-ink-emphasis transition-colors hover:border-chrome-level-border/60 hover:text-chrome-level ${className}`}
     >
       <span className="text-muted-foreground">{t('settings.experience.title')}</span>
       <span className="font-semibold text-chrome-level">{t(`settings.experience.options.${mode}`)}</span>

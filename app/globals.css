@@ -491,6 +491,21 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     }
 
     /*
+     * Tablas de inversion: al desplazar una region con altura maxima, la
+     * cabecera queda visible con fondo opaco (sin el, las filas se leian a
+     * traves de ella). En regiones sin scroll vertical propio es inocuo:
+     * la pagina sigue haciendo el scroll. La primera columna no se fija:
+     * en unas tablas es un checkbox y en otras el nombre, y fijarla a
+     * ciegas taparia datos en movil.
+     */
+    [data-slot="table-region"] thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background-color: var(--color-surface-2);
+    }
+
+    /*
      * WCAG 2.2 SC 2.4.11 (foco no tapado): en movil la barra fija inferior
      * (BottomNav, md:hidden) tapaba entero el control que recibe el foco con
      * Tab si quedaba en los ultimos ~57 px de la pantalla (medido en Pixel 7:
