@@ -46,20 +46,55 @@ interface MarketauxArticle {
 export type { NewsSource };
 
 /**
+ * Bases que también son palabras corrientes (en inglés o español): un
+ * titular con «on», «all» o «cat» no cita a ON Semiconductor, Allstate
+ * ni Caterpillar. Para estas (y para bases de 1-2 letras) solo vale la
+ * cita inequívoca con «$» ($ON, $A); el resto exige el símbolo en
+ * mayúsculas tal cual ($ASTS o ASTS), no una palabra en minúsculas que
+ * coincide al pasar el texto a mayúsculas.
+ */
+const AMBIGUOUS_TICKER_BASES = new Set([
+    'AI', 'ALL', 'ARE', 'BE', 'BEST', 'BIG', 'CAN', 'CARE', 'CASH', 'CAT',
+    'DO', 'FAST', 'FOR', 'GET', 'GO', 'GOLD', 'GOOD', 'HAS', 'HER', 'HIM',
+    'HIS', 'HOME', 'HOPE', 'HOW', 'IT', 'ITS', 'KEY', 'LIFE', 'LOVE', 'LOW',
+    'NEW', 'NEXT', 'NOT', 'NOW', 'ON', 'ONE', 'OPEN', 'OUR', 'OUT', 'OWN',
+    'PLAY', 'PLUS', 'REAL', 'SEE', 'SHE', 'SO', 'THE', 'TOO', 'TRUE', 'TWO',
+    'UP', 'USE', 'WAY', 'WHO', 'WHY', 'WIN', 'WORK', 'YES', 'YOU',
+]);
+
+function mentionIndex(text: string, base: string): number {
+    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const cashtag = new RegExp(`(?<![A-Za-z0-9])\\$${escaped}(?![A-Za-z0-9])`, 'i').exec(text);
+    if (cashtag) return cashtag.index;
+    if (base.length <= 2 || AMBIGUOUS_TICKER_BASES.has(base)) return -1;
+    const bare = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`).exec(text);
+    return bare ? bare.index : -1;
+}
+
+/**
  * Ticker relacionado honesto: el símbolo que el titular/resumen cita,
  * no el primero de la lista. Antes todo artículo de Alpha
  * Vantage/NewsAPI/Marketaux salía etiquetado como cartera[0] aunque
  * tratara de otra empresa o del mercado general, y la jerarquía por
  * símbolo no podía repartir. Sin cita, general ('').
+ *
+ * Manda la cita más temprana del titular (y solo si el titular no cita
+ * a nadie, la del resumen): el orden de la cartera no convierte a una
+ * empresa citada de pasada en la principal de la noticia.
  */
 function relatedSymbol(symbols: string[] | undefined, headline: string, summary: string): string {
-    const text = `${headline} ${summary}`.toUpperCase();
-    for (const symbol of symbols ?? []) {
-        const clean = symbol.trim().toUpperCase();
-        if (!clean) continue;
-        const base = clean.split('.')[0];
-        const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (new RegExp(`(?<![A-Z0-9])\\$?${escaped}(?![A-Z0-9])`).test(text)) return clean;
+    const candidates = (symbols ?? [])
+        .map((symbol) => symbol.trim().toUpperCase())
+        .filter(Boolean)
+        .map((clean) => ({ clean, base: clean.split('.')[0] }))
+        .filter(({ base }) => Boolean(base));
+    for (const text of [headline, summary]) {
+        let best: { clean: string; index: number } | null = null;
+        for (const { clean, base } of candidates) {
+            const index = mentionIndex(text, base);
+            if (index >= 0 && (!best || index < best.index)) best = { clean, index };
+        }
+        if (best) return best.clean;
     }
     return '';
 }
@@ -124,7 +159,7 @@ async function getNewsAlphaVantage(symbols?: string[], maxArticles = 6): Promise
                     id: `av-${urlHash}-${idx}`,
                     headline: item.title || '',
                     summary: item.summary || '',
-                    source: item.source || 'Alpha Vantage',
+                    source: item.source?.trim() || '',
                     url: item.url || '',
                     image: item.banner_image || '',
                     datetime: timestamp,
@@ -182,7 +217,7 @@ async function getNewsFromNewsAPI(symbols?: string[], maxArticles = 6): Promise<
                     id: `newsapi-${urlHash}-${idx}`,
                     headline: item.title || '',
                     summary: item.description || item.content || '',
-                    source: item.source?.name || 'NewsAPI',
+                    source: item.source?.name?.trim() || '',
                     url: item.url || '',
                     image: item.urlToImage || '',
                     datetime: timestamp,
@@ -238,7 +273,7 @@ async function getNewsMarketaux(symbols?: string[], maxArticles = 6): Promise<Ma
                     id: `marketaux-${item.uuid || idx}`,
                     headline: item.title || '',
                     summary: item.description || item.snippet || '',
-                    source: item.source || 'Marketaux',
+                    source: item.source?.trim() || '',
                     url: item.url || '',
                     image: item.image_url || '',
                     datetime: timestamp,
