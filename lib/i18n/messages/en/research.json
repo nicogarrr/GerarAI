@@ -2949,7 +2949,9 @@
     "continue": "Continue"
   },
   "relatedTickers": {
-    "aria": "Related tickers",
+    "aria": "News tickers: primary and related",
+    "primary": "Primary",
+    "related": "Related",
     "close": "close {date}",
     "external": "opens in a new tab",
     "weightOfEtf": "{w}% of the ETF",
