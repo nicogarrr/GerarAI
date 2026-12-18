@@ -338,6 +338,18 @@ function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
             { title: absorbed.title, source: absorbed.source ?? null, ticker: b.ticker ?? null, date: b.date ?? null },
         )) return true;
     }
+    // Cifras distintas en el titular = hechos distintos (precio objetivo
+    // 110 frente a 95, actualización 1 frente a 2): la plantilla del
+    // resumen compartida no los funde. La identidad exacta (URL/titular/
+    // contenido) ya casó antes por claves, esto solo frena la similitud.
+    const numbers = (event: NewsDedupeEvent) => new Set(
+        headlineKey(event.original_headline ?? event.title).split(' ')
+            .filter((token) => /^\d+$/.test(token)),
+    );
+    const numbersA = numbers(a);
+    const numbersB = numbers(b);
+    if (numbersA.size > 0 && numbersB.size > 0
+        && ![...numbersA].some((token) => numbersB.has(token))) return false;
     const base = (ticker: string | null | undefined) => (ticker ?? '').trim().toUpperCase()
         .replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
     const tickerA = base(a.ticker);
@@ -551,15 +563,73 @@ export function dedupeArticles<T extends {
     summary?: string | null;
     source?: string | null;
     datetime?: number | null;
+    related?: string | null;
 }>(items: T[]): T[] {
-    return dedupeNewsEvents(items.map((item) => ({
+    // Representante = copia más reciente (orden cronológico antes de
+    // deduplicar, como orderedDedupedNewsEvents): el agregador mezclaba
+    // fuentes sin ordenar y sobrevivía la copia vieja que llegara antes.
+    // El ticker relacionado ancla la reescritura: sin él, la misma
+    // historia NVDA/Iberdrola de dos agregadores no casaba.
+    const ordered = [...items].sort((a, b) => (b.datetime ?? 0) - (a.datetime ?? 0));
+    return dedupeNewsEvents(ordered.map((item) => ({
         item,
         title: item.headline ?? '',
         url: item.url ?? undefined,
         summary: item.summary ?? null,
         source: item.source ?? null,
+        ticker: item.related ?? null,
         date: item.datetime ? new Date(item.datetime * 1000).toISOString() : null,
     }))).map((row) => row.item);
+}
+
+/**
+ * Selección con jerarquía de cartera para Inicio/«Hoy»: deduplicar
+ * ANTES de cortar (los duplicados ocupaban los huecos y la empresa
+ * menos cubierta desaparecía) y repartir por símbolo en el orden
+ * pedido (cartera antes que watchlist): primero la noticia más
+ * reciente de cada símbolo, después el resto por fecha. Sin símbolos,
+ * cronológico estricto. El orden devuelto es el de selección; la
+ * superficie pinta cronológico.
+ */
+export function selectNewsArticles<T extends {
+    headline?: string | null;
+    url?: string | null;
+    summary?: string | null;
+    source?: string | null;
+    datetime?: number | null;
+    related?: string | null;
+}>(items: T[], symbols: string[] | undefined, maxArticles: number): T[] {
+    const unique = dedupeArticles(items);
+    const wanted = [...new Set((symbols ?? []).map((s) => s.trim().toUpperCase()).filter(Boolean))];
+    if (wanted.length === 0 || maxArticles <= 0) return unique.slice(0, Math.max(0, maxArticles));
+    const base = (symbol: string) => symbol.replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
+    const queues = new Map<string, T[]>();
+    const rest: T[] = [];
+    for (const article of unique) {
+        const related = article.related?.trim().toUpperCase();
+        const owner = related ? wanted.find((symbol) => symbol === related || base(symbol) === base(related)) : undefined;
+        if (owner) queues.set(owner, [...(queues.get(owner) ?? []), article]);
+        else rest.push(article);
+    }
+    const selected: T[] = [];
+    // Rondas por símbolo: ninguna empresa con noticia queda fuera
+    // porque otra (NVDA) llene la lista con sus últimas seis.
+    for (let round = 0; selected.length < maxArticles; round++) {
+        let added = false;
+        for (const symbol of wanted) {
+            const queue = queues.get(symbol) ?? [];
+            if (round < queue.length && selected.length < maxArticles) {
+                selected.push(queue[round]);
+                added = true;
+            }
+        }
+        if (!added) break;
+    }
+    for (const article of rest) {
+        if (selected.length >= maxArticles) break;
+        selected.push(article);
+    }
+    return selected;
 }
 
 function escapeRegExp(value: string): string {
