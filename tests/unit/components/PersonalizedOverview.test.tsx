@@ -876,9 +876,9 @@ describe('PersonalizedOverview', () => {
     it('links the real headline, not the generic or filing summary', async () => {
         setup({ trig: [
             triggered({ id: 20, alert_type: 'tracked_news', severity: 'critical', triggeredAt: new Date(Date.now() - 60000).toISOString(), title: 'News about ASTS: Backup', eventHeadline: 'Titular de origen', eventForm: null, sourceUrl: 'https://example.com/source' }),
-            triggered({ id: 21, alert_type: 'tracked_news', severity: 'low', ticker: 'META', title: 'News about META:', companyName: 'Meta', eventHeadline: null, eventForm: null, sourceUrl: 'https://example.com/generic' }),
+            triggered({ id: 21, alert_type: 'tracked_news', title: 'News about META:', companyName: 'Meta', eventHeadline: null, eventForm: null, sourceUrl: 'https://example.com/generic' }),
             triggered({ id: 22, alert_type: 'tracked_news', title: 'News about NOD: Titular sin enlace', ticker: null, companyName: null, eventHeadline: null, eventForm: null, sourceUrl: null }),
-            triggered({ id: 23, alert_type: 'tracked_news', severity: 'low', title: 'News about ASTS: Filing', eventHeadline: 'Not the filing summary', eventForm: '8-K', sourceUrl: 'https://example.com/filing' }),
+            triggered({ id: 23, alert_type: 'tracked_news', title: 'News about ASTS: Filing', eventHeadline: 'Not the filing summary', eventForm: '8-K', sourceUrl: 'https://example.com/filing' }),
         ] });
         await renderHome();
         // El head de la cola encabeza «Qué ha cambiado» (enlace a su
@@ -888,7 +888,10 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText('Pendiente de revisión')).toBeInTheDocument();
         expect(screen.queryByText('Noticia sobre Meta.')).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Noticia sobre Meta.' })).not.toBeInTheDocument();
-        expect(screen.getByText('Titular sin enlace')).not.toHaveAttribute('href');
+        // La tarjeta son las 3 primeras filas de la cola con el titular
+        // incluido: la cuarta (sin enlace) queda fuera de Inicio, como
+        // en la bandeja al cortar; sigue en /alerts.
+        expect(screen.queryByText('Titular sin enlace')).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Not the filing summary' })).not.toBeInTheDocument();
     });
 
