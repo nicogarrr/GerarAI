@@ -97,6 +97,10 @@ function pageOf<T>(data: {
   };
 }
 
+// Lecturas de Comunidad sin reintento tras timeout (como hub, listas y
+// perfiles): con reintento, 8 s se convertian en 8+1+8=17 s de esqueleto
+// y el detalle en 15+1+8=24 s. Un intento dentro de presupuesto o no
+// disponible declarado con reintento manual.
 export async function getCommunityTheses(
   query?: string,
   offset = 0,
@@ -110,7 +114,7 @@ export async function getCommunityTheses(
     const data = await researchRequest<{
       items?: CommunityThesis[]; total?: number; offset?: number;
       has_more?: boolean; next_offset?: number | null;
-    }>(`${BASE}${suffix}`, { timeoutMs: 8_000 });
+    }>(`${BASE}${suffix}`, { timeoutMs: 8_000, retryOnTimeout: false });
     return pageOf(data, safeOffset);
   } catch {
     return null;
@@ -122,7 +126,7 @@ export async function getCommunityThesisDetail(
 ): Promise<CommunityThesisDetail | null> {
   try {
     return await researchRequest<CommunityThesisDetail>(
-      `${BASE}/${pathId(id, 'tesis')}`, { timeoutMs: 15_000 },
+      `${BASE}/${pathId(id, 'tesis')}`, { timeoutMs: 15_000, retryOnTimeout: false },
     );
   } catch {
     return null;
@@ -334,7 +338,7 @@ export async function getCommunityThesisComments(
       items?: CommunityThesisComment[]; total?: number; offset?: number;
       has_more?: boolean; next_offset?: number | null;
     }>(
-      `${BASE}/${pathId(id, 'tesis')}/comments${suffix}`, { timeoutMs: 8_000 },
+      `${BASE}/${pathId(id, 'tesis')}/comments${suffix}`, { timeoutMs: 8_000, retryOnTimeout: false },
     );
     return pageOf(data, safeOffset);
   } catch {
@@ -380,7 +384,7 @@ export async function getCommunityNotifications(): Promise<{
       items?: CommunityNotification[];
       channels?: { email: boolean; push: boolean };
       has_more?: boolean;
-    }>(`${BASE}/notifications`, { timeoutMs: 8_000 });
+    }>(`${BASE}/notifications`, { timeoutMs: 8_000, retryOnTimeout: false });
     return {
       items: Array.isArray(data?.items) ? data.items : [],
       channels: data?.channels ?? { email: false, push: false },

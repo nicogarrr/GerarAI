@@ -118,7 +118,7 @@ async function write<T>(call: () => Promise<T>): Promise<CommunityWrite<T>> {
 
 export async function getThesisSocialState(ticker: string): Promise<ThesisSocialState | null> {
   try {
-    return await researchRequest<ThesisSocialState>(path(ticker, '/social'), { timeoutMs: 8_000 });
+    return await researchRequest<ThesisSocialState>(path(ticker, '/social'), { timeoutMs: 8_000, retryOnTimeout: false });
   } catch {
     return null;
   }
@@ -126,7 +126,7 @@ export async function getThesisSocialState(ticker: string): Promise<ThesisSocial
 
 export async function getThesisSocialOverview(): Promise<ThesisSocialOverview | null> {
   try {
-    return await researchRequest<ThesisSocialOverview>('/api/thesis/social/overview', { timeoutMs: 8_000 });
+    return await researchRequest<ThesisSocialOverview>('/api/thesis/social/overview', { timeoutMs: 8_000, retryOnTimeout: false });
   } catch {
     return null;
   }

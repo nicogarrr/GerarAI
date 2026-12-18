@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 
 import { FileUploadInputLazy } from '@/components/forms/FileUploadInputLazy';
@@ -36,22 +37,13 @@ const BUTTON = 'inline-flex min-h-11 items-center justify-center rounded-lg bord
 const QUIET = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm text-gray-300 hover:text-gray-100';
 
 /**
- * Tesis de la comunidad: sube la tuya en cualquier formato de la biblioteca,
- * elige privada/pública/de pago (preparado, sin cobrar) y adopta tesis
- * ajenas en tu Cerebro personal, con sus actualizaciones y correcciones
- * citadas al sincronizar.
+ * Notificaciones de tesis en su propio Suspense: si esta lectura tarda o
+ * falla, el feed ya esta pintado y aqui no se pinta nada (como antes con
+ * notifications null), sin esqueleto que empuje la lista.
  */
-export async function CommunityTheses(
-  { query = '', selectedId, offset = 0, commentOffset = 0 }: {
-    query?: string; selectedId?: number; offset?: number; commentOffset?: number;
-  },
-) {
-  const [t, fmt, feedPage, notifications, detail, commentPage] = await Promise.all([
-    getT(), getFormat(), getCommunityTheses(query, offset), getCommunityNotifications(),
-    selectedId ? getCommunityThesisDetail(selectedId) : null,
-    // Una sola conversación, nunca una petición por cada tarjeta del listado.
-    selectedId ? getCommunityThesisComments(selectedId, commentOffset) : null,
-  ]);
+async function CommunityThesisNotifications({ query }: { query: string }) {
+  const [t, notifications] = await Promise.all([getT(), getCommunityNotifications()]);
+  if (!notifications || notifications.items.length === 0) return null;
   const notificationText = (item: CommunityNotification) => {
     const actor = communityPublicAlias(item.actor);
     const title = item.publication_title;
@@ -68,6 +60,94 @@ export async function CommunityTheses(
         : t('research.communityTheses.notificationLikeWithoutActor', { title });
     }
   };
+  return (
+    <div className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 p-4">
+      <h3 className="flex items-center gap-1 text-sm font-semibold text-gray-100">
+        {t('research.communityTheses.notificationsTitle')}
+        {/* Canales de aviso en la (i): en línea era un párrafo
+            explicativo bajo cada bandeja con actividad. */}
+        <InfoTip label={t('research.communityTheses.notificationsTitle')}>
+          <p>{t('research.communityTheses.notificationsChannels')}</p>
+        </InfoTip>
+      </h3>
+      {/* Diez a la vista y el resto a un toque, declarado: antes
+          el aviso 11 en adelante desaparecía sin decirlo. */}
+      <ul className="mt-2 grid gap-1 text-sm text-gray-300">
+        {notifications.items.slice(0, 10).map((item, index) => (
+          <li className="min-w-0 [overflow-wrap:anywhere]" key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
+            {/* El aviso lleva a su destino: un comentario, a la
+                conversación; un me gusta o una copia, a la tarjeta de
+                la tesis. Sin enlace era un callejón sin salida: había
+                que buscar la tesis a mano en el listado. */}
+            <Link
+              className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
+              data-testid="community-thesis-notification-link"
+              href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${item.publication_id}#${item.kind === 'comment' ? `community-thesis-comments-${item.publication_id}` : `community-thesis-${item.publication_id}`}`}
+            >
+              <span>
+                {notificationText(item)}
+                {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {notifications.items.length > 10 ? (
+        <details className="mt-1">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+            {t('research.communityTheses.notificationsMore', { count: notifications.items.length - 10 })}
+          </summary>
+          <ul className="grid gap-1 text-sm text-gray-300">
+            {notifications.items.slice(10).map((item, index) => (
+          <li className="min-w-0 [overflow-wrap:anywhere]" key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
+            {/* El aviso lleva a su destino: un comentario, a la
+                conversación; un me gusta o una copia, a la tarjeta de
+                la tesis. Sin enlace era un callejón sin salida: había
+                que buscar la tesis a mano en el listado. */}
+            <Link
+              className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
+              data-testid="community-thesis-notification-link"
+              href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${item.publication_id}#${item.kind === 'comment' ? `community-thesis-comments-${item.publication_id}` : `community-thesis-${item.publication_id}`}`}
+            >
+              <span>
+                {notificationText(item)}
+                {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
+              </span>
+            </Link>
+          </li>
+        ))}
+          </ul>
+        </details>
+      ) : null}
+      {notifications.hasMore ? (
+        <p className="mt-1 text-sm text-gray-400" role="status">
+          {t('research.communityTheses.notificationsTruncated', { shown: notifications.items.length })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Tesis de la comunidad: sube la tuya en cualquier formato de la biblioteca,
+ * elige privada/pública/de pago (preparado, sin cobrar) y adopta tesis
+ * ajenas en tu Cerebro personal, con sus actualizaciones y correcciones
+ * citadas al sincronizar.
+ */
+export async function CommunityTheses(
+  { query = '', selectedId, offset = 0, commentOffset = 0 }: {
+    query?: string; selectedId?: number; offset?: number; commentOffset?: number;
+  },
+) {
+  // Las notificaciones no bloquean el feed: son un complemento y entran
+  // en su propio Suspense (CommunityThesisNotifications). Antes el
+  // esqueleto de tesis esperaba a la mas lenta de las cuatro lecturas.
+  const [t, fmt, feedPage, detail, commentPage] = await Promise.all([
+    getT(), getFormat(), getCommunityTheses(query, offset),
+    selectedId ? getCommunityThesisDetail(selectedId) : null,
+    // Una sola conversación, nunca una petición por cada tarjeta del listado.
+    selectedId ? getCommunityThesisComments(selectedId, commentOffset) : null,
+  ]);
   const theses = feedPage?.items ?? null;
   const comments = commentPage?.items ?? null;
   const feedHref = (nextOffset: number) => {
@@ -213,72 +293,9 @@ export async function CommunityTheses(
       </form>
       ) : null}
 
-      {notifications && notifications.items.length > 0 ? (
-        <div className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 p-4">
-          <h3 className="flex items-center gap-1 text-sm font-semibold text-gray-100">
-            {t('research.communityTheses.notificationsTitle')}
-            {/* Canales de aviso en la (i): en línea era un párrafo
-                explicativo bajo cada bandeja con actividad. */}
-            <InfoTip label={t('research.communityTheses.notificationsTitle')}>
-              <p>{t('research.communityTheses.notificationsChannels')}</p>
-            </InfoTip>
-          </h3>
-          {/* Diez a la vista y el resto a un toque, declarado: antes
-              el aviso 11 en adelante desaparecía sin decirlo. */}
-          <ul className="mt-2 grid gap-1 text-sm text-gray-300">
-            {notifications.items.slice(0, 10).map((item, index) => (
-              <li className="min-w-0 [overflow-wrap:anywhere]" key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
-                {/* El aviso lleva a su destino: un comentario, a la
-                    conversación; un me gusta o una copia, a la tarjeta de
-                    la tesis. Sin enlace era un callejón sin salida: había
-                    que buscar la tesis a mano en el listado. */}
-                <Link
-                  className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
-                  data-testid="community-thesis-notification-link"
-                  href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${item.publication_id}#${item.kind === 'comment' ? `community-thesis-comments-${item.publication_id}` : `community-thesis-${item.publication_id}`}`}
-                >
-                  <span>
-                    {notificationText(item)}
-                    {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {notifications.items.length > 10 ? (
-            <details className="mt-1">
-              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
-                {t('research.communityTheses.notificationsMore', { count: notifications.items.length - 10 })}
-              </summary>
-              <ul className="grid gap-1 text-sm text-gray-300">
-                {notifications.items.slice(10).map((item, index) => (
-              <li className="min-w-0 [overflow-wrap:anywhere]" key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
-                {/* El aviso lleva a su destino: un comentario, a la
-                    conversación; un me gusta o una copia, a la tarjeta de
-                    la tesis. Sin enlace era un callejón sin salida: había
-                    que buscar la tesis a mano en el listado. */}
-                <Link
-                  className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
-                  data-testid="community-thesis-notification-link"
-                  href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${item.publication_id}#${item.kind === 'comment' ? `community-thesis-comments-${item.publication_id}` : `community-thesis-${item.publication_id}`}`}
-                >
-                  <span>
-                    {notificationText(item)}
-                    {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
-                  </span>
-                </Link>
-              </li>
-            ))}
-              </ul>
-            </details>
-          ) : null}
-          {notifications.hasMore ? (
-            <p className="mt-1 text-sm text-gray-400" role="status">
-              {t('research.communityTheses.notificationsTruncated', { shown: notifications.items.length })}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      <Suspense fallback={null}>
+        <CommunityThesisNotifications query={query} />
+      </Suspense>
 
       {/* Alta plegada (mismo patron que SharedListsPanel): abierta era
           media pantalla movil antes de ver una sola tesis, y en Simple

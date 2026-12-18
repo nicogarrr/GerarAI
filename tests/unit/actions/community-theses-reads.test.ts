@@ -40,13 +40,13 @@ it('feed y comentarios piden su página y declaran si hay más', async () => {
     items: [{ id: 51 }], total: 60, offset: 50, hasMore: true, nextOffset: 51,
   });
   expect(request).toHaveBeenLastCalledWith(
-    '/api/community-theses?q=SAN&offset=50', { timeoutMs: 8_000 },
+    '/api/community-theses?q=SAN&offset=50', { timeoutMs: 8_000, retryOnTimeout: false },
   );
   await expect(getCommunityThesisComments(8, 100)).resolves.toEqual({
     items: [{ id: 101 }], total: 101, offset: 100, hasMore: false, nextOffset: null,
   });
   expect(request).toHaveBeenLastCalledWith(
-    '/api/community-theses/8/comments?offset=100', { timeoutMs: 8_000 },
+    '/api/community-theses/8/comments?offset=100', { timeoutMs: 8_000, retryOnTimeout: false },
   );
 });
 
@@ -60,5 +60,7 @@ it('Biblioteca distingue el total de la página actual de un total desconocido',
   await expect(getLibraryTheses()).resolves.toEqual({ items, total: null });
   await expect(getLibraryTheses()).resolves.toEqual({ items, total: null });
   await expect(getLibraryTheses()).resolves.toEqual({ items, total: null });
-  expect(request).toHaveBeenLastCalledWith('/api/knowledge/community/theses?limit=50');
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/knowledge/community/theses?limit=50', { fast: true, retryOnTimeout: false },
+  );
 });

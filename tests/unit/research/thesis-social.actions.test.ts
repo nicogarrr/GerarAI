@@ -38,7 +38,7 @@ describe('thesis-social actions', () => {
   it('lecturas devuelven datos y null cuando el backend falla', async () => {
     request.mockResolvedValueOnce({ version: 2 });
     expect(await getThesisSocialState('pltr')).toEqual({ version: 2 });
-    expect(request).toHaveBeenCalledWith('/api/thesis/PLTR/social', { timeoutMs: 8000 });
+    expect(request).toHaveBeenCalledWith('/api/thesis/PLTR/social', { timeoutMs: 8000, retryOnTimeout: false });
     request.mockRejectedValueOnce(new Error('offline'));
     expect(await getThesisSocialOverview()).toBeNull();
     expect(auth).not.toHaveBeenCalled();
