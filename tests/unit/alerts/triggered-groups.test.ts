@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { countActionableTriggered, displaySeverity, groupTriggeredAlerts, hasVerifiableHeadline, triageTriggeredView, TRIAGE_DEFAULT_MAX, type TriggeredDedupable } from '@/lib/alerts/triggered-groups';
+import { countActionableTriggered, displaySeverity, groupTriggeredAlerts, hasVerifiableHeadline, sortPriorityAlerts, triageTriggeredView, TRIAGE_DEFAULT_MAX, type TriggeredDedupable } from '@/lib/alerts/triggered-groups';
 
 const alert = (id: number, severity: string, ticker: string | null,
   alert_type = 'price', triggeredAt = '2026-12-14T10:00:00Z') => ({
@@ -101,7 +101,7 @@ describe('dedupeTriggeredAlerts', () => {
   it('prefiere la regla con evidencia del mismo hecho y no lo cuenta dos veces', () => {
     const result = dedupeTriggeredAlerts([
       full(1, { alert_type: 'tracked_news', severity: 'critical', eventForm: null }),
-      full(2, { alert_type: 'thesis_invalidation', severity: 'high', eventForm: null }),
+      full(2, { alert_type: 'thesis_invalidation', severity: 'high', eventForm: null, eventHeadline: 'ASTS recorta su previsión anual de ingresos' }),
     ]);
     expect(result.map((item) => item.id)).toEqual([2]);
   });
@@ -218,6 +218,29 @@ describe('pickTodayTriggeredAlert', () => {
     ], now);
     expect(picked.item?.id).toBe(2);
     expect(picked.recentCount).toBe(0);
+  });
+});
+
+describe('sortPriorityAlerts: cola determinista de Inicio = bandeja', () => {
+  it('banda, severidad, peso, recencia e id con el mismo reloj', () => {
+    const now = Date.parse('2026-12-14T12:00:00Z');
+    const item = (id: number, severity: string, over: Record<string, unknown> = {}) => ({
+      ...alert(id, severity, `T${id}`, 'price', '2026-12-14T10:00:00Z'),
+      status: 'open', ...over,
+    });
+    const input = [
+      item(1, 'high', { portfolioWeightPct: 60 }),
+      item(2, 'critical'),
+      item(3, 'high', { portfolioWeightPct: 60, triggeredAt: '2026-12-14T11:00:00Z' }),
+      item(4, 'medium'),
+      item(5, 'high', { status: 'acknowledged' }),
+      item(6, 'high', { portfolioWeightPct: 60, triggeredAt: '2026-12-14T11:00:00Z' }),
+    ];
+    // Crítica ajena antes que alta propia; a igual severidad y peso,
+    // recencia y luego id descendente; media abierta antes que alta
+    // reconocida (banda de la bandeja).
+    expect(sortPriorityAlerts(input, now).map((i) => i.id)).toEqual([2, 6, 3, 1, 4, 5]);
+    expect(input.map((i) => i.id)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
 
@@ -341,6 +364,18 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(displaySeverity(news({
       eventHeadline: 'Revisión necesaria: cambio de tesis', sourceUrl: url,
     }))).toBe('medium');
+  });
+  it('invalidación de tesis alta sin titular no cuenta accionable, traiga enlace', () => {
+    const item = {
+      ...alert(8, 'high', 'ASTS', 'thesis_invalidation'),
+      title: 'Invalidación de tesis por cambio material',
+      eventHeadline: null, publicSourceHeadline: null,
+      sourceUrl: 'https://example.com/fuente', eventForm: null, status: 'open',
+    };
+    expect(hasVerifiableHeadline(item)).toBe(false);
+    expect(displaySeverity(item)).toBe('medium');
+    expect(countActionableTriggered([item])).toBe(0);
+    expect(displaySeverity({ ...item, severity: 'critical' })).toBe('medium');
   });
   it('invalidación de tesis con titular y fuente conserva su severidad', () => {
     const item = {
