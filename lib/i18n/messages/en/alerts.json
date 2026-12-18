@@ -192,7 +192,7 @@
     "sampleScope": "sample of the latest triggers; the total to review is in the Alerts inbox",
     "reviewFilter": "To review",
     "showMorePage": "Show the other {count} on this page",
-    "showMorePageOne": "Show the other one on this page",
+    "showMorePageOne": "Show 1 more on this page",
     "showFewerPage": "Show fewer",
     "reviewEmpty": "No alerts to review.",
     "orderNote": "Order: severity first (critical at the top); within a level, your holdings by weight and then the most recent.",

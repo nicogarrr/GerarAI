@@ -192,7 +192,7 @@
     "sampleScope": "muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas",
     "reviewFilter": "Por revisar",
     "showMorePage": "Ver las otras {count} de esta página",
-    "showMorePageOne": "Ver la otra de esta página",
+    "showMorePageOne": "Ver 1 más de esta página",
     "showFewerPage": "Ver menos",
     "reviewEmpty": "No hay alertas por revisar.",
     "orderNote": "Orden: severidad (crítica primero); a igual nivel, tus posiciones por peso y luego lo más reciente.",
