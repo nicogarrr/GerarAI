@@ -74,7 +74,9 @@
     "goToChannels": "Ir a Canales de entrega",
     "channelStepEnable": "Activar en Canales de entrega",
     "priceQuoteRequired": "Sin precio actual no se puede crear una alerta de precio. Comprueba el símbolo o reintenta la cotización.",
-    "retryQuote": "Reintentar cotización"
+    "retryQuote": "Reintentar cotización",
+    "severity": "Prioridad al dispararse",
+    "severityNote": "Media por defecto. Crítica y alta cuentan en «Por revisar» y la campana cuando se dispara; en noticias, una opinión o una genérica sin hecho material se degrada en la bandeja aunque elijas crítica."
   },
   "errors": {
     "invalidSymbol": "Introduce un símbolo válido (letras, números, punto o guion; máximo 20)",
