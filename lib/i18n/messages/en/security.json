@@ -130,6 +130,7 @@
     "revoke": "Sign out",
     "revokeOthers": "Sign out other sessions",
     "revoking": "Signing out…",
+    "revokedRefreshPending": "Sign-out confirmed. The session list could not be refreshed.",
     "failed": "The action could not be completed. Try again."
   },
   "analytics": {

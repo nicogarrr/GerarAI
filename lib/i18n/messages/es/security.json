@@ -130,6 +130,7 @@
     "revoke": "Cerrar sesión",
     "revokeOthers": "Cerrar las demás sesiones",
     "revoking": "Cerrando…",
+    "revokedRefreshPending": "Cierre confirmado. No se pudo actualizar la lista de sesiones.",
     "failed": "No se pudo completar la acción. Inténtalo de nuevo."
   },
   "analytics": {
