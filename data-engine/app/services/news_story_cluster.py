@@ -221,12 +221,17 @@ def best_text(event: NewsEvent) -> str:
 
 
 def signature(text: str, company_tokens: set[str]) -> set[str]:
-    """Tokens de contenido del titular: sin stopwords ni tokens de la empresa."""
+    """Tokens de contenido del titular: sin stopwords ni tokens de la empresa.
+
+    Las cifras de un dígito se conservan: son la identidad que separa
+    «informe 1» de «informe 2» en la guarda de cifras distintas de
+    same_story, y sin ellas la plantilla plegaba hechos distintos."""
     return {
         _stem(token)
         for token in _TOKEN_RE.findall(_normalize(strip_syndication_noise(text)))
         if token not in _STOPWORDS and token not in company_tokens
-        and token not in _SYNDICATION_TOKENS and len(token) > 1
+        and token not in _SYNDICATION_TOKENS
+        and (len(token) > 1 or token.isdigit())
     }
 
 
