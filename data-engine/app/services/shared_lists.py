@@ -21,7 +21,7 @@ import secrets
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -38,7 +38,10 @@ from app.models import (
 from app.services import thesis_comments as community
 from app.services.community_demo_visibility import (
     demo_visible,
+    is_demo_author,
+    is_demo_title,
     not_demo_author,
+    not_demo_tenant,
     not_demo_title,
 )
 from app.services.community_thesis_rules import looks_like_ticker
@@ -217,9 +220,18 @@ def create(db: Session, kind: str, title: str, description: str,
 
 def mine(db: Session) -> dict:
     tenant_id, user_id = _actor(db)
+    # Sin opt-in tampoco salen tus listas de prueba/E2E: el usuario
+    # real veía en «Tus listas» las que se crearon probando. No se
+    # borran; con COMMUNITY_DEMO_VISIBLE vuelven (y se revocan).
+    visible = (() if demo_visible() else (
+        not_demo_author(SharedList.author_username),
+        not_demo_title(SharedList.title),
+        not_demo_title(SharedList.description),
+        not_demo_tenant(SharedList.tenant_id),
+    ))
     rows = db.scalars(
         select(SharedList).where(SharedList.tenant_id == tenant_id,
-                                 SharedList.user_id == user_id)
+                                 SharedList.user_id == user_id, *visible)
         .order_by(SharedList.id.desc()).limit(MAX_LISTS_PER_USER)).all()
     return {"lists": [_public(row, mine=True) for row in rows]}
 
@@ -248,26 +260,42 @@ def _by_token(db: Session, token: str) -> SharedList | None:
     return row
 
 
+def _is_test_list(db: Session, row: SharedList) -> bool:
+    """Lista de prueba por autor, título, descripción o tenant demo."""
+    if (is_demo_author(row.author_username) or is_demo_title(row.title)
+            or is_demo_title(row.description)):
+        return True
+    return db.scalar(select(SharedList.id).where(
+        SharedList.id == row.id,
+        not_demo_tenant(SharedList.tenant_id),
+    ).execution_options(include_all_tenants=True)) is None
+
+
 def public_payload(db: Session, token: str) -> dict | None:
     """Lista para quien tiene el enlace; None = 404 idéntico si no existe,
-    está revocada o el token no tiene forma válida."""
+    está revocada o el token no tiene forma válida. Sin opt-in, una
+    lista de prueba tampoco sale por enlace directo a un usuario real."""
     row = _by_token(db, token)
-    return None if row is None else _public(row)
+    if row is None or (not demo_visible() and _is_test_list(db, row)):
+        return None
+    return _public(row)
 
 
 def _library_visible(tenant_id: int, user_id: str):
     """Lo que la biblioteca puede enseñar a esta persona.
 
-    Sin opt-in demo, ni listas del seed/cuentas de prueba ni títulos
-    «E2E …» creados probando con una cuenta real: eran la biblioteca
-    que veía un usuario nuevo. Lo propio siempre se ve (y se revoca).
+    Sin opt-in demo, ni listas del seed/cuentas de prueba, ni de un
+    tenant demo, ni títulos/descripciones de prueba creados probando
+    con una cuenta real: eran la biblioteca que veía un usuario nuevo.
+    Tampoco lo propio de prueba: no se borra, vuelve con el opt-in.
+    ``tenant_id``/``user_id`` se quedan en la firma por los llamadores.
     """
     if demo_visible():
         return True
-    own = and_(SharedList.tenant_id == tenant_id,
-               SharedList.user_id == user_id)
-    return or_(own, and_(not_demo_author(SharedList.author_username),
-                         not_demo_title(SharedList.title)))
+    return and_(not_demo_author(SharedList.author_username),
+                not_demo_title(SharedList.title),
+                not_demo_title(SharedList.description),
+                not_demo_tenant(SharedList.tenant_id))
 
 
 def community_library(db: Session) -> dict:
@@ -291,7 +319,7 @@ def copy_to_watchlist(db: Session, token: str) -> dict:
     cuentan como ya presentes, no duplican ni fallan."""
     _actor(db)
     row = _by_token(db, token)
-    if row is None:
+    if row is None or (not demo_visible() and _is_test_list(db, row)):
         raise CommentError(404, "Lista no disponible.")
     return _copy_row(db, row)
 
