@@ -19,7 +19,9 @@ describe('shared Finnhub news', () => {
         const news = await getFinnhubOnlyNews([' aapl ', 'MSFT', 'GOOG', 'NVDA']);
         expect(fetchJSON).toHaveBeenCalledTimes(3);
         expect(fetchJSON.mock.calls.every(([url, ttl]) => String(url).includes('/company-news?') && ttl === 60)).toBe(true);
-        expect(news.map((x) => x.related)).toEqual(['AAPL', 'GOOG']);
+        // Lo devuelto va cronológico descendente: GOOG (más reciente) primero,
+        // aunque AAPL vaya antes en cartera.
+        expect(news.map((x) => x.related)).toEqual(['GOOG', 'AAPL']);
     });
     it('falls back to general news, filters irrelevant items before the final limit, and deduplicates', async () => {
         vi.stubEnv('FINNHUB_API_KEY', 'fixture-token');

@@ -754,6 +754,7 @@ it('fallback directo Finnhub: aplica el reparto de cartera antes de devolver sei
     });
     const news = await getNews(['IBE.MC', 'NVDA']);
     expect(news).toHaveLength(6);
-    expect(news[0]).toMatchObject({ related: 'IBE.MC', url: olderIberdrola.url });
+    expect(news).toContainEqual(expect.objectContaining({ related: 'IBE.MC', url: olderIberdrola.url }));
+    expect(news.map((a) => a.datetime)).toEqual([...news.map((a) => a.datetime)].sort((x, y) => y - x));
     expect(news.filter(({ url }) => url.includes('/nvda-0'))).toHaveLength(1);
 });
