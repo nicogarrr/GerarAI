@@ -3289,6 +3289,7 @@
     "keyPoints": "Key points",
     "catalyst": "Catalyst",
     "noThesis": "There is no published thesis for this company.",
+    "thesisReadFailed": "Could not check for a published thesis. Try again.",
     "editThesis": "Edit the thesis",
     "valuation": "Valuation",
     "noSotp": "The sum-of-the-parts breakdown could not be loaded.",

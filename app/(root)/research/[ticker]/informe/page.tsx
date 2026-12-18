@@ -34,7 +34,7 @@ export default async function InformePage({ params }: { params: Promise<{ ticker
   await requireAuthenticatedUser();
   const ticker = (await params).ticker.toUpperCase();
   const [t, fmt, locale] = await Promise.all([getT(), getFormat(), getLocale()]);
-  const [report, card, summaries, thesis, sotp, valuation, keyStats, shorts, thesisV2, consensus] = await Promise.all([
+  const [report, card, summaries, published, sotp, valuation, keyStats, shorts, thesisV2, consensus] = await Promise.all([
     getAnalystReport(ticker),
     getDcaWatchCard(ticker),
     getValuationSummaries([ticker]).catch(() => ({} as Awaited<ReturnType<typeof getValuationSummaries>>)),
@@ -52,7 +52,8 @@ export default async function InformePage({ params }: { params: Promise<{ ticker
     report,
     card,
     fair: summary?.fair_value ?? null,
-    thesis,
+    thesis: published.kind === 'published' ? published.thesis : null,
+    thesisReadFailed: published.kind === 'unavailable',
     sotp,
     engineRange: engineRangeFrom(valuation?.fair_value_range as Record<string, unknown> | null | undefined),
     keyStats,

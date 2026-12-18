@@ -3289,6 +3289,7 @@
     "keyPoints": "Puntos clave",
     "catalyst": "Catalizador",
     "noThesis": "No hay tesis publicada para esta empresa.",
+    "thesisReadFailed": "No se pudo comprobar si hay una tesis publicada. Inténtalo de nuevo.",
     "editThesis": "Editar la tesis",
     "valuation": "Valoración",
     "noSotp": "No se ha podido cargar el desglose por partes.",

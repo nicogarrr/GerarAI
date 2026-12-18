@@ -79,6 +79,48 @@ def test_audit_lookup_uses_id_before_pagination_not_the_version_number(history):
         assert client.get(f"{versions}&published_version_id=711").json() == []
 
 
+def test_latest_published_is_scoped_and_not_hidden_by_25_newer_drafts(history):
+    client, db = history
+    db.add_all([
+        ThesisVersion(
+            tenant_id=1, company_id=1, version=i, status="draft", thesis_markdown="draft", executive_summary="draft",
+        )
+        for i in range(20, 45)
+    ])
+    db.commit()
+    db.info["tenant_id"] = 2
+    db.add(ThesisVersion(
+        tenant_id=2, company_id=1, version=50, status="published", thesis_markdown="other", executive_summary="other",
+    ))
+    db.commit()
+    db.info["tenant_id"] = 1
+
+    page_one = client.get("/api/thesis/DEMO/versions").json()
+    assert len(page_one) == 25 and all(row["status"] == "draft" for row in page_one)
+    url = "/api/thesis/DEMO/latest-published"
+    response = client.get(url)
+    assert response.status_code == 200
+    result = response.json()
+    assert (result["id"], result["version"], result["thesis_markdown"]) == (711, 11, "memo-711")
+    db.get(ThesisVersion, 711).status = "superseded"
+    db.commit()
+    absent = client.get(url)
+    assert (absent.status_code, absent.json()) == (200, None)
+    db.info["tenant_id"] = None
+    assert client.get(url).status_code == 403
+
+
+def test_latest_published_still_withholds_a_nonpublishable_model(history):
+    client, db = history
+    model = db.query(FundamentalModelVersion).filter_by(company_id=1, tenant_id=1).one()
+    model.publishable = False
+    db.commit()
+    response = client.get("/api/thesis/DEMO/latest-published")
+    assert response.status_code == 200
+    assert response.json()["margin_of_safety_status"] == "withheld"
+    assert "memo-711" not in response.json()["thesis_markdown"]
+
+
 def test_recheck_publication_and_model_even_after_audit_was_loaded(history):
     client, db = history
     url = "/api/thesis/DEMO/versions?published_version_id=711"

@@ -124,16 +124,17 @@ describe('analyst-report: wrappers null-honestos y rango del motor', () => {
         reportMocks.researchRequest.mockRejectedValueOnce(new Error('caído'));
         await expect(getAnalystReport('X')).resolves.toBeNull();
     });
-    it('getPublishedThesis: la última versión PUBLICADA; sin publicadas o fallo -> null', async () => {
-        reportMocks.researchRequest.mockResolvedValueOnce([
-            { version: 1, status: 'published' }, { version: 3, status: 'draft' }, { version: 2, status: 'published' },
-        ]);
-        await expect(getPublishedThesis('AAPL')).resolves.toMatchObject({ version: 2 });
-        expect(reportMocks.researchRequest).toHaveBeenCalledWith('/api/thesis/AAPL/versions', { timeoutMs: 12000 });
-        reportMocks.researchRequest.mockResolvedValueOnce([{ version: 5, status: 'draft' }]);
-        await expect(getPublishedThesis('AAPL')).resolves.toBeNull();
-        reportMocks.researchRequest.mockRejectedValueOnce(new Error('caído'));
-        await expect(getPublishedThesis('AAPL')).resolves.toBeNull();
+    it('getPublishedThesis: distingue publicada, ausencia confirmada y fallo de lectura', async () => {
+        const thesis = { version: 2, status: 'published' };
+        reportMocks.researchRequest.mockResolvedValueOnce(thesis);
+        await expect(getPublishedThesis('AAPL')).resolves.toEqual({ kind: 'published', thesis });
+        expect(reportMocks.researchRequest).toHaveBeenCalledWith('/api/thesis/AAPL/latest-published', { timeoutMs: 12000 });
+        reportMocks.researchRequest.mockResolvedValueOnce(null);
+        await expect(getPublishedThesis('AAPL')).resolves.toEqual({ kind: 'absent' });
+        reportMocks.researchRequest.mockRejectedValueOnce(new Error('503'));
+        await expect(getPublishedThesis('AAPL')).resolves.toEqual({ kind: 'unavailable' });
+        reportMocks.researchRequest.mockResolvedValueOnce({ version: 5, status: 'draft' });
+        await expect(getPublishedThesis('AAPL')).resolves.toEqual({ kind: 'unavailable' });
     });
     it('engineRangeFrom: {low,high} o {min,max}; falta una pata -> null', () => {
         expect(engineRangeFrom(null)).toBeNull();

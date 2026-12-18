@@ -706,6 +706,32 @@ def latest_thesis(ticker: str, db: Session = Depends(get_db)) -> dict:
     return payload
 
 
+@router.get("/{ticker}/latest-published", response_model=ThesisOut | None)
+def latest_published_thesis(ticker: str, db: Session = Depends(get_db)) -> dict | None:
+    """Última tesis publicada del espacio actual, sin paginar borradores."""
+    tenant_id = session_tenant_id(db)
+    if tenant_id is None:
+        raise HTTPException(status_code=403, detail="Workspace unavailable")
+    company = resolve_company(db, ticker)
+    if company is None:
+        return None
+    thesis = db.scalar(
+        select(ThesisVersion)
+        .where(
+            ThesisVersion.tenant_id == tenant_id,
+            ThesisVersion.company_id == company.id,
+            ThesisVersion.status == "published",
+        )
+        .order_by(desc(ThesisVersion.version))
+        .limit(1)
+    )
+    if thesis is None:
+        return None
+    return withhold_thesis_payload(
+        ThesisOut.model_validate(thesis).model_dump(), thesis, thesis_withheld_reason(db, thesis),
+    )
+
+
 @router.get("/{ticker}/experts", response_model=ExpertThesisOut | None)
 def latest_expert_thesis(
     ticker: str,

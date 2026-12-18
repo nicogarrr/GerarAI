@@ -117,6 +117,16 @@ describe('AnalystReportView (ASTS)', () => {
     expect(screen.getByText(/Bloque C: balance/)).toBeTruthy();
   });
 
+  it.each([
+    ['es', 'No se pudo comprobar si hay una tesis publicada. Inténtalo de nuevo.', 'No hay tesis publicada para esta empresa.'],
+    ['en', 'Could not check for a published thesis. Try again.', 'There is no published thesis for this company.'],
+  ] as const)('el Resumen distingue error de lectura de ausencia (%s)', (locale, failure, absent) => {
+    view(locale, { thesis: null, thesisReadFailed: true });
+    expect(screen.getByRole('alert')).toHaveTextContent(failure);
+    expect(screen.queryByText(absent)).not.toBeInTheDocument();
+    expect(screen.getByTestId('informe-market')).toBeInTheDocument();
+  });
+
   it('sin datos, cada caja lo dice y el informe se pinta igual', () => {
     view('es', { report: null, card: null, fair: null, thesis: null, sotp: null, keyStats: null, honesty: { trackRecord: null, sbc: null, baseRate: null, impliedGrowth: null } });
     expect(screen.getByText('No hay tesis publicada para esta empresa.')).toBeTruthy();
