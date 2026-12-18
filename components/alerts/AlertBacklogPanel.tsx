@@ -131,6 +131,11 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
             count: summary.groupedCopies,
         })
         : '';
+    const staleNote = summary.staleFacts > 0
+        ? ti(summary.staleFacts === 1 ? 'alerts.backlog.staleOne' : 'alerts.backlog.staleOther', {
+            count: summary.staleFacts,
+        })
+        : '';
     const acknowledgedNote = summary.acknowledgedFacts > 0
         ? ti(summary.acknowledgedFacts === 1 ? 'alerts.backlog.acknowledgedOne' : 'alerts.backlog.acknowledgedOther', {
             count: summary.acknowledgedFacts,
@@ -162,6 +167,7 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
                     })
                     : ti('alerts.backlog.noAction')}
                 {groupedNote ? ` ${groupedNote}` : ''}
+                {staleNote ? ` ${staleNote}` : ''}
                 {acknowledgedNote ? ` ${acknowledgedNote}` : ''}
             </p>
             <p className="mt-1 text-sm text-gray-400">
@@ -175,11 +181,9 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
                 })}
             </p>
             </>
-            ) : summary.groupedCopies > 0 || summary.acknowledgedFacts > 0 ? (
+            ) : summary.groupedCopies > 0 || summary.staleFacts > 0 || summary.acknowledgedFacts > 0 ? (
             <p className="text-sm text-gray-200">
-                {groupedNote}
-                {groupedNote && acknowledgedNote ? ' ' : ''}
-                {acknowledgedNote}
+                {[groupedNote, staleNote, acknowledgedNote].filter(Boolean).join(' ')}
             </p>
             ) : null}
             <p className="mt-1 text-sm text-gray-400">

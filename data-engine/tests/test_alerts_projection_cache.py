@@ -479,9 +479,11 @@ def test_bulk_archive_reflected_in_copies_without_retriage(db, monkeypatch):
     _expensive(monkeypatch)
 
     first = alert_backlog_summary(db=db)
-    assert first["open_facts"] == 3
+    # Viejas en baja: caducadas fuera del conteo abierto, archivales.
+    assert first["open_facts"] == 0
+    assert first["stale_facts"] == 3
     assert first["archive_candidates"] == 3
-    assert alert_inbox(db=db).open_count.open == 3
+    assert alert_inbox(db=db).open_count.open == 0
     assert len(calls) == 2
 
     result = archive_alert_backlog(ArchiveBacklogIn(dry_run=False), db=db)
@@ -489,6 +491,7 @@ def test_bulk_archive_reflected_in_copies_without_retriage(db, monkeypatch):
 
     second = alert_backlog_summary(db=db)
     assert second["open_facts"] == 0
+    assert second["stale_facts"] == 0
     assert second["archive_candidates"] == 0
     assert alert_inbox(db=db).open_count.open == 0
     assert len(calls) == 2
