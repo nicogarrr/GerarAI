@@ -92,12 +92,12 @@ describe('QuickGlancePanel', () => {
     it('pinta cada fila con dato real enlazada a su sección', async () => {
         render(await view());
         expect(screen.getByRole('heading', { name: 'Vistazo rápido' })).toBeVisible();
-        // Plegado no compite con la cifra oficial; abierto conserva fila y enlace.
-        expect(screen.getByText('123,45 €')).not.toBeVisible();
+        // Sin fila base del modelo: la base oficial es la de la corrida
+        // canónica (FairValueCard, misma que el margen); la del modelo a
+        // largo plazo era una segunda «base» en el mismo Resumen.
+        expect(screen.queryByText('123,45 €')).toBeNull();
+        expect(screen.queryByRole('link', { name: /Escenario base del modelo/ })).toBeNull();
         expandReconciliation();
-        expect(screen.getByRole('link', { name: /Escenario base del modelo \(datos a FY2025\)/ }))
-            .toHaveAttribute('href', '/research/TEST?view=valoracion#modelo');
-        expect(screen.getByText('123,45 €')).toBeVisible();
         expect(screen.getByRole('link', { name: /Recompras \(registros SEC\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#dilucion');
         expect(screen.getByText('Sí, en 2024')).toBeVisible();
