@@ -7,11 +7,11 @@ import logging
 import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -209,6 +209,77 @@ def mark_failed(db: Session, source_id: int, message: str) -> None:
     db.rollback()
 
 
+# Lease del reclamo de ingesta: el actor corta cada entrega a 1 h
+# (runtime.INGEST_TIME_LIMIT_MS), asi que un ``processing`` tocado hace mas
+# del doble es un proceso muerto (SIGKILL/OOM), no trabajo vivo. Mismo
+# umbral que completeness.STALE_AFTER y routes._processing_abandoned.
+CLAIM_LEASE = timedelta(hours=2)
+
+CLAIM_CLAIMED = "claimed"
+CLAIM_ALREADY_INDEXED = "already_indexed"
+CLAIM_ALREADY_PROCESSING = "already_processing"
+CLAIM_NOT_FOUND = "not_found"
+
+
+def claim_source(
+    db: Session,
+    source_id: int,
+    *,
+    tenant_id: int | None,
+    now: datetime | None = None,
+) -> str:
+    """Reclama una fuente para indexarla con UN UPDATE condicional atomico.
+
+    Antes ``index_source`` leia el estado y ponia ``processing`` sin
+    condicion: con 2 replicas de worker-knowledge, una entrega duplicada
+    del mismo mensaje (reencolado por drenaje, reintento de dramatiq tras
+    perder el ack, doble despacho) entraba en ambas y las dos hacian
+    DELETE/PUT en Qdrant sobre la misma fuente en los mismos segundos,
+    quemando la CPU que la ingesta ya satura. La via de biblioteca ya se
+    protegia con ``FOR UPDATE`` + chequeo de estado; la de fichero no.
+
+    El UPDATE solo gana si la fuente esta ``queued``/``failed`` (reintento
+    legitimo) o ``processing`` con el lease vencido (proceso muerto). En
+    Postgres el segundo UPDATE espera el lock de fila del primero y
+    reevalua el WHERE ya con ``processing`` fresco: rowcount 0, sin tocar
+    nada. Devuelve ``claimed`` o el motivo de descarte; el perdedor NO
+    debe marcar ``failed`` (pisaria al ganador).
+    """
+    moment = now or datetime.now(UTC)
+    result = db.execute(
+        update(KnowledgeRagSource)
+        .where(
+            KnowledgeRagSource.id == source_id,
+            KnowledgeRagSource.tenant_id == tenant_id,
+            or_(
+                KnowledgeRagSource.status.in_((SOURCE_STATUS_QUEUED, SOURCE_STATUS_FAILED)),
+                (
+                    (KnowledgeRagSource.status == SOURCE_STATUS_PROCESSING)
+                    & (KnowledgeRagSource.updated_at < moment - CLAIM_LEASE)
+                ),
+            ),
+        )
+        .values(status=SOURCE_STATUS_PROCESSING, error=None, updated_at=moment)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    db.rollback()  # libera la conexion antes del trabajo pesado (fase B)
+    if result.rowcount == 1:
+        return CLAIM_CLAIMED
+    status = db.scalar(
+        select(KnowledgeRagSource.status).where(
+            KnowledgeRagSource.id == source_id,
+            KnowledgeRagSource.tenant_id == tenant_id,
+        )
+    )
+    db.rollback()
+    if status is None:
+        return CLAIM_NOT_FOUND
+    if status == SOURCE_STATUS_INDEXED:
+        return CLAIM_ALREADY_INDEXED
+    return CLAIM_ALREADY_PROCESSING
+
+
 def index_source(
     db: Session,
     source_id: int,
@@ -262,10 +333,15 @@ def index_source(
             is_latest=not any(v > version for v in sibling_versions.values()),
         )
         superseded_source_ids = [sid for sid, v in sibling_versions.items() if v < version]
-    source.status = SOURCE_STATUS_PROCESSING
-    source.error = None
-    db.commit()
-    db.rollback()  # libera la conexion al pool antes de la fase B
+    # Reclamo atomico entre replicas: si otra entrega ya esta indexando
+    # esta fuente, esta se descarta sin extraer, sin tocar Qdrant y sin
+    # marcar failed (el ganador sigue vivo). Ver claim_source.
+    db.rollback()  # cierra la lectura; el UPDATE condicional decide
+    claim = claim_source(db, source_id, tenant_id=tenant_id)
+    if claim != CLAIM_CLAIMED:
+        if claim == CLAIM_NOT_FOUND:
+            raise LookupError(f"knowledge source {source_id} not found")
+        return {"status": "skipped", "reason": claim, "source_id": source_id}
     try:
         # --- Fase B: sin conexion de BD ---
         if file_sha256(path) != sha256:
