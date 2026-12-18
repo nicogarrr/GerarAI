@@ -26,15 +26,15 @@ from app.models.community_thesis import (
     CommunityThesisPublication,
 )
 from app.services import community_profiles as profiles_service
-from app.services import shared_lists as shared_lists_service
-from app.services.thesis_comments import CommentError
 from app.services import community_thesis_service as service
 from app.services import company_forum as forum
+from app.services import shared_lists as shared_lists_service
 from app.services.activation_funnel import build_activation_funnel
 from app.services.community_demo_seed import (
     cleanup_community_demo,
     seed_community_demo,
 )
+from app.services.thesis_comments import CommentError
 
 
 def _session():
@@ -282,7 +282,7 @@ def test_listas_e2e_fuera_de_la_biblioteca_sin_opt_in(monkeypatch):
                 author_username=author, kind="model", title=title,
                 description="", visibility="community",
                 items=[{"symbol": "MSFT", "weight_pct": 100.0}],
-                token_hash="x" * 64)
+                token_hash=f"{tenant_id}-{user_id}-{title}".ljust(64, "x")[:64])
             db.add(row)
             db.flush()
             return row.id
