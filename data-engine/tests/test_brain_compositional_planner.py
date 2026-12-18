@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
@@ -521,3 +522,49 @@ def test_planner_forwards_rag_corpus_and_cites_passage(db, monkeypatch, scope):
     assert excerpt in answer
     assert sections[1].citations == ["knowledge_chunk:kr:cbr15"]
     assert any(s["type"] == "knowledge_chunk" and s["id"] == "kr:cbr15" and s["page_number"] == 2 for s in sources)
+
+
+def test_multi_domain_synthesis_keeps_both_executions_of_the_same_tool(db):
+    provider = _StubPlannerProvider(tool_calls=[
+        ToolCall(id="tc1", name="company_profile_bundle", arguments={"ticker": "AAPL"}),
+        ToolCall(id="tc2", name="company_profile_bundle", arguments={"ticker": "MSFT"}),
+    ])
+    response = asyncio.run(run_compositional_plan(
+        db, question="Analiza el valor justo de AAPL, sus catalizadores y el régimen de mercado VIX comparando con MSFT.",
+        provider=provider,
+    ))
+    assert response is not None and len(provider.requests) == 2
+    request = provider.requests[-1].messages[-1].content
+    rows = json.loads(request.split("Datos de herramientas:\n", 1)[1])
+    assert [(item["tool"], item["data"]["ticker"]) for item in rows] == [
+        ("company_profile_bundle", "AAPL"), ("company_profile_bundle", "MSFT"),
+    ]
+
+
+@pytest.mark.parametrize('claim', [
+    'El precio de Apple es de 7 EUR por acción.',
+    'Los ingresos de Apple han crecido un 4 %.',
+    'Apple registra un precio de €7 por acción.',
+])
+def test_multidomain_single_digit_financial_claim_needs_tool_evidence(db, claim):
+    provider = _StubPlannerProvider(
+        tool_calls=[ToolCall(id='tc1', name='company_profile_bundle', arguments={'ticker': 'AAPL'}),
+                    ToolCall(id='tc2', name='macro_and_regime', arguments={})],
+        synth_text=claim,
+    )
+    response = asyncio.run(run_compositional_plan(
+        db, question='Analiza el valor justo de AAPL, sus catalizadores y el régimen de mercado VIX. ¿7 EUR y 4 %?',
+        provider=provider,
+    ))
+    assert response is not None and len(provider.requests) == 2
+    assert response.llm_trace['generated'] is False
+    assert claim not in response.answer
+
+
+def test_small_unit_detector_does_not_treat_ordinary_counts_as_figures():
+    from app.services.brain_compositional_planner import _small_unit_figures
+
+    assert _small_unit_figures('1. Motivo: hay 3 puntos y una tesis v4.') == set()
+    assert _small_unit_figures('4 euros y −7 %') == {(4, 'eur'), (-7, '%')}
+    assert _small_unit_figures('0,7 USD o 14 %') == set()
+    assert _small_unit_figures("7.0 EUR") == _small_unit_figures("7 euros")
