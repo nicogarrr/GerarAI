@@ -561,7 +561,7 @@ class NewsService:
                     )
             except Exception:  # noqa: BLE001 — Jev nunca rompe ingesta
                 jev_light = False
-        assessment = self.materiality.assess_news(db, company, text, source, url, published_at=published_at)
+        assessment = self.materiality.assess_news(db, company, text, source, url, published_at=published_at, headline=source_headline)
         materiality_reasons = list(assessment.reasons)
         if jev_light_marker:
             materiality_reasons.append(jev_light_marker)
@@ -656,7 +656,7 @@ class NewsService:
             if genre is not None:
                 genre_kind, genre_pattern = genre
                 genre_cap = (
-                    RUMOR_MAX_MATERIALITY if genre_kind == "rumor"
+                    RUMOR_MAX_MATERIALITY if genre_kind in ("rumor", "analyst")
                     else PROMOTIONAL_NOISE_MAX_MATERIALITY
                 )
                 if materiality_score > genre_cap:
