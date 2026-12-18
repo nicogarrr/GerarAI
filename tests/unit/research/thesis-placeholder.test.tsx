@@ -17,6 +17,13 @@ describe('isPlaceholderThesisText', () => {
     'Hipótesis sin confirmar: la constelación generaría ingresos recurrentes por operadora.',
     'Hipótesis aún sin confirmar sobre la demanda de conectividad directa al móvil.',
     'Sin confirmar: clientes y precios de la primera fase comercial del servicio.',
+    '**Pendiente:** describir el negocio cuando haya evidencia suficiente.',
+    '- Pendiente: completar la valoración con los datos del último trimestre.',
+    '> Tesis provisional de XYZ: faltan datos financieros básicos.',
+    '## Hipótesis sin confirmar: demanda de conectividad directa al móvil.',
+    'Pendiente: completar con https://example.com/filing cuando se publique.',
+    'Borrador de tesis: aún sin cierre comparable ni escenarios calculados.',
+    'Draft thesis: no comparable close or scenarios calculated yet.',
   ])('marca plantilla: %s', (text) => {
     expect(isPlaceholderThesisText(text)).toBe(true);
   });
