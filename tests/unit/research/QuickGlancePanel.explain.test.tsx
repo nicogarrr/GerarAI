@@ -52,8 +52,9 @@ const props = {
     } as unknown as Props['keyStats'],
 } as Props;
 
-// UBER retest 15-dic: escenario del modelo y consenso de analistas van
-// plegados tras «Reconciliación»; se abre el pliegue antes de leerlos.
+// El consenso de analistas va plegado tras «Reconciliación»; se abre el
+// pliegue antes de leerlo. La base del modelo ya no va en Vistazo: la
+// oficial es la de la corrida canónica en FairValueCard.
 const expandReconciliation = () => {
     const details = screen.getByTestId('glance-reconciliation');
     const summary = details.querySelector('summary');
@@ -65,11 +66,12 @@ const expandReconciliation = () => {
 };
 
 describe('QuickGlancePanel: jerga explicada en la fila', () => {
-    it('explica escenario, ROIC/WACC, analistas, beta, capitalización, ex-dividendo, directiva y foso sin hover', async () => {
+    it('explica ROIC/WACC, analistas, beta, capitalización, ex-dividendo, directiva y foso sin hover', async () => {
         render(await QuickGlancePanel(props));
-        // Escenario y consenso explicados dentro del pliegue, sin hover igual.
+        // Consenso explicado dentro del pliegue, sin hover igual; sin fila
+        // base del modelo compitiendo con la base canónica.
         expandReconciliation();
-        expect(screen.getByText(/no es el valor justo ni una promesa/)).toBeVisible();
+        expect(screen.queryByText(/no es el valor justo ni una promesa/)).toBeNull();
         expect(screen.getByText(/por encima del coste, crea valor/)).toBeVisible();
         expect(screen.getByText(/suelen llegar tarde a los cambios/)).toBeVisible();
         expect(screen.getByText(/más de 1 amplifica/)).toBeVisible();

@@ -280,3 +280,48 @@ describe('coherencia precio/catalizadores (15-dic-2026)', () => {
         expect(screen.getByRole('button', { name: /Más información/ })).toBeInTheDocument();
     });
 });
+
+describe('misma corrida: margen e invalidación (re-test 18-dic-2026)', () => {
+    const canonical = (over: Record<string, unknown> = {}) => ({
+        value: 150, currency: 'USD', share_basis: 'ordinary_share' as const,
+        label: 'motor', publishable: true, stale: false, as_of: '2026-12-10',
+        source: 'motor' as const, thesis_version: null, rule: 'motor_publicable',
+        reason: null, base_value: 140, expected_value: 150, ...over,
+    });
+
+    it('con margen canónico del motor no pinta la invalidación de otra corrida (la tesis)', () => {
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es"
+            livePrice={{ price: 100, currency: 'USD', label: 'Precio actual' }}
+            canonicalFairValue={canonical()} />);
+        const card = screen.getByTestId('thesis-decision-card');
+        // Margen de la corrida canónica: (150 - 100) / 150 = 33,3 %.
+        expect(card).toHaveTextContent(/33,3/);
+        expect(card).not.toHaveTextContent('Margen bruto < 40 %');
+        // La nota fechada de la tesis calcula su margen, nunca «N/D».
+        const note = screen.getByTestId('thesis-decision-snapshot-note');
+        expect(note).toHaveTextContent(/16,7/);
+        expect(note).not.toHaveTextContent('N/D');
+    });
+
+    it('con canónica de la misma versión de tesis sí pinta su invalidación', () => {
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es"
+            livePrice={{ price: 100, currency: 'USD', label: 'Precio actual' }}
+            canonicalFairValue={canonical({ source: 'tesis', thesis_version: 3, label: 'Tesis publicada v3' })} />);
+        expect(screen.getByTestId('thesis-decision-card')).toHaveTextContent('Margen bruto < 40 %');
+    });
+
+    it('con canónica de otra versión de tesis no mezcla su invalidación', () => {
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es"
+            livePrice={{ price: 100, currency: 'USD', label: 'Precio actual' }}
+            canonicalFairValue={canonical({ source: 'tesis', thesis_version: 5, label: 'Tesis publicada v5' })} />);
+        expect(screen.getByTestId('thesis-decision-card')).not.toHaveTextContent('Margen bruto < 40 %');
+    });
+
+    it('sin margen vivo comparable y con canónica, la celda N/D no se rotula con la fecha de la tesis', () => {
+        render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es"
+            canonicalFairValue={canonical({ publishable: false })} />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).not.toHaveTextContent(/Margen al/);
+        expect(card).toHaveTextContent('N/D');
+    });
+});

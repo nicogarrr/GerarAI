@@ -6,7 +6,9 @@ Junta lo que ya guarda GerarAI, sin inventar nada:
 * **Datos de mercado**: último cierre propio (``market_prices``), volumen medio
   de las últimas 63 sesiones con volumen, acciones (en circulación y diluidas
   del último periodo, con la misma regla de :mod:`app.services.ttm_service`),
-  capitalización = cierre × acciones y EV = capitalización + deuda − caja
+  capitalización canónica única (la misma lectura que la ficha/watchlist,
+  ``canonical_market_cap``; cierre × acciones solo de respaldo) y
+  EV = esa capitalización + deuda − caja
   (solo si deuda y caja son del MISMO cierre y su divisa es la del precio).
 * **Cifras reales**: ingresos y EBITDA por ejercicio y trimestre. EBITDA =
   resultado operativo + amortizaciones del mismo periodo (SEC/ESEF); si falta
@@ -250,6 +252,7 @@ def build_market(
     cover: dict | None = None,
     adjust_debt: Callable[[dict | None], dict | None] | None = None,
     price_basis_unknown: bool = False,
+    canonical_cap: dict | None = None,
 ) -> dict:
     """Bloque de datos de mercado. ``points`` = TtmValue de acciones, caja y deuda.
 
@@ -285,15 +288,41 @@ def build_market(
     major_currency, price_divisor = normalize_currency(price_currency)
     market_cap = None
     market_cap_basis = None
+    market_cap_as_of = None
+    market_cap_source = None
+    # Capitalización canónica única (re-test 18-dic-2026): el Informe
+    # calculaba la suya (cierre x acciones de su recuento) mientras el
+    # Resumen servía la canónica (hecho de proveedor o derivada
+    # refrescada): dos capitalizaciones para la misma empresa en la
+    # misma ficha. Si la canónica viene en la divisa mayor del precio,
+    # manda ella y el EV sale de esa misma cifra; el cálculo propio
+    # queda de respaldo sin canónica comparable.
+    if canonical_cap:
+        cap_currency, cap_divisor = normalize_currency(
+            str(canonical_cap["currency"]) if canonical_cap.get("currency") else None)
+        cap_value = canonical_cap.get("value")
+        if (cap_divisor == 1 and cap_currency
+                and (major_currency is None or cap_currency == major_currency)
+                and isinstance(cap_value, (int, float)) and cap_value > 0):
+            major_currency = cap_currency
+            market_cap = float(cap_value)
+            basis = str(canonical_cap.get("basis") or "")
+            market_cap_basis = (
+                "shares_diluted" if basis.startswith("derived_net_income_over_eps")
+                else "shares_outstanding" if basis.startswith("reported_shares_outstanding")
+                else basis or None)
+            market_cap_as_of = canonical_cap.get("as_of")
+            market_cap_source = canonical_cap.get("source")
     # Cierre anterior a un split ya efectivo (A20): no se sabe si el precio
     # guardado viene en base vieja o ya ajustado; cap/EV N/D con motivo,
     # como la valoración y el PER, nunca una cap desplazada por el factor.
     # ADR marcado sin ratio válido: adr_ratio llega None igual que en una
     # ordinaria, y el else 1.0 de abajo inflaba la cap (y el EV) por el
     # factor N (BABA x8). Como PER/valoración/ficha: N/D con motivo.
-    market_cap_reason = ("price_before_split" if price_basis_unknown
-                         else "adr_ratio_unknown" if adr_ratio_unknown else None)
-    if price is not None and price > 0 and not price_basis_unknown and not adr_ratio_unknown:
+    market_cap_reason = None if market_cap is not None else (
+        "price_before_split" if price_basis_unknown
+        else "adr_ratio_unknown" if adr_ratio_unknown else None)
+    if market_cap is None and price is not None and price > 0 and not price_basis_unknown and not adr_ratio_unknown:
         major_price = price / price_divisor
         per_listed = adr_ratio if adr_ratio is not None and adr_ratio > 0 else 1.0
         if shares and shares["value"] and shares["value"] > 0:
@@ -349,11 +378,16 @@ def build_market(
         "shares_diluted": diluted,
         "market_cap": market_cap,
         "market_cap_basis": market_cap_basis,
-        "market_cap_adr_ratio": adr_ratio if market_cap is not None and adr_ratio is not None and adr_ratio > 0 else None,
+        # El ratio ADR solo se declara en el cálculo propio; la canónica
+        # ya lo trae aplicado y declararlo otra vez invitaría a dividir
+        # dos veces al leerla.
+        "market_cap_adr_ratio": adr_ratio if market_cap is not None and market_cap_source is None and adr_ratio is not None and adr_ratio > 0 else None,
         "market_cap_currency": major_currency,
-        # Fecha del precio que entra en la cap (A20): sin ella una cap con
-        # cierre de hace meses parecía vigente junto a la canónica fechada.
-        "market_cap_as_of": price_date.isoformat() if market_cap is not None and price_date else None,
+        "market_cap_source": market_cap_source,
+        # Fecha de la cap: la del hecho canónico si manda la canónica; si
+        # no, la del precio que entra en el cálculo propio (A20: sin ella
+        # una cap con cierre de hace meses parecía vigente).
+        "market_cap_as_of": market_cap_as_of or (price_date.isoformat() if market_cap is not None and price_date else None),
         "market_cap_reason": market_cap_reason,
         "enterprise_value_currency": major_currency,
         "cash": cash,
@@ -544,6 +578,15 @@ def build_company_report(db: Session, company: Company, *, today: date | None = 
     last = prices[0] if prices else None
     volumes = [int(p.volume) for p in prices if p.volume]
     currency = (last.quote_currency if last is not None and last.quote_currency else None) or company.currency
+    # La misma capitalización canónica que el Resumen (key-stats): sin
+    # esto el Informe enseñaba otra cifra para la misma empresa. Si la
+    # lectura canónica falla, build_market cae a su cálculo propio.
+    try:
+        from app.services.derived_market_cap_service import canonical_market_cap
+
+        canonical_cap = canonical_market_cap(db, company)
+    except Exception:  # noqa: BLE001 - degradación honesta al cálculo propio
+        canonical_cap = None
     return {
         "ticker": company.ticker.upper(),
         "company": company.name,
@@ -558,6 +601,7 @@ def build_company_report(db: Session, company: Company, *, today: date | None = 
             adr_ratio_unknown=is_adr_without_ratio(company),
             cover=latest_cover(facts, split_events, cutoff=last.date if last is not None else today),
             price_basis_unknown=bool(last is not None and split_after_price(split_events, last.date, today)),
+            canonical_cap=canonical_cap,
             adjust_debt=lambda p: debt_without_operating_leases(
                 p, facts, getattr(points.get("total_debt"), "fact_ids", None)),
         ),

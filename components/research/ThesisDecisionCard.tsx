@@ -13,6 +13,7 @@ import CashBurnVerdict from '@/components/research/CashBurnVerdict';
 import { InfoTip } from '@/components/ui/info-tip';
 import { cashBurnEvidenceFromThesis, isCashBurn } from '@/lib/research/cash-burn';
 import { upcomingCatalysts } from '@/lib/research/catalyst-label';
+import { invalidationFromSameRun } from '@/lib/research/valuation-run-coherence';
 
 type DecisionThesis = ThesisTextVersion & {
   rating?: string | null;
@@ -150,11 +151,16 @@ export function ThesisDecisionCard({
   const canonical = canonicalReading && typeof canonicalReading.value === 'number'
     && Number.isFinite(canonicalReading.value) && canonicalReading.value > 0 ? canonicalReading : null;
   const snapshot = thesis.decision_valuation;
-  const expectedCurrency = canonical ? canonical.currency : canonicalReading ? canonicalReading.currency : snapshot?.currency;
-  const expectedBasis = canonical ? canonical.share_basis : canonicalReading ? canonicalReading.share_basis : snapshot?.share_basis;
-  const expectedNumber = canonical
+  // Canónica antigua: no compite como valor actual en esta tarjeta (su
+  // sitio es FairValueCard, rotulada desactualizada). Aquí manda la
+  // corrida de la tesis mostrada —esperado, margen fechado e
+  // invalidación de la misma versión— y la nota declara la antigua.
+  const staleCanonical = canonical?.stale === true;
+  const expectedCurrency = canonical && !staleCanonical ? canonical.currency : canonicalReading && !staleCanonical ? canonicalReading.currency : snapshot?.currency;
+  const expectedBasis = canonical && !staleCanonical ? canonical.share_basis : canonicalReading && !staleCanonical ? canonicalReading.share_basis : snapshot?.share_basis;
+  const expectedNumber = canonical && !staleCanonical
     ? (verifiedBasis(expectedBasis) ? canonical.value : null)
-    : canonicalReading ? null
+    : canonicalReading && !staleCanonical ? null
     : verifiedBasis(expectedBasis) ? snapshot?.expected_value : null;
   const expected = money(expectedNumber, expectedCurrency);
   const canonicalNote = canonical ? [
@@ -186,10 +192,15 @@ export function ThesisDecisionCard({
       && typeof value === 'number' && Number.isFinite(value) && value > 0
       ? marginOfSafetyDisplay((value - price) / value, value, locale) : fmt.na
   );
+  // Margen fechado de la tesis (su propia corrida): solo compite en la
+  // celda sin lectura canónica; con canónica va, si acaso, en la nota
+  // fechada de abajo. Antes la nota leía el margen ya suprimido y decía
+  // «margen N/D» junto al precio de la tesis que sí lo calculaba.
+  const thesisMarginRaw = snapshotDate && verifiedBasis(snapshot?.share_basis) && sameUnit(snapshot?.currency, snapshot?.price_currency)
+    ? marginAgainst(snapshot?.expected_value, snapshot?.price) : fmt.na;
   // Con lectura canónica, el margen histórico de la tesis no compite:
   // o sale del canónico publicable vigente contra el precio vivo, o N/D.
-  const thesisMargin = !canonicalReading && snapshotDate && verifiedBasis(snapshot?.share_basis) && sameUnit(snapshot?.currency, snapshot?.price_currency)
-    ? marginAgainst(snapshot?.expected_value, snapshot?.price) : fmt.na;
+  const thesisMargin = !canonicalReading || staleCanonical ? thesisMarginRaw : fmt.na;
   // Live quotes reach this card only from the validated listing. A missing
   // basis, a currency mismatch or an unmatched quote must never inherit a
   // thesis margin. Historical and canonical pairs are kept separate.
@@ -205,7 +216,10 @@ export function ThesisDecisionCard({
   // contradicción MSFT: si el par vivo no es comparable (divisa/base),
   // la celda muestra el margen fechado de la tesis con su rótulo, no
   // un N/D que la propia tarjeta desmiente.
-  const marginIsThesisDated = !(live && liveMargin !== fmt.na);
+  // Con lectura canónica y sin margen vivo comparable, la celda es N/D
+  // de la corrida canónica: rotularla «Margen al <fecha de la tesis>»
+  // atribuía ese N/D a la otra corrida.
+  const marginIsThesisDated = !(live && liveMargin !== fmt.na) && (!canonicalReading || staleCanonical);
   const margin = live && liveMargin !== fmt.na ? liveMargin : thesisMargin;
   const priceLabel = live?.label ?? (snapshotDate
     ? t('research.thesisDecision.priceAtThesis', { date: snapshotDate })
@@ -213,8 +227,8 @@ export function ThesisDecisionCard({
   const marginLabel = marginIsThesisDated && snapshotDate
     ? t('research.thesisDecision.marginAtThesis', { date: snapshotDate })
     : t('research.thesisDecision.margin');
-  const thesisSnapshotNote = live && liveMargin !== fmt.na && snapshotDate && thesisPrice !== fmt.na
-    ? t('research.thesisDecision.snapshotNote', { date: snapshotDate, price: thesisPrice, margin: thesisMargin })
+  const thesisSnapshotNote = live && liveMargin !== fmt.na && snapshotDate && thesisPrice !== fmt.na && thesisMarginRaw !== fmt.na
+    ? t('research.thesisDecision.snapshotNote', { date: snapshotDate, price: thesisPrice, margin: thesisMarginRaw })
     : null;
   // «Precio incompleto» es un rating persistido al generar la tesis: si
   // hoy hay cotización verificada en la propia tarjeta, repetirlo dice
@@ -230,7 +244,12 @@ export function ThesisDecisionCard({
     .map((item) => catalystText(item, t('research.memo.estimated'), (value) => fmt.formatUserDate(value, { dateStyle: 'medium' })))
     .filter((item): item is string => Boolean(item))
     .slice(0, 3);
-  const invalidations = (thesis.invalidation_criteria ?? []).map(text).filter((item): item is string => Boolean(item)).slice(0, 3);
+  // Misma corrida que el margen: si la cifra/margen salen de la lectura
+  // canónica del motor o de otra versión de tesis, la invalidación de
+  // esta tesis no se pinta junto a ellos (sigue en su sección, fechada).
+  const invalidations = invalidationFromSameRun(thesis.version, staleCanonical ? null : canonicalReading)
+    ? (thesis.invalidation_criteria ?? []).map(text).filter((item): item is string => Boolean(item)).slice(0, 3)
+    : [];
 
   // div, no <section aria-label>: un region nombrado con el MISMO texto que
   // el h3 hacía que «Resumen de decisión» se anunciara dos veces en el árbol
@@ -263,7 +282,7 @@ export function ThesisDecisionCard({
           primer viewport; en fila la tarjeta entera cabe junto al precio. */}
       <dl className={`mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))] ${compact || responsive ? 'grid-cols-3 gap-2' : ''}`}>
         <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${responsive ? 'min-w-0 px-2.5 py-2 xl:px-3 xl:py-2.5' : compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
-          <dt className={`font-medium uppercase text-gray-500 ${responsive ? 'text-xs leading-tight tracking-normal xl:text-xs xl:tracking-wider' : compact ? 'text-xs leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{canonicalReading ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
+          <dt className={`font-medium uppercase text-gray-500 ${responsive ? 'text-xs leading-tight tracking-normal xl:text-xs xl:tracking-wider' : compact ? 'text-xs leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{canonicalReading && !staleCanonical ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
           <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${responsive ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{expected}</dd>
         </div>
         <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${responsive ? 'min-w-0 px-2.5 py-2 xl:px-3 xl:py-2.5' : compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
