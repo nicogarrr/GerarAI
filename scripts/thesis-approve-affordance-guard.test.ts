@@ -91,3 +91,24 @@ void test('en estado bloqueado/no publicable tampoco se puede rechazar', () => {
         'Rechazar bloqueado debe quedar deshabilitado',
     );
 });
+
+void test('la ficha pasa todas las señales de bloqueo, no solo withheld', () => {
+    // Regresión re-test: valoración no publicable, inputs inferidos/
+    // pendientes y evidencia degradada solo iban a la confirmación de
+    // riesgo y «Aprobar» quedaba habilitado sobre una tesis bloqueada.
+    const page: string = readFileSync(
+        new URL('../app/(root)/research/[ticker]/page.tsx', import.meta.url), 'utf8',
+    );
+    for (const prop of [
+        'inferredInputs={thesisUsesInferredInputs(data.thesis?.valuation_basis)}',
+        'valuationPublishable={',
+        'missingInputs={data.thesis?.missing_inputs?.length ?? 0}',
+        'evidenceDegraded={data.thesis?.valuation_basis?.evidence_degraded === true}',
+        'rating={data.thesis?.rating ?? null}',
+        'Boolean(data.thesis?.valuation_withheld_reason)',
+    ]) {
+        assert.ok(page.includes(prop), `la ficha debe pasar ${prop}`);
+    }
+    assert.ok(!page.includes('fichaRiskPartialValuation'), 'lo no publicable bloquea, no es nota de riesgo');
+    assert.ok(!page.includes('fichaRiskMissingInputs'), 'los inputs pendientes bloquean, no son nota de riesgo');
+});
