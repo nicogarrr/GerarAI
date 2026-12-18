@@ -511,7 +511,9 @@ interface TodayRow {
     extra?: string;
     /** Fecha, alcance y advertencias que dan contexto al dato. */
     note?: string;
-    /** false = contexto pendiente de contrastar, no «Decisión de hoy». */
+    /** false = contexto (pendiente de contrastar o dato que no es de
+     *  hoy: cierre de ayer, foto vieja, alerta antigua), nunca
+     *  «Decisión de hoy». */
     actionable?: boolean;
 }
 
@@ -603,8 +605,15 @@ function TodayPriority({
             const reviewNote = reviewSource
                 ? t('researchShared.sourceLabels.evidenceStatus.pendingReview')
                 : urgent && !copy.sourceHeadline && !sourceLabel ? t('home.alerts.noHeadline') : null;
+            // Sin disparo en 24 h la fila es la última alerta conocida
+            // (pickTodayTriggeredAlert la conserva como contexto): no
+            // puede heredar la etiqueta «Decisión de hoy».
+            const triggeredMs = Date.parse(item.triggeredAt ?? '');
+            const triggeredToday = Number.isFinite(triggeredMs)
+                && triggeredMs <= mountedAt
+                && triggeredMs >= mountedAt - 24 * 60 * 60 * 1000;
             alertRow = {
-                actionable: !reviewNote,
+                actionable: !reviewNote && triggeredToday && !alertsStaleAt,
                 icon: BellRing,
                 label: t('home.alerts.title'),
                 // Misma cabecera que la tarjeta: sin repetir la fecha del
@@ -664,7 +673,14 @@ function TodayPriority({
                     : null,
                 watchlistStaleAt ? t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) }) : null,
             ].filter(Boolean);
+            // Cierre de ayer (o sin fecha) es contexto fechado, no la
+            // decisión de hoy; en vivo o con el cierre de hoy sí puede
+            // encabezar. La caché guardada tampoco decide hoy.
+            const todayMadrid = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date(mountedAt));
+            const moverIsToday = !watchlistStaleAt && (mover.priceKind === 'live'
+                || (mover.priceKind === 'close' && mover.priceAsOf === todayMadrid));
             watchlistRow = {
+                actionable: moverIsToday,
                 icon: Eye,
                 tone: changeToneClass(mover.changePercent),
                 label: t('home.changes.watchlistMover'),
@@ -698,6 +714,9 @@ function TodayPriority({
             portfolioStaleAt ? t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) }) : null,
         ].filter(Boolean);
         portfolioRow = {
+            // La última foto guardada (no de hoy) o una lectura cacheada
+            // es contexto: no se disfraza de decisión de hoy.
+            actionable: dc.isToday && !portfolioStaleAt,
             icon: Wallet,
             tone: changeToneClass(dc.dailyReturn),
             label: t('home.changes.portfolio'),
@@ -780,14 +799,17 @@ function TodayPriority({
         );
     }
 
+    // La decisión es la primera fila accionable DE HOY, no la primera
+    // fila a ciegas: un cierre de ayer o una alerta antigua arriba no
+    // heredan la etiqueta ni tapan la decisión real de debajo. Sin
+    // ninguna fila de hoy no hay etiqueta: solo contexto fechado.
+    const decisionIndex = rows.findIndex((row) => row.actionable !== false);
     const linkClass = 'group flex min-h-11 items-center gap-3 rounded-lg px-4 py-2 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-400 sm:px-5';
     return (
         <Card data-testid="today-priority" aria-label={t('home.changes.title')}>
             <ul className="divide-y divide-gray-700/60">
                 {rows.map(({ icon: Icon, ...row }, index) => {
-                    // La primera fila es LA decisión del día: etiquetada y
-                    // destacada; las demás son contexto compacto debajo.
-                    const isDecision = index === 0 && row.actionable !== false;
+                    const isDecision = index === decisionIndex;
                     const content = (
                         <>
                             <span className="grid min-w-0 flex-1 items-baseline gap-x-6 gap-y-1 lg:grid-cols-[14rem_minmax(0,1fr)]">
