@@ -91,7 +91,7 @@ export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'pre
         } catch {
             return;
         }
-        const current = `${window.location.pathname}${window.location.search}`;
+        const current = `${pathname ?? window.location.pathname}${window.location.search}`;
         const destination = `${target.pathname}${target.search}`;
         if (destination === current) return;
         pendingFrom.current = pathname;
