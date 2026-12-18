@@ -262,6 +262,47 @@ def is_promotional_noise(
 # primarias (SEC/IR/CNMV) quedan exentas en el llamador: un 8-K no es
 # opinión aunque su titular contenga «reportedly» en una cita.
 RUMOR_MAX_MATERIALITY = 6
+# Nota de analista (precio objetivo/rating): información real, pero no un
+# hecho de la empresa. Sin techo, el vocabulario del resumen
+# (earnings+revenue+contract+dividend+SEC) la ponía en 9/10, por encima
+# de un recorte de guidance (8/10): la jerarquía salía invertida
+# (auditoría 2026-12-18, NVDA/Iberdrola). Techo como el rumor: por
+# debajo del umbral de revisión, sin borrarla ni ocultarla.
+ANALYST_MAX_MATERIALITY = 6
+
+_ANALYST_ACTION = re.compile(
+    r"\b(?:price target|precio objetivo|target price)\b"
+    r"|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}"
+    r"\b(?:rating|coverage|overweight|underweight|outperform|underperform|"
+    r"neutral|buy|sell|hold)\b"
+    r"|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b"
+    r"|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b"
+    r"|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}"
+    r"\b(?:precio objetivo|recomendaci[oó]n)\b",
+    re.IGNORECASE,
+)
+# Rescate: la nota trae el hecho duro con su verbo (presenta resultados,
+# recorta guidance, anuncia adquisición/dividendo...), no solo menciona
+# el vocabulario. Antes «ahead of earnings» o citar «revenue» rescataba
+# la nota de analista del agrupado y del techo: mencionar resultados
+# futuros no es el hecho.
+_ANALYST_ACTION_RESCUE = re.compile(
+    r"\b(?:reports?|reported|beats?|miss(?:es|ed)?|tops?)\b[^.?!]{0,40}"
+    r"\b(?:earnings|revenue|estimates|expectations|results|resultados|ingresos)\b"
+    r"|\b(?:cuts?|raises?|lowers?|withdraws?|recorta|eleva|rebaja)\b[^.?!]{0,30}"
+    r"\b(?:guidance|outlook|forecast|previsiones)\b"
+    r"|\b(?:announces?|agrees?|completes?|anuncia|acuerda|cierra)\b[^.?!]{0,40}"
+    r"\b(?:acquisition|merger|buyback|dividend|adquisici[oó]n|fusi[oó]n|recompra|dividendo)\b"
+    r"|\b(?:lawsuit|antitrust|demanda|despidos|layoffs?)\b",
+    re.IGNORECASE,
+)
+
+
+def is_analyst_action_headline(title: str | None) -> bool:
+    """Nota de analista (precio objetivo/rating) sin hecho material propio."""
+    text = (title or "").strip()
+    return bool(text and _ANALYST_ACTION.search(text)
+                and not _ANALYST_ACTION_RESCUE.search(text))
 
 _GENRE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("opinion", "opinion_section", re.compile(
@@ -349,6 +390,8 @@ def opinion_list_rumor_reason(headline: str | None) -> tuple[str, str] | None:
     for genre, name, pattern in _GENRE_PATTERNS:
         if pattern.search(text):
             return genre, name
+    if is_analyst_action_headline(text):
+        return "analyst", "analyst_action"
     return None
 
 
@@ -1197,7 +1240,13 @@ def effective_materiality(
     source_trust_score: float | None = None,
 ) -> float | None:
     """Materialidad servida: clickbait/ruido cap 2; genérica de mercado,
-    <crítico; fuente de baja calidad, nunca alta/crítica."""
+    <crítico; fuente de baja calidad, nunca alta/crítica.
+
+    El género editorial también capa en lectura: las filas ya guardadas
+    con el score inflado de antes (opinión/lista en 9, nota de analista
+    por encima del hecho) discriminan sin esperar a re-ingerirlas. Las
+    fuentes primarias (tier_1/2/3: regulador, empresa, transcripción)
+    quedan exentas, igual que en ingesta."""
     if score is None:
         return None
     result = float(score)
@@ -1205,6 +1254,16 @@ def effective_materiality(
         result = min(result, float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
     elif is_generic_market_headline(headline):
         result = min(result, GENERIC_MARKET_MAX_MATERIALITY)
+    tier = (source_tier or "").strip().lower()
+    if not tier.startswith(("tier_1", "tier_2", "tier_3")):
+        genre = opinion_list_rumor_reason(headline)
+        if genre is not None:
+            genre_cap = (
+                float(RUMOR_MAX_MATERIALITY) if genre[0] == "rumor"
+                else float(ANALYST_MAX_MATERIALITY) if genre[0] == "analyst"
+                else float(PROMOTIONAL_NOISE_MAX_MATERIALITY)
+            )
+            result = min(result, genre_cap)
     cap = _source_quality_cap(source_tier, source_trust_score)
     if cap is not None:
         result = min(result, cap)
