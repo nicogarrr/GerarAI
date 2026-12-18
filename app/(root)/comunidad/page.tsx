@@ -16,7 +16,6 @@ import { PageHeader } from '@/components/ui/page-header';
 import { PlainSummary } from '@/components/ui/experience-mode';
 import { InfoTip } from '@/components/ui/info-tip';
 import { Skeleton } from '@/components/ui/skeleton';
-import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
 import { getCommunityHub, type ForumHubFollowed, type ForumHubPost } from '@/lib/actions/company-forum.actions';
 import { getThesisSocialOverview } from '@/lib/actions/thesis-social.actions';
@@ -26,7 +25,7 @@ import { MutationForm } from '@/components/forms/MutationForm';
 import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { getPortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { validateUsername } from '@/lib/auth/username-policy';
+import { validateUsernameForClaim } from '@/lib/auth/username-policy';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { looksLikeTicker } from '@/lib/research/ticker-shape';
 
@@ -515,7 +514,7 @@ async function HubActivitySections({ userId }: { userId: string }) {
             </>
           )}
           {/* Sin chips de lectura aquí: Cartas, Aprender e Inversores ya
-              van en el índice del hub (HubChildren) arriba; repetirlos
+              van en el acordeón de Comunidad del lateral; repetirlos
               en la sección tranquila era navegación duplicada. */}
           {tickers.length === 0 && ownedTickers.length === 0 && (
             <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap" data-testid="community-quiet-actions">
@@ -770,7 +769,9 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
   };
   const { id: userId, username } = await requireAuthenticatedUser();
   const t = await getT();
-  const publicUsername = username && validateUsername(username).ok ? username : null;
+  // Identidad limpia: un username demo/E2E/prueba heredado no se
+  // presenta como identidad real; se elige uno limpio aquí mismo.
+  const publicUsername = username && validateUsernameForClaim(username).ok ? username : null;
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 sm:gap-6">
@@ -784,9 +785,9 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           en Experto no ocupa sitio (la descripción sigue en la (i)). */}
       <PlainSummary>{t('nav.descriptionsPlain.comunidad')}</PlainSummary>
 
-      {/* Índice del hub: Inversores, Cartas y Aprender, los hijos de
-          Comunidad del lateral (antes solo se llegaba por el menú). */}
-      <HubChildren hubHref="/comunidad" compact />
+      {/* Sin subnav del hub: Inversores, Cartas y Aprender ya van en
+          el acordeón de Comunidad del lateral (cajón en móvil);
+          repetirlos aquí era navegación duplicada sobre el contenido. */}
 
       <Suspense fallback={<SectionSkeleton className="h-64" />}>
       <CommunityTheses
