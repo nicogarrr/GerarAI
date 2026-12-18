@@ -86,10 +86,18 @@ describe.each([
             .mockResolvedValueOnce(new Response('temporary', { status: 503 }))
             .mockResolvedValueOnce(new Response('<html>'))
             .mockResolvedValueOnce(new Response('{}'));
-        expect(await read(token)).toBe('limited');
+        expect(await read(token)).toEqual({ kind: 'limited', retryAfterSeconds: null });
         expect(await read(token)).toBe('offline');
         expect(await read(token)).toBe('offline');
         expect(await read(token)).toBe('offline');
+    });
+
+    it('429 conserva Retry-After para que ambas páginas puedan respetar la espera', async () => {
+        vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('slow down', {
+            status: 429,
+            headers: { 'Retry-After': '30' },
+        }));
+        expect(await read(token)).toEqual({ kind: 'limited', retryAfterSeconds: 30 });
     });
 });
 
