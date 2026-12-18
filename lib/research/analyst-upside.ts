@@ -13,6 +13,7 @@ import { sameTargetUnit, convertWithPortfolioFx } from '@/lib/analyst-target-cur
 import { isValidCurrencyCode } from '@/lib/format';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { isLatestSessionClose, sessionDateEt } from '@/lib/market/quote-freshness';
+import { plausibleUpsidePct } from '@/lib/research/valuation-summary';
 
 export type AnalystPriceBasis = 'header' | 'reference';
 export type AnalystPrice = { price: number; basis: AnalystPriceBasis };
@@ -69,7 +70,9 @@ export function analystPrice(
 
 /**
  * Potencial (%) de un objetivo. Con precio de cabecera se recalcula (1 decimal,
- * como el backend); con el de referencia se usa el del backend tal cual.
+ * como el backend); con el de referencia se usa el del backend. En ambos
+ * casos manda la banda 0,2x-5x (plausibleUpsidePct, la misma del consenso):
+ * un objetivo 12x/0,1x el precio no deriva un +1.100 %/-90 % en el panel.
  */
 export function analystUpside(
     target: number | null | undefined,
@@ -77,8 +80,11 @@ export function analystUpside(
     price: AnalystPrice | null,
 ): number | null {
     if (price?.basis === 'header') {
-        if (target === null || target === undefined || !Number.isFinite(target)) return null;
-        return Math.round((target / price.price - 1) * 1000) / 10;
+        if (target === null || target === undefined || !Number.isFinite(target) || target <= 0) return null;
+        if (!Number.isFinite(price.price) || price.price <= 0) return null;
+        // Banda sobre el % crudo: 400,04 % no entra redondeado a 400,0 %.
+        const raw = (target / price.price - 1) * 100;
+        return plausibleUpsidePct(raw) === null ? null : Math.round(raw * 10) / 10;
     }
-    return backendUpside === null || backendUpside === undefined || !Number.isFinite(backendUpside) ? null : backendUpside;
+    return plausibleUpsidePct(backendUpside);
 }
