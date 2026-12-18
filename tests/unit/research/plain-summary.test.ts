@@ -81,6 +81,23 @@ describe('resumen llano de la ficha (qué hace / cómo gana / riesgos)', () => {
         expect(summary.what).not.toMatch(/Hipótesis/);
         expect(summary.how).toMatch(/operadoras/);
         expect(summary.whatSource).toBe('thesis');
+        expect(plainSummaryWorthShowing(summary)).toBe(true);
+    });
+
+    it('en una sección combinada no convierte la actividad en ingresos ni un veredicto en actividad', () => {
+        const summary = plainSummary({
+            narrative_sections: [{
+                titulo: 'La empresa y cómo gana dinero',
+                parrafos: [
+                    'Fabrica satélites de comunicaciones directos al móvil y los opera en órbita baja para dar cobertura donde no llega la red terrestre.',
+                    'Hipótesis: el precio objetivo duplica la cotización actual y la empresa opera con margen de seguridad.',
+                ],
+            }],
+        });
+        expect(summary.what).toMatch(/Fabrica satélites/);
+        expect(summary.how).toBeNull();
+        expect(summary.risks).toBeNull();
+        expect(plainSummaryWorthShowing(summary)).toBe(false);
     });
 
     it('el resumen ejecutivo de veredicto no responde a «qué hace»; manda la identidad', () => {
