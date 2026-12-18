@@ -44,8 +44,8 @@ from app.models.community_thesis import (
     CommunityThesisPublication,
 )
 from app.services import shared_lists
-from app.services.community_demo_visibility import demo_visible, not_demo_author
 from app.services import thesis_comments as community
+from app.services.community_demo_visibility import demo_visible, not_demo_author
 from app.services.thesis_comments import CommentError
 
 _USERNAME_RE = re.compile(r"[a-z0-9_]{3,20}")
