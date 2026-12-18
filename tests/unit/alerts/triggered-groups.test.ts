@@ -880,4 +880,38 @@ describe('alertInboxQueue: cola de Inicio = cola de la bandeja', () => {
     expect(queue.map((entry) => entry.id)).toEqual([1, 2]);
     expect(pickTodayTriggeredAlert(queue, now).item?.id).toBe(queue[0].id);
   });
+
+  it('agrupar respeta la banda: lo abierto encabeza sobre lo ya triado pesado', () => {
+    // Reconocida crítica (pintada media) del 60 % frente a abierta
+    // media ligera y abierta alta ligera: el orden plano del servidor
+    // pone lo abierto primero; agrupar no puede invertirlo por peso.
+    const queue = alertInboxQueue([
+      full(1, { severity: 'critical', ticker: 'PESADA', status: 'acknowledged', portfolioWeightPct: 60 }),
+      full(2, { severity: 'medium', ticker: 'LIGERA', portfolioWeightPct: 1 }),
+      full(3, { severity: 'high', ticker: 'OTRA', portfolioWeightPct: 2 }),
+      full(4, { severity: 'critical', ticker: 'CERRADA', status: 'resolved', portfolioWeightPct: 30 }),
+    ], now);
+    expect(queue.map((entry) => entry.id)).toEqual([3, 2, 1, 4]);
+    expect(sortPriorityAlerts(queue, now).map((entry) => entry.id)).toEqual([3, 2, 1, 4]);
+  });
+
+  it('el titular de 24 h es abierto del conjunto contado, no la triada pesada', () => {
+    const queue = alertInboxQueue([
+      full(1, { severity: 'critical', ticker: 'PESADA', status: 'acknowledged', portfolioWeightPct: 60, triggeredAt: '2026-12-18T11:00:00Z' }),
+      full(2, { severity: 'high', ticker: 'LIGERA', portfolioWeightPct: 1, triggeredAt: '2026-12-18T09:00:00Z' }),
+    ], now);
+    const picked = pickTodayTriggeredAlert(queue, now);
+    expect(picked.item?.id).toBe(2);
+    expect(picked.recentCount).toBe(2);
+    expect(queue.map((entry) => entry.id)).toContain(picked.item?.id);
+  });
+
+  it('a igual severidad manda el peso también dentro del grupo por tipo', () => {
+    const groups = groupTriggeredAlerts([
+      full(1, { severity: 'high', ticker: null, alert_type: 'daily_digest', portfolioWeightPct: 1, triggeredAt: '2026-12-18T11:00:00Z' }),
+      full(2, { severity: 'high', ticker: null, alert_type: 'daily_digest', portfolioWeightPct: 40, triggeredAt: '2026-12-18T08:00:00Z' }),
+    ], now);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].items.map((entry) => entry.id)).toEqual([2, 1]);
+  });
 });
