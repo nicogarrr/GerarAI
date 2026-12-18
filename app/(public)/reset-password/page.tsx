@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import ResetPasswordForm from '@/components/auth/ResetPasswordForm';
+import { isLocale } from '@/lib/i18n/locale';
 import { getT } from '@/lib/i18n/server';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ResetPasswordPage({
     searchParams,
 }: {
-    searchParams: Promise<{ token?: string; error?: string }>;
+    searchParams: Promise<{ token?: string; error?: string; lang?: string | string[] }>;
 }) {
     const t = await getT();
     const params = await searchParams;
@@ -29,6 +30,7 @@ export default async function ResetPasswordPage({
             </p>
             <div className="mt-8">
                 <ResetPasswordForm
+                    navigationLocale={isLocale(params.lang) ? params.lang : undefined}
                     linkError={Boolean(params.error)}
                     token={params.token ?? ''}
                 />

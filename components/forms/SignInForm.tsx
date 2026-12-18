@@ -11,6 +11,8 @@ import { isStaleDeploymentError } from "@/lib/errors/stale-deployment";
 import { reloadPage } from "@/lib/reload-page";
 import Link from "next/link";
 import React, {useState} from "react";
+import { recoveryHref } from "@/lib/auth/recovery-links";
+import type { Locale } from "@/lib/i18n/locale";
 import {useT} from "@/lib/i18n/client";
 import AccountStatusNotice from "@/components/auth/AccountStatusNotice";
 import {pendingStateFromSignInCode, type PendingAccountState} from "@/lib/auth/pending-account";
@@ -21,6 +23,7 @@ import { peekSignupIntent, signUpHrefFor, signupIntentFromParams } from "@/lib/a
 type Props = {
     /** Solo se muestra el enlace de recuperación si el despliegue puede enviar correo. */
     passwordResetAvailable: boolean;
+    navigationLocale?: Locale;
     publicSignUpOpen?: boolean;
     /** Ruta interna ya saneada (`safeInternalPath`) a la que volver tras entrar. */
     redirectTo?: string;
@@ -30,7 +33,7 @@ type Props = {
     oauthError?: string;
 };
 
-const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirectTo = '/inicio', oauthProviders = [], oauthError }: Props) => {
+const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirectTo = '/inicio', oauthProviders = [], oauthError, navigationLocale }: Props) => {
     const t = useT();
     const router = useRouter()
     // Primer login tras un alta pendiente: aplicar la intención guardada
@@ -258,7 +261,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                     <div className="text-right">
                         <Link
                             className="inline-flex min-h-11 items-center text-base text-gray-400 underline-offset-4 transition-colors hover:text-teal-300 hover:underline"
-                            href="/forgot-password"
+                            href={recoveryHref('/forgot-password', navigationLocale)}
                         >
                             {t('auth.signIn.forgotLink')}
                         </Link>

@@ -6,6 +6,7 @@ const { requestPasswordReset } = vi.hoisted(() => ({ requestPasswordReset: vi.fn
 vi.mock('@/lib/actions/password.actions', () => ({ requestPasswordReset }));
 
 import ForgotPasswordForm from '@/components/auth/ForgotPasswordForm';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const fillEmailAndSubmit = (email: string) => {
     fireEvent.change(screen.getByLabelText('Email de la cuenta'), { target: { value: email } });
@@ -76,6 +77,21 @@ describe('ForgotPasswordForm: con SMTP configurado', () => {
         const input = screen.getByLabelText('Email de la cuenta');
         expect(input).toHaveAttribute('aria-invalid', 'true');
         expect(input).toHaveAttribute('aria-describedby', 'forgot-result');
+    });
+
+    it('EN conserva el idioma al volver y valida correo vacío/inválido sin enviar', async () => {
+        const props = { emailConfigured: true, supportEmail: '', navigationLocale: 'en' as const };
+        render(<LocaleProvider locale="en"><ForgotPasswordForm {...props} /></LocaleProvider>);
+        expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/sign-in?lang=en');
+        const input = screen.getByLabelText('Account email');
+        const form = screen.getByRole('button', { name: 'Send reset link' }).closest('form')!;
+        fireEvent.submit(form);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Enter your email.');
+        fireEvent.change(input, { target: { value: 'fixture-invalid' } });
+        fireEvent.submit(form);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid email address.');
+        expect(input).toHaveFocus();
+        expect(requestPasswordReset).not.toHaveBeenCalled();
     });
 
     it('envía el email a la acción y muestra el mensaje como status, no alert', async () => {
