@@ -655,6 +655,7 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
         # costes (o explotar si el neto se acerca a cero), mientras Cartera
         # enseña cada fila por separado. Sin línea, con aviso.
         return {"average_cost": None, "first_buy_date": start, "notice": notice}
+    from app.services.portfolio_fx_service import currency_key
     from app.valuation.currency import canonical_currency_code
 
     expected = canonical_currency_code(company.currency)
@@ -665,6 +666,7 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
     # Cartera lo etiqueta sin verificar (o enseña la estimación del
     # ledger, otra cifra). Coste en revisión = sin línea, con su aviso.
     ibkr_positions = [p for p, _quantity in active if getattr(p, "source", None) == "ibkr_flex"]
+    reviews: dict = {}
     if ibkr_positions:
         from app.services.ibkr_cost_reconciliation import (
             UNKNOWN_MESSAGE,
@@ -674,13 +676,30 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
 
         reviews = reconcile_ibkr_costs(db, ibkr_positions)
         masked = [reviews[p.id] for p in ibkr_positions if cost_review_masks(reviews.get(p.id))]
-        if masked:
+        # La misma estimación etiquetada que Cartera ya enseña
+        # (cost_derived del ledger, cantidad reconciliada): si existe para
+        # TODA fila enmascarada, la línea del gráfico es esa cifra con su
+        # aviso, no un hueco junto a un panel que sí la muestra. Sin
+        # estimación derivable, ausencia honesta con el motivo.
+        if masked and any(
+            not (reviews[p.id].get("cost_derived") or {}).get("average_cost")
+            for p in ibkr_positions
+            if cost_review_masks(reviews.get(p.id))
+        ):
             return {
                 "average_cost": None,
                 "first_buy_date": start,
                 "notice": masked[0].get("message") or UNKNOWN_MESSAGE,
             }
-    costs = [_timeline_float(p.average_cost) for p, _quantity in active]
+    def _unit_cost(p) -> float | None:
+        review = reviews.get(getattr(p, "id", None)) or {}
+        derived = review.get("cost_derived") or {}
+        if derived.get("average_cost"):
+            if currency_key(derived.get("currency")) != currency_key(p.currency):
+                return None
+            return _timeline_float(derived["average_cost"])
+        return _timeline_float(p.average_cost)
+    costs = [_unit_cost(p) for p, _quantity in active]
     comparable = bool(expected) and all(
         canonical_currency_code(p.currency) == expected for p, _quantity in active
     )
@@ -690,6 +709,15 @@ def stored_holding(db: Session, company: Company) -> dict[str, Any] | None:
     average = _timeline_float(cost / qty)
     if average is None or average <= 0:
         return {"average_cost": None, "first_buy_date": start, "notice": notice}
+    if any((reviews.get(getattr(p, "id", None)) or {}).get("cost_derived") for p, _q in active):
+        return {
+            "average_cost": round(average, 4),
+            "first_buy_date": start,
+            "notice": (
+                "Precio medio estimado desde tus operaciones importadas: "
+                "el coste del extracto IBKR está en revisión."
+            ),
+        }
     return {"average_cost": round(average, 4), "first_buy_date": start}
 
 
