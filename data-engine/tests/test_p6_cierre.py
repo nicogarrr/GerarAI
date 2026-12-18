@@ -328,6 +328,40 @@ def test_monthly_report_distinguishes_one_snapshot_from_a_measured_zero(api, ses
         assert "no es rentabilidad): +0,00 EUR" in markdown
 
 
+@pytest.mark.parametrize(("coverage", "metadata", "label"), [
+    ("0.5", {"missing_pricing": [{"cash_currency": "USD"}]}, "Valor parcial"),
+    ("0.5", {}, "Valor parcial"),
+    ("0", {"missing_pricing": [{"cash_currency": "USD"}]}, "Valor parcial"),
+    ("1", {"positions_only": True}, "Valor de posiciones (sin caja)"),
+])
+def test_monthly_report_distinguishes_partial_portfolio_values(api, sessions, coverage, metadata, label):
+    tenant_id = _seed_portfolio_and_watchlist(api, sessions)
+    with sessions() as db:
+        portfolio = db.scalar(sa.select(Portfolio).where(Portfolio.tenant_id == tenant_id))
+        db.add_all([
+            PortfolioDailySnapshot(
+                tenant_id=tenant_id, portfolio_id=portfolio.id,
+                snapshot_date=date(2026, 11, 3), base_currency="EUR",
+                positions_value_base=Decimal("9000"), cash_value_base=Decimal("1000"),
+                total_value_base=Decimal("10000"), pricing_coverage=Decimal("1"),
+                metadata_={"missing_pricing": []}),
+            PortfolioDailySnapshot(
+                tenant_id=tenant_id, portfolio_id=portfolio.id,
+                snapshot_date=date(2026, 11, 28), base_currency="EUR",
+                positions_value_base=Decimal("9000"), cash_value_base=Decimal("0"),
+                total_value_base=Decimal("9000"), pricing_coverage=Decimal(coverage),
+                metadata_=metadata),
+        ])
+        db.commit()
+    response = api("/api/community/monthly-report", params={"month": "2026-11"})
+    assert response.status_code == 200, response.text
+    markdown = response.json()["markdown"]
+    assert "-1.000,00 EUR" not in markdown
+    assert "Valor al 2026-11-03: 10.000,00 EUR" in markdown
+    assert f"{label} al 2026-11-28: 9.000,00 EUR" in markdown
+    assert "No se calcula la variación" in markdown
+
+
 def test_export_includes_lists_and_goals_without_token(api, sessions):
     _seed_portfolio_and_watchlist(api, sessions)
     api("/api/community/lists", {"kind": "model", "title": "Modelo"})
