@@ -198,7 +198,10 @@
     "chartRange": "Chart data: {start} – {end} (last verified snapshot).",
     "chartCutoffMismatch": "The valuation above is as of {valuedAt}: later sessions without a verified return are not drawn or extended.",
     "chartRangeValuation": "Chart data: {start} – {end} (last point: current valuation, the same figure as the summary).",
-    "chartGap": "{days}-day gap with no verified snapshots between {from} and {to} (shaded area): the line breaks there; it is not interpolated and the last value is not carried forward."
+    "chartGap": "{days}-day gap with no verified snapshots between {from} and {to} (shaded area): the line breaks there; it is not interpolated and the last value is not carried forward.",
+    "chartValuationBeforeSnapshot": "The summary valuation is as of {valuedAt}, before the last verified snapshot: the last chart point is that snapshot, not the current summary figure.",
+    "chartFlowContribution": "Jump explained: a net contribution of {amount} came in on {date}; the total value rises from that flow, not from returns (TWR excludes it).",
+    "chartFlowWithdrawal": "Jump explained: a net withdrawal of {amount} went out on {date}; the total value falls from that flow, not from returns (TWR excludes it)."
   },
   "glance": {
     "title": "At a glance",
