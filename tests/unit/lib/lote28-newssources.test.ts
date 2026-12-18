@@ -149,15 +149,24 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
         const out = await getNewsWithFallback(undefined, 6);
         expect(out.map((a) => a.id)).toEqual(['con-url']);
     });
-    it('getCompanyNewsWithFallback consulta como [symbol] con su tope propio', async () => {
+    it('consulta 60 candidatas de Marketaux por empresa y devuelve solo las 20 más recientes', async () => {
         process.env.MARKETAUX_API_KEY = 'k';
-        fetchMock.mockResolvedValue(okJson({ data: [
-            { uuid: 'c1', title: 'Resultados SAN', published_at: '2026-12-10T10:00:00Z', url: 'https://m.io/san' },
-        ] }));
+        // Titulares únicos y en orden ascendente para que el corte se mida
+        // tras ordenar/seleccionar, no por duplicados ni por tamaño del mock.
+        const candidates = Array.from({ length: 25 }, (_, i) => ({
+            uuid: `c-${i}`,
+            title: `SAN segmento${String.fromCharCode(97 + i)}`,
+            published_at: new Date(Date.UTC(2026, 11, 10, i)).toISOString(),
+            url: `https://marketaux.example/story/${i}`,
+        }));
+        fetchMock.mockResolvedValue(okJson({ data: candidates }));
         const out = await getCompanyNewsWithFallback('san');
-        expect(out[0].related).toBe('SAN'); // ticker relacionado canónico en mayúsculas
-        expect(fetchMock.mock.calls[0][0]).toContain('symbols=san');
-        expect(fetchMock.mock.calls[0][0]).toContain('limit=20');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const query = new URL(fetchMock.mock.calls[0][0] as string).searchParams;
+        expect(query.get('symbols')).toBe('san');
+        expect(query.get('limit')).toBe('60');
+        expect(out.map((item) => item.id)).toEqual(candidates.slice(-20).reverse().map((item) => `marketaux-${item.uuid}`));
+        expect(out.every((item) => item.related === 'SAN')).toBe(true);
         expect(mocks.requireAuthenticatedUser).toHaveBeenCalled();
     });
 });
