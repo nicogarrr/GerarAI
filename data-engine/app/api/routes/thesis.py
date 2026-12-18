@@ -676,15 +676,14 @@ def latest_thesis(ticker: str, db: Session = Depends(get_db)) -> dict:
     service = ThesisService()
     thesis = service.latest(db, ticker)
     shared = False
-    if thesis is None or thesis.status != "published":
-        # Sin tesis publicada propia, se sirve la publicada por otro tenant en
-        # solo lectura. La cartera, watchlist, notas y alertas no se comparten.
-        # La publicada propia del tenant (aunque sea anterior) tiene prioridad:
-        # la compartida solo entra si no tiene ninguna publicada propia.
-        shared_thesis = (
-            None if service.latest_published(db, ticker) is not None
-            else service.latest_shared_published(db, ticker)
-        )
+    if thesis is None:
+        # Solo sin ninguna version propia se sirve la publicada por otro
+        # tenant en solo lectura. Antes bastaba no tener publicada propia:
+        # un borrador propio quedaba tapado por la compartida, la ficha
+        # ocultaba Aprobar/Rechazar (shared) y el borrador no se podia
+        # publicar nunca desde la UI. La cartera, watchlist, notas y
+        # alertas no se comparten.
+        shared_thesis = service.latest_shared_published(db, ticker)
         if shared_thesis is not None:
             thesis = shared_thesis
             shared = True
