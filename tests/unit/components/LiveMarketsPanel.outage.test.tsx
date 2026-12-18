@@ -10,7 +10,8 @@ vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: read }
 const first = LIVE_QUOTE_GROUPS[0].specs[0];
 const quote: LiveQuote = {
     ...first, price: 16000, change: 10, changePercent: 0.17,
-    timestamp: 1_800_000_000, currency: 'USD', session: 'regular',
+    // La última cotización buena precede tanto a la descarga inicial como a la recuperación.
+    timestamp: Date.UTC(2026, 10, 11, 8, 59, 30) / 1000, currency: 'USD', session: 'regular',
     exchangeName: 'TEST', instrumentType: 'INDEX',
 };
 const makeSnapshot = (fetchedAt: number, valid: boolean): LiveMarketsResult => ({

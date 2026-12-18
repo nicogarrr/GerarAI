@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ getLiveMarketGroup: vi.fn(async (): Promise<im
 vi.mock('@/lib/actions/live-quotes.actions', () => ({ getLiveMarketGroup: mocks.getLiveMarketGroup }));
 
 import { LiveMarketsPanel } from '@/components/markets/LiveMarketsPanel';
-import type { LiveMarketsResult, LiveQuote, LiveQuoteKind } from '@/lib/market/live-quotes';
+import { LIVE_INDICES, parseYahooQuote, type LiveMarketsResult, type LiveQuote, type LiveQuoteKind } from '@/lib/market/live-quotes';
 
 const quote = (symbol: string, over: Partial<LiveQuote> = {}): LiveQuote => ({
     symbol,
@@ -49,6 +49,22 @@ describe('estados del panel de mercados en directo', () => {
         });
         expect(screen.getByText('200,00')).toBeInTheDocument();
         expect(screen.queryByText('100,00')).not.toBeInTheDocument();
+    });
+
+    it('muestra la cotización regular cuando el proveedor fecha el postmercado en el futuro', () => {
+        const spec = LIVE_INDICES.find((q) => q.symbol === '^GSPC')!;
+        const regular = 1_762_000_000;
+        const fetchedAt = (regular + 60) * 1000;
+        const quote = parseYahooQuote(spec, {
+            regularMarketPrice: 125,
+            regularMarketTime: regular,
+            postMarketPrice: 999,
+            postMarketTime: regular + 120,
+            exchangeTimezoneName: 'America/New_York',
+        }, undefined, fetchedAt);
+        render(<LiveMarketsPanel initial={{ ...panel([quote]), fetchedAt }} />);
+        expect(screen.getByText('125,00')).toBeInTheDocument();
+        expect(screen.queryByText('999,00')).not.toBeInTheDocument();
     });
 
     it('un refresco fallido conserva el ultimo dato bueno y lo avisa', async () => {
