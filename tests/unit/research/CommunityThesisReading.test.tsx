@@ -144,7 +144,7 @@ it('cada aviso de actividad enlaza a su tesis y el comentario a la conversación
     ],
   });
   render(await CommunityTheses({ query: 'A & B' }));
-  const links = screen.getAllByTestId('community-thesis-notification-link');
+  const links = await screen.findAllByTestId('community-thesis-notification-link');
   expect(links).toHaveLength(3);
   expect(links[0]).toHaveAttribute(
     'href', '/comunidad?tesis=A%20%26%20B&leer=8#community-thesis-comments-8',
@@ -170,7 +170,7 @@ it.each([
     excerpt: i === 0 ? 'Extracto' : null, created_at: null,
   })) });
   render(await CommunityTheses({ query: 'A & B' }));
-  const links = screen.getAllByTestId('community-thesis-notification-link');
+  const links = await screen.findAllByTestId('community-thesis-notification-link');
   expect(links).toHaveLength(13);
   expect(links[0]).toHaveTextContent(comment);
   expect(links[0]).toHaveTextContent('Extracto');
