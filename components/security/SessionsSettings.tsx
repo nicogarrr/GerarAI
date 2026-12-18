@@ -39,14 +39,18 @@ export default function SessionsSettings() {
     const [busy, setBusy] = useState<string | null>(null);
 
     const load = useCallback(async () => {
-        const result = await listAccountSessions();
-        if (result.success) {
-            setSessions(result.sessions);
-            setError(null);
-        } else {
-            setError(result.message);
+        setError(null);
+        try {
+            const result = await listAccountSessions();
+            if (result.success) {
+                setSessions(result.sessions);
+                return;
+            }
+        } catch {
+            // Un fallo de transporte también debe salir del estado de carga.
         }
-    }, []);
+        setError(t('security.sessions.failed'));
+    }, [t]);
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- carga unica de sesiones al montar; la accion de servidor es la fuente.
@@ -81,6 +85,11 @@ export default function SessionsSettings() {
                 <div role="alert" className="mb-3 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
                     {error}
                 </div>
+            ) : null}
+            {sessions === null && error ? (
+                <Button className="mb-3 min-h-11" onClick={() => void load()} type="button" variant="outline">
+                    {t('common.actions.retry')}
+                </Button>
             ) : null}
             {sessions === null && !error ? (
                 <p className="text-sm text-gray-400">{t('security.sessions.loading')}</p>

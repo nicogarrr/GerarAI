@@ -22,6 +22,8 @@ vi.mock('@/lib/better-auth/auth', () => ({
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: m.requireUser }));
 
+import { AuthenticationError } from '@/lib/types/errors';
+
 import {
     listAccountSessions,
     revokeAccountSession,
@@ -58,6 +60,12 @@ afterEach(() => {
 });
 
 describe('listAccountSessions', () => {
+    it('una sesión caducada devuelve un resultado controlado y no consulta dispositivos', async () => {
+        m.requireUser.mockRejectedValueOnce(new AuthenticationError('User not authenticated'));
+        await expect(listAccountSessions()).resolves.toMatchObject({ success: false, sessions: [] });
+        expect(m.listSessions).not.toHaveBeenCalled();
+        expect(m.getSession).not.toHaveBeenCalled();
+    });
     it('marca la actual, ordena por actividad y NUNCA devuelve tokens', async () => {
         const r = await listAccountSessions();
         expect(r.success).toBe(true);
