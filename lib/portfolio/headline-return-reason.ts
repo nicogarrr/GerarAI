@@ -13,6 +13,8 @@ const REASON_KEYS: Record<string, Parameters<TranslateFn>[0]> = {
     tramo_sin_duracion: 'portfolio.tearsheetExtra.performanceReasons.noDuration',
     divisa_base_cambiante: 'portfolio.tearsheetExtra.performanceReasons.currencyChanged',
     flujos_ambiguos: 'portfolio.tearsheetExtra.performanceReasons.ambiguousFlows',
+    flujo_desconocido: 'portfolio.tearsheetExtra.performanceReasons.unknownFlow',
+    foto_incompleta: 'portfolio.tearsheetExtra.performanceReasons.incompleteSnapshot',
     nav_inicial_no_positivo: 'portfolio.tearsheetExtra.performanceReasons.nonPositiveStart',
     xirr_sin_raiz: 'portfolio.tearsheetExtra.performanceReasons.noRoot',
 };
