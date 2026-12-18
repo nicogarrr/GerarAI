@@ -377,9 +377,11 @@ def _promote_material_representative(group: StoryGroup, company_by_id: dict) -> 
 
 
 
-def _cluster_served_fields(events: list[NewsEvent]) -> tuple[float | None, str | None, bool]:
-    """Materialidad/impacto/revisión DE LA HISTORIA agrupada, no de la
-    copia que tocó de representante.
+def _cluster_served_fields(
+    events: list[NewsEvent],
+) -> tuple[float | None, str | None, bool, str | None]:
+    """Materialidad/impacto/revisión/tipo DE LA HISTORIA agrupada, no
+    de la copia que tocó de representante.
 
     El representante manda en titular, fecha, fuente y ticker (hecho
     sobre opinión, recencia dentro del género), pero sus cifras no
@@ -392,13 +394,17 @@ def _cluster_served_fields(events: list[NewsEvent]) -> tuple[float | None, str |
     ni tiñe el hecho); materialidad = máxima efectiva de esas copias
     (ya capada por género/fuente en effective_materiality); impacto =
     «mixed» si conviven positivo y negativo, si no el signo presente;
-    revisión = la de cualquier copia contribuyente."""
+    revisión = la de cualquier copia contribuyente; tipo = el
+    específico compartido por las contribuyentes, o genérico si
+    discrepan (ningún tipo único describe «Mixto · Demanda» cuando la
+    otra copia era un dividendo)."""
     representative = events[0]
     if len(events) == 1:
         return (
             _effective_materiality(representative),
             representative.impact_direction,
             _served_requires_update(representative),
+            representative.event_type,
         )
 
     def tier(event: NewsEvent) -> int:
@@ -423,7 +429,15 @@ def _cluster_served_fields(events: list[NewsEvent]) -> tuple[float | None, str |
     else:
         impact = representative.impact_direction
     requires = any(_served_requires_update(event) for event in contributing)
-    return materiality, impact, requires
+    specific_types = {
+        event.event_type for event in contributing
+        if event.event_type and event.event_type not in ("general_news", "unknown")
+    }
+    event_type = (
+        next(iter(specific_types)) if len(specific_types) == 1
+        else "general_news"
+    )
+    return materiality, impact, requires, event_type
 
 
 @router.post("/manual", response_model=ManualNewsResponse)
@@ -822,7 +836,10 @@ def news_events(
         # Legacy rows predate the ingestion solicitation filter. A deterministic
         # read projection marks recruitment noise without rewriting provenance.
         solicitation = is_law_firm_solicitation(original_headline(event), event.summary)
-        served_materiality, served_impact, served_requires = _cluster_served_fields(cluster_events)
+        (
+            served_materiality, served_impact, served_requires,
+            served_event_type,
+        ) = _cluster_served_fields(cluster_events)
         materiality_reasons = persisted.get("materiality_reasons")
         if (
             len(cluster_events) > 1
@@ -862,7 +879,7 @@ def news_events(
                 "summary_translation": display_summary_translation(event),
                 "source": event.source,
                 "url": event.url,
-                "event_type": "legal_solicitation" if solicitation else event.event_type,
+                "event_type": "legal_solicitation" if solicitation else served_event_type,
                 "materiality_score": 1 if solicitation else served_materiality,
                 "impact_direction": served_impact,
                 "requires_update": False if solicitation else served_requires,
