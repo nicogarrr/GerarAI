@@ -301,7 +301,7 @@ def test_listas_e2e_fuera_de_la_biblioteca_sin_opt_in(monkeypatch):
             try:
                 shared_lists_service.copy_community_list(db, list_id)
             except CommentError as exc:
-                assert exc.status == 404
+                assert exc.status_code == 404
             else:
                 raise AssertionError("lista E2E copiable por id")
 
