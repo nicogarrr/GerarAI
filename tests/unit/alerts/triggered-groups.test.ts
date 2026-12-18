@@ -662,17 +662,27 @@ describe('displaySeverity: dirección manda sobre materialidad', () => {
   });
 });
 
-describe('orden determinista: severidad, posiciones por peso, fecha', () => {
-  it('crítica sin posición antes que alta en cartera; peso declarado', () => {
+describe('orden determinista: ámbito de cartera, severidad, peso, fecha', () => {
+  it('fuera de cartera va agrupado después de tus posiciones, sin perder severidad', () => {
     const groups = groupTriggeredAlerts([
       { ...alert(1, 'critical', 'FUERA'), portfolioWeightPct: undefined },
       { ...alert(2, 'high', 'GRANDE'), portfolioWeightPct: 40 },
       { ...alert(3, 'high', 'CHICA'), portfolioWeightPct: 5 },
     ]);
-    // Severidad primero; a igual severidad y fecha, mayor peso.
-    expect(groups.map((g) => g.ticker)).toEqual(['FUERA', 'GRANDE', 'CHICA']);
-    expect(groups[1].portfolioWeightPct).toBe(40);
-    expect(groups[0].portfolioWeightPct).toBe(0);
+    // Ámbito primero: la crítica ajena no desplaza a las altas propias,
+    // pero sigue siendo crítica en su grupo (cuenta igual en campana).
+    expect(groups.map((g) => g.ticker)).toEqual(['GRANDE', 'CHICA', 'FUERA']);
+    expect(groups[0].portfolioWeightPct).toBe(40);
+    expect(groups[2].portfolioWeightPct).toBe(0);
+    expect(groups[2].severity).toBe('critical');
+  });
+
+  it('sin posiciones, el orden entre valores ajenos sigue siendo severidad y fecha', () => {
+    const groups = groupTriggeredAlerts([
+      { ...alert(1, 'high', 'AAA', 'price', '2026-12-14T11:00:00Z') },
+      { ...alert(2, 'critical', 'BBB', 'price', '2026-12-14T08:00:00Z') },
+    ]);
+    expect(groups.map((g) => g.ticker)).toEqual(['BBB', 'AAA']);
   });
 
   it('a igual severidad manda el peso en posiciones, no la recencia (ASTS 61,3 % antes que ONDS 3,6 %)', () => {
@@ -695,8 +705,8 @@ describe('orden determinista: severidad, posiciones por peso, fecha', () => {
       { ...alert(2, 'high', 'GRANDE'), status: 'open', portfolioWeightPct: 40 },
       { ...alert(3, 'critical', 'CHICA'), status: 'open', portfolioWeightPct: 5 },
     ], true);
-    // Severidad primero; a igual severidad, en cartera antes que fuera.
-    expect(view.visible.map((i) => i.id)).toEqual([3, 1, 2]);
+    // Ámbito primero (cartera separada de fuera); dentro, severidad.
+    expect(view.visible.map((i) => i.id)).toEqual([3, 2, 1]);
   });
 
   it('peso corrupto o cero no prioriza', () => {
@@ -761,13 +771,15 @@ describe('ruido/severidad: positivo sin dirección, dedup por sufijo y peso', ()
     expect(result[0].portfolioWeightPct).toBe(35);
   });
 
-  it('lo de hoy encabeza por severidad pintada, no por cartera ni orden de muestra', () => {
+  it('lo de hoy encabeza por ámbito de cartera y severidad pintada, dentro del conjunto contado', () => {
     const now = Date.parse('2026-12-14T12:00:00Z');
     const picked = pickTodayTriggeredAlert([
       { ...alert(1, 'critical', 'FUERA', 'price', '2026-12-14T11:30:00Z'), status: 'open' },
       { ...alert(2, 'high', 'GRANDE', 'price', '2026-12-14T08:00:00Z'), status: 'open', portfolioWeightPct: 40 },
     ], now);
-    expect(picked.item?.id).toBe(1);
+    // El titular es de tu cartera y pertenece al conjunto de 24 h contado.
+    expect(picked.item?.id).toBe(2);
+    expect(picked.recentCount).toBe(2);
     // Positivo guardado «crítico» no encabeza sobre crítica adversa.
     const adverse = pickTodayTriggeredAlert([
       { ...news('UnitedHealth beats estimates and raises guidance'), id: 3, triggeredAt: '2026-12-14T11:30:00Z' },
