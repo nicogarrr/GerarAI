@@ -42,7 +42,11 @@ describe('portfolio: primer pintado solo con la lectura esencial', () => {
         assert.ok(tabs.includes('use(promise)'), 'PortfolioTabs desenvuelve las lecturas con use()');
         const boundaries = (tabs.match(/<Suspense /g) ?? []).length;
         assert.ok(boundaries >= 8, `esperaba >= 8 límites <Suspense> (aviso, botonera, gráfico, tearsheet, previsión, dividendos, movimientos y factores), hay ${boundaries}`);
-        assert.ok(tabs.includes('loading: TabFallback') && tabs.includes('skeleton={<TabFallback />}'), 'los paneles tolerantes reservan sitio con TabFallback');
+        assert.ok(tabs.includes('loading: TabFallback') && tabs.includes('skeleton={<TabSkeleton />}'), 'los paneles tolerantes reservan sitio con TabSkeleton');
+        // La carga diferida declara el error del chunk y tiene plazo: sin
+        // esto una pestaña quedaba en una tarjeta vacía para siempre.
+        assert.ok(tabs.includes('error?: Error | null') && tabs.includes('retry?: () => void'), 'TabFallback recibe error/retry de next/dynamic');
+        assert.ok(tabs.includes('skeleton={<TabSkeleton />}') && tabs.includes('<TimedTabFallback skeleton={<TabSkeleton />} />'), 'TabFallback pone plazo al esqueleto');
     });
 
     it('el gráfico NAV reserva su altura fija mientras llega la lectura', () => {
