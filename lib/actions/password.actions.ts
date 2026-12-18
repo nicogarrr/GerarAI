@@ -97,10 +97,15 @@ export async function resetPasswordWithToken(input: {
             message: t('security.password.resetDone'),
         };
     } catch (error: unknown) {
-        console.error('Password reset failed:', toAppError(error).code);
+        const appError = toAppError(error);
+        console.error('Password reset failed:', appError.code);
         return {
             success: false,
-            message: t('security.password.invalidLink'),
+            message: appError.statusCode === 429
+                ? t('security.password.tooManyAttempts')
+                : appError.statusCode === 400
+                    ? t('security.password.invalidLink')
+                    : t('auth.resetPassword.saveError'),
         };
     }
 }

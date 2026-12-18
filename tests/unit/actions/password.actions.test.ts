@@ -103,6 +103,17 @@ describe('resetPasswordWithToken', () => {
         expect(result).toEqual({ success: true, message: 'Contraseña actualizada. Inicia sesión con la nueva contraseña.' });
     });
 
+    it.each([
+        [429, 'Demasiados intentos. Espera un momento antes de volver a intentarlo.'],
+        [500, 'No se pudo guardar la contraseña. Inténtalo de nuevo.'],
+        [503, 'No se pudo guardar la contraseña. Inténtalo de nuevo.'],
+    ])('HTTP %s no trata el enlace como caducado ni vuelve a enviar el cambio', async (status, message) => {
+        callAuthEndpoint.mockRejectedValueOnce(new AppError('fixture internal detail', 'AUTH_ENDPOINT_ERROR', status));
+        const result = await resetPasswordWithToken(base);
+        expect(result).toEqual({ success: false, message });
+        expect(callAuthEndpoint).toHaveBeenCalledTimes(1);
+    });
+
     it('endpoint rechaza -> enlace caducado sin filtrar el motivo real', async () => {
         callAuthEndpoint.mockRejectedValue(new AppError('TOKEN_EXPIRED detail', 'AUTH_ENDPOINT_ERROR', 400));
         const result = await resetPasswordWithToken(base);
