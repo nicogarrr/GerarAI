@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -11,6 +12,8 @@ import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-k
 import { changeToneClass } from '@/lib/format';
 import { PageHeader } from '@/components/ui/page-header';
 import type { LiveQuote } from '@/lib/market/live-quotes';
+import { getTickerContext } from '@/lib/actions/ticker-context.actions';
+import NewsSection from '@/components/NewsSection';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,6 +30,40 @@ function FilaExtremo({ quote, nombre, pct }: { quote: LiveQuote; nombre: string;
                 {pct}
             </span>
         </li>
+    );
+}
+
+/**
+ * Noticias de tu cartera y watchlist en «Hoy» (auditoría 2026-12-18:
+ * Hoy solo enseñaba índices, sin conexión con lo que el usuario tiene
+ * o sigue). Reusa los datos existentes: getTickerContext (cartera +
+ * watchlist, con disponibilidad honesta) y NewsSection (la misma
+ * sección de Inicio, con su dedupe). Sin tickers no se finge una lista
+ * personal con noticias generales; si la lectura falló se dice, no se
+ * presenta como «no sigues empresas».
+ */
+async function NoticiasSeguimiento({ t }: { t: Awaited<ReturnType<typeof getT>> }) {
+    const context = await getTickerContext().catch(() => ({
+        portfolioTickers: [] as string[],
+        watchlistTickers: [] as string[],
+        availability: { portfolio: false, watchlist: false },
+    }));
+    const symbols = [...new Set([...context.portfolioTickers, ...context.watchlistTickers])];
+    if (symbols.length === 0) {
+        const fallo = !context.availability.portfolio && !context.availability.watchlist;
+        return (
+            <section className="mt-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                <h2 className="text-sm font-semibold text-gray-200">{t('markets.hoy.seguimientoTitulo')}</h2>
+                <p className="mt-1 text-sm leading-relaxed text-gray-400">
+                    {t(fallo ? 'markets.hoy.seguimientoNoDisponible' : 'markets.hoy.seguimientoVacio')}
+                </p>
+            </section>
+        );
+    }
+    return (
+        <div className="mt-4">
+            <NewsSection symbols={symbols} />
+        </div>
     );
 }
 
@@ -190,6 +227,9 @@ export default async function HoyPage() {
                     ) : null}
                 </>
             )}
+            <Suspense fallback={null}>
+                <NoticiasSeguimiento t={t} />
+            </Suspense>
             <p className="mt-6">
                 <Link href="/mercados" className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200">
                     {t('markets.hoy.verMercados')}
