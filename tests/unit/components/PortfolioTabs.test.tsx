@@ -26,7 +26,7 @@ vi.mock('next/dynamic', () => ({
         };
     },
 }));
-vi.mock('@/components/portfolio/PortfolioDataNotice', () => ({ default: () => null }));
+vi.mock('@/components/portfolio/PortfolioDataNotice', () => ({ default: ({ mode }: { mode?: string }) => <div>{`data-notice-${mode ?? 'full'}`}</div>, cashFreshness: () => ({ cashDate: null }) }));
 vi.mock('@/components/portfolio/PortfolioSummary', () => ({ default: () => <div>summary</div> }));
 vi.mock('@/components/portfolio/PortfolioHoldings', () => ({ default: () => <div>holdings-tab</div> }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => <button>add-tx</button> }));
@@ -382,5 +382,17 @@ describe('Cartera móvil: pestañas sin solape', () => {
         }
         // Sin envoltorio region enfocable que no desplazaba nada.
         expect(screen.queryByRole('region', { name: 'Secciones de la cartera' })).not.toBeInTheDocument();
+    });
+});
+
+describe('Cartera: valoración fuera de Historial', () => {
+    it('el detalle de la valoración actual va en Resumen; Historial solo lleva la serie', async () => {
+        await renderTabs();
+        const resumen = within(screen.getByRole('tabpanel', { name: 'Resumen' }));
+        expect(resumen.getByText('data-notice-details')).toBeInTheDocument();
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: 'Historial' })); });
+        const historial = within(screen.getByRole('tabpanel', { name: 'Historial' }));
+        expect(historial.queryByText('data-notice-details')).not.toBeInTheDocument();
+        expect(screen.queryByText('data-notice-details')).not.toBeInTheDocument();
     });
 });
