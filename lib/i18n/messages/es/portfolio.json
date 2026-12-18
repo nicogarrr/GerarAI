@@ -801,6 +801,8 @@
       "ambiguousFlows": "hay flujos de caja ambiguos o sin explicar en el tramo",
       "unknownFlow": "falta el flujo externo de una foto del tramo y no se inventa como cero",
       "incompleteSnapshot": "una foto del tramo está incompleta (caja antigua o posiciones sin valorar) y su patrimonio no es comparable",
+      "staleCash": "la caja de una foto del tramo es de un extracto antiguo y quedó fuera del patrimonio: sincroniza IBKR o importa un extracto posterior para calcularlo",
+      "unvaluedPositions": "una foto del tramo tiene posiciones sin valorar y su patrimonio no es comparable: refresca los precios para calcularlo",
       "nonPositiveStart": "el patrimonio inicial del tramo no es positivo",
       "noRoot": "la TIR no converge con los flujos registrados",
       "unavailable": "faltan fotos verificadas o flujos fechados suficientes"
@@ -1678,7 +1680,9 @@
   },
   "decision": {
     "title": "Hoy",
+    "titleStale": "Última sesión",
     "noActions": "Sin acciones hoy",
+    "noActionsStale": "Sin acciones pendientes",
     "changedDaily": "Última foto ({date}): {pct} ({amount})",
     "costReview": "Coste por verificar",
     "valuationHold": "Valoración en suspensión: {tickers}",
