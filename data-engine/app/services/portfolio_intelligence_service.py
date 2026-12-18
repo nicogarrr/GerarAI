@@ -46,7 +46,7 @@ from app.services.portfolio_accounting_attribution import (
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
 from app.services.portfolio_lookthrough import consolidate_fund_symbols, portfolio_lookthrough
-from app.services.portfolio_performance import annualized_volatility
+from app.services.portfolio_performance import MIN_DAYS_TO_ANNUALIZE, annualized_volatility
 from app.services.portfolio_reconstruction_service import (
     PortfolioReconstructionService,
     is_external_transfer,
@@ -1448,6 +1448,32 @@ class PortfolioIntelligenceService:
                 "perspective": perspective,
                 "external_flows": len(external),
             }
+        if perspective == "account" and cash_rows and all_transactions:
+            # Foto de caja antigua frente a posiciones de hoy: si hubo
+            # CUALQUIER movimiento (aportación, compra, venta, dividendo)
+            # después de la fecha de la foto de caja más antigua, ese
+            # saldo ya no es la caja de hoy y sumarlo a las posiciones de
+            # hoy como valor final fechado hoy falsea el XIRR (depósito
+            # de 500 ayer con foto de caja de hace un año: el flujo entra
+            # como salida pero la caja final no lo contiene y una
+            # rentabilidad positiva salía negativa). Sin movimientos
+            # posteriores el saldo se mantiene y la foto vale.
+            oldest_cash_as_of = min(
+                (cash.as_of for cash in cash_rows if cash.as_of is not None),
+                default=None,
+            )
+            last_movement = max(t.trade_date for t in all_transactions)
+            if oldest_cash_as_of is None or last_movement > oldest_cash_as_of:
+                return None, {
+                    "status": "incomplete_stale_cash_balance",
+                    "cashflows": len(cashflows),
+                    "perspective": perspective,
+                    "external_flows": len(external),
+                    "cash_as_of": (
+                        oldest_cash_as_of.isoformat() if oldest_cash_as_of else None
+                    ),
+                    "last_movement": last_movement.isoformat(),
+                }
         for cash in cash_rows:
             rate = ending_rates.get(currency_key(cash.currency))
             if rate is not None:
@@ -1466,6 +1492,18 @@ class PortfolioIntelligenceService:
             # El valor final va fechado hoy en Madrid: una compra de hoy (fecha
             # de Madrid) no puede quedar después del final del XIRR.
             cashflows.append((local_today(), ending_value))
+        today = local_today()
+        if cashflows and max(day for day, _ in cashflows) > today:
+            # Un flujo fechado en el futuro no puede entrar en una TIR
+            # cuyo valor final es de hoy: saldría una tasa sobre un
+            # periodo que aún no ha ocurrido.
+            return None, {
+                "status": "insufficient_cashflows",
+                "cashflows": len(cashflows),
+                "ambiguous_cash_excluded": ambiguous_cash_excluded,
+                "perspective": perspective,
+                "external_flows": len(external),
+            }
         if len(cashflows) < 2 or not any(value < 0 for _, value in cashflows):
             return None, {
                 "status": "insufficient_cashflows",
@@ -1473,6 +1511,19 @@ class PortfolioIntelligenceService:
                 "ambiguous_cash_excluded": ambiguous_cash_excluded,
                 "perspective": perspective,
                 "external_flows": len(external),
+            }
+        span_days = (max(day for day, _ in cashflows) - min(day for day, _ in cashflows)).days
+        if span_days < MIN_DAYS_TO_ANNUALIZE:
+            # Misma puerta que el MWRR titular de Inicio/Cartera: anualizar
+            # +10 % en 10 días da +3.142 % y no es una rentabilidad anual
+            # comparable; el titular ya lo suprimía y aquí salía la cifra.
+            return None, {
+                "status": "insufficient_period",
+                "cashflows": len(cashflows),
+                "ambiguous_cash_excluded": ambiguous_cash_excluded,
+                "perspective": perspective,
+                "external_flows": len(external),
+                "span_days": span_days,
             }
         rate, method = solve_xirr(cashflows)
         if rate is None:
