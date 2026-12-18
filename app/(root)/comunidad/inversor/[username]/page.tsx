@@ -8,7 +8,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { getInvestorProfile } from '@/lib/actions/investor-profile.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getFormat, getT } from '@/lib/i18n/server';
-import { isCommunityDemoAuthor } from '@/lib/research/community-demo';
+import { isCommunityDemoAuthor, isCommunityDemoTitle } from '@/lib/research/community-demo';
 
 export const dynamic = 'force-dynamic';
 
@@ -226,6 +226,7 @@ export default async function InvestorProfilePage({
                     }) : '')}
                     {thesis.title && thesis.ticker ? ` · ${thesis.ticker}` : ''}
                     {thesis.company ? ` · ${thesis.company}` : ''}
+                    {isCommunityDemoTitle(thesis.title) ? <> {' '}<span className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-sm font-semibold uppercase tracking-wide text-teal-300" data-testid="community-demo-badge">{t('research.communityTheses.demoBadge')}</span></> : null}
                   </p>
                   <time className="text-sm text-gray-400" dateTime={thesis.updated_at}>
                     {fmt.formatUserDateTime(thesis.updated_at)}
@@ -265,7 +266,10 @@ export default async function InvestorProfilePage({
           <ul className="mt-3 grid gap-3">
             {profile.lists.map((list) => (
               <li key={list.id} className="rounded-lg border border-gray-800 px-4 py-3">
-                <span className="text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{list.title}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{list.title}</span>
+                  {isCommunityDemoTitle(list.title) || isCommunityDemoTitle(list.description) ? <span className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-sm font-semibold uppercase tracking-wide text-teal-300" data-testid="community-demo-badge">{t('research.communityTheses.demoBadge')}</span> : null}
+                </span>
                 {list.description && (
                   <p className="mt-1 text-sm text-gray-400 [overflow-wrap:anywhere]">{list.description}</p>
                 )}
