@@ -217,19 +217,13 @@ type ScreenRun =
 
 type WorkspacePromise = Promise<CustomMetric[]>;
 
-function startScreenRun(probe: WorkspacePromise, input: Parameters<typeof runAdHocScreen>[0]): Promise<ScreenRun> {
-  const execution = runAdHocScreen(input).then<ScreenRun, ScreenRun>(
+function startScreenRun(input: Parameters<typeof runAdHocScreen>[0]): Promise<ScreenRun> {
+  // Solo el POST conoce el resultado de la corrida. El GET del constructor
+  // falla por separado y no puede ocultar coincidencias que lleguen después.
+  return runAdHocScreen(input).then<ScreenRun, ScreenRun>(
     (result) => ({ kind: 'completed', result }),
     (error: unknown) => isBackendUnavailableError(error) ? { kind: 'offline' } : { kind: 'error', error },
   );
-  // Solo una caída del backend puede adelantar la respuesta de la ejecución.
-  // Un fallo de permisos o validación del workspace no es un error del filtro.
-  const workspaceOffline = new Promise<ScreenRun>((resolve) => {
-    void probe.then(undefined, (error: unknown) => {
-      if (isBackendUnavailableError(error)) resolve({ kind: 'offline' });
-    });
-  });
-  return Promise.race([execution, workspaceOffline]);
 }
 
 async function ResultsSection({ run, requestedPage, resultsPageHref }: {
@@ -445,15 +439,14 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
   // Lecturas separadas por sección, en streaming: el constructor y la lista
   // de guardados resuelven (o declaran vacío/error) cada una por su cuenta;
   // antes compartían una sola lectura y un motor lento dejaba TODAS las
-  // secciones inferiores en esqueleto (vivo A11, «Mis filtros»). Los
-  // resultados usan la lectura de métricas como sonda de desconexión (si el
-  // backend está caído, el error sale sin esperar a la corrida).
+  // secciones inferiores en esqueleto (vivo A11, «Mis filtros»). La corrida
+  // usa el timeout acotado de su propio POST, independiente de esas lecturas.
   // Sin dueño si la página termina antes: el rechazo no queda sin manejar.
   const metricsPromise = getScreenerMetrics();
   metricsPromise.catch(() => undefined);
   const savedPromise = getSavedScreens();
   savedPromise.catch(() => undefined);
-  const run = attemptedRun && !blockedRun ? startScreenRun(metricsPromise, {
+  const run = attemptedRun && !blockedRun ? startScreenRun({
     left: query.left ?? '',
     operator,
     right: query.right ?? '',
