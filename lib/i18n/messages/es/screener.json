@@ -52,8 +52,6 @@
   "currencyMissing": "Divisa N/D: proveedor sin divisa",
   "dailyData": "Dato diario del {date}",
   "capNote": "{source} · {date}",
-  "mixedSessions": "Sesiones mezcladas: {fresh} de {total} precios en la última sesión; fechas del {from} al {to}. La fila que difiere de la sesión común declara su fecha.",
-  "undatedRows": "{count} precios sin fecha de sesión válida.",
   "capProvenanceUnknown": "Capitalización sin fuente ni fecha declaradas",
   "capProvenance": "Capitalización: {source} · {date} (salvo que la fila declare otra).",
   "indicesTitle": "Índices y macro",
