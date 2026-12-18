@@ -72,8 +72,9 @@ export function cashFreshness(quality: PortfolioDataQuality) {
  * aviso se repetía en Resumen, Valor y Posiciones (captura 14-dic-2026:
  * «la mayoría es texto amarillo que genera ruido, muy grande»).
  *
- * `mode='details'` (pestaña Historial) conserva el desplegable
- * administrativo con fechas, caja por divisa e historial.
+ * `mode='details'` (Resumen, junto a la valoración actual) conserva el
+ * desplegable administrativo con fechas y caja por divisa. No va en
+ * Historial: ahí solo vive la serie.
  */
 export default function PortfolioDataNotice({ quality, mode = 'full' }: { quality?: PortfolioDataQuality | null; mode?: 'full' | 'warnings' | 'details' }) {
     const ti = useT();
@@ -168,12 +169,11 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
             <p className="mt-2">{ti('portfolio.dataNotice.cashLine', {
                     balances: Object.entries(quality.cash_native).map(([currency, balance]) => f.formatMoney(balance, currency)).join(' · ') || ti('portfolio.dataNotice.noBalances'),
                 })}</p>
-            {/* En Historial (details) no se repiten ni los avisos —ya van
-                tras la (i) de Resumen— ni la línea de «valoraciones
-                guardadas»: el tearsheet de esta misma pestaña ya declara
-                valoraciones y observaciones. Repetir el bloque en cada
-                pestaña era ruido (auditoría Cartera). En modo full, donde
-                no hay tearsheet al lado, la línea se conserva. */}
+            {/* En details no se repiten ni los avisos —ya van tras la (i)
+                de la línea de frescura— ni la línea de «valoraciones
+                guardadas»: esa es la serie, y su sitio es Historial
+                (tearsheet), no el detalle de la valoración actual.
+                En modo full la línea se conserva. */}
             {mode === 'details' ? null : (
                 <p className="mt-2">{ti('portfolio.dataNotice.snapshotsLine', { snapshots: quality.snapshots, complete: quality.complete_snapshots, returns: quality.return_observations })}</p>
             )}
