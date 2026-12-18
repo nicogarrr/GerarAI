@@ -232,7 +232,6 @@ import { OwnershipSignalsPanel } from '@/components/research/OwnershipSignalsPan
 import { glossaryEntry, moatGlossaryKey } from '@/lib/glossary';
 import {
   RESEARCH_RENDER_BUDGET_MS,
-  pick,
   settleResearchBatch,
 } from '@/lib/research/parallel-fetch';
 import type { ResearchSettled } from '@/lib/research/parallel-fetch';
@@ -1016,7 +1015,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     : undefined;
   // Solo la lectura de ENTRADA de la pestaña bloquea el primer arbol; el resto
   // la recoge cada seccion diferida dentro de su <Suspense> (ver viewData).
-  const { entryKey: entryWorkspaceKey, entry: viewPromise, rest: viewRestPromise } = splitViewReads(
+  const { entry: viewPromise, rest: viewRestPromise, byKey: viewByKey } = splitViewReads(
     activeView,
     viewTasks,
     RESEARCH_RENDER_BUDGET_MS,
@@ -1202,15 +1201,20 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // El estado vacío queda para lo que el backend devuelve como vacío (404).
     // La de entrada ya esta resuelta; las demas se esperan aqui, dentro de la
     // seccion diferida que las pide (nunca en el camino del primer arbol).
-    const settled = key === entryWorkspaceKey ? viewSettled : await viewRestPromise;
-    const failed = settled.find((entry) => entry.key === key && !entry.ok);
-    if (failed && !failed.ok) {
-      console.warn(`[research] ${ticker} · ${activeView} falla: ${failed.key}=${failed.reason}`);
-      throw failed.error instanceof Error
-        ? failed.error
-        : new Error(`No se pudo cargar la vista ${activeView} de ${ticker}: ${failed.reason}. Reintenta.`);
+    // Solo ESTA lectura: esperar el lote entero dejaba módulos ya listos
+    // (insiders) en esqueleto hasta que el más lento de la pestaña
+    // agotaba presupuesto+gracia. Sin lectura lanzada, estado vacío
+    // honesto, como antes con `pick`.
+    const own = viewByKey.get(key);
+    if (!own) return EMPTY_VIEW_DATA[key];
+    const settled = await own;
+    if (!settled.ok) {
+      console.warn(`[research] ${ticker} · ${activeView} falla: ${settled.key}=${settled.reason}`);
+      throw settled.error instanceof Error
+        ? settled.error
+        : new Error(`No se pudo cargar la vista ${activeView} de ${ticker}: ${settled.reason}. Reintenta.`);
     }
-    return pick(settled, key, EMPTY_VIEW_DATA[key]) as ViewWorkspaces[K];
+    return settled.value as ViewWorkspaces[K];
   };
   // Cabecera con cotización: el market YA NO bloquea el primer árbol. El bloque
   // (<HeaderQuoteBlock>) lo espera dentro de su <Suspense> con esqueleto; si el
