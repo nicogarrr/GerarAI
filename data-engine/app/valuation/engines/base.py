@@ -31,6 +31,24 @@ logger = logging.getLogger(__name__)
 # under v1 were computed with a fabricated net_debt and are not comparable.
 MODEL_VERSION = "valuation-engines-v2"
 
+#: Fuentes de WACC con dato real detrás que sostienen una valoración
+#: publicable (misma lista que el ancla de guardrails): métrica calculada
+#: fechada, inferido documentado (base + URLs, revalidado al leerse) o
+#: declarado por analista con fuente. ``tag_default`` es un supuesto por
+#: etiquetas sin fuente: bloquea (``traceable_wacc``), porque la tasa que
+#: decide el valor terminal no se puede trazar a ningún dato. Antes solo
+#: ``calculated_metric`` publicaba: una empresa con WACC inferido desde
+#: datos reales quedaba orientativa igual que una sin ningún dato, y casi
+#: ninguna valoración salía publicable aunque la cifra fuese plausible.
+PUBLISHABLE_WACC_SOURCES = frozenset(
+    {"calculated_metric", "inferred_input", "declared_input"}
+)
+
+
+def wacc_source_is_publishable(wacc_source: str | None) -> bool:
+    """¿La fuente del WACC sostiene publicación o es un supuesto sin dato?"""
+    return wacc_source in PUBLISHABLE_WACC_SOURCES
+
 
 def _cutoff_end_of_day(as_of: date) -> datetime:
     return datetime.combine(as_of, time.max, tzinfo=UTC)

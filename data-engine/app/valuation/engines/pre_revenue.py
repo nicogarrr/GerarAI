@@ -48,6 +48,7 @@ from app.valuation.engines.base import (
     scenario_definition_trace,
     snapshot_trace,
     wacc_not_above_terminal_result,
+    wacc_source_is_publishable,
 )
 from app.valuation.fact_reference import mean_fact_confidence
 from app.valuation.funding_gap import estimate_funding_gap
@@ -281,7 +282,7 @@ class PreRevenueScenarioEngine(ValuationEngine):
         ratio = adr_ratio(company)
         comparable_price = current_price / ratio if (ratio and current_price) else current_price
         blockers = ["inferred_fcf_margin_target"]
-        if wacc_source != "calculated_metric":
+        if not wacc_source_is_publishable(wacc_source):
             blockers.append("traceable_wacc")
         return apply_publication_blockers(
             {
@@ -622,7 +623,7 @@ class PreRevenueScenarioEngine(ValuationEngine):
         # de descuento del TV de 1,80 a 1,29 (~-35% de valor por accion). Se
         # publica igual como orientacion, nunca como valoracion final.
         publication_blockers: list[str] = []
-        if wacc_source != "calculated_metric":
+        if not wacc_source_is_publishable(wacc_source):
             publication_blockers.append("traceable_wacc")
 
         notices = []
@@ -633,9 +634,12 @@ class PreRevenueScenarioEngine(ValuationEngine):
             )
         if publication_blockers:
             if wacc_source == "inferred_input":
+                # Ya no bloquea por sí solo (inferido documentado = dato
+                # real con supuesto a la vista); si hay bloqueos son de
+                # otra pieza y se declaran como tales.
                 notices.append(
-                    "WACC is an INFERRED input (documented basis and URLs), not a "
-                    "traceable CalculatedMetric: treat the value as non-final."
+                    "WACC is an INFERRED input (documented basis and URLs); "
+                    "the blockers above come from another input."
                 )
             else:
                 notices.append(
@@ -968,7 +972,7 @@ class PreRevenueScenarioEngine(ValuationEngine):
         publication_blockers: list[str] = []
         if net_debt_missing:
             publication_blockers.append("net_debt")
-        if wacc_source != "calculated_metric":
+        if not wacc_source_is_publishable(wacc_source):
             publication_blockers.append("traceable_wacc")
 
         return apply_publication_blockers(
