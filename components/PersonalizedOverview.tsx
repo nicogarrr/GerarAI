@@ -1580,9 +1580,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         && !(alertsError && alerts.length === 0 && publishableTriggered.length === 0)
         ? pickTodayTriggeredAlert(publishableTriggered, homeNow).item
         : null;
-    const cardTriggered = todayAlertShown
+    // Tres filas tras excluir la que encabeza «Qué ha cambiado»: la
+    // página de la bandeja que trae Inicio (15) rellena el hueco con la
+    // siguiente de la cola, en el mismo orden; sin relleno la tarjeta
+    // enseñaba 1-2 filas y no coincidía con la bandeja.
+    const cardTriggered = (todayAlertShown
         ? publishableTriggered.filter((item) => item.id !== todayAlertShown.id)
-        : publishableTriggered;
+        : publishableTriggered).slice(0, 3);
     // Reglas idénticas heredadas (misma identidad que pliega /alerts): en
     // la mirada de Inicio ocupaban dos de las tres filas con el mismo texto.
     const cardRules = [...new Map(alerts.map((alert) => [
