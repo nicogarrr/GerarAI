@@ -1490,6 +1490,34 @@ def _format_tool_synthesis_es(
     return answer, sections, sources, all_missing
 
 
+# A one-digit count or list marker can be prose; currency and percentages
+# are financial values even when they have one digit. Compare only with
+# explicitly denominated values in the code-rendered tool results, not the
+# user's question, JSON row counts, dates or model-generated tool arguments.
+_SMALL_UNIT_FIGURE_RE = re.compile(
+    r"(?<![\w.,+−-])(?P<prefix>[$€£])\s*(?P<prefixed>[+−-]?\d(?:[.,]0+)?)(?![\d]|[.,]\d)"
+    r"|(?<![\w.,+−-])(?P<amount>[+−-]?\d(?:[.,]0+)?)\s*"
+    r"(?P<suffix>[%‰$€£]|USD|EUR|GBP|CAD|CHF|AUD|JPY|CNY|HKD|SEK|NOK|DKK|INR|"
+    r"d[oó]lares?|euros?|libras?|por ciento|percent)(?!\w)",
+    re.IGNORECASE,
+)
+_SMALL_UNIT_ALIASES = {
+    "dolar": "usd", "dólar": "usd", "dolares": "usd", "dólares": "usd",
+    "euro": "eur", "euros": "eur", "€": "eur",
+    "libra": "gbp", "libras": "gbp", "£": "gbp", "por ciento": "%", "percent": "%",
+}
+
+
+def _small_unit_figures(text: str) -> set[tuple[int, str]]:
+    figures = set()
+    for match in _SMALL_UNIT_FIGURE_RE.finditer(text):
+        raw = (match["amount"] or match["prefixed"]).replace("−", "-").replace(",", ".")
+        value = int(Decimal(raw))
+        unit = (match["suffix"] or match["prefix"]).lower()
+        figures.add((value, _SMALL_UNIT_ALIASES.get(unit, unit)))
+    return figures
+
+
 async def run_compositional_plan(
     db: Session,
     *,
@@ -1590,10 +1618,12 @@ async def run_compositional_plan(
 
     # Paso 2 (1 llamada de síntesis grounded €0 si hay proveedor activo y datos).
     if provider is not None and not isinstance(provider, DisabledProvider) and not all_missing:
-        context_payload = {
-            call.name: {k: v for k, v in payload.items() if not k.startswith("_")}
+        # Una misma herramienta puede consultar varias empresas. La identidad
+        # de cada ejecución está en la fila, no en una clave que se sobrescribe.
+        context_payload = [
+            {"tool": call.name, "data": {k: v for k, v in payload.items() if not k.startswith("_")}}
             for call, payload in executed
-        }
+        ]
         context_json = json.dumps(context_payload, ensure_ascii=False, default=str)
         try:
             synth_req = LLMRequest(
@@ -1620,6 +1650,7 @@ async def run_compositional_plan(
             if (
                 candidate
                 and not _SECRET_RE.search(candidate)
+                and not (_small_unit_figures(candidate) - _small_unit_figures(baseline_answer))
                 and not _ungrounded_figures(candidate, [question, context_json])
             ):
                 # El modelo no controla si la evidencia recuperada se muestra.
