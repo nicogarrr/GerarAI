@@ -219,7 +219,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
                 y el margen contra un cierre de otra sesión debe decirlo. */}
             <span className="block text-xs font-normal text-gray-400">
               {quote.priceAsOf
-                ? t('research.sessionDate', { date: formatMarketDate(quote.priceAsOf) })
+                ? t('researchShared.sessionDate', { date: formatMarketDate(quote.priceAsOf) })
                 : t('research.dateMissing')}
             </span>
           </dd>
