@@ -69,10 +69,14 @@ export default function PortfolioDailyDecision({ summary }: { summary: Portfolio
 
     if (summary.holdings.length === 0) return null;
     const change = summary.dailyChange ?? null;
+    // «Hoy» solo si la foto es de hoy: con el cierre de ayer (o de hace
+    // días) el título y el «sin acciones» no pueden fecharse hoy; la
+    // línea ya declara la fecha de la foto.
+    const staleSnapshot = change !== null && !change.isToday;
     return (
-        <section aria-label={ti('portfolio.decision.title')} data-testid="portfolio-daily-decision" className="mb-4 rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3">
+        <section aria-label={ti(staleSnapshot ? 'portfolio.decision.titleStale' : 'portfolio.decision.title')} data-testid="portfolio-daily-decision" className="mb-4 rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h2 className="text-sm font-semibold text-gray-100">{ti('portfolio.decision.title')}</h2>
+                <h2 className="text-sm font-semibold text-gray-100">{ti(staleSnapshot ? 'portfolio.decision.titleStale' : 'portfolio.decision.title')}</h2>
                 {change ? (
                     <p className="text-sm text-gray-400">
                         {ti('portfolio.decision.changedDaily', {
@@ -83,7 +87,7 @@ export default function PortfolioDailyDecision({ summary }: { summary: Portfolio
                     </p>
                 ) : null}
                 {attention.length === 0 ? (
-                    <p className="text-sm text-gray-400">{ti('portfolio.decision.noActions')}</p>
+                    <p className="text-sm text-gray-400">{ti(staleSnapshot ? 'portfolio.decision.noActionsStale' : 'portfolio.decision.noActions')}</p>
                 ) : null}
             </div>
             {attention.length > 0 ? (
