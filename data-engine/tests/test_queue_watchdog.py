@@ -444,6 +444,9 @@ def test_kpis_sin_consumidor_lo_dice_explicitamente(db, redis_client, monkeypatc
     alert = db.scalars(select(ResearchAlert)).one()
     assert "sin consumidor" in alert.title.lower()
     assert "NINGUN consumidor" in alert.message
+    # Sin consumidor tambien va con lo medido: profundidad 1 -> 1 en 1000 s.
+    assert "variacion neta" in alert.message
+    assert "0.0 msg/s" in alert.message
     assert alert.metadata_["no_consumer"] is True
 
 
