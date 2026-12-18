@@ -597,8 +597,6 @@
   "changeMissingReason": "Change N/A · no comparable previous close",
   "changeStaleReason": "Change N/A · close from an earlier session",
   "dateMissing": "Date N/A",
-  "sessionDate": "Session {date}",
-  "sessionDateVs": "Session {date} · vs {previous}",
   "margin": "Margin {pct}",
   "marginMissing": "Margin N/A",
   "marginOutOfBand": "Margin not published · fair value outside the 0.2x–5x price band",
@@ -2879,7 +2877,7 @@
     "verifiedAt": "Verified on {date}",
     "proofLink": "View the proof (.lean)",
     "note": "Checks weights, order and expected value within half a cent. It does not verify quotes, assumptions or whether an invalidation was triggered.",
-    "recoveredNote": "Checks weights, order and expected value within half a cent; the weights are the valuation engine\u2019s own, recovered from its trace and stated in the proof. It does not verify quotes, assumptions or whether an invalidation was triggered.",
+    "recoveredNote": "Checks weights, order and expected value within half a cent; the weights are the valuation engine’s own, recovered from its trace and stated in the proof. It does not verify quotes, assumptions or whether an invalidation was triggered.",
     "legacyNote": "Historical proof with weights rounded to the nearest thousandth and amounts to cents. It does not verify quotes, assumptions or whether an invalidation was triggered."
   },
   "rivalAssumptions": {
