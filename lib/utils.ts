@@ -40,7 +40,9 @@ export const formatArticle = (
     headline: article.headline!.trim(),
     summary:
         article.summary!.trim().substring(0, isCompanyNews ? 200 : 150) + '...',
-    source: article.source || (isCompanyNews ? 'Noticia de la empresa' : 'Noticia de mercado'),
+    // Sin fuente del proveedor no se inventa una («Noticia de la
+    // empresa» se leía como el medio): vacío = no consta.
+    source: article.source?.trim() || '',
     url: article.url!,
     datetime: article.datetime!,
     image: article.image || '',
