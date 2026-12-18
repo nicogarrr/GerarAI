@@ -96,7 +96,7 @@ def test_approval_transport_error_never_returns_bot_token(monkeypatch):
         telegram_bot_token=TOKEN, telegram_chat_id="synthetic-chat",
         telegram_api_base_url="https://api.telegram.org", telegram_timeout_seconds=1,
     )
-    thesis = SimpleNamespace(id=1, version=1, status="final", executive_summary="Synthetic test")
+    thesis = SimpleNamespace(id=1, version=1, status="final", executive_summary="Resumen sintético con contenido real suficiente.", thesis_markdown="", narrative_sections=None, valuation_basis=None)
     # Failure occurs before any persistence. No real Telegram or approval mutation.
     result = approval.send_thesis_approval_request(None, thesis, "TEST", settings)
     assert result["status"] == "failed"
