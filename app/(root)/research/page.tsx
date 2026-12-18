@@ -43,6 +43,8 @@ import { fetchInBatches } from '@/lib/research/snapshots';
 import { readSnapshotBatches, recoverVisibleSnapshots, type SnapshotPressure, type SnapshotRead } from '@/lib/research/load-snapshots';
 import { readVisibleSnapshotFallback } from '@/lib/research/snapshot-fallback';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
+import CanonicalCutoffLine from '@/components/common/CanonicalCutoffLine';
+import { canonicalCutoff } from '@/lib/market/canonical-cutoff';
 import { mergeIndexPrices } from '@/lib/research/index-price';
 import { retryOnceOnUnavailable } from '@/lib/research/dashboard-retry';
 import {
@@ -467,33 +469,27 @@ function CompanyGrid({
     pricePending?: boolean;
     priceTimedOut?: boolean;
 }) {
-    // Sesiones mezcladas (p. ej. cierres del 14-dic junto a otros del
-    // 16-dic mientras la sincronización de cierres va por la mitad): cada
-    // tarjeta declara su sesión, pero sin aviso global la rejilla se lee
-    // como foto de un mismo día. Se declara una vez CON el conteo por
-    // sesión: el rango solo no dice si lo viejo es una tarjeta o media
-    // página, y esa es la diferencia entre un rezagado y una foto parcial.
-    const sessionCounts = new Map<string, number>();
-    if (!pricePending && dated) {
-        for (const row of rows) {
-            const date = dated[normalizeTicker(row.company.ticker)]?.date;
-            if (date) sessionCounts.set(date, (sessionCounts.get(date) ?? 0) + 1);
-        }
-    }
-    const sessionDates = [...sessionCounts.keys()].sort();
-    const latestSessionDate = sessionDates.length ? sessionDates[sessionDates.length - 1] : null;
+    // Una sola fecha de corte canónica declarada, la misma que en
+    // Explorar, watchlist e Inicio: antes esta rejilla solo avisaba si
+    // había más de una sesión y juzgaba la variación contra la sesión
+    // más reciente DE LA REJILLA, así que una página entera de cierres
+    // viejos se leía como foto vigente y el mismo cierre parecía de
+    // otro día en cada superficie. Cada tarjeta sigue declarando su
+    // sesión; la cabecera cuenta cuántas están en el corte, cuántas
+    // son anteriores y cuántas no declaran sesión.
+    const sessionValues = !pricePending && dated
+        ? rows.map((row) => dated[normalizeTicker(row.company.ticker)]?.date ?? null)
+        : [];
+    const cutoff = canonicalCutoff(sessionValues);
+    const latestSessionDate = cutoff.cutoff;
     // Ancho de escritorio (W17): tercera columna real a partir de xl,
     // en línea con el esqueleto de loading.tsx, que ya usa xl:grid-cols-3.
     return (
         <>
-        {sessionDates.length > 1 ? (
-            <p className="mb-3 text-sm font-medium text-gray-400" role="status" data-testid="research-mixed-sessions">
-                {t('research.mixedSessions', {
-                    detail: [...sessionDates].reverse()
-                        .map((date) => `${fmt.formatMarketDate(date)}: ${fmt.formatNumber(sessionCounts.get(date))}`)
-                        .join(' · '),
-                })}
-            </p>
+        {sessionValues.length > 0 ? (
+            <div className="mb-3" data-testid="research-mixed-sessions">
+                <CanonicalCutoffLine locale={locale} summary={cutoff} />
+            </div>
         ) : null}
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map((row) => (
