@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePrivateViewCache } from '@/components/PrivateViewCacheScope';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -53,7 +53,7 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
-import { dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, isActionable, triageTriggeredView } from '@/lib/alerts/triggered-groups';
+import { alertPortfolioScope, dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, isActionable, triageTriggeredView } from '@/lib/alerts/triggered-groups';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { alertPriceView } from '@/lib/alerts/price-view';
@@ -539,7 +539,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         }
         if (key !== null) lastPageKey.current = key;
     }, [page]);
-    // Grupos ya ordenados (severidad, posiciones por peso, fecha): en la vista por
+    // Grupos ya ordenados (ámbito de cartera, severidad, peso, fecha): en la vista por
     // revisar se enseñan las 5 primeras tarjetas y el resto de la página
     // queda plegado tras un botón con su conteo. El historial, que el
     // usuario pide expresamente, se enseña entero como hasta ahora.
@@ -560,6 +560,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     });
     const hiddenPageItemCount = triggeredView.visible.length
         - displayedGroups.reduce((sum, entry) => sum + entry.items.length, 0);
+    // Separación visible de ámbitos: tus posiciones/generales y, agrupados
+    // después, los valores fuera de cartera. Solo se rotula cuando la
+    // página enseña ambos ámbitos; con uno solo (p. ej. sin posiciones)
+    // el rótulo sería ruido o directamente falso.
+    const displayedScopes = displayedGroups.map(({ group }) => alertPortfolioScope({
+        ...group.items[0], portfolioWeightPct: group.portfolioWeightPct,
+    }));
+    const showScopeDividers = displayedScopes.includes(0) && displayedScopes.includes(1);
     /** Estado real de los canales (correo, push, Telegram) para el resumen del
      *  formulario y para el aviso de canales de la lista. Se carga al montar
      *  compartiendo la GET en vuelo del panel de abajo (fetchDeliveryChannels
@@ -2076,8 +2084,17 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         </p>
                     ) : null}
                     <div className="mt-2 space-y-3 sm:space-y-4">
-                        {displayedGroups.map(({ group, items: groupItems }) => (
-                          <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
+                        {displayedGroups.map(({ group, items: groupItems }, groupIndex) => (
+                          <Fragment key={group.key}>
+                          {showScopeDividers && (groupIndex === 0
+                            || displayedScopes[groupIndex] !== displayedScopes[groupIndex - 1]) ? (
+                            <h4 className="pt-1 text-sm font-semibold uppercase tracking-wide text-gray-400">
+                              {ti(displayedScopes[groupIndex] === 0
+                                ? 'alerts.triggered.scopePortfolio'
+                                : 'alerts.triggered.scopeOutside')}
+                            </h4>
+                          ) : null}
+                          <section aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             {/* Cabecera de grupo mínima: valor y familia. El
                                 desglose por severidad ya va una vez en el
                                 resumen de la bandeja y cada tarjeta lleva su
@@ -2202,6 +2219,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         })}
                             </div>
                           </section>
+                          </Fragment>
                         ))}
                     </div>
                     {page?.priorityOnly && !searchingTicker && (hiddenPageItemCount > 0 || showAllPageItems) ? (
