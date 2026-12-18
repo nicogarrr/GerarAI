@@ -93,7 +93,7 @@ describe('getNewsWithFallback', () => {
         expect(news).toHaveLength(1);
     });
 
-    it('Alpha Vantage: datetime desde time_published y related = primer símbolo', async () => {
+    it('Alpha Vantage: datetime desde time_published y related solo si el texto cita el símbolo', async () => {
         process.env.ALPHA_VANTAGE_API_KEY = 'av-key';
         stubFetch([
             ['alphavantage.co', {
@@ -105,12 +105,12 @@ describe('getNewsWithFallback', () => {
         ]);
         const news = await getNewsWithFallback(['AAPL']);
         expect(news).toHaveLength(1);
-        expect(news[0]).toMatchObject({ url: 'https://news.example/av-1', related: 'AAPL', source: 'AV' });
+        expect(news[0]).toMatchObject({ url: 'https://news.example/av-1', related: '', source: 'AV' });
         expect(news[0].datetime).toBe(new Date('2026-10-27T10:30:00').getTime() / 1000);
         expect(news[0].id).toMatch(/^av-/);
     });
 
-    it('NewsAPI: query con los símbolos (máx 3) y summary cae a content si falta description', async () => {
+    it('NewsAPI: query con los símbolos de cartera y summary cae a content si falta description', async () => {
         process.env.NEWSAPI_KEY = 'napi-key';
         const calls = stubFetch([
             ['newsapi.org', {
@@ -122,8 +122,7 @@ describe('getNewsWithFallback', () => {
         ]);
         const news = await getNewsWithFallback(['AAPL', 'MSFT', 'GOOGL', 'AMZN']);
         const query = calls[0].match(/[?&]q=([^&]*)/)?.[1];
-        expect(query).toBe('AAPL%20OR%20MSFT%20OR%20GOOGL');
-        expect(query).not.toContain('AMZN');
+        expect(query).toBe('AAPL%20OR%20MSFT%20OR%20GOOGL%20OR%20AMZN');
         expect(news[0].summary).toBe('Stocks climbed today.');
         expect(news[0].id).toMatch(/^newsapi-/);
     });
@@ -161,6 +160,30 @@ describe('getNewsWithFallback', () => {
         expect(news.some((a) => a.headline.includes('Parenting'))).toBe(false);
         // ordenados por fecha desc
         expect(news.map((a) => a.datetime)).toEqual([...news.map((a) => a.datetime)].sort((x, y) => y - x));
+    });
+
+    it('misma historia por dos agregadores entra una vez y la cartera no queda fuera', async () => {
+        process.env.ALPHA_VANTAGE_API_KEY = 'av-key';
+        process.env.MARKETAUX_API_KEY = 'mx-key';
+        const nvda = Array.from({ length: 6 }, (_, i) => ({
+            title: `NVDA update ${i} on data center demand and supply`,
+            summary: 'NVIDIA stock and earnings outlook for investors.',
+            url: `https://news.example/nvda-${i}`,
+            time_published: `2026-10-27T1${i}:00:00`, source: 'AV',
+        }));
+        stubFetch([
+            ['alphavantage.co', { feed: nvda }],
+            ['marketaux.com', {
+                data: [
+                    { uuid: 'dup', title: nvda[0].title, description: nvda[0].summary, url: 'https://www.news.example/nvda-0?utm_source=feed', published_at: '2026-10-27T10:00:00Z', source: 'Marketaux' },
+                    { uuid: 'ibe', title: 'IBE Iberdrola firma un acuerdo solar en España', description: 'Iberdrola stock and dividend outlook.', url: 'https://news.example/ibe-1', published_at: '2026-10-26T10:00:00Z', source: 'Marketaux' },
+                ],
+            }],
+        ]);
+        const news = await getNewsWithFallback(['IBE.MC', 'NVDA'], 6);
+        expect(news).toHaveLength(6);
+        expect(news.filter((a) => a.url.includes('nvda-0'))).toHaveLength(1);
+        expect(news.some((a) => a.related === 'IBE.MC')).toBe(true);
     });
 
     it('un proveedor caído no tumba a los demás', async () => {
