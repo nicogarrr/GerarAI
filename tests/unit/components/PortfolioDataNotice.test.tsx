@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
+import PortfolioDataNotice, { cashBusinessLag, cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import type { PortfolioDataQuality } from '@/lib/actions/portfolio.actions';
 const quality: PortfolioDataQuality = {
  status: 'incomplete', positions: 7, missing_cost_positions: 0,
@@ -64,10 +64,26 @@ describe('PortfolioDataNotice: aviso de caja desfasada (A11)', () => {
  });
  it('no deja que una fecha de caja reciente oculte otra antigua, y usa la última fecha de posiciones', () => {
   render(<PortfolioDataNotice quality={{ ...staleQuality, position_dates: ['2026-12-03', '2026-12-11'], cash_dates: ['2026-12-11', '2026-11-27'] }} mode="warnings" />);
+  // La línea declara el corte por la posición más antigua (la misma
+  // fecha del titular, data_as_of mínimo), no por la más reciente.
+  expect(screen.getByTestId('portfolio-freshness-line')).toHaveTextContent(/Datos a 3 dic 2026 · caja a 27 nov 2026/);
   fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
   const warning = screen.getByText(/Parte de la caja va hasta 14 días/);
   expect(warning).toHaveTextContent('última fecha de posiciones');
   expect(warning).toHaveTextContent('27 nov 2026');
+ });
+ it('caja del viernes con posiciones del jueves siguiente ya avisa: 4 días hábiles, como el backend', () => {
+  // 11 dic 2026 (vie) -> 17 dic (jue): 6 días naturales pero 4 hábiles;
+  // la foto diaria ya excluye esa caja y el MWRR no se calcula.
+  expect(cashBusinessLag('2026-12-11', '2026-12-17')).toBe(4);
+  expect(cashBusinessLag('2026-12-11', '2026-12-16')).toBe(3);
+  const fresh = cashFreshness({ ...staleQuality, position_dates: ['2026-12-15', '2026-12-17'], cash_dates: ['2026-12-11'] });
+  expect(fresh.positionsDate).toBe('2026-12-15');
+  expect(fresh.positionsNewest).toBe('2026-12-17');
+  expect(fresh.stale?.days).toBe(6);
+  render(<PortfolioDataNotice quality={{ ...staleQuality, position_dates: ['2026-12-17'], cash_dates: ['2026-12-11'] }} mode="warnings" />);
+  fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+  expect(screen.getByText(/La caja va 6 días por detrás/)).toBeInTheDocument();
  });
  it.each([[], ['2026-02-30'], ['2026-12-11', 'fecha inválida']])('no da por verificadas fechas no disponibles', (...dates) => {
   render(<PortfolioDataNotice quality={{ ...staleQuality, cash_dates: dates }} mode="warnings" />);
@@ -75,7 +91,7 @@ describe('PortfolioDataNotice: aviso de caja desfasada (A11)', () => {
   fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
   expect(screen.getByText(/No se puede comprobar si toda la caja/)).toBeInTheDocument();
  });
- it('no confunde cartera sin caja con caja de fecha desconocida y avisa desde 7 días', () => {
+ it('no confunde cartera sin caja con caja de fecha desconocida y avisa pasado el arrastre hábil', () => {
   const { rerender } = render(<PortfolioDataNotice quality={{ ...staleQuality, cash_dates: [], cash_native: {} }} mode="warnings" />);
   // Sin caja: solo la fecha de posiciones; la (i) es por el coste en
   // revisión del fixture, no por frescura de caja desconocida.
