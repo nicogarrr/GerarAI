@@ -36,6 +36,11 @@ from app.models import (
     ThesisInvestorFollowEvent,
 )
 from app.services import thesis_votes as _votes
+from app.services.community_demo_visibility import (
+    demo_visible,
+    is_demo_author,
+    is_demo_body,
+)
 from app.services.llm_output_guard import inspect_text
 from app.services.thesis_social_copy import message, public_alias
 from app.services.thesis_votes import VoteError, _holds_position, votable_thesis
@@ -178,6 +183,12 @@ def list_comments(db: Session, ticker: str) -> dict:
         mine = tenant_id is not None and bool(user_id) and row.tenant_id == tenant_id and row.user_id == str(user_id)
         if row.status == "removed" or (row.status == "hidden" and not mine):
             continue
+        # Comentarios demo/E2E sobre la tesis de una empresa: sin opt-in
+        # no salen (esta lista era la única sin el filtro común). Lo
+        # propio se ve para poder editarlo/borrarlo.
+        if not mine and not demo_visible() and (
+                is_demo_author(row.author_username) or is_demo_body(row.body)):
+            continue
         item = _item(row, mine=mine)
         item["followed"] = not mine and (row.tenant_id, row.user_id) in followed
         item["can_follow"] = not mine and bool(public_alias(row.author_username))
@@ -245,6 +256,9 @@ def follow_author_identity(db: Session, followed_tenant_id: int,
     user_id = str(user_id)
     if followed_tenant_id == tenant_id and followed_user_id == user_id:
         raise CommentError(422, message("No puedes seguirte a ti mismo.", "You cannot follow yourself."))
+    if not demo_visible() and is_demo_author(author_username):
+        # Alias de prueba oculto sin opt-in: no se puede empezar a seguir.
+        raise CommentError(404, message("Comentario no encontrado.", "Comment not found."))
     if not public_alias(author_username):
         raise CommentError(422, message(
             "No puedes seguir a un autor sin nombre público.",
@@ -294,6 +308,9 @@ def follow_comment_author(db: Session, comment_id: int) -> dict:
     tenant_id, user_id = _identity(db)
     row = _comment_for_follow(db, comment_id)
     self_follow = row.tenant_id == tenant_id and row.user_id == str(user_id)
+    if not self_follow and not demo_visible() and (
+            is_demo_author(row.author_username) or is_demo_body(row.body)):
+        raise CommentError(404, message("Comentario no encontrado.", "Comment not found."))
     if row.status == "removed" or (row.status == "hidden" and not self_follow):
         # Como en el listado: lo oculto o retirado no existe para otros, y un
         # 404 no revela ni el estado ni el nombre del autor.
