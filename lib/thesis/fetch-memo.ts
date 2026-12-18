@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { researchIdentityHeaders } from '@/lib/auth/research-identity';
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL;
+const PUBLISHED_DRAFT_DETAIL = /^Requested version is no longer a draft$/;
 
 export type MemoMarkdown =
   | { ok: true; markdown: string; contentDisposition: string | null; draftVersion: string | null }
@@ -18,8 +19,9 @@ export async function fetchMemoMarkdown(args: {
   query: 'published=1' | 'draft=1' | 'published=1&pdf=1' | 'draft=1&pdf=1' | `draft=1&pdf=1&draft_version=${number}`;
   notFoundError: string;
   unavailableError: string;
+  publishedDraftError?: string;
 }): Promise<MemoMarkdown> {
-  const { tickerRaw, query, notFoundError, unavailableError } = args;
+  const { tickerRaw, query, notFoundError, unavailableError, publishedDraftError } = args;
   if (!/^(?!\.+$)[A-Za-z0-9.^=-]{1,15}$/.test(tickerRaw)) {
     return { ok: false, response: NextResponse.json({ error: 'Ticker no valido' }, { status: 400 }) };
   }
@@ -41,13 +43,16 @@ export async function fetchMemoMarkdown(args: {
     return { ok: false, response: NextResponse.json({ error: unavailableError }, { status: 503 }) };
   }
   if (!upstream.ok) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: upstream.status === 404 ? notFoundError : unavailableError },
-        { status: upstream.status },
-      ),
-    };
+    let error = upstream.status === 404 ? notFoundError : unavailableError;
+    if (upstream.status === 409 && publishedDraftError) {
+      const payload: unknown = await upstream.json().catch(() => null);
+      // Solo el conflicto documentado del borrador fijado. No reenviar el cuerpo.
+      if (payload && typeof payload === 'object' && 'detail' in payload
+        && typeof payload.detail === 'string' && PUBLISHED_DRAFT_DETAIL.test(payload.detail)) {
+        error = publishedDraftError;
+      }
+    }
+    return { ok: false, response: NextResponse.json({ error }, { status: upstream.status }) };
   }
   try {
     return { ok: true, markdown: await upstream.text(), contentDisposition: upstream.headers.get('content-disposition'), draftVersion: upstream.headers.get('x-thesis-draft-version') };

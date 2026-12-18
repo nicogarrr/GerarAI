@@ -1,6 +1,8 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { LOCALE_COOKIE, negotiateLocale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
 import { buildMemoPdf } from '@/lib/thesis/memo-pdf';
 import { fetchMemoMarkdown } from '@/lib/thesis/fetch-memo';
 
@@ -24,12 +26,15 @@ async function getHandler(
     return NextResponse.json({ error: 'Versión de borrador no válida' }, { status: 400 });
   }
   const draftVersion = rawVersion === undefined ? null : Number(rawVersion);
+  const publishedDraftError = draftVersion === null ? undefined
+    : createTranslator(negotiateLocale(request.cookies.get(LOCALE_COOKIE)?.value))('research.thesisExport.draftAlreadyPublished');
   const memo = await fetchMemoMarkdown({
     tickerRaw: ticker,
     // pdf=1: el backend incrusta los metadatos de portada (KPIs/escenarios).
     query: draftVersion !== null ? `draft=1&pdf=1&draft_version=${draftVersion}` : draft ? 'draft=1&pdf=1' : 'published=1&pdf=1',
     notFoundError: draft ? 'Aún no hay ninguna tesis de este ticker' : 'Aún no hay ninguna tesis publicada de este ticker',
     unavailableError: 'PDF no disponible',
+    publishedDraftError,
   });
   if (!memo.ok) return memo.response;
   // Un backend anterior puede ignorar el parámetro. No conviertas «último»
