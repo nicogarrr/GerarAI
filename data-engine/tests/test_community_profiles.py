@@ -718,3 +718,26 @@ def test_public_portfolio_over_100_positions_declares_truncation(api, sessions):
     assert copied["items_total"] == 101
     assert copied["truncated"] is True and copied["omitted"] == 1
     assert copied["added"] + copied["already"] == 100
+
+
+def test_demo_tenant_clean_profile_never_discovers_or_counts(api, sessions):
+    # Tenant demo con username limpio: ni descubrir, ni enlace directo,
+    # ni seguirle suma como persona real.
+    from app.models import CommunityProfile
+
+    api("/api/community/profile/me", actor="account-b", alias="norte")
+    with sessions() as db:
+        demo = Tenant(external_id="demo-community-limpia",
+                      metadata_={"demo": True, "seed": "community-demo-v1"})
+        db.add(demo)
+        db.flush()
+        db.add(CommunityProfile(
+            tenant_id=demo.id, user_id="demo-user-limpia", username="limpia",
+            bio="Perfil limpio", profile_public=True, portfolio_public=False))
+        db.commit()
+    discover = api("/api/community/profiles", actor="account-b", alias="norte")
+    assert "limpia" not in [p["username"] for p in discover.json()["profiles"]]
+    assert api("/api/community/profiles/limpia", actor="account-b",
+               alias="norte").status_code == 404
+    assert api("/api/community/profiles/limpia/follow", {},
+               actor="account-b", alias="norte").status_code == 404
