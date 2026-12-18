@@ -91,6 +91,7 @@ def _patch_checks(monkeypatch, settings) -> None:
     monkeypatch.setattr(main, "_probe_qdrant", lambda _settings: "ok")
     monkeypatch.setattr(main, "_probe_minio", lambda _settings: "ok")
     monkeypatch.setattr(main, "_probe_embeddings", lambda _settings: "ok")
+    monkeypatch.setattr(main, "_probe_schema", lambda _settings: "ok")
     # El estado agregado solo es ready si también responden las opcionales.
     monkeypatch.setattr(main, "_probe_pool", lambda _settings: "ok")
     monkeypatch.setattr(main, "_probe_queues", lambda _settings: "ok")
