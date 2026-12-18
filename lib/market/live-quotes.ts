@@ -200,14 +200,26 @@ function currencyMatchesSpec(spec: LiveQuoteSpec, meta: YahooChartMeta): boolean
     return declared.toUpperCase() === expected;
 }
 
-export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null | undefined, bars?: YahooBars | null): LiveQuote | null {
+export function parseYahooQuote(
+    spec: LiveQuoteSpec,
+    meta: YahooChartMeta | null | undefined,
+    bars?: YahooBars | null,
+    receivedAtMs = Infinity,
+): LiveQuote | null {
     if (!meta) return null;
     if (!currencyMatchesSpec(spec, meta)) return null;
+    // Validate before choosing a session: an invalid pre/post timestamp
+    // must not mask a valid regular price. Absence still means undated.
+    const dated = (time: unknown): number | null => {
+        if (!isFiniteNumber(time) || time <= 0) return null;
+        const ms = time * 1000;
+        return ms <= receivedAtMs && Number.isFinite(new Date(ms).getTime()) ? time : null;
+    };
     const candidates: { price: number; time: number | null; session: LiveQuoteSession; prio: number }[] = [];
     if (isFiniteNumber(meta.regularMarketPrice) && meta.regularMarketPrice > 0) {
         candidates.push({
             price: meta.regularMarketPrice,
-            time: isFiniteNumber(meta.regularMarketTime) ? meta.regularMarketTime : null,
+            time: dated(meta.regularMarketTime),
             session: 'regular',
             prio: 0,
         });
@@ -215,7 +227,7 @@ export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null
     if (isFiniteNumber(meta.postMarketPrice) && meta.postMarketPrice > 0) {
         candidates.push({
             price: meta.postMarketPrice,
-            time: isFiniteNumber(meta.postMarketTime) ? meta.postMarketTime : null,
+            time: dated(meta.postMarketTime),
             session: 'post',
             prio: 1,
         });
@@ -223,7 +235,7 @@ export function parseYahooQuote(spec: LiveQuoteSpec, meta: YahooChartMeta | null
     if (isFiniteNumber(meta.preMarketPrice) && meta.preMarketPrice > 0) {
         candidates.push({
             price: meta.preMarketPrice,
-            time: isFiniteNumber(meta.preMarketTime) ? meta.preMarketTime : null,
+            time: dated(meta.preMarketTime),
             session: 'pre',
             prio: 2,
         });

@@ -37,7 +37,7 @@ async function fetchOne(spec: LiveQuoteSpec): Promise<LiveQuote | null> {
             timestamps: result?.timestamp as (number | null)[] | undefined,
             closes: result?.indicators?.quote?.[0]?.close as (number | null)[] | undefined,
         };
-        return parseYahooQuote(spec, meta ?? null, bars);
+        return parseYahooQuote(spec, meta ?? null, bars, Date.now());
     } catch {
         return null;
     }

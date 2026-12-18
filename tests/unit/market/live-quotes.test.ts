@@ -138,6 +138,29 @@ describe('parseYahooQuote', () => {
         expect(parseYahooQuote(SPEC, { ...meta, postMarketTime: 1000 })).toMatchObject({ price: 100, session: 'regular' });
         expect(parseYahooQuote(SPEC, { regularMarketPrice: 100, preMarketPrice: 99, preMarketTime: 1 })).toMatchObject({ session: 'pre' });
     });
+    it.each([D2 + 7200, Number.MAX_SAFE_INTEGER])(
+        'no descarta el precio regular fechado por una candidata postmercado con hora inválida (%s)',
+        (badTime) => {
+            const receivedAtMs = (D2 + 3600) * 1000;
+            const quote = parseYahooQuote(SPEC, {
+                regularMarketPrice: 7100, regularMarketTime: D2,
+                postMarketPrice: 7150, postMarketTime: badTime,
+                exchangeTimezoneName: NY,
+            }, bars, receivedAtMs);
+            expect(quote).toMatchObject({
+                price: 7100, timestamp: D2, session: 'regular', changeReferenceDate: '2026-10-27',
+            });
+            expect(quote?.change).toBeCloseTo(100, 6);
+        },
+    );
+    it('mantiene el postmercado cuando su hora es válida y simultánea a la recepción', () => {
+        const post = D2 + 1800;
+        expect(parseYahooQuote(SPEC, {
+            regularMarketPrice: 7100, regularMarketTime: D2,
+            postMarketPrice: 7150, postMarketTime: post,
+            exchangeTimezoneName: NY,
+        }, bars, post * 1000)).toMatchObject({ price: 7150, session: 'post', timestamp: post, change: 50 });
+    });
     it('postmercado usa como referencia el cierre regular de hoy, no el de ayer', () => {
         const q = parseYahooQuote(SPEC, {
             regularMarketPrice: 7100, regularMarketTime: D2, postMarketPrice: 7150, postMarketTime: D2 + 1800, exchangeTimezoneName: NY,

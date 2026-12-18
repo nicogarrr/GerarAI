@@ -61,6 +61,17 @@ describe('buildVerifyRow', () => {
         expect(row.kind).toBe('futuro');
     });
 
+    it('no informa de una cotización futura como instantánea', () => {
+        const payload = structuredClone(payloadOk);
+        Object.assign(payload.chart.result[0]!.meta, {
+            postMarketPrice: 9000,
+            postMarketTime: NOW_MS / 1000 + 1,
+        });
+        expect(buildVerifyRow(SPEC, { httpStatus: 200, payload }, NOW_MS)).toMatchObject({
+            price: 7583, ageSeconds: 3600, changeComputable: true,
+        });
+    });
+
     it('una sola barra el día de la cotización: precio OK pero cambio sin referencia (N/D)', () => {
         const payload = structuredClone(payloadOk);
         payload.chart.result[0]!.timestamp = [D2];

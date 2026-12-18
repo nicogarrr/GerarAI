@@ -56,7 +56,7 @@ describe('getLiveMarketGroup', () => {
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ chart: { result: [] } }) } as unknown as Response);
         parseYahooQuote.mockReturnValue(null);
         await expect(getLiveMarketGroup('indices' as never)).rejects.toThrow('live_quotes_unavailable');
-        expect(parseYahooQuote).toHaveBeenCalledWith(expect.objectContaining({ symbol: '^GSPC' }), null, expect.anything());
+        expect(parseYahooQuote).toHaveBeenCalledWith(expect.objectContaining({ symbol: '^GSPC' }), null, expect.anything(), expect.any(Number));
     });
 
     it('usa la caché selectiva por grupo con TTL 55 (bajo el poll de 60 s)', async () => {

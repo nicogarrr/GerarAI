@@ -104,7 +104,7 @@ export function buildVerifyRow(spec: LiveQuoteSpec, response: VerifyResponse, no
     const quote0 = indicators && Array.isArray(indicators.quote) ? indicators.quote[0] : null;
     const closes = isRecord(quote0) && Array.isArray(quote0.close) ? (quote0.close as (number | null)[]) : undefined;
     const bars: YahooBars = { timestamps, closes };
-    const quote = parseYahooQuote(spec, meta, bars);
+    const quote = parseYahooQuote(spec, meta, bars, nowMs);
     if (!quote) {
         return { ...base, status: 'sin_precio' };
     }
