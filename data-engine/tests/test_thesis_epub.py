@@ -16,6 +16,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -361,6 +362,51 @@ def test_epub_publicado_elige_la_misma_version_que_el_memo_y_no_el_borrador(clie
     assert "v4.epub" in latest.headers["Content-Disposition"]
     assert "X-Thesis-Export-Selection" not in latest.headers
     assert "777 EUR" in _chapter_raw(latest.content, "resumen.xhtml")
+
+
+def test_epub_publicado_incluye_analisis_narrativo_y_secciones_existentes(client):
+    db = next(main.app.dependency_overrides[get_db]())
+    thesis = db.scalar(select(ThesisVersion).where(ThesisVersion.version == 3))
+    assert thesis is not None
+    thesis.status = "published"
+    thesis.narrative_sections = [{
+        "titulo": "Interpretación de evidencia financiera - INFERIDO",
+        "parrafos": ["INFERIDO: primera lectura de prueba.", "Segundo párrafo de análisis."],
+    }]
+    db.commit()
+
+    exported = client.get("/api/thesis/SAN/epub?published=1")
+    assert exported.status_code == 200
+    titles = _toc_titles(_read_book(exported.content))
+    assert titles.index("Análisis narrativo") < titles.index("Valoración")
+    chapter = _chapter_raw(exported.content, "analisis-narrativo.xhtml")
+    assert "Interpretación de evidencia financiera (interpretación, no confirmado)" in chapter
+    assert "<p>Interpretación a partir de titulares, no confirmada: primera lectura de prueba.</p>" in chapter
+    assert "<p>Segundo párrafo de análisis.</p>" in chapter
+    assert "Base: 6€" in _chapter_raw(exported.content, "valoracion.xhtml")
+
+    model = db.scalar(select(FundamentalModelVersion))
+    assert model is not None
+    model.publishable = False
+    db.commit()
+    withheld = client.get("/api/thesis/SAN/epub?published=1")
+    assert withheld.status_code == 200
+    assert "Análisis narrativo" not in _toc_titles(_read_book(withheld.content))
+    assert "archivada" in _chapter_raw(withheld.content, "resumen.xhtml")
+
+
+def test_epub_fecha_de_generacion_no_cambia_al_editar(client):
+    db = next(main.app.dependency_overrides[get_db]())
+    thesis = db.scalar(select(ThesisVersion).where(ThesisVersion.version == 3))
+    assert thesis is not None
+    thesis.created_at = datetime(2026, 10, 1, 16, tzinfo=UTC)
+    thesis.updated_at = datetime(2026, 12, 16, 16, tzinfo=UTC)
+    db.commit()
+
+    exported = client.get("/api/thesis/SAN/epub")
+    assert exported.status_code == 200
+    assert _read_book(exported.content).get_metadata("DC", "date") == [("2026-10-01", {})]
+    assert "generada el 1 de octubre de 2026" in _chapter_raw(exported.content, "portada.xhtml")
 
 
 def test_epub_published_sin_publicacion_no_entrega_otra_version(client):
