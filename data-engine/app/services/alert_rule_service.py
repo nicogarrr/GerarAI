@@ -661,6 +661,13 @@ class AlertRuleService:
                 "observation": observation,
                 **({"anomaly": anomaly} if anomaly is not None else {}),
             }
+            # Origen de la regla en la propia alerta: si la regla se
+            # borra, el triaje sigue sabiendo si era del usuario o
+            # automática (sin sello, toda alerta de regla contaba como
+            # «regla explícita» y su ruido nunca caducaba).
+            rule_source = (rule.metadata_ or {}).get("source")
+            if isinstance(rule_source, str) and rule_source.strip():
+                alert_metadata["rule_source"] = rule_source.strip()
             if language != "es":
                 alert_metadata["language"] = language
             if news_event is not None:

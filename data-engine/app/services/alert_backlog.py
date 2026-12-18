@@ -60,6 +60,10 @@ def row_age(row: TriageRow, now: datetime) -> timedelta | None:
 
 def is_archive_candidate(row: TriageRow, now: datetime) -> bool:
     """¿Se puede archivar en bloque sin perder una crítica real?"""
+    if row.user_rule:
+        # La regla explícita del usuario nunca se poda en bloque, igual
+        # que nunca caduca sola (is_stale_noise): la resuelve él.
+        return False
     if row.effective_severity not in ("low", "info"):
         return False
     if row.status not in ARCHIVE_STATUSES:
