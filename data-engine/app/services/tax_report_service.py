@@ -187,6 +187,19 @@ def _defer_base(lot: dict, take: Decimal, sale: dict) -> None:
     lot["deferred_base"] += take * sale["loss_per_share_base"]
 
 
+def _defer_loss(lot: dict, take: Decimal, sale: dict) -> None:
+    """Bloquea la pérdida sin sumar importes de unidades monetarias distintas."""
+    native_loss = sale["loss_per_share"]
+    if native_loss and _currency_unit_label(lot["currency"]) != sale["currency_unit"]:
+        # La recompra cuenta para el bloqueo de la venta original. Para el
+        # lote receptor no inventamos una conversión: se revisa al transmitirlo.
+        lot["deferred_mixed_currency"] = True
+        lot["deferred_base"] = None
+    else:
+        lot["deferred"] += take * native_loss
+    _defer_base(lot, take, sale)
+
+
 SELL_ACTIONS = {"sell", "sold"}
 BUY_ACTIONS = {"buy", "bot", "b"}
 
@@ -605,8 +618,7 @@ def replay_tax_fifo(events, resolve_rate, start, end, *, window=WASH_SALE_WINDOW
                     continue  # forward window closed
                 if sale["qty_unblocked"] > 0 and lot["capacity"] > 0:
                     take = min(lot["capacity"], sale["qty_unblocked"])
-                    lot["deferred"] += take * sale["loss_per_share"]
-                    _defer_base(lot, take, sale)
+                    _defer_loss(lot, take, sale)
                     lot["capacity"] -= take
                     sale["blocked_qty"] += take
                     sale["qty_unblocked"] -= take
@@ -640,7 +652,7 @@ def replay_tax_fifo(events, resolve_rate, start, end, *, window=WASH_SALE_WINDOW
             take = min(lot["qty"], remaining)
             if lot.get("deferred_unknown"):
                 cost_unknown = True
-            if _currency_unit_label(lot.get("currency")) != _currency_unit_label(
+            if lot.get("deferred_mixed_currency") or _currency_unit_label(lot.get("currency")) != _currency_unit_label(
                 transaction.currency
             ):
                 mixed_currency = True
@@ -685,6 +697,7 @@ def replay_tax_fifo(events, resolve_rate, start, end, *, window=WASH_SALE_WINDOW
         if is_loss:
             sale = {
                 "date": transaction.trade_date,
+                "currency_unit": _currency_unit_label(transaction.currency),
                 "qty_unblocked": transaction.quantity,
                 # Pérdida por acción en divisa; 0 si en divisa hubo
                 # ganancia (la pérdida existe solo en euros).
@@ -721,8 +734,7 @@ def replay_tax_fifo(events, resolve_rate, start, end, *, window=WASH_SALE_WINDOW
                 if lot["date"] < window_start or lot["capacity"] <= 0 or lot["qty"] <= 0:
                     continue
                 take = min(lot["capacity"], lot["qty"], to_block, sale["qty_unblocked"])
-                lot["deferred"] += take * sale["loss_per_share"]
-                _defer_base(lot, take, sale)
+                _defer_loss(lot, take, sale)
                 lot["capacity"] -= take
                 sale["blocked_qty"] += take
                 sale["qty_unblocked"] -= take
@@ -1466,8 +1478,8 @@ class TaxReportService:
                             "gain not computed (cost unknown), verify the ledger"
                             if sale_over_sell
                             else (
-                                "mixed_currency: consumed lots are denominated in a "
-                                "different currency than the sale; cost and gain not "
+                                "mixed_currency: the sale, acquisition cost or deferred loss "
+                                "use different monetary units; cost and gain not "
                                 "computed, review manually"
                                 if sale_mixed_currency
                                 else (

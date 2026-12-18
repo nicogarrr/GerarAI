@@ -264,3 +264,35 @@ def test_simulador_coste_eur_incluye_el_diferido_restante(ledger, trades, quanti
     assert sale.lots[0].unit_cost_eur == D(unit_eur)
     assert sale.cost_eur == D(cost_eur)
     assert sale.blocking_qty == 0
+
+
+@pytest.mark.parametrize("replacement_before_loss", [False, True], ids=["posterior", "previa"])
+def test_irpf_no_publica_ganancia_con_diferido_de_otra_divisa(ledger, replacement_before_loss):
+    db, company = ledger
+    loss = date(2025, 8, 10) if replacement_before_loss else date(2025, 8, 1)
+    replacement = date(2025, 8, 1) if replacement_before_loss else date(2025, 8, 10)
+    final = date(2025, 8, 11)
+    db.add(FXRate(base_currency="EUR", quote_currency="USD", rate_date=final, rate=D("0.5"), source="ECB"))
+    for day, action, amount, currency in (
+        (date(2025, 7, 1), "buy", "150", "EUR"),
+        (loss, "sell", "100", "EUR"),
+        (replacement, "buy", "100", "USD"),
+        (final, "sell", "200", "USD"),
+    ):
+        db.add(Transaction(tenant_id=1, company_id=company.id, trade_date=day,
+                           action=action, quantity=D(1), price=D(amount), fees=D(0), currency=currency))
+    db.commit()
+
+    report = TaxReportService().compute_report(db, 2025)
+    (bucket,) = report["realized"]
+    loss_row, later_sale = bucket["sales"]
+    assert loss_row["blocked_loss_base"] == 50.0
+    assert loss_row["gain_base"] == 0.0
+    assert later_sale["proceeds_base"] == 100.0
+    assert later_sale["cost_base"] is None
+    assert later_sale["gain_base"] is None
+    assert later_sale["manual_review"] is True
+    assert report["summary"]["total_realized_gain_base"] is None
+    shares = report["filing"]["casillas"]["acciones_negociadas"]
+    assert shares["incomplete"] is True
+    assert shares["0339_suma_ganancias"] is None
