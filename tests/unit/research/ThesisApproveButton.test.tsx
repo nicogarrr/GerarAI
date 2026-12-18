@@ -17,6 +17,11 @@ describe('manual thesis approval controls',()=>{
    [{contentState:'empty'},/sin contenido suficiente/],
    [{withheld:true},/valoración retenida/],
    [{latestStatus:'blocked'},/estado no publicable/],
+   [{inferredInputs:true},/inputs inferidos sin verificar/],
+   [{valuationPublishable:false},/la valoración no es publicable/],
+   [{missingInputs:2},/faltan inputs del modelo/],
+   [{evidenceDegraded:true},/evidencia documental está incompleta/],
+   [{rating:'blocked'},/la valoración no es publicable/],
   ] as const)('blocks approve with an accessible reason for %o',(extra,reason)=>{
    render(<ThesisApproveButton ticker="TEST" contentState="present" thesisVersionId={70} latestStatus="draft" latestVersion={3} {...extra}/>);
    const approve=screen.getByRole('button',{name:'Aprobar tesis'});
