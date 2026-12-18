@@ -80,6 +80,7 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                             // insignia: enlaza a la ficha con área táctil de 44 px.
                             const badge = newsBadge(article, symbols);
                             const ticker = badge.kind === 'general' ? null : badge.ticker;
+                            const relatedHolding = badge.kind === 'mentioned' ? badge.relatedHolding : undefined;
                             const age =
                                 typeof article.datetime === 'number' && Number.isFinite(article.datetime) && article.datetime > 0
                                     ? (formatAgeShort(article.datetime, Date.now(), locale) ??
@@ -106,13 +107,19 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                                                     href={researchHref(ticker)}
                                                     className="relative truncate text-sm font-semibold text-gray-100 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200"
                                                 >
-                                                    {badge.kind === 'mentioned' ? `Mencionada · ${ticker}` : ticker}
+                                                    {badge.kind === 'mentioned' ? `${t('home.news.mentioned')} · ${ticker}` : ticker}
                                                 </Link>
                                             ) : (
                                                 <span className="truncate text-sm font-semibold text-gray-100">{t('home.news.generalMarket')}</span>
                                             )}
                                             <span className="shrink-0 text-xs text-gray-500">{age}</span>
                                         </p>
+                                        {relatedHolding ? (
+                                            <p className="mt-0.5 text-xs text-gray-500">
+                                                {t('home.news.relatedHolding')}{' '}
+                                                <Link href={researchHref(relatedHolding)} className="font-medium text-gray-300 hover:text-teal-200">{relatedHolding}</Link>
+                                            </p>
+                                        ) : null}
                                         <ExternalNewsHeadline
                                             headline={stripLeadingTicker(stripSourceSuffix(article.headline, article.source), ticker)}
                                             url={article.url}
