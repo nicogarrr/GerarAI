@@ -347,7 +347,11 @@ describe('la ficha real no serializa sus lecturas', () => {
     assert.match(PAGE, /splitViewReads\(\s*activeView,\s*viewTasks,\s*RESEARCH_RENDER_BUDGET_MS,?\s*\)/);
     assert.match(PAGE, /entrySettledFor\(activeView, viewSettled\)/);
     assert.doesNotMatch(PAGE, /splitSettleByEntry|ENTRY_WORKSPACE/, 'la logica de entrada vive en lib/research/view-entry.ts (testeada)');
-    assert.match(PAGE, /key === entryWorkspaceKey \? viewSettled : await viewRestPromise/);
+    // Cada sección espera SOLO su lectura (byKey): esperar el lote entero
+    // dejaba módulos listos (insiders) tras el más lento de la pestaña.
+    assert.match(PAGE, /byKey: viewByKey/);
+    assert.match(PAGE, /const own = viewByKey\.get\(key\);/);
+    assert.doesNotMatch(PAGE, /await viewRestPromise/, 'viewData no espera el lote entero');
     assert.match(PAGE, /drainRejection\(viewRestPromise\)/);
     // Solo se espera el estado del botón y nunca se confunde fallo con lista vacía.
     assert.match(PAGE, /getCompanyFollowState\(ticker\)\)\.catch\(\(\) => null\)/);
