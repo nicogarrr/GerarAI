@@ -29,6 +29,19 @@ function headerChangeMoney(fmt: Formatters, value: number, currency: string): st
     return fmt.formatPrice(value, currency, { signDisplay: 'exceptZero' });
 }
 
+/**
+ * Sesion con negociacion en curso a efectos de sondeo. La nocturna 23/5
+ * viaja en `price_session` (el backend deja `session` en 'cerrado': Yahoo
+ * no anuncia overnight), asi que mirar solo `session` dejaba la cabecera
+ * overnight sin sondear hasta el rescate de 30 min, mientras la linea
+ * extendida de cartera/watchlist y el grafico declaraban otra hora.
+ */
+function quoteSessionActive(quote: ExtendedQuote | null | undefined): boolean {
+    if (!quote) return false;
+    if (quote.session === 'regular' || quote.session === 'pre' || quote.session === 'post') return true;
+    return quote.price_session === 'overnight';
+}
+
 // Las métricas de la franja se identifican por su nombre en español (las
 // guardas leen esas filas); el texto visible sale de research.headerQuote.*.
 const METRIC_KEYS = {
@@ -140,7 +153,7 @@ export function CompanyHeaderQuote({
             lastRead = typeof seeded.fetched_at === 'number' && seeded.fetched_at > 0
                 ? Math.min(Date.now(), seeded.fetched_at * 1000)
                 : Date.now();
-            activeSession = seeded.session === 'regular' || seeded.session === 'pre' || seeded.session === 'post';
+            activeSession = quoteSessionActive(seeded);
             setQuote((current) => current ?? seeded);
             setSettled(true);
         } else {
@@ -162,7 +175,7 @@ export function CompanyHeaderQuote({
                     cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
                 });
                 const value = response.ok ? await response.json() as ExtendedQuote : null;
-                if (value) activeSession = value.session === 'regular' || value.session === 'pre' || value.session === 'post';
+                if (value) activeSession = quoteSessionActive(value);
                 if (!disposed) {
                     // HTTP fallido = error transitorio: se conserva el último
                     // precio fechado (ver catch). Respuesta válida manda,
@@ -187,7 +200,7 @@ export function CompanyHeaderQuote({
         // Closed sessions need a low-frequency recovery read: no exchange
         // calendar is supplied by the API, so never guess opening hours or
         // freeze a tab forever after a weekend/error. El intervalo es de
-        // 60 s para que en sesión activa (pre/regular/post) la hora pintada
+        // 60 s para que en sesión activa (pre/regular/post/overnight) la hora pintada
         // nunca pase de ~1 min sin refrescar; en cerrado, refresh() solo
         // sale cada 30 min por la guarda de lastRead de abajo.
         const interval = window.setInterval(() => {

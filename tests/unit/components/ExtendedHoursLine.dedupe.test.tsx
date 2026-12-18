@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/market/extended-quotes-fetch', () => ({
@@ -77,6 +77,28 @@ describe('ExtendedHoursLine: deduplicación de lecturas por símbolo', () => {
     });
 });
 
+
+describe('ExtendedHoursLine: sondeo al ritmo de la cabecera', () => {
+    it('refresca la foto extendida cada 60 s con la pestaña visible', async () => {
+        vi.useFakeTimers();
+        try {
+            let price = 101.5;
+            mocked.mockImplementation(async (keys: string[]) => Object.fromEntries(
+                keys.map((k) => [k, { ...POST_QUOTE, price }]),
+            ) as never);
+            render(<ExtendedHoursLine symbol="ASTS" currency="USD" />);
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            expect(screen.getByText(/101,50/)).toBeInTheDocument();
+            expect(mocked).toHaveBeenCalledTimes(1);
+            price = 102.5;
+            await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+            expect(mocked).toHaveBeenCalledTimes(2);
+            expect(screen.getByText(/102,50/)).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
 
 describe('ExtendedHoursLine: base del % fechada y reconciliada', () => {
     it('pinta el % con la fecha del cierre base en es-ES', async () => {

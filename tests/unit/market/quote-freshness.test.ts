@@ -25,6 +25,28 @@ describe('classifyQuoteKind (EDT: 13:30-20:00 UTC)', () => {
         expect(classifyQuoteKind(sec(utc(26, 19, 59)), pre)).toBe('close');
         expect(classifyQuoteKind(sec(utc(25, 19, 59)), pre)).toBe('stale');
     });
+    it('un print extendido nunca es el cierre regular (pre/post/overnight)', () => {
+        // Post-cierre de hoy (17:00 ET) tras el cierre: sesion extendida,
+        // no «cierre» de hoy; el cierre oficial datado debe ocupar la celda.
+        const after = utc(28, 22, 0); // miercoles 18:00 ET
+        expect(classifyQuoteKind(sec(utc(28, 21, 0)), after)).toBe('stale');
+        expect(classifyQuoteKind(sec(utc(28, 20, 4)), after)).toBe('close'); // gracia subasta
+        expect(classifyQuoteKind(sec(utc(28, 20, 6)), after)).toBe('stale');
+        // Premarcado de hoy (08:00 ET) antes de abrir: no es el cierre de
+        // ayer ni un cierre de hoy; ayer regular sigue valiendo.
+        const pre = utc(28, 12, 0); // miercoles 08:00 ET
+        expect(classifyQuoteKind(sec(utc(28, 12, 0)), pre)).toBe('stale');
+        expect(classifyQuoteKind(sec(utc(27, 19, 59)), pre)).toBe('close');
+        // Overnight 23/5 (01:00 ET, 05:00 UTC): tampoco es cierre de hoy,
+        // y el post de ayer (18:00 ET) no es el cierre regular de ayer.
+        const overnight = utc(28, 5, 0);
+        expect(classifyQuoteKind(sec(utc(28, 5, 0)), overnight)).toBe('stale');
+        expect(classifyQuoteKind(sec(utc(27, 22, 0)), overnight)).toBe('stale');
+        expect(classifyQuoteKind(sec(utc(27, 19, 59)), overnight)).toBe('close');
+        // Y sanitize lo rechaza entero: Inicio/watchlist caen al cierre
+        // oficial datado, la misma serie que cartera y alertas.
+        expect(sanitizeFinnhubQuote({ c: 101, pc: 100, t: sec(utc(28, 5, 0)) }, overnight)).toBeNull();
+    });
     it('viernes solo vale como cierre durante 24h, sin excepción de fin de semana', () => {
         const mondayPre = utc(26, 12, 0);
         const saturday = utc(24, 15, 0);

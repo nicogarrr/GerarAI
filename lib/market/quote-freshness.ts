@@ -12,11 +12,23 @@
  * Semantica de mercado cerrado: una cotizacion vieja no es "actual", es el
  * ULTIMO CIERRE FECHADO - dato legitimo si se etiqueta como cierre.
  *
- * - 'live':   mercado abierto y `t` dentro de la sesion de hoy.
- * - 'close':  `t` pertenece a la ultima sesion completada (noche, finde,
- *             pre-market). Dato correcto, pero es un cierre, no "ahora".
+ * - 'live':   mercado abierto y `t` dentro de la sesion regular de hoy.
+ * - 'close':  `t` cae DENTRO de la sesion regular de la ultima sesion
+ *             completada (noche, finde, pre-market). Dato correcto, pero
+ *             es un cierre, no "ahora".
  * - 'stale':  mas viejo que la ultima sesion (p.ej. cache de ayer servida
- *             durante la sesion de hoy) o timestamp roto/futuro: se rechaza.
+ *             durante la sesion de hoy), timestamp roto/futuro, o print
+ *             de sesion extendida (pre/post/overnight): ese precio no es
+ *             el cierre regular y no puede rotularse como tal en Inicio,
+ *             watchlist o cartera; vive solo en la linea extendida y en
+ *             la cabecera, con su sesion y su hora. Sin el limite superior
+ *             de la ventana regular, un print overnight de las 01:00 ET
+ *             salia como «cierre» de hoy y bloqueaba el cierre oficial
+ *             datado de ayer (selectDatedClose no retrocede de sesion):
+ *             Inicio enseñaba otra cifra y otra sesion que cabecera,
+ *             grafico, cartera y alertas. Misma ventana que el backend
+ *             (us_market_session.regular_session_date: apertura a cierre
+ *             mas 5 min de gracia para la subasta de cierre).
  *
  * Festivos US: se tratan como dia de sesion; un cierre de ayer un festivo
  * clasifica 'close' (conservador y honesto: ES el ultimo cierre real).
@@ -87,13 +99,23 @@ function shiftEtDate(year: number, month: number, day: number, deltaDays: number
     return { year: shifted.year, month: shifted.month, day: shifted.day };
 }
 
-/** Apertura (9:30 ET) de la ultima sesion completada, para "ahora" fuera de sesion. */
-function lastCompletedSessionOpenMs(now: EtParts): number {
+/** Ventana regular (9:30-16:00 ET) de la ultima sesion completada. */
+function lastCompletedSessionWindowMs(now: EtParts): { openMs: number; closeMs: number } {
     // domingo -> viernes (-2), sabado -> viernes (-1), lunes -> viernes (-3),
     // mar-vie antes de la apertura -> ayer (-1).
     const delta = now.weekday === 0 ? -2 : now.weekday === 1 ? -3 : -1;
     const session = shiftEtDate(now.year, now.month, now.day, delta);
-    return etWallToUtcMs(session.year, session.month, session.day, 9, 30);
+    return {
+        openMs: etWallToUtcMs(session.year, session.month, session.day, 9, 30),
+        closeMs: etWallToUtcMs(session.year, session.month, session.day, 16, 0),
+    };
+}
+
+/** Gracia tras el cierre para el print de la subasta (backend: 5 min). */
+const CLOSE_GRACE_MS = 5 * 60 * 1000;
+
+function inRegularWindow(tMs: number, openMs: number, closeMs: number): boolean {
+    return tMs >= openMs && tMs <= closeMs + CLOSE_GRACE_MS;
 }
 
 /** Fecha (YYYY-MM-DD, ET) del último cierre diario que ya debería existir.
@@ -138,16 +160,21 @@ export function classifyQuoteKind(tSeconds: number, nowMs: number = Date.now()):
         const openMs = etWallToUtcMs(now.year, now.month, now.day, 9, 30);
         const closeMs = etWallToUtcMs(now.year, now.month, now.day, 16, 0);
         if (nowMs >= openMs && nowMs < closeMs) {
-            // Sesion en curso: solo vale lo de ESTA sesion.
-            return tMs >= openMs ? 'live' : 'stale';
+            // Sesion en curso: solo vale un print regular de ESTA sesion
+            // (un premercado de hoy o un post de ayer no son «ahora»).
+            return inRegularWindow(tMs, openMs, closeMs) ? 'live' : 'stale';
         }
         if (nowMs >= closeMs) {
-            // Tras el cierre: la sesion de hoy es el ultimo cierre fechado.
-            return tMs >= openMs ? 'close' : 'stale';
+            // Tras el cierre: solo el print regular de hoy es el cierre
+            // fechado; el post-cierre es sesion extendida, no cierre.
+            return inRegularWindow(tMs, openMs, closeMs) ? 'close' : 'stale';
         }
     }
-    // Pre-market o fin de semana: referencia = ultima sesion completada.
-    return tMs >= lastCompletedSessionOpenMs(now) ? 'close' : 'stale';
+    // Pre-market, overnight o fin de semana: referencia = ventana regular
+    // de la ultima sesion completada. Un print extendido de hoy (o el
+    // post de ayer) queda fuera y el cierre oficial datado ocupa la celda.
+    const last = lastCompletedSessionWindowMs(now);
+    return inRegularWindow(tMs, last.openMs, last.closeMs) ? 'close' : 'stale';
 }
 
 /** Fecha de sesion ET (YYYY-MM-DD) de una cotizacion, para etiquetar el cierre. */

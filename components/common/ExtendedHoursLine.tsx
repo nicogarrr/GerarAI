@@ -23,7 +23,11 @@ import { useFormat, useLocale } from '@/lib/i18n/client';
  * guarda el dato EXTENDED_QUOTE_TTL_S: cada símbolo se pide 1 vez por
  * minuto aunque cambie la paginación.
  */
-const EXTENDED_QUOTE_TTL_S = 60;
+// Bajo el sondeo de 60 s (mismo ritmo que la cabecera de la ficha): con
+// TTL = periodo, una fila podia servir la foto anterior un ciclo entero
+// y cartera/watchlist enseñaban un extendido mas viejo que la cabecera.
+const EXTENDED_QUOTE_TTL_S = 55;
+const EXTENDED_QUOTE_POLL_MS = 60_000;
 export default function ExtendedHoursLine({
     symbol,
     currency,
@@ -43,13 +47,26 @@ export default function ExtendedHoursLine({
 
     useEffect(() => {
         let cancelled = false;
-        requestCache.get(`extended-quote:${symbol.toUpperCase()}`, () => batchedSymbol('extended-quote', symbol.toUpperCase(), (symbols) => fetchExtendedQuotes(symbols)), EXTENDED_QUOTE_TTL_S)
-            .then((data) => {
-                if (!cancelled) setQuote(data);
-            })
-            .catch(() => undefined);
+        const load = () => {
+            requestCache.get(`extended-quote:${symbol.toUpperCase()}`, () => batchedSymbol('extended-quote', symbol.toUpperCase(), (symbols) => fetchExtendedQuotes(symbols)), EXTENDED_QUOTE_TTL_S)
+                .then((data) => {
+                    if (!cancelled) setQuote(data);
+                })
+                .catch(() => undefined);
+        };
+        load();
+        // La linea se quedaba con la foto del montaje mientras la cabecera
+        // de la ficha sondea cada ~60 s: con la pagina abierta, cartera y
+        // watchlist enseñaban un pre/post/overnight cada vez mas viejo
+        // que el de la ficha (desfase de sesion, no de serie). Mismo
+        // ritmo y solo con la pestaña visible; el lote sigue deduplicado
+        // por requestCache/batchedSymbol entre filas.
+        const interval = window.setInterval(() => {
+            if (document.visibilityState === 'visible') load();
+        }, EXTENDED_QUOTE_POLL_MS);
         return () => {
             cancelled = true;
+            window.clearInterval(interval);
         };
     }, [symbol]);
 
