@@ -113,7 +113,7 @@ export function canonicalPer(
   adr?: AdrBasis,
 ): number | null {
   const divisor = adrDivisor(adr);
-  if (divisor === null || !quote || !epsTtm || !positive(quote.price) || !positive(epsTtm.value)) return null;
+  if (divisor === null || !quote || !epsTtm || !positive(quote.price) || !positive(epsTtm.value) || epsTtm.value > 1_000_000) return null;
   if (!isDeclaredCanonicalCurrency(quote.currency) || !isDeclaredCanonicalCurrency(epsTtm.currency)) return null;
   const quoteUnit = chartPriceUnit(quote.currency);
   const epsUnit = chartPriceUnit(epsTtm.currency);
@@ -133,12 +133,20 @@ function canonicalEpsTtmMetric(ttm: ResearchTtm | null | undefined): {
   period_end: string;
   provenance: ResearchTtmMetric['provenance'];
 } | null {
-  const eps = ttm?.metrics.find((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');
+  const candidates = (ttm?.metrics ?? []).filter((metric) => metric.metric === 'eps_diluted' && metric.basis === 'TTM');
+  const eps = candidates[0];
   if (!eps || eps.provenance === 'SIN_DATOS' || !eps.period_end) return null;
+  // Duplicados TTM que discrepan en valor/periodo/divisa: no se elige el
+  // primero en silencio; sin una única fuente coherente, N/D honesto.
+  const key = (m: ResearchTtmMetric) => `${m.value}|${m.period_end}|${m.unit}|${m.provenance}`;
+  if (candidates.some((m) => key(m) !== key(eps))) return null;
   const currency = /^([A-Za-z]{3})\/shares?$/.exec(eps.unit?.trim() ?? '')?.[1];
   if (!currency || !isDeclaredCanonicalCurrency(currency)) return null;
   const value = typeof eps.value === 'string' && eps.value.trim() ? Number(eps.value) : eps.value;
-  return finite(value) ? { value, currency, period_end: eps.period_end, provenance: eps.provenance } : null;
+  // Mismo techo de absurdo que la auditoría de hechos: >1 M por acción es
+  // un total/recuento con la unidad cambiada, no un BPA para PER/payout.
+  return finite(value) && Math.abs(value) <= 1_000_000
+    ? { value, currency, period_end: eps.period_end, provenance: eps.provenance } : null;
 }
 
 /** Only the canonical diluted trailing fact, without an FY/quarter or unit guess. */
@@ -277,6 +285,6 @@ export function canonicalDividendYield(dividendPerShare: unknown, price: unknown
  */
 export function canonicalPayout(dividendPerShare: unknown, epsTtm: unknown, adr?: AdrBasis): number | null {
   const divisor = adrDivisor(adr);
-  if (divisor === null || !positive(dividendPerShare) || !finite(epsTtm) || (epsTtm as number) <= 0) return null;
+  if (divisor === null || !positive(dividendPerShare) || !finite(epsTtm) || (epsTtm as number) <= 0 || (epsTtm as number) > 1_000_000) return null;
   return (dividendPerShare as number) / divisor / (epsTtm as number);
 }
