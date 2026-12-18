@@ -13,7 +13,11 @@ Regla general que fija esta regresión, sin lógica por ticker:
 
 - WACC calculado / inferido documentado / declarado sostiene publicación
   y ancla el potencial extremo (>2x) como revisión, no como bloqueo,
-  cuando la evidencia es fuerte y no hay otros bloqueos.
+  cuando la evidencia es fuerte y no hay otros bloqueos. Actualizado
+  2026-12-18 (nota 4,4/4,6): a ~3,1x ni la evidencia fuerte basta;
+  fuera de la banda de revisión explícita ⅓x–3x bloquea
+  ``plausibility_explicit_review_required`` sin revisión registrada
+  para esa cifra (ver test_valoracion_plausibilidad_revision_coherencia).
 - WACC por tags (sin dato) sigue bloqueando: plausible no es publicable.
 - Lo no publicable dentro de banda se sirve etiquetado orientativo en la
   lectura canónica única (Inicio/ficha/cartera leen la misma) con
@@ -58,22 +62,24 @@ def _result(*, ratio: float, wacc_source: str | None, confidence: float = 0.8,
     "source", ["calculated_metric", "inferred_input", "declared_input"]
 )
 def test_wacc_con_dato_real_publica_y_ancla_el_potencial_extremo(source):
-    """3,1x plausible + evidencia fuerte + WACC con dato: revisión, no bloqueo."""
+    """3,1x + evidencia fuerte + WACC con dato: bloquea sin revisión explícita."""
     out = apply_valuation_guardrails(_result(ratio=3.1, wacc_source=source))
     assert "extreme_upside_without_strong_evidence" not in out.get(
         "publication_blockers", []
     )
+    assert "plausibility_explicit_review_required" in out["publication_blockers"]
     assert out["guardrails"]["strong_evidence"] is True
     assert out["guardrails"]["evidence"]["traceable_anchor"] == f"wacc_{source}"
     codes = [w["code"] for w in out.get("warnings") or []]
-    assert "extreme_upside_review" in codes
+    assert "plausibility_explicit_review_required" in codes
     assert wacc_source_is_publishable(source) is True
 
 
 @pytest.mark.parametrize("source", ["tag_default", None, ""])
 def test_wacc_sin_dato_sigue_bloqueando_aunque_sea_plausible(source):
     out = apply_valuation_guardrails(_result(ratio=3.1, wacc_source=source))
-    assert "extreme_upside_without_strong_evidence" in out["publication_blockers"]
+    # Un solo motivo de banda, el mismo con y sin evidencia fuerte.
+    assert "plausibility_explicit_review_required" in out["publication_blockers"]
     assert out["guardrails"]["strong_evidence"] is False
     assert wacc_source_is_publishable(source) is False
 
@@ -89,7 +95,7 @@ def test_otro_bloqueo_impide_publicar_aunque_el_wacc_sea_inferido():
         )
     )
     assert "inferred_fcf_margin_target" in out["publication_blockers"]
-    assert "extreme_upside_without_strong_evidence" in out["publication_blockers"]
+    assert "plausibility_explicit_review_required" in out["publication_blockers"]
     assert out["guardrails"]["strong_evidence"] is False
 
 
@@ -166,16 +172,23 @@ def test_lectura_canonica_orientativa_dentro_de_banda_no_es_decision():
     assert reading["value"] == 310.0
     assert reading["publishable"] is False
     assert reading["source"] == "motor_orientativo"
-    assert reading["publication_blockers"] == ["traceable_wacc"]
+    assert reading["publication_blockers"] == [
+        "traceable_wacc", "plausibility_explicit_review_required",
+    ]
 
 
-def test_lectura_canonica_publicable_misma_cifra_es_la_decision():
+def test_lectura_canonica_publicable_3_1x_se_degrada_sin_revision_explicita():
+    # Corrida persistida «publicable» con reglas anteriores: la lectura
+    # canónica la degrada a orientativa con el mismo bloqueo del motor.
     reading = choose(
         None, _engine_candidate(ratio=3.1, publishable=True), today=TODAY
     )
     assert reading["value"] == 310.0
-    assert reading["publishable"] is True
-    assert reading["source"] == "motor"
+    assert reading["publishable"] is False
+    assert reading["source"] == "motor_orientativo"
+    assert reading["publication_blockers"] == [
+        "plausibility_explicit_review_required"
+    ]
 
 
 def test_lectura_canonica_no_publicable_fuera_de_banda_se_retiene():
