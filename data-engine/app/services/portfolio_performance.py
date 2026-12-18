@@ -278,12 +278,23 @@ def performance_from_segment(
     if any((row.metadata_ or {}).get(key) for row in segment[1:] for key in _FLOW_BLOCKERS):
         result["reason"] = "flujos_ambiguos"
         return result
-    if any(
-        (row.metadata_ or {}).get(key)
+    incomplete = {
+        key
         for row in segment
         for key in _INCOMPLETE_SNAPSHOT_BLOCKERS
-    ):
-        result["reason"] = "foto_incompleta"
+        if (row.metadata_ or {}).get(key)
+    }
+    if incomplete:
+        # Motivo accionable, no un genérico: caja antigua se arregla
+        # sincronizando/importando un extracto posterior; posiciones sin
+        # valorar, refrescando precios. El genérico queda para el resto
+        # (foto solo-posiciones).
+        if "cash_stale_forward" in incomplete:
+            result["reason"] = "caja_antigua"
+        elif "missing_pricing" in incomplete:
+            result["reason"] = "posiciones_sin_valorar"
+        else:
+            result["reason"] = "foto_incompleta"
         return result
     if base.total_value_base is None or end.total_value_base is None:
         result["reason"] = "foto_incompleta"
