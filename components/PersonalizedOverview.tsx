@@ -23,8 +23,8 @@ import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experien
 import { allocationWeightByHolding } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { researchHref } from '@/lib/research/research-href';
-import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
-import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert, sortPriorityAlerts } from '@/lib/alerts/triggered-groups';
+import { alertCardCopy } from '@/lib/alerts/card-copy';
+import { alertInboxQueue, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 import { pendingReviewCount } from '@/lib/alerts/badge';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
 import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
@@ -590,8 +590,9 @@ function TodayPriority({
         // Un aviso con reloj adelantado no fue disparado «en las últimas
         // 24 h». Para avisos antiguos sin triggeredAt, la fecha de alta solo
         // sirve para fechar el aviso, nunca el suceso ni el recuento. La
-        // elección vive en pickTodayTriggeredAlert: la tarjeta de Alertas
-        // usa la misma para no repetir esta alerta debajo.
+        // elección vive en pickTodayTriggeredAlert: es el head de la cola
+        // de la bandeja, y la tarjeta de Alertas lo incluye como primera
+        // fila (misma cola, mismo orden, titular incluido).
         const { item, recentCount: inDay } = pickTodayTriggeredAlert(triggeredAlerts, nowMs);
         if (item) {
             // Si el único dato comprobable es un enlace, la primera acción
@@ -1212,10 +1213,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             : caption;
     }
 
-    // Reloj compartido por «Qué ha cambiado» y la
-    // tarjeta de Alertas: la alerta que encabeza el resumen no se repite
-    // en la tarjeta de abajo (duplicado verbatim en la misma pantalla).
-    // Si el usuario ocultó el bloque de hoy, la tarjeta lo muestra todo.
+    // Reloj compartido por «Qué ha cambiado» y la tarjeta de Alertas:
+    // una sola cola con un solo reloj, para que el titular, el orden y
+    // los caps por edad coincidan con la bandeja.
     const [homeNow, setHomeNow] = useState(() => Date.now());
     useEffect(() => {
         let timer: number | undefined;
@@ -1239,18 +1239,18 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // Mismo recorte que pinta HomeOpportunitiesSection (OPPORTUNITY_TILE_LIMIT=3,
     // local a ese chunk): la tarjeta de prioridad mira solo las visibles.
     const visibleOpportunities = opportunities.slice(0, 3);
-    /** Alertas disparadas que se pueden publicar: una alerta de noticias sin
-     *  titular verificable ni enlace no se pinta. Si ninguna disparada es
-     *  publicable, la tarjeta cae al listado de reglas. Sin duplicados: el
-     *  mismo hecho entregado por dos reglas se pinta una sola vez. */
-    // Las copias locales antiguas no pasaron necesariamente por el lector
-    // HTTP actual. Nunca usar un enlace no navegable como salida principal.
-    // Cola en el orden determinista de la bandeja (sortPriorityAlerts),
-    // también cuando la fuente es la muestra de reserva o una copia
-    // guardada: Inicio no reordena a otro criterio.
-    const publishableTriggered = sortPriorityAlerts(dedupeTriggeredAlerts(triggeredAlerts
-        .map((item) => ({ ...item, sourceUrl: safeSourceUrl(item.sourceUrl) }))
-        .filter(alertCardIsPublishable)), homeNow);
+    /** Cola de alertas de Inicio = cola de la bandeja (alertInboxQueue):
+     *  mismo criterio, mismo orden y mismo head que /alerts, titulares
+     *  incluidos. Sin filtro de publicabilidad: una noticia sin titular
+     *  verificable ni enlace que encabeza la bandeja también aparece
+     *  aquí, pendiente de revisión, en vez de desaparecer y dejar otra
+     *  cola; solo sin disparadas la tarjeta cae al listado de reglas.
+     *  También cuando la fuente es la muestra de reserva o una copia
+     *  guardada: Inicio no reordena a otro criterio. Las copias locales
+     *  antiguas no pasaron necesariamente por el lector HTTP actual:
+     *  nunca usar un enlace no navegable como salida principal. */
+    const queueTriggered = alertInboxQueue(triggeredAlerts
+        .map((item) => ({ ...item, sourceUrl: safeSourceUrl(item.sourceUrl) })), homeNow);
 
     // Sin posiciones pero con caja/deuda el total existe y Cartera lo
     // muestra: Inicio no puede decir «vacía» y esconder esa cifra.
@@ -1572,21 +1572,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         ? { ...layout, hidden: layout.hidden.filter((block) => block !== 'onboarding'), order: ['today', 'market', 'onboarding', 'portfolio', 'attention', 'alerts', 'calendar', 'watchlist', 'opportunities', 'news'] }
         : layout;
 
-    // La alerta que encabeza el resumen no se repite en la tarjeta de
-    // abajo (duplicado verbatim en la misma pantalla). Si el usuario
-    // ocultó el bloque de hoy, la tarjeta lo muestra todo.
-    const todayAlertShown = visibleHomeBlocks(effectiveLayout).includes('today')
-        && !alertsLoading
-        && !(alertsError && alerts.length === 0 && publishableTriggered.length === 0)
-        ? pickTodayTriggeredAlert(publishableTriggered, homeNow).item
-        : null;
-    // Tres filas tras excluir la que encabeza «Qué ha cambiado»: la
-    // página de la bandeja que trae Inicio (15) rellena el hueco con la
-    // siguiente de la cola, en el mismo orden; sin relleno la tarjeta
-    // enseñaba 1-2 filas y no coincidía con la bandeja.
-    const cardTriggered = (todayAlertShown
-        ? publishableTriggered.filter((item) => item.id !== todayAlertShown.id)
-        : publishableTriggered).slice(0, 3);
+    // Tres primeras filas de la cola de la bandeja, titular incluido:
+    // la primera tarjeta es el head de /alerts y la misma alerta que
+    // encabeza «Qué ha cambiado» (pickTodayTriggeredAlert). Excluirla
+    // dejaba una cola que no coincidía con la bandeja al compararla.
+    const cardTriggered = queueTriggered.slice(0, 3);
     // Reglas idénticas heredadas (misma identidad que pliega /alerts): en
     // la mirada de Inicio ocupaban dos de las tres filas con el mismo texto.
     const cardRules = [...new Map(alerts.map((alert) => [
@@ -1599,7 +1589,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // debajo, sin tocar su contenido.
     const todayBlock = (
         <TodayPriority
-        triggeredAlerts={publishableTriggered}
+        triggeredAlerts={queueTriggered}
         alerts={alerts}
         alertsLoading={alertsLoading}
         alertsError={alertsError}
@@ -1630,7 +1620,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         ...(alertChannels.push.state === 'on' ? [t('alerts.deliveryLabels.channel.push')] : []),
     ] : [];
     const alertsChannelsNotice = !alertsLoading && alertChannels?.hasActiveOutbound
-        && (alertsTotal > 0 || publishableTriggered.length > 0) ? (
+        && (alertsTotal > 0 || queueTriggered.length > 0) ? (
         <p className="mb-3 text-sm text-gray-400" data-testid="home-alerts-channels">
             {t('alerts.channels.label')}: {activeChannelLabels.join(' · ')}
         </p>
@@ -1675,14 +1665,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             {/* Con dato guardado el error va SOBRE la lista (como en
                 cartera y watchlist), no en lugar de ella; sin nada
                 guardado el error es la sección entera (A12). */}
-            {!alertsLoading && alertsError && (alerts.length > 0 || publishableTriggered.length > 0) ? (
+            {!alertsLoading && alertsError && (alerts.length > 0 || queueTriggered.length > 0) ? (
                 <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
             ) : null}
             {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-sm text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
             {alertsChannelsNotice}
             {alertsLoading ? (
                 <SectionSkeleton rows={2} />
-            ) : alertsError && alerts.length === 0 && publishableTriggered.length === 0 ? (
+            ) : alertsError && alerts.length === 0 && queueTriggered.length === 0 ? (
                 <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
             ) : cardTriggered.length > 0 ? (
                 <div className="space-y-3">
@@ -1768,10 +1758,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                     </p>
                 </div>
             ) : triggeredAlerts.length > 0 || alertOpenCount === null || alertOpenCount.open > 0 ? (
-                // La única disparada ya encabeza «Qué ha cambiado», hay
-                // hechos abiertos automáticos sin reglas propias, o el
+                // Hay hechos abiertos automáticos sin reglas propias, o el
                 // resumen de la bandeja no llegó a tiempo (null = no
-                // comprobado, nunca cero): aquí no se repite ni se dice
+                // comprobado, nunca cero): aquí no se dice
                 // «sin alertas / crea la primera» contra una bandeja que
                 // puede contar miles de eventos. Solo un conteo leído
                 // con 0 hechos y 0 reglas llega al alta de abajo.
