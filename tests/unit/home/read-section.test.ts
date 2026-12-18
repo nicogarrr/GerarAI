@@ -57,6 +57,32 @@ describe('home section HTTP boundary', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('reintenta una vez ante fallo transitorio si se pide; sesión y límite no', async () => {
+        const retry = () => readHomeSection('/api/home/alerts', isAlertsSection,
+            { rules: [], triggered: [] }, new AbortController().signal, { retryTransientOnce: true });
+        const data = { rules: [], triggered: [] };
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(Response.json({ data: null, error: 'ui.sectionError.timeout' }))
+            .mockResolvedValueOnce(Response.json({ data, error: null }));
+        vi.stubGlobal('fetch', fetchMock);
+        await expect(retry()).resolves.toEqual({ data, error: null });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        // Sin opt-in no hay segundo intento.
+        fetchMock.mockClear();
+        fetchMock.mockResolvedValue(Response.json({ data: null, error: 'ui.sectionError.server' }));
+        await expect(readHomeSection('/api/home/alerts', isAlertsSection,
+            { rules: [], triggered: [] }, new AbortController().signal))
+            .resolves.toMatchObject({ error: 'ui.sectionError.server' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        // Sesión/límite: repetir no arregla nada.
+        for (const error of ['ui.sectionError.session', 'ui.sectionError.rateLimit']) {
+            fetchMock.mockClear();
+            fetchMock.mockResolvedValue(Response.json({ data: null, error }));
+            await expect(retry()).resolves.toMatchObject({ error });
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        }
+    });
+
     it('clears the timer on a successful read and on account cleanup', async () => {
         vi.useFakeTimers();
         respond({ data: { tickers: [] }, error: null });
