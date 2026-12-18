@@ -695,8 +695,12 @@ export async function getCommunityTheses(): Promise<{
   try {
     // El tipo de transporte sigue el contrato publicado. La respuesta en
     // runtime también puede venir de un motor anterior que sólo enviaba la lista.
+    // Presupuesto rapido sin reintento: sin el, esta lectura caia en el
+    // global (15+1+8=24 s) y la seccion aparecia casi medio minuto
+    // despues que el resto de Comunidad, sin esqueleto que lo anunciara.
     const data: unknown = await researchRequest<components['schemas']['CommunityLibraryThesesOut']>(
       '/api/knowledge/community/theses?limit=50',
+      { fast: true, retryOnTimeout: false },
     );
     if (Array.isArray(data)) return { items: data, total: null };
     if (!data || typeof data !== 'object' || !('items' in data) || !Array.isArray(data.items)) return null;
