@@ -24,6 +24,7 @@ export const METRIC_LABELS_EN: Record<string, string> = {
     net_income: 'Net income',
     ebitda: 'EBITDA',
     eps_diluted: 'Diluted EPS',
+    eps_basic: 'Basic EPS',
     shares_diluted: 'Diluted shares (average)',
     shares_basic_derived: 'Basic average shares (derived, approx.)',
     shares_outstanding: 'Shares outstanding',
