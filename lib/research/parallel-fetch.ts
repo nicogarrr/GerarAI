@@ -38,10 +38,40 @@ export const RESEARCH_RENDER_MAX_DURATION_MS = 60_000;
  * presupuesto (primer intento capado, ver settleResearchBatch) cubre el
  * arranque en frío —falla rápido o tarda y el reintento entra caliente—
  * y pasado eso degrada a aviso inline con Reintentar, no a espera eterna.
+ *
+ * Ojo: 12 s es MENOR que el timeout de las lecturas que envuelve (15 s el
+ * global de lib/research/client.ts, 12 s solo thesis-scenarios, 30 s
+ * snapshot/métricas) y el arranque en frío del motor ronda los 10 s
+ * (documentado en client.ts). Con el motor frío, una lectura sana que
+ * responde a los 13-15 s se declaraba «timeout» a los 12 y la sección
+ * salía en error aunque el dato ya venía de camino; encima el reintento
+ * automático se lanzaba a los 8 s sobre la lectura aún en vuelo,
+ * duplicando el fan-out del workspace (tesis: 6 sublecturas) contra el
+ * mismo pool saturado y empujando a los módulos vecinos fuera de su
+ * presupuesto. Por eso el presupuesto es blando para lo ya en vuelo:
+ * ver RESEARCH_INFLIGHT_GRACE_MS.
  */
 export const RESEARCH_RENDER_BUDGET_MS = 12_000;
 
-/** Techo del primer intento cuando hay reintento: deja sitio al segundo. */
+/**
+ * Gracia para una lectura que sigue EN VUELO al agotarse el presupuesto.
+ *
+ * Abandonarla no ahorra nada: el backend no cancela el trabajo abortado
+ * y el usuario acaba pulsando Reintentar, que relanza la página entera.
+ * Esperar un poco más a la promesa original (sin lanzar trabajo nuevo)
+ * convierte el error en dato cuando el motor solo estaba frío. La
+ * gracia efectiva es min(este techo, presupuesto/2): con el presupuesto
+ * de ficha son 6 s (total 18 s, bajo el techo de 60 s y cerca del
+ * timeout global de 15 s de las lecturas); con presupuestos pequeños de
+ * test/panel escala sola y no convierte un corte de 60 ms en 6 s.
+ */
+export const RESEARCH_INFLIGHT_GRACE_MS = 6_000;
+
+/**
+ * Techo histórico del primer intento cuando hay reintento. Ya NO capa una
+ * lectura en vuelo (eso duplicaba trabajo, ver arriba): se conserva
+ * exportado por compatibilidad de importadores.
+ */
 export const RESEARCH_FIRST_ATTEMPT_MS = 8_000;
 
 /** Espera entre el fallo transitorio y el reintento automático. */
@@ -131,12 +161,16 @@ export type ResearchEntry<T> = {
   key: string;
   promise: Promise<T>;
   /**
-   * Relanza la lectura UNA vez si el primer intento falla por causa
-   * transitoria (5xx/429/red/timeout del cliente) o agota su techo de
-   * primer intento. Sin esto, un panel que fallaba en frío (TIR de ASTS)
-   * solo se recuperaba pulsando «Reintentar» a mano, aunque el segundo
-   * intento —ya caliente— entraba siempre. El reintento vive DENTRO del
-   * mismo presupuesto: nunca alarga la espera total de la sección.
+   * Relanza la lectura UNA vez si el primer intento FALLA por causa
+   * transitoria (5xx/429/red/timeout del cliente). Sin esto, un panel que
+   * fallaba en frío (TIR de ASTS) solo se recuperaba pulsando
+   * «Reintentar» a mano, aunque el segundo intento —ya caliente— entraba
+   * siempre. El reintento vive DENTRO del mismo presupuesto.
+   *
+   * Nunca se relanza sobre una lectura aún en vuelo: agotar el
+   * presupuesto no es un fallo, es lentitud, y relanzar duplica el
+   * fan-out contra el motor frío (amplificador A11). Lo en vuelo recibe
+   * la gracia de RESEARCH_INFLIGHT_GRACE_MS sobre la promesa original.
    */
   retry?: () => Promise<T>;
 };
@@ -195,17 +229,27 @@ export async function settleResearchBatch<T>(
   return Promise.all(
     promises.map(async (entry) => {
       const startedAt = Date.now();
-      const firstCap = entry.retry
-        ? Math.min(RESEARCH_FIRST_ATTEMPT_MS, Math.floor((budgetMs * 2) / 3))
-        : budgetMs;
-      const first = await attemptWithin(entry.promise, firstCap);
+      // El primer intento dispone del presupuesto entero: caparlo a 8 s
+      // para «dejar sitio» al reintento lanzaba el duplicado sobre la
+      // lectura en vuelo justo cuando el motor estaba frío.
+      const first = await attemptWithin(entry.promise, budgetMs);
       if (first.ok) return { key: entry.key, ok: true, value: first.value };
-      const retryable = first.deadline || isTransientResearchFailure(first.error);
+      if (first.deadline) {
+        // Sigue en vuelo: gracia sobre la promesa ORIGINAL, sin trabajo
+        // nuevo. Si aun así no llega, timeout honesto de la sección.
+        const graceMs = Math.min(RESEARCH_INFLIGHT_GRACE_MS, Math.floor(budgetMs / 2));
+        const graced = graceMs > 0
+          ? await attemptWithin(entry.promise, graceMs)
+          : first;
+        if (graced.ok) return { key: entry.key, ok: true, value: graced.value };
+        return graced.deadline
+          ? { key: entry.key, ok: false, reason: 'timeout' }
+          : { key: entry.key, ok: false, reason: researchFailureReason(graced.error), error: graced.error };
+      }
+      const retryable = isTransientResearchFailure(first.error);
       const remaining = budgetMs - (Date.now() - startedAt) - RESEARCH_RETRY_DELAY_MS;
       if (!entry.retry || !retryable || remaining <= 0) {
-        return first.deadline
-          ? { key: entry.key, ok: false, reason: 'timeout' }
-          : { key: entry.key, ok: false, reason: researchFailureReason(first.error), error: first.error };
+        return { key: entry.key, ok: false, reason: researchFailureReason(first.error), error: first.error };
       }
       await new Promise((resolve) => setTimeout(resolve, RESEARCH_RETRY_DELAY_MS));
       let secondPromise: Promise<T>;
