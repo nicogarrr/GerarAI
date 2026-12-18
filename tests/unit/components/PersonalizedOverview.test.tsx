@@ -24,10 +24,12 @@ const getHomeWatchlistPreview = vi.fn();
 const getHomeOpportunities = vi.fn();
 const getHoldingSignals = vi.fn();
 const getResearchThesisTickers = vi.fn();
-// Resumen de bandeja que viaja en la sección de alertas (ruta real):
-// por defecto leído y a cero; cada test puede ponerlo a null (no llegó
-// a tiempo) o con miles de hechos abiertos.
-let homeBacklog: { openFacts: number; actionRequired: number } | null = { openFacts: 0, actionRequired: 0 };
+// Conteo canónico (campana/bandeja) que viaja en la sección de
+// alertas (ruta real): por defecto leído y a cero; cada test puede
+// ponerlo a null (no llegó a tiempo) o con miles de hechos abiertos.
+type HomeOpenCount = { open: number; critical: number; high: number; medium: number; low: number; info: number };
+const zeroOpenCount: HomeOpenCount = { open: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+let homeOpenCount: HomeOpenCount | null = zeroOpenCount;
 
 vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: (...a: unknown[]) => getPortfolioSummary(...a) }));
 vi.mock('@/lib/actions/alerts.actions', () => ({
@@ -63,8 +65,8 @@ vi.stubGlobal('fetch', (url: RequestInfo | URL): Promise<Response> => {
     const u = String(url);
     if (u.startsWith('/api/home/portfolio')) return homeSectionJson(() => getPortfolioSummary('u1'), null);
     if (u.startsWith('/api/home/alerts')) return homeSectionJson(
-        () => Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({ rules, triggered, backlog: homeBacklog })),
-        { rules: [], triggered: [], backlog: null });
+        () => Promise.all([getUserAlerts(), getRecentTriggeredAlerts(3)]).then(([rules, triggered]) => ({ rules, triggered, openCount: homeOpenCount })),
+        { rules: [], triggered: [], openCount: null });
     if (u.startsWith('/api/home/watchlist')) return homeSectionJson(
         () => getHomeWatchlistPreview(3).then((preview: { unavailable?: boolean }) => {
             if (preview?.unavailable) throw new Error('No se pudo cargar la watchlist');
@@ -117,9 +119,9 @@ const opp = (symbol: string, upside: number, over: Record<string, unknown> = {})
 
 function setup(o: {
     portfolio?: unknown; alerts?: unknown; trig?: unknown; watch?: unknown; opps?: unknown; signals?: unknown; thesis?: unknown;
-    backlog?: { openFacts: number; actionRequired: number } | null;
+    openCount?: HomeOpenCount | null;
 } = {}) {
-    homeBacklog = o.backlog === undefined ? { openFacts: 0, actionRequired: 0 } : o.backlog;
+    homeOpenCount = o.openCount === undefined ? zeroOpenCount : o.openCount;
     getPortfolioSummary.mockImplementation(() => (o.portfolio instanceof Error ? Promise.reject(o.portfolio) : Promise.resolve(o.portfolio ?? summary([]))));
     getUserAlerts.mockImplementation(() => (o.alerts instanceof Error ? Promise.reject(o.alerts) : Promise.resolve(o.alerts ?? [])));
     getRecentTriggeredAlerts.mockImplementation(() => Promise.resolve(o.trig ?? []));
@@ -1015,7 +1017,7 @@ describe('PersonalizedOverview', () => {
         // agotado) y 0 reglas propias, Inicio caía en «No tienes alertas
         // configuradas / Crea tu primera alerta» aunque la bandeja
         // contara miles de eventos automáticos.
-        setup({ backlog: null });
+        setup({ openCount: null });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
         expect(within(alertsCard).queryByRole('link', { name: 'Crear la primera alerta' })).toBeNull();
@@ -1024,7 +1026,7 @@ describe('PersonalizedOverview', () => {
     });
 
     it('con reglas y resumen de bandeja no leído no dice «sin avisos»', async () => {
-        setup({ alerts: [rule('1')], backlog: null });
+        setup({ alerts: [rule('1')], openCount: null });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
         expect(within(alertsCard).queryByText(/sin avisos visibles/)).toBeNull();
@@ -1034,27 +1036,37 @@ describe('PersonalizedOverview', () => {
     });
 
     it('sin reglas propias pero con hechos abiertos enseña el conteo de la bandeja', async () => {
-        setup({ backlog: { openFacts: 2211, actionRequired: 0 } });
+        setup({ openCount: { open: 2211, critical: 0, high: 0, medium: 1000, low: 1000, info: 211 } });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
-        expect(within(alertsCard).getByText(/2\.211 hechos abiertos · ninguno requiere acción hoy/)).toBeVisible();
+        expect(within(alertsCard).getByText(/2\.211 hechos abiertos · ninguno por revisar \(crítica\/alta\)/)).toBeVisible();
         expect(within(alertsCard).queryByRole('link', { name: 'Crear la primera alerta' })).toBeNull();
     });
 
     it('un solo hecho abierto concuerda en singular en el pie de Alertas', async () => {
         // Antes: «1 hechos abiertos · 1 requieren acción hoy».
-        setup({ backlog: { openFacts: 1, actionRequired: 1 } });
+        setup({ openCount: { open: 1, critical: 1, high: 0, medium: 0, low: 0, info: 0 } });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
-        expect(within(alertsCard).getByText(/1 hecho abierto · 1 requiere acción hoy \(crítica\/alta\)\./)).toBeVisible();
+        expect(within(alertsCard).getByText(/1 hecho abierto · 1 por revisar \(crítica\/alta\)\./)).toBeVisible();
         expect(within(alertsCard).queryByText(/1 hechos|1 requieren/)).toBeNull();
     });
 
     it('un solo hecho sin acción concuerda en singular en el pie de Alertas', async () => {
-        setup({ backlog: { openFacts: 1, actionRequired: 0 } });
+        setup({ openCount: { open: 1, critical: 0, high: 0, medium: 1, low: 0, info: 0 } });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
-        expect(within(alertsCard).getByText(/1 hecho abierto · no requiere acción hoy\./)).toBeVisible();
+        expect(within(alertsCard).getByText(/1 hecho abierto · ninguno por revisar \(crítica\/alta\)\./)).toBeVisible();
+    });
+
+    it('el contador de Inicio es el de la campana: 74 por revisar, no el 3 del backlog', async () => {
+        // Re-test 2026-12-18 (308a2adc): Inicio «3 requieren acción
+        // hoy» frente a campana 74. Misma fuente y etiqueta ahora.
+        setup({ openCount: { open: 4660, critical: 20, high: 54, medium: 2000, low: 1500, info: 1086 } });
+        await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByText(/4\.660 hechos abiertos · 74 por revisar \(crítica\/alta\)\./)).toBeVisible();
+        expect(within(alertsCard).queryByText(/requieren acción hoy/)).toBeNull();
     });
 
     it('error de alertas con Reintentar propio', async () => {
