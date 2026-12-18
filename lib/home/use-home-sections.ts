@@ -176,6 +176,33 @@ export const FIRST_SNAPSHOT_CAP_MS = 3_000;
 /** Lecturas que forman la primera foto: alimentan titular y contadores. */
 type PrimarySectionKey = 'portfolio' | 'alerts' | 'watchlist' | 'thesis';
 
+/**
+ * Coordinación mutable de la foto de primera carga: publicaciones
+ * retenidas hasta que la foto esté completa y marca de ya publicada.
+ * No es dato de render (nada de esto se pinta), así que vive en un
+ * useRef: mutarlo no dispara renders y es lo que react-hooks/
+ * immutability exige — antes era un useState mutado en sitio
+ * (snapshot.revealed = true, pending.set/clear) y el gate lo marcaba
+ * como error. Lo único de la foto que sí se pinta —qué lecturas
+ * participan, para saber si la primera carga ya se publicó— va en
+ * estado (snapshotMeta), porque el render no debe leer refs.
+ */
+interface FirstSnapshot {
+    userId: string;
+    participants: PrimarySectionKey[];
+    pending: Map<PrimarySectionKey, () => void>;
+    revealed: boolean;
+}
+
+function primaryParticipants(enabled: HomeSectionEnabled): PrimarySectionKey[] {
+    return (['portfolio', 'alerts', 'watchlist', 'thesis'] as PrimarySectionKey[])
+        .filter((key) => enabled[key]);
+}
+
+function createFirstSnapshot(userId: string, participants: PrimarySectionKey[]): FirstSnapshot {
+    return { userId, participants, pending: new Map(), revealed: false };
+}
+
 export function useHomeSections(userId: string, enabled: HomeSectionEnabled = ALL_SECTIONS_ENABLED): HomeSections {
     const [retryTokens, setRetryTokens] = useState<Record<SectionKey, number>>(EMPTY_RETRY_TOKENS);
     const [portfolioSummary, setPortfolioSummary] = useState<PortfolioSummary | null>(null);
@@ -230,35 +257,49 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
      * tope) se ejecutan juntas en el mismo tick y React pinta una sola
      * foto. Cambiar de cuenta crea una foto nueva: la anterior no puede
      * publicar sobre la nueva (los efectos abortan y `active` descarta).
+     *
+     * Participantes y cuenta van en estado porque el render los lee
+     * (firstLoadSettled); se congelan al montar y solo se recrean al
+     * cambiar de cuenta, con las lecturas activas de ese momento —que
+     * una sección se muestre u oculte después en Personalizar no altera
+     * la foto, igual que antes—. La coordinación mutable (pending,
+     * revealed) va en el ref, que solo se toca en efectos y callbacks.
      */
-    const [snapshot, setSnapshot] = useState(() => ({
+    const [snapshotMeta, setSnapshotMeta] = useState(() => ({
         userId,
-        participants: (['portfolio', 'alerts', 'watchlist', 'thesis'] as PrimarySectionKey[])
-            .filter((key) => enabled[key]),
-        pending: new Map<PrimarySectionKey, () => void>(),
-        revealed: false,
+        participants: primaryParticipants(enabled),
     }));
-    if (snapshot.userId !== userId) {
-        setSnapshot({
-            userId,
-            participants: (['portfolio', 'alerts', 'watchlist', 'thesis'] as PrimarySectionKey[])
-                .filter((key) => enabled[key]),
-            pending: new Map<PrimarySectionKey, () => void>(),
-            revealed: false,
-        });
+    if (snapshotMeta.userId !== userId) {
+        setSnapshotMeta({ userId, participants: primaryParticipants(enabled) });
     }
+    const snapshotRef = useRef<FirstSnapshot>(
+        createFirstSnapshot(snapshotMeta.userId, snapshotMeta.participants),
+    );
+    // Al cambiar de cuenta, la foto del ref se recrea para la cuenta
+    // nueva. Este efecto se declara antes que el tope y que las lecturas
+    // primarias a propósito: los efectos corren en orden de declaración,
+    // así que cuando una lectura arranca (inFirstSnapshot) o resuelve
+    // (publishPrimary) el ref ya es el de su cuenta. En el montaje el
+    // ref ya nace con la cuenta y los participantes correctos y esto
+    // no hace nada; tampoco recrea la foto si solo cambia `enabled`.
+    useEffect(() => {
+        if (snapshotRef.current.userId !== snapshotMeta.userId) {
+            snapshotRef.current = createFirstSnapshot(snapshotMeta.userId, snapshotMeta.participants);
+        }
+    }, [snapshotMeta]);
     const [snapshotSettledFor, setSnapshotSettledFor] = useState<string | null>(null);
-    const firstLoadSettled = snapshot.participants.length === 0
+    const firstLoadSettled = snapshotMeta.participants.length === 0
         || snapshotSettledFor === userId;
 
     const revealFirstSnapshot = useCallback(() => {
+        const snapshot = snapshotRef.current;
         if (snapshot.revealed) return;
         snapshot.revealed = true;
         const publications = [...snapshot.pending.values()];
         snapshot.pending.clear();
         for (const publish of publications) publish();
         setSnapshotSettledFor(snapshot.userId);
-    }, [snapshot]);
+    }, []);
 
     /**
      * Publica el resultado de una lectura primaria: retenido hasta que la
@@ -267,25 +308,28 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
      * formaban la foto inicial (mostradas después en Personalizar).
      */
     const publishPrimary = useCallback((key: PrimarySectionKey, firstLoad: boolean, publish: () => void) => {
+        const snapshot = snapshotRef.current;
         if (!firstLoad || snapshot.revealed || !snapshot.participants.includes(key)) {
             publish();
             return;
         }
         snapshot.pending.set(key, publish);
         if (snapshot.pending.size >= snapshot.participants.length) revealFirstSnapshot();
-    }, [snapshot, revealFirstSnapshot]);
+    }, [revealFirstSnapshot]);
 
     /** ¿Esta lectura forma parte de la foto aún sin publicar? */
-    const inFirstSnapshot = useCallback((key: PrimarySectionKey, firstLoad: boolean) =>
-        firstLoad && !snapshot.revealed && snapshot.participants.includes(key), [snapshot]);
+    const inFirstSnapshot = useCallback((key: PrimarySectionKey, firstLoad: boolean) => {
+        const snapshot = snapshotRef.current;
+        return firstLoad && !snapshot.revealed && snapshot.participants.includes(key);
+    }, []);
 
     // Tope de sincronización: una lectura atascada no deja Inicio en
     // esqueleto (ver FIRST_SNAPSHOT_CAP_MS). Se arma por cuenta/foto.
     useEffect(() => {
-        if (snapshot.participants.length === 0 || snapshotSettledFor === snapshot.userId) return;
+        if (snapshotMeta.participants.length === 0 || snapshotSettledFor === snapshotMeta.userId) return;
         const timer = setTimeout(revealFirstSnapshot, FIRST_SNAPSHOT_CAP_MS);
         return () => clearTimeout(timer);
-    }, [snapshot, snapshotSettledFor, revealFirstSnapshot]);
+    }, [snapshotMeta, snapshotSettledFor, revealFirstSnapshot]);
 
     const retrySection = (section: SectionKey) => {
         setRetrying((flags) => ({ ...flags, [section]: true }));
