@@ -68,6 +68,11 @@ export default function LandingMockup() {
                 </span>
             </p>
 
+            {/* Alto reservado del marco que el viewport va a elegir: el
+                SSR pinta PC y al hidratar móvil/tablet cambian a su
+                marco, mucho más alto; sin reserva todo lo de debajo
+                saltaba de golpe (carga por fases en la portada). */}
+            <div data-landing-mockup-frame className="min-h-[25.5rem] sm:min-h-[28.5rem] lg:min-h-0">
             {device === 'pc' ? (
                 <figure className="overflow-hidden rounded-xl border border-gray-700/60 bg-surface-1 shadow-2xl shadow-black/50">
                     <div
@@ -78,12 +83,17 @@ export default function LandingMockup() {
                         <span className="h-2.5 w-2.5 rounded-full bg-gray-600" />
                         <span className="h-2.5 w-2.5 rounded-full bg-gray-600" />
                     </div>
+                    {/* Sin priority: en móvil/tablet esta captura se
+                        sustituye al hidratar por la de su marco, y el
+                        preload la descargaba igualmente compitiendo
+                        con CSS/fuentes. Lazy deja que el cambio de
+                        marco llegue antes de pedirla; en escritorio
+                        está junto al primer pantallazo y carga igual. */}
                     <Image
                         alt={t('landing.hero.shotDesktopAlt')}
                         className="block h-auto w-full"
                         width={1440}
                         height={900}
-                        priority
                         sizes="(min-width: 1024px) 1024px, 100vw"
                         src="/landing/ficha-pc.png"
                     />
@@ -156,6 +166,7 @@ export default function LandingMockup() {
                     </div>
                 </figure>
             ) : null}
+            </div>
         </div>
     );
 }

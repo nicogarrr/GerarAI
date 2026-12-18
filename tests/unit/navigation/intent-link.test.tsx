@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
     usePathname: () => '/inicio',
@@ -15,6 +15,12 @@ vi.mock('next/link', () => ({
 import IntentLink from '@/components/layout/IntentLink';
 
 describe('IntentLink', () => {
+    afterEach(() => {
+        cleanup();
+        window.history.pushState({}, '', '/');
+        vi.useRealTimers();
+    });
+
     it('un toque seguido de eventos de ratón sintetizados no habilita la precarga', () => {
         const onMouseEnter = vi.fn();
         const onFocus = vi.fn();
@@ -64,6 +70,35 @@ describe('IntentLink', () => {
         render(<IntentLink href="/inicio">Inicio</IntentLink>);
         const link = screen.getByRole('link');
         fireEvent.click(link);
+        expect(link).not.toHaveAttribute('data-nav-pending');
+    });
+
+    it('misma ruta con otra query sí anuncia navegación y apaga el destino tocado', () => {
+        window.history.pushState({}, '', '/inicio?tab=movimientos');
+        render(<IntentLink href="/inicio">Inicio</IntentLink>);
+        const link = screen.getByRole('link');
+        fireEvent.click(link);
+        expect(link).toHaveAttribute('data-nav-pending', 'true');
+        expect(link.className).toContain('opacity-60');
+    });
+
+    it('destino con ancla en la misma ruta y query no anuncia navegación', () => {
+        window.history.pushState({}, '', '/inicio');
+        render(<IntentLink href="/inicio#resumen">Resumen</IntentLink>);
+        const link = screen.getByRole('link');
+        fireEvent.click(link);
+        expect(link).not.toHaveAttribute('data-nav-pending');
+    });
+
+    it('la llegada a misma ruta con otra query y ancla retira el aviso sin esperar al techo', () => {
+        vi.useFakeTimers();
+        window.history.pushState({}, '', '/inicio');
+        render(<IntentLink href="/inicio?tab=otra#resumen">Otra pestaña</IntentLink>);
+        const link = screen.getByRole('link');
+        fireEvent.click(link);
+        expect(link).toHaveAttribute('data-nav-pending', 'true');
+        window.history.pushState({}, '', '/inicio?tab=otra#resumen');
+        vi.advanceTimersByTime(250);
         expect(link).not.toHaveAttribute('data-nav-pending');
     });
 

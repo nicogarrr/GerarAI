@@ -34,7 +34,7 @@ export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'pre
     const pathname = usePathname();
     const pendingFrom = useRef<string | null>(null);
     const pendingTo = useRef<string | null>(null);
-    const { onPointerEnter, onFocus, onClick, children, ...rest } = props;
+    const { onPointerEnter, onFocus, onClick, children, className, ...rest } = props;
 
     // La navegacion ha llegado (o se ha ido a otra ruta): fuera la barra.
     useEffect(() => {
@@ -80,18 +80,36 @@ export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'pre
         if (rest.target && rest.target !== '_self') return;
         const href = typeof rest.href === 'string' ? rest.href : null;
         if (!href || !href.startsWith('/') || href.startsWith('//')) return;
-        // Mismo destino (con su query): no hay navegacion que anunciar.
+        // Mismo destino (misma ruta y query; el ancla llega al instante):
+        // no hay navegacion que anunciar. Misma ruta con OTRA query sí
+        // navega (p. ej. /portfolio desde /portfolio?tab=movimientos
+        // limpia la pestaña): antes se tragaba el aviso y el toque
+        // parecía muerto hasta que llegaba el RSC.
+        let target: URL;
+        try {
+            target = new URL(href, window.location.origin);
+        } catch {
+            return;
+        }
         const current = `${window.location.pathname}${window.location.search}`;
-        if (href === current || href === window.location.pathname || href === pathname) return;
+        const destination = `${target.pathname}${target.search}`;
+        if (destination === current) return;
         pendingFrom.current = pathname;
-        pendingTo.current = href;
+        // Sin ancla: la llegada se comprueba contra ruta+query, y un
+        // destino con #seccion nunca igualaba la URL observada, así que
+        // la barra se quedaba puesta los 15 s enteros ya en destino.
+        pendingTo.current = destination;
         setPending(true);
     };
 
+    // El destino tocado se apaga al instante (opacity-60): la barra
+    // superior sola (2 px) no se lee como «este botón ya va», sobre
+    // todo en la barra inferior móvil, y se volvía a tocar.
     return (
         <Link
             {...rest}
             prefetch={intent ? true : false}
+            className={pending ? `${className ?? ''} opacity-60` : className}
             aria-busy={pending || undefined}
             data-nav-pending={pending || undefined}
             onPointerEnter={(event) => {
