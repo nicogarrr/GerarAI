@@ -426,8 +426,8 @@ def test_poll_once_applies_callbacks_and_persists_offset(
         company_id=other_company.id,
         version=1,
         status="draft",
-        thesis_markdown="# T2",
-        executive_summary="Otra tesis.",
+        thesis_markdown="# Tesis\n\nIngresos reportados con margen estable y caja positiva.",
+        executive_summary="Resumen con contenido real suficiente para decidir.",
     )
     db.add(other)
     db.commit()
