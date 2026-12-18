@@ -628,7 +628,10 @@ def sec_ifrs_metric_map_for(ifrs_facts: dict[str, Any]) -> list[tuple[str, list[
 #    net_debt se deriva (total_debt - caja, paridad SEC/FMP) y la cobertura por ejercicio queda en
 #    document.metadata_["esef_debt_coverage"]. Sin esto ND/EBITDA no aplicaba a Europa pese a haber
 #    deuda, caja y EBITDA en el mismo filing.
-ESEF_INGESTION_RULES_VERSION = 10  # v10 (15-dic-2026): deuda ESEF borrowings+lease, net_debt y cobertura
+# 11 (19-dic-2026): el BPA basico ESEF se guarda como eps_basic; antes rellenaba eps_diluted en los
+#    ejercicios sin BPA diluido y Finanzas lo pintaba como diluido mientras la dilucion solo tenia
+#    acciones basicas derivadas (esef_shares ya separaba ambas vias).
+ESEF_INGESTION_RULES_VERSION = 11  # v11 (19-dic-2026): BPA basico en eps_basic, nunca como eps_diluted
 
 ESEF_METRIC_MAP: list[tuple[str, list[str], str]] = [
     # RevenueFromContractsWithCustomers: emisores que solo etiquetan la cifra
@@ -650,7 +653,10 @@ ESEF_METRIC_MAP: list[tuple[str, list[str], str]] = [
     ("interest_expense",  ["ifrs-full:InterestExpense", "ifrs-full:FinanceCosts"],                       "iso4217:EUR"),
     ("depreciation_amortization", ["ifrs-full:DepreciationAndAmortisationExpense",
                                    "ifrs-full:AdjustmentsForDepreciationAndAmortisationExpense"],        "iso4217:EUR"),
-    ("eps_diluted",       ["ifrs-full:DilutedEarningsLossPerShare", "ifrs-full:BasicEarningsLossPerShare"], "iso4217:EUR/xbrli:shares"),
+    # BPA diluido y basico son magnitudes distintas (IAS 33): el basico no
+    # rellena eps_diluted (paridad con SEC_IFRS_METRIC_MAP y esef_shares).
+    ("eps_diluted",       ["ifrs-full:DilutedEarningsLossPerShare"],                                          "iso4217:EUR/xbrli:shares"),
+    ("eps_basic",         ["ifrs-full:BasicEarningsLossPerShare"],                                            "iso4217:EUR/xbrli:shares"),
     ("total_assets",      ["ifrs-full:Assets"],                                                          "iso4217:EUR"),
     ("total_liabilities", ["ifrs-full:Liabilities"],                                                     "iso4217:EUR"),
     ("total_equity",      ["ifrs-full:EquityAttributableToOwnersOfParent", "ifrs-full:Equity"],          "iso4217:EUR"),
