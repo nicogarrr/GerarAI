@@ -7,6 +7,7 @@ import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { buildAllocationSlices, valuedOpenHoldings } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
 import { CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS, cashBusinessLag, cashFreshness } from './PortfolioDataNotice';
 import { netWorthBreakdown, portfolioAsOfDeclaration, portfolioAsOfWithQuality, portfolioSnapshotLag } from '@/lib/portfolio/cartera-canonical';
 import { headlineReturnUnavailableText } from '@/lib/portfolio/headline-return-reason';
@@ -15,6 +16,21 @@ import { InfoTip } from '@/components/ui/info-tip';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
 
 type TearsheetStream = Promise<{ value: PortfolioTearsheetType | null; error: string | null }>;
+
+/**
+ * Carga de una tarjeta del resumen: antes el fallback era un «—» pelado,
+ * indistinguible del «sin datos» final y sin plazo ni anuncio; la tarjeta se
+ * veía vacía mientras llegaba el tearsheet. Ahora declara la carga en la
+ * misma línea de la cifra, sin mover la tarjeta.
+ */
+function GlanceLoading({ label }: { label: string }) {
+    return (
+        <p role="status" aria-busy="true" className="flex min-h-7 items-center gap-2 text-sm font-medium text-gray-300 sm:min-h-8">
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin text-teal-400" />
+            {label}
+        </p>
+    );
+}
 
 // Celda de riesgo: lee el tearsheet tolerante dentro de su <Suspense>. Con
 // historial insuficiente la caída máxima no se pinta (con 2 sesiones es
@@ -219,7 +235,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
                         <p className="max-w-xs text-sm">{ti('portfolio.summary.headlineReturnHelp')}</p>
                     </InfoTip>
                 </p>
-                <Suspense fallback={<p className="text-xl font-bold text-gray-500 sm:text-2xl">—</p>}>
+                <Suspense fallback={<GlanceLoading label={ti('common.states.loading')} />}>
                     <HeadlineReturnCell summary={summary} promise={tearsheet} />
                 </Suspense>
             </div>
@@ -240,7 +256,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.glance.risk')}</p>
-                <Suspense fallback={<p className="text-xl font-bold text-gray-500 sm:text-2xl">—</p>}>
+                <Suspense fallback={<GlanceLoading label={ti('common.states.loading')} />}>
                     <RiskCell promise={tearsheet} />
                 </Suspense>
             </div>
