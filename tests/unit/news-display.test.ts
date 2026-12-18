@@ -759,3 +759,47 @@ describe('related como lista del agregador: atribución, dedupe y selección', (
         expect(newsGenreTier('Por qué vendería Acme tras los resultados')).toBe(2);
     });
 });
+
+describe('dedupe: cifras de la historia agrupada y atribución en cobertura', () => {
+    it('la copia material absorbida manda en materialidad/impacto/revisión, no la republicación reciente', () => {
+        const reciente = {
+            title: 'Acme signs satellite coverage agreement for emergency responders',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/1',
+            date: '2026-12-18T12:00:00Z', coverage_count: null, coverage: null, summary: 'The agreement expands satellite coverage for first responders using direct to cell technology across rural areas during emergencies and natural disasters nationwide this year.',
+            materiality_score: 5, impact_direction: 'neutral', requires_update: false,
+        };
+        const material = {
+            title: 'Acme satellite agreement expands emergency responder coverage',
+            ticker: 'GLBX', source: 'EFE', url: 'https://b.example/2',
+            date: '2026-12-17T12:00:00Z', coverage_count: null, coverage: null, summary: 'The agreement expands satellite coverage for first responders using direct to cell technology across rural areas during emergencies and natural disasters nationwide this year.',
+            materiality_score: 9, impact_direction: 'positive', requires_update: true,
+        };
+        const out = dedupeNewsEvents<NewsDedupeEvent>([reciente, material]);
+        expect(out).toHaveLength(1);
+        expect(out[0].materiality_score).toBe(9);
+        expect(out[0].impact_direction).toBe('positive');
+        expect(out[0].requires_update).toBe(true);
+        // La atribución de la copia absorbida (el socio) no desaparece.
+        expect(out[0].coverage?.[0].ticker).toBe('GLBX');
+    });
+
+    it('impacto mixto si las copias del mismo género discrepan; la opinión no tiñe el hecho', () => {
+        const hecho = {
+            title: 'Acme reports earnings and cuts guidance for the year',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/earnings',
+            date: '2026-12-18T12:00:00Z', coverage_count: null, coverage: null, summary: 'Acme reported quarterly earnings below estimates and cut its full year guidance citing weaker demand across its main markets during the second half of the year.',
+            materiality_score: 8, impact_direction: 'negative', requires_update: true,
+        };
+        const opinion = {
+            title: 'Why I am buying Acme after the earnings guidance headlines',
+            ticker: 'ACME', source: 'Motley Fool', url: 'https://b.example/opinion',
+            date: '2026-12-18T13:00:00Z', coverage_count: null, coverage: null, summary: 'Acme reported quarterly earnings below estimates and cut its full year guidance citing weaker demand across its main markets during the second half of the year.',
+            materiality_score: 2, impact_direction: 'positive', requires_update: false,
+        };
+        const out = dedupeNewsEvents<NewsDedupeEvent>([opinion, hecho]);
+        expect(out).toHaveLength(1);
+        expect(out[0].title).toBe(hecho.title);
+        expect(out[0].impact_direction).toBe('negative');
+        expect(out[0].materiality_score).toBe(8);
+    });
+});

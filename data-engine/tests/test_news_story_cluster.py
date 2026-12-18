@@ -91,6 +91,8 @@ def test_misma_historia_reescrita_se_agrupa_con_cobertura():
             "source": "TradingView",
             "url": "https://tradingview.example/1",
             "title": "JPMorgan brings deposit token JPM Coin to Ethereum for institutional clients",
+            # Atribución de la copia absorbida, declarada en cobertura.
+            "ticker": "JPM",
         }
     ]
 

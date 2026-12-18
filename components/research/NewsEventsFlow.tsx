@@ -277,6 +277,9 @@ function CoverageList({ event, t, locale }: { event: ResearchNewsEvent; t: Trans
               ) : (
                 <span>{name}</span>
               )}
+              {item.ticker && item.ticker !== event.ticker ? (
+                <span className="text-gray-500"> · {item.ticker}</span>
+              ) : null}
               {item.title ? <span className="block text-gray-500">{item.title}</span> : null}
             </li>
           );

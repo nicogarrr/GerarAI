@@ -99,7 +99,13 @@ export type NewsDedupeEvent = {
      *  permiten agrupar reescrituras del mismo hecho sin perder fuentes. */
     date?: string | null;
     coverage_count?: number | null;
-    coverage?: Array<{ source?: string | null; url?: string | null; title?: string | null }> | null;
+    coverage?: Array<{ source?: string | null; url?: string | null; title?: string | null; ticker?: string | null }> | null;
+    /** Cifras de la fila tal como las sirve el backend: al agrupar en
+     *  cliente se agregan a nivel de historia (ver dedupeNewsEvents),
+     *  no quedan las de la copia representante por casualidad. */
+    materiality_score?: number | null;
+    impact_direction?: string | null;
+    requires_update?: boolean | null;
 };
 
 /** Tickers relacionados tal como los entrega el agregador: Finnhub manda
@@ -521,6 +527,10 @@ export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
             source: absorbedEvent.source ?? null,
             url: absorbedEvent.url ?? null,
             title: absorbedEvent.original_headline ?? absorbedEvent.title ?? null,
+            // Atribución de la copia absorbida: la misma historia llega
+            // atribuida al socio del acuerdo y ese ticker no desaparece
+            // tras el del representante.
+            ticker: absorbedEvent.ticker ?? null,
         };
         representative.coverage = [
             ...(representative.coverage ?? []),
@@ -561,6 +571,36 @@ export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
         const all = [...matches, event];
         const bestTier = Math.min(...all.map(tierOf));
         const representative = all.find((candidate) => tierOf(candidate) === bestTier) as T;
+        // Cifras de la historia agrupada, espejo del backend
+        // (_cluster_served_fields): solo contribuyen las copias del
+        // mejor género presente (la opinión absorbida no sube ni tiñe
+        // el hecho); materialidad = máxima de esas copias, impacto =
+        // «mixed» si conviven positivo y negativo, revisión = la de
+        // cualquier copia contribuyente. Sin esto, deduplicar en
+        // cliente dejaba el 5/10 sin revisión de la republicación
+        // reciente tapando la copia 9/10 de la misma historia.
+        const everyone = [...new Set([
+            ...all,
+            ...all.flatMap((candidate) => members.get(candidate) ?? []),
+        ])];
+        const contributing = everyone.filter((candidate) => tierOf(candidate) === bestTier);
+        const scores = contributing
+            .map((candidate) => candidate.materiality_score)
+            .filter((score): score is number => typeof score === 'number' && Number.isFinite(score));
+        if (scores.length > 0) representative.materiality_score = Math.max(...scores);
+        const directions = new Set(contributing
+            .map((candidate) => candidate.impact_direction)
+            .filter((direction) => direction === 'positive' || direction === 'negative' || direction === 'mixed'));
+        if (directions.has('mixed') || (directions.has('positive') && directions.has('negative'))) {
+            representative.impact_direction = 'mixed';
+        } else if (directions.size === 1) {
+            representative.impact_direction = [...directions][0];
+        }
+        if (contributing.some((candidate) => typeof candidate.requires_update === 'boolean')) {
+            representative.requires_update = contributing.some(
+                (candidate) => candidate.requires_update === true,
+            );
+        }
         const firstPosition = Math.min(...matches.map((match) => out.indexOf(match)));
         for (const match of matches) out.splice(out.indexOf(match), 1);
         out.splice(firstPosition, 0, representative);
