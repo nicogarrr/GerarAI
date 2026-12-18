@@ -57,6 +57,28 @@ export const WATCHLIST_MONITOR_TIMEOUT_MS = 7000;
  */
 export const WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS = 3500;
 
+/**
+ * Cotización extendida (pre/post-mercado) de las listas de Cartera y
+ * Watchlist: es una línea complementaria por fila, no la lectura esencial.
+ * Sin tope propio caía en el presupuesto global de researchRequest (15 s)
+ * MÁS su reintento tras timeout (1 s + 8 s), y el lote lanzaba hasta 100
+ * símbolos EN PARALELO: con el motor lento o caído, una sola carga de
+ * lista apilaba hasta 200 ejecuciones de la misma lectura complementaria
+ * sobre el backend que no cancela las abortadas (amplificador A11),
+ * compitiendo con las lecturas esenciales de la misma pantalla. El
+ * backend cachea 60 s por símbolo y su lectura en frío espera a Yahoo
+ * con topes de ~3 s: 4 s por símbolo y sin reintento basta; el lote va
+ * con concurrencia acotada (como el monitor) y un plazo total tras el
+ * que los símbolos no empezados resuelven a null —la línea no pinta,
+ * igual que ante un fallo— en vez de seguir encolando trabajo. Los que
+ * sí llegaron se conservan: degradación parcial, nunca todo-o-nada.
+ */
+export const EXTENDED_QUOTE_TIMEOUT_MS = 4000;
+/** Símbolos del lote extendido en vuelo a la vez: ni uno (serie lenta) ni 100. */
+export const EXTENDED_QUOTES_CONCURRENCY = 6;
+/** Plazo total del lote: pasado, no se empieza ningún símbolo más. */
+export const EXTENDED_QUOTES_DEADLINE_MS = 8000;
+
 export type BudgetedRead<T> = { value: T | null; timedOut: boolean };
 
 /**
