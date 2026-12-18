@@ -21,7 +21,9 @@
     "analysisLink": "Ver el análisis de noticias",
     "empty": "No hay noticias disponibles en este momento.",
     "generalMarket": "Mercado general",
-    "noDate": "Fecha no disponible"
+    "noDate": "Fecha no disponible",
+    "mentioned": "Mencionada",
+    "relatedHolding": "Relacionada en tu cartera:"
   },
   "attention": {
     "title": "Requieren atención",
