@@ -7,6 +7,7 @@ import {
     excludeShownGuideNews,
     newsDedupeKeys,
     newsDisplayTitle,
+    newsGenreTier,
     type NewsDedupeEvent,
     orderedDedupedNewsEvents,
     selectNewsArticles,
@@ -645,5 +646,64 @@ describe('selectNewsArticles: jerarquía de cartera (Inicio/Hoy)', () => {
         const b = art('', 300, 'Stocks climb after jobs report', 'https://news.example/b');
         expect(selectNewsArticles([a, b], undefined, 6).map((x) => x.url))
             .toEqual(['https://news.example/b', 'https://news.example/a']);
+    });
+});
+
+describe('jerarquía editorial: hecho > analista/rumor > opinión/lista (Hoy/Inicio)', () => {
+    const body =
+        'The agreement expands satellite coverage for first responders using direct to cell ' +
+        'technology across rural areas during emergencies and natural disasters nationwide this year.';
+
+    it('clasifica el género por el titular, como el backend', () => {
+        expect(newsGenreTier('Iberdrola firma un acuerdo solar en España')).toBe(0);
+        expect(newsGenreTier('NVDA analyst raises price target ahead of earnings')).toBe(1);
+        expect(newsGenreTier('NVDA reportedly considering a major acquisition')).toBe(1);
+        expect(newsGenreTier('5 stocks to buy right now')).toBe(2);
+        expect(newsGenreTier('Why I sold NVDA after the headlines')).toBe(2);
+        // La nota con el hecho duro declarado no es solo analista.
+        expect(newsGenreTier('NVDA reports earnings and cuts guidance')).toBe(0);
+    });
+
+    it('la opinión republicada después no tapa el hecho de la misma historia', () => {
+        const opinion = {
+            headline: 'Why I am buying AST SpaceMobile after the FirstNet satellite deal',
+            url: 'https://a.example/opinion', source: 'Motley Fool',
+            summary: body, related: 'ASTS', datetime: 1_700_000_100,
+        };
+        const hecho = {
+            headline: 'AT&T and AST SpaceMobile expand FirstNet satellite coverage nationwide',
+            url: 'https://b.example/hecho', source: 'Reuters',
+            summary: body, related: 'T', datetime: 1_700_000_000,
+        };
+        const out = dedupeArticles([opinion, hecho]);
+        expect(out).toHaveLength(1);
+        expect(out[0].url).toBe('https://b.example/hecho');
+    });
+
+    it('en Hoy el hueco de cada símbolo lo ocupa el hecho, no la lista de hoy', () => {
+        const lista = {
+            headline: '5 stocks to buy right now for earnings growth',
+            url: 'https://a.example/lista', source: 'Motley Fool',
+            summary: 'A list mentioning NVDA among other names for the month ahead in detail.',
+            related: 'NVDA', datetime: 1_700_000_200,
+        };
+        const hecho = {
+            headline: 'NVIDIA reports earnings and raises guidance for the year',
+            url: 'https://b.example/resultados', source: 'Reuters',
+            summary: 'NVIDIA reported quarterly earnings above estimates and raised guidance.',
+            related: 'NVDA', datetime: 1_700_000_000,
+        };
+        const ibe = {
+            headline: 'Iberdrola firma un acuerdo solar de largo plazo en España',
+            url: 'https://c.example/ibe', source: 'EFE',
+            summary: 'Iberdrola firmó un acuerdo solar de largo plazo con clientes industriales.',
+            related: 'IBE.MC', datetime: 1_699_900_000,
+        };
+        // Dos huecos, dos empresas: antes entraban la lista (más
+        // reciente) e Iberdrola y el hecho NVDA quedaba fuera.
+        const selected = selectNewsArticles([lista, hecho, ibe], ['NVDA', 'IBE.MC'], 2);
+        expect(selected.map((a) => a.url).sort()).toEqual([
+            'https://b.example/resultados', 'https://c.example/ibe',
+        ]);
     });
 });
