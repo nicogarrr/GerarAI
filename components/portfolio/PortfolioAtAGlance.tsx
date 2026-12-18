@@ -116,8 +116,16 @@ export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }
     const freshness = summary.quality ? cashFreshness(summary.quality) : null;
     const breakdown = netWorthBreakdown(summary);
     const asOf = portfolioAsOfWithQuality(summary, freshness);
-    const lag = asOf.kind === 'mixed' ? portfolioSnapshotLag(asOf.cash, asOf.positions) : null;
-    const businessLag = asOf.kind === 'mixed' ? cashBusinessLag(asOf.cash, asOf.positions) : null;
+    // El desfase se mide como en la línea de frescura: caja más antigua
+    // contra posición MÁS RECIENTE. asOf.positions es el corte declarado
+    // (data_as_of, la posición más antigua), así que con posiciones
+    // mezcladas (15 y 17 dic, caja del 11) el titular medía 2 días
+    // hábiles y callaba mientras el aviso de frescura sí avisaba de que
+    // la caja ya quedaba fuera de la foto. Sin quality, manda asOf.
+    const lagCash = freshness?.cashDate ?? (asOf.kind === 'mixed' ? asOf.cash : null);
+    const lagPositions = freshness?.positionsNewest ?? (asOf.kind === 'mixed' ? asOf.positions : null);
+    const lag = lagCash && lagPositions ? portfolioSnapshotLag(lagCash, lagPositions) : null;
+    const businessLag = lagCash && lagPositions ? cashBusinessLag(lagCash, lagPositions) : null;
     const reconciliationDiff = summary.totalValue - (breakdown.equityValue + breakdown.cashNet);
     const format = (value: number) => Number.isFinite(value)
         ? f.formatMoney(value, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
