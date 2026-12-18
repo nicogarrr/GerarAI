@@ -17,7 +17,7 @@ import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
 import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
-import { TimedFallback } from '@/components/ui/degraded-state';
+import { DegradedState, TimedFallback } from '@/components/ui/degraded-state';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
 import { ExperienceLevelLink } from '@/components/ui/experience-mode';
 /**
@@ -38,10 +38,13 @@ function TimedTabFallback({ skeleton, timeoutMs }: { skeleton: ReactNode; timeou
     );
 }
 
-const NavChartLoading = () => {
+export const NavChartLoading = () => {
     const ti = useT();
     return (
-        <div className="h-full w-full animate-pulse rounded-lg border border-gray-800 bg-gray-900/40" aria-label={ti('portfolio.tabs.loadingChart')} role="status" />
+        <div className="flex h-full w-full items-center justify-center gap-2 rounded-lg border border-gray-700/60 bg-surface-1 text-sm font-medium text-gray-300" role="status" aria-busy="true">
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin text-teal-400" />
+            {ti('portfolio.tabs.loadingChart')}
+        </div>
     );
 };
 // Plazo propio del gráfico: 8 s. El plazo global (15 s) dejaba «Cargando
@@ -68,13 +71,45 @@ import PortfolioReportButton from '@/components/portfolio/PortfolioReportButton'
 // vista se descarga la primera vez que se abre su pestaña; «Resumen» se queda
 // eager (pestaña inicial y LCP). Si la URL entra con ?tab=posiciones (u otra),
 // el SSR precarga su chunk, como debe.
-const TabFallback = () => {
+/**
+ * Esqueleto visible de una sección de cartera: antes era una caja de 200 px
+ * casi vacía (solo una barra pulsante tenue y la etiqueta en aria-label), que
+ * en pantalla se leía como una tarjeta en blanco. Ahora declara la carga con
+ * texto legible y ocupa lo justo; el plazo y el error los pone TabFallback /
+ * TimedTabFallback, nunca un esqueleto eterno.
+ */
+export const TabSkeleton = () => {
     const ti = useT();
     return (
-    <div role="status" aria-label={ti('portfolio.tabs.loadingSection')} className="mt-0 flex min-h-[200px] items-center justify-center rounded-xl border border-gray-800 bg-gray-900/40">
-        <span className="block h-4 w-1/3 animate-pulse rounded bg-gray-700/60" aria-hidden="true" />
+    <div role="status" aria-busy="true" className="mt-0 flex min-h-32 flex-col items-center justify-center gap-3 rounded-xl border border-gray-700/60 bg-surface-1 p-4">
+        <span className="flex items-center gap-2 text-sm font-medium text-gray-300">
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin text-teal-400" />
+            {ti('portfolio.tabs.loadingSection')}
+        </span>
+        <span className="block h-3 w-1/3 max-w-48 animate-pulse rounded bg-gray-700" aria-hidden="true" />
     </div>
     );
+};
+
+/**
+ * Carga de las vistas diferidas (next/dynamic): el mismo plazo y el mismo
+ * estado degradado con reintento que los paneles <Suspense>. Antes el
+ * `loading` ignoraba el error del chunk y no tenía plazo: si la descarga se
+ * colgaba o fallaba, la pestaña quedaba en una tarjeta vacía para siempre.
+ */
+export const TabFallback = ({ error, retry }: { error?: Error | null; retry?: () => void } = {}) => {
+    const ti = useT();
+    if (error) {
+        return (
+            <DegradedState
+                description={ti('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+                onRetry={retry}
+                retryLabel={ti('common.actions.retry')}
+                title={ti('ui.system.timedOutTitle')}
+            />
+        );
+    }
+    return <TimedTabFallback skeleton={<TabSkeleton />} />;
 };
 
 
@@ -88,7 +123,7 @@ const PortfolioMoves = dynamic(() => import('@/components/portfolio/PortfolioMov
 const PortfolioWealth = dynamic(() => import('@/components/portfolio/PortfolioWealth'), { loading: TabFallback });
 const ManualNetWorthPanel = dynamic(() => import('@/components/portfolio/ManualNetWorthPanel'), { loading: TabFallback });
 
-import { Wallet, LayoutDashboard, Briefcase, TrendingUp, History, Brain, Coins, LineChart, Landmark } from 'lucide-react';
+import { Wallet, LayoutDashboard, Briefcase, TrendingUp, History, Brain, Coins, LineChart, Landmark, Loader2 } from 'lucide-react';
 import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioScores as PortfolioScoresData, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType } from '@/lib/actions/portfolio.actions';
 import type { PortfolioHistoryPage } from '@/lib/actions/portfolio-history.actions';
 
@@ -634,7 +669,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     Resumen; los movimientos, en Movimientos. */}
                 <TabsContent value="historial" className="mt-0">
                     <div>
-                        <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
                             <Stream promise={tearsheet} render={(result) => <TearsheetStreamPanel result={result} userId={userId} />} />
                         </Suspense>
                     </div>
@@ -645,7 +680,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                 <TabsContent value="prevision" className="mt-0">
                     <SavingsProjection />
                     <h2 className="mb-3 text-lg font-semibold text-gray-100">{ti('portfolio.tabs.forecastTitle')}</h2>
-                    <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                    <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
                         <Stream promise={forecast} render={(result) => result.value ? (
                             <>
                                 {/* Cobertura declarada una sola vez, en la
@@ -663,7 +698,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                 </TabsContent>
 
                 <TabsContent value="dividendos" className="mt-0">
-                    <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                    <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
                         <Stream promise={dividends} render={(result) => result.value ? (
                             <PortfolioDividends projection={result.value} userId={userId} ti={ti} f={f} />
                         ) : (
@@ -687,13 +722,13 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                         {/* La lectura del mercado no debe desplazar los filtros ni las operaciones.
                             Con teclado se puede saltar al resumen sin recorrer hasta 50 filas. */}
                         <a className="skip-link" href="#portfolio-market-moves">{ti('portfolio.moves.title')}</a>
-                        <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
                             <Stream promise={history} render={(result) => (
                                 <PortfolioHistory page={result.value} userId={userId} error={result.error} />
                             )} />
                         </Suspense>
                         <div id="portfolio-market-moves" tabIndex={-1} className="mt-6 scroll-mt-24">
-                            <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                            <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
                                 <Stream promise={moves} render={(result) => (
                                     <PortfolioMoves digest={result.value} error={result.error} />
                                 )} />
@@ -704,13 +739,13 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
 
                 {/* Tab: factores calculados */}
                 <TabsContent value="factores" className="mt-0">
-                    <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                    <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
                         <Stream promise={scores} render={(result) => <PortfolioScores scores={result.value} loadError={result.error ?? (result.value.loadError ? ti('portfolio.scoresExtra.loadError') : null)} />} />
                     </Suspense>
                 </TabsContent>
 
                 <TabsContent value="patrimonio" className="mt-0">
-                    <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
+                    <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
                         <Stream promise={wealth} render={(result) => result.value ? (
                             <PortfolioWealth initial={result.value} />
                         ) : (
