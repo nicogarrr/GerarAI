@@ -455,8 +455,16 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
             "the generation date of this document. This is a watchlist thesis, "
             "not a holding.",
         ), ""]
+    # La misma máscara de conciliación IBKR que Cartera/ficha/gráfico: el
+    # memo imprimía average_cost y la plusvalía crudos como hechos mientras
+    # el resto de superficies dice «en revisión» sin coste verificado.
+    from app.services.ibkr_cost_reconciliation import cost_review_masks, reconcile_ibkr_costs
+
+    ibkr_positions = [p for p in positions if getattr(p, "source", None) == "ibkr_flex"]
+    cost_reviews = reconcile_ibkr_costs(db, ibkr_positions) if ibkr_positions else {}
     out: list[str] = []
     for position in positions:
+        cost_masked = cost_review_masks(cost_reviews.get(position.id))
         portfolio_name = None
         if position.portfolio_id is not None:
             portfolio_name = db.scalar(
@@ -473,7 +481,9 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
         # coste): imprimir 0,00 sería inventar una plusvalía.
         out.append(
             f"| {tr('Coste medio', 'Average cost')} | "
-            + (money(position.average_cost, position.currency)
+            + (tr("en revisión (coste IBKR sin conciliar)", "under review (unreconciled IBKR cost)")
+               if cost_masked
+               else money(position.average_cost, position.currency)
                if position.average_cost else tr("no consta", "not recorded"))
             + " |"
         )
@@ -484,9 +494,12 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
                 + f" ({position.valuation_hold_reason}) |"
             )
         else:
+            # Precio guardado de cartera, fechado en la misma fila: sin
+            # fecha se leía como el precio de hoy y contradecía la
+            # cabecera post-mercado y la serie del gráfico de la ficha.
             out.append(
                 f"| {tr('Precio de mercado', 'Market price')} | "
-                f"{money(position.market_price, position.currency)} |"
+                f"{money(position.market_price, position.currency)} ({day(position.as_of)}) |"
             )
         # Fuente unica P0: suspendida sin importes (antes solo el precio se
         # declaraba en suspenso y valor/plusvalia salian a su ultimo valor)
@@ -502,7 +515,7 @@ def _position_lines(db: Session, company: Company, *, money, day, pct, tr, scena
                 f"| {tr('Valor en divisa base', 'Value in base currency')} | "
                 f"{money(canonical_base, position.base_currency)} |"
             )
-        if position.unrealized_pnl_base is not None and not position.valuation_hold_reason:
+        if position.unrealized_pnl_base is not None and not position.valuation_hold_reason and not cost_masked:
             out.append(
                 f"| {tr('Plusvalía latente (base)', 'Unrealized gain (base)')} | "
                 f"{money(position.unrealized_pnl_base, position.base_currency)} |"
