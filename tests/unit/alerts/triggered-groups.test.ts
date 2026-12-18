@@ -62,7 +62,7 @@ describe('groupTriggeredAlerts', () => {
   });
 });
 
-import { dedupeTriggeredAlerts, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
+import { alertInboxQueue, dedupeTriggeredAlerts, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 
 describe('dedupeTriggeredAlerts', () => {
   const full = (id: number, over: Partial<FullAlert> = {}): FullAlert => ({
@@ -348,8 +348,11 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     const verified = news({ id: 2, publicSourceHeadline: 'Resultados trimestrales récord', sourceUrl: 'https://example.com/resultados' });
     const now = Date.parse('2026-12-14T12:00:00Z');
     expect(pickTodayTriggeredAlert([pending, verified], now)).toEqual({ item: verified, recentCount: 2 });
+    // El titular es el head de la bandeja aunque no sea de hoy: la alta
+    // acreditada anterior manda sobre la pendiente reciente (media
+    // pintada), y el conteo de 24 h sigue diciendo solo la reciente.
     expect(pickTodayTriggeredAlert([pending, { ...verified, triggeredAt: '2026-12-10T10:00:00Z' }], now))
-      .toEqual({ item: pending, recentCount: 1 });
+      .toEqual({ item: { ...verified, triggeredAt: '2026-12-10T10:00:00Z' }, recentCount: 1 });
     expect(triageTriggeredView([pending, verified])).toEqual({ visible: [verified], actionableCount: 1, hiddenCount: 1 });
     expect(triageTriggeredView([pending, verified], true).visible).toEqual([verified, pending]);
   });
@@ -814,5 +817,39 @@ describe('severidad significativa y estado que se sustituye', () => {
     ]);
     expect(result.map((i) => i.id)).toEqual([3]);
     expect(result[0].groupedCount).toBe(2);
+  });
+});
+
+describe('alertInboxQueue: cola de Inicio = cola de la bandeja', () => {
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  const full = (id: number, over: Partial<FullAlert> = {}): FullAlert => ({
+    ...alert(id, 'high', 'AAA', 'price_above', '2026-12-18T10:00:00Z'),
+    title: `Aviso ${id}`, sourceUrl: null, eventForm: null, eventDate: null,
+    status: 'open', ...over,
+  });
+
+  it('aplana la agrupación de la bandeja con varias empresas y no depende del orden de llegada', () => {
+    const page = [
+      full(1, { severity: 'critical', ticker: 'AAA' }),
+      full(2, { severity: 'high', ticker: 'BBB', triggeredAt: '2026-12-18T11:00:00Z' }),
+      full(3, { severity: 'medium', ticker: 'AAA', triggeredAt: '2026-12-18T11:30:00Z' }),
+      full(4, { severity: 'high', ticker: 'CCC', triggeredAt: '2026-12-18T08:00:00Z' }),
+    ];
+    const bandeja = groupTriggeredAlerts(page, now).flatMap((group) => group.items.map((entry) => entry.id));
+    expect(bandeja).toEqual([1, 3, 2, 4]);
+    expect(alertInboxQueue([page[2], page[3], page[0], page[1]], now).map((entry) => entry.id)).toEqual(bandeja);
+    expect(alertInboxQueue(page, now, 3).map((entry) => entry.id)).toEqual([1, 3, 2]);
+  });
+
+  it('el head es el titular y sin titular verificable también encabeza', () => {
+    const queue = alertInboxQueue([
+      full(2, { severity: 'low', ticker: 'EEE' }),
+      full(1, {
+        severity: 'critical', ticker: 'DDD', alert_type: 'news_material_update',
+        title: 'Aviso sin evidencia', sourceUrl: null, eventHeadline: null,
+      }),
+    ], now);
+    expect(queue.map((entry) => entry.id)).toEqual([1, 2]);
+    expect(pickTodayTriggeredAlert(queue, now).item?.id).toBe(queue[0].id);
   });
 });
