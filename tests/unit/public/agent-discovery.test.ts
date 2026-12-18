@@ -88,8 +88,10 @@ describe('descubrimiento público: /en, /demo y ficheros para agentes', () => {
         expect(demo.toLowerCase()).toContain('sample data');
         expect(demo.toLowerCase()).toContain('official');
         expect(demo.toLowerCase()).toContain('calculated');
-        // Sin cotización fingida: lo que falta se marca, no se simula.
-        expect(demo.toLowerCase()).toContain('not included');
-        expect(demo.toLowerCase()).toContain('no real-time or delayed market price');
+        // El HTML inicial identifica la muestra y ofrece el aviso ampliado.
+        // El texto del InfoTip se comprueba al abrirlo en demo-disclosure.test.tsx.
+        expect(demo).toContain('A fixed snapshot, not today');
+        expect(demo).toContain('price is not on this page.');
+        expect(demo).toMatch(/<button\b[^>]*aria-label="[^"]*What this demo does not show, and why"[^>]*>/);
     });
 });
