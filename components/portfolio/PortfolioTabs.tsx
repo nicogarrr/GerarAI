@@ -156,10 +156,22 @@ function useNavPeriods(history: PortfolioPerformanceHistory | undefined, valuati
 }
 
 function navValuationOf(summary: PortfolioSummaryType): NavValuation {
+    // El punto de valoración se fecha con el componente MÁS RECIENTE del
+    // total (posiciones/caja), nunca con valuedAt: ese es el instante de
+    // cálculo y fechaba hoy un total con caja de hace días, prolongando
+    // el gráfico hasta una sesión que ninguna foto verificó. La mezcla
+    // de fechas la declara el titular; el gráfico solo ancla la cifra.
+    const freshness = summary.quality ? cashFreshness(summary.quality) : null;
+    const componentDates = [
+        summary.positionsAsOf,
+        summary.cashAsOf,
+        freshness?.positionsNewest,
+        freshness?.cashNewest,
+    ].filter((date): date is string => Boolean(date));
     return {
-        date: summary.valuedAt?.slice(0, 10) ?? null,
+        date: componentDates.sort().at(-1) ?? null,
         value: summary.totalValue,
-        complete: summary.status === 'ok',
+        complete: summary.status === 'ok' && componentDates.length > 0,
     };
 }
 
@@ -211,7 +223,7 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod, valuation }: {
 
 // Cuerpo del gráfico NAV + aviso de reconstrucción TWR: la caja h-[200px] se
 // reserva entera en el fallback, así el pintado en dos tiempos no mueve nada.
-function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuedAt, valuation }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number; valuedAt?: string | null; valuation: NavValuation }) {
+function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuation }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number; valuation: NavValuation }) {
     const ti = useT();
     const f = useFormat();
     const { value: scores, error: scoresError } = use(promise);
@@ -220,13 +232,14 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valued
     const points = periodData[effectivePeriod];
     const gaps = navGaps(points);
     const valuationShown = valuation.complete && valuation.date != null && points.at(-1)?.date === valuation.date && points.at(-1)?.value === valuation.value;
-    const spansYears = points[0]?.date.slice(0, 4) !== points.at(-1)?.date.slice(0, 4);
-    // Solo se formatea la ventana visible. Las fotos son días de calendario,
-    // no instantes; una etiqueta día/mes no identifica dos años distintos.
+    // La fecha viaja ISO hasta el gráfico, que es quien formatea ejes,
+    // tabla y resumen accesible. Aquí se le pasaba ya formateada
+    // («17 dic») y el gráfico la volvía a formatear como fecha de
+    // mercado: la tabla y el resumen salían con fechas N/D.
     // Acotada para pintar (extremos y forma intactos): la serie completa
     // de «Todo» hacía el gráfico móvil lentísimo de renderizar.
     const chartData = breakNavGaps(downsampleNav(points), points).map(({ date, value }) => ({
-        date: f.formatMarketDate(date, { day: '2-digit', month: 'short', year: spansYears ? 'numeric' : undefined }),
+        date,
         ts: Date.parse(`${date}T00:00:00Z`),
         value,
     }));
@@ -263,8 +276,8 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valued
         {realChartPoints.length >= 2 && points.length >= 2 ? (
             <p className="mt-2 text-sm text-gray-400" data-testid="nav-chart-cutoff">
                 {ti(valuationShown ? 'portfolio.tabs.chartRangeValuation' : 'portfolio.tabs.chartRange', { start: f.formatMarketDate(points[0].date), end: f.formatMarketDate(points.at(-1)!.date) })}
-                {!valuationShown && valuedAt && valuedAt.slice(0, 10) > points.at(-1)!.date
-                    ? ` ${ti('portfolio.tabs.chartCutoffMismatch', { valuedAt: f.formatMarketDate(valuedAt.slice(0, 10)) })}`
+                {!valuationShown && valuation.date && valuation.date > points.at(-1)!.date
+                    ? ` ${ti('portfolio.tabs.chartCutoffMismatch', { valuedAt: f.formatMarketDate(valuation.date) })}`
                     : ''}
             </p>
         ) : null}
@@ -543,7 +556,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
 
                             {/* Gráfico de área + aviso de reconstrucción */}
                             <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
-                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} valuedAt={summary.valuedAt} valuation={navValuationOf(summary)} />
+                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} valuation={navValuationOf(summary)} />
                             </Suspense>
                         </div>
 
