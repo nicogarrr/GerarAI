@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Columns2, Eye, RefreshCw, SlidersHorizontal, Wallet } from 'lucide-react';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
-import { fairValueCoverage, fairValueGapPercent } from '@/lib/portfolio/holding-signals';
+import { fairValueCoverage, fairValueGapAbsenceReason, fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { type HomeOpportunity, type HomeWatchlistItem } from '@/lib/actions/home-overview.actions';
 import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
@@ -88,7 +88,7 @@ interface PersonalizedOverviewProps {
 /** Valor justo único de una posición en el inicio: margen frente al precio y su fuente. */
 function HomeFairValueHint({ holding, signals, failed = false }: { holding: PortfolioHolding; signals: ReturnType<typeof useHoldingSignalsState>['signals']; failed?: boolean }) {
     const t = useT();
-    const { formatNumber, formatPercent } = useFormat();
+    const { formatNumber, formatPercent, formatPrice } = useFormat();
     if (signals === null) return null;
     // La lectura de señales falló: no es «sin valor justo», es «no se pudo
     // cargar» (/portfolio sí mostraba el valor
@@ -103,9 +103,22 @@ function HomeFairValueHint({ holding, signals, failed = false }: { holding: Port
     // salía como «VJ 1.234 · tesis», sin aviso, y el nowrap empujaba
     // la fila fuera de la pantalla en móvil.
     const indicative = !fair.publishable || Boolean(fair.plausibilityWarning) || Boolean(fair.stale);
+    // Sin margen, la cifra lleva su divisa (como en la fila de Cartera) y el
+    // título dice por qué falta: un número pelado junto a filas con
+    // «VJ +X %» se leía como otro porcentaje o como un hueco.
+    const gapAbsence = gap === null ? fairValueGapAbsenceReason(holding.currentPrice, holding.nativeCurrency, fair) : null;
+    const fairValueText = fair.currency && isValidCurrencyCode(fair.currency)
+        ? formatPrice(fair.value, fair.currency)
+        : formatNumber(fair.value);
     return (
-        <span className="min-w-0 break-words text-sm text-gray-300 tabular-nums" title={t('home.fair.title', { label: fair.label })}>
-            {t('home.fair.abbr')} {gap !== null ? formatPercent(gap, { fromRatio: false, digits: 0, signDisplay: 'always' }) : formatNumber(fair.value)}
+        <span className="min-w-0 break-words text-sm text-gray-300 tabular-nums" title={[t('home.fair.title', { label: fair.label }), gapAbsence ? t(({
+            indicative: 'portfolio.holdingSignals.noMarginIndicative',
+            stale: 'portfolio.holdingSignals.noMarginStale',
+            'out-of-band': 'portfolio.holdingSignals.noMarginOutOfBand',
+            currency: 'portfolio.holdingSignals.noMarginCurrency',
+            'no-price': 'portfolio.holdingSignals.noMarginNoPrice',
+        } as const)[gapAbsence]) : null].filter(Boolean).join(' ')}>
+            {t('home.fair.abbr')} {gap !== null ? formatPercent(gap, { fromRatio: false, digits: 0, signDisplay: 'always' }) : fairValueText}
             <span className="text-gray-500"> · {indicative ? t('home.fair.indicative') : fair.source === 'tesis' ? t('home.fair.source.tesis') : fair.source === 'motor' ? t('home.fair.source.motor') : t('home.fair.source.orient')}</span>
         </span>
     );
