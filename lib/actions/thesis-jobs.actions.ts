@@ -135,5 +135,11 @@ export async function approveThesis(
     return researchRequest<ThesisApproval>(`/api/thesis/${encodeURIComponent(clean)}/approve`, {
         method: 'POST',
         body: JSON.stringify({ decision, thesis_version_id: thesisVersionId }),
+        // Aprobar no es una lectura: sello Lean (presupuesto backend de
+        // 15 s) + indexado en Biblioteca caben mal en el timeout global
+        // de 15 s, que abortaba la accion aunque el backend publicara.
+        // Mismo techo que el debate y bajo el maxDuration de la ruta.
+        timeoutMs: 55_000,
+        retryOnTimeout: false,
     });
 }
