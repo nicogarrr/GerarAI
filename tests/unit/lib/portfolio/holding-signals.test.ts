@@ -46,6 +46,13 @@ describe('fairValueLabelText', () => {
         expect(fairValueLabelText('Tesis publicada v12', 'en')).toBe('Published thesis v12');
     });
 
+    it('la etiqueta canónica esperado/base es la misma en cartera que en ficha y memo', () => {
+        expect(fairValueLabelText('Tesis publicada v3 · valor esperado', 'en')).toBe('Published thesis v3 · expected value');
+        expect(fairValueLabelText('Tesis publicada v2 (antigua) · escenario base', 'en')).toBe('Published thesis v2 (old) · base scenario');
+        expect(fairValueLabelText('Motor de valoración (orientativo) · escenario base', 'en')).toBe('Valuation engine (indicative) · base scenario');
+        expect(fairValueLabelText('Tesis publicada v3 · valor esperado', 'es')).toBe('Tesis publicada v3 · valor esperado');
+    });
+
     it('traduce las etiquetas reales del motor tras #6194: base + « · valor esperado»', () => {
         expect(fairValueLabelText('Motor de valoración · valor esperado', 'en')).toBe('Valuation engine · expected value');
         expect(fairValueLabelText('Motor de valoración (orientativo) · valor esperado', 'en')).toBe('Valuation engine (indicative) · expected value');
