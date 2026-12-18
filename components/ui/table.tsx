@@ -114,7 +114,7 @@ const TableRow = React.forwardRef<
     ref={ref}
     role="row"
     className={cn(
-      "border-b border-gray-700/40 transition-colors duration-150 hover:bg-surface-2/50 data-[state=selected]:bg-surface-2/80",
+      "border-b border-gray-700/40 transition-colors duration-150 hover:bg-surface-2/50 focus-within:bg-surface-2/60 data-[state=selected]:bg-surface-2/80 data-[state=selected]:shadow-[inset_3px_0_0_var(--color-nav-active)]",
       "group-data-[dense]/table:[&>th]:px-3 group-data-[dense]/table:[&>th]:py-2 group-data-[dense]/table:[&>th]:h-auto group-data-[dense]/table:[&>td]:p-2",
       className
     )}
