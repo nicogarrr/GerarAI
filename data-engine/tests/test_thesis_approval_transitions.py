@@ -38,8 +38,10 @@ def _thesis(status):
     db.add(company)
     db.flush()
     thesis = ThesisVersion(
-        company_id=company.id, version=1, status=status, thesis_markdown="# T",
-        executive_summary="r", rating="watch",
+        company_id=company.id, version=1, status=status,
+        thesis_markdown="# Tesis\n\nIngresos reportados con margen estable y caja positiva.",
+        executive_summary="Resumen con contenido real suficiente para decidir.",
+        rating="watch",
     )
     db.add(thesis)
     db.commit()
@@ -85,25 +87,62 @@ def test_approvable_thesis_follows_the_last_decision(start, seq):
 
 
 @pytest.mark.parametrize("start", sorted(BLOCKED))
-def test_reject_on_blocked_thesis_leaves_a_coherent_approval_trail(start):
+def test_reject_on_blocked_thesis_is_refused_without_a_trail(start):
+    # Ambas decisiones deshabilitadas en estado bloqueado: rechazar no
+    # blanquea a changes_requested ni deja seccion de aprobacion.
     db, thesis = _thesis(start)
-    approval.apply_approval_decision(db, thesis.id, "reject", via="api")
-    sections = db.query(ThesisSection).filter_by(thesis_version_id=thesis.id, section_key="approval").all()
-    assert len(sections) == 1
-    section = sections[0]
-    assert section.status == "changes_requested"
-    assert section.metadata_["state"] == "changes_requested"
-    assert section.metadata_["via"] == "api"
-    assert section.metadata_["decided_at"]
-    assert "Aprobación vía api: changes_requested." in section.body
+    with pytest.raises(ValueError, match="nothing to approve or reject"):
+        approval.apply_approval_decision(db, thesis.id, "reject", via="api")
+    db.rollback()
     db.refresh(thesis)
-    assert thesis.status == start  # el rechazo queda anotado, el estado no cambia
-    # Un approve posterior se rechaza y no escribe una seccion "approved".
+    assert thesis.status == start
+    sections = db.query(ThesisSection).filter_by(thesis_version_id=thesis.id).all()
+    assert sections == []
     with pytest.raises(ValueError):
         approval.apply_approval_decision(db, thesis.id, "approve", via="api")
     db.rollback()
-    db.refresh(section)
-    assert section.status == "changes_requested"
+    db.refresh(thesis)
+    assert thesis.status == start
+
+
+@pytest.mark.parametrize("start", ["blocked", "review", "approved", "unknown_state"])
+def test_unknown_or_blocked_status_cannot_be_decided(start):
+    db, thesis = _thesis(start)
+    for decision in ("approve", "reject"):
+        with pytest.raises(ValueError):
+            approval.apply_approval_decision(db, thesis.id, decision)
+        db.rollback()
+        db.refresh(thesis)
+        assert thesis.status == start
+
+
+@pytest.mark.parametrize("summary", [
+    "",
+    "Tesis provisional: pendiente de completar el análisis con los datos.",
+    "Pendiente: completar la tesis cuando lleguen los resultados anuales.",
+])
+def test_empty_or_placeholder_thesis_cannot_be_approved_or_rejected(summary):
+    db, thesis = _thesis("draft")
+    thesis.executive_summary = summary
+    thesis.thesis_markdown = summary
+    thesis.narrative_sections = None
+    db.commit()
+    for decision in ("approve", "reject"):
+        with pytest.raises(ValueError, match="vacia"):
+            approval.apply_approval_decision(db, thesis.id, decision)
+        db.rollback()
+        db.refresh(thesis)
+        assert thesis.status == "draft"
+
+
+def test_published_thesis_can_still_be_withdrawn_by_rejecting():
+    db, thesis = _thesis("published")
+    thesis.executive_summary = ""
+    thesis.thesis_markdown = ""
+    thesis.narrative_sections = None
+    db.commit()
+    decided = approval.apply_approval_decision(db, thesis.id, "reject")
+    assert decided.status == "changes_requested"
 
 
 def test_empty_thesis_cannot_be_published():

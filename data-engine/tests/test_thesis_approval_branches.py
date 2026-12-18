@@ -40,8 +40,10 @@ def _thesis(db, status="final", version=1, ticker="POOL"):
         db.add(company)
         db.flush()
     thesis = ThesisVersion(
-        company_id=company.id, version=version, status=status, thesis_markdown="# T",
-        executive_summary="r", rating="watch",
+        company_id=company.id, version=version, status=status,
+        thesis_markdown="# Tesis\n\nIngresos reportados con margen estable y caja positiva.",
+        executive_summary="Resumen con contenido real suficiente para decidir.",
+        rating="watch",
     )
     db.add(thesis)
     db.commit()

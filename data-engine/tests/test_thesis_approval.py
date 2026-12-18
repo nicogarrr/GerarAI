@@ -304,6 +304,36 @@ def test_send_failure_returns_failed_and_never_raises(monkeypatch, db_thesis):
     assert approval.maybe_request_thesis_approval(db, thesis, ticker) is None
 
 
+@pytest.mark.parametrize("status,summary", [
+    ("insufficient_data", "Resumen con contenido real suficiente para decidir."),
+    ("draft_failed_audit", "Resumen con contenido real suficiente para decidir."),
+    ("blocked", "Resumen con contenido real suficiente para decidir."),
+    ("draft", "Tesis provisional: pendiente de completar el análisis con los datos."),
+    ("published", "Resumen con contenido real suficiente para decidir."),
+])
+def test_send_offers_no_buttons_for_blocked_or_empty_thesis(
+    monkeypatch, db_thesis, status, summary
+):
+    _FakePostClient.calls.clear()
+    monkeypatch.setattr(approval.httpx, "Client", _FakePostClient)
+    monkeypatch.setattr(approval, "get_settings", lambda: _enabled_settings())
+    db, thesis_id, ticker = db_thesis
+    thesis = db.get(ThesisVersion, thesis_id)
+    thesis.status = status
+    thesis.executive_summary = summary
+    thesis.thesis_markdown = summary
+    db.commit()
+    result = approval.send_thesis_approval_request(db, thesis, ticker)
+    assert result == {"status": "skipped", "reason": "not_publishable"}
+    assert _FakePostClient.calls == []
+    assert (
+        db.query(ThesisSection)
+        .filter(ThesisSection.thesis_version_id == thesis_id)
+        .count()
+        == 0
+    )
+
+
 def test_apply_approve_publishes_and_reject_requests_changes(db_thesis):
     db, thesis_id, _ = db_thesis
     thesis = approval.apply_approval_decision(db, thesis_id, "approve")
@@ -578,6 +608,16 @@ def test_publishable_content_requires_real_minimum_not_placeholder():
         narrative_sections=[{"titulo": "Salvedad", "parrafos": [
             "Esto no es recomendación de inversión; contrasta las fuentes."]}],
     ))
+    # Placeholder largo: supera el minimo pero no es contenido publicable.
+    assert not approval.thesis_has_publishable_content(thesis(
+        executive_summary="Tesis provisional: pendiente de completar el análisis con los datos del trimestre."))
+    assert not approval.thesis_has_publishable_content(thesis(
+        thesis_markdown="# Tesis\n\n- Pendiente: completar el análisis de márgenes y caja.\n- Sin hipótesis comprobable todavía para esta compañía."))
+    assert not approval.thesis_has_publishable_content(thesis(
+        executive_summary="Sin evidencia suficiente para afirmar nada sobre la evolución del negocio."))
+    # El placeholder no tapa el contenido real de otro parrafo.
+    assert approval.thesis_has_publishable_content(thesis(
+        thesis_markdown="Tesis provisional: pendiente de completar.\n\nLos ingresos reportados crecieron con margen estable y caja positiva."))
     assert approval.thesis_has_publishable_content(thesis(
         executive_summary="Resumen con contenido real suficiente."))
     assert approval.thesis_has_publishable_content(thesis(

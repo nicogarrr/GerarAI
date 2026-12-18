@@ -75,3 +75,19 @@ void test('con la última versión publicada el botón dice «Publicada vX»', (
         'el botón debe cambiar su etiqueta a «Publicada vX» tras publicar',
     );
 });
+
+void test('en estado bloqueado/no publicable tampoco se puede rechazar', () => {
+    // Ambos botones deshabilitados con el mismo motivo; la única excepción
+    // es retirar una versión ya publicada.
+    assert.match(
+        source,
+        /const canReject = !disabled && thesisVersionId !== null &&\s*\(alreadyPublished \|\| notApprovableReason === undefined\);/,
+        'canReject debe exigir estado decidible o ya publicada',
+    );
+    const rejectSection = source.slice(rejectStart);
+    assert.match(
+        rejectSection,
+        /disabled=\{!canReject \|\| pending !== null\}/,
+        'Rechazar bloqueado debe quedar deshabilitado',
+    );
+});

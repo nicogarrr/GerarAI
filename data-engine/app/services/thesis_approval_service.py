@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -385,12 +386,12 @@ def apply_approval_decision(
             db, thesis, "approved", via=via, note="Tesis publicada."
         )
     else:
-        # Rechazar no puede blanquear una version no publicable: pasar
-        # insufficient_data/draft_failed_audit a changes_requested las volvia
-        # aprobables (APPROVABLE_STATUSES) y un approve posterior las publicaba.
-        # Conservan su estado; el rechazo queda anotado en la seccion.
-        if thesis.status not in NON_APPROVABLE_STATUSES:
-            thesis.status = STATUS_CHANGES_REQUESTED
+        # Rechazar tampoco decide sobre una version bloqueada/no publicable:
+        # pasarla a changes_requested la volvia aprobable (blanqueo) y la UI
+        # ya deshabilita ambos botones en esos estados. La unica excepcion
+        # es retirar una ya publicada. Sin decision no hay seccion ni rastro.
+        _assert_rejectable(thesis)
+        thesis.status = STATUS_CHANGES_REQUESTED
         upsert_approval_section(
             db, thesis, STATUS_CHANGES_REQUESTED, via=via, note="Pendiente de revisi��n."
         )
@@ -476,35 +477,141 @@ _PLACEHOLDER_PARAGRAPHS = frozenset(
 )
 
 
+# Espejo de lib/research/thesis-placeholder.ts: el texto de hueco que el
+# motor persiste cuando aun no hay analisis. Un placeholder largo no suma
+# contenido publicable aunque supere el minimo de caracteres.
+_PLACEHOLDER_OPENING = re.compile(
+    r"^(?:tesis\s+(?:de\s+\S+\s+)?no\s+publicable\s+todav[i\u00ed]a"
+    r"|tesis\s+provisional\b|versi[o\u00f3]n\s+provisional\b"
+    r"|borrador\s*(?:de\s+tesis)?\s*:|an[a\u00e1]lisis\s+pendiente\b"
+    r"|no\s+se\s+puede\s+valorar\s+todav[i\u00ed]a\b"
+    r"|sin\s+hip[o\u00f3]tesis\s+comprobable\s+todav[i\u00ed]a"
+    r"|hip[o\u00f3]tesis\s+en\s+formaci[o\u00f3]n\b"
+    r"|hip[o\u00f3]tesis\s+(?:a[u\u00fa]n\s+)?sin\s+confirmar\b"
+    r"|hip[o\u00f3]tesis\s+no\s+confirmada\b|sin\s+confirmar\s*:"
+    r"|por\s+confirmar\s*:|unconfirmed\s+hypothesis\b|pendiente\s*:"
+    r"|sin\s+datos\s+(?:suficientes|disponibles|verificables)\b"
+    r"|contenido\s+(?:de\s+)?plantilla\b|texto\s+de\s+plantilla\b"
+    r"|lorem\s+ipsum\b|unpublished\s+draft\b|draft\s+thesis\b"
+    r"|thesis\s+draft\b|this\s+thesis\s+is\s+not\s+(?:yet\s+)?publishable\b"
+    r"|no\s+publishable\s+thesis\b|placeholder\b)",
+    re.IGNORECASE,
+)
+_PLACEHOLDER_MARKER = re.compile(
+    r"\{\{\s*[^}]+\}\}|\{(?:ticker|empresa|company|nombre|name)\}"
+    r"|\[[^\]]*(?:placeholder|pendiente|por\s+completar|todo|xxx)\b[^\]]*\]",
+    re.IGNORECASE,
+)
+_MARKDOWN_PREFIX = re.compile(r"^(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*|\*\*|__|\*|_|`)+")
+_EVIDENCE_GAP_OPENING = re.compile(r"^(?:sin\s+evidencia|no\s+hay\s+evidencia)\b", re.IGNORECASE)
+_FOLLOWING_CLAUSE = re.compile(
+    r"[,.;:!?]\s+\S|\b(?:pero|aunque|sin embargo|no obstante|en cambio|"
+    r"mientras que|but|although|however|whereas|nevertheless|yet)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_placeholder_unit(unit: str) -> bool:
+    trimmed = _MARKDOWN_PREFIX.sub("", unit.strip()).strip()
+    if not trimmed:
+        return True
+    if trimmed.lower().startswith(("tesis archivada", "archived thesis")):
+        return True
+    if trimmed.lower().rstrip(". ") in _PLACEHOLDER_PARAGRAPHS:
+        return True
+    if _PLACEHOLDER_MARKER.search(trimmed):
+        return True
+    gap = _EVIDENCE_GAP_OPENING.match(trimmed)
+    if gap:
+        # Espejo de isEvidenceGapParagraph: con fuente citada o con una
+        # clausula que afirma algo despues, el parrafo no es solo el hueco.
+        if "http://" in trimmed or "https://" in trimmed:
+            return False
+        return not _FOLLOWING_CLAUSE.search(trimmed[gap.end():])
+    return bool(_PLACEHOLDER_OPENING.match(trimmed))
+
+
 def _meaningful_chars(text: str | None) -> int:
     if not text:
         return 0
-    lines = [
-        line.lstrip("#").strip()
-        for line in str(text).splitlines()
-    ]
-    cleaned = " ".join(
-        line for line in lines
-        if line and line.lower().rstrip(". ") not in _PLACEHOLDER_PARAGRAPHS
-    ).strip()
-    if cleaned.lower().startswith(("tesis archivada", "archived thesis")):
-        return 0
-    return len(cleaned)
+    # Cada parrafo, encabezado o vineta se juzga por separado: el
+    # placeholder no suma y tampoco tapa el contenido real de las demas
+    # unidades. Mismo criterio que thesisContentState en la UI.
+    units: list[str] = []
+    prose: list[str] = []
+
+    def flush() -> None:
+        if prose:
+            units.append(" ".join(prose))
+            prose.clear()
+
+    for raw_line in str(text).splitlines():
+        line = raw_line.strip()
+        if not line:
+            flush()
+        elif re.match(r"#{1,6}\s+", line) or re.match(r"(?:[-*+]|\d+[.)])\s+", line):
+            flush()
+            units.append(re.sub(r"^#{1,6}\s+", "", line).strip())
+        else:
+            prose.append(line)
+    flush()
+    return sum(len(unit) for unit in units if not _is_placeholder_unit(unit))
 
 
 def thesis_has_publishable_content(thesis: ThesisVersion) -> bool:
     """True si hay contenido real minimo que publicar (no placeholder)."""
-    if _meaningful_chars(thesis.executive_summary) >= _MIN_MEANINGFUL_CHARS:
+    if _meaningful_chars(getattr(thesis, "executive_summary", None)) >= _MIN_MEANINGFUL_CHARS:
         return True
-    if _meaningful_chars(thesis.thesis_markdown) >= _MIN_MEANINGFUL_CHARS:
+    if _meaningful_chars(getattr(thesis, "thesis_markdown", None)) >= _MIN_MEANINGFUL_CHARS:
         return True
     narrative_chars = 0
-    for section in thesis.narrative_sections or []:
+    for section in getattr(thesis, "narrative_sections", None) or []:
         if not isinstance(section, dict) or section.get("titulo") == "Salvedad":
             continue
         for paragraph in section.get("parrafos") or []:
             narrative_chars += _meaningful_chars(str(paragraph))
     return narrative_chars >= _MIN_MEANINGFUL_CHARS
+
+
+def _assert_rejectable(thesis: ThesisVersion) -> None:
+    """Refuse to decide on a blocked/non-publishable thesis by rejecting it.
+
+    Mirror of the UI, where both buttons are disabled in every blocked
+    state. Rejecting a blocked version used to move it to
+    changes_requested -- an approvable state -- laundering it for a later
+    approve. The only exception is withdrawing an already published
+    version, whatever its content.
+    """
+    if thesis.status == STATUS_PUBLISHED:
+        return
+    if thesis.status not in APPROVABLE_STATUSES:
+        raise ValueError(
+            f"thesis v{thesis.version} is {thesis.status!r}: "
+            "there is nothing to approve or reject"
+        )
+    from app.schemas.api import valuation_uses_inferred_inputs
+
+    if valuation_uses_inferred_inputs(getattr(thesis, "valuation_basis", None)):
+        raise ValueError(
+            f"thesis v{thesis.version} usa inputs inferidos: valoración no disponible, "
+            "no se puede aprobar ni rechazar"
+        )
+    if not thesis_has_publishable_content(thesis):
+        raise ValueError(
+            f"thesis v{thesis.version} esta vacia (sin contenido minimo): "
+            "no se puede aprobar ni rechazar"
+        )
+
+
+def _thesis_is_decidable(thesis: ThesisVersion) -> bool:
+    """True si ofrecer aprobar/rechazar tiene sentido (botones Telegram)."""
+    if thesis.status not in APPROVABLE_STATUSES or thesis.status == STATUS_PUBLISHED:
+        return False
+    try:
+        _assert_rejectable(thesis)
+    except ValueError:
+        return False
+    return True
 
 
 def _assert_approvable(db: Session, thesis: ThesisVersion) -> None:
@@ -571,6 +678,10 @@ def send_thesis_approval_request(
     settings = settings or get_settings()
     if not getattr(settings, "telegram_approval_enabled", False):
         return {"status": "skipped", "reason": "approval_disabled"}
+    # Sin botones para una tesis bloqueada/no publicable o sin contenido
+    # real: ambas decisiones responderian 409, igual que en la ficha.
+    if not _thesis_is_decidable(thesis):
+        return {"status": "skipped", "reason": "not_publishable"}
     token = settings.telegram_bot_token
     chat_id = settings.telegram_chat_id
     if not settings.telegram_enabled or not token or not chat_id:
