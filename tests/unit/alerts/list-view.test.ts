@@ -207,3 +207,65 @@ describe('origen de la regla (741 reglas: propias frente a automáticas)', () =>
         expect(ordered.map((a) => a._id)).toEqual(['auto-fired', 'mine1', 'legacy1', 'auto1']);
     });
 });
+
+describe('reglas 729: dedupe, prioridad y contadores honestos', () => {
+    it('las copias plegadas viajan con la entrada: lote y contador cuentan reglas reales', async () => {
+        const { entryRules, dedupeIdenticalAlerts } = await import('@/lib/alerts/list-view');
+        const entries = groupAlertEntries([
+            make('1', 'BKNG'), make('2', 'BKNG'),
+            make('3', 'BKNG', { condition: { operator: '>', value: 2 } }),
+            make('4', 'BKNG', { condition: { operator: '>', value: 2 } }),
+        ]);
+        expect(entries).toHaveLength(1);
+        const group = entries[0];
+        expect(group.kind).toBe('group');
+        if (group.kind === 'group') {
+            expect(groupRuleCount(group)).toBe(4);
+            expect(entryRules(group).map((a) => a._id).sort()).toEqual(['1', '2', '3', '4']);
+        }
+        const deduped = dedupeIdenticalAlerts([make('1', 'BKNG'), make('2', 'BKNG')]);
+        expect(deduped[0].duplicates).toBe(1);
+        expect(deduped[0].duplicateAlerts?.map((a) => a._id)).toEqual(['2']);
+    });
+
+    it('el representante plegado es el disparado, no la primera copia', () => {
+        const entries = groupAlertEntries([
+            make('never', 'BKNG'),
+            make('fired', 'BKNG', { lastTriggered: '2026-12-01T00:00:00Z' }),
+        ]);
+        const first = entries[0];
+        expect(first.kind === 'single' && first.alert._id).toBe('fired');
+        expect(first.kind === 'single' && first.duplicateAlerts?.map((a) => a._id)).toEqual(['never']);
+    });
+
+    it('identidad normaliza caja, espacios, canales repetidos e instante', () => {
+        const entries = groupAlertEntries([
+            make('1', 'bkng', { name: 'Precio  objetivo', channels: ['in_app', 'email', 'email'] }),
+            make('2', 'BKNG', { name: ' precio objetivo ', channels: ['email', 'in_app'] }),
+        ]);
+        expect(entries).toHaveLength(1);
+        expect(entries[0].kind === 'single' && entries[0].duplicates).toBe(1);
+    });
+
+    it('SAN y SAN.MC agrupan como una empresa sin plegar cotizaciones', () => {
+        const entries = groupAlertEntries([
+            make('1', 'SAN'), make('2', 'SAN.MC', { condition: { operator: '>', value: 2 } }),
+            make('3', 'BRK.B'), make('4', 'BRK.A', { condition: { operator: '>', value: 2 } }),
+        ]);
+        expect(entries.map((e) => e.kind)).toEqual(['group', 'single', 'single']);
+        expect(entries[0].kind === 'group' && entries[0].symbol).toBe('SAN');
+    });
+
+    it('prioriza disparada ahora y manda pausadas/silenciadas al final', () => {
+        const ordered = sortFiredFirst([
+            make('paused-fired', 'A', { isActive: false, lastTriggered: '2026-12-10T00:00:00Z' }),
+            make('historic', 'B', { lastTriggered: '2026-12-09T00:00:00Z', lastResultStatus: 'evaluated' }),
+            make('now', 'C', { lastTriggered: '2026-12-01T00:00:00Z', lastResultStatus: 'triggered' }),
+            make('mine-never', 'D', { source: 'user' }),
+            make('auto-never', 'E', { source: 'thesis' }),
+        ]);
+        expect(ordered.map((a) => a._id)).toEqual(
+            ['now', 'historic', 'mine-never', 'auto-never', 'paused-fired'],
+        );
+    });
+});
