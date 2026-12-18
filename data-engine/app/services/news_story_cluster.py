@@ -25,6 +25,12 @@ se prefiere no juntar a juntar mal.
 Solo lectura: las filas absorbidas no se borran ni se modifican; la fila
 representante (la más reciente) declara la cobertura absorbida en
 ``coverage``/``coverage_count`` para que la UI pueda mostrar "N fuentes".
+
+La identidad es transitiva: una copia absorbida sigue identificando a su
+historia (su URL canónica, su titular literal y su firma). Sin eso, una
+tercera copia idéntica a la absorbida —o reescrita desde ella, ya lejos
+del titular representante— no casaba con el representante y la misma
+historia volvía a pintarse como fila nueva.
 """
 
 from __future__ import annotations
@@ -288,6 +294,18 @@ def company_key(company: Company | None):
 
 
 @dataclass
+class StoryMember:
+    """Copia absorbida: conserva su identidad para casar copias posteriores
+    de la misma historia que ya no se parecen al representante."""
+
+    event: NewsEvent
+    signature: set[str]
+    text_key: str
+    url_key: str
+    wire_key: tuple | None
+
+
+@dataclass
 class StoryGroup:
     """Una historia en portada: evento representante + cobertura absorbida."""
 
@@ -297,6 +315,7 @@ class StoryGroup:
     text_key: str
     url_key: str = ""
     coverage: list[dict] = field(default_factory=list)
+    members: list[StoryMember] = field(default_factory=list)
 
     @property
     def key(self) -> tuple:
@@ -304,9 +323,17 @@ class StoryGroup:
         return (company_key(self.company), "macro" if lane == "macro" else "empresa")
 
 
-def absorb(group: StoryGroup, event: NewsEvent) -> None:
-    """Añade un evento absorbido a la cobertura del grupo (fuente + URL visibles)."""
+def absorb(group: StoryGroup, event: NewsEvent, sig: set[str] | None = None) -> None:
+    """Añade un evento absorbido a la cobertura del grupo (fuente + URL visibles)
+    y registra su identidad (URL/titular/firma) como miembro del grupo."""
     group.coverage.append({"source": event.source, "url": event.url, "title": original_headline(event)})
+    group.members.append(StoryMember(
+        event=event,
+        signature=sig if sig is not None else event_signature(event, group.company),
+        text_key=exact_key(original_headline(event)),
+        url_key=canonical_url_key(event.url),
+        wire_key=_wire_burst_key(event, group.company),
+    ))
 
 
 # Ráfagas multilingües de agencia: la misma nota de prensa sale en varios
@@ -472,6 +499,75 @@ def _wire_burst_key(event: NewsEvent, company: Company | None) -> tuple | None:
     return (company_key(company), collapsed, event.date.replace(second=0, microsecond=0))
 
 
+def _member_matches(
+    member_event: NewsEvent,
+    member_signature: set[str],
+    member_text_key: str,
+    member_url_key: str,
+    member_wire_key: tuple | None,
+    *,
+    event: NewsEvent,
+    company: Company | None,
+    sig: set[str],
+    text_key: str,
+    url_key: str,
+    wire_key: tuple | None,
+) -> bool:
+    """¿El candidato es la misma historia que este miembro del grupo?
+
+    Mismas reglas que contra el representante, con la fecha/titular/URL
+    DEL MIEMBRO: la ventana de 48 h se mide contra la copia absorbida,
+    no contra la fila visible."""
+    # Misma URL canónica = mismo artículo, aunque el titular venga
+    # reescrito/traducido o re-ingerido fuera de la ventana de 48 h.
+    if url_key and url_key == member_url_key:
+        return True
+    if text_key and member_text_key == text_key and abs(member_event.date - event.date) <= WINDOW:
+        return True
+    # Sin tokens compartidos same_story es False siempre: no gastar la
+    # comparación en cada miembro de cada grupo candidato.
+    if member_signature & sig and same_story(member_signature, sig, member_event.date, event.date):
+        return True
+    return (
+        wire_key is not None
+        and member_wire_key == wire_key
+        and _wire_pair_allowed(
+            original_headline(member_event), original_headline(event),
+            _company_tokens(company.ticker if company else None, company),
+        )
+    )
+
+
+def _group_matches(
+    group: StoryGroup,
+    *,
+    event: NewsEvent,
+    company: Company | None,
+    sig: set[str],
+    text_key: str,
+    url_key: str,
+    wire_key: tuple | None,
+) -> bool:
+    """Representante o cualquier copia absorbida: identidad transitiva."""
+    if _member_matches(
+        group.event, group.signature, group.text_key,
+        group.url_key or canonical_url_key(group.event.url),
+        _wire_burst_key(group.event, group.company),
+        event=event, company=company, sig=sig,
+        text_key=text_key, url_key=url_key, wire_key=wire_key,
+    ):
+        return True
+    return any(
+        _member_matches(
+            member.event, member.signature, member.text_key,
+            member.url_key, member.wire_key,
+            event=event, company=company, sig=sig,
+            text_key=text_key, url_key=url_key, wire_key=wire_key,
+        )
+        for member in group.members
+    )
+
+
 def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
     """Grupo del mismo emisor (o mismo carril) cuya firma declara la misma historia."""
     lane = (event.metadata_ or {}).get("news_lane")
@@ -482,21 +578,9 @@ def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | No
     for group in groups:
         if group.key != key:
             continue
-        # Misma URL canónica = mismo artículo, aunque el titular venga
-        # reescrito/traducido o re-ingerido fuera de la ventana de 48 h.
-        if url_key and url_key == (group.url_key or canonical_url_key(group.event.url)):
-            return group
-        if text_key and group.text_key == text_key and abs(group.event.date - event.date) <= WINDOW:
-            return group
-        if same_story(group.signature, sig, group.event.date, event.date):
-            return group
-        if (
-            wire_key is not None
-            and _wire_burst_key(group.event, group.company) == wire_key
-            and _wire_pair_allowed(
-                original_headline(group.event), original_headline(event),
-                _company_tokens(company.ticker if company else None, company),
-            )
+        if _group_matches(
+            group, event=event, company=company, sig=sig,
+            text_key=text_key, url_key=url_key, wire_key=wire_key,
         ):
             return group
     return None
@@ -542,23 +626,58 @@ class StoryClusterIndex:
         self._literal: dict[tuple, dict[str, list[int]]] = {}
         self._wire: dict[tuple, list[int]] = {}
         self._by_url: dict[tuple, list[int]] = {}
+        self._position: dict[int, int] = {}
+
+    def _index_identity(
+        self, idx: int, group: StoryGroup, *,
+        signature_tokens: set[str], text_key: str, url_key: str,
+        wire_key: tuple | None,
+    ) -> None:
+        for token in signature_tokens:
+            self._by_token.setdefault(token, set()).add(idx)
+        if text_key:
+            self._literal.setdefault(group.key, {}).setdefault(text_key, []).append(idx)
+        if wire_key is not None:
+            self._wire.setdefault(wire_key, []).append(idx)
+        if url_key:
+            self._by_url.setdefault((group.key, url_key), []).append(idx)
 
     def add(self, group: StoryGroup) -> int:
         """Inserta y devuelve la posición del grupo (la usa ``("story", i)``)."""
         idx = len(self.groups)
         self.groups.append(group)
-        for token in group.signature:
-            self._by_token.setdefault(token, set()).add(idx)
-        if group.text_key:
-            self._literal.setdefault(group.key, {}).setdefault(group.text_key, []).append(idx)
-        wire_key = _wire_burst_key(group.event, group.company)
-        if wire_key is not None:
-            self._wire.setdefault(wire_key, []).append(idx)
+        self._position[id(group)] = idx
         url_key = group.url_key or canonical_url_key(group.event.url)
         if url_key:
             group.url_key = url_key
-            self._by_url.setdefault((group.key, url_key), []).append(idx)
+        self._index_identity(
+            idx, group, signature_tokens=group.signature,
+            text_key=group.text_key, url_key=url_key,
+            wire_key=_wire_burst_key(group.event, group.company),
+        )
+        # Miembros absorbidos antes de insertar (si los hubiera): su
+        # identidad también tiene que ser localizable por el índice.
+        for member in group.members:
+            self._index_identity(
+                idx, group, signature_tokens=member.signature,
+                text_key=member.text_key, url_key=member.url_key,
+                wire_key=member.wire_key,
+            )
         return idx
+
+    def absorb(self, group: StoryGroup, event: NewsEvent, sig: set[str] | None = None) -> None:
+        """Absorbe en el grupo Y en el índice: sin indexar la copia, una
+        tercera copia idéntica a ella no llegaría ni a candidata."""
+        absorb(group, event, sig)
+        idx = self._position.get(id(group))
+        if idx is None:
+            return
+        member = group.members[-1]
+        self._index_identity(
+            idx, group, signature_tokens=member.signature,
+            text_key=member.text_key, url_key=member.url_key,
+            wire_key=member.wire_key,
+        )
 
     def find(self, event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
         lane = (event.metadata_ or {}).get("news_lane")
@@ -579,19 +698,9 @@ class StoryClusterIndex:
             group = self.groups[idx]
             if group.key != key:
                 continue
-            if url_key and url_key == (group.url_key or canonical_url_key(group.event.url)):
-                return group
-            if text_key and group.text_key == text_key and abs(group.event.date - event.date) <= WINDOW:
-                return group
-            if same_story(group.signature, sig, group.event.date, event.date):
-                return group
-            if (
-                wire_key is not None
-                and _wire_burst_key(group.event, group.company) == wire_key
-                and _wire_pair_allowed(
-                    original_headline(group.event), original_headline(event),
-                    _company_tokens(company.ticker if company else None, company),
-                )
+            if _group_matches(
+                group, event=event, company=company, sig=sig,
+                text_key=text_key, url_key=url_key, wire_key=wire_key,
             ):
                 return group
         return None

@@ -64,7 +64,6 @@ from app.services.news_story_cluster import (
     StoryClusterIndex,
     StoryGroup,
     _normalized_source,
-    absorb,
     best_text,
     event_signature,
     exact_key,
@@ -308,7 +307,7 @@ def novelties(
             members[idx] = [member]
         else:
             idx = index.groups.index(group)
-            absorb(group, event)
+            index.absorb(group, event, sig)
             members[idx].append(member)
     items = []
     for idx, group in enumerate(index.groups):

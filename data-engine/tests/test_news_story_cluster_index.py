@@ -56,7 +56,7 @@ def _indexed(events):
         sig = event_signature(ev, None)
         group = idx.find(ev, None, sig)
         if group is not None:
-            absorb(group, ev)
+            idx.absorb(group, ev, sig)
             continue
         idx.add(StoryGroup(event=ev, company=None, signature=sig, text_key=exact_key(original_headline(ev))))
     return [(g.event.url, len(g.coverage)) for g in idx.groups]
@@ -112,7 +112,7 @@ def test_literal_match_keeps_first_group_even_with_story_candidates():
             naive_groups.append(StoryGroup(event=ev, company=None, signature=sig, text_key=exact_key(original_headline(ev))))
         found = idx.find(ev, None, sig)
         if found is not None:
-            absorb(found, ev)
+            idx.absorb(found, ev, sig)
         else:
             idx.add(StoryGroup(event=ev, company=None, signature=sig, text_key=exact_key(original_headline(ev))))
     assert [(g.event.url, len(g.coverage)) for g in idx.groups] == [
@@ -197,7 +197,7 @@ class TestRamaRafagaWireIndice:
             sig = event_signature(ev, company)
             group = idx.find(ev, company, sig)
             if group is not None:
-                absorb(group, ev)
+                idx.absorb(group, ev, sig)
             else:
                 idx.add(StoryGroup(event=ev, company=company, signature=sig,
                                    text_key=exact_key(original_headline(ev))))
@@ -226,3 +226,65 @@ class TestRamaRafagaWireIndice:
         sig_en, sig_en2 = event_signature(ev_en, company), event_signature(ev_en2, company)
         assert sig_en.isdisjoint(sig_en2)
         assert self._visibles([ev_en, ev_en2], company) == 2
+
+
+class TestIdentidadTransitiva:
+    """La copia absorbida sigue identificando a su historia: una tercera
+    copia idéntica a ella —o reescrita desde ella— no vuelve a pintarse
+    aunque ya no se parezca al representante visible."""
+
+    def _ev(self, title, url, *, hours_ago=0):
+        return NewsEvent(
+            tenant_id=1, company_id=None, title=title, source="rss",
+            url=url, date=NOW - timedelta(hours=hours_ago),
+            metadata_={"connector": "rss", "date_source": "source"},
+        )
+
+    def test_url_de_la_absorbida_absorbe_su_republicacion(self):
+        events = [
+            self._ev("acme wins satellite contract rural broadband network",
+                     "https://a.example/1"),
+            self._ev("acme wins satellite contract rural broadband towns",
+                     "https://b.example/story-2", hours_ago=1),
+            # Misma URL que la absorbida (con tracking), titular nuevo y
+            # fuera de la ventana de 48 h del representante.
+            self._ev("quarterly outlook raised strong demand regions",
+                     "https://www.b.example/story-2?utm_source=feed", hours_ago=72),
+        ]
+        assert _indexed(events) == [("https://a.example/1", 2)]
+        assert _naive(events) == [("https://a.example/1", 2)]
+
+    def test_cadena_de_firma_a_b_c(self):
+        events = [
+            self._ev("acme wins deal rural fiber towns", "https://a.example/1"),
+            self._ev("acme wins deal rural fiber schools", "https://b.example/2", hours_ago=1),
+            # Se parece a B absorbida; contra A el solape no llega.
+            self._ev("deal rural fiber schools clinics roads", "https://c.example/3", hours_ago=2),
+        ]
+        assert _indexed(events) == [("https://a.example/1", 2)]
+        assert _naive(events) == [("https://a.example/1", 2)]
+
+    def test_titular_literal_contra_fecha_del_miembro(self):
+        events = [
+            self._ev("acme wins satellite contract rural broadband network",
+                     "https://a.example/1"),
+            self._ev("acme wins satellite contract rural broadband towns",
+                     "https://b.example/2", hours_ago=47),
+            # Literal de B a 2 h de B, pero a 49 h del representante.
+            self._ev("acme wins satellite contract rural broadband towns",
+                     "https://c.example/3", hours_ago=49),
+        ]
+        assert _indexed(events) == [("https://a.example/1", 2)]
+        assert _naive(events) == [("https://a.example/1", 2)]
+
+    def test_url_distinta_de_la_absorbida_no_junta(self):
+        events = [
+            self._ev("acme wins satellite contract rural broadband network",
+                     "https://a.example/1"),
+            self._ev("acme wins satellite contract rural broadband towns",
+                     "https://b.example/story-2", hours_ago=1),
+            self._ev("quarterly outlook raised strong demand regions",
+                     "https://b.example/story-3", hours_ago=72),
+        ]
+        assert len(_indexed(events)) == 2
+        assert len(_naive(events)) == 2

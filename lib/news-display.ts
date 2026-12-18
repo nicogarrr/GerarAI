@@ -237,6 +237,20 @@ export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
             keys.add(`u:${event.url.trim()}`);
         }
     }
+    // Identidad transitiva: las copias que el servidor ya absorbió en
+    // `coverage` siguen identificando a la historia. Sin esto, una
+    // tercera copia idéntica a la absorbida (misma URL o titular) no
+    // casaba con el representante visible y se pintaba duplicada.
+    for (const absorbed of event.coverage ?? []) {
+        for (const key of newsDedupeKeys({
+            title: absorbed.title ?? null,
+            url: absorbed.url ?? null,
+            source: absorbed.source ?? null,
+            ticker: event.ticker ?? null,
+        })) {
+            keys.add(key);
+        }
+    }
     return [...keys];
 }
 
@@ -288,6 +302,23 @@ function daysApart(a: NewsDedupeEvent, b: NewsDedupeEvent): number | null {
  *  o ventana de 7 días); el contenido casi idéntico agrupa aunque el
  *  titular venga reescrito. Parecidos sin ancla no se juntan. */
 function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
+    // Reescritura en cadena: la copia nueva puede parecerse a una ya
+    // absorbida en `coverage` y no al representante visible (cada
+    // republicación reescribe un poco más). Mismo umbral fuerte contra
+    // el titular absorbido, con el ticker/fecha del representante como
+    // ancla (coverage no trae fecha propia).
+    for (const absorbed of a.coverage ?? []) {
+        if (absorbed.title && sameStoryRewrite(
+            { title: absorbed.title, source: absorbed.source ?? null, ticker: a.ticker ?? null, date: a.date ?? null },
+            b,
+        )) return true;
+    }
+    for (const absorbed of b.coverage ?? []) {
+        if (absorbed.title && sameStoryRewrite(
+            a,
+            { title: absorbed.title, source: absorbed.source ?? null, ticker: b.ticker ?? null, date: b.date ?? null },
+        )) return true;
+    }
     const base = (ticker: string | null | undefined) => (ticker ?? '').trim().toUpperCase()
         .replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
     const tickerA = base(a.ticker);
@@ -352,13 +383,28 @@ export function sortNewsChronological<T extends { date?: string | null }>(events
 export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
     const seen = new Set<string>();
     const out: T[] = [];
+    // Copias absorbidas en esta lista, por representante: la identidad
+    // exacta ya era transitiva (sus claves entran en `seen`), pero la
+    // reescritura solo se comparaba contra el representante y una
+    // cadena A~B~C (C parecida a B, ya no a A) dejaba C duplicada.
+    const members = new Map<T, NewsDedupeEvent[]>();
     for (const event of events) {
         const keys = newsDedupeKeys(event);
-        const representative = keys.some((key) => seen.has(key))
-            ? out.find((kept) => newsDedupeKeys(kept).some((key) => keys.includes(key)))
-            : out.find((kept) => sameStoryRewrite(kept, event));
+        // Exacta primero (representante o cualquier miembro absorbido:
+        // sin contrato coverage, las claves de B estaban en `seen` pero
+        // ningún representante casaba con C idéntica a B y C se pintaba),
+        // después reescritura contra representante o miembros.
+        const representative = (keys.some((key) => seen.has(key))
+            ? out.find((kept) => newsDedupeKeys(kept).some((key) => keys.includes(key))
+                || (members.get(kept) ?? []).some(
+                    (member) => newsDedupeKeys(member).some((key) => keys.includes(key)),
+                ))
+            : undefined)
+            ?? out.find((kept) => sameStoryRewrite(kept, event)
+                || (members.get(kept) ?? []).some((member) => sameStoryRewrite(member, event)));
         if (representative) {
             keys.forEach((key) => seen.add(key));
+            members.set(representative, [...(members.get(representative) ?? []), event]);
             if ('coverage_count' in representative || 'coverage' in representative) {
                 const absorbed = Math.max(1, event.coverage_count ?? 1);
                 representative.coverage_count = Math.max(1, representative.coverage_count ?? 1) + absorbed;
