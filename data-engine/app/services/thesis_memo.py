@@ -9,6 +9,7 @@ financiero.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -55,6 +56,7 @@ from app.valuation.margin_convention import (
     MARGIN_OF_SAFETY_CONVENTION,
     MARGIN_OF_SAFETY_FORMULA,
     guarded_stored_margin,
+    guarded_upside,
     percent_sanity_reason_en,
     percent_sanity_reason_es,
 )
@@ -658,13 +660,27 @@ def _sensitivity_lines(values: dict, probs: dict, *, money, pct, tr, currency=No
         ("bull", tr("Alcista", "Bull"), values.get("bull")),
     ):
         prob = probs.get(key)
-        prob = float(prob) if isinstance(prob, (int, float)) else None
-        amount = float(value) if value is not None else None
-        vs_price = (
-            pct(amount / price - 1, decimals=1)
-            if amount is not None and price
-            else tr("pendiente", "pending")
+        prob = (
+            float(prob)
+            if isinstance(prob, (int, float)) and not isinstance(prob, bool)
+            and math.isfinite(prob)
+            else None
         )
+        try:
+            amount = float(value) if value is not None and not isinstance(value, bool) else None
+        except (TypeError, ValueError, OverflowError):
+            amount = None
+        if amount is not None and not math.isfinite(amount):
+            amount = None
+        # Banda 0,2x-5x compartida: un escenario 10x (o 0,1x) el precio no
+        # deriva un +900 %/-90 % en la tabla; «no calculable», como el margen.
+        upside, _reason = guarded_upside(value, price)
+        if upside is not None:
+            vs_price = pct(upside, decimals=1)
+        elif value is None or price is None:
+            vs_price = tr("pendiente", "pending")
+        else:
+            vs_price = tr("no calculable", "not calculable")
         contribution = amount * prob if amount is not None and prob is not None else None
         if contribution is not None:
             contributions.append(contribution)

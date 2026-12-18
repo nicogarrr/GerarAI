@@ -363,3 +363,36 @@ def test_reused_symbol_discards_pre_listing_rows() -> None:
         rec("New equity", "2026-06-12 13:00:00", 190.0),
     ], reference_price=150.0, today=TODAY, listed_from=date(2026, 6, 12))
     assert [row.firm for row in rows] == ["New equity"]
+
+
+def test_upside_outside_plausibility_band_is_not_published() -> None:
+    # Misma banda 0,2x-5x que el consenso: la fila y el objetivo quedan,
+    # el % derivado (12x = +1.100 %, 0,1x = -90 %) no. Bordes incluidos.
+    rows = svc.normalize_rows(
+        [
+            rec("Alta", "2026-10-16 00:00:00", 600.0),
+            rec("Baja", "2026-10-15 00:00:00", 5.0),
+            rec("Borde alto", "2026-10-14 00:00:00", 250.0),
+            rec("Borde bajo", "2026-10-13 00:00:00", 10.0),
+        ],
+        reference_price=50.0,
+        today=TODAY,
+    )
+    by_firm = {r.firm: r for r in rows}
+    assert by_firm["Alta"].price_target == 600.0 and by_firm["Alta"].upside_percent is None
+    assert by_firm["Baja"].upside_percent is None
+    assert by_firm["Borde alto"].upside_percent == 400.0
+    assert by_firm["Borde bajo"].upside_percent == -80.0
+
+
+def test_press_upside_outside_plausibility_band_is_not_published() -> None:
+    from types import SimpleNamespace
+
+    press = SimpleNamespace(
+        firm="Prensa", date=date(2026, 10, 16), rating="Buy", action="Maintains",
+        price_target=600.0, prior_target=None, outlet="Diario", url="https://example.com/n",
+        currency_mark=None, currency_mentions=("USD",),
+    )
+    rows = svc.merge_press_rows([], [press], reference_price=50.0, currency="USD")
+    assert len(rows) == 1 and rows[0].price_target == 600.0
+    assert rows[0].upside_percent is None

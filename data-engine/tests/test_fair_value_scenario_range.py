@@ -109,3 +109,49 @@ def test_engine_block_reason_names_blockers_and_note():
     assert "traceable_wacc" in block.reason
     assert "net_debt" in block.reason
     assert "esperado N/D" in block.reason
+
+
+def test_range_must_contain_base_expected_and_value():
+    # Rango 70-140 con base 268 (otra corrida): no se pinta junto a la cifra.
+    for kwargs in (
+        {"base_value": 268.0, "expected_value": 100.0},
+        {"base_value": 100.0, "expected_value": 50.0},
+        {"base_value": None, "expected_value": None},  # value=200 fuera
+    ):
+        value = 200.0 if kwargs["base_value"] is None else 100.0
+        thesis = Candidate(
+            value=value, as_of=TODAY, thesis_version=1,
+            range_low=70.0, range_high=140.0, **kwargs,
+        )
+        out = choose(thesis, None, today=TODAY)
+        assert out["value"] == value
+        assert out["scenario_range"] is None
+    # Conteniendo base y esperado (bordes incluidos), el rango se conserva.
+    thesis = Candidate(
+        value=100.0, as_of=TODAY, thesis_version=1,
+        range_low=70.0, range_high=140.0, base_value=70.0, expected_value=140.0,
+    )
+    assert choose(thesis, None, today=TODAY)["scenario_range"] == {"low": 70.0, "high": 140.0}
+
+
+def test_tiny_positive_figures_never_round_to_zero():
+    thesis = Candidate(
+        value=0.00002, as_of=TODAY, thesis_version=1,
+        range_low=0.00001, range_high=0.00003,
+        base_value=0.00001234, expected_value=0.00002,
+    )
+    out = choose(thesis, None, today=TODAY)
+    assert out["value"] == 0.00002
+    assert out["base_value"] == 0.00001234
+    assert out["expected_value"] == 0.00002
+    assert out["scenario_range"] == {"low": 0.00001, "high": 0.00003}
+
+
+def test_non_positive_base_expected_are_none_not_zero():
+    thesis = Candidate(
+        value=100.0, as_of=TODAY, thesis_version=1,
+        base_value=-5.0, expected_value=float("inf"),
+    )
+    out = choose(thesis, None, today=TODAY)
+    assert out["base_value"] is None
+    assert out["expected_value"] is None

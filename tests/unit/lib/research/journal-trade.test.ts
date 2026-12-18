@@ -44,6 +44,24 @@ describe('describeFairValue', () => {
         expect(describeFairValue({ ...fv, margin_vs_trade_price: -0.1 })).toMatch(/margen -10,0 %$/);
         expect(describeFairValue({ ...fv, margin_vs_trade_price: 0 })).toMatch(/margen 0,0 %$/);
     });
+    it('margen fuera de banda 0,2x-5x, antiguo u orientativo no se formatea', () => {
+        for (const over of [
+            { margin_vs_trade_price: 5 }, { margin_vs_trade_price: -0.9 },
+            { margin_vs_trade_price: Number.POSITIVE_INFINITY },
+            { stale: true }, { publishable: false },
+        ]) {
+            const text = describeFairValue({ ...fv, ...over });
+            expect(text).not.toMatch(/margen [+-]/);
+            expect(text).toContain('nota');
+        }
+        // Bordes de la banda sí: 5x = +400 %, 0,2x = -80 %.
+        expect(describeFairValue({ ...fv, margin_vs_trade_price: 4 })).toMatch(/margen \+400,0 %$/);
+        expect(describeFairValue({ ...fv, margin_vs_trade_price: -0.8 })).toMatch(/margen -80,0 %$/);
+    });
+    it('valor no finito o no positivo no se formatea como cifra', () => {
+        expect(describeFairValue({ ...fv, value: Number.POSITIVE_INFINITY })).toMatch(/sin valoración/);
+        expect(describeFairValue({ ...fv, value: 0 })).toMatch(/sin valoración/);
+    });
     it('sin margen muestra la nota; sin nota ni margen no añade nada; sin fecha solo etiqueta', () => {
         expect(describeFairValue({ ...fv, margin_vs_trade_price: null, as_of: null })).toBe('Valor justo ese día: 100,00 (Tesis v2) · nota');
         expect(describeFairValue({ ...fv, margin_vs_trade_price: null, note: null })).toBe('Valor justo ese día: 100,00 (Tesis v2, 01/03/2026)');

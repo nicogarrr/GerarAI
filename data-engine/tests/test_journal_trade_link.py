@@ -466,3 +466,46 @@ def test_london_auto_link_compares_pence_with_pounds(db):
     assert _price_compatible(entry, trade, "GBP") is True
     far = Transaction(price=Decimal("5000"), currency="GBp")
     assert _price_compatible(entry, far, "GBP") is False
+
+
+# --- Plausibilidad del % derivado (banda 0,2x-5x, stale/borrador, inf) -------
+
+
+@pytest.mark.parametrize("expected", ["900", "7.2"])
+def test_margin_outside_plausibility_band_is_not_published(db, expected):
+    # 900/72 = 12,5x (+1.150 %) y 7,2/72 = 0,1x (-90 %): la cifra de ese día
+    # se enseña etiquetada; el porcentaje desproporcionado no.
+    company = _company(db)
+    _thesis(db, company, version=1, created=datetime(2026, 1, 10, tzinfo=UTC), expected=expected)
+    reading = fair_value_on(db, company, date(2026, 3, 12), price=Decimal("72"), currency="USD")
+    assert reading is not None
+    assert reading["value"] == float(expected)
+    assert reading["margin_vs_trade_price"] is None
+    assert "banda 0,2x-5x" in reading["note"]
+
+
+def test_stale_thesis_and_draft_engine_derive_no_margin(db):
+    company = _company(db)
+    _thesis(db, company, version=1, created=datetime(2025, 1, 10, tzinfo=UTC), expected="90")
+    reading = fair_value_on(db, company, date(2026, 3, 12), price=Decimal("72"), currency="USD")
+    assert reading is not None and reading["stale"] is True
+    assert reading["margin_vs_trade_price"] is None
+    assert "antigua" in reading["note"]
+
+    draft_company = _company(db, "DRAFT")
+    _engine(db, draft_company, version=1, created=datetime(2026, 3, 1, tzinfo=UTC),
+            expected=80.0, status="draft")
+    reading = fair_value_on(db, draft_company, date(2026, 3, 12), price=Decimal("64"), currency="USD")
+    assert reading is not None and reading["publishable"] is False
+    assert reading["margin_vs_trade_price"] is None
+    assert "orientativa" in reading["note"]
+
+
+@pytest.mark.parametrize("price", [Decimal("Infinity"), Decimal("1e9999"), float("inf")])
+def test_infinite_trade_price_is_no_price(db, price):
+    company = _company(db)
+    _engine(db, company, version=1, created=datetime(2026, 3, 1, tzinfo=UTC), expected=80.0)
+    reading = fair_value_on(db, company, date(2026, 3, 12), price=price, currency="USD")
+    assert reading is not None
+    assert reading["margin_vs_trade_price"] is None
+    assert "Sin precio" in reading["note"]
