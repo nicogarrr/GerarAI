@@ -61,5 +61,7 @@ describe('publicNavHref', () => {
     it('conserva el inglés por navegación y deja limpio el español', () => {
         expect(publicNavHref('/precios', 'en')).toBe('/precios?lang=en');
         expect(publicNavHref('/precios', 'es')).toBe('/precios');
+        expect(publicNavHref('/sign-in', 'es', '/?lang=es&view=plain')).toBe('/sign-in?lang=es');
+        expect(publicNavHref('/sign-in', 'en', '/en?lang=es')).toBe('/sign-in?lang=en');
     });
 });

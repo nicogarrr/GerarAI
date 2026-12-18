@@ -64,13 +64,14 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // único sitio donde va.
     const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
     const showFooterDisclaimer = showPublicFooterDisclaimer(requestedPath);
-    // Con la página en inglés (fija /en|/demo, cookie o ?lang=en), los
-    // enlaces conservan el idioma por navegación (QA 2026-12-16).
+    // Enlaces a destinos públicos: propagan el idioma visible sin escribir
+    // la preferencia. /inicio es privado y conserva la de la cuenta.
+    const navHref = (href: string) => publicNavHref(href, locale, requestedPath);
     const navLinks = [
-        { href: publicNavHref('/precios', locale), label: t('landing.nav.pricing') },
-        { href: publicNavHref('/metodologia', locale), label: t('landing.nav.methodology') },
-        { href: publicNavHref('/comunidad-de-tesis', locale), label: t('landing.nav.community') },
-        { href: publicNavHref('/help', locale), label: t('landing.nav.help') },
+        { href: navHref('/precios'), label: t('landing.nav.pricing') },
+        { href: navHref('/metodologia'), label: t('landing.nav.methodology') },
+        { href: navHref('/comunidad-de-tesis'), label: t('landing.nav.community') },
+        { href: navHref('/help'), label: t('landing.nav.help') },
         // Privacidad/Términos viven solo en el pie: en la cabecera
         // duplicaban el pie y apretaban la fila en móvil.
     ];
@@ -79,9 +80,9 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // Ayuda/Estado/English/Demo/correo, ya están en la cabecera o el menú.
     // Solo quedan los legales y el código fuente (AGPL).
     const footerLinks = [
-        { href: publicNavHref('/privacidad', locale), label: t('landing.nav.privacy') },
-        { href: publicNavHref('/terminos', locale), label: t('landing.nav.terms') },
-        { href: publicNavHref('/cookies', locale), label: t('landing.nav.cookies') },
+        { href: navHref('/privacidad'), label: t('landing.nav.privacy') },
+        { href: navHref('/terminos'), label: t('landing.nav.terms') },
+        { href: navHref('/cookies'), label: t('landing.nav.cookies') },
     ];
 
     const signUpOpen = isPublicSignUpOpen() && !signedIn;
@@ -96,7 +97,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     {/* A 320px la fila no cabia y el boton del menu salia del fondo
                         (QA 15-dic-2026): el nombre se pliega por debajo de 360px y
                         queda el monograma, manteniendo el objetivo tactil 44x44. */}
-                    <LocaleBoundaryLink href="/" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label={t('landing.shell.wordmarkAria')}>
+                    <LocaleBoundaryLink href={navHref('/')} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label={t('landing.shell.wordmarkAria')}>
                         <GerarAIWordmark textClassName="hidden min-[360px]:inline" />
                     </LocaleBoundaryLink>
                     <nav aria-label={t('landing.nav.ariaLabel')} className="public-nav">
@@ -122,18 +123,18 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         ) : (
                             <>
                                 <Button asChild className="h-11" size="sm" variant="outline">
-                                    <LocaleBoundaryLink href="/sign-in">{t('landing.header.signIn')}</LocaleBoundaryLink>
+                                    <LocaleBoundaryLink href={navHref('/sign-in')}>{t('landing.header.signIn')}</LocaleBoundaryLink>
                                 </Button>
                                 {signUpOpen ? (
                                     <Button asChild className="h-11 hidden sm:inline-flex" size="sm">
-                                        <LocaleBoundaryLink href="/sign-up">{t('landing.header.signUp')}</LocaleBoundaryLink>
+                                        <LocaleBoundaryLink href={navHref('/sign-up')}>{t('landing.header.signUp')}</LocaleBoundaryLink>
                                     </Button>
                                 ) : null}
                             </>
                         )}
                         <PublicMobileNav
                             links={navLinks}
-                            cta={signUpOpen ? { href: '/sign-up', label: t('landing.header.signUp') } : undefined}
+                            cta={signUpOpen ? { href: navHref('/sign-up'), label: t('landing.header.signUp') } : undefined}
                             languageSwitch={
                                 <PublicLanguageSwitcher
                                     locale={locale}

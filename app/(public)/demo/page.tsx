@@ -348,20 +348,20 @@ export default function PublicDemoPage() {
                     <div className="flex flex-wrap items-center gap-3">
                         <LocaleBoundaryLink
                             className={cn(buttonVariants({ size: 'lg' }), 'h-11')}
-                            href="/sign-up"
+                            href="/sign-up?lang=en"
                         >
                             Request free beta access
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </LocaleBoundaryLink>
                         <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                            href="/ejemplo"
+                            href="/ejemplo?lang=en"
                         >
                             Full example page (shares, sources, DCF inputs)
                         </LocaleBoundaryLink>
                         <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                            href="/metodologia"
+                            href="/metodologia?lang=en"
                         >
                             Methodology
                         </LocaleBoundaryLink>
