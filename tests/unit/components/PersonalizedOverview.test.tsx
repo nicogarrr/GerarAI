@@ -517,8 +517,11 @@ describe('PersonalizedOverview', () => {
         expect(screen.getByText(/5\.000,00\s*€/)).toBeInTheDocument();
         // Inicio es resumen: el desglose de Cartera no se repite aquí.
         expect(screen.queryByText(/Posiciones \(bruto\)|Caja \(saldos positivos\)|Deuda de margen/)).not.toBeInTheDocument();
-        // #8419 retiró la nota de pesos de Inicio; no reintroducir la microcopia.
-        expect(screen.queryByText(/Pesos sobre el valor bruto|Los % de cada posición|Peso sin caja:/)).not.toBeInTheDocument();
+        // #8419 retiró la nota global de pesos de Inicio; no reintroducir
+        // la microcopia. El peso por fila sí va: es el criterio del orden
+        // (#10544) y cada posición lo declara una sola vez en su fila.
+        expect(screen.queryByText(/Pesos sobre el valor bruto|Los % de cada posición/)).not.toBeInTheDocument();
+        expect(screen.getAllByText(/^· Peso sin caja: 50,0\s?%$/)).toHaveLength(2);
         const portfolioCard = cardWithHeading('Tu cartera hoy');
         expect(within(portfolioCard).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\).*?-35,00\s%/ })).toHaveAttribute('href', '/research/ASTS?view=changes');
         const asts = screen.getByRole('link', { name: /^ASTS/ });
@@ -1426,10 +1429,14 @@ describe('PersonalizedOverview', () => {
             trig: [triggered({ triggeredAt: recent }), triggered({ id: 2, triggeredAt: recent, sourceUrl: 'https://sec.gov/doc2' }), triggered({ id: 3, triggeredAt: recent, sourceUrl: 'https://sec.gov/doc3' })],
             watch: { unavailable: false, total: 9, items: [watch('AAA', { changePercent: 1.2 }), watch('NVDA', { changePercent: -4.5 }), watch('BBB', { changePercent: null })] },
             opps: [],
+            // Hay más hechos abiertos (5) que filas traídas (3): la cola
+            // es un recorte y el conteo de 24 h es un suelo.
+            openCount: { open: 5, critical: 0, high: 5, medium: 0, low: 0, info: 0 },
         });
         await renderHome();
         const priority = screen.getByTestId('today-priority');
-        // La lectura trae máximo 3: con las 3 dentro de 24 h se dice «al menos».
+        // Cola truncada con las 3 filas dentro de 24 h: «al menos», nunca
+        // una cifra exacta de un conjunto mayor que el traído.
         expect(within(priority).getByText(/al menos 3 en 24 h/)).toBeInTheDocument();
         // Mayor movimiento absoluto entre las últimas añadidas, con su alcance.
         const mover = within(priority).getByRole('link', { name: /NVDA Inc \(NVDA\) -4,50\s% hoy/ });
