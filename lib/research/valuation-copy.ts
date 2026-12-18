@@ -20,6 +20,7 @@ const SUMMARY_REASON_KEYS = [
 
 const ENGINE_METADATA_KEYS = [
   'researchShared.valuationSummary.engineMetadata.expectedValue',
+  'researchShared.valuationSummary.engineMetadata.baseScenario',
   'researchShared.valuationSummary.engineMetadata.normalizedCapex',
   'researchShared.valuationSummary.engineMetadata.multistageDcf',
   'researchShared.valuationSummary.engineMetadata.combined',
@@ -40,10 +41,11 @@ function matchEngineLabel<Key extends EngineLabelKey>(text: string, keys: readon
     || translateMessage('en', key).toLowerCase() === normalized);
 }
 
-export function isEngineExpectedValueLabel(label: string): boolean {
-  const [source, ...metadata] = segments(label);
-  return Boolean(matchEngineLabel(source, ENGINE_SOURCE_KEYS))
-    && metadata.some((segment) => Boolean(matchEngineLabel(segment, [EXPECTED_VALUE_KEY])));
+/** La etiqueta canónica dice «valor esperado» salga de la tesis o del
+ *  motor (antes solo el motor lo decía y la nota no salía en la tesis). */
+export function isExpectedValueLabel(label: string): boolean {
+  const [, ...metadata] = segments(label);
+  return metadata.some((segment) => Boolean(matchEngineLabel(segment, [EXPECTED_VALUE_KEY])));
 }
 
 function localizedMetadataSegment(segment: string, locale: 'es' | 'en'): string {
@@ -71,7 +73,10 @@ export function valuationSummaryText(text: string, locale: 'es' | 'en' = 'es'): 
   if (locale !== 'en') return text;
   const reasonKey = SUMMARY_REASON_KEYS.find((key) => translateMessage('es', key) === text);
   if (reasonKey) return translateMessage('en', reasonKey);
-  const thesis = /^Tesis publicada v(\d+)( \(antigua\))?$/.exec(text);
-  if (thesis) return `Published thesis v${thesis[1]}${thesis[2] ? ' (old)' : ''}`;
+  const thesis = /^Tesis publicada v(\d+)( \(antigua\))?$/.exec(source);
+  if (thesis) {
+    return [`Published thesis v${thesis[1]}${thesis[2] ? ' (old)' : ''}`,
+      ...metadata.map((segment) => localizedMetadataSegment(segment, locale))].join(' · ');
+  }
   return text;
 }

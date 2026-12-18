@@ -19,16 +19,14 @@ type ThesisModel = { publishable: boolean; status?: string | null } | null | und
  * hoy y no la instantánea del texto. Sin cotización fresca y fechada no
  * se pinta línea de precio (nunca uno viejo ni sin fecha).
  */
-export function CompanyPlainSummary({ thesis, model, quote, identityText, locale = DEFAULT_LOCALE }: {
+export function CompanyPlainSummary({ thesis, model, quote, locale = DEFAULT_LOCALE }: {
     thesis: ThesisTextVersion & PlainSummaryThesis;
     model: ThesisModel;
     quote?: ExtendedQuote | null;
-    /** Nombre + clasificación sector/industria ya existentes, en frase. */
-    identityText?: string | null;
     locale?: Locale;
 }) {
     if (!canShowThesisText(thesis, model)) return null;
-    const summary = plainSummary(thesis, identityText);
+    const summary = plainSummary(thesis);
     // Borrador legible en primera pantalla: etiquetado y fuera de la
     // decisión, igual que en la tarjeta «Última tesis» de debajo. Sin la
     // etiqueta, «En llano» presentaba el borrador como análisis vigente.
@@ -69,7 +67,7 @@ export function CompanyPlainSummary({ thesis, model, quote, identityText, locale
             </dl>
             <p className="mt-3 text-sm text-gray-500">
                 <a className="inline-flex min-h-11 items-center underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href="#tesis-actual">
-                    {summary.whatSource === 'identity' ? t('research.fichaSintesis.sourceIdentity') : t('research.plainSummary.source')}
+                    {t('research.plainSummary.source')}
                 </a>
             </p>
         </section>

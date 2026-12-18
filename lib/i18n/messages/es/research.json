@@ -3837,8 +3837,6 @@
     "staleFigure": "Último dato disponible: {year}, sin refresco posterior"
   },
   "fichaSintesis": {
-    "identityWhat": "{name} opera en {classification}.",
-    "sourceIdentity": "«Qué hace» es inferido de la clasificación registrada (sector e industria): la tesis aún no describe el negocio con fuentes. El resto sale de la tesis vigente.",
     "draftOutsideDecision": "Queda fuera de la decisión hasta que se publique.",
     "techContradiction": "Diario y semanal se contradicen: diario {daily} ({dailyBullish} alcistas · {dailyBearish} bajistas, velas hasta {dailyDate}) frente a semanal {weekly} ({weeklyBullish} alcistas · {weeklyBearish} bajistas, velas hasta {weeklyDate}). No se promedian: manda el horizonte de tu decisión; la lectura diaria es la más reciente.",
     "techBullishShort": "alcista",

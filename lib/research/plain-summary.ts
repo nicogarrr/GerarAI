@@ -21,9 +21,10 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
  * confirmar (re-test ASTS v77). Ahora cada pregunta se resuelve por
  * párrafo (una sección combinada puede dar dos respuestas con párrafos
  * distintos), el resumen ejecutivo solo vale si describe actividad y no
- * abre con veredicto, y si la tesis no describe el negocio se usa la
- * identidad ya existente de la empresa (nombre + clasificación
- * sector/industria del snapshot, sin LLM), declarando su origen. La
+ * abre con veredicto, y si la tesis no describe el negocio, «qué hace»
+ * es null y el panel no se pinta: la clasificación sector/industria de
+ * la cabecera es identidad, no una descripción verificada del negocio,
+ * y nunca se disfraza de respuesta inferida. La
  * descripción vale también en forma nominal («Banco comercial…»,
  * «Biotecnológica en fase clínica…») y un párrafo que mezcla negocio e
  * hipótesis aporta solo sus frases de actividad: la hipótesis nunca se
@@ -33,8 +34,6 @@ export type PlainSummary = {
     what: string | null;
     how: string | null;
     risks: string | null;
-    /** De dónde sale «qué hace»: texto de la tesis o identidad de la empresa. */
-    whatSource: 'thesis' | 'identity' | null;
 };
 
 export type PlainSummaryThesis = {
@@ -66,7 +65,7 @@ const VERDICT_TEXT = /hipotesis|sin confirmar|no confirmad|por confirmar|por dem
 // También formas nominales: muchas tesis describen sin verbo de actividad
 // («Banco comercial que…», «Biotecnológica en fase clínica…», «Cadena de
 // supermercados…», «Constelación de satélites en despliegue…») y exigir el
-// verbo dejaba esas empresas con la identidad fina de sector/industria.
+// verbo dejaba esas empresas sin descripción del negocio.
 const BUSINESS_TEXT = /\b(fabrica|produce|opera|vende|ofrece|desarrolla|presta|gestiona|comercializa|distribuye|suministra|construye|alquila|asegura|transporta|extrae|refina|explota|cultiva|procesa|ensambla|disena|licencia|franquicia|intermedia|capta|concede|financia|invierte|investiga|patenta|genera|entrega|aloja|arrienda|adquiere|posee|manufactures|operates|sells|provides|develops|offers|manages|supplies|builds|leases|insures|designs|licenses|franchises|processes|extracts|transports|underwrites|lends|takes deposits)\b|compania de|empresa de|proveedor de|plataforma de|red de|banco (comercial|minorista|de inversion|universal)|entidad financiera|aseguradora|reaseguradora|farmaceutica|biotecnologica|laboratorio farmaceutico|cadena de (tiendas|supermercados|hoteles|restaurantes|farmacias)|supermercados de|minorista|mayorista|aerolinea|naviera|petrolera|gasista|inmobiliaria|promotora|constructora|fabricante de|productor de|operador de|constelacion de|gestora de|holding de|company that|provider of|platform for|retail bank|commercial bank|investment bank|insurer|pharmaceutical|biotech|retailer|supermarket chain|airline|manufacturer of|operator of|developer of|satellite constellation|clinical-stage|real estate company|construction company/;
 const HOW_TEXT = /cobra|ingresos (por|de|proceden)|revenue (from|comes)|suscripcion|cuota mensual|comision|tarifa|clientes pagan|monetiz|charges|subscription|fees from/;
 const RISKS_TEXT = /riesgo|risk|quema caja|burns cash|necesita financiar|depende de|deuda vence|si el despliegue|if deployment/;
@@ -97,8 +96,8 @@ function plainExcerpt(paragraph: string | null | undefined, max = 320): string |
  * Extracto limpio para una pregunta: desde la primera frase que la responde
  * (cue) hasta antes de la primera frase de veredicto/hipótesis. Un párrafo
  * real mezcla a menudo negocio e hipótesis («Constelación en despliegue…
- * Hipótesis sin confirmar: el valor justo…»); rechazarlo entero dejaba la
- * identidad fina y aceptarlo entero pintaba la hipótesis como negocio.
+ * Hipótesis sin confirmar: el valor justo…»); rechazarlo entero dejaba sin
+ * respuesta y aceptarlo entero pintaba la hipótesis como negocio.
  */
 function cleanExcerpt(paragraph: string | null | undefined, cue: RegExp): string | null {
     if (isPlaceholderThesisText(paragraph)) return null;
@@ -165,15 +164,9 @@ function businessExcerpt(text: string | null | undefined): string | null {
 
 export function plainSummary(
     thesis: PlainSummaryThesis | null | undefined,
-    identityText?: string | null,
 ): PlainSummary {
-    const identity = (identityText ?? '').replace(/\s+/g, ' ').trim();
-    // La identidad es clasificación registrada, nunca una hipótesis que el
-    // llamante haya pasado por error como descripción.
-    const identityWhat = identity.length >= 8 && !isPlaceholderThesisText(identity)
-        && !VERDICT_TEXT.test(normalize(identity)) ? identity : null;
     if (!thesis) {
-        return { what: identityWhat, how: null, risks: null, whatSource: identityWhat ? 'identity' : null };
+        return { what: null, how: null, risks: null };
     }
     const pool = candidates(readingSections(thesis));
     const used = new Set<Candidate>();
@@ -196,7 +189,7 @@ export function plainSummary(
     // Sin atajo por título: un párrafo de hipótesis dentro de una sección
     // «La empresa…» respondía a «qué hace» si su veredicto no estaba en la
     // lista corta. Describir actividad es obligatorio; si la tesis no lo
-    // hace, manda la identidad, no la hipótesis.
+    // hace, no hay respuesta: ni la hipótesis ni el sector inferido.
     const whatFromThesis = pick(
         pool, used, WHAT_TITLE, BUSINESS_TEXT,
         (c) => {
@@ -209,7 +202,7 @@ export function plainSummary(
         },
         (c) => businessExcerpt(c.paragraph),
     ) ?? businessExcerpt(thesis.executive_summary);
-    const what = whatFromThesis ?? identityWhat;
+    const what = whatFromThesis;
     // La misma frase no responde a dos preguntas: si una respuesta coincide
     // con otra, se queda solo la primera en leerse.
     const seen = new Set<string>();
@@ -218,12 +211,10 @@ export function plainSummary(
         seen.add(answer);
         return answer;
     };
-    const dedupedWhat = dedupe(what);
     return {
-        what: dedupedWhat,
+        what: dedupe(what),
         how: dedupe(how),
         risks: dedupe(risks),
-        whatSource: dedupedWhat ? (whatFromThesis && dedupedWhat === whatFromThesis ? 'thesis' : 'identity') : null,
     };
 }
 

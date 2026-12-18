@@ -260,6 +260,9 @@ export default function ThesisMemo({
   // Enteros que suman 100 exacto (mayor resto): redondear cada una por
   // su cuenta daba 13+64+24=101.
   const displayProbabilities = displayProbabilitiesPercent(probabilities);
+  // La cifra canónica es el esperado si es publicable; si no, el base.
+  const expectedFigure = Number(scenarios.values.expected);
+  const canonicalIsExpected = Number.isFinite(expectedFigure) && expectedFigure > 0;
   const generatedLabel = formatGeneratedDate(thesis.created_at);
   // Precio de la celda: el guardado al generar; si la tesis no lo trae
   // (N/D habiendo cotización en la cabecera, auditoría 5ab72dc7), la
@@ -413,10 +416,15 @@ export default function ThesisMemo({
               liveQuoteCaption(liveQuote, currency, locale, t, formatUserDate),
             ].filter(Boolean).join(' · ') || null}
           />
-          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Bear${scenarios.label}`} value={scenarios.values.bear} currency={currency} probability={displayProbabilities ? displayProbabilities.bear / 100 : probabilities['bear']} glossaryKey="bear" />
-          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Base${scenarios.label}`} value={scenarios.values.base} currency={currency} probability={displayProbabilities ? displayProbabilities.base / 100 : probabilities['base']} highlight glossaryKey="base" />
-          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`Bull${scenarios.label}`} value={scenarios.values.bull} currency={currency} probability={displayProbabilities ? displayProbabilities.bull / 100 : probabilities['bull']} glossaryKey="bull" />
-          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`${t('research.memo.expectedValue')}${scenarios.label}`} value={scenarios.values.expected} currency={currency} />
+          {/* Misma etiqueta canónica que ficha/cartera: bajista/base/alcista
+              y el destacado en la cifra que manda (el esperado; el base solo
+              cuando no hay esperado, como en la lectura canónica). Antes el
+              memo destacaba el Base y rotulaba Bear/Bull en inglés: parecía
+              que el valor justo era el escenario base. */}
+          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`${t('research.ficha.bear')}${scenarios.label}`} value={scenarios.values.bear} currency={currency} probability={displayProbabilities ? displayProbabilities.bear / 100 : probabilities['bear']} glossaryKey="bear" />
+          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`${t('research.ficha.base')}${scenarios.label}`} value={scenarios.values.base} currency={currency} probability={displayProbabilities ? displayProbabilities.base / 100 : probabilities['base']} highlight={!canonicalIsExpected} glossaryKey="base" />
+          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`${t('research.ficha.bull')}${scenarios.label}`} value={scenarios.values.bull} currency={currency} probability={displayProbabilities ? displayProbabilities.bull / 100 : probabilities['bull']} glossaryKey="bull" />
+          <ScenarioCell formatPercent={formatPercent} locale={locale} label={`${t('research.memo.expectedValue')}${scenarios.label}`} value={scenarios.values.expected} currency={currency} highlight={canonicalIsExpected} />
           <div className="rounded-lg border border-gray-800 bg-black/20 p-3">
             <div className="text-xs uppercase text-gray-500">
               <GlossaryTerm k="margen_seguridad" icon={false}>

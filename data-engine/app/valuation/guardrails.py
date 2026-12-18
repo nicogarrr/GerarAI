@@ -1061,6 +1061,12 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
                 f"Valoración {band_text} frente al precio: {detail_figures}."
             ),
         }
+        # La traza enseña el mismo aviso unificado que el resultado:
+        # el motor dejó en la traza su aviso 0,2x-5x y sin esto la
+        # ficha/memo leían dos bandas distintas para la misma cifra.
+        trace = result.get("trace")
+        if isinstance(trace, dict):
+            trace["plausibility_warning"] = result["plausibility_warning"]
         if plausibility_review["explicit_review_required"]:
             warn(
                 PLAUSIBILITY_REVIEW_BLOCKER,

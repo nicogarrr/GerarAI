@@ -61,6 +61,7 @@
     "altmanZoneDistress": "distress zone by the author's reference points (below 1.10)",
     "engineMetadata": {
       "expectedValue": "expected value",
+      "baseScenario": "base scenario",
       "normalizedCapex": "estimated, normalized capex",
       "multistageDcf": "estimated, multistage DCF",
       "combined": "estimated, normalized capex, multistage DCF"

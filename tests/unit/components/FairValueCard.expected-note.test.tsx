@@ -21,16 +21,22 @@ describe('FairValueCard: el valor esperado no se confunde con el escenario Base'
     render(<FairValueCard reading={reading()} ticker="NVDA" />);
     expect(screen.queryByTestId('fair-value-expected-note')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
-    expect(screen.getByTestId('fair-value-expected-note')).toHaveTextContent('media de los escenarios Bear, Base y Bull ponderada por su probabilidad');
-    expect(screen.getByTestId('fair-value-expected-note')).toHaveTextContent('No es el escenario Base');
+    expect(screen.getByTestId('fair-value-expected-note')).toHaveTextContent('media de los escenarios bajista, base y alcista ponderada por su probabilidad');
+    expect(screen.getByTestId('fair-value-expected-note')).toHaveTextContent('No es el escenario base');
   });
   it('también en inglés', () => {
     render(<FairValueCard locale="en" reading={reading()} ticker="NVDA" />);
     fireEvent.click(screen.getByRole('button', { name: /Más información|More information/ }));
     expect(screen.getByTestId('fair-value-expected-note')).toHaveTextContent('weighted by probability');
   });
-  it('sin la etiqueta de valor esperado (tesis publicada) no añade la nota', () => {
-    expect(html(reading({ label: 'Tesis publicada v3' }))).not.toContain('fair-value-expected-note');
+  it('con la etiqueta canónica de tesis también explica el esperado', () => {
+    render(<FairValueCard reading={reading({ label: 'Tesis publicada v3 · valor esperado', source: 'tesis' })} ticker="NVDA" />);
+    fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+    expect(screen.getByTestId('fair-value-expected-note')).toHaveTextContent('No es el escenario base');
+  });
+  it('sin la etiqueta de valor esperado (escenario base) no añade la nota', () => {
+    expect(html(reading({ label: 'Tesis publicada v3 · escenario base' }))).not.toContain('fair-value-expected-note');
+    expect(html(reading({ label: 'Motor de valoración (orientativo) · escenario base' }))).not.toContain('fair-value-expected-note');
   });
   it('sin valor no añade la nota', () => {
     expect(html(reading({ value: null }))).not.toContain('fair-value-expected-note');

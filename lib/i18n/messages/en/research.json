@@ -3837,8 +3837,6 @@
     "staleFigure": "Latest available figure: {year}, not refreshed since"
   },
   "fichaSintesis": {
-    "identityWhat": "{name} operates in {classification}.",
-    "sourceIdentity": "“What it does” is inferred from the registered classification (sector and industry): the thesis does not yet describe the business with sources. The rest comes from the current thesis.",
     "draftOutsideDecision": "It stays out of the decision until it is published.",
     "techContradiction": "Daily and weekly disagree: daily {daily} ({dailyBullish} bullish · {dailyBearish} bearish, bars through {dailyDate}) versus weekly {weekly} ({weeklyBullish} bullish · {weeklyBearish} bearish, bars through {weeklyDate}). They are not averaged: your decision horizon rules; the daily reading is the most recent.",
     "techBullishShort": "bullish",

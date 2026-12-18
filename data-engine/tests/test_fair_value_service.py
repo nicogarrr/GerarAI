@@ -36,7 +36,7 @@ def test_publishable_engine_wins_over_stale_thesis():
     thesis = Candidate(value=150.0, as_of=TODAY - timedelta(days=181), thesis_version=1)
     engine = Candidate(value=90.0, as_of=TODAY, publishable=True)
     out = choose(thesis, engine, today=TODAY)
-    assert (out["value"], out["source"], out["label"]) == (90.0, "motor", "Motor de valoración · valor esperado")
+    assert (out["value"], out["source"], out["label"]) == (90.0, "motor", "Motor de valoración")
     assert out["as_of"] == TODAY.isoformat()
 
 
@@ -58,7 +58,7 @@ def test_thesis_without_date_counts_as_stale():
 def test_orientative_engine_is_labelled_and_not_publishable():
     out = choose(None, Candidate(value=42.5, as_of=TODAY, publishable=False), today=TODAY)
     assert out["source"] == "motor_orientativo"
-    assert out["label"] == "Motor de valoración (orientativo) · valor esperado"
+    assert out["label"] == "Motor de valoración (orientativo)"
     assert out["publishable"] is False
 
 
@@ -66,6 +66,40 @@ def test_nothing_means_no_value_never_invented():
     out = choose(None, None, today=TODAY)
     assert out["value"] is None and out["source"] is None
     assert out["label"] == "Sin valor justo"
+
+
+def test_canonical_label_says_expected_for_thesis_and_engine():
+    """La etiqueta canónica dice qué cifra es el valor, venga de donde venga:
+    ficha, cartera y memo leen la misma. Antes la tesis no lo decía."""
+    thesis = Candidate(
+        value=160.0, as_of=TODAY, thesis_version=3,
+        base_value=150.0, expected_value=160.0,
+    )
+    out = choose(thesis, None, today=TODAY)
+    assert out["label"] == "Tesis publicada v3 · valor esperado"
+    engine = Candidate(
+        value=160.0, as_of=TODAY, publishable=True,
+        base_value=150.0, expected_value=160.0,
+    )
+    out = choose(None, engine, today=TODAY)
+    assert out["label"] == "Motor de valoración · valor esperado"
+
+
+def test_canonical_label_says_base_when_value_fell_back_to_base():
+    """Sin esperado publicable el valor cae al escenario base y la etiqueta
+    lo dice: nunca «valor esperado» para una cifra base, en ninguna fuente."""
+    thesis = Candidate(
+        value=150.0, as_of=TODAY - timedelta(days=400), thesis_version=2,
+        base_value=150.0, expected_value=None,
+    )
+    out = choose(thesis, None, today=TODAY)
+    assert out["label"] == "Tesis publicada v2 (antigua) · escenario base"
+    engine = Candidate(
+        value=150.0, as_of=TODAY, publishable=False,
+        base_value=150.0, expected_value=None,
+    )
+    out = choose(None, engine, today=TODAY)
+    assert out["label"] == "Motor de valoración (orientativo) · escenario base"
 
 
 @pytest.fixture()
