@@ -124,6 +124,8 @@ describe('researchRequest: timeout configurable', () => {
     // Lecturas ligeras fuera del presupuesto pesado: global con reintento.
     assert.equal(researchTimeoutFor('/api/alerts/telegram-status', 'GET'), 15_000);
     assert.equal(researchTimeoutFor('/api/watchlist/dca-signals/manual-runs/7', 'GET'), 15_000);
+    assert.equal(researchTimeoutFor('/api/watchlist/dca-signals/manual-runs', 'GET'), 15_000);
+    assert.equal(researchTimeoutFor('/api/watchlist/dca-signals/NVDA/card', 'GET'), 15_000);
     // El timeout de la bandeja NO se reenvía: una sola ejecución en el motor.
     let calls = 0;
     globalThis.fetch = (async () => {
