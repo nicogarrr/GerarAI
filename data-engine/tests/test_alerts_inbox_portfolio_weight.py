@@ -1,9 +1,11 @@
-"""Orden determinista de la bandeja: severidad, posiciones por peso, fecha.
+"""Orden determinista de la bandeja: ámbito de cartera, severidad, peso, fecha.
 
-Dentro de cada banda de estado: severidad efectiva primero (una
-crítica ajena nunca queda tras una alta propia), a igual severidad
-tus posiciones por peso descendente, después recencia e id como
-desempate total. Es el criterio declarado en la UI de /alerts.
+Dentro de cada banda de estado: tus posiciones y los avisos generales
+separados de los valores fuera de cartera (agrupados después); dentro
+de cada ámbito, severidad efectiva, peso descendente, recencia e id
+como desempate total. La crítica ajena conserva severidad y cuenta
+igual en el contador; solo se lee en su grupo. Es el criterio
+declarado en la UI de /alerts.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -54,15 +56,15 @@ def _position(db, company, value_base, *, quantity="10", hold=None):
     ))
 
 
-def test_inbox_ordena_severidad_cartera_y_fecha(db):
+def test_inbox_separa_cartera_de_fuera_y_ordena_por_severidad_y_peso(db):
     grande = _company(db, "GRANDE")   # 75 % de las posiciones
     chica = _company(db, "CHICA")     # 25 %
     fuera = _company(db, "FUERA")     # sin posición
     _position(db, grande, "750")
     _position(db, chica, "250")
-    # Crítica sin posición y más reciente: la severidad manda sobre la
-    # cartera, pero a igual severidad la posición desempata antes que
-    # la fecha, así que la crítica chica encabeza.
+    # Crítica sin posición y más reciente: va agrupada tras tus
+    # posiciones (la crítica chica encabeza y las altas propias van
+    # antes que ella), sin perder severidad ni salir del contador.
     _alert(db, fuera, "fuera-crit", "critical", hours_ago=0)
     _alert(db, grande, "grande-alta", "high", hours_ago=2)
     _alert(db, chica, "chica-crit", "critical", hours_ago=3)
@@ -75,10 +77,16 @@ def test_inbox_ordena_severidad_cartera_y_fecha(db):
     page = alert_inbox(limit=15, offset=0, priority_only=True, db=db)
 
     assert [item.ticker for item in page.items] == [
-        "CHICA", "FUERA", "GRANDE", "CHICA",
+        "CHICA", "GRANDE", "CHICA", "FUERA",
     ]
     weights = [item.metadata.get("portfolio_weight_pct") for item in page.items]
-    assert weights == [25.0, None, 75.0, 25.0]
+    assert weights == [25.0, 75.0, 25.0, None]
+    # Contador intacto: separar no esconder. La crítica ajena sigue
+    # contando en campana/bandeja (2 críticas + 2 altas por revisar).
+    assert page.open_count.open == 4
+    assert page.open_count.critical == 2
+    assert page.open_count.high == 2
+    assert page.items[-1].severity == "critical"
 
 
 def test_sin_posiciones_orden_anterior(db):
@@ -169,3 +177,27 @@ def test_muestra_inicio_positiva_nunca_sobre_critica_adversa(db):
 
     assert [item.ticker for item in items] == ["ADVERSA"]
     assert items[0].severity == "critical"
+
+
+def test_muestra_inicio_criticas_ajenas_no_expulsan_cartera(db):
+    from app.api.routes.alerts import list_alerts
+
+    # Más críticas adversas ajenas que filas de la muestra: sin ámbito
+    # en el ranking previo al corte la llenaban y la alta de tu
+    # posición (head de la bandeja) nunca llegaba a Inicio.
+    for index in range(210):
+        company = _company(db, f"AJENA{index}")
+        _news(
+            db, company, f"ajena-{index}",
+            alert_type="tracked_news", direction="negative",
+            headline=f"{company.ticker} guidance cut, earnings miss below estimates",
+            hours_ago=0,
+        )
+    grande = _company(db, "GRANDE")
+    _position(db, grande, "1000")
+    _alert(db, grande, "grande-alta", "high", hours_ago=5)
+    db.commit()
+
+    items = list_alerts(limit=1, db=db)
+
+    assert [item.ticker for item in items] == ["GRANDE"]

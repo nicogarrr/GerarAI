@@ -182,6 +182,8 @@
     "groupSeverityMedium": "Medium",
     "groupSeverityLow": "Low",
     "groupGeneral": "General",
+    "scopePortfolio": "Your holdings and general notices",
+    "scopeOutside": "Outside your portfolio",
     "groupFamily": {
       "news": "News",
       "insider": "Insiders",
@@ -195,7 +197,7 @@
     "showMorePageOne": "Show 1 more on this page",
     "showFewerPage": "Show fewer",
     "reviewEmpty": "No alerts to review.",
-    "orderNote": "Order: open items to review first, by severity (critical at the top); within a level, your holdings by weight and then the most recent. Notices for the same company stay together.",
+    "orderNote": "Order: open items to review for your holdings and general notices first, by severity (critical at the top) and weight; then, grouped after them, companies outside your portfolio, also by severity. Notices for the same company stay together.",
     "asOf": "Data as of {time} ({age}); refreshing…",
     "asOfSettled": "Data as of {time} ({age})",
     "showHistory": "View history",

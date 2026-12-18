@@ -942,11 +942,24 @@ def _alert_sample(db, statement, now, limit):
     )
     # Mismo orden determinista que _ordered_inbox (la bandeja): banda
     # de estado —abiertas accionables, abiertas resto, reconocidas,
-    # silenciadas, cerradas—, severidad, peso en posiciones, recencia
-    # e id. Antes la cartera mandaba sobre la severidad en el recorte
-    # y una alta propia expulsaba del corte a la crítica ajena que
-    # encabeza la bandeja: Inicio y bandeja no coincidían.
+    # silenciadas, cerradas—, ámbito de cartera (tus posiciones y los
+    # avisos generales separados de los valores fuera de cartera, que
+    # se agrupan después), severidad, peso, recencia e id. Sin espejar
+    # el ámbito en el recorte, la muestra de Inicio se llenaba de
+    # críticas ajenas y expulsaba la alta de tu posición que encabeza
+    # la bandeja: Inicio y bandeja no coincidían.
     open_band = or_(ResearchAlert.status == "open", expired)
+    # Ámbito: peso positivo o aviso general (sin empresa; un insider
+    # sin empresa enlazada es de un emisor concreto, no general).
+    scope_rank = case(
+        (weight_expr > 0, 0),
+        (
+            ResearchAlert.company_id.is_(None)
+            & ~kind.startswith("insider", autoescape=True),
+            0,
+        ),
+        else_=1,
+    )
     ranked = statement.order_by(
         case(
             (open_band & (severity_rank <= 1), 0),
@@ -955,6 +968,7 @@ def _alert_sample(db, statement, now, limit):
             (ResearchAlert.status == "snoozed", 3),
             else_=4,
         ),
+        scope_rank,
         severity_rank,
         desc(weight_expr),
         desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
@@ -1462,24 +1476,38 @@ def _portfolio_weights(db) -> dict[int, float]:
 
 
 def _ordered_inbox(representatives, now, ticker, weights=None):
-    # Orden determinista y explicable en la UI («Orden: severidad
-    # (crítica primero); a igual nivel, tus posiciones por peso y luego
-    # lo más reciente»): primero la banda de estado (abiertas
-    # accionables, abiertas resto, reconocidas, silenciadas, cerradas)
-    # y dentro de cada banda severidad efectiva, peso en posiciones
-    # descendente, fecha de disparo descendente e id descendente como
-    # desempate total. El peso manda sobre la fecha dentro de la misma
-    # severidad: con recencia primero, una alta de una posición del
-    # 3,6 % encabezaba sobre otra del 61,3 % y el orden no cumplía lo
-    # declarado. Sin posición el peso es 0 y entre esas manda la fecha.
-    # La severidad sigue mandando sobre la cartera (una alta propia no
-    # esconde una crítica ajena). `ticker` se conserva en la firma por
-    # los llamantes; ya no altera el orden.
+    # Orden determinista y explicable en la UI: primero la banda de
+    # estado (abiertas accionables, abiertas resto, reconocidas,
+    # silenciadas, cerradas) y dentro de cada banda el ámbito de
+    # cartera —tus posiciones y los avisos generales separados de los
+    # valores fuera de cartera, agrupados después—; dentro de cada
+    # ámbito, severidad efectiva, peso en posiciones descendente,
+    # fecha de disparo descendente e id descendente como desempate
+    # total. Una crítica de un valor que no tienes ya no desplaza de
+    # la cabeza (ni del titular de Inicio) a la alta de tu posición:
+    # sigue contando igual en campana/bandeja y conserva su severidad,
+    # solo se lee en su grupo. El peso manda sobre la fecha dentro de
+    # la misma severidad: con recencia primero, una alta de una
+    # posición del 3,6 % encabezaba sobre otra del 61,3 % y el orden
+    # no cumplía lo declarado. Sin posición el peso es 0 y entre esas
+    # manda la fecha. `ticker` se conserva en la firma por los
+    # llamantes; ya no altera el orden.
     weights = weights or {}
     rank = {name: index for index, name in enumerate(SEVERITIES)}
 
     def weight(row) -> float:
         return weights.get(row.company_id, 0.0) if row.company_id is not None else 0.0
+
+    def scope(row) -> int:
+        # 0 = posiciones y avisos generales (sin empresa); 1 = empresa
+        # que no tienes. Un insider sin empresa enlazada es de un
+        # emisor concreto, no un aviso general. Espejo de
+        # alertPortfolioScope en lib/alerts/triggered-groups.ts.
+        if weight(row) > 0:
+            return 0
+        if row.company_id is None and not (row.alert_type or "").lower().startswith("insider"):
+            return 0
+        return 1
 
     def band(row) -> int:
         if is_open(row, now):
@@ -1490,6 +1518,7 @@ def _ordered_inbox(representatives, now, ticker, weights=None):
         at = row.triggered_at or row.created_at
         return (
             band(row),
+            scope(row),
             rank.get(row.effective_severity, rank["medium"]),
             -weight(row),
             -(at.timestamp() if at else 0),

@@ -7,11 +7,16 @@ import { newsGenreTier, sameStoryRewrite } from '../news-display.ts';
  * Alertas disparadas agrupadas por importancia y contexto (P6).
  *
  * Contexto = ticker cuando la alerta es de una empresa; si no, su tipo
- * (resumen diario, cartera…). Manda la severidad más alta que contiene
- * el grupo; a igual severidad, estar en cartera y el disparo más
- * reciente (el mismo orden determinista de la bandeja del servidor,
- * declarado en la UI). Dentro del grupo manda el triaje (accionables
- * primero, resueltas al final).
+ * (resumen diario, cartera…). Dentro de cada banda de estado, lo de
+ * tus posiciones (y los avisos generales) va separado y antes que lo
+ * de valores fuera de cartera, que se agrupa después: una crítica
+ * ajena ya no desplaza de la cabeza a la alta de tu mayor posición
+ * (sigue contando igual en campana/bandeja y conserva su severidad;
+ * solo cambia el orden de lectura). Dentro de cada ámbito manda la
+ * severidad, el peso y el disparo más reciente (el mismo orden
+ * determinista de la bandeja del servidor, declarado en la UI).
+ * Dentro del grupo manda el triaje (accionables primero, resueltas
+ * al final).
  * Nada se descarta ni se fusiona: agrupar solo ordena la lectura.
  */
 export type TriggeredGroupable = {
@@ -44,6 +49,22 @@ export type TriggeredGroupable = {
 export function portfolioWeight(item: TriggeredGroupable): number {
   const weight = item.portfolioWeightPct;
   return typeof weight === 'number' && Number.isFinite(weight) && weight > 0 ? weight : 0;
+}
+
+/**
+ * Ámbito de cartera para separar la cola: 0 = tus posiciones y avisos
+ * generales (sin empresa: resumen, cartera, sistema); 1 = empresa que
+ * no tienes. Un insider sin empresa enlazada es de un emisor concreto
+ * aunque no traiga ticker, no un aviso general. Espejo del ámbito de
+ * _ordered_inbox/_alert_sample en el servidor: si difirieran, Inicio
+ * reordenaría la página de la bandeja a otro criterio y el titular
+ * dejaría de ser el head de esa página.
+ */
+export function alertPortfolioScope(item: TriggeredGroupable): 0 | 1 {
+  if (portfolioWeight(item) > 0) return 0;
+  const hasCompany = Boolean(item.ticker?.trim()) || item.companyId != null
+    || item.alert_type.toLowerCase().startsWith('insider');
+  return hasCompany ? 1 : 0;
 }
 
 /** Para destacar un aviso exigimos el hecho que la tarjeta puede enseñar:
@@ -417,8 +438,9 @@ export function priorityBand(item: TriggeredGroupable, nowMs: number = Date.now(
 
 /**
  * Orden determinista único de la cola prioritaria, el mismo de la
- * bandeja del servidor (_ordered_inbox): banda de estado, severidad
- * pintada, tus posiciones por peso, disparo más reciente e id como
+ * bandeja del servidor (_ordered_inbox): banda de estado, ámbito de
+ * cartera (posiciones/generales separados de los valores que no
+ * tienes), severidad pintada, peso, disparo más reciente e id como
  * desempate total. El reloj viaja explícito: con Date.now() dentro de
  * cada comparación, la misma cola podía ordenarse distinto entre
  * Inicio y la bandeja al cruzar un cap por edad.
@@ -431,6 +453,7 @@ export function comparePriorityAlerts(
   const at = (item: TriggeredGroupable) =>
     Date.parse(item.triggeredAt ?? item.createdAt) || 0;
   return priorityBand(a, nowMs) - priorityBand(b, nowMs)
+    || alertPortfolioScope(a) - alertPortfolioScope(b)
     || severityRank(displaySeverity(a, nowMs)) - severityRank(displaySeverity(b, nowMs))
     || portfolioWeight(b) - portfolioWeight(a)
     || at(b) - at(a)
@@ -464,8 +487,7 @@ export function triageTriggeredView<T extends TriggeredGroupable>(
   nowMs: number = Date.now(),
 ): TriggeredTriageView<T> {
   // Mismo orden determinista que la bandeja del servidor
-  // (comparePriorityAlerts): el peso manda sobre la fecha a igual
-  // severidad y la severidad sobre la cartera.
+  // (comparePriorityAlerts): ámbito de cartera, severidad y peso.
   const sorted = sortPriorityAlerts(alerts, nowMs);
   const actionableCount = sorted.filter((item) => isActionable(item, nowMs)).length;
   if (showAll) return { visible: sorted, hiddenCount: 0, actionableCount };
@@ -859,15 +881,20 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
   // y de comparePriorityAlerts): sin ella, agrupar reordenaba la
   // página a otro criterio y una reconocida/resuelta pesada
   // encabezaba sobre lo abierto por revisar. Dentro de la banda,
-  // severidad del grupo; a igual severidad, tus posiciones por peso
+  // ámbito de cartera (posiciones/generales separados de los valores
+  // fuera de cartera, agrupados después), severidad del grupo, peso
   // y luego lo más reciente: el criterio declarado en la UI. Sin
   // posición el peso es 0 y manda la fecha entre las que no tienes.
   // A igualdad total manda la primera aparición en la entrada (orden
   // del servidor en la bandeja, orden prioritario en Inicio): el
   // desempate alfabético por clave cambiaba el head de la bandeja
   // frente al orden del servidor.
+  const groupScope = (group: TriggeredGroup<T>) => alertPortfolioScope({
+    ...group.items[0], portfolioWeightPct: group.portfolioWeightPct,
+  });
   return [...groups.values()].sort((a, b) =>
     priorityBand(a.items[0], nowMs) - priorityBand(b.items[0], nowMs)
+    || groupScope(a) - groupScope(b)
     || severityRank(a.severity) - severityRank(b.severity)
     || b.portfolioWeightPct - a.portfolioWeightPct
     || latest(b) - latest(a));

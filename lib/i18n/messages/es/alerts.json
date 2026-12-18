@@ -182,6 +182,8 @@
     "groupSeverityMedium": "Media",
     "groupSeverityLow": "Baja",
     "groupGeneral": "General",
+    "scopePortfolio": "Tus posiciones y avisos generales",
+    "scopeOutside": "Fuera de cartera",
     "groupFamily": {
       "news": "Noticias",
       "insider": "Directivos",
@@ -195,7 +197,7 @@
     "showMorePageOne": "Ver 1 más de esta página",
     "showFewerPage": "Ver menos",
     "reviewEmpty": "No hay alertas por revisar.",
-    "orderNote": "Orden: primero lo abierto por revisar, por severidad (crítica primero); a igual nivel, tus posiciones por peso y luego lo más reciente. Los avisos de la misma empresa van juntos.",
+    "orderNote": "Orden: primero lo abierto por revisar de tus posiciones y los avisos generales, por severidad (crítica primero) y peso; después, agrupados, los valores fuera de cartera, también por severidad. Los avisos de la misma empresa van juntos.",
     "asOf": "Datos de las {time} ({age}); actualizando…",
     "asOfSettled": "Datos de las {time} ({age})",
     "showHistory": "Ver historial",
