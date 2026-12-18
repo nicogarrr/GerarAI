@@ -52,6 +52,7 @@ export default async function CriptoPage() {
     const waitSeconds = Math.max(sentimentWait, marketWait, signalsWait, paperWait);
     // No ocultar resultados válidos por un 429 parcial ni ofrecer otros
     // enlaces a la misma URL mientras el reintento global está bloqueado.
+    // null indica un fallo de lectura; el vacío de la fuente viaja en la respuesta del motor.
     const ready = <T,>(result: PromiseSettledResult<T>): T | null => result.status === 'fulfilled' ? result.value : null;
     const [sentiment, market, senales, informe] = [ready(reads[0]), ready(reads[1]), ready(reads[2]), ready(reads[3])] as const;
     // El backend manda instantes UTC, a veces sin offset («…T14:00:00» en

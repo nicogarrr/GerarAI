@@ -62,7 +62,7 @@ describe('FearGreedSection', () => {
         const ti = createTranslator(locale);
         view(result, ti);
         const panel = within(screen.getByRole('status'));
-        expect(panel.getByText(ti('markets.cripto.fngUnavailable'), { exact: true })).toBeVisible();
+        expect(panel.getByText(ti(result === null ? 'markets.cripto.fngLoadError' : 'markets.cripto.fngUnavailable'), { exact: true })).toBeVisible();
         expect(panel.getByRole('link', { name: retry })).toHaveAttribute('href', '/cripto');
         expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
     });

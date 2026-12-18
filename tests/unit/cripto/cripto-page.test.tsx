@@ -80,7 +80,7 @@ describe('/cripto con Fear & Greed', () => {
     it('la accion falla (backend caido): seccion no_disponible, sin cifra', async () => {
         getCriptoSentiment.mockRejectedValue(new Error('down'));
         render(await CriptoPage());
-        expect(screen.getByText(t('markets.cripto.fngUnavailable'))).toBeInTheDocument();
+        expect(screen.getByText(t('markets.cripto.fngLoadError'))).toBeInTheDocument();
     });
     it('mercado sin datos de Kraken: avisa y no muestra cifras de mercado', async () => {
         getCriptoSentiment.mockResolvedValue(fngOk());
@@ -93,7 +93,36 @@ describe('/cripto con Fear & Greed', () => {
         getCriptoMarket.mockRejectedValue(new Error('down'));
         render(await CriptoPage());
         expect(screen.getByText('7')).toBeInTheDocument();
-        expect(screen.getByText(t('markets.cripto.marketUnavailable'))).toBeInTheDocument();
+        expect(screen.getByText(t('markets.cripto.marketLoadError'))).toBeInTheDocument();
+    });
+    it.each([
+        ['es', 'Sentimiento cripto (Fear & Greed)', 'Mercado cripto',
+            'No se pudo cargar el sentimiento cripto ahora mismo.', 'No se pudo cargar el mercado cripto ahora mismo.',
+            'Sin datos de alternative.me ahora mismo. No se muestra ninguna cifra.',
+            'Sin datos de Kraken ahora mismo. No se muestra ninguna cifra.', 'Reintentar'],
+        ['en', 'Crypto sentiment (Fear & Greed)', 'Crypto market',
+            'Crypto sentiment could not be loaded right now.', 'The crypto market could not be loaded right now.',
+            'No alternative.me data right now. No figure is shown.', 'No Kraken data right now. No figure is shown.', 'Retry'],
+    ] as const)('un fallo interno no se atribuye a las fuentes (%s)', async (locale, sentimentTitle, marketTitle, sentimentError, marketError, sentimentEmpty, marketEmpty, retry) => {
+        state.locale = locale;
+        const outage = new AppError('synthetic 503 internal detail', 'RESEARCH_API_ERROR', 503);
+        getCriptoSentiment.mockRejectedValueOnce(outage);
+        getCriptoMarket.mockRejectedValueOnce(outage);
+        const failed = render(await CriptoPage());
+        for (const [section, expected, absent] of [[sentimentTitle, sentimentError, sentimentEmpty], [marketTitle, marketError, marketEmpty]]) {
+            const status = within(screen.getByRole('region', { name: section })).getByRole('status');
+            expect(status).toHaveTextContent(expected);
+            expect(status).not.toHaveTextContent(absent);
+            expect(status).not.toHaveTextContent(outage.message);
+            expect(within(status).getByRole('link', { name: retry })).toHaveAttribute('href', '/cripto');
+        }
+        failed.unmount();
+        render(await CriptoPage()); // el motor sí responde y confirma que no hay datos
+        for (const [section, expected, absent] of [[sentimentTitle, sentimentEmpty, sentimentError], [marketTitle, marketEmpty, marketError]]) {
+            const status = within(screen.getByRole('region', { name: section })).getByRole('status');
+            expect(status).toHaveTextContent(expected);
+            expect(status).not.toHaveTextContent(absent);
+        }
     });
     it('mercado con datos: ranking, fuente, contraste y hora de lectura visibles', async () => {
         getCriptoMarket.mockResolvedValue(marketOk());
@@ -342,7 +371,7 @@ describe('/cripto: el límite HTTP se muestra una vez y bloquea el reintento glo
         getCriptoInforme.mockRejectedValue(rejected429('85'));
         render(await CriptoPage());
         expect(screen.getByText('Miedo extremo')).toBeVisible();
-        expect(screen.getByText(t('markets.cripto.marketUnavailable'))).toBeVisible();
+        expect(screen.getByText(t('markets.cripto.marketLoadError'))).toBeVisible();
         expect(screen.queryByText(t('markets.cripto.paperUnavailable'))).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Reintentar en 85 s' })).toBeDisabled();
         expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();

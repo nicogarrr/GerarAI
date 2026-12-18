@@ -105,7 +105,9 @@ export function MarketSection({ data, ti = esT, fmt, retryAllowed = true }: {
             {data === null || data.items.length === 0 ? (
                 <div role="status" className="mt-4 text-sm text-gray-400">
                     <p>
-                        {data !== null && data.status === 'restricted'
+                        {data === null
+                            ? ti('markets.cripto.marketLoadError')
+                            : data.status === 'restricted'
                             ? ti('markets.cripto.marketRestricted')
                             : stale
                             ? ti('markets.cripto.marketStale', { date: fmt.dateTime(data.leido as string) })
