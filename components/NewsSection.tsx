@@ -53,6 +53,15 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
         (left, right) => (right.datetime ?? 0) - (left.datetime ?? 0),
     );
 
+    // Un solo «ahora» para toda la lista: la antigüedad de cada fila se
+    // mide contra el mismo instante de render en servidor, no contra un
+    // Date.now() distinto por fila. Es un server component (sin
+    // hidratación que romper) y la edad relativa exige la hora real de
+    // la petición, así que la impureza es intencional y queda acotada
+    // a esta línea.
+    // eslint-disable-next-line react-hooks/purity -- server component: la antigüedad se mide contra la hora real de la petición, una sola vez por render.
+    const renderedAt = Date.now();
+
     return (
             <section aria-label={t('home.news.title')} className="w-full min-w-0 h-full bg-surface-1 rounded-lg border border-gray-800 p-4 sm:p-6 overflow-y-auto">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
@@ -83,7 +92,7 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                             const relatedHolding = badge.kind === 'mentioned' ? badge.relatedHolding : undefined;
                             const age =
                                 typeof article.datetime === 'number' && Number.isFinite(article.datetime) && article.datetime > 0
-                                    ? (formatAgeShort(article.datetime, Date.now(), locale) ??
+                                    ? (formatAgeShort(article.datetime, renderedAt, locale) ??
                                       formatMarketDate(new Date(article.datetime * 1000), { day: 'numeric', month: 'short', year: 'numeric' }, undefined, locale))
                                     : t('home.news.noDate');
                             return (
