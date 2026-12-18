@@ -300,6 +300,34 @@ def test_monthly_report_does_not_subtract_incomparable_snapshots(
     assert "+1.000,00" not in markdown
 
 
+@pytest.mark.parametrize("days", [(3,), (3, 28)])
+def test_monthly_report_distinguishes_one_snapshot_from_a_measured_zero(api, sessions, days):
+    tenant_id = _seed_portfolio_and_watchlist(api, sessions)
+    with sessions() as db:
+        portfolio = db.scalar(sa.select(Portfolio).where(Portfolio.tenant_id == tenant_id))
+        db.add_all([
+            PortfolioDailySnapshot(
+                tenant_id=tenant_id, portfolio_id=portfolio.id,
+                snapshot_date=date(2026, 11, day), base_currency="EUR",
+                positions_value_base=Decimal("10000"), cash_value_base=Decimal("0"),
+                total_value_base=Decimal("10000"))
+            for day in days
+        ])
+        db.commit()
+    response = api("/api/community/monthly-report", params={"month": "2026-11"})
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["snapshots"] == len(days)
+    markdown = report["markdown"]
+    assert markdown.count("Valor al 2026-11-03: 10.000,00 EUR") == 1
+    if len(days) == 1:
+        assert "No se calcula la variación: solo hay un corte del mes." in markdown
+        assert "+0,00 EUR" not in markdown
+    else:
+        assert "Valor al 2026-11-28: 10.000,00 EUR" in markdown
+        assert "no es rentabilidad): +0,00 EUR" in markdown
+
+
 def test_export_includes_lists_and_goals_without_token(api, sessions):
     _seed_portfolio_and_watchlist(api, sessions)
     api("/api/community/lists", {"kind": "model", "title": "Modelo"})
