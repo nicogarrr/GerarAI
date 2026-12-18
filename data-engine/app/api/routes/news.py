@@ -47,6 +47,7 @@ from app.services.news_story_cluster import (
     StoryClusterIndex,
     StoryGroup,
     canonical_url_key,
+    coverage_entry,
     event_signature,
     exact_key,
 )
@@ -347,8 +348,18 @@ def _promote_material_representative(group: StoryGroup, company_by_id: dict) -> 
 
     best = max(candidates, key=rank)
     everyone = [group.event, *(member.event for member in group.members)]
+    # Atribución de cada copia: la suya (miembro) o la de su fila; al
+    # promover el hecho de otro ticker, la copia que era representante
+    # no pierde el ticker al que atribuía la historia.
+    company_of = {id(group.event): group.company}
+    for member in group.members:
+        company_of[id(member.event)] = (
+            member.company
+            or (company_by_id.get(member.event.company_id)
+                if member.event.company_id is not None else None)
+        )
     group.coverage = [
-        {"source": e.source, "url": e.url, "title": original_headline(e)}
+        coverage_entry(e, company_of.get(id(e)))
         for e in sorted(
             (e for e in everyone if e is not best),
             key=lambda e: (e.date, e.id or 0), reverse=True,
@@ -356,6 +367,56 @@ def _promote_material_representative(group: StoryGroup, company_by_id: dict) -> 
     ]
     group.event = best
     group.company = company_by_id.get(best.company_id) if best.company_id is not None else None
+
+
+
+def _cluster_served_fields(events: list[NewsEvent]) -> tuple[float | None, str | None, bool]:
+    """Materialidad/impacto/revisión DE LA HISTORIA agrupada, no de la
+    copia que tocó de representante.
+
+    El representante manda en titular, fecha, fuente y ticker (hecho
+    sobre opinión, recencia dentro del género), pero sus cifras no
+    pueden tapar a las copias absorbidas del mismo género: una historia
+    con una copia 9/10 que abre revisión salía 5/10 sin revisión porque
+    la republicación reciente puntuó menos, y un clúster de analistas
+    con subidas y bajadas de precio objetivo pintaba el impacto de la
+    primera nota como si fuera el del conjunto. Regla: solo contribuyen
+    las copias del mejor género presente (la opinión absorbida no sube
+    ni tiñe el hecho); materialidad = máxima efectiva de esas copias
+    (ya capada por género/fuente en effective_materiality); impacto =
+    «mixed» si conviven positivo y negativo, si no el signo presente;
+    revisión = la de cualquier copia contribuyente."""
+    representative = events[0]
+    if len(events) == 1:
+        return (
+            _effective_materiality(representative),
+            representative.impact_direction,
+            _served_requires_update(representative),
+        )
+
+    def tier(event: NewsEvent) -> int:
+        persisted = (event.metadata_ or {}).get("assessment") or {}
+        return news_genre_tier(original_headline(event), persisted.get("source_tier"))
+
+    best_tier = min(tier(event) for event in events)
+    contributing = [event for event in events if tier(event) == best_tier]
+    scores = [
+        score for event in contributing
+        if (score := _effective_materiality(event)) is not None
+    ]
+    materiality = max(scores) if scores else None
+    directions = {
+        event.impact_direction for event in contributing
+        if event.impact_direction in ("positive", "negative", "mixed")
+    }
+    if "mixed" in directions or {"positive", "negative"} <= directions:
+        impact = "mixed"
+    elif directions:
+        impact = next(iter(directions))
+    else:
+        impact = representative.impact_direction
+    requires = any(_served_requires_update(event) for event in contributing)
+    return materiality, impact, requires
 
 
 @router.post("/manual", response_model=ManualNewsResponse)
@@ -576,7 +637,14 @@ def news_events(
                 # ahora es una fila con recuento y la cobertura absorbida
                 # visible (fuente/URL/titular), sin borrar ninguna fila.
                 cluster_kind = None
-                if is_position_change_headline(headline):
+                if is_position_change_headline(headline) and not ticker:
+                    # Movimientos 13F: agrupados en portada/«Para ti»,
+                    # pero en la ficha de la empresa cada movimiento es
+                    # el dato que se viene a ver (quién compra/vende);
+                    # agruparlos allí escondía el detalle tras un
+                    # recuento (test_ficha_empresa_no_agrupa_movimientos_13f,
+                    # rojo en main). Las notas de analistas sí se agrupan
+                    # también en ficha: son ruido repetido, no el dato.
                     cluster_kind = "position"
                 elif company is not None and is_analyst_action_headline(headline):
                     cluster_kind = "analyst"
@@ -587,14 +655,13 @@ def news_events(
                         clusters[key] = {
                             "event": event, "company": company, "count": 1,
                             "kind": cluster_kind, "coverage": [],
+                            "events": [event],
                         }
                         item = ("cluster", key)
                     else:
                         cluster["count"] += 1
-                        cluster["coverage"].append({
-                            "source": event.source, "url": event.url,
-                            "title": headline,
-                        })
+                        cluster["events"].append(event)
+                        cluster["coverage"].append(coverage_entry(event, company))
                 elif (event.metadata_ or {}).get("news_lane") == "social":
                     # Conversación social sin verificar: nunca entra en los
                     # clústeres de historia ni en el recuento «N fuentes».
@@ -613,7 +680,7 @@ def news_events(
                         # fundió: retirar el fundido de las visibles
                         # para no pintarlo duplicado ni contarlo en el
                         # offset, y seguir barriendo hasta llenar página.
-                        story_index.absorb(group, event, sig)
+                        story_index.absorb(group, event, sig, company)
                         if story_index.merged_count != merged_seen:
                             merged_seen = story_index.merged_count
                             visible = [
@@ -721,6 +788,7 @@ def news_events(
         cluster_count = 0
         cluster_kind = None
         story_coverage: list[dict] = []
+        cluster_events: list[NewsEvent] = []
         if isinstance(item[0], str) and item[0] == "cluster":
             cluster = clusters[item[1]]
             event, company = cluster["event"], cluster["company"]
@@ -729,12 +797,15 @@ def news_events(
             # La cobertura absorbida se declara igual que en historias:
             # «N fuentes» con fuente/URL/titular de cada nota agrupada.
             story_coverage = cluster.get("coverage") or []
+            cluster_events = cluster.get("events") or [event]
         elif isinstance(item[0], str) and item[0] == "story":
             group = item[1]
             event, company = group.event, group.company
             story_coverage = group.coverage
+            cluster_events = [group.event, *(member.event for member in group.members)]
         else:
             event, company = item
+            cluster_events = [event]
         clustered = cluster_count > 1
         # Solo lo persistido en ingesta (F314): recomputar por peticion
         # costaba una evaluacion por noticia y podia divergir de lo
@@ -744,6 +815,21 @@ def news_events(
         # Legacy rows predate the ingestion solicitation filter. A deterministic
         # read projection marks recruitment noise without rewriting provenance.
         solicitation = is_law_firm_solicitation(original_headline(event), event.summary)
+        served_materiality, served_impact, served_requires = _cluster_served_fields(cluster_events)
+        materiality_reasons = persisted.get("materiality_reasons")
+        if (
+            len(cluster_events) > 1
+            and served_materiality is not None
+            and served_materiality != _effective_materiality(event)
+        ):
+            # La cifra servida es la de la historia agrupada: la razón
+            # lo declara en vez de dejar las razones de una sola copia
+            # explicando un score que no es el suyo.
+            materiality_reasons = [
+                *(materiality_reasons or []),
+                f"cluster: materialidad de la historia agrupada "
+                f"({len(cluster_events)} copias, mismo género) = {served_materiality:g}/10",
+            ]
         events.append(
             {
                 "id": event.id,
@@ -770,9 +856,9 @@ def news_events(
                 "source": event.source,
                 "url": event.url,
                 "event_type": "legal_solicitation" if solicitation else event.event_type,
-                "materiality_score": 1 if solicitation else _effective_materiality(event),
-                "impact_direction": event.impact_direction,
-                "requires_update": False if solicitation else _served_requires_update(event),
+                "materiality_score": 1 if solicitation else served_materiality,
+                "impact_direction": served_impact,
+                "requires_update": False if solicitation else served_requires,
                 "date_source": (event.metadata_ or {}).get("date_source"),
                 # False solo en titulares de display generados por GerarAI
                 # (ausente en filas legacy = titular real de la fuente).
@@ -799,7 +885,7 @@ def news_events(
                 "source_tier": persisted.get("source_tier"),
                 "source_trust_score": persisted.get("source_trust_score"),
                 "portfolio_weight": persisted.get("portfolio_weight"),
-                "materiality_reasons": persisted.get("materiality_reasons"),
+                "materiality_reasons": materiality_reasons,
                 "source_policy": persisted.get("source_policy"),
                 "model_route": persisted.get("model_route"),
                 # Tira de tickers relacionados (solo evidencia explicita en el
