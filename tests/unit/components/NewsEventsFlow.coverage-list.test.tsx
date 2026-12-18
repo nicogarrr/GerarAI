@@ -74,4 +74,17 @@ describe('NewsEventsFlow: lista de fuentes de la misma historia', () => {
     const hrefs = within(screen.getByTestId('news-coverage-list')).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual(['https://b.example/1', 'https://a.example/2', 'https://b.example/3']);
   });
+
+  it('la republicación exacta no se lista dos veces en el desplegable', async () => {
+    const copia = { source: 'Yahoo', url: 'https://yahoo.example/1', title: 'Titular Y', ticker: 'T' };
+    render(await NewsEventsFlow({ ...props, events: [event({
+      coverage_count: 3,
+      coverage: [copia, { ...copia }],
+    })] }));
+    const box = screen.getByTestId('news-coverage-list');
+    expect(within(box).getAllByRole('link')).toHaveLength(1);
+    expect(within(box).getAllByText('Titular Y')).toHaveLength(1);
+    // La atribución de la copia (socio del acuerdo) se conserva.
+    expect(within(box).getByText(/· T/)).toBeInTheDocument();
+  });
 });
