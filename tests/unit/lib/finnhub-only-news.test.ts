@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const { fetchJSON } = vi.hoisted(() => ({ fetchJSON: vi.fn() }));
 vi.mock('@/lib/upstream/finnhub', () => ({ fetchJSON }));
 import { getFinnhubOnlyNews } from '@/lib/news/finnhub-only-news';
-const article = (id: number, headline = 'Apple beats earnings expectations') => ({ id, headline, summary: 'Apple stock rises after strong revenue.', url: `https://news.example/${id}`, datetime: 1700000000 + id, source: 'Reuters', image: '' });
+const article = (id: number, headline = `Apple story ${id} beats earnings expectations in segment ${id}`) => ({ id, headline, summary: `Apple stock rises after strong revenue in division ${id} with specific guidance.`, url: `https://news.example/${id}`, datetime: 1700000000 + id, source: 'Reuters', image: '' });
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
 describe('shared Finnhub news', () => {
     it('does not call a provider without its key', async () => {
