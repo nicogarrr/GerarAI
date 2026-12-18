@@ -21,7 +21,10 @@ los motores (``apply_publication_blockers``):
    WACC con fuente calculada (DCF), coste de capital con fuente
    (DDM/FCFE), múltiplo titular con pares declarados (relativos),
    suma de partes con hechos por segmento o NAV publicado (SOTP),
-   precio y múltiplo commodity con hecho (commodities). Antes,
+   precio y múltiplo commodity con hecho (commodities), tasa sectorial
+   con hecho o coste de equity CAPM calculado desde hechos fechados
+   (banco/aseguradora: rf, beta y ERP con su ``fact_id``; REIT: cap
+   rate con hecho, nunca el inferido). Antes,
    ``wacc_source=None`` sumaba como fuerte: los motores sin WACC
    (DDM, relativos, SOTP, commodities) pasaban sin ninguna tasa ni
    múltiplo verificable en la traza (re-auditoría 2026-12-14, P0-2).
@@ -383,12 +386,75 @@ def _commodity_anchor(trace: Mapping[str, Any]) -> str | None:
     return "commodity_price_multiple_sourced"
 
 
-def _sector_anchor(engine: str, trace: Mapping[str, Any]) -> str | None:
-    """Bancos/aseguradoras/REIT: la tasa (Ke o cap rate) con hecho."""
+#: Piezas mínimas de un CAPM trazable: sin las tres no hay tasa, hay
+#: una etiqueta. La prima país es opcional en el motor sectorial.
+_CAPM_REQUIRED_PIECES = ("risk_free_rate", "beta", "equity_risk_premium")
+
+
+def _capm_anchor(result: Mapping[str, Any], trace: Mapping[str, Any]) -> str | None:
+    """Ke calculado por CAPM desde hechos, con las piezas en la traza.
+
+    El motor sectorial no guarda un hecho ``cost_of_equity`` cuando lo
+    calcula: viaja como input estimado (``calculated_capm``) cuya ficha
+    lista rf/beta/ERP (y prima país si entra) con su ``fact_id``. Exigir
+    solo ``fact_ids["cost_of_equity"]`` hacía imposible la evidencia
+    fuerte en banco/aseguradora aunque la tasa fuese trazable pieza a
+    pieza. Fail closed: etiqueta sin piezas, pieza sin ``fact_id`` o
+    valor que no cuadra con el supuesto usado no es ancla.
+    """
+    assumptions = trace.get("assumptions")
+    assumptions = assumptions if isinstance(assumptions, Mapping) else {}
+    ke = _finite(assumptions.get("cost_of_equity"))
+    if ke is None or ke <= 0:
+        return None
+    if assumptions.get("cost_of_equity_source") != "calculated_capm":
+        return None
+    estimated = trace.get("estimated_inputs")
+    if not isinstance(estimated, list):
+        estimated = result.get("estimated_inputs")
+    if not isinstance(estimated, list):
+        return None
+    for item in estimated:
+        if not isinstance(item, Mapping) or item.get("metric") != "cost_of_equity":
+            continue
+        value = _finite(item.get("value"))
+        if value is None or abs(value - ke) > max(1e-12, abs(ke) * 1e-9):
+            continue
+        sources = item.get("sources")
+        if not isinstance(sources, list):
+            continue
+        pieces: dict[str, Any] = {}
+        for source in sources:
+            if not isinstance(source, Mapping):
+                continue
+            label = str(source.get("source") or "")
+            for piece in _CAPM_REQUIRED_PIECES:
+                if label == piece or label.startswith(f"{piece} ("):
+                    pieces[piece] = source.get("fact_id")
+        if all(
+            isinstance(pieces.get(piece), int)
+            and not isinstance(pieces.get(piece), bool)
+            for piece in _CAPM_REQUIRED_PIECES
+        ):
+            return "cost_of_equity_capm_traceable"
+    return None
+
+
+def _sector_anchor(
+    engine: str, result: Mapping[str, Any], trace: Mapping[str, Any]
+) -> str | None:
+    """Bancos/aseguradoras/REIT: la tasa (Ke o cap rate) trazable.
+
+    Ke con hecho o calculado por CAPM desde hechos; cap rate solo con
+    hecho (el inferido ya bloquea como ``inferred_sector_input`` y no
+    se convierte en ancla por llevar URLs).
+    """
     fact_ids = trace.get("fact_ids")
     fact_ids = fact_ids if isinstance(fact_ids, Mapping) else {}
-    if engine in ("bank", "insurer") and fact_ids.get("cost_of_equity") is not None:
-        return "cost_of_equity_fact"
+    if engine in ("bank", "insurer"):
+        if fact_ids.get("cost_of_equity") is not None:
+            return "cost_of_equity_fact"
+        return _capm_anchor(result, trace)
     if engine == "reit" and (
         fact_ids.get("cap_rate") is not None
         or fact_ids.get("capitalization_rate") is not None
@@ -419,7 +485,7 @@ def _traceable_anchor(
     if engine == "commodity":
         return engine, _commodity_anchor(trace)
     if engine in ("bank", "insurer", "reit"):
-        return engine, _sector_anchor(engine, trace)
+        return engine, _sector_anchor(engine, result, trace)
     return engine, _wacc_anchor(trace) or _cost_of_equity_anchor(trace)
 
 
