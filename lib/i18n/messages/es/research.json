@@ -2235,7 +2235,10 @@
   "thesisApprove": {
     "reason": {
       "insufficientData": "datos insuficientes",
-      "failedAudit": "no superó la auditoría de fuentes"
+      "failedAudit": "no superó la auditoría de fuentes",
+      "notPublishable": "estado no publicable",
+      "emptyContent": "sin contenido suficiente que publicar",
+      "withheld": "valoración retenida, no publicable"
     },
     "noVersions": "Sin versiones de tesis que aprobar o rechazar.",
     "cannotPublish": "La v{version} no se puede publicar: {reason}.",
