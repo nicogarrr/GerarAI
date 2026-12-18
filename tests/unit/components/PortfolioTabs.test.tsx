@@ -303,9 +303,12 @@ describe('Cartera: jerarquía y periodos honestos', () => {
         } } });
         const chart = await screen.findByTestId('nav-chart');
         const series = JSON.parse(chart.dataset.series!);
-        expect(series).toEqual([
-            { date: expect.stringMatching(/02.*ene.*2025/), value: 100 },
-            { date: expect.stringMatching(/02.*ene.*2026/), value: 120 },
+        // Fechas ISO con año (mismo día, dos años, sin confundir) y el
+        // hueco de un año corta la línea con un null: no se interpola.
+        expect(series.map((point: { date: string; value: number | null }) => [point.date, point.value])).toEqual([
+            ['2025-01-02', 100],
+            ['2025-01-03', null],
+            ['2026-01-02', 120],
         ]);
         expect(screen.getByText(/Serie continua desde/)).toHaveTextContent(/2025/);
         expect(screen.queryByTestId('twr-rebuild-reset')).not.toBeInTheDocument();
@@ -316,7 +319,8 @@ describe('Cartera: jerarquía y periodos honestos', () => {
         // salían seis botones desactivados y un Todo idéntico a nada).
         expect(screen.queryByRole('group', { name: 'Periodo del gráfico de valor' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: '1M' })).not.toBeInTheDocument();
-        expect(await screen.findByTestId('nav-chart')).toHaveAttribute('data-points', '2');
+        // 2 fotos + el null que corta el hueco de un año en la línea.
+        expect(await screen.findByTestId('nav-chart')).toHaveAttribute('data-points', '3');
         expect(screen.getAllByText(/\+25,00\s?%/)).toHaveLength(1);
     });
     it('con 4 fotos de 10 días no ofrece 1M idéntico a Todo: solo rangos reales', async () => {
@@ -374,7 +378,7 @@ describe('Cartera móvil: pestañas sin solape', () => {
             expect(tab.className).toContain('shrink-0');
             expect(tab.className).toContain('flex-none');
             expect(tab.className).toContain('whitespace-nowrap');
-            expect(tab.className).toContain('min-h-11');
+            expect(tab.className).toContain('min-h-12');
         }
         // Sin envoltorio region enfocable que no desplazaba nada.
         expect(screen.queryByRole('region', { name: 'Secciones de la cartera' })).not.toBeInTheDocument();
