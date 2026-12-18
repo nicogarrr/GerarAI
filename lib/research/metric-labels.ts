@@ -37,6 +37,7 @@ export const METRIC_LABELS: Record<string, string> = {
     net_income: 'Beneficio neto',
     ebitda: 'EBITDA',
     eps_diluted: 'BPA diluido',
+    eps_basic: 'BPA básico',
     shares_diluted: 'Acciones diluidas (media)',
     shares_basic_derived: 'Acciones básicas medias (derivadas, aprox.)',
     shares_outstanding: 'Acciones en circulación',
