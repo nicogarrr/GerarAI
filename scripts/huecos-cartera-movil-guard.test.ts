@@ -70,7 +70,7 @@ describe('gráfico NAV de Cartera usa la serie acotada', () => {
         const tabs = readFileSync('components/portfolio/PortfolioTabs.tsx', 'utf8');
         // Forma vigente: acota Y rompe huecos (la valoración actual no dibuja
         // tramo falso); los puntos aislados se keyan por índice sobre chartData.
-        assert.ok(tabs.includes('breakNavGaps(downsampleNav(points), points).map'));
+        assert.ok(tabs.includes('breakNavGaps(preserveNavPoints(downsampleNav(points), points, explainedDates), points).map'));
         const chart = readFileSync('components/portfolio/PortfolioNavChart.tsx', 'utf8');
         assert.ok(chart.includes('key={index}'));
     });

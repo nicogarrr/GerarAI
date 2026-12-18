@@ -12,7 +12,7 @@ import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance, { PortfolioNetWorth } from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
 import { InfoTip } from '@/components/ui/info-tip';
-import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, navUnseparatedJumps, windowNav, type NavValuation } from '@/lib/portfolio-nav';
+import { breakNavGaps, downsampleNav, extendNavToValuation, isNavCalendarDate, navFlowJumps, navGaps, navUnseparatedJumps, preserveNavPoints, windowNav, type NavValuation } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
@@ -250,7 +250,15 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
     // mercado: la tabla y el resumen salían con fechas N/D.
     // Acotada para pintar (extremos y forma intactos): la serie completa
     // de «Todo» hacía el gráfico móvil lentísimo de renderizar.
-    const chartData = breakNavGaps(downsampleNav(points), points).map(({ date, value }) => ({
+    // Los puntos que las notas de abajo explican se conservan aunque el
+    // acotado los dejara fuera: nota, gráfico, sombreado y tabla cuentan
+    // las mismas fechas.
+    const explainedDates = [
+        ...gaps.flatMap((gap) => [gap.from, gap.to]),
+        ...flowJumps.flatMap((jump) => [jump.previousDate, jump.date]),
+        ...unseparatedJumps.flatMap((jump) => [jump.from, jump.to]),
+    ];
+    const chartData = breakNavGaps(preserveNavPoints(downsampleNav(points), points, explainedDates), points).map(({ date, value }) => ({
         date,
         ts: Date.parse(`${date}T00:00:00Z`),
         value,
@@ -296,32 +304,38 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
                     : ''}
             </p>
         ) : null}
-        {realChartPoints.length >= 2 && gaps.length ? (
-            <p role="note" className="mt-2 rounded-lg border border-gray-700/60 bg-gray-900/60 p-3 text-sm font-medium text-gray-200" data-testid="nav-chart-gap">
-                {gaps.map((gap) => ti('portfolio.tabs.chartGap', {
-                    from: f.formatMarketDate(gap.from),
-                    to: f.formatMarketDate(gap.to),
-                    days: gap.days,
-                })).join(' ')}
-            </p>
-        ) : null}
-        {realChartPoints.length >= 2 && flowJumps.length ? (
-            <p role="note" className="mt-2 rounded-lg border border-gray-700/60 bg-gray-900/60 p-3 text-sm font-medium text-gray-200" data-testid="nav-chart-flow-jump">
-                {flowJumps.map((jump) => ti(jump.flow > 0 ? 'portfolio.tabs.chartFlowContribution' : 'portfolio.tabs.chartFlowWithdrawal', {
-                    date: f.formatMarketDate(jump.date),
-                    amount: f.formatMoney(Math.abs(jump.flow), baseCurrency),
-                })).join(' ')}
-            </p>
-        ) : null}
-        {realChartPoints.length >= 2 && unseparatedJumps.length ? (
-            <p role="note" className="mt-2 rounded-lg border border-gray-700/60 bg-gray-900/60 p-3 text-sm font-medium text-gray-200" data-testid="nav-chart-unseparated-jump">
-                {unseparatedJumps.map((jump) => ti('portfolio.tabs.chartUnseparatedJump', {
-                    from: f.formatMarketDate(jump.from),
-                    to: f.formatMarketDate(jump.to),
-                    amount: f.formatMoney(Math.abs(jump.change), baseCurrency),
-                    direction: ti(jump.change >= 0 ? 'portfolio.tabs.chartJumpUp' : 'portfolio.tabs.chartJumpDown'),
-                })).join(' ')}
-            </p>
+        {/* Una sola caja para las explicaciones de la serie: hueco, flujo y
+            salto sin separar apilaban tres marcos idénticos bajo el gráfico. */}
+        {realChartPoints.length >= 2 && (gaps.length || flowJumps.length || unseparatedJumps.length) ? (
+            <div role="note" className="mt-2 space-y-1 rounded-lg border border-gray-700/60 bg-gray-900/60 p-3 text-sm font-medium text-gray-200">
+                {gaps.length ? (
+                    <p data-testid="nav-chart-gap">
+                        {gaps.map((gap) => ti('portfolio.tabs.chartGap', {
+                            from: f.formatMarketDate(gap.from),
+                            to: f.formatMarketDate(gap.to),
+                            days: gap.days,
+                        })).join(' ')}
+                    </p>
+                ) : null}
+                {flowJumps.length ? (
+                    <p data-testid="nav-chart-flow-jump">
+                        {flowJumps.map((jump) => ti(jump.flow > 0 ? 'portfolio.tabs.chartFlowContribution' : 'portfolio.tabs.chartFlowWithdrawal', {
+                            date: f.formatMarketDate(jump.date),
+                            amount: f.formatMoney(Math.abs(jump.flow), baseCurrency),
+                        })).join(' ')}
+                    </p>
+                ) : null}
+                {unseparatedJumps.length ? (
+                    <p data-testid="nav-chart-unseparated-jump">
+                        {unseparatedJumps.map((jump) => ti('portfolio.tabs.chartUnseparatedJump', {
+                            from: f.formatMarketDate(jump.from),
+                            to: f.formatMarketDate(jump.to),
+                            amount: f.formatMoney(Math.abs(jump.change), baseCurrency),
+                            direction: ti(jump.change >= 0 ? 'portfolio.tabs.chartJumpUp' : 'portfolio.tabs.chartJumpDown'),
+                        })).join(' ')}
+                    </p>
+                ) : null}
+            </div>
         ) : null}
         {realChartPoints.length >= 2 && scores.history?.truncated_before && points[0].date === scores.history.start_date ? (
             <p className="mt-2 text-sm text-gray-400">
