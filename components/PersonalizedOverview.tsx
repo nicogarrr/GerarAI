@@ -41,6 +41,8 @@ import { companyTickerLabel } from '@/lib/home/company-label';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
 import { InfoTip } from '@/components/ui/info-tip';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
+import CanonicalCutoffLine from '@/components/common/CanonicalCutoffLine';
+import { priceSessionDate } from '@/lib/market/canonical-cutoff';
 import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
 import {
     DEFAULT_HOME_LAYOUT, HOME_VIEWS, homePresetLayout, isDefaultHomeLayout, isHomeBlockHalfWidth, moveHomeBlock,
@@ -1752,6 +1754,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 <div className="space-y-3">
                     {watchlistError ? <InlineSectionError message={watchlistError} onRetry={() => retrySection('watchlist')} retrying={retrying.watchlist} details={{ href: '/watchlist', label: t('home.watchlist.viewAll') }} /> : null}
                     {watchlistStaleAt ? <p className="text-sm text-gray-500" role="status">{t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) })}</p> : null}
+                    {/* Una sola fecha de corte canónica, la misma que en
+                        watchlist, Explorar e Investigación: antes solo
+                        cada fila declaraba su cierre. */}
+                    <CanonicalCutoffLine locale={locale} values={watchlist.map((stock) => priceSessionDate(stock))} />
                     <div className="space-y-1">
                         {watchlist.map((stock) => (
                             <IntentLink
