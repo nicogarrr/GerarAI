@@ -47,7 +47,11 @@ from app.services.source_auditor import SourceAuditor
 from app.services.source_hierarchy_service import classify_source
 from app.services.text_clip import clip_words
 from app.services.thesis_context import library_evidence_identity, retrieve_thesis_context
-from app.services.thesis_deep_narrative import is_sin_datos, maybe_deep_narrative
+from app.services.thesis_deep_narrative import (
+    deterministic_narrative,
+    is_sin_datos,
+    maybe_deep_narrative,
+)
 from app.services.thesis_invalidation_rules import (
     RULES_ALERT_STATUSES,
     RULES_ORIGIN_KEY,
@@ -1753,37 +1757,53 @@ class ThesisService:
         from app.core.config import get_settings
 
         run_deep_narrative = include_deep_narrative or not bool(getattr(get_settings(), "thesis_v2_enabled", True))
-        deep_narrative = (
-            maybe_deep_narrative(
-                db,
-                company,
-                valuation,
-                long_term_model,
-                hypothesis,
-                news_items,
-                filing_items=filing_items,
-                rag_context=rag_context,
-                financial_facts=list(snapshot.facts.values()),
-                ownership_facts=ownership_fact_lines(
-                    {"ticker": company.ticker.upper(), **ownership_evidence}
-                ),
+        # Sin capa LLM (v2 o cuota degradada) la tesis lleva igualmente
+        # narrativa estructurada determinista desde los datos ya ingeridos
+        # de esta corrida: nunca «Sin datos» habiendo hechos anclados.
+        narrative_kwargs = {
+            "filing_items": filing_items,
+            "rag_context": rag_context,
+            "financial_facts": list(snapshot.facts.values()),
+            "ownership_facts": ownership_fact_lines(
+                {"ticker": company.ticker.upper(), **ownership_evidence}
+            ),
+        }
+        try:
+            deep_narrative = (
+                maybe_deep_narrative(
+                    db, company, valuation, long_term_model, hypothesis,
+                    news_items, **narrative_kwargs,
+                )
+                if run_deep_narrative
+                else deterministic_narrative(
+                    db, company, valuation, long_term_model, hypothesis,
+                    news_items, **narrative_kwargs,
+                )
             )
-            if run_deep_narrative
-            else None
-        )
+        except Exception:  # noqa: BLE001 - la narrativa nunca rompe la tesis
+            logger.warning("narrativa de tesis no disponible; se conserva la base", exc_info=True)
+            deep_narrative = None
         narrative_model_trace = None
         if deep_narrative:
-            base_sections = [] if is_sin_datos(narrative_sections) else list(narrative_sections)
-            narrative_sections = [*base_sections, *({**section, "mode": "llm"} for section in deep_narrative["sections"])]
+            mode = deep_narrative.get("mode") or "llm"
+            # La sintesis factual ya incluye la evidencia (titulares con
+            # cita/fecha): conservar ademas el compendio duplicaria ruido.
+            base_sections = (
+                [] if is_sin_datos(narrative_sections) or mode == "factual"
+                else list(narrative_sections)
+            )
+            narrative_sections = [*base_sections, *({**section, "mode": mode} for section in deep_narrative["sections"])]
             narrative_model_trace = {
                 "workflow": "thesis_deep_narrative",
                 # Modelo EJECUTADO real (si el adaptador cayo a fallback, este
                 # lo delata) frente al pedido por la ruta: nunca se declara
-                # Go si ejecuto otro modelo.
+                # Go si ejecuto otro modelo. En factual, model es None.
                 "model": deep_narrative["model"],
                 "requested_model": deep_narrative.get("requested_model"),
                 "fallback_trail": deep_narrative.get("fallback_trail") or [],
                 "provider": deep_narrative["provider"],
+                "mode": mode,
+                "fallback_reason": deep_narrative.get("fallback_reason"),
             }
         thesis_markdown = self._render_markdown(
             company,
