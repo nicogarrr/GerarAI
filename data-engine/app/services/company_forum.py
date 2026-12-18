@@ -25,8 +25,10 @@ from app.services.community_demo_visibility import (
     demo_visible,
     is_demo_author,
     is_demo_body,
+    is_demo_tenant,
     not_demo_author,
     not_demo_body,
+    not_demo_tenant,
 )
 from app.services.company_resolver import resolve_company
 from app.services.thesis_comments import CommentError
@@ -80,9 +82,18 @@ def _not_demo(column):
 
 
 def _real_post():
-    """Debate real para listados: autor y cuerpo sin marca demo/E2E."""
+    """Debate real para listados y conteos: autor, cuerpo y tenant sin
+    marca demo/E2E. El tenant es la marca canónica del seed y de las
+    cuentas de prueba: un alias y un texto limpios no lo vuelven real."""
     return and_(_not_demo(CompanyPost.author_username),
-                not_demo_body(CompanyPost.body))
+                not_demo_body(CompanyPost.body),
+                not_demo_tenant(CompanyPost.tenant_id))
+
+
+def _demo_post(db: Session, row: CompanyPost) -> bool:
+    """Fila demo/E2E ya leída, para enlaces directos y acciones."""
+    return (is_demo_author(row.author_username) or is_demo_body(row.body)
+            or is_demo_tenant(db, row.tenant_id))
 
 
 def _level(points: int) -> str:
@@ -102,6 +113,7 @@ def _points(db: Session, authors: set[tuple[int | None, str]]) -> dict[tuple[int
         .join(CompanyPostVote, CompanyPostVote.post_id == CompanyPost.id)
         .where(CompanyPost.status == "visible",
                _real_post(),
+               not_demo_tenant(CompanyPostVote.tenant_id),
                tuple_(CompanyPost.tenant_id, CompanyPost.user_id).in_(authors))
         .group_by(CompanyPost.tenant_id, CompanyPost.user_id)
         .execution_options(include_all_tenants=True)
@@ -208,8 +220,7 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
     company = _company(db, ticker)
     parent = _visible(db, company.id, reply_to) if reply_to is not None else None
     if parent is not None and not demo_visible() and (
-            (parent.tenant_id, parent.user_id) != actor) and (
-            is_demo_author(parent.author_username) or is_demo_body(parent.body)):
+            (parent.tenant_id, parent.user_id) != actor) and _demo_post(db, parent):
         # El hilo directo a un mensaje demo oculto es el mismo 404.
         raise CommentError(404, "Comentario no disponible.")
     own = and_(CompanyPost.tenant_id == actor[0], CompanyPost.user_id == actor[1])
@@ -281,7 +292,8 @@ def _vote_context(db: Session, actor: tuple[int, str], page: list[CompanyPost]):
         return {}, set(), {}
     helpful = dict(db.execute(
         select(CompanyPostVote.post_id, func.count(CompanyPostVote.id))
-        .where(CompanyPostVote.post_id.in_(ids))
+        .where(CompanyPostVote.post_id.in_(ids),
+               not_demo_tenant(CompanyPostVote.tenant_id))
         .group_by(CompanyPostVote.post_id)
         .execution_options(include_all_tenants=True)
     ).all())
@@ -361,6 +373,8 @@ def report(db: Session, ticker: str, post_id: int, reason: str) -> dict:
     company = _company(db, ticker)
     _lock_actor(db, tenant_id)
     row = _visible(db, company.id, post_id, lock=True)
+    if not demo_visible() and row.tenant_id != tenant_id and _demo_post(db, row):
+        raise CommentError(404, "Comentario no disponible.")
     if row.tenant_id == tenant_id:
         raise CommentError(403, "No puedes reportar tu propio comentario.")
     if db.scalar(select(CompanyPostReport.id).where(
@@ -391,6 +405,8 @@ def vote_helpful(db: Session, ticker: str, post_id: int) -> dict:
     company = _company(db, ticker)
     _lock_actor(db, tenant_id)
     row = _visible(db, company.id, post_id, lock=True)
+    if not demo_visible() and row.tenant_id != tenant_id and _demo_post(db, row):
+        raise CommentError(404, "Comentario no disponible.")
     if row.tenant_id == tenant_id:
         raise CommentError(403, "No puedes votar tu propio comentario.")
     existing = db.scalar(select(CompanyPostVote).where(
@@ -404,7 +420,8 @@ def vote_helpful(db: Session, ticker: str, post_id: int) -> dict:
         voted = True
     db.flush()
     helpful = db.scalar(select(func.count(CompanyPostVote.id)).where(
-        CompanyPostVote.post_id == post_id
+        CompanyPostVote.post_id == post_id,
+        not_demo_tenant(CompanyPostVote.tenant_id),
     ).execution_options(include_all_tenants=True)) or 0
     db.commit()
     return {"helpful": helpful, "voted": voted}
@@ -419,8 +436,7 @@ def follow_post_author(db: Session, ticker: str, post_id: int) -> dict:
     visibles de esta empresa; lo oculto o de otra cotizada es un 404."""
     company = _company(db, ticker)
     row = _visible(db, company.id, post_id)
-    if not demo_visible() and (is_demo_author(row.author_username)
-                               or is_demo_body(row.body)):
+    if not demo_visible() and _demo_post(db, row):
         raise CommentError(404, "Comentario no disponible.")
     return community.follow_author_identity(
         db, row.tenant_id, row.user_id, row.author_username)
@@ -446,7 +462,8 @@ def _reputation_hub(db: Session, actor: tuple[int, str]) -> dict:
         select(CompanyPost.tenant_id, CompanyPost.user_id,
                func.count(CompanyPostVote.id).label("points"))
         .join(CompanyPostVote, CompanyPostVote.post_id == CompanyPost.id)
-        .where(CompanyPost.status == "visible", _real_post())
+        .where(CompanyPost.status == "visible", _real_post(),
+               not_demo_tenant(CompanyPostVote.tenant_id))
         .group_by(CompanyPost.tenant_id, CompanyPost.user_id)
         .order_by(func.count(CompanyPostVote.id).desc(), CompanyPost.tenant_id)
         .limit(HUB_LEADERS)
@@ -490,8 +507,8 @@ def _reputation_hub(db: Session, actor: tuple[int, str]) -> dict:
     my_points = _points(db, {actor}).get(actor, 0)
     my_posts = db.scalar(select(func.count(CompanyPost.id)).where(
         CompanyPost.tenant_id == actor[0], CompanyPost.user_id == actor[1],
-        CompanyPost.status == "visible",
-    )) or 0
+        CompanyPost.status == "visible", _real_post(),
+    ).execution_options(include_all_tenants=True)) or 0
     sanction = _active_sanction(db, actor[0], actor[1])
     return {
         "leaders": leaders,
