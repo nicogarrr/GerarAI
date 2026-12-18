@@ -674,3 +674,45 @@ describe('positivo nunca crítica: sinónimos y titular amplio', () => {
     expect(displaySeverity(news('FDA rejects the new drug application'))).toBe('critical');
   });
 });
+
+describe('severidad significativa y estado que se sustituye', () => {
+  const now = Date.parse('2026-12-18T08:00:00Z');
+  const news = (headline: string, over: Record<string, unknown> = {}) => ({
+    ...alert(1, 'critical', 'NVDA', 'tracked_news', '2026-12-18T07:00:00Z'),
+    title: `Noticia sobre NVDA: ${headline}`,
+    sourceUrl: 'https://example.com/noticia', eventForm: null,
+    eventHeadline: headline, publicSourceHeadline: headline,
+    eventDate: '2026-12-18T06:00:00Z', status: 'open', ...over,
+  });
+
+  it('crítica sin lado adverso confirmado baja a alta', () => {
+    expect(displaySeverity(
+      news('Nvidia anuncia un acuerdo estratégico con un cliente'), now,
+    )).toBe('high');
+    expect(displaySeverity(
+      news('Nvidia anuncia un acuerdo estratégico con un cliente',
+        { impactDirection: 'negative' }), now,
+    )).toBe('critical');
+  });
+
+  it('el estado del sistema nunca encabeza como alta', () => {
+    expect(displaySeverity({
+      ...alert(2, 'high', null, 'queue_stuck', '2026-12-18T07:00:00Z'),
+      status: 'open',
+    }, now)).toBe('medium');
+  });
+
+  it('el periódico vigente pliega las ediciones anteriores', () => {
+    const digest = (id: number, triggeredAt: string, severity: string): FullAlert => ({
+      ...alert(id, severity, null, 'daily_digest', triggeredAt),
+      title: 'Resumen diario', sourceUrl: null, eventForm: null, eventDate: null,
+    });
+    const result = dedupeTriggeredAlerts([
+      digest(1, '2026-12-15T08:00:00Z', 'high'),
+      digest(2, '2026-12-17T08:00:00Z', 'medium'),
+      digest(3, '2026-12-18T08:00:00Z', 'low'),
+    ]);
+    expect(result.map((i) => i.id)).toEqual([3]);
+    expect(result[0].groupedCount).toBe(2);
+  });
+});
