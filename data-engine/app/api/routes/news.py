@@ -158,6 +158,16 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     ingesta. Las filas no se borran; dejan de servirse como noticia suya.
     """
     metadata = event.metadata_ or {}
+    # Identidad del ticker reutilizado antes que cualquier bypass de
+    # procedencia: un filing del ETF anterior no entra en la ficha SpaceX.
+    if company is not None:
+        _spcx_date = event.date if metadata.get("date_source") == "source" else None
+        if not spcx_matches_listing(
+            company,
+            f"{original_headline(event)} {event.summary or ''}",
+            _spcx_date,
+        ):
+            return True
     if not metadata.get("headline_from_source", True):
         return False
     if metadata.get("connector") in ("sec", "ir"):
@@ -212,9 +222,6 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     # suceso/reseña y el clickbait no necesitan ticker para sobrar.
     if company is None:
         return False
-    source_date = event.date if metadata.get("date_source") == "source" else None
-    if not spcx_matches_listing(company, headline, source_date):
-        return True
     if fails_strict_name(company, f"{event.title or ''} {event.summary or ''}"):
         return True
     if _only_ticker_prefix_mention(company, event.title or "", event.summary or ""):
