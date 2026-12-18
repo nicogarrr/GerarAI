@@ -47,12 +47,12 @@ from app.models import (
     ThesisVote,
 )
 from app.services import thesis_comments as _comments
+from app.services import thesis_votes as _votes
 from app.services.community_demo_visibility import (
     demo_visible,
     not_demo_author,
     not_demo_body,
 )
-from app.services import thesis_votes as _votes
 from app.services.thesis_social_copy import UNAVAILABLE, message, notice_title, public_alias
 from app.services.thesis_votes import VoteError, votable_thesis
 
