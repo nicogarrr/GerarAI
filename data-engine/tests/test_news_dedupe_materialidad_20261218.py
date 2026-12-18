@@ -356,3 +356,18 @@ def test_representante_mismo_genero_manda_recencia():
     assert len(groups) == 1
     _promote_material_representative(groups[0], {3: ibe})
     assert groups[0].event is reciente
+
+
+def test_materialidad_servida_acotada_a_la_escala():
+    from app.services.news_relevance import effective_materiality
+
+    # Fila heredada fuera de escala: no se sirve «90/10» ni clasifica
+    # por encima de un hecho real; el techo de género sigue mandando.
+    assert effective_materiality(90, headline="Acme reports earnings") == 10
+    assert effective_materiality(-3, headline="Acme reports earnings") == 0
+    assert effective_materiality(
+        90, headline="5 stocks to buy right now",
+        source_tier="tier_4_reputable_media",
+    ) == 2
+    assert effective_materiality(float("nan"), headline="Acme") is None
+    assert effective_materiality(float("inf"), headline="Acme") is None

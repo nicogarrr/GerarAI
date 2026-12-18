@@ -26,3 +26,19 @@ describe('newsBadge', () => {
         expect(newsBadge({ related: ' tsla ' }, [' tsla'])).toEqual({ kind: 'holding', ticker: 'TSLA' });
     });
 });
+
+describe('newsBadge con related como lista', () => {
+    it('atribuye a la empresa del usuario dentro de la lista, con su sufijo', () => {
+        expect(newsBadge({ related: 'MSFT,IBE' }, ['IBE.MC', 'AAPL']))
+            .toEqual({ kind: 'holding', ticker: 'IBE.MC' });
+    });
+
+    it('sin empresa propia en la lista, menciona la primera, nunca la lista', () => {
+        expect(newsBadge({ related: 'MSFT,AAPL' }, ['TSLA']))
+            .toEqual({ kind: 'mentioned', ticker: 'MSFT' });
+    });
+
+    it('lista vacía o basura: general', () => {
+        expect(newsBadge({ related: ', ,' }, ['AAPL'])).toEqual({ kind: 'general' });
+    });
+});

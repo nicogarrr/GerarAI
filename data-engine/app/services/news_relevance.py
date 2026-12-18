@@ -1323,7 +1323,15 @@ def effective_materiality(
     quedan exentas, igual que en ingesta."""
     if score is None:
         return None
-    result = float(score)
+    try:
+        result = float(score)
+    except (TypeError, ValueError):
+        return None
+    if result != result or result in (float("inf"), float("-inf")):
+        return None
+    # Escala única 0-10: una fila heredada fuera de escala (90, -3) no se
+    # sirve como «90/10» ni ordena/clasifica por encima de un hecho real.
+    result = max(0.0, min(10.0, result))
     if is_promotional_noise(headline=headline, text=summary or "", source=source) or nonfinancial_noise_reason(headline=headline, summary=summary):
         result = min(result, float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
     elif is_generic_market_headline(headline):
