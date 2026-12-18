@@ -212,3 +212,54 @@ export function navFlowJumps(
     }
     return jumps;
 }
+
+export type NavUnseparatedJump = {
+    from: string;
+    to: string;
+    days: number;
+    /** Variación del valor total en el tramo (flujo + mercado, sin separar). */
+    change: number;
+    /** Flujo registrado de la foto final; null si ese punto no trae flujo
+     *  (valoración actual o historial sin flujos). */
+    flow: number | null;
+};
+
+/** Materialidad de un salto que la serie no puede separar: 5 % del valor
+ *  anterior ya descontado el flujo registrado. Por debajo es ruido de
+ *  mercado entre fotos; por encima, leerlo como rentabilidad de un día
+ *  (o como aportación) sería inventar la causa. */
+export const NAV_UNSEPARATED_JUMP_RATIO = 0.05;
+
+/**
+ * Saltos materiales que la serie NO puede atribuir: el tramo cruza un hueco
+ * sin fotos (> NAV_GAP_DAYS) o el punto final no trae flujo registrado
+ * (la valoración actual que prolonga la serie, o un historial sin flujos).
+ * En un tramo normal entre fotos el residuo tras el flujo es el retorno
+ * verificado y no se declara nada; tras un hueco o hasta la valoración,
+ * el cambio mezcla mercado y posibles aportaciones/retiradas de los días
+ * sin foto, y la nota de hueco/flujo por sí sola no lo decía: la línea
+ * subía o caía de golpe sin explicación. Solo se declara el salto y que
+ * no se separa; jamás se atribuye a una causa.
+ */
+export function navUnseparatedJumps(
+    points: readonly NavPoint[],
+    flows: Readonly<Record<string, number>> | ReadonlyMap<string, number>,
+): NavUnseparatedJump[] {
+    const flowOf = (date: string): number | undefined =>
+        flows instanceof Map ? flows.get(date) : (flows as Readonly<Record<string, number>>)[date];
+    const jumps: NavUnseparatedJump[] = [];
+    for (let i = 1; i < points.length; i += 1) {
+        const previous = points[i - 1];
+        const point = points[i];
+        if (!Number.isFinite(previous.value) || previous.value <= 0 || !Number.isFinite(point.value)) continue;
+        const days = Math.round((navDayMs(point.date) - navDayMs(previous.date)) / 86_400_000);
+        const rawFlow = flowOf(point.date);
+        const flow = rawFlow !== undefined && Number.isFinite(rawFlow) ? rawFlow : null;
+        if (days <= NAV_GAP_DAYS && flow !== null) continue;
+        const change = point.value - previous.value;
+        const residual = change - (flow ?? 0);
+        if (Math.abs(residual) < NAV_UNSEPARATED_JUMP_RATIO * previous.value) continue;
+        jumps.push({ from: previous.date, to: point.date, days, change, flow });
+    }
+    return jumps;
+}
