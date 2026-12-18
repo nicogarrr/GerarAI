@@ -9,6 +9,7 @@ import {
     newsDisplayTitle,
     type NewsDedupeEvent,
     orderedDedupedNewsEvents,
+    selectNewsArticles,
     sortNewsChronological,
     stripLeadingTicker,
     stripSourceSuffix,
@@ -610,5 +611,39 @@ describe('dedupe puente: una copia casa con dos representantes visibles', () => 
             date: '2026-12-17T07:00:00Z',
         };
         expect(dedupeNewsEvents([a, b, distinct])).toHaveLength(3);
+    });
+});
+
+
+describe('selectNewsArticles: jerarquía de cartera (Inicio/Hoy)', () => {
+    const art = (related: string, datetime: number, headline: string, url: string) => ({
+        related, datetime, headline, url, source: 'Reuters',
+        summary: `${headline}: ${url} detailed reporting with specific figures, named executives, regional context and market reaction for this particular announcement.`,
+    });
+
+    it('deduplica antes de cortar y ninguna empresa de cartera queda fuera', () => {
+        const nvda = Array.from({ length: 6 }, (_, i) => art(
+            'NVDA', 1_700_000_000 - i * 60,
+            `NVIDIA update ${i} on data center demand and supply`,
+            `https://news.example/nvda-${i}`,
+        ));
+        // Duplicada de la primera NVDA por otro agregador (URL con utm).
+        const dup = { ...nvda[0], url: 'https://www.news.example/nvda-0?utm_source=feed', source: 'Yahoo' };
+        const ibe = art(
+            'IBE.MC', 1_699_900_000,
+            'Iberdrola firma un acuerdo solar de largo plazo en España',
+            'https://news.example/ibe-1',
+        );
+        const selected = selectNewsArticles([...nvda, dup, ibe], ['IBE.MC', 'NVDA'], 6);
+        expect(selected).toHaveLength(6);
+        expect(selected.some((a) => a.related === 'IBE.MC')).toBe(true);
+        expect(selected.filter((a) => a.url.includes('nvda-0'))).toHaveLength(1);
+    });
+
+    it('sin símbolos, cronológico estricto tras deduplicar', () => {
+        const a = art('', 100, 'Markets rise on inflation data', 'https://news.example/a');
+        const b = art('', 300, 'Stocks climb after jobs report', 'https://news.example/b');
+        expect(selectNewsArticles([a, b], undefined, 6).map((x) => x.url))
+            .toEqual(['https://news.example/b', 'https://news.example/a']);
     });
 });
