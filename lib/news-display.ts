@@ -121,7 +121,7 @@ export function parseRelatedTickers(related: string | null | undefined): string[
     const seen = new Set<string>();
     for (const part of (related ?? '').split(/[,;|]/)) {
         const ticker = part.trim().toUpperCase();
-        if (!/^[A-Z0-9][A-Z0-9.\-^=]*$/.test(ticker) || seen.has(ticker)) continue;
+        if (!/^[A-Z0-9][A-Z0-9.\-^=\/]*$/.test(ticker) || seen.has(ticker)) continue;
         seen.add(ticker);
     }
     return [...seen];
@@ -132,6 +132,81 @@ export function parseRelatedTickers(related: string | null | undefined): string[
 export function tickerBase(ticker: string | null | undefined): string {
     return (ticker ?? '').trim().toUpperCase()
         .replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
+}
+
+/**
+ * Ticker único trazable para un chip: el campo debe traer UN símbolo.
+ * Una lista de relacionados («AAPL,MSFT») no dice cuál es el principal:
+ * pintar el primero como principal (o enlazar la lista entera) afirma
+ * una atribución que el dato no respalda, así que se omite el chip.
+ */
+export function singleNewsTicker(value: string | null | undefined): string | null {
+    const tickers = parseRelatedTickers(value);
+    return tickers.length === 1 ? tickers[0] : null;
+}
+
+/**
+ * Materialidad pintable: solo una puntuación real dentro de la escala
+ * 0-10 del motor. Un 0 heredado/sin evaluar no es «baja» y un valor
+ * fuera de escala (p. ej. 90) no se recorta a 10/10 «alta»: sin dato
+ * válido no hay indicador, nunca una cifra inventada por el recorte.
+ */
+export function validMaterialityScore(score: unknown): number | null {
+    return typeof score === 'number' && Number.isFinite(score) && score > 0 && score <= 10
+        ? score
+        : null;
+}
+
+/**
+ * Dirección de impacto pintable como chip. El motor devuelve «neutral»
+ * cuando NO encuentra términos direccionales: eso es ausencia de
+ * evidencia, no un sentimiento neutro medido, y un código desconocido
+ * tampoco se humaniza como si fuera una clasificación. Solo positivo,
+ * negativo o mixto (con términos de ambos signos) llevan chip; el
+ * detalle de contexto sigue declarando el valor servido.
+ */
+export function newsImpactDirection(
+    value: string | null | undefined,
+): 'positive' | 'negative' | 'mixed' | null {
+    return value === 'positive' || value === 'negative' || value === 'mixed' ? value : null;
+}
+
+const SOURCE_PLACEHOLDERS = new Set([
+    '', 'unknown', 'desconocida', 'desconocido', 'n/a', 'n/d', 'none', 'null', '-',
+    // Etiquetas que el propio frontend inventaba cuando el proveedor no
+    // daba fuente: no son un medio y no cuentan como fuente distinta.
+    'noticia de la empresa', 'noticia de mercado',
+]);
+
+function sourceKey(source: string | null | undefined): string | null {
+    const key = (source ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    return SOURCE_PLACEHOLDERS.has(key) ? null : key;
+}
+
+/**
+ * Fuentes DISTINTAS y nombradas de una historia agrupada: la del
+ * representante más las de su cobertura. `coverage_count` cuenta
+ * copias agrupadas, no medios: tres republicaciones del mismo medio
+ * no son «3 fuentes». Sin lista de cobertura trazable el conteo es 1
+ * (solo la fuente visible) y el chip se omite.
+ */
+export function distinctNewsSourceCount(event: {
+    source?: string | null;
+    coverage?: Array<{ source?: string | null }> | null;
+}): number {
+    const keys = new Set<string>();
+    const own = sourceKey(event.source);
+    if (own) keys.add(own);
+    for (const item of event.coverage ?? []) {
+        const key = sourceKey(item.source);
+        if (key) keys.add(key);
+    }
+    return keys.size;
 }
 
 function headlineKey(value: string | null | undefined): string {
