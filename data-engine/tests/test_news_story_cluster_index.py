@@ -10,6 +10,7 @@ from app.services.news_story_cluster import (
     StoryClusterIndex,
     StoryGroup,
     absorb,
+    canonical_url_key,
     event_signature,
     exact_key,
     find_group,
@@ -288,3 +289,142 @@ class TestIdentidadTransitiva:
         ]
         assert len(_indexed(events)) == 2
         assert len(_naive(events)) == 2
+
+
+class TestIdentidadUrlSinAmbito:
+    """La URL canónica exacta es identidad del artículo, no similitud:
+    no lleva ámbito de empresa ni de carril. El mismo artículo atribuido
+    a dos tickers (historia de dos empresas ingerida una vez por empresa)
+    o servido en macro y en empresa se pintaba dos veces en «Todas» con
+    el titular reescrito; el frontend solo lo cazaba si ambas copias
+    caían en la misma página. Titular/firma siguen con ámbito."""
+
+    NVDA = Company(
+        id=11, ticker="NVDA", name="NVIDIA", exchange="NASDAQ",
+        currency="USD", company_type="holding", valuation_model="unassigned",
+    )
+    MSFT = Company(
+        id=12, ticker="MSFT", name="Microsoft", exchange="NASDAQ",
+        currency="USD", company_type="holding", valuation_model="unassigned",
+    )
+
+    def _ev(self, title, url, company, *, lane=None, hours_ago=0, source="rss"):
+        md = {"connector": "rss", "date_source": "source"}
+        if lane:
+            md["news_lane"] = lane
+        return NewsEvent(
+            tenant_id=1,
+            company_id=company.id if company else None,
+            title=title, source=source, url=url,
+            date=NOW - timedelta(hours=hours_ago), metadata_=md,
+        )
+
+    def _visibles(self, pairs):
+        """(grupos visibles, coberturas) con índice y con lineal: iguales."""
+        idx = StoryClusterIndex()
+        naive: list[StoryGroup] = []
+        for event, company in pairs:
+            sig = event_signature(event, company)
+            group = idx.find(event, company, sig)
+            if group is not None:
+                idx.absorb(group, event, sig)
+            else:
+                idx.add(StoryGroup(
+                    event=event, company=company, signature=sig,
+                    text_key=exact_key(original_headline(event)),
+                    url_key=canonical_url_key(event.url),
+                ))
+            group = find_group(naive, event, company, sig)
+            if group is not None:
+                absorb(group, event, sig)
+            else:
+                naive.append(StoryGroup(
+                    event=event, company=company, signature=sig,
+                    text_key=exact_key(original_headline(event)),
+                    url_key=canonical_url_key(event.url),
+                ))
+        indexed = [(g.event.url, len(g.coverage)) for g in idx.groups]
+        linear = [(g.event.url, len(g.coverage)) for g in naive]
+        assert indexed == linear
+        return indexed
+
+    def test_misma_url_otra_empresa_titular_reescrito_una_fila(self):
+        pairs = [
+            (self._ev("nvidia microsoft expand cloud partnership datacenters",
+                      "https://example.com/noticia/alianza-123", self.NVDA), self.NVDA),
+            # Mismo artículo, otra atribución y titular sin solape útil.
+            (self._ev("azure capacity grows new regions announced today",
+                      "https://www.example.com/noticia/alianza-123?utm_source=feed",
+                      self.MSFT, hours_ago=1, source="otro"), self.MSFT),
+        ]
+        assert self._visibles(pairs) == [("https://example.com/noticia/alianza-123", 1)]
+
+    def test_misma_url_macro_y_empresa_una_fila(self):
+        pairs = [
+            (self._ev("fed officials signal patience rate path ahead",
+                      "https://example.com/macro/fed-9", None, lane="macro"), None),
+            (self._ev("treasury yields slip after central bank remarks",
+                      "https://m.example.com/macro/fed-9.html",
+                      self.NVDA, hours_ago=2), self.NVDA),
+        ]
+        assert len(self._visibles(pairs)) == 1
+
+    def test_url_de_absorbida_absorbe_copia_de_otra_empresa(self):
+        pairs = [
+            (self._ev("acme wins satellite contract rural broadband network",
+                      "https://a.example/1", self.NVDA), self.NVDA),
+            (self._ev("acme wins satellite contract rural broadband towns",
+                      "https://b.example/story-2", self.NVDA, hours_ago=1), self.NVDA),
+            # Idéntica a la absorbida, atribuida a otra empresa y lejos
+            # del representante en titular y en fecha.
+            (self._ev("quarterly outlook raised strong demand regions",
+                      "https://amp.b.example/story-2/amp",
+                      self.MSFT, hours_ago=72), self.MSFT),
+        ]
+        assert self._visibles(pairs) == [("https://a.example/1", 2)]
+
+    def test_url_distinta_entre_empresas_no_junta(self):
+        # Parámetro identificador distinto = artículo distinto, aunque
+        # el titular plantilla se parezca entre empresas.
+        pairs = [
+            (self._ev("quarterly outlook raised strong demand regions",
+                      "https://example.com/noticia?id=1", self.NVDA), self.NVDA),
+            (self._ev("quarterly outlook raised strong demand regions",
+                      "https://example.com/noticia?id=2",
+                      self.MSFT, hours_ago=1), self.MSFT),
+        ]
+        assert len(self._visibles(pairs)) == 2
+
+    def test_raiz_sin_parametros_entre_empresas_no_junta(self):
+        pairs = [
+            (self._ev("historia enlazada portada del medio",
+                      "https://example.com/", self.NVDA), self.NVDA),
+            (self._ev("otra historia enlazada portada distinta",
+                      "https://www.example.com/", self.MSFT, hours_ago=1), self.MSFT),
+        ]
+        assert len(self._visibles(pairs)) == 2
+
+    def test_variantes_de_presentacion_misma_clave(self):
+        base = canonical_url_key("https://example.com/noticia/123")
+        for variant in (
+            "https://www.example.com/noticia/123/",
+            "https://m.example.com/noticia/123.html",
+            "https://mobile.example.com/noticia/123.htm",
+            "https://amp.example.com/noticia/123/amp",
+            "https://example.com/noticia/123.amp",
+            "https://example.com/noticia/123/amp.html",
+            "https://example.com/noticia/123/index.html",
+            "http://example.com/noticia/123?utm_source=x&fbclid=y",
+        ):
+            assert canonical_url_key(variant) == base, variant
+        # Percent-encoding es presentación, no otro artículo.
+        assert canonical_url_key(
+            "https://example.com/noticia%20uno"
+        ) == canonical_url_key("https://example.com/noticia uno")
+        # «m.com» es un dominio registrable, no presentación de «com».
+        assert canonical_url_key("https://m.com/noticia/1") == "m.com/noticia/1"
+        # Raíz con parámetro identificador sí identifica (WordPress ?p=);
+        # sin parámetros sigue sin identificar.
+        assert canonical_url_key("https://example.com/?p=123&utm_source=x") == "example.com/?p=123"
+        assert canonical_url_key("https://example.com/?p=124") != "example.com/?p=123"
+        assert canonical_url_key("https://example.com/") == ""
