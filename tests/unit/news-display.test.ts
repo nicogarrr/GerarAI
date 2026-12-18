@@ -803,3 +803,102 @@ describe('dedupe: cifras de la historia agrupada y atribución en cobertura', ()
         expect(out[0].materiality_score).toBe(8);
     });
 });
+
+describe('clúster coherente: género, tipo y atribución (re-test 2026-12-18)', () => {
+    it('clasifica opinión las formas que el backend y Alertas ya capaban', () => {
+        // Espejo incompleto: «bull case», «screaming buy», «don't buy»,
+        // «avoid the stock», «looks expensive», «more room to run»,
+        // «why the stock could…» y «oportunidad de compra» eran hecho
+        // (tier 0) en Noticias y opinión baja en Alertas.
+        for (const headline of [
+            'The bull case for AST SpaceMobile after FirstNet',
+            'ASTS is a screaming buy after the satellite deal',
+            "Don't buy AST SpaceMobile stock here",
+            'Avoid AST SpaceMobile stock after the run',
+            'AST SpaceMobile stock looks expensive now',
+            'AST SpaceMobile has more room to run',
+            'Why AST SpaceMobile stock could double',
+            'AST SpaceMobile, oportunidad de compra tras FirstNet',
+            'Es momento de comprar AST SpaceMobile',
+        ]) {
+            expect(newsGenreTier(headline), headline).toBe(2);
+        }
+        expect(newsGenreTier(
+            'AST SpaceMobile and AT&T expand FirstNet satellite coverage',
+        )).toBe(0);
+    });
+
+    it('la opinión «bull case» republicada no tapa ni tiñe el hecho', () => {
+        const body = 'The agreement expands satellite coverage for first responders '
+            + 'using direct to cell technology across rural areas during emergencies.';
+        const opinion = {
+            title: 'The bull case for AST SpaceMobile FirstNet satellite coverage',
+            ticker: 'ASTS', source: 'Motley Fool', url: 'https://a.example/opinion',
+            date: '2026-12-18T12:00:00Z', summary: body,
+            materiality_score: 2, impact_direction: 'positive',
+            event_type: 'contract', coverage_count: null, coverage: null,
+        };
+        const hecho = {
+            title: 'AST SpaceMobile and AT&T expand FirstNet satellite coverage',
+            ticker: 'ASTS', source: 'Reuters', url: 'https://b.example/hecho',
+            date: '2026-12-18T11:00:00Z', summary: body,
+            materiality_score: 9, impact_direction: 'negative',
+            event_type: 'contract', coverage_count: null, coverage: null,
+        };
+        const out = dedupeNewsEvents<NewsDedupeEvent>([opinion, hecho]);
+        expect(out).toHaveLength(1);
+        expect(out[0].url).toBe('https://b.example/hecho');
+        expect(out[0].impact_direction).toBe('negative');
+        expect(out[0].coverage_count).toBe(2);
+    });
+
+    it('tipo del clúster: compartido se sirve, en desacuerdo genérico', () => {
+        const subida = {
+            title: 'Acme price target raised by analysts after channel checks',
+            ticker: 'ACME', source: 'Reuters', url: 'https://a.example/pt-up',
+            date: '2026-12-18T12:00:00Z', materiality_score: 6,
+            impact_direction: 'positive', event_type: 'contract',
+            coverage_count: null, coverage: null,
+        };
+        const bajada = {
+            title: 'Acme price target lowered by analysts after channel checks',
+            ticker: 'ACME', source: 'Yahoo', url: 'https://b.example/pt-down',
+            date: '2026-12-18T11:00:00Z', materiality_score: 4,
+            impact_direction: 'negative', event_type: 'regulatory',
+            coverage_count: null, coverage: null,
+        };
+        const out = dedupeNewsEvents<NewsDedupeEvent>([subida, bajada]);
+        expect(out).toHaveLength(1);
+        expect(out[0].impact_direction).toBe('mixed');
+        // «Mixto · Contrato» atribuía el conjunto a una sola copia.
+        expect(out[0].event_type).toBe('general_news');
+        const acuerdo = dedupeNewsEvents<NewsDedupeEvent>([
+            subida, { ...bajada, event_type: 'contract' },
+        ]);
+        expect(acuerdo[0].event_type).toBe('contract');
+    });
+
+    it('dedupeArticles conserva la atribución de la copia absorbida', () => {
+        const body = 'The agreement expands satellite coverage for first responders '
+            + 'using direct to cell technology across rural areas during emergencies.';
+        const reciente = {
+            headline: 'AT&T and AST SpaceMobile expand FirstNet satellite coverage',
+            url: 'https://a.example/reciente', source: 'Reuters', summary: body,
+            related: 'T', datetime: 1_700_000_100,
+        };
+        const absorbida = {
+            headline: 'AST SpaceMobile brings FirstNet satellite coverage to responders',
+            url: 'https://b.example/absorbida', source: 'Yahoo', summary: body,
+            related: 'ASTS', datetime: 1_700_000_000,
+        };
+        const out = dedupeArticles([reciente, absorbida]);
+        expect(out).toHaveLength(1);
+        // Sin la unión, la historia salía de la cola ASTS en Inicio
+        // porque el representante solo declaraba el socio (T).
+        expect(parseRelatedTickers(out[0].related)).toEqual(['T', 'ASTS']);
+        const selected = selectNewsArticles(
+            [reciente, absorbida], ['ASTS'], 1);
+        expect(selected).toHaveLength(1);
+        expect(selected[0].url).toBe('https://a.example/reciente');
+    });
+});
