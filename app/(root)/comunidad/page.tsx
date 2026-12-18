@@ -16,6 +16,8 @@ import { PageHeader } from '@/components/ui/page-header';
 import { PlainSummary } from '@/components/ui/experience-mode';
 import { InfoTip } from '@/components/ui/info-tip';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TimedFallback } from '@/components/ui/degraded-state';
+import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
 import { getCommunityHub, type ForumHubFollowed, type ForumHubPost } from '@/lib/actions/company-forum.actions';
 import { getThesisSocialOverview } from '@/lib/actions/thesis-social.actions';
@@ -76,7 +78,16 @@ export async function generateMetadata(): Promise<Metadata> {
  * comparten actividad, alertas y reputacion, sin duplicar la llamada.
  */
 const loadCommunityHubData = cache(async (userId: string) => {
-  const [watchlist, alerts] = await Promise.all([getWatchlistState(), getUserAlertsResult()]);
+  // Alertas y watchlist arrancan a la vez, pero el agregado del foro solo
+  // necesita los tickers de la watchlist: esperar tambien a alertas (30 s
+  // en frio) antes de pedir el hub apilaba las dos esperas en serie y el
+  // esqueleto de actividad/reputacion duraba la suma. Alertas se recoge
+  // despues del hub, solapada con el.
+  const alertsPromise = getUserAlertsResult();
+  // Si una fase anterior lanza, esta promesa no debe quedar sin gestionar;
+  // el await de abajo sigue viendo el rechazo original.
+  alertsPromise.catch(() => {});
+  const watchlist = await getWatchlistState();
   // Si el motor no responde, items puede ser la última copia conocida.
   // No usarla para afirmar que una empresa se sigue hoy (o que no se sigue).
   const followedSymbols = new Set(watchlist.unavailable ? [] : watchlist.items
@@ -85,6 +96,7 @@ const loadCommunityHubData = cache(async (userId: string) => {
   const followedTickers = [...followedSymbols];
   const tickers = followedTickers.slice(0, MAX_FOLLOWED);
   const hub = await getCommunityHub(tickers);
+  const alerts = await alertsPromise;
   const followedByTicker = new Map<string, ForumHubFollowed>(
     hub.ok ? hub.data.followed.map((row) => [row.ticker, row]) : [],
   );
@@ -132,30 +144,84 @@ const loadCommunityHubData = cache(async (userId: string) => {
   const followedRest = withoutDebate;
   const noActivityAnywhere = hub.ok && active.length === 0 && recent.length === 0
     && followedRecent.length === 0 && withDebate.length === 0;
-  // Sin debate en ningún sitio, descubrimiento real además de la
-  // watchlist: los foros de las empresas que ya tienes en cartera.
-  // Solo se lee la cartera en ese estado tranquilo; si falla, quedan
-  // las seguidas y el buscador, sin inventar empresas.
-  const ownedTickers = noActivityAnywhere
-    ? await getPortfolioSummary(userId)
-        .then((summary) => [...new Set(summary.holdings
-          .map((holding) => holding.symbol.trim().toUpperCase())
-          .filter((symbol) => looksLikeTicker(symbol) && !tickers.includes(symbol)))].slice(0, 8))
-        .catch(() => [] as string[])
-    : [];
   return {
     watchlist, alerts, hub, tickers, followedTickers, followed, followedByTicker, alertedTickers,
     activeAlerts, followedWithoutAlert, active, discoverRecent, followedRecent,
-    followedVisible, followedRest, noActivityAnywhere, ownedTickers,
+    followedVisible, followedRest, noActivityAnywhere,
   };
 });
 
-function SectionSkeleton({ className = 'h-40' }: { className?: string }) {
+type Translator = Awaited<ReturnType<typeof getT>>;
+
+/**
+ * Esqueleto de seccion con el mismo plazo que el de ruta (loading.tsx):
+ * sin el, una lectura colgada dejaba el esqueleto en pantalla sin error
+ * ni reintento mucho mas alla de los 15 s declarados. Pasado el plazo se
+ * declara el fallo con reintento; si el dato llega despues, el contenido
+ * sustituye al aviso.
+ */
+function SectionSkeleton({ t, className = 'h-40' }: { t: Translator; className?: string }) {
   return (
-    <div aria-hidden="true" className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="community-section-skeleton">
-      <Skeleton className="h-5 w-48 max-w-full" />
-      <Skeleton className={`mt-3 w-full ${className}`} />
-    </div>
+    <TimedFallback
+      description={t('ui.system.timedOutBody', { seconds: DEGRADED_TIMEOUT_SECONDS })}
+      retryLabel={t('common.actions.retry')}
+      skeleton={(
+        <div aria-hidden="true" className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="community-section-skeleton">
+          <Skeleton className="h-5 w-48 max-w-full" />
+          <Skeleton className={`mt-3 w-full ${className}`} />
+        </div>
+      )}
+      title={t('ui.system.timedOutTitle')}
+    />
+  );
+}
+
+/**
+ * Foros de las empresas que ya tienes en cartera, solo en el estado
+ * tranquilo. Era la tercera fase en serie del hub (watchlist/alertas ->
+ * agregado -> cartera): justo con la comunidad vacia, el esqueleto
+ * esperaba tambien a la cartera para pintar la seccion tranquila. Ahora
+ * entra en su propio Suspense sin esqueleto (sin cartera o con fallo no
+ * pinta nada, como antes) y la seccion tranquila no la espera. La salida
+ * a Screener va dentro: solo sale si tampoco hay empresas en cartera.
+ */
+async function QuietOwnedForums({ userId, tickers }: { userId: string; tickers: string[] }) {
+  const t = await getT();
+  const ownedTickers = await getPortfolioSummary(userId)
+    .then((summary) => [...new Set(summary.holdings
+      .map((holding) => holding.symbol.trim().toUpperCase())
+      .filter((symbol) => looksLikeTicker(symbol) && !tickers.includes(symbol)))].slice(0, 8))
+    .catch(() => [] as string[]);
+  if (ownedTickers.length === 0) {
+    return tickers.length === 0 ? (
+      <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap" data-testid="community-quiet-actions">
+        <Link className={ACTION_CHIP} href="/screener" prefetch={false}>
+          {t('nav.screener')}
+        </Link>
+      </div>
+    ) : null;
+  }
+  return (
+    <>
+      <h3 className="mt-4 text-sm font-semibold text-gray-100">
+        {t('research.forum.hubQuietOwnedTitle')}
+      </h3>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {ownedTickers.map((ticker) => (
+          <li key={ticker}>
+            <Link
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 transition-colors hover:border-teal-500/40 hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+              data-testid="community-quiet-owned-forum-link"
+              href={`/research/${encodeURIComponent(ticker)}/foro`}
+              prefetch={false}
+            >
+              <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
+              {ticker}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -246,7 +312,7 @@ async function HubActivitySections({ userId }: { userId: string }) {
   const [t, fmt, data] = await Promise.all([getT(), getFormat(), loadCommunityHubData(userId)]);
   const { watchlist, alerts, hub, tickers, followedTickers, followed, followedByTicker, alertedTickers,
     active, discoverRecent, followedRecent, followedVisible, followedRest,
-    noActivityAnywhere, ownedTickers } = data;
+    noActivityAnywhere } = data;
   const followedCard = ({ ticker, activity }: (typeof followed)[number]) => {
     const hasAlert = alerts.ok ? alertedTickers.has(ticker) : null;
     return (
@@ -494,38 +560,14 @@ async function HubActivitySections({ userId }: { userId: string }) {
               secciones de abajo y el nombre de usuario se elige en el bloque
               de identidad de arriba. Repetirlos aquí era la CTA duplicada
               (auditoría 2026-12-15). Solo sin seguidas hace falta salida. */}
-          {ownedTickers.length > 0 && (
-            <>
-              <h3 className="mt-4 text-sm font-semibold text-gray-100">
-                {t('research.forum.hubQuietOwnedTitle')}
-              </h3>
-              <ul className="mt-2 flex flex-wrap gap-2">
-                {ownedTickers.map((ticker) => (
-                  <li key={ticker}>
-                    <Link
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 transition-colors hover:border-teal-500/40 hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-                      data-testid="community-quiet-owned-forum-link"
-                      href={`/research/${encodeURIComponent(ticker)}/foro`}
-                      prefetch={false}
-                    >
-                      <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
-                      {ticker}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
           {/* Sin chips de lectura aquí: Cartas, Aprender e Inversores ya
               van en el acordeón de Comunidad del lateral; repetirlos
-              en la sección tranquila era navegación duplicada. */}
-          {tickers.length === 0 && ownedTickers.length === 0 && (
-            <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap" data-testid="community-quiet-actions">
-              <Link className={ACTION_CHIP} href="/screener" prefetch={false}>
-                {t('nav.screener')}
-              </Link>
-            </div>
-          )}
+              en la sección tranquila era navegación duplicada. Los foros
+              de cartera (y la salida a Screener si no hay) entran en su
+              propio Suspense: la cartera no bloquea la seccion. */}
+          <Suspense fallback={null}>
+            <QuietOwnedForums tickers={tickers} userId={userId} />
+          </Suspense>
         </section>
       )}
 
@@ -792,7 +834,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           el acordeón de Comunidad del lateral (cajón en móvil);
           repetirlos aquí era navegación duplicada sobre el contenido. */}
 
-      <Suspense fallback={<SectionSkeleton className="h-64" />}>
+      <Suspense fallback={<SectionSkeleton className="h-64" t={t} />}>
       <CommunityTheses
         commentOffset={pageOffset(params.comentariosOffset)}
         offset={pageOffset(params.tesisOffset)}
@@ -843,7 +885,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           de tesis, a ocho secciones de distancia en movil. */}
       <InvestorDiscoverPanel />
 
-      <Suspense fallback={<SectionSkeleton className="h-56" />}>
+      <Suspense fallback={<SectionSkeleton className="h-56" t={t} />}>
         <HubActivitySections userId={userId} />
       </Suspense>
 
@@ -855,7 +897,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           lo accionable no va detras de dos <details> al final. */}
       <SharedListsPanel canPublish={publicUsername !== null} hideUsernameHint />
 
-      <Suspense fallback={<SectionSkeleton className="h-12" />}>
+      <Suspense fallback={<SectionSkeleton className="h-12" t={t} />}>
         <HubReputationSection userId={userId} />
       </Suspense>
 
