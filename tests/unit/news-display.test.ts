@@ -10,6 +10,7 @@ import {
     newsGenreTier,
     type NewsDedupeEvent,
     orderedDedupedNewsEvents,
+    parseRelatedTickers,
     selectNewsArticles,
     sortNewsChronological,
     stripLeadingTicker,
@@ -705,5 +706,56 @@ describe('jerarquía editorial: hecho > analista/rumor > opinión/lista (Hoy/Ini
         expect(selected.map((a) => a.url).sort()).toEqual([
             'https://b.example/resultados', 'https://c.example/ibe',
         ]);
+    });
+});
+
+describe('related como lista del agregador: atribución, dedupe y selección', () => {
+    it('parsea la lista y descarta basura sin inventar símbolos', () => {
+        expect(parseRelatedTickers('AAPL,MSFT')).toEqual(['AAPL', 'MSFT']);
+        expect(parseRelatedTickers(' ibe.mc ; AAPL, ibe.mc, , <b> ')).toEqual(['IBE.MC', 'AAPL']);
+        expect(parseRelatedTickers('')).toEqual([]);
+        expect(parseRelatedTickers(null)).toEqual([]);
+    });
+
+    it('la selección atribuye la historia a la empresa pedida dentro de la lista', () => {
+        const historia = {
+            headline: 'Apple and Microsoft report earnings and raise guidance',
+            url: 'https://a.example/earnings', source: 'Reuters',
+            summary: 'Both companies reported quarterly earnings above estimates this week.',
+            related: 'MSFT,AAPL', datetime: 1_700_000_000,
+        };
+        const generica = {
+            headline: 'Apple shares edge higher on Tuesday',
+            url: 'https://a.example/generic', source: 'Reuters',
+            summary: 'Apple shares were little changed in early trading on Tuesday.',
+            related: 'AAPL', datetime: 1_700_000_100,
+        };
+        // Un hueco y AAPL primero en cartera: entra el hecho atribuido a
+        // AAPL aunque `related` traiga MSFT delante y sea más antiguo que
+        // el genérico (rango material dentro del género).
+        const selected = selectNewsArticles([generica, historia], ['AAPL', 'MSFT'], 1);
+        expect(selected.map((a) => a.url)).toEqual(['https://a.example/earnings']);
+    });
+
+    it('dedupe ancla la reescritura aunque las copias traigan listas distintas', () => {
+        const a = {
+            headline: 'Acme expands satellite coverage for emergency responders nationwide',
+            url: 'https://a.example/1', source: 'Reuters', related: 'ACME,GLBX',
+            summary: 'Acme said the network will cover rural areas during emergencies.',
+            datetime: 1_700_000_100,
+        };
+        const b = {
+            headline: 'Acme satellite coverage expands emergency responders nationwide',
+            url: 'https://b.example/2', source: 'Yahoo', related: 'GLBX',
+            summary: 'The network will cover rural areas during emergencies, Acme said.',
+            // Diez días después: fuera de la ventana semanal, solo el
+            // ancla de ticker compartido (GLBX en ambas listas) agrupa.
+            datetime: 1_699_136_000,
+        };
+        expect(dedupeArticles([a, b])).toHaveLength(1);
+    });
+
+    it('clasifica el género en español como el backend', () => {
+        expect(newsGenreTier('Por qué vendería Acme tras los resultados')).toBe(2);
     });
 });
