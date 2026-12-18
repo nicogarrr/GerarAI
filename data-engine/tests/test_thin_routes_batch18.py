@@ -1167,7 +1167,7 @@ def test_delete_holding_404s_y_feliz(monkeypatch):
                         lambda db, ticker: SimpleNamespace(id=1))
     monkeypatch.setattr(
         p, "PortfolioLedgerService",
-        lambda: SimpleNamespace(delete_holding=lambda db, cid: False),
+        lambda: SimpleNamespace(delete_holding=lambda db, cid, **kwargs: False),
     )
     db = MagicMock()
     with pytest.raises(p.HTTPException) as exc:
@@ -1176,7 +1176,7 @@ def test_delete_holding_404s_y_feliz(monkeypatch):
     db.rollback.assert_called_once()
     monkeypatch.setattr(
         p, "PortfolioLedgerService",
-        lambda: SimpleNamespace(delete_holding=lambda db, cid: True),
+        lambda: SimpleNamespace(delete_holding=lambda db, cid, **kwargs: True),
     )
     db = MagicMock()
     assert p.delete_holding("ASTS", db=db) is None

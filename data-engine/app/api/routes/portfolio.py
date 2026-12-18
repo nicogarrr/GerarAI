@@ -100,6 +100,7 @@ from app.services.portfolio_history_service import (
 )
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.portfolio_ledger_service import (
+    PortfolioHoldingAmbiguousError,
     PortfolioLedgerService,
     PortfolioMixedCurrencyError,
     PortfolioOversellError,
@@ -2187,19 +2188,15 @@ def delete_holding(ticker: str, db: Session = Depends(get_db)) -> None:
     company = resolve_company(db, ticker)
     if not company:
         raise HTTPException(status_code=404, detail="Holding not found")
-    # Borrar la posición no puede dejar en caja el dinero de ventas que se
-    # están eliminando con ella.
-    credited_sales = db.scalars(
-        select(Transaction).where(
-            Transaction.company_id == company.id,
-            Transaction.action == "sell",
-            Transaction.credit_cash.is_(True),
-            *tenant_filters(db, Transaction),
+    # Revierte caja solo después de identificar una única cartera del ticker.
+    try:
+        deleted = PortfolioLedgerService().delete_holding(
+            db, company.id,
+            reverse_sale_cash=lambda sale: _reverse_sale_cash_credit(db, sale, source="sale_reversal_holding"),
         )
-    ).all()
-    for sale in credited_sales:
-        _reverse_sale_cash_credit(db, sale, source="sale_reversal_holding")
-    deleted = PortfolioLedgerService().delete_holding(db, company.id)
+    except PortfolioHoldingAmbiguousError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not deleted:
         db.rollback()
         raise HTTPException(status_code=404, detail="Holding not found")
