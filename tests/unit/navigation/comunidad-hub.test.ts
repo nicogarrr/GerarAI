@@ -173,6 +173,27 @@ describe('hub de Comunidad', () => {
     expect(theses).not.toContain('emptyFindCompany');
   });
 
+  it('carga por fases: carcasa inmediata y secciones en Suspense', () => {
+    const comunidad = readFileSync(join(process.cwd(), 'app/(root)/comunidad/page.tsx'), 'utf8');
+    // El hub no espera a la llamada mas lenta para pintar cabecera,
+    // indice y buscador: cada seccion con datos entra por su Suspense.
+    expect(comunidad).toContain('<Suspense fallback={<SectionSkeleton');
+    expect(comunidad).toContain('<HubActivitySections userId={userId} />');
+    expect(comunidad).toContain('<LibraryThesesSection />');
+    expect(comunidad).toContain('<SocialInboxSection />');
+    // El agregado del foro se lee una vez por peticion y se comparte
+    // entre actividad, alertas y reputacion (sin triplicar la llamada).
+    expect(comunidad).toContain('const loadCommunityHubData = cache(');
+    expect(comunidad.match(/getCommunityHub\(/g)).toHaveLength(1);
+    // Inversores y sus hijos tienen esqueleto propio (max-w-5xl), no el
+    // generico de 1600px que saltaba de ancho al llegar el contenido.
+    const inversoresLoading = readFileSync(
+      join(process.cwd(), 'app/(root)/inversores/loading.tsx'), 'utf8',
+    );
+    expect(inversoresLoading).toContain('max-w-5xl');
+    expect(inversoresLoading).toContain('TimedFallback');
+  });
+
   it('tiene etiqueta y textos del hub en es y en', () => {
     expect(navEs.items.comunidad).toBe('Comunidad');
     expect(navEn.items.comunidad).toBe('Community');
