@@ -242,6 +242,19 @@ def index_library_document(db: Session, source: KnowledgeRagSource, settings: Se
     ).with_for_update().execution_options(populate_existing=True))
     if live is None or live.sha256 != digest:
         raise ValueError("library snapshot was replaced or withdrawn")
+    if live.status == SOURCE_STATUS_INDEXED:
+        # Entrega duplicada tras terminar la primera (ack perdido, drenaje
+        # que reencolo un ``queued`` viejo o doble despacho): el snapshot
+        # ya esta indexado con este mismo digest (comprobado arriba), asi
+        # que reentrar solo pagaba el escaneo de payloads existentes y la
+        # reescritura de padres en la cola knowledge, la que drena a
+        # 0,50 CPU/replica. La via de fichero (index_source) ya descartaba
+        # ``already_indexed``; la de biblioteca no. Un snapshot distinto
+        # no llega aqui: el digest no cuadraria y saldria por el
+        # ValueError de arriba, y un documento cambiado registra una
+        # fuente nueva por checksum.
+        db.rollback()
+        return {"status": "skipped", "reason": "already_indexed", "source_id": source_id}
     if live.status == SOURCE_STATUS_PROCESSING and not _is_stale(live):
         # Entrega duplicada (p. ej. el drenaje reencoló un ``queued``
         # viejo que en realidad sí estaba en la cola): otro worker ya

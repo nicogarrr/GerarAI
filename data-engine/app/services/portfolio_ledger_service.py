@@ -721,7 +721,18 @@ class PortfolioLedgerService:
         )
         position.as_of = as_of or local_today()
         position.market_value_native = position.market_value
-        position.cost_basis_native = position.quantity * position.average_cost
+        # Un refresco de precio no reescribe el coste: el coste nativo
+        # guardado es el del ledger/extracto (con comisiones y a su
+        # precision completa) y ``None`` significa desconocido (p. ej. la
+        # foto de captura, cuyo rebuild lo deja a None a proposito).
+        # Recalcularlo como cantidad x coste medio lo degradaba dos
+        # veces: convertia el desconocido en una cifra con pinta de
+        # verificada que el export y la conciliacion IBKR leen tal cual,
+        # y redondeaba el conocido al coste medio de 6 decimales
+        # (cantidad grande = centimos de deriva en cada refresco, con la
+        # G/P nativa dejando de cuadrar contra el coste publicado).
+        # La G/P de arriba sigue saliendo del coste medio, como hasta
+        # ahora; quien publica coste decide su procedencia.
         base_currency = position.base_currency or self.fx.base_currency(db)
         if fx_rate is _UNSET:
             current_rate = self.fx.rate(

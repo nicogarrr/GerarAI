@@ -278,3 +278,31 @@ def test_pasada_de_drenaje_avanza_tras_un_sin_progreso(db, sent, monkeypatch):
     )
     assert second["attempted_document_ids"] == [behind.id]
     assert second["progressed_document_ids"] == [behind.id]
+
+
+def test_entrega_duplicada_ya_indexada_no_reindexa(db, sent):
+    # Ack perdido / doble despacho: la segunda entrega llega con la fuente
+    # ya ``indexed`` y el mismo snapshot. Reentrar pagaba el escaneo de
+    # payloads y la reescritura de padres en la cola que drena; la via de
+    # fichero ya descartaba ``already_indexed`` y la de biblioteca no.
+    from app.services.knowledge_rag.library_index import index_library_document
+
+    doc = _doc(db, "Ya indexado")
+    assert queue_library_document(db, doc.id) == "queued"
+    source = db.scalar(select(KnowledgeRagSource))
+    source.status = "indexed"
+    db.commit()
+
+    class _Explota:
+        def __getattr__(self, name):
+            raise AssertionError(f"no debe tocarse el pipeline: {name}")
+
+    result = index_library_document(
+        db, source, SimpleNamespace(),
+        store=_Explota(), embedder=_Explota(), counter=_Explota(),
+    )
+    assert result == {
+        "status": "skipped", "reason": "already_indexed", "source_id": source.id,
+    }
+    db.expire_all()
+    assert db.get(KnowledgeRagSource, source.id).status == "indexed"
