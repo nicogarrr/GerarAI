@@ -7,17 +7,20 @@ const item = (over: Partial<RelatedTicker> = {}): RelatedTicker => ({ ticker: 'T
     price: 1234.5, date: '2026-01-31', change_pct: 2.5, ...over });
 
 // Con English, la tira de tickers de una noticia seguía en castellano y con
-// números en formato español («1234,50 US$», «cierre 31/01», «N/D»).
+// números en formato español («1234,50 US$», «cierre 31 ene», «N/D»).
 describe('tickers relacionados de una noticia en inglés', () => {
     it('precio, variación, fecha y título en inglés', () => {
-        render(<RelatedTickersStrip locale="en" items={[item(), item({ ticker: 'OLD', change_pct: null }), item({ ticker: 'NOP', price: null, change_pct: null, date: null })]} />);
+        render(<RelatedTickersStrip locale="en" items={[item({ primary: true }), item({ ticker: 'OLD', change_pct: null }), item({ ticker: 'NOP', price: null, change_pct: null, date: null })]} />);
         const list = screen.getByRole('list', { name: 'News tickers: primary and related' });
         const first = within(list).getByRole('link', { name: 'TEST' }).closest('li')!;
         expect(first).toHaveAttribute('title', 'Synthetic · close 2026-01-31');
+        expect(within(first).getByText('Primary')).toBeVisible();
         expect(within(first).getByText('$1,234.50')).toBeVisible();
         expect(within(first).getByText('+2.50%')).toBeVisible();
         const old = within(list).getByRole('link', { name: 'OLD' }).closest('li')!;
-        expect(within(old).getByText('close 01/31')).toBeVisible();
+        expect(within(old).getByText('Related')).toBeVisible();
+        // Fecha visible «Jan 31», no el dd/mm ambiguo («01/31» en EN).
+        expect(within(old).getByText('close Jan 31')).toBeVisible();
         expect(within(old).getByText('N/A')).toBeVisible();
         const none = within(list).getByRole('link', { name: 'NOP' }).closest('li')!;
         expect(none).toHaveAttribute('title', 'Synthetic · no close available');
@@ -34,6 +37,7 @@ describe('tickers relacionados de una noticia en inglés', () => {
         render(<RelatedTickersStrip items={[item({ change_pct: null })]} />);
         const list = screen.getByRole('list', { name: 'Tickers de la noticia: principal y relacionados' });
         expect(within(list).getByText('1.234,50 US$')).toBeVisible();
-        expect(within(list).getByText('cierre 31/01')).toBeVisible();
+        expect(within(list).getByText('Relacionada')).toBeVisible();
+        expect(within(list).getByText('cierre 31 ene')).toBeVisible();
     });
 });
