@@ -63,17 +63,14 @@ def _patch_reviews(monkeypatch, reviews):
 
 
 @pytest.mark.parametrize('currency,review', [
-    # US listing, snapshot cost disagrees with the imported buys.
-    ('USD', {'status': 'review_required', 'message': 'Coste pendiente de revisión',
-             'cost_unit_verified': True}),
     # EUR listing, cost currency unit never verified.
     ('EUR', {'status': 'not_comparable', 'message': 'Divisa del coste sin verificar'}),
     # GBp listing, amounts agree but the unit is not the listing unit.
     ('GBp', {'status': 'ok', 'cost_unit_verified': False}),
 ])
-def test_cost_under_ibkr_review_draws_no_average_cost_line(monkeypatch, currency, review):
-    """Same mask as Cartera/ficha: no «Tu precio medio» fact while the
-    position panel on the same page says the cost is under review."""
+def test_cost_under_ibkr_review_without_estimate_draws_no_line(monkeypatch, currency, review):
+    """Sin estimación etiquetada posible (unidad sin verificar) no hay
+    línea: el gráfico no inventa la unidad que el panel tampoco enseña."""
     _patch_reviews(monkeypatch, {1: review})
     result = svc.stored_holding(
         DB([ibkr_position(currency=currency)]),
@@ -83,7 +80,38 @@ def test_cost_under_ibkr_review_draws_no_average_cost_line(monkeypatch, currency
     assert result['notice']
 
 
-def test_one_masked_row_masks_the_whole_aggregate(monkeypatch):
+@pytest.mark.parametrize('currency,cost', [('USD', 34.32), ('EUR', 120.5), ('GBP', 8.25)])
+def test_review_cost_with_verified_unit_draws_same_unverified_figure_as_panel(
+        monkeypatch, currency, cost):
+    """Unidad verificada e importe en revisión: el panel enseña esa
+    cifra como «sin verificar» (cost_unverified stored_snapshot) y el
+    gráfico dibuja la misma con su aviso, para cualquier empresa."""
+    _patch_reviews(monkeypatch, {1: {
+        'status': 'review_required', 'message': 'Coste pendiente de revisión',
+        'cost_unit_verified': True,
+    }})
+    result = svc.stored_holding(
+        DB([ibkr_position(currency=currency, cost=cost)]),
+        SimpleNamespace(id=1, currency=currency),
+    )
+    assert result['average_cost'] == cost
+    assert 'sin verificar' in result['notice']
+
+
+def test_one_masked_row_without_estimate_masks_the_whole_aggregate(monkeypatch):
+    _patch_reviews(monkeypatch, {
+        1: {'status': 'ok', 'cost_unit_verified': True},
+        2: {'status': 'not_comparable', 'message': 'Divisa del coste sin verificar'},
+    })
+    result = svc.stored_holding(
+        DB([ibkr_position(pid=1), ibkr_position(pid=2, qty=30, cost=120)]),
+        SimpleNamespace(id=1, currency='USD'),
+    )
+    assert result['average_cost'] is None
+    assert result['notice'] == 'Divisa del coste sin verificar'
+
+
+def test_mixed_rows_weight_verified_and_unverified_costs(monkeypatch):
     _patch_reviews(monkeypatch, {
         1: {'status': 'ok', 'cost_unit_verified': True},
         2: {'status': 'review_required', 'message': 'Coste pendiente de revisión',
@@ -93,8 +121,8 @@ def test_one_masked_row_masks_the_whole_aggregate(monkeypatch):
         DB([ibkr_position(pid=1), ibkr_position(pid=2, qty=30, cost=120)]),
         SimpleNamespace(id=1, currency='USD'),
     )
-    assert result['average_cost'] is None
-    assert result['notice'] == 'Coste pendiente de revisión'
+    assert result['average_cost'] == 115
+    assert 'sin verificar' in result['notice']
 
 
 def test_verified_ibkr_cost_still_computes_weighted_cost(monkeypatch):
