@@ -25,7 +25,26 @@ _METRICS = {
     "revenue": r"ingresos|ventas(?: netas)?|net sales|sales|revenues?",
     "free_cash_flow": r"flujo de caja libre|free cash flow|fcf",
 }
-_METRIC = re.compile(r"\b(?:" + "|".join(f"(?P<{k}>{v})" for k, v in _METRICS.items()) + r")\b")
+_CHAT_METRICS = {
+    **_METRICS,
+    "revenue": _METRICS["revenue"] + "|ingreso",
+    "total_debt": r"deuda total|total debt",
+    "profit": r"beneficios?|profits?|earnings",
+    "market_price": r"cotizacion|precio(?: de mercado)?|market price|share price|stock price|cotiza",
+    "portfolio_weight": r"peso (?:en (?:la|tu) cartera|de cartera)|pesan?|portfolio weight|(?:de (?:la|tu)|of your) (?:cartera|portfolio)",
+    "risk_threshold": r"(?:aviso|alerta|umbral|threshold|alert)(?: abierto| abierta)?[^.;]{0,24}(?:mas del?|del?)|pesa mas del?",
+    "shares_held": r"(?:tienes|posees|compraste|holds?|own)\b",
+    "average_cost": r"coste medio|costo medio|average cost",
+    "portfolio_value": r"valor (?:de (?:tu |la )?cartera|de la posicion)|portfolio value|position value",
+}
+
+
+def _metric_pattern(metrics: dict[str, str]) -> re.Pattern[str]:
+    return re.compile(r"\b(?:" + "|".join(f"(?P<{k}>{v})" for k, v in metrics.items()) + r")\b")
+
+
+_METRIC = _metric_pattern(_METRICS)
+_CHAT_METRIC = _metric_pattern(_CHAT_METRICS)
 _MOTION = re.compile(
     r"\b(?:(?P<up>subi(?:o|eron)|creci(?:o|eron)|aument(?:o|aron)|ascendi(?:o|eron)|mejor(?:o|aron)"
     r"|grew|increased|rose|climbed|improved|crecimiento|subida|aumento)"
@@ -153,11 +172,14 @@ def _frame(clause: str, pos: int, end: int, left: int, right: int) -> tuple[int,
     return (before[-1].end() if before else left), (after.start() if after else right)
 
 
-def _facts(text: str) -> tuple[set[_Period], list[_Amount], set[str]]:
+def _facts(text: str, *, for_chat: bool = False) -> tuple[set[_Period], list[_Amount], set[str]]:
     periods_all: set[_Period] = set()
     unmatched: set[str] = set()
     amounts: list[_Amount] = []
+    metric_pattern = _CHAT_METRIC if for_chat else _METRIC
     for clause in _SCOPE_BREAK.split(_fold(text)):
+        if for_chat:
+            clause = re.sub(r"\bpesa\s+mas\s+del?\b", "umbral del", clause)
         prose, periods = _periods(clause)
         periods_all.update(p for _, p in periods)
         figures = list(_FIGURE.finditer(prose))
@@ -166,8 +188,8 @@ def _facts(text: str) -> tuple[set[_Period], list[_Amount], set[str]]:
             left, right = _frame(prose, m.start(), m.end(), figures[index - 1].end() if index else 0,
                                   figures[index + 1].start() if index + 1 < len(figures) else len(prose))
             before = prose[left:m.start()]
-            previous_metrics = list(_METRIC.finditer(before))
-            logical_metric = previous_metrics[-1] if previous_metrics else _METRIC.search(prose, m.end(), right)
+            previous_metrics = list(metric_pattern.finditer(before))
+            logical_metric = previous_metrics[-1] if previous_metrics else metric_pattern.search(prose, m.end(), right)
             metric = logical_metric.lastgroup if logical_metric else ""
             motions = list(_MOTION.finditer(before))
             direction, role = "", ""
@@ -199,6 +221,8 @@ def _facts(text: str) -> tuple[set[_Period], list[_Amount], set[str]]:
                 factor = Decimal(10_000 if unit == "bps" else 100)
                 value = frozenset(n / factor for n in displayed)
                 unit = "percentage_points" if unit in {"pp", "bps"} else "ratio"
+            if for_chat and unit == "shares" and (not previous_metrics or metric == "shares_held"):
+                metric = "shares_held"
             local = frozenset(period for at, period in periods if left <= at < right)
             amounts.append(_Amount(value, displayed, unit, metric or "", local, direction, role))
     return periods_all, amounts, unmatched
@@ -209,7 +233,13 @@ def _compatible_period(written: _Period, offered: _Period) -> bool:
 
 
 def _matches(written: _Amount, offered: _Amount,
-             written_periods: set[_Period], offered_periods: set[_Period]) -> bool:
+             written_periods: set[_Period], offered_periods: set[_Period], *, strict: bool = False) -> bool:
+    if strict and (
+        written.metric != offered.metric or written.direction != offered.direction
+        or (written.role and offered.role and written.role != offered.role)
+        or (written.unit != offered.unit and not (written.unit == "$" and offered.unit in _DOLLARS))
+    ):
+        return False
     if written.unit and written.unit != offered.unit:
         if written.unit != "$" or offered.unit not in _DOLLARS:
             return False  # a generic $ can repeat a dated USD amount, not prove USD from a bare $
@@ -241,4 +271,29 @@ def quoted_figures_supported(text: str, quote: str) -> bool:
     offered_periods, offered, _ = _facts(quote)
     return all(any(_compatible_period(w, s) for s in offered_periods) for w in written_periods) and all(
         any(_matches(w, s, written_periods, offered_periods) for s in offered) for w in written
+    )
+
+
+def cited_financial_figures_supported(text: str, evidence: list[str]) -> bool:
+    """Cerebro: each written amount must match a metric, unit and value in ONE
+    cited passage. No cross-source slot filling or numeric support from questions.
+    """
+    if any(" ".join(text.split()) == " ".join(source.split()) for source in evidence):
+        return True  # copying a whole cited quotation does not reassign its numbers
+    periods, written, unmatched = _facts(text, for_chat=True)
+    if not periods and not written and not unmatched:
+        return True
+    offers = [_facts(source, for_chat=True) for source in evidence]
+    # Identifiers such as 10-K may only be copied whole; their digits do not
+    # count as evidence for a financial amount.
+    if unmatched:
+        tokens = {token for source in evidence for token in re.findall(r"[\w-]*\d[\w-]*", source.casefold())}
+        written_tokens = re.findall(r"[\w-]*\d[\w-]*", text.casefold())
+        if any(not any(ch.isalpha() for ch in token) or token not in tokens
+               for token in written_tokens if set(_DIGITS.findall(token)) & unmatched):
+            return False
+    return all(any(_compatible_period(w, s) for dates, _, _ in offers for s in dates) for w in periods) and all(
+        bool(w.metric) and any(_matches(w, s, periods, dates, strict=True)
+                               for dates, offered, _ in offers for s in offered)
+        for w in written
     )

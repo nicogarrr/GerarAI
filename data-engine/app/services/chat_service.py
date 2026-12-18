@@ -5098,6 +5098,7 @@ class ChatService:
                         f"({_fmt_period_es(fact.period, fact.fiscal_year, fact.fiscal_quarter)})",
                         ticker=company.ticker,
                         metric=fact.metric,
+                        fiscal_year=fact.fiscal_year,
                         value=_decimal_to_float(fact.value),
                         unit=fact.unit,
                         source_type=fact.source_type,
@@ -5234,6 +5235,7 @@ class ChatService:
                             f"({kind} {latest_price.date.isoformat()}, {latest_price.source})"
                         ),
                         date=latest_price.date.isoformat(),
+                        text=price_line,
                         price=str(value),
                         currency=shown_ccy,
                         adjusted=adjusted,

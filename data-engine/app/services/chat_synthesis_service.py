@@ -23,6 +23,7 @@ from app.llm.reasoning_sections import chat_reasoning_effort
 from app.schemas import ChatResponse, SynthesisSection
 from app.schemas.api import ChatRisk
 from app.services.budget import BudgetController, BudgetExceededError
+from app.services.knowledge_number_evidence import cited_financial_figures_supported
 from app.services.langfuse_client import LangfuseTracer
 from app.services.llm_output_guard import _english_hits, _spanish_hits, inspect_response_text
 from app.services.prompt_registry import get_prompt
@@ -727,6 +728,39 @@ def _flatten_text(value: Any) -> list[str]:
     return []
 
 
+def _citation_text(source: dict) -> list[str]:
+    # Titles often contain dates, versions or identifiers, not facts. Only
+    # use attributed text or a structured value together with its own metric
+    # and unit. Do not infer a currency or combine fields of different rows.
+    if source.get("type") == "financial_fact" and source.get("metric") and source.get("value") is not None:
+        metric = str(source["metric"]).replace("_", " ")
+        unit = source.get("unit") or ""
+        year = source.get("fiscal_year")
+        period = f" (FY{year})" if type(year) is int else ""
+        return [f"{metric}: {source['value']} {unit}{period}"]
+    if source.get("type") not in {"financial_fact", "document_chunk", "claim_evidence", "market_price", "position", "risk_event"}:
+        return []
+    return [source[key] for key in ("excerpt", "text", "quote") if isinstance(source.get(key), str)]
+
+
+def _verify_cited_figures(answer: str, sections: list[SynthesisSection], baseline: ChatResponse) -> None:
+    by_id = {f"{source.get('type')}:{source.get('id')}": _citation_text(source)
+             for source in baseline.sources if source.get("id") is not None}
+    answer_citations: set[str] = set()
+    baseline_citations = {section.key: set(section.citations) for section in baseline.sections}
+    for section in sections:
+        if section.key not in GROUNDED_SECTIONS:
+            continue
+        # A source not anchored in the deterministic section cannot support a
+        # model claim even if its identifier was globally retrieved.
+        ids = set(section.citations) & baseline_citations.get(section.key, set())
+        if not cited_financial_figures_supported(section.body, [text for cid in ids for text in by_id.get(cid, ())]):
+            raise ValueError("Number not supported by its section citations")
+        answer_citations.update(ids)
+    if not cited_financial_figures_supported(answer, [text for cid in answer_citations for text in by_id.get(cid, ())]):
+        raise ValueError("Number not supported by answer citations")
+
+
 def _reject_untrusted_output(payload: dict, baseline: Any, question: str) -> None:
     """Defensa contra inyeccion indirecta: lo que un modelo obediente a un texto
     plantado en noticias/documentos NO debe llegar al usuario. Rechaza (y asi se
@@ -740,7 +774,8 @@ def _reject_untrusted_output(payload: dict, baseline: Any, question: str) -> Non
     if any(_SECTION_LINK_RE.search(body) for body in bodies):
         raise ValueError("External link or HTML in section body")
     context = [question or "", *_flatten_text([s.model_dump() for s in baseline.sections]),
-               *_flatten_text(baseline.sources)]
+               *_flatten_text(baseline.sources),
+               *(text for source in baseline.sources if isinstance(source, dict) for text in _citation_text(source))]
     missing = _ungrounded_figures(answer, context)
     if missing:
         raise ValueError(f"Ungrounded number in model answer: {', '.join(missing[:5])}")
@@ -1333,7 +1368,8 @@ class ChatSynthesisService:
                     if inspect_response_text(resp.text, expected_language=current_language()):
                         raise ValueError("Invalid response language")
                     data = parse_json_response(resp.text)
-                    self._verified_sections(data, baseline, set(retrieval_ids))
+                    verified = self._verified_sections(data, baseline, set(retrieval_ids))
+                    _verify_cited_figures(str(data.get("answer") or ""), verified, baseline)
                     float(data["confidence"])
                     data["insufficient_data"]
                     if not _prose_answer_valid(
@@ -1361,6 +1397,7 @@ class ChatSynthesisService:
                     raise ValueError("Invalid prose answer")
                 _reject_untrusted_output(payload, baseline, question)
                 sections = self._verified_sections(payload, baseline, set(retrieval_ids))
+                _verify_cited_figures(str(payload.get("answer") or ""), sections, baseline)
                 declared_confidence = max(0.0, min(1.0, float(payload["confidence"])))
                 declared_insufficient = bool(payload["insufficient_data"])
                 has_financial_facts = any(
