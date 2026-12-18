@@ -13,6 +13,10 @@
  */
 export type NavPoint = { date: string; value: number };
 
+/** Periodos que el selector puede ofrecer, de ventana corta a larga. */
+export const NAV_PERIODS = ['1S', '1M', '3M', '6M', 'YTD', '1A', 'Todo'] as const;
+export type NavPeriod = (typeof NAV_PERIODS)[number];
+
 /** Fecha de calendario real (YYYY-MM-DD existente): «2026-02-31» pasaba el
  *  regex y Date.parse lo rodaba a marzo, fechando el punto en un día que
  *  ninguna foto verificó y descuadrando huecos y ventanas. */
@@ -41,6 +45,56 @@ export function windowNav(dates: string[], nav: (number | null)[], period: strin
         const value = nav[start + offset];
         return value == null || !isNavCalendarDate(date) ? [] : [{ date, value }];
     });
+}
+
+/**
+ * Periodos que el selector puede ofrecer de verdad, derivados de la serie
+ * real ya cortada por ventana: solo los que pintan al menos dos puntos y
+ * sin duplicados. Con 4 fotos de 10 días, 1M/3M/6M/YTD/1A y Todo pintaban
+ * exactamente los mismos puntos y el selector ofrecía siete botones para
+ * dos gráficos (re-test 7,5): pulsar 1M o Todo no cambiaba nada y la
+ * etiqueta prometía un rango que la serie no tiene. Entre ventanas
+ * idénticas se queda la más larga («Todo» si entra): es la etiqueta que
+ * describe lo pintado sin prometer un mes que no hay. Un periodo con
+ * menos de dos puntos tampoco se ofrece (antes salía desactivado, ruido
+ * que no se puede usar); si solo queda un rango real, el selector sobra
+ * y quien pinta lo oculta.
+ */
+export function availableNavPeriods(
+    periodData: Readonly<Record<string, readonly NavPoint[]>>,
+): NavPeriod[] {
+    const kept: NavPeriod[] = [];
+    const indexBySignature = new Map<string, number>();
+    for (const period of NAV_PERIODS) {
+        const points = periodData[period] ?? [];
+        if (points.length < 2) continue;
+        const signature = points.map((point) => `${point.date}:${point.value}`).join('|');
+        const previous = indexBySignature.get(signature);
+        if (previous === undefined) {
+            indexBySignature.set(signature, kept.length);
+            kept.push(period);
+        } else {
+            // Misma serie pintada: gana la ventana más larga, en su sitio.
+            kept[previous] = period;
+        }
+    }
+    return kept;
+}
+
+/**
+ * Periodo que se pinta: el elegido si sigue ofrecido; si no (ventana sin
+ * dos puntos o duplicada de otra más larga, p. ej. el 1M inicial con solo
+ * 10 días de fotos), «Todo», que pinta la misma serie que el duplicado y
+ * es el rango real completo. Sin ningún rango ofrecido devuelve el
+ * elegido y el gráfico declara que no hay serie suficiente.
+ */
+export function effectiveNavPeriod(
+    periodData: Readonly<Record<string, readonly NavPoint[]>>,
+    selected: string,
+): string {
+    const available = availableNavPeriods(periodData);
+    if ((available as readonly string[]).includes(selected)) return selected;
+    return available.includes('Todo') ? 'Todo' : (available.at(-1) ?? selected);
 }
 
 /**
