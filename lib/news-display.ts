@@ -102,6 +102,29 @@ export type NewsDedupeEvent = {
     coverage?: Array<{ source?: string | null; url?: string | null; title?: string | null }> | null;
 };
 
+/** Tickers relacionados tal como los entrega el agregador: Finnhub manda
+ *  la lista separada por comas («AAPL,MSFT») en `related`, no un ticker.
+ *  Tratarla como un símbolo inventaba una atribución («AAPL,MSFT» como
+ *  insignia/enlace), rompía el ancla de dedupe y dejaba la historia fuera
+ *  de la cola de su empresa en la selección. Se parsea una sola vez aquí
+ *  y lo usan insignia, dedupe y selección: mismo criterio en todas. */
+export function parseRelatedTickers(related: string | null | undefined): string[] {
+    const seen = new Set<string>();
+    for (const part of (related ?? '').split(/[,;|]/)) {
+        const ticker = part.trim().toUpperCase();
+        if (!/^[A-Z0-9][A-Z0-9.\-^=]*$/.test(ticker) || seen.has(ticker)) continue;
+        seen.add(ticker);
+    }
+    return [...seen];
+}
+
+/** Base sin sufijo de bolsa («IBE.MC» -> «IBE»): la misma empresa llega
+ *  con y sin sufijo según la fuente y debe casar en atribución/dedupe. */
+export function tickerBase(ticker: string | null | undefined): string {
+    return (ticker ?? '').trim().toUpperCase()
+        .replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
+}
+
 function headlineKey(value: string | null | undefined): string {
     return (value ?? '')
         .normalize('NFD')
@@ -139,9 +162,14 @@ function sourceKeyVariants(source: string | null | undefined): string[] {
     return [...variants].filter(Boolean).sort((a, b) => b.length - a.length);
 }
 
-function stripTitleWrapping(title: string, tickerKey: string, sourceVariants: string[]): string {
+function stripTitleWrapping(title: string, tickerKeys: string[], sourceVariants: string[]): string {
     let out = title;
-    if (tickerKey && out.startsWith(`${tickerKey} `)) out = out.slice(tickerKey.length + 1);
+    for (const tickerKey of tickerKeys) {
+        if (tickerKey && out.startsWith(`${tickerKey} `)) {
+            out = out.slice(tickerKey.length + 1);
+            break;
+        }
+    }
     for (const variant of sourceVariants) {
         if (out.endsWith(` ${variant}`)) {
             out = out.slice(0, -(variant.length + 1));
@@ -162,7 +190,7 @@ const TRACKING_PARAMS = new Set([
 
 export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
     const keys = new Set<string>();
-    const tickerKey = headlineKey(event.ticker);
+    const tickerKeys = parseRelatedTickers(event.ticker).map(headlineKey);
     const sourceVariants = sourceKeyVariants(event.source);
     const titleKeys: string[] = [];
     for (const value of [event.title, event.original_headline, event.headline_translation?.text]) {
@@ -173,12 +201,12 @@ export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
         // Titular completo y sin envoltorio (prefijo ticker / sufijo
         // fuente declarados): claves extra solo agrupan si el resto
         // coincide exactamente con otro titular, nunca por parecido.
-        const candidates = new Set([full, stripTitleWrapping(full, tickerKey, sourceVariants)]);
+        const candidates = new Set([full, stripTitleWrapping(full, tickerKeys, sourceVariants)]);
         // Prefijo ticker con separador aunque el evento no declare
         // ticker (una copia llega clasificada y la otra no):
         // «ASTS: …», «(ASTS) …» son envoltorio del proveedor.
         const prefixed = /^\(?[A-Z][A-Z0-9.]{0,9}\)?\s*(?:[:\u00b7]|\s[-\u2013\u2014])\s+(.+)$/.exec(raw);
-        if (prefixed) candidates.add(stripTitleWrapping(headlineKey(prefixed[1]), tickerKey, sourceVariants));
+        if (prefixed) candidates.add(stripTitleWrapping(headlineKey(prefixed[1]), tickerKeys, sourceVariants));
         // Sufijo de fuente tras separador aunque la fuente declarada sea
         // otra (sindicación: «… - Business Wire» servido por Yahoo):
         // solo si el sufijo es corto y el resto es un titular completo.
@@ -187,7 +215,7 @@ export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
             const suffixWords = headlineKey(segments[segments.length - 1]).split(' ').filter(Boolean);
             const rest = headlineKey(segments.slice(0, -1).join(' '));
             if (suffixWords.length >= 1 && suffixWords.length <= 5 && rest.split(' ').length >= 4) {
-                candidates.add(stripTitleWrapping(rest, tickerKey, sourceVariants));
+                candidates.add(stripTitleWrapping(rest, tickerKeys, sourceVariants));
             }
         }
         for (const candidate of candidates) {
@@ -281,9 +309,10 @@ const HEADLINE_STOPWORDS = new Set([
 
 function headlineTokens(event: NewsDedupeEvent): Set<string> {
     const text = headlineKey(event.original_headline ?? event.title);
-    const ticker = headlineKey(event.ticker);
+    const tickers = new Set(parseRelatedTickers(event.ticker)
+        .flatMap((ticker) => headlineKey(ticker).split(' ')));
     return new Set(text.split(' ').filter(
-        (token) => token.length > 2 && token !== ticker && !HEADLINE_STOPWORDS.has(token),
+        (token) => token.length > 2 && !tickers.has(token) && !HEADLINE_STOPWORDS.has(token),
     ));
 }
 
@@ -350,10 +379,9 @@ function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
     const numbersB = numbers(b);
     if (numbersA.size > 0 && numbersB.size > 0
         && ![...numbersA].some((token) => numbersB.has(token))) return false;
-    const base = (ticker: string | null | undefined) => (ticker ?? '').trim().toUpperCase()
-        .replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
-    const tickerA = base(a.ticker);
-    const sameTicker = Boolean(tickerA) && tickerA === base(b.ticker);
+    const basesA = new Set(parseRelatedTickers(a.ticker).map(tickerBase));
+    const sameTicker = parseRelatedTickers(b.ticker)
+        .some((ticker) => basesA.has(tickerBase(ticker)));
     const sourcesA = new Set(sourceKeyVariants(a.source));
     const sameSource = sourceKeyVariants(b.source).some((variant) => sourcesA.has(variant));
     const apart = daysApart(a, b);
@@ -398,7 +426,7 @@ function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
  */
 const ANALYST_ACTION = /\b(?:price target|precio objetivo|target price)\b|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}\b(?:rating|coverage|overweight|underweight|outperform|underperform|neutral|buy|sell|hold)\b|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}\b(?:precio objetivo|recomendaci[oó]n)\b/i;
 const ANALYST_RESCUE = /\b(?:reports?|reported|beats?|miss(?:es|ed)?|tops?)\b[^.?!]{0,40}\b(?:earnings|revenue|estimates|expectations|results|resultados|ingresos)\b|\b(?:cuts?|raises?|lowers?|withdraws?|recorta|eleva|rebaja)\b[^.?!]{0,30}\b(?:guidance|outlook|forecast|previsiones)\b|\b(?:announces?|agrees?|completes?|anuncia|acuerda|cierra)\b[^.?!]{0,40}\b(?:acquisition|merger|buyback|dividend|adquisici[oó]n|fusi[oó]n|recompra|dividendo)\b|\b(?:lawsuit|antitrust|demanda|despidos|layoffs?)\b/i;
-const OPINION_LIST = /^\s*(?:opinion|commentary|opini[oó]n|comentario)\s*[:|\u2013-]|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b|\ben\s+mi\s+opini[oó]n\b|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b|\b(?:overvalued|undervalued)\s+stock\b|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b|\btime\s+to\s+(?:sell|buy|trim|exit)\b|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b|\bes\s+momento\s+de\s+(?:vender|comprar)\b|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b|\bprediction\s*[:\-]|\bpredicci[oó]n\s*[:\-]|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b|\bforget\s+[^.?!]{0,40},\s*buy\b|\bif\s+you(?:'d| had)\s+invested\b|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b|\bqu[eé]\s+acciones\s+comprar\b|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b/i;
+const OPINION_LIST = /^\s*(?:opinion|commentary|opini[oó]n|comentario)\s*[:|\u2013-]|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b|\bpor\s+qu[eé]\s+(?:vender[ií]a|comprar[ií]a|evitar[ií]a)\b|\ben\s+mi\s+opini[oó]n\b|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b|\b(?:overvalued|undervalued)\s+stock\b|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b|\btime\s+to\s+(?:sell|buy|trim|exit)\b|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b|\bes\s+momento\s+de\s+(?:vender|comprar)\b|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b|\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b|\bprediction\s*[:\-]|\bpredicci[oó]n\s*[:\-]|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b|\bforget\s+[^.?!]{0,40},\s*buy\b|\bif\s+you(?:'d| had)\s+invested\b|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b|\bqu[eé]\s+acciones\s+comprar\b|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b/i;
 const RUMOR = /\breportedly\b|\brumou?red\b|\brumou?rs?\b|\bspeculat(?:ion|ive)\b|\bse\s+rumorea\b|\brumores\s+de\b|\bespeculaci[oó]n\b|\baccording\s+to\s+(?:sources|people\s+familiar)\b|\bsources\s+(?:say|said|tell)\b|\bpeople\s+familiar\s+with\b|\bseg[uú]n\s+fuentes\b|\bis\s+said\s+to\s+be\b|\b(?:may|might|could)\s+(?:be\s+)?(?:considering|explore|weigh)\b|\bpodr[ií]a\s+estar\s+considerando\b/i;
 
 export function newsGenreTier(headline: string | null | undefined): 0 | 1 | 2 {
@@ -407,6 +435,26 @@ export function newsGenreTier(headline: string | null | undefined): 0 | 1 | 2 {
     if (OPINION_LIST.test(text)) return 2;
     if (RUMOR.test(text)) return 1;
     if (ANALYST_ACTION.test(text) && !ANALYST_RESCUE.test(text)) return 1;
+    return 0;
+}
+
+/** Rango material del titular para la SELECCIÓN del agregador (sin
+ *  materialidad del backend): 2 hecho duro (resultados/guidance/
+ *  operación/demanda/fraude...), 1 hecho operativo (contrato/alianza/
+ *  lanzamiento/nombramiento), 0 genérico (movimiento de precio, nota).
+ *  Dentro del mismo género editorial, el hecho material ocupa el hueco
+ *  antes que el genérico más reciente: antes mandaba solo la fecha y un
+ *  «shares edge higher» de hoy dejaba fuera el recorte de guidance de
+ *  ayer de la misma empresa. No reordena el flujo pintado (cronológico),
+ *  solo decide qué entra al cortar. */
+const HARD_FACT = /\b(?:earnings|revenue|results?|guidance|outlook|forecast|dividend|buyback|acquisition|merger|takeover|lawsuit|antitrust|fraud|bankruptcy|layoffs?|recall|approval|approved|fda|sec\s+(?:charges?|investigat\w*)|resultados|ingresos|previsiones|dividendo|recompra|adquisici[oó]n|fusi[oó]n|demanda|fraude|quiebra|despidos|aprobaci[oó]n)\b/i;
+const OPERATIONAL_FACT = /\b(?:contract|partnership|agreement|deal|launch(?:es|ed)?|unveils?|appoints?|expands?|opens?|wins?|signs?|contrato|alianza|acuerdo|lanzamiento|nombra|expande|firma|gana)\b/i;
+
+export function newsMaterialityRank(headline: string | null | undefined): 0 | 1 | 2 {
+    const text = (headline ?? '').trim();
+    if (!text || newsGenreTier(text) === 2) return 0;
+    if (HARD_FACT.test(text)) return 2;
+    if (OPERATIONAL_FACT.test(text)) return 1;
     return 0;
 }
 
@@ -643,16 +691,21 @@ export function selectNewsArticles<T extends {
     // cronológico estricto.
     const byHierarchy = (a: T, b: T) =>
         newsGenreTier(a.headline) - newsGenreTier(b.headline)
+        || newsMaterialityRank(b.headline) - newsMaterialityRank(a.headline)
         || (b.datetime ?? 0) - (a.datetime ?? 0);
     if (wanted.length === 0 || maxArticles <= 0) {
         return [...unique].sort(byHierarchy).slice(0, Math.max(0, maxArticles));
     }
-    const base = (symbol: string) => symbol.replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
     const queues = new Map<string, T[]>();
     const rest: T[] = [];
     for (const article of unique) {
-        const related = article.related?.trim().toUpperCase();
-        const owner = related ? wanted.find((symbol) => symbol === related || base(symbol) === base(related)) : undefined;
+        // `related` puede ser lista («AAPL,MSFT»): la historia pertenece a
+        // la primera empresa pedida que aparezca en ella (orden de
+        // cartera/watchlist), no a un símbolo inventado con la coma.
+        const related = parseRelatedTickers(article.related);
+        const owner = wanted.find((symbol) => related.some(
+            (ticker) => symbol === ticker || tickerBase(symbol) === tickerBase(ticker),
+        ));
         if (owner) queues.set(owner, [...(queues.get(owner) ?? []), article]);
         else rest.push(article);
     }
