@@ -9,6 +9,8 @@ const XIRR_ND_REASONS: Record<string, TranslationKey> = {
   incomplete_missing_fx: 'portfolio.intelligence.xirrReasons.missingFx',
   incomplete_ambiguous_cash: 'portfolio.intelligence.xirrReasons.ambiguousCash',
   incomplete_missing_cash_balance: 'portfolio.intelligence.xirrReasons.missingCashBalance',
+  incomplete_stale_cash_balance: 'portfolio.intelligence.xirrReasons.staleCashBalance',
+  insufficient_period: 'portfolio.intelligence.xirrReasons.shortPeriod',
   insufficient_cashflows: 'portfolio.intelligence.xirrReasons.insufficientCashflows',
   no_xirr_root: 'portfolio.intelligence.xirrReasons.noRoot',
 };
