@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     DCF_CANDIDATE_LIMIT,
     summarizeDcfProbe,
@@ -43,6 +43,21 @@ import { visitedTickers } from '@/lib/research/visit-baseline';
  * último dato bueno de cartera guardado y descarte de respuestas tardías
  * al cambiar de cuenta. El componente queda como presentación + dynamic()
  * de las secciones bajo el pliegue.
+ *
+ * Primera carga sincronizada: las lecturas primarias (cartera, alertas,
+ * watchlist y tesis, las que alimentan el titular «Qué ha cambiado» y los
+ * contadores) se piden en paralelo pero se PUBLICAN de una vez, cuando
+ * todas han resuelto. Antes cada sección pintaba al llegar —y la caché
+ * guardada antes que el dato fresco— así que el titular y los contadores
+ * mezclaban fotos de instantes distintos, la «decisión de hoy» cambiaba
+ * de fila según llegaban las lecturas y la página parpadeaba sección a
+ * sección. Ahora hay un único estado de carga (firstLoadSettled=false,
+ * un solo esqueleto en el componente) y una sola foto: cada sección
+ * aporta su dato fresco o, si su lectura falló, su último dato bueno
+ * guardado con su marca de hora y su error. La caché ya no se pinta
+ * antes que el dato fresco: solo es el respaldo si la lectura falla.
+ * Reintentos y secciones que se muestran después (Personalizar) publican
+ * al instante, como antes: la sincronización es solo de la primera foto.
  */
 
 /** El universo del screener es todo lo que devuelve /api/screeners/real por
@@ -100,6 +115,13 @@ export interface HomeSections {
     opportunities: { items: HomeOpportunity[]; dcfScope: DcfScope | null; loading: boolean; error: string | null };
     /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
     thesisTickers: string[] | null | undefined;
+    /**
+     * La primera foto primaria ya se publicó (todas las lecturas
+     * primarias activas resolvieron, o venció el tope de sincronización):
+     * hasta entonces el componente pinta un único esqueleto y ningún dato
+     * parcial. Sin lecturas primarias activas es true desde el inicio.
+     */
+    firstLoadSettled: boolean;
     visited: VisitState;
     retrySection: (section: SectionKey) => void;
     /** Reintento manual en curso por sección: el botón se ve reintentando. */
@@ -139,6 +161,20 @@ const ALL_SECTIONS_ENABLED: HomeSectionEnabled = {
  * el pliegue y su fila de «Qué ha cambiado» aparece al llegar, como antes.
  */
 const OPPORTUNITIES_GATE_CAP_MS = 1_500;
+
+/**
+ * Tope de la foto sincronizada de primera carga: si una lectura primaria
+ * se atasca (su presupuesto propio es de 8 s, y alertas reintenta una vez
+ * ante fallo transitorio), Inicio no se queda en esqueleto esperándola.
+ * Al vencer se publica lo ya resuelto y la sección atascada conserva su
+ * esqueleto hasta que su lectura resuelva; el titular no se reescribe
+ * con su llegada tardía porque sus filas exigen la sección resuelta.
+ * Las lecturas primarias normales resuelven muy por debajo del tope.
+ */
+export const FIRST_SNAPSHOT_CAP_MS = 3_000;
+
+/** Lecturas que forman la primera foto: alimentan titular y contadores. */
+type PrimarySectionKey = 'portfolio' | 'alerts' | 'watchlist' | 'thesis';
 
 export function useHomeSections(userId: string, enabled: HomeSectionEnabled = ALL_SECTIONS_ENABLED): HomeSections {
     const [retryTokens, setRetryTokens] = useState<Record<SectionKey, number>>(EMPTY_RETRY_TOKENS);
@@ -187,6 +223,70 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
      *  se abre una sola vez y no se cierra si una primaria reintenta. */
     const [opportunitiesGateOpen, setOpportunitiesGateOpen] = useState(false);
 
+    /**
+     * Foto de primera carga (ver cabecera): participantes = lecturas
+     * primarias activas al montar para esta cuenta. Cada una, al resolver,
+     * deja su publicación en `pending`; cuando están todas (o vence el
+     * tope) se ejecutan juntas en el mismo tick y React pinta una sola
+     * foto. Cambiar de cuenta crea una foto nueva: la anterior no puede
+     * publicar sobre la nueva (los efectos abortan y `active` descarta).
+     */
+    const [snapshot, setSnapshot] = useState(() => ({
+        userId,
+        participants: (['portfolio', 'alerts', 'watchlist', 'thesis'] as PrimarySectionKey[])
+            .filter((key) => enabled[key]),
+        pending: new Map<PrimarySectionKey, () => void>(),
+        revealed: false,
+    }));
+    if (snapshot.userId !== userId) {
+        setSnapshot({
+            userId,
+            participants: (['portfolio', 'alerts', 'watchlist', 'thesis'] as PrimarySectionKey[])
+                .filter((key) => enabled[key]),
+            pending: new Map<PrimarySectionKey, () => void>(),
+            revealed: false,
+        });
+    }
+    const [snapshotSettledFor, setSnapshotSettledFor] = useState<string | null>(null);
+    const firstLoadSettled = snapshot.participants.length === 0
+        || snapshotSettledFor === userId;
+
+    const revealFirstSnapshot = useCallback(() => {
+        if (snapshot.revealed) return;
+        snapshot.revealed = true;
+        const publications = [...snapshot.pending.values()];
+        snapshot.pending.clear();
+        for (const publish of publications) publish();
+        setSnapshotSettledFor(snapshot.userId);
+    }, [snapshot]);
+
+    /**
+     * Publica el resultado de una lectura primaria: retenido hasta que la
+     * foto esté completa si es la primera carga de un participante;
+     * inmediato en reintentos, tras el tope y para secciones que no
+     * formaban la foto inicial (mostradas después en Personalizar).
+     */
+    const publishPrimary = useCallback((key: PrimarySectionKey, firstLoad: boolean, publish: () => void) => {
+        if (!firstLoad || snapshot.revealed || !snapshot.participants.includes(key)) {
+            publish();
+            return;
+        }
+        snapshot.pending.set(key, publish);
+        if (snapshot.pending.size >= snapshot.participants.length) revealFirstSnapshot();
+    }, [snapshot, revealFirstSnapshot]);
+
+    /** ¿Esta lectura forma parte de la foto aún sin publicar? */
+    const inFirstSnapshot = useCallback((key: PrimarySectionKey, firstLoad: boolean) =>
+        firstLoad && !snapshot.revealed && snapshot.participants.includes(key), [snapshot]);
+
+    // Tope de sincronización: una lectura atascada no deja Inicio en
+    // esqueleto (ver FIRST_SNAPSHOT_CAP_MS). Se arma por cuenta/foto.
+    useEffect(() => {
+        if (snapshot.participants.length === 0 || snapshotSettledFor === snapshot.userId) return;
+        const timer = setTimeout(revealFirstSnapshot, FIRST_SNAPSHOT_CAP_MS);
+        return () => clearTimeout(timer);
+    }, [snapshot, snapshotSettledFor, revealFirstSnapshot]);
+
     const retrySection = (section: SectionKey) => {
         setRetrying((flags) => ({ ...flags, [section]: true }));
         setRetryTokens((tokens) => ({ ...tokens, [section]: tokens[section] + 1 }));
@@ -204,18 +304,32 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
         const controller = new AbortController();
 
         const load = async () => {
-            // Primera carga: pinta el último dato bueno guardado (con marca de
-            // «Guardado de …») mientras llega el fetch. La clave va por
-            // usuario: otra cuenta en este navegador no ve esta cartera.
+            // Primera carga en la foto sincronizada: el último dato bueno
+            // guardado NO se pinta antes que el fresco (mezclaba fotos con
+            // el resto de secciones); queda como respaldo si la lectura
+            // falla, con su marca «Guardado de …». La clave va por usuario:
+            // otra cuenta en este navegador no ve esta cartera. Fuera de la
+            // foto (reintento o sección mostrada después) se pinta al
+            // instante, como antes.
+            const firstLoad = retryTokens.portfolio === 0;
+            const gated = inFirstSnapshot('portfolio', firstLoad);
             let cachedShown = false;
+            let cachedFallback: { summary: PortfolioSummary; fetchedAt: string } | null = null;
             {
-                const cached = retryTokens.portfolio === 0 ? readCachedPortfolio(userId) : lastGoodPortfolio.current;
+                const cached = firstLoad ? readCachedPortfolio(userId) : lastGoodPortfolio.current;
                 if (cached) {
-                    cachedShown = true;
                     lastGoodPortfolio.current = cached;
-                    setPortfolioSummary(cached.summary);
-                    setPortfolioStaleAt(cached.fetchedAt);
-                    setPortfolioLoading(false);
+                    if (gated) {
+                        cachedFallback = cached;
+                        setPortfolioSummary(null);
+                        setPortfolioStaleAt(null);
+                        setPortfolioLoading(true);
+                    } else {
+                        cachedShown = true;
+                        setPortfolioSummary(cached.summary);
+                        setPortfolioStaleAt(cached.fetchedAt);
+                        setPortfolioLoading(false);
+                    }
                 } else {
                     setPortfolioSummary(null);
                     setPortfolioStaleAt(null);
@@ -226,29 +340,39 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
             // «Reintentando…»: si se borrara al empezar, pulsar Reintentar con
             // caché no produciría ningún cambio visible. El éxito lo borra
             // explícitamente en su rama; el fallo lo sustituye.
-            if (retryTokens.portfolio === 0) setPortfolioError(null);
+            if (firstLoad) setPortfolioError(null);
             const result = await readHomeSection<PortfolioSummary | null>('/api/home/portfolio', isPortfolioSection, null, controller.signal);
             if (!active) return;
             if (!result.error && result.data) {
                 // Solo el dato real y fresco sustituye al cacheado y se guarda;
                 // un fallo nunca pisa el último dato bueno.
                 lastGoodPortfolio.current = { summary: result.data, fetchedAt: new Date().toISOString() };
-                setPortfolioSummary(result.data);
-                setPortfolioStaleAt(null);
                 writeCachedPortfolio(userId, result.data);
-                // El éxito borra el aviso viejo (en el reintento se queda
-                // visible con su botón en «Reintentando…» hasta aquí).
-                setPortfolioError(null);
-            } else if (!cachedShown) {
-                setPortfolioSummary(result.data);
-                setPortfolioError(result.error);
-            } else {
-                // Con caché visible el aviso de error va sobre el dato guardado,
-                // que sigue mostrándose con su marca de hora.
-                setPortfolioError(result.error);
             }
-            setPortfolioLoading(false);
-            setRetrying((flags) => ({ ...flags, portfolio: false }));
+            publishPrimary('portfolio', firstLoad, () => {
+                if (!result.error && result.data) {
+                    setPortfolioSummary(result.data);
+                    setPortfolioStaleAt(null);
+                    // El éxito borra el aviso viejo (en el reintento se queda
+                    // visible con su botón en «Reintentando…» hasta aquí).
+                    setPortfolioError(null);
+                } else if (cachedFallback) {
+                    // La lectura falló: la foto publica el último dato bueno
+                    // guardado, fechado, con su error encima.
+                    setPortfolioSummary(cachedFallback.summary);
+                    setPortfolioStaleAt(cachedFallback.fetchedAt);
+                    setPortfolioError(result.error);
+                } else if (!cachedShown) {
+                    setPortfolioSummary(result.data);
+                    setPortfolioError(result.error);
+                } else {
+                    // Con caché visible el aviso de error va sobre el dato guardado,
+                    // que sigue mostrándose con su marca de hora.
+                    setPortfolioError(result.error);
+                }
+                setPortfolioLoading(false);
+                setRetrying((flags) => ({ ...flags, portfolio: false }));
+            });
         };
 
         void load();
@@ -256,7 +380,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.portfolio, enabled.portfolio]);
+    }, [userId, retryTokens.portfolio, enabled.portfolio, inFirstSnapshot, publishPrimary]);
 
     useEffect(() => {
         if (!enabled.alerts) return;
@@ -264,70 +388,85 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
         const controller = new AbortController();
 
         const load = async () => {
-            // Primera carga: pinta las últimas alertas buenas guardadas (con
-            // marca de «Guardado de …») mientras llega el fetch. Mismo patrón
-            // que cartera y watchlist: si el motor cae, la sección sigue
-            // enseñando ese dato con su fecha en vez de quedarse vacía.
+            // Como en cartera: en la foto sincronizada las últimas alertas
+            // buenas guardadas no se pintan antes que el dato fresco (el
+            // contador y el titular saldrían de otra foto); quedan como
+            // respaldo fechado si la lectura falla. Fuera de la foto se
+            // pintan al instante, como antes.
+            const firstLoad = retryTokens.alerts === 0;
+            const gated = inFirstSnapshot('alerts', firstLoad);
             let cachedShown = false;
+            let cachedFallback: { data: HomeAlerts; fetchedAt: string } | null = null;
+            const clearAlerts = () => {
+                setAlerts([]);
+                setAlertsTotal(0);
+                setTriggeredAlerts([]);
+                setAlertChannels(null);
+                setAlertOpenCount(null);
+                setAlertsStaleAt(null);
+                setAlertsLoading(true);
+            };
+            const showAlerts = (data: HomeAlerts, staleAt: string | null) => {
+                setAlerts(data.rules);
+                setAlertsTotal(data.total ?? data.rules.length);
+                setTriggeredAlerts(data.triggered);
+                setAlertChannels(data.channels ?? null);
+                setAlertOpenCount(data.openCount ?? null);
+                setAlertsStaleAt(staleAt);
+            };
             {
-                const cached = retryTokens.alerts === 0 ? readCachedAlerts(userId) : lastGoodAlerts.current;
+                const cached = firstLoad ? readCachedAlerts(userId) : lastGoodAlerts.current;
                 if (cached) {
-                    cachedShown = true;
                     lastGoodAlerts.current = cached;
-                    setAlerts(cached.data.rules);
-                    setAlertsTotal(cached.data.total ?? cached.data.rules.length);
-                    setTriggeredAlerts(cached.data.triggered);
-                    setAlertChannels(cached.data.channels ?? null);
-                    setAlertOpenCount(cached.data.openCount ?? null);
-                    setAlertsStaleAt(cached.fetchedAt);
-                    setAlertsLoading(false);
+                    if (gated) {
+                        cachedFallback = cached;
+                        clearAlerts();
+                    } else {
+                        cachedShown = true;
+                        showAlerts(cached.data, cached.fetchedAt);
+                        setAlertsLoading(false);
+                    }
                 } else {
-                    setAlerts([]);
-                    setAlertsTotal(0);
-                    setTriggeredAlerts([]);
-                    setAlertChannels(null);
-                    setAlertOpenCount(null);
-                    setAlertsStaleAt(null);
-                    setAlertsLoading(true);
+                    clearAlerts();
                 }
             }
             // Como en cartera: en el reintento el aviso viejo se queda hasta que
             // la lectura se resuelve (el éxito lo borra con setAlertsError(null)
             // al final; el fallo lo sustituye).
-            if (retryTokens.alerts === 0) setAlertsError(null);
+            if (firstLoad) setAlertsError(null);
             // Primera carga con reintento automático único ante fallo
             // transitorio: en frío la cola exacta puede agotar el
             // presupuesto calentando cachés y el reintento manual salía
             // bien; el usuario no debe ver error por eso. El reintento
             // manual sigue siendo una sola lectura.
-            const result = await readHomeSection<HomeAlerts>('/api/home/alerts', isAlertsSection, { rules: [], total: 0, triggered: [], channels: null, openCount: null }, controller.signal, { retryTransientOnce: retryTokens.alerts === 0 });
+            const result = await readHomeSection<HomeAlerts>('/api/home/alerts', isAlertsSection, { rules: [], total: 0, triggered: [], channels: null, openCount: null }, controller.signal, { retryTransientOnce: firstLoad });
             if (!active) return;
             if (!result.error) {
                 // Solo el dato real y fresco sustituye al cacheado y se guarda;
                 // un fallo nunca pisa el último dato bueno.
                 lastGoodAlerts.current = { data: result.data, fetchedAt: new Date().toISOString() };
-                setAlerts(result.data.rules);
-                setAlertsTotal(result.data.total ?? result.data.rules.length);
-                setTriggeredAlerts(result.data.triggered);
-                setAlertChannels(result.data.channels ?? null);
-                setAlertOpenCount(result.data.openCount ?? null);
-                setAlertsStaleAt(null);
                 writeCachedAlerts(userId, result.data);
-                setAlertsError(null);
-            } else if (!cachedShown) {
-                setAlerts(result.data.rules);
-                setAlertsTotal(result.data.total ?? result.data.rules.length);
-                setTriggeredAlerts(result.data.triggered);
-                setAlertChannels(result.data.channels ?? null);
-                setAlertOpenCount(result.data.openCount ?? null);
-                setAlertsError(result.error);
-            } else {
-                // Con caché visible el aviso de error va sobre el dato guardado,
-                // que sigue mostrándose con su marca de hora.
-                setAlertsError(result.error);
             }
-            setAlertsLoading(false);
-            setRetrying((flags) => ({ ...flags, alerts: false }));
+            publishPrimary('alerts', firstLoad, () => {
+                if (!result.error) {
+                    showAlerts(result.data, null);
+                    setAlertsError(null);
+                } else if (cachedFallback) {
+                    // La lectura falló: la foto publica el respaldo guardado,
+                    // fechado, con su error encima.
+                    showAlerts(cachedFallback.data, cachedFallback.fetchedAt);
+                    setAlertsError(result.error);
+                } else if (!cachedShown) {
+                    showAlerts(result.data, null);
+                    setAlertsError(result.error);
+                } else {
+                    // Con caché visible el aviso de error va sobre el dato guardado,
+                    // que sigue mostrándose con su marca de hora.
+                    setAlertsError(result.error);
+                }
+                setAlertsLoading(false);
+                setRetrying((flags) => ({ ...flags, alerts: false }));
+            });
         };
 
         void load();
@@ -335,7 +474,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.alerts, enabled.alerts]);
+    }, [userId, retryTokens.alerts, enabled.alerts, inFirstSnapshot, publishPrimary]);
 
     // Tesis guardadas para marcar el paso 3: una sola query DISTINCT del
     // backend, con presupuesto en el route handler. Si falla o no llega a
@@ -352,7 +491,12 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
             setThesisTickers(undefined);
             const result = await readHomeSection<{ tickers: string[] | null }>('/api/home/thesis', isThesisSection, { tickers: null }, controller.signal);
             if (!active) return;
-            setThesisTickers(result.error ? null : result.data.tickers);
+            // En la primera foto el contador de tesis de «Primeros pasos»
+            // se publica con el resto, no antes ni después.
+            publishPrimary('thesis', retryTokens.thesis === 0, () => {
+                setThesisTickers(result.error ? null : result.data.tickers);
+                setRetrying((flags) => ({ ...flags, thesis: false }));
+            });
         };
 
         void load();
@@ -360,7 +504,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.thesis, enabled.thesis]);
+    }, [userId, retryTokens.thesis, enabled.thesis, publishPrimary]);
 
     // El brief se verifica con las fichas abiertas en ESTE navegador
     // (visit-baseline guarda `cavaai:last-visit:<ticker>`). No hay lectura de
@@ -383,59 +527,77 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
         const controller = new AbortController();
 
         const load = async () => {
-            // Primera carga: pinta la última vista previa buena guardada (con
-            // marca de «Guardado de …») mientras llega el fetch. Si el servidor
-            // cae, la sección sigue enseñando ese dato con su fecha en vez de
-            // quedarse vacía: mismo patrón que la cartera, con clave por
-            // usuario para que otra cuenta no vea esta watchlist.
+            // Como en cartera: en la foto sincronizada la última vista
+            // previa buena guardada no se pinta antes que el dato fresco
+            // (su contador y su mayor movimiento saldrían de otra foto);
+            // queda como respaldo fechado si la lectura falla, con clave
+            // por usuario para que otra cuenta no vea esta watchlist.
+            // Fuera de la foto se pinta al instante, como antes.
+            const firstLoad = retryTokens.watchlist === 0;
+            const gated = inFirstSnapshot('watchlist', firstLoad);
             let cachedShown = false;
+            let cachedFallback: { preview: HomeWatchlistPreview; fetchedAt: string } | null = null;
+            const clearWatchlist = () => {
+                setWatchlistTotal(0);
+                setWatchlist([]);
+                setWatchlistStaleAt(null);
+                setWatchlistLoading(true);
+            };
             {
-                const cached = retryTokens.watchlist === 0 ? readCachedWatchlist(userId) : lastGoodWatchlist.current;
+                const cached = firstLoad ? readCachedWatchlist(userId) : lastGoodWatchlist.current;
                 if (cached) {
-                    cachedShown = true;
                     lastGoodWatchlist.current = cached;
-                    setWatchlistTotal(cached.preview.total);
-                    setWatchlist(cached.preview.items);
-                    setWatchlistStaleAt(cached.fetchedAt);
-                    setWatchlistLoading(false);
+                    if (gated) {
+                        cachedFallback = cached;
+                        clearWatchlist();
+                    } else {
+                        cachedShown = true;
+                        setWatchlistTotal(cached.preview.total);
+                        setWatchlist(cached.preview.items);
+                        setWatchlistStaleAt(cached.fetchedAt);
+                        setWatchlistLoading(false);
+                    }
                 } else {
-                    setWatchlistTotal(0);
-                    setWatchlist([]);
-                    setWatchlistStaleAt(null);
-                    setWatchlistLoading(true);
+                    clearWatchlist();
                 }
             }
             // Como en cartera: en el reintento el aviso viejo se queda visible
             // con su botón en «Reintentando…» hasta que la lectura se resuelve
             // (el éxito lo borra explícitamente en su rama; el fallo lo
             // sustituye).
-            if (retryTokens.watchlist === 0) setWatchlistError(null);
+            if (firstLoad) setWatchlistError(null);
             const result = await readHomeSection<HomeWatchlistPreview>(`/api/home/watchlist?limit=${WATCHLIST_PREVIEW_LIMIT}`, isWatchlistSection, { unavailable: false, total: 0, items: [] }, controller.signal);
             if (!active) return;
-            if (result.error) {
-                if (!cachedShown) {
-                    setWatchlistTotal(0);
-                    setWatchlist([]);
+            if (!result.error) {
+                // Solo el dato real y fresco sustituye al cacheado y se guarda;
+                // un fallo nunca pisa el último dato bueno.
+                lastGoodWatchlist.current = { preview: result.data, fetchedAt: new Date().toISOString() };
+                writeCachedWatchlist(userId, result.data);
+            }
+            publishPrimary('watchlist', firstLoad, () => {
+                if (result.error) {
+                    if (cachedFallback) {
+                        // La lectura falló: la foto publica el respaldo
+                        // guardado, fechado, con su error encima.
+                        setWatchlistTotal(cachedFallback.preview.total);
+                        setWatchlist(cachedFallback.preview.items);
+                        setWatchlistStaleAt(cachedFallback.fetchedAt);
+                    } else if (!cachedShown) {
+                        setWatchlistTotal(0);
+                        setWatchlist([]);
+                    }
+                    // Con caché visible el aviso de error va sobre el dato
+                    // guardado, que sigue mostrándose con su marca de hora.
+                    setWatchlistError(result.error);
+                } else {
+                    setWatchlistTotal(result.data.total);
+                    setWatchlist(result.data.items);
+                    setWatchlistStaleAt(null);
+                    setWatchlistError(null);
                 }
-                // Con caché visible el aviso de error va sobre el dato
-                // guardado, que sigue mostrándose con su marca de hora.
-                setWatchlistError(result.error);
                 setWatchlistLoading(false);
                 setRetrying((flags) => ({ ...flags, watchlist: false }));
-                return;
-            }
-            setWatchlistTotal(result.data.total);
-            const items = result.data.items;
-            if (!active) return;
-            // Solo el dato real y fresco sustituye al cacheado y se guarda;
-            // un fallo nunca pisa el último dato bueno.
-            lastGoodWatchlist.current = { preview: result.data, fetchedAt: new Date().toISOString() };
-            writeCachedWatchlist(userId, result.data);
-            setWatchlist(items);
-            setWatchlistStaleAt(null);
-            setWatchlistError(null);
-            setWatchlistLoading(false);
-            setRetrying((flags) => ({ ...flags, watchlist: false }));
+            });
         };
 
         void load();
@@ -443,10 +605,10 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
             active = false;
             controller.abort();
         };
-    }, [userId, retryTokens.watchlist, enabled.watchlist]);
+    }, [userId, retryTokens.watchlist, enabled.watchlist, inFirstSnapshot, publishPrimary]);
 
     // La puerta se abre cuando cartera, alertas y watchlist han pintado
-    // (loading en falso, también con dato guardado visible) o al tope si
+    // (la foto sincronizada se publicó: loading en falso) o al tope si
     // alguna se atasca. Latch de un solo sentido: un reintento posterior de
     // una primaria no aborta ni repite el sondeo ya lanzado.
     /* eslint-disable react-hooks/set-state-in-effect -- latch de la puerta: el estado solo pasa a abierto una vez. */
@@ -522,6 +684,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading && enabled.watchlist, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading && enabled.opportunities, error: opportunitiesError },
         thesisTickers,
+        firstLoadSettled,
         visited,
         retrySection,
         retrying,
