@@ -205,25 +205,21 @@ describe('RadarDcaView', () => {
         expect(screen.queryByText(/25 vigentes \+ 1 fuera = 26 evaluadas de 27/)).not.toBeInTheDocument();
     });
 
-    it('si el filtro por defecto excluye a todas, se apaga solo y lo explica en llano', async () => {
+    it('mantiene Solo calidad clara salvo que el usuario lo desmarque', async () => {
         mockGet
             .mockResolvedValueOnce({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 0 } })
             .mockResolvedValue(RESULT);
         render(<RadarDcaView />);
-        await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
-        expect(screen.getByTestId('radar-dca-quality-fallback'))
-            .toHaveTextContent(/ninguna empresa supera hoy «Solo calidad clara» \(ese filtro excluía a las 25 vigentes\)/);
-        expect(screen.getByRole('checkbox', { name: 'Solo calidad clara' })).not.toBeChecked();
+        await screen.findByTestId('radar-dca-empty');
+        expect(screen.getByText(/las 25 vigentes quedaron fuera por calidad\/liquidez/)).toBeInTheDocument();
+        const quality = screen.getByRole('checkbox', { name: 'Solo calidad clara' });
+        expect(quality).toBeChecked();
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        fireEvent.click(quality);
+        await screen.findByText('T04');
         expect(mockGet).toHaveBeenLastCalledWith(
             { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: false },
         );
-        // Si el usuario lo vuelve a marcar, se respeta: vacío explicado,
-        // sin segundo repliegue automático.
-        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 0 } });
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Solo calidad clara' }));
-        await waitFor(() => expect(screen.getByTestId('radar-dca-empty')).toBeInTheDocument());
-        expect(screen.getByText(/las 25 vigentes quedaron fuera por calidad\/liquidez/)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeInTheDocument();
     });
 
     it('vacío sin barrido: lo dice y no culpa a los filtros', async () => {
@@ -315,23 +311,18 @@ describe('RadarDcaView', () => {
         expect(mockGet).toHaveBeenCalledTimes(2);
     });
 
-    it('traduce el sector, cuenta penny stocks y declara el repliegue de calidad', async () => {
+    it('descarta filas de una respuesta antigua que amplió el filtro de calidad', async () => {
         mockGet.mockResolvedValue({
             ...RESULT,
             coverage: { universe: 31, evaluated: 30, ok: 25, invalid: 1, stale: 0, implausible: 1, penny: 3 },
             excluded: { quality: 2, implausible: 1, penny: 3, quality_fallback: true },
         });
         render(<RadarDcaView />);
-        await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
-        // Sector del backend en inglés: se lee en castellano, nunca crudo.
-        expect(screen.getAllByText('Tecnología').length).toBeGreaterThan(0);
-        expect(screen.queryByText('Technology')).not.toBeInTheDocument();
-        const line = screen.getByTestId('radar-dca-excluded');
-        expect(line).toHaveTextContent(/3 penny stocks/);
-        // En repliegue las de calidad están listadas: no se cuentan excluidas.
-        expect(line).not.toHaveTextContent(/2 por calidad/);
-        expect(screen.getByTestId('radar-dca-quality-fallback'))
-            .toHaveTextContent(/excluía a las 2 vigentes/);
+        await screen.findByTestId('radar-dca-empty');
+        expect(screen.queryByText('T04')).not.toBeInTheDocument();
+        expect(screen.getByTestId('radar-dca-excluded')).toHaveTextContent(/3 penny stocks/);
+        expect(screen.getByRole('checkbox', { name: 'Solo calidad clara' })).toBeChecked();
+        expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
     it('buscador por ticker o empresa: aplica dcaQ sin paginar a ciegas', async () => {

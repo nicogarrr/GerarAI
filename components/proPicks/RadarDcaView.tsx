@@ -241,14 +241,6 @@ export default function RadarDcaView() {
     // Texto del buscador en local: se aplica con una pequeña espera para no
     // lanzar una lectura por tecla; la URL guarda lo aplicado (dcaQ).
     const [searchText, setSearchText] = useState(q);
-    // El filtro de calidad viene marcado por defecto (sin dcaQuality en la
-    // URL): si ese defecto excluye a TODAS las vigentes, la lista a cero no
-    // ayuda a nadie. Se apaga una sola vez y se avisa en llano; si lo marca
-    // el usuario (dcaQuality presente o re-marcado tras el aviso), se
-    // respeta y el vacío se explica con sus conteos.
-    const qualityDefaultRef = useRef(search?.get('dcaQuality') == null);
-    const qualityFallbackDoneRef = useRef(false);
-    const [qualityFallbackCount, setQualityFallbackCount] = useState<number | null>(null);
     const region = useRef<HTMLElement>(null);
     const focusNext = useRef<string | null>(null);
     const [knownSectors, setKnownSectors] = useState<string[]>([]);
@@ -283,11 +275,7 @@ export default function RadarDcaView() {
     const outsideCount = result
         ? result.coverage.invalid + result.coverage.stale + implausibleCount + pennyCount
         : 0;
-    // Tras el repliegue las de calidad están listadas: no se cuentan como
-    // excluidas aunque una respuesta vieja trajera el conteo.
-    const qualityExcluded = qualityFallbackCount !== null && !qualityClear
-        ? null
-        : result?.excluded?.quality;
+    const qualityExcluded = qualityClear ? result?.excluded?.quality : null;
     const loading = active === null;
     const error = active?.kind === 'error'
         ? t('propicks.radarDca.unavailable')
@@ -342,30 +330,16 @@ export default function RadarDcaView() {
         withTimeout(getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear, ...(q ? { q } : {}) }), RADAR_DCA_LOAD_TIMEOUT_MS)
             .then((data) => {
                 if (cancelled) return;
-                if (data !== null) {
-                    const excludedQuality = data.excluded?.quality ?? 0;
-                    const backendFallback = data.excluded?.quality_fallback === true && excludedQuality > 0;
-                    const defaultExcludesAll = qualityClear && qualityDefaultRef.current
-                        && !qualityFallbackDoneRef.current
-                        && page === 1 && level === null && sector === '' && q === '' && !outsideTracked
-                        && data.total === 0 && data.coverage.ok > 0
-                        && excludedQuality >= data.coverage.ok;
-                    if (backendFallback || defaultExcludesAll) {
-                        qualityFallbackDoneRef.current = true;
-                        setQualityFallbackCount(excludedQuality);
-                        if (qualityClear) {
-                            setFilters((prev) => ({ ...prev, page: 1, qualityClear: false }));
-                            // Sin pintar el vacío intermedio: la siguiente
-                            // lectura ya trae todas las vigentes.
-                            if (!backendFallback) return;
-                        }
-                    }
-                }
                 if (data === null) {
                     setSettled({ key: queryKey, kind: 'timeout' });
                     return;
                 }
-                setSettled({ key: queryKey, kind: 'result', data });
+                // Un servidor antiguo puede devolver la lista sin filtrar.
+                // No mostrar esas filas como resultados de «Solo calidad clara».
+                const filtered = qualityClear && data.excluded?.quality_fallback === true
+                    ? { ...data, total: 0, items: [] }
+                    : data;
+                setSettled({ key: queryKey, kind: 'result', data: filtered });
                 // data.sectors es la lista global previa al filtro de
                 // sector: se aprende siempre, también llegando con un
                 // sector en la URL, o el selector no dejaba ampliarlo.
@@ -446,12 +420,6 @@ export default function RadarDcaView() {
                     {t('propicks.radarDca.onlyQualityClear')}
                 </label>
             </div>
-
-            {qualityFallbackCount !== null && !qualityClear && (
-                <p data-testid="radar-dca-quality-fallback" role="status" className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3 text-sm leading-6 text-gray-400">
-                    {t('propicks.radarDca.qualityFallback', { count: qualityFallbackCount })}
-                </p>
-            )}
 
             <BeginnerNote className="text-base leading-7 text-gray-300">
                 {t('propicks.radarDca.beginnerSummary')}
