@@ -68,6 +68,17 @@ describe('buildChangeEvents', () => {
     });
     expect(events.flatMap((e) => e.sourceUrls)).toEqual(['https://a.com/x']);
   });
+  it('la misma fila repetida por id no duplica tarjeta ni registros', () => {
+    const events = buildChangeEvents({
+      changes: [change(1), change(1)],
+      reviews: [review(1, { thesis_change_id: 1 }), review(1, { thesis_change_id: 1 })],
+      alerts: [alert(1, 1), alert(1, 1)],
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0].changes).toHaveLength(1);
+    expect(events[0].reviews).toHaveLength(1);
+    expect(events[0].alerts).toHaveLength(1);
+  });
   it('ordena por fecha más reciente y marca revisión abierta solo con estado abierto', () => {
     const events = buildChangeEvents({ changes: [change(1), change(5)], reviews: [review(1, { thesis_change_id: 1, status: 'resolved' })], alerts: [] });
     expect(events[0].changes[0].id).toBe(5);
