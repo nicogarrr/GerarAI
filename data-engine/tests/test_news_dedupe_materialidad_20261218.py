@@ -52,7 +52,7 @@ def _scan(pairs):
         sig = event_signature(event, company)
         group = index.find(event, company, sig)
         if group is not None:
-            index.absorb(group, event, sig)
+            index.absorb(group, event, sig, company)
         else:
             index.add(StoryGroup(
                 event=event, company=company, signature=sig,
@@ -371,3 +371,87 @@ def test_materialidad_servida_acotada_a_la_escala():
     ) == 2
     assert effective_materiality(float("nan"), headline="Acme") is None
     assert effective_materiality(float("inf"), headline="Acme") is None
+
+
+def _scored(title, url, *, score, impact, requires, date=NOW):
+    event = _event(title, url, date=date)
+    event.materiality_score = score
+    event.impact_direction = impact
+    event.requires_update = requires
+    return event
+
+
+def test_cluster_materialidad_e_impacto_de_la_historia_no_de_la_copia():
+    from app.api.routes.news import _cluster_served_fields
+
+    # Representante = republicación reciente 5/10 neutra sin revisión;
+    # la copia absorbida del mismo hecho es 9/10 positiva con revisión.
+    # Antes la fila agrupada servía 5/10 neutro sin revisión y la copia
+    # material quedaba escondida tras el «2 fuentes».
+    reciente = _scored(
+        "Acme signs satellite coverage agreement for emergency responders",
+        "https://a.example/1", score=5, impact="neutral", requires=False,
+    )
+    material = _scored(
+        "Acme satellite agreement expands emergency responder coverage",
+        "https://b.example/2", score=9, impact="positive", requires=True,
+        date=NOW - timedelta(days=1),
+    )
+    assert _cluster_served_fields([reciente, material]) == (9, "positive", True)
+    # La opinión absorbida no sube ni tiñe el hecho: solo contribuye el
+    # mejor género presente.
+    opinion = _scored(
+        "Why I sold Acme after the satellite agreement headlines",
+        "https://c.example/3", score=9, impact="negative", requires=True,
+    )
+    assert _cluster_served_fields([reciente, opinion]) == (5, "neutral", False)
+
+
+def test_cluster_analistas_impacto_mixto_no_el_de_la_primera_nota():
+    from app.api.routes.news import _cluster_served_fields
+
+    subida = _scored(
+        "Acme price target raised by analysts after channel checks",
+        "https://a.example/pt-up", score=6, impact="positive", requires=False,
+    )
+    bajada = _scored(
+        "Acme price target lowered by analysts after channel checks",
+        "https://b.example/pt-down", score=4, impact="negative", requires=False,
+        date=NOW - timedelta(hours=3),
+    )
+    # «2 notas de analistas» con impacto positivo era la primera nota
+    # disfrazada de conjunto; con desacuerdo el impacto es mixto y la
+    # materialidad sigue capada como nota de analista (<=6).
+    assert _cluster_served_fields([subida, bajada]) == (6, "mixed", False)
+
+
+def test_cobertura_conserva_atribucion_cross_ticker():
+    asts = _company("ASTS", "AST SpaceMobile Inc")
+    asts.id = 1
+    att = _company("T", "AT&T Inc")
+    att.id = 2
+    opinion = _event(
+        "Why I am buying AST SpaceMobile after the FirstNet satellite deal",
+        "https://a.example/opinion", date=NOW, source="Motley Fool",
+        summary=BODY,
+    )
+    opinion.id = 10
+    opinion.company_id = 1
+    hecho = _event(
+        "AT&T and AST SpaceMobile expand FirstNet satellite coverage nationwide",
+        "https://b.example/hecho", date=NOW - timedelta(days=1),
+        source="Reuters", summary=BODY,
+    )
+    hecho.id = 9
+    hecho.company_id = 2
+    groups = _scan([(opinion, asts), (hecho, att)])
+    assert len(groups) == 1
+    # Antes de promover, la cobertura ya declara a qué ticker atribuía
+    # la copia absorbida; tras promover el hecho (T), la opinión no
+    # pierde su atribución ASTS.
+    assert groups[0].coverage[0]["ticker"] == "T"
+    from app.api.routes.news import _promote_material_representative
+
+    _promote_material_representative(groups[0], {1: asts, 2: att})
+    assert groups[0].company is att
+    assert groups[0].coverage[0]["ticker"] == "ASTS"
