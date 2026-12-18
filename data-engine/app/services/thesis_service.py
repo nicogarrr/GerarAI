@@ -1998,6 +1998,10 @@ class ThesisService:
             if same_content:
                 if savepoint is not None and savepoint.is_active:
                     savepoint.rollback()
+                # La huella nueva ya produjo este mismo contenido: se
+                # estampa para que la próxima generación tome el atajo
+                # por fingerprint en vez de repetir el trabajo completo.
+                previous.input_fingerprint = fingerprint
                 previous.updated_at = datetime.now(UTC)
                 self._stamp_research_cache(db, company, previous)
                 db.flush()
