@@ -15,12 +15,12 @@ import { createServerTimer } from '@/lib/home/server-timing';
 const HOME_ALERT_RULES_PREVIEW = 3;
 /**
  * Página de la bandeja que viaja a Inicio (la misma primera página de
- * /alerts, INBOX_PAGE_SIZE): la tarjeta pinta 3, pero antes de pintar
- * excluye la que encabeza «Qué ha cambiado», pliega duplicados y retira
- * lo no publicable. Recortar a 3 en el servidor dejaba la cola en 1-2
- * filas —o con el duplicado que el cliente acababa de plegar sin
- * relleno— y no coincidía con la bandeja; con la página entera el
- * relleno sale de la misma cola y en el mismo orden.
+ * /alerts, INBOX_PAGE_SIZE): la tarjeta pinta las 3 primeras de la
+ * cola canónica (alertInboxQueue: mismo criterio, orden y head que la
+ * bandeja, titular incluido y sin retirar lo pendiente de titular).
+ * Recortar a 3 en el servidor dejaba la cola en 1-2 filas cuando el
+ * cliente plegaba duplicados de la muestra de reserva sin relleno;
+ * con la página entera el relleno sale de la misma cola.
  */
 const HOME_ALERT_QUEUE_PAGE = 15;
 /**
