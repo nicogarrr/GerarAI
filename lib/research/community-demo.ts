@@ -8,15 +8,18 @@
  */
 export function isCommunityDemoAuthor(author?: string | null): boolean {
   if (!author) return false;
-  const lowered = author.toLowerCase();
-  return lowered.startsWith('demo_')
+  const lowered = author.trim().toLowerCase().replace(/^@/, '');
+  return lowered === 'demo'
+    || lowered === 'e2e'
+    || lowered.startsWith('demo_')
+    || lowered.startsWith('demo-')
     || lowered.startsWith('e2e_')
     || lowered.startsWith('e2e-');
 }
 
 export function isCommunityDemoTitle(title?: string | null): boolean {
   if (!title) return false;
-  const lowered = title.toLowerCase();
+  const lowered = title.trim().toLowerCase();
   return lowered.startsWith('[demo]')
     || lowered.startsWith('[e2e]')
     || lowered === 'e2e'
@@ -26,7 +29,7 @@ export function isCommunityDemoTitle(title?: string | null): boolean {
 }
 
 export function isCommunityDemoBody(body?: string | null): boolean {
-  if (!body) return false;
-  const lowered = body.toLowerCase();
-  return lowered.startsWith('[demo]') || lowered.startsWith('[e2e]');
+  // Mismo contrato que el título: «E2E probando…» sin corchetes también
+  // es contenido de prueba, no solo [E2E].
+  return isCommunityDemoTitle(body);
 }
