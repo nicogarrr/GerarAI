@@ -97,7 +97,7 @@ test('copias del mismo hecho se pliegan una vez y se declaran', () => {
         item(3, { severity: 'high', ticker: 'BBB' }),
     ], NOW);
     assert.equal(queue.length, 2);
-    assert.ok((queue[0].groupedCount ?? 0) >= 1);
+    assert.ok(((queue[0] as { groupedCount?: number }).groupedCount ?? 0) >= 1);
 });
 
 test('a igualdad total manda el orden prioritario, no el alfabeto', () => {
