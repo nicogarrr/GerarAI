@@ -99,6 +99,16 @@ usuario):
   reciente; el estado del sistema nunca es crítica/alta de la bandeja
   de inversión (su superficie es el estado del servicio), como mucho
   «medium» visible en el historial.
+- Ruido editorial heredado (opinión/lista, genérica de mercado o
+  promocional sin filing que lo corrobore): el productor ya no crea
+  esos avisos (tracked_news/regla de noticias los descartan y la
+  revisión les capa la materialidad), pero las filas antiguas seguían
+  contando como abiertas —baja/media— hasta cumplir 30 días, una por
+  empresa mencionada en la lista. En lectura quedan fuera del conteo
+  abierto desde ya (``stale_noise``, visibles en el historial) y el
+  mismo artículo de opinión/lista se pliega entre empresas: es un
+  artículo, no un hecho por ticker. Rumor, hecho rutinario, regla del
+  usuario, filing e invalidación de tesis no entran en esta vía.
 - «critical» exige lado adverso confirmado: dirección negativa
   declarada, titular adverso inequívoco, filing enlazado o la regla
   explícita del usuario. Una materialidad alta sin dirección (el
@@ -635,6 +645,9 @@ class TriageRow:
     implausible: bool = field(default=False)
     # Ruido informativo caducado: fuera del conteo abierto, en historial.
     stale_noise: bool = field(default=False)
+    # Ruido editorial (opinión/lista/genérica/promocional), cacheado al
+    # triar: la proyección de miles de filas no repite los regex.
+    editorial_noise: bool | None = field(default=None)
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -969,18 +982,50 @@ def state_key(row: TriageRow) -> tuple | None:
     return None
 
 
-def is_stale_noise(row: TriageRow, now: datetime) -> bool:
-    """¿Ruido informativo caducado fuera del conteo abierto?
+def _editorial_noise(row: TriageRow) -> bool:
+    """Opinión/lista, genérica o promocional sin hecho que lo corrobore.
 
-    Misma política que la poda segura (alert_backlog.is_archive_candidate)
-    aplicada al conteo: severidad efectiva baja/info, 30+ días desde el
-    disparo (no desde el hecho enlazado, que puede ser viejo en un aviso
-    nuevo) y familia informativa. Solo ``open``: lo reconocido o
-    silenciado por el usuario sigue su vía, y precio/tesis/regla propia
-    nunca caducan solos.
+    Es el ruido que el productor ya no crea como aviso; en lectura no
+    puede seguir contando como abierto solo porque la fila es antigua.
+    Un filing enlazado corrobora el hecho y la invalidación de tesis
+    es la regla del usuario disparada: ninguno de los dos es ruido
+    editorial aunque el titular suene a opinión.
+    """
+    if row.editorial_noise is not None:
+        return row.editorial_noise
+    if row.user_rule or row.event_form:
+        row.editorial_noise = False
+        return False
+    if (row.alert_type or "").lower() == "thesis_invalidation":
+        row.editorial_noise = False
+        return False
+    if _family(row.alert_type) != "news" and "news" not in (row.alert_type or "").lower():
+        row.editorial_noise = False
+        return False
+    row.editorial_noise = (
+        _genre_cap(row) == "low"
+        or row.promotional
+        or _generic_news(row)
+    )
+    return row.editorial_noise
+
+
+def is_stale_noise(row: TriageRow, now: datetime) -> bool:
+    """¿Ruido fuera del conteo abierto (visible en el historial)?
+
+    Dos vías: el ruido editorial heredado (opinión/lista/genérica/
+    promocional, ver ``_editorial_noise``) sale del conteo desde ya,
+    porque el productor actual ni lo crearía; el resto del ruido
+    informativo caduca a los 30 días (misma política que la poda
+    segura de alert_backlog, que sigue exigiendo esa edad para
+    archivar en bloque: salir del conteo no es archivarse solo).
+    Solo ``open``: lo reconocido o silenciado por el usuario sigue
+    su vía, y precio/tesis/regla propia nunca caducan solos.
     """
     if row.status != "open" or row.user_rule:
         return False
+    if _editorial_noise(row):
+        return True
     if row.effective_severity not in ("low", "info"):
         return False
     alert_type = (row.alert_type or "").lower()
@@ -1086,6 +1131,23 @@ def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
     url = _canonical_url(row.source_url)
     if url:
         keys.append((company, "url", "news", url))
+    if (
+        _genre_cap(row) == "low" and not row.user_rule and not row.event_form
+        and (row.alert_type or "").lower() != "thesis_invalidation"
+    ):
+        # Opinión/lista: el mismo artículo menciona a varias empresas y
+        # creaba un abierto por ticker («listas ajenas»). Es un artículo,
+        # no un hecho por empresa: la identidad editorial ignora la
+        # empresa y ``grouped_count`` declara las copias plegadas. Un
+        # hecho material con la misma URL no entra aquí: su titular no
+        # es de género opinión/lista.
+        if url:
+            keys.append(("editorial", "url", url))
+        headline = normalize_headline(_evidence_headline(row))
+        at = _aware(row.event_date) or _aware(row.triggered_at) or _aware(row.created_at)
+        if headline and len(headline.split()) >= 4 and at is not None:
+            keys.append(
+                ("editorial", "headline-day", headline, at.date().isoformat()))
     return tuple(keys) or (dedup_key(row),)
 
 
@@ -1109,7 +1171,11 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
 
     def sort_key(row: TriageRow) -> tuple:
         at = _aware(row.triggered_at) or _aware(row.created_at)
-        return (_RANK[row.effective_severity], -(at.timestamp() if at else 0), -row.id)
+        # Lo caducado/ruido fuera del conteo ordena tras lo abierto de
+        # su severidad: si no, ocupaba huecos de la página dimensionada
+        # por el total abierto y expulsaba hechos frescos de la bandeja.
+        return (row.stale_noise, _RANK[row.effective_severity],
+                -(at.timestamp() if at else 0), -row.id)
 
     # Union-find sobre las claves de cada fila: compartir CUALQUIER clave
     # (evento, titular-día o URL en noticias) es compartir hecho, también
