@@ -31,6 +31,16 @@ historia (su URL canónica, su titular literal y su firma). Sin eso, una
 tercera copia idéntica a la absorbida —o reescrita desde ella, ya lejos
 del titular representante— no casaba con el representante y la misma
 historia volvía a pintarse como fila nueva.
+
+La identidad exacta por URL canónica además NO lleva ámbito de empresa ni
+de carril: el mismo artículo atribuido a dos tickers (historia de dos
+empresas ingerida una vez por empresa) o servido en macro y en empresa es
+el mismo artículo, y limitar la URL a la clave (empresa, carril) lo
+pintaba dos veces en «Todas»/«Para ti» —el dedupe del frontend solo lo
+cazaba si ambas copias caían en la misma página—. Titular literal, firma
+y ráfaga wire sí conservan el ámbito: son similitud, y entre empresas
+distintas un titular plantilla («sube la previsión trimestral…») no es la
+misma historia.
 """
 
 from __future__ import annotations
@@ -39,7 +49,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 
 from app.models import Company, NewsEvent
 from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
@@ -237,16 +247,28 @@ def exact_key(text: str) -> str:
 # Identidad canónica por URL (auditoría 2026-12-17): la misma nota
 # re-ingerida con el titular reescrito o traducido no casaba ni exact_key
 # ni la firma y salía dos veces en la ficha. La URL del artículo sí es
-# identidad: mismo host+path (sin www, sin esquema, sin barra final ni
-# sufijo /amp) y mismos parámetros con significado; los de seguimiento
-# (utm_*, fbclid, ref…) no distinguen una copia de otra. La raíz del
-# dominio no identifica ningún artículo y devuelve "".
+# identidad: mismo host+path (sin esquema ni barra final) y mismos
+# parámetros con significado; los de seguimiento (utm_*, fbclid, ref…)
+# no distinguen una copia de otra. La presentación tampoco: el mismo
+# artículo servido como www./m./mobile./amp., con sufijo de formato
+# (/amp, .amp, .html, /index.html) o con el path percent-encoded es el
+# mismo artículo, y cada variante sin normalizar re-entraba como fila
+# nueva con el titular reescrito. La raíz del dominio sin parámetros no
+# identifica ningún artículo y devuelve ""; con parámetro identificador
+# (WordPress ?p=123) sí identifica, como ya hacía el espejo frontend.
 _TRACKING_PARAMS = frozenset({
     "fbclid", "gclid", "dclid", "msclkid", "ref", "ref_src", "source",
     "cmpid", "icid", "mc_cid", "mc_eid", "_ga", "output", "outputtype",
     "amp", "amp_markup", "guccounter", "guce_referrer",
     "guce_referrer_sig", "soc_src", "soc_trk",
 })
+
+
+# Subdominios de presentación del mismo medio: no distinguen artículos.
+_PRESENTATION_SUBDOMAINS = ("www.", "m.", "mobile.", "amp.")
+# Sufijos de formato del mismo artículo (en bucle: «/amp.html» -> «/amp»
+# -> «»). Solo al final del path; un slug que contenga «amp» no se toca.
+_FORMAT_SUFFIX = re.compile(r"/(?:amp|index\.html?)$|\.(?:amp|html?)$", re.IGNORECASE)
 
 
 def canonical_url_key(url: str | None) -> str:
@@ -257,16 +279,28 @@ def canonical_url_key(url: str | None) -> str:
         parsed = urlsplit(str(url).strip())
     except ValueError:
         return ""
-    host = (parsed.hostname or "").lower().removeprefix("www.")
+    host = (parsed.hostname or "").lower()
+    # En bucle: «www.m.example.com» es la misma presentación que «example.com».
+    stripped = True
+    while stripped:
+        stripped = False
+        for prefix in _PRESENTATION_SUBDOMAINS:
+            # Solo si queda un dominio registrable (con punto): «m.com»
+            # es un dominio, no la presentación móvil de «com».
+            if host.startswith(prefix) and "." in host[len(prefix):]:
+                host = host[len(prefix):]
+                stripped = True
     if not host:
         return ""
-    path = re.sub(r"/{2,}", "/", parsed.path or "/")
-    if path != "/":
-        path = path.rstrip("/")
-        if path.lower().endswith("/amp"):
-            path = path[:-4].rstrip("/") or "/"
-    if path == "/":
-        return ""
+    # Percent-encoding es presentación: «/noticia%20uno» == «/noticia uno»
+    # (el espejo frontend ya decodificaba; sin esto divergían).
+    path = re.sub(r"/{2,}", "/", unquote(parsed.path or "/"))
+    path = path.rstrip("/")
+    while True:
+        without_suffix = _FORMAT_SUFFIX.sub("", path).rstrip("/")
+        if without_suffix == path:
+            break
+        path = without_suffix
     params = sorted(
         (key, value)
         for key, value in parse_qsl(parsed.query, keep_blank_values=True)
@@ -274,6 +308,10 @@ def canonical_url_key(url: str | None) -> str:
         and key.lower() not in _TRACKING_PARAMS
     )
     query = urlencode(params)
+    if not path:
+        # Raíz: sin parámetros es la portada del medio (no identifica);
+        # con parámetro identificador (?p=123) sí es un artículo.
+        return f"{host}/?{query}" if query else ""
     return f"{host}{path}" + (f"?{query}" if query else "")
 
 
@@ -575,13 +613,32 @@ def _group_matches(
     )
 
 
+def _group_url_matches(group: StoryGroup, url_key: str) -> bool:
+    """Identidad exacta por URL contra representante o copia absorbida,
+    sin ámbito de empresa/carril: el mismo artículo atribuido a otro
+    ticker (o servido en macro y en empresa) es el mismo artículo."""
+    if not url_key:
+        return False
+    representative_url = group.url_key or canonical_url_key(group.event.url)
+    return url_key == representative_url or any(
+        member.url_key == url_key for member in group.members
+    )
+
+
 def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
-    """Grupo del mismo emisor (o mismo carril) cuya firma declara la misma historia."""
+    """Grupo cuya identidad declara la misma historia: primero la URL
+    canónica exacta (global, sin ámbito de empresa/carril; es identidad,
+    no similitud), después titular/firma/wire dentro del mismo emisor
+    (o mismo carril)."""
     lane = (event.metadata_ or {}).get("news_lane")
     key = (company_key(company), "macro" if lane == "macro" else "empresa")
     text_key = exact_key(original_headline(event))
     url_key = canonical_url_key(event.url)
     wire_key = _wire_burst_key(event, company)
+    if url_key:
+        for group in groups:
+            if _group_url_matches(group, url_key):
+                return group
     for group in groups:
         if group.key != key:
             continue
@@ -623,6 +680,9 @@ class StoryClusterIndex:
     - El camino de titular literal (``text_key``) se conserva con un mapa
       (key, text_key) -> grupos; gana el primer grupo dentro de ventana igual
       que en el recorrido lineal.
+    - La URL canónica exacta se indexa SIN clave (empresa, carril) y gana
+      antes que la similitud, igual que en ``find_group``: es identidad
+      del artículo, no parecido entre historias.
     - Los candidatos se examinan en orden de inserción: el primer grupo que
       casa es el mismo que devolvía ``find_group``.
     """
@@ -632,7 +692,8 @@ class StoryClusterIndex:
         self._by_token: dict[str, set[int]] = {}
         self._literal: dict[tuple, dict[str, list[int]]] = {}
         self._wire: dict[tuple, list[int]] = {}
-        self._by_url: dict[tuple, list[int]] = {}
+        # URL canónica -> grupos, sin ámbito de empresa/carril (identidad).
+        self._by_url: dict[str, list[int]] = {}
         self._position: dict[int, int] = {}
 
     def _index_identity(
@@ -647,7 +708,7 @@ class StoryClusterIndex:
         if wire_key is not None:
             self._wire.setdefault(wire_key, []).append(idx)
         if url_key:
-            self._by_url.setdefault((group.key, url_key), []).append(idx)
+            self._by_url.setdefault(url_key, []).append(idx)
 
     def add(self, group: StoryGroup) -> int:
         """Inserta y devuelve la posición del grupo (la usa ``("story", i)``)."""
@@ -692,6 +753,14 @@ class StoryClusterIndex:
         text_key = exact_key(original_headline(event))
         url_key = canonical_url_key(event.url)
         wire_key = _wire_burst_key(event, company)
+        # Identidad exacta primero y sin ámbito: el mismo artículo
+        # atribuido a otra empresa/carril no es una historia nueva, y
+        # tampoco debe absorberlo un grupo parecido de su empresa.
+        if url_key:
+            for idx in sorted(set(self._by_url.get(url_key, ()))):
+                group = self.groups[idx]
+                if _group_url_matches(group, url_key):
+                    return group
         candidates: set[int] = set()
         for token in sig:
             candidates.update(self._by_token.get(token, ()))
@@ -699,8 +768,6 @@ class StoryClusterIndex:
             candidates.update(self._literal.get(key, {}).get(text_key, ()))
         if wire_key is not None:
             candidates.update(self._wire.get(wire_key, ()))
-        if url_key:
-            candidates.update(self._by_url.get((key, url_key), ()))
         for idx in sorted(candidates):
             group = self.groups[idx]
             if group.key != key:
