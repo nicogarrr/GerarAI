@@ -603,7 +603,37 @@ def _valuation_ratio(metadata):
     return None
 
 
-def _triage_row(alert, company, event):
+def _alert_rule_origin(alert, rules=None):
+    """Origen de la regla que disparó la alerta: mine/automatic/unknown.
+
+    Tener ``alert_rule_id`` no hace la regla «del usuario»: en producción
+    la mayoría de las ~734 reglas son automáticas (tesis, noticias,
+    seguimiento) y tratarlas como explícitas eximía su ruido de la
+    caducidad, el pliegue de estado y el cap de crítica sin lado adverso
+    confirmado (re-test 2026-12-18: 2.211 abiertos, campana 74). Manda
+    la fila de la regla si sigue existiendo (mismo ``_rule_origin`` que
+    la lista y la pausa en bloque); si se borró, el sello
+    ``rule_source`` que el productor deja en la alerta; una
+    invalidación de tesis sin sello es automática por definición y el
+    resto heredado sin origen se protege como desconocido, no se
+    degrada por adivinación.
+    """
+    metadata = alert.metadata_ or {}
+    rule_id = metadata.get("alert_rule_id")
+    if not isinstance(rule_id, int) or isinstance(rule_id, bool):
+        return None
+    rule = (rules or {}).get(rule_id)
+    if rule is not None:
+        return _rule_origin(rule)
+    source = metadata.get("rule_source")
+    if isinstance(source, str) and source.strip():
+        return "mine" if source.strip().lower() == "user" else "automatic"
+    if (alert.alert_type or "").lower() == "thesis_invalidation":
+        return "automatic"
+    return "unknown"
+
+
+def _triage_row(alert, company, event, rules=None):
     """Evidencia de una alerta para el triaje (ver services/alert_triage)."""
 
     metadata = alert.metadata_ or {}
@@ -676,7 +706,12 @@ def _triage_row(alert, company, event):
         triggered_at=alert.last_triggered_at,
         created_at=alert.created_at,
         snoozed_until=alert.snoozed_until,
-        user_rule=metadata.get("alert_rule_id") is not None,
+        # Solo la regla propia (o heredada sin origen) conserva las
+        # exenciones de «regla explícita del usuario» en el triaje; la
+        # automática se capa, se pliega y caduca como cualquier aviso
+        # del motor. Precio/tesis siguen protegidos por tipo en
+        # is_stale_noise/state_key aunque la regla sea automática.
+        user_rule=_alert_rule_origin(alert, rules) in ("mine", "unknown"),
         # Estado sin empresa: las entradas de un screener guardado se
         # pliegan por screener (el día es el valor, no la identidad);
         # sin id declarado no se adivina y cada aviso cuenta.
@@ -703,10 +738,11 @@ def _triage_row(alert, company, event):
     )
 
 
-def _alert_relations(db, alerts, companies=None, events=None):
+def _alert_relations(db, alerts, companies=None, events=None, rules=None):
     # Cachés acotadas y solo durante esta lectura del tenant actual.
     companies = {} if companies is None or len(companies) > 2000 else companies
     events = {} if events is None or len(events) > 2000 else events
+    rules = {} if rules is None or len(rules) > 2000 else rules
     company_ids = {a.company_id for a in alerts if a.company_id is not None} - companies.keys()
     if company_ids:
         companies.update(
@@ -720,10 +756,21 @@ def _alert_relations(db, alerts, companies=None, events=None):
         events.update(
             (e.id, e) for e in db.scalars(select(NewsEvent).where(NewsEvent.id.in_(news_ids)))
         )
-    return companies, events
+    # Origen de la regla que disparó cada alerta (propia/automática):
+    # sin él, toda alerta de regla contaba como «regla del usuario».
+    rule_ids = {
+        (a.metadata_ or {}).get("alert_rule_id") for a in alerts
+        if isinstance((a.metadata_ or {}).get("alert_rule_id"), int)
+        and not isinstance((a.metadata_ or {}).get("alert_rule_id"), bool)
+    } - rules.keys()
+    if rule_ids:
+        rules.update(
+            (r.id, r) for r in db.scalars(select(AlertRule).where(AlertRule.id.in_(rule_ids)))
+        )
+    return companies, events, rules
 
 
-def _triage_rows(alerts, companies, events, relevance=None):
+def _triage_rows(alerts, companies, events, relevance=None, rules=None):
     """Descartar noticias ajenas antes de contar y paginar."""
 
     relevance = {} if relevance is None else relevance
@@ -741,7 +788,7 @@ def _triage_rows(alerts, companies, events, relevance=None):
                 relevance[key] = is_off_topic(event, company)
             if relevance[key]:
                 continue
-        rows.append(_triage_row(alert, company, event))
+        rows.append(_triage_row(alert, company, event, rules))
     return rows
 
 
@@ -903,13 +950,13 @@ def _alert_sample(db, statement, now, limit):
     )
     scan_limit = min(2000, max(200, 20 * limit))
     batch = db.scalars(ranked.limit(scan_limit)).all()
-    companies, events = _alert_relations(db, batch)
-    rows = _triage_rows(batch, companies, events)
+    companies, events, rules = _alert_relations(db, batch)
+    rows = _triage_rows(batch, companies, events, None, rules)
     representatives = triage(rows, now)
     if len(representatives) < limit and len(batch) == scan_limit < 2000:
         extra = db.scalars(ranked.offset(scan_limit).limit(2000 - scan_limit)).all()
-        companies, events = _alert_relations(db, extra, companies, events)
-        rows.extend(_triage_rows(extra, companies, events))
+        companies, events, rules = _alert_relations(db, extra, companies, events, rules)
+        rows.extend(_triage_rows(extra, companies, events, None, rules))
         representatives = triage(rows, now)
         batch = [*batch, *extra]
     return representatives, {a.id: a for a in batch}, companies, events
@@ -922,7 +969,7 @@ def _compute_alert_projection(db, statement, now):
     entre lotes y se hidratan únicamente los elementos de la página elegida.
     """
     rows = []
-    companies, events, relevance = {}, {}, {}
+    companies, events, relevance, rules = {}, {}, {}, {}
     candidates = statement.with_only_columns(
         ResearchAlert.id, ResearchAlert.company_id, ResearchAlert.status,
         ResearchAlert.severity, ResearchAlert.alert_type, ResearchAlert.title,
@@ -944,8 +991,8 @@ def _compute_alert_projection(db, statement, now):
         for batch in db.execute(candidates.execution_options(yield_per=5000)).partitions()
     ]
     for batch in batches:
-        companies, events = _alert_relations(db, batch, companies, events)
-        for obj in (*companies.values(), *events.values()):
+        companies, events, rules = _alert_relations(db, batch, companies, events, rules)
+        for obj in (*companies.values(), *events.values(), *rules.values()):
             try:
                 db.expunge(obj)
             except Exception:  # noqa: BLE001 — ya desvinculado o sesion de test
@@ -955,7 +1002,7 @@ def _compute_alert_projection(db, statement, now):
         _rollback_quietly(db)
         if len(relevance) > 2000:
             relevance.clear()
-        rows.extend(_triage_rows(batch, companies, events, relevance))
+        rows.extend(_triage_rows(batch, companies, events, relevance, rules))
     return triage(rows, now), companies, events
 
 
@@ -1849,7 +1896,7 @@ def _inbox_page(
             offset = ((remaining - 1) // limit) * limit if remaining else 0
             visible_order = [row for row in visible_order if row.id not in missing_rows]
         if selected_rows:
-            companies, news_events = _alert_relations(
+            companies, news_events, _rules = _alert_relations(
                 db, [by_id[row.id] for row in selected_rows], companies, news_events,
             )
         if missing_rows:
@@ -2105,11 +2152,11 @@ def archive_alert_backlog(
         if not alerts:
             break
         scanned += len(alerts)
-        companies, events = _alert_relations(db, alerts)
+        companies, events, rules = _alert_relations(db, alerts)
         # _triage_rows descarta noticias ajenas: se casa por id, nunca
         # por posición, o una descartada desalineaba el resto del lote.
         by_id = {alert.id: alert for alert in alerts}
-        for row in _triage_rows(alerts, companies, events):
+        for row in _triage_rows(alerts, companies, events, None, rules):
             alert = by_id[row.id]
             row.effective_severity = effective_severity(row, now)
             if is_archive_candidate(row, now):
@@ -2227,23 +2274,25 @@ def _same_fact_copy_ids(db: Session, alert: ResearchAlert) -> list[int]:
             ),
         )
     ).all()
-    companies, events = _alert_relations(db, candidates)
+    companies, events, rules = _alert_relations(db, candidates)
     keys_by_id: dict[int, set] = {}
     for candidate in candidates:
         row = _triage_row(
             candidate,
             companies.get(candidate.company_id),
             events.get((candidate.metadata_ or {}).get("news_event_id")),
+            rules,
         )
         keys_by_id[candidate.id] = set(dedup_keys(row))
     if alert.id not in keys_by_id:
         # El representante ya estaba resuelto: sus claves salen de su
         # propia fila, y las copias abiertas del hecho se cierran igual.
-        companies, events = _alert_relations(db, [alert], companies, events)
+        companies, events, rules = _alert_relations(db, [alert], companies, events, rules)
         row = _triage_row(
             alert,
             companies.get(alert.company_id),
             events.get((alert.metadata_ or {}).get("news_event_id")),
+            rules,
         )
         keys_by_id[alert.id] = set(dedup_keys(row))
     # Cierre transitivo, como el union-find del triaje: compartir
