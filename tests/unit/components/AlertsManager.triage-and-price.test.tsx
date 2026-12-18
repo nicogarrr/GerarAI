@@ -137,7 +137,7 @@ beforeEach(() => {
             },
         ],
     });
-    api.getAlertBacklogSummary.mockResolvedValue({ openFacts: 0, bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, actionRequired: 0, requiresAction: false, groupedCopies: 0, archiveCandidates: 0, archiveMinAgeDays: 0, oldestOpenDays: null, rules: { total: 0, mine: 0, automatic: 0, unknown: 0, automaticBulkSnoozed: 0 } });
+    api.getAlertBacklogSummary.mockResolvedValue({ openFacts: 0, bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, actionRequired: 0, requiresAction: false, groupedCopies: 0, acknowledgedFacts: 0, staleFacts: 0, archiveCandidates: 0, archiveMinAgeDays: 0, oldestOpenDays: null, rules: { total: 0, mine: 0, automatic: 0, unknown: 0, automaticBulkSnoozed: 0 } });
     api.getAlertTickerQuote.mockResolvedValue({
         symbol: 'AAPL',
         price: 150,
