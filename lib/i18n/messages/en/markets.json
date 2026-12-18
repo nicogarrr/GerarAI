@@ -475,6 +475,9 @@
         "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
         "errorCarga": "Index quotes could not be loaded. Try again: the reading will appear as soon as the provider responds.",
         "verMercados": "See all markets",
+        "seguimientoTitulo": "News from your portfolio and watchlist",
+        "seguimientoVacio": "You have no companies in your portfolio or watchlist yet, so there is no news of yours to show here.",
+        "seguimientoNoDisponible": "Your portfolio and watchlist could not be read right now; news for your companies will appear once that reading responds.",
         "planosDetalle": "Up {suben} · down {bajan} · unchanged {planos} · measured {medidos}",
         "fuente": "Source: Yahoo Finance quotes, the same as in Markets."
     },

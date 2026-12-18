@@ -475,6 +475,9 @@
         "sinDatos": "Todavía no hay índices con cambio medible en esta sesión. La lectura aparecerá en cuanto el proveedor publique cotizaciones con cierre de referencia.",
         "errorCarga": "No se han podido cargar las cotizaciones de los índices. Inténtalo de nuevo: la lectura aparecerá en cuanto responda el proveedor.",
         "verMercados": "Ver todos los mercados",
+        "seguimientoTitulo": "Noticias de tu cartera y tu lista de seguimiento",
+        "seguimientoVacio": "Todavía no tienes empresas en cartera ni en tu lista de seguimiento, así que aquí no hay noticias tuyas que enseñar.",
+        "seguimientoNoDisponible": "No se ha podido leer tu cartera ni tu lista de seguimiento ahora mismo; las noticias de tus empresas aparecerán cuando esa lectura responda.",
         "planosDetalle": "Suben {suben} · bajan {bajan} · sin cambio {planos} · medidos {medidos}",
         "fuente": "Fuente: cotizaciones de Yahoo Finance, las mismas de Mercados."
     },

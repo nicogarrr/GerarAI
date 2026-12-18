@@ -338,10 +338,12 @@ def _assess_with_weight(text: str, weight: float = 0.2):
 
 
 def test_titular_generico_no_abre_revision_aunque_el_contexto_suba_la_nota():
-    # Sin evento concreto la nota sube solo por contexto (especulativa +1,
-    # fuente de empresa +1, peso en cartera +2 = 7): antes abria revision.
+    # Sin evento concreto el contexto (especulativa, fuente, cartera) solo
+    # modula +-1: antes apilaba +4 y el titular genérico salía 7/10
+    # «alto» sin hecho (auditoría 2026-12-18). Ni abre revisión ni se
+    # pinta como material.
     generic = _assess_with_weight("Materiality Generic (MATGEN) shares edge higher on Tuesday.")
-    assert generic.materiality_score >= 7
+    assert generic.materiality_score < 7
     assert generic.requires_update is False
     assert any("titular generico" in reason for reason in generic.reasons)
 

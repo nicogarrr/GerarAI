@@ -56,6 +56,7 @@ misma historia.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -67,6 +68,16 @@ from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
 from app.services.news_headline_translation import display_translation, original_headline
 
 WINDOW = timedelta(hours=48)
+# Cross-ticker/carril: la misma historia de dos empresas (p. ej. un acuerdo
+# ASTS/AT&T) se ingiere una vez por ticker con URL y titular reescritos por
+# fuente; limitar la firma al ámbito de empresa la pintaba una vez por
+# ticker. Fuera de ámbito solo casa evidencia fuerte (ver _cross_matches):
+# titular literal con tokens distintivos o firma casi contenida con >=3
+# distintivos compartidos, dentro de 7 días. Una plantilla genérica
+# («sube tras resultados») no tiene distintivos y sigue separada.
+CROSS_WINDOW = timedelta(days=7)
+CROSS_MIN_DISTINCTIVE = 3
+CROSS_CONTAINMENT_MIN = 0.75
 JACCARD_MIN = 0.50
 CONTAINMENT_MIN = 0.65
 MIN_SIGNATURE_TOKENS = 3
@@ -255,6 +266,26 @@ def exact_key(text: str) -> str:
     )
 
 
+def content_key(event: NewsEvent) -> str:
+    """Identidad por contenido: resumen/cuerpo normalizado con sustancia.
+
+    La nota sindicada llega con titular reescrito, otra URL, otro ticker
+    atribuido y días después, pero el mismo cuerpo (duplicados FirstNet
+    en ASTS): el titular ya no casa y la ventana de 48 h ya pasó. Igual
+    que la URL, el cuerpo exacto (>=10 palabras) es identidad, no
+    similitud: casa sin ámbito de empresa/carril ni ventana. Se retira
+    el titular pegado delante (legacy title+summary) y se guarda el
+    hash, no el texto. Un resumen genérico corto no identifica nada.
+    """
+    normalized = exact_key(event.summary or "")
+    headline = exact_key(original_headline(event))
+    if headline and normalized.startswith(headline + " "):
+        normalized = normalized[len(headline) + 1:]
+    if len(normalized) < 60 or len(normalized.split()) < 10:
+        return ""
+    return hashlib.sha256(normalized.encode()).hexdigest()
+
+
 # Identidad canónica por URL (auditoría 2026-12-17): la misma nota
 # re-ingerida con el titular reescrito o traducido no casaba ni exact_key
 # ni la firma y salía dos veces en la ficha. La URL del artículo sí es
@@ -359,6 +390,7 @@ class StoryMember:
     text_key: str
     url_key: str
     wire_key: tuple | None
+    content_key: str | None = None
 
 
 @dataclass
@@ -370,6 +402,7 @@ class StoryGroup:
     signature: set[str]
     text_key: str
     url_key: str = ""
+    content_key: str | None = None
     coverage: list[dict] = field(default_factory=list)
     members: list[StoryMember] = field(default_factory=list)
     # True cuando una copia puente fundió este grupo en otro ya visible:
@@ -393,6 +426,7 @@ def absorb(group: StoryGroup, event: NewsEvent, sig: set[str] | None = None) -> 
         text_key=exact_key(original_headline(event)),
         url_key=canonical_url_key(event.url),
         wire_key=_wire_burst_key(event, group.company),
+        content_key=content_key(event),
     ))
 
 
@@ -419,6 +453,7 @@ def _merge_group_into(primary: StoryGroup, secondary: StoryGroup) -> None:
         text_key=secondary.text_key,
         url_key=secondary.url_key or canonical_url_key(secondary.event.url),
         wire_key=_wire_burst_key(secondary.event, secondary.company),
+        content_key=secondary.content_key or content_key(secondary.event),
     ))
     primary.members.extend(secondary.members)
     secondary.coverage = []
@@ -595,6 +630,7 @@ def _member_matches(
     member_text_key: str,
     member_url_key: str,
     member_wire_key: tuple | None,
+    member_content_key: str = "",
     *,
     event: NewsEvent,
     company: Company | None,
@@ -602,6 +638,7 @@ def _member_matches(
     text_key: str,
     url_key: str,
     wire_key: tuple | None,
+    content_key_value: str = "",
 ) -> bool:
     """¿El candidato es la misma historia que este miembro del grupo?
 
@@ -611,6 +648,10 @@ def _member_matches(
     # Misma URL canónica = mismo artículo, aunque el titular venga
     # reescrito/traducido o re-ingerido fuera de la ventana de 48 h.
     if url_key and url_key == member_url_key:
+        return True
+    # Mismo cuerpo exacto = misma nota sindicada, aunque cambien titular,
+    # URL, ticker atribuido y fecha (identidad, como la URL).
+    if content_key_value and content_key_value == member_content_key:
         return True
     if text_key and member_text_key == text_key and abs(member_event.date - event.date) <= WINDOW:
         return True
@@ -637,24 +678,61 @@ def _group_matches(
     text_key: str,
     url_key: str,
     wire_key: tuple | None,
+    content_key_value: str = "",
 ) -> bool:
     """Representante o cualquier copia absorbida: identidad transitiva."""
     if _member_matches(
         group.event, group.signature, group.text_key,
         group.url_key or canonical_url_key(group.event.url),
         _wire_burst_key(group.event, group.company),
+        group.content_key or content_key(group.event),
         event=event, company=company, sig=sig,
         text_key=text_key, url_key=url_key, wire_key=wire_key,
+        content_key_value=content_key_value,
     ):
         return True
     return any(
         _member_matches(
             member.event, member.signature, member.text_key,
             member.url_key, member.wire_key,
+            member.content_key or content_key(member.event),
             event=event, company=company, sig=sig,
             text_key=text_key, url_key=url_key, wire_key=wire_key,
+            content_key_value=content_key_value,
         )
         for member in group.members
+    )
+
+
+def _cross_member_matches(member_event, member_signature, member_text_key, *, event, sig, text_key) -> bool:
+    """Evidencia fuerte fuera del ámbito de empresa/carril.
+
+    La firma de cada copia quita los tokens de SU empresa atribuida, así
+    que la copia ASTS y la copia AT&T de un acuerdo no comparten firma
+    completa: se exige contención alta y >=3 tokens distintivos (raros,
+    fuera del vocabulario financiero genérico) compartidos, o titular
+    literal con >=2 distintivos. Dos historias plantilla de empresas
+    distintas comparten vocabulario genérico, no distintivos, y no casan.
+    """
+    if abs(member_event.date - event.date) > CROSS_WINDOW:
+        return False
+    if text_key and member_text_key == text_key and len(distinctive(sig)) >= 2:
+        return True
+    if len(sig) < MIN_SIGNATURE_TOKENS or len(member_signature) < MIN_SIGNATURE_TOKENS:
+        return False
+    shared = sig & member_signature
+    if len(distinctive(sig) & distinctive(member_signature)) < CROSS_MIN_DISTINCTIVE:
+        return False
+    return len(shared) / min(len(sig), len(member_signature)) >= CROSS_CONTAINMENT_MIN
+
+
+def _group_cross_matches(group, *, event, sig, text_key) -> bool:
+    """Cross-ticker contra representante o copia absorbida (transitivo)."""
+    if _cross_member_matches(group.event, group.signature, group.text_key, event=event, sig=sig, text_key=text_key):
+        return True
+    return any(
+        _cross_member_matches(m.event, m.signature, m.text_key, event=event, sig=sig, text_key=text_key)
+        for m in group.members
     )
 
 
@@ -668,6 +746,23 @@ def _group_url_matches(group: StoryGroup, url_key: str) -> bool:
     return url_key == representative_url or any(
         member.url_key == url_key for member in group.members
     )
+
+
+def _group_content_matches(group: StoryGroup, body_key: str) -> bool:
+    """Identidad exacta por cuerpo contra representante o absorbida,
+    sin ámbito de empresa/carril (como la URL)."""
+    if not body_key:
+        return False
+    if group.content_key is None:
+        group.content_key = content_key(group.event)
+    if body_key == group.content_key:
+        return True
+    for member in group.members:
+        if member.content_key is None:
+            member.content_key = content_key(member.event)
+        if member.content_key == body_key:
+            return True
+    return False
 
 
 def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
@@ -685,6 +780,7 @@ def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | No
     text_key = exact_key(original_headline(event))
     url_key = canonical_url_key(event.url)
     wire_key = _wire_burst_key(event, company)
+    body_key = content_key(event)
     matches: list[StoryGroup] = []
     for group in groups:
         if group.merged:
@@ -693,10 +789,17 @@ def find_group(groups: list[StoryGroup], event: NewsEvent, company: Company | No
             matches.append(group)
             continue
         if group.key != key:
+            # Fuera de ámbito: cuerpo exacto (identidad) o firma fuerte
+            # cross-ticker; la similitud débil sigue sin casar empresas.
+            if _group_content_matches(group, body_key):
+                matches.append(group)
+            elif _group_cross_matches(group, event=event, sig=sig, text_key=text_key):
+                matches.append(group)
             continue
         if _group_matches(
             group, event=event, company=company, sig=sig,
             text_key=text_key, url_key=url_key, wire_key=wire_key,
+            content_key_value=body_key,
         ):
             matches.append(group)
     if not matches:
@@ -759,6 +862,10 @@ class StoryClusterIndex:
         self._wire: dict[tuple, list[int]] = {}
         # URL canónica -> grupos, sin ámbito de empresa/carril (identidad).
         self._by_url: dict[str, list[int]] = {}
+        # Cuerpo exacto y titular literal sin ámbito: identidad/fuerte
+        # cross-ticker (el mapa _literal por clave sigue para el ámbito).
+        self._by_content: dict[str, list[int]] = {}
+        self._literal_global: dict[str, list[int]] = {}
         self._position: dict[int, int] = {}
 
     @property
@@ -780,16 +887,19 @@ class StoryClusterIndex:
     def _index_identity(
         self, idx: int, group: StoryGroup, *,
         signature_tokens: set[str], text_key: str, url_key: str,
-        wire_key: tuple | None,
+        wire_key: tuple | None, body_key: str = "",
     ) -> None:
         for token in signature_tokens:
             self._by_token.setdefault(token, set()).add(idx)
         if text_key:
             self._literal.setdefault(group.key, {}).setdefault(text_key, []).append(idx)
+            self._literal_global.setdefault(text_key, []).append(idx)
         if wire_key is not None:
             self._wire.setdefault(wire_key, []).append(idx)
         if url_key:
             self._by_url.setdefault(url_key, []).append(idx)
+        if body_key:
+            self._by_content.setdefault(body_key, []).append(idx)
 
     def add(self, group: StoryGroup) -> int:
         """Inserta y devuelve su posición interna (no es índice en
@@ -800,10 +910,13 @@ class StoryClusterIndex:
         url_key = group.url_key or canonical_url_key(group.event.url)
         if url_key:
             group.url_key = url_key
+        if group.content_key is None:
+            group.content_key = content_key(group.event)
         self._index_identity(
             idx, group, signature_tokens=group.signature,
             text_key=group.text_key, url_key=url_key,
             wire_key=_wire_burst_key(group.event, group.company),
+            body_key=group.content_key or "",
         )
         # Miembros absorbidos antes de insertar (si los hubiera): su
         # identidad también tiene que ser localizable por el índice.
@@ -812,6 +925,7 @@ class StoryClusterIndex:
                 idx, group, signature_tokens=member.signature,
                 text_key=member.text_key, url_key=member.url_key,
                 wire_key=member.wire_key,
+                body_key=member.content_key or content_key(member.event),
             )
         return idx
 
@@ -830,7 +944,7 @@ class StoryClusterIndex:
         self._index_identity(
             idx, group, signature_tokens=member.signature,
             text_key=member.text_key, url_key=member.url_key,
-            wire_key=member.wire_key,
+            wire_key=member.wire_key, body_key=member.content_key or "",
         )
 
     def find(self, event: NewsEvent, company: Company | None, sig: set[str]) -> StoryGroup | None:
@@ -839,6 +953,7 @@ class StoryClusterIndex:
         text_key = exact_key(original_headline(event))
         url_key = canonical_url_key(event.url)
         wire_key = _wire_burst_key(event, company)
+        body_key = content_key(event)
         # Candidatos por firma: same_story exige >= 2 tokens compartidos
         # con UNA firma del grupo; contar contra la unión indexada del
         # grupo (representante + miembros, fundidos resueltos a su
@@ -857,6 +972,13 @@ class StoryClusterIndex:
                 self._resolve(idx)
                 for idx in self._literal.get(key, {}).get(text_key, ())
             )
+            # Titular literal cross-ticker: candidato global; la fuerza
+            # (distintivos/ventana) la decide _group_cross_matches.
+            candidates.update(
+                self._resolve(idx) for idx in self._literal_global.get(text_key, ())
+            )
+        if body_key:
+            candidates.update(self._resolve(idx) for idx in self._by_content.get(body_key, ()))
         if wire_key is not None:
             candidates.update(self._resolve(idx) for idx in self._wire.get(wire_key, ()))
         # Todos los candidatos, no el primero que casa: la copia puede
@@ -872,11 +994,17 @@ class StoryClusterIndex:
             if url_key and _group_url_matches(group, url_key):
                 matches.append(idx)
                 continue
+            if _group_content_matches(group, body_key):
+                matches.append(idx)
+                continue
             if group.key != key:
+                if _group_cross_matches(group, event=event, sig=sig, text_key=text_key):
+                    matches.append(idx)
                 continue
             if _group_matches(
                 group, event=event, company=company, sig=sig,
                 text_key=text_key, url_key=url_key, wire_key=wire_key,
+                content_key_value=body_key,
             ):
                 matches.append(idx)
         if not matches:
