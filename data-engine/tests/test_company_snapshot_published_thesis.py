@@ -83,6 +83,7 @@ def test_own_published_thesis_wins_over_newer_draft(db: Session):
 def test_layers_not_100_without_classification(db: Session):
     company = _company(db, sector=None, industry=None)
     _complete(db, company)
+    assert company.sector == company.industry == "Unknown"
     snapshot = CompanySnapshotService().build(db, company)
     assert snapshot.research_health.score <= 89
     assert snapshot.research_health.status == "incomplete"
@@ -95,3 +96,11 @@ def test_layers_not_100_with_unpublished_thesis(db: Session):
     assert snapshot.latest_thesis.status == "draft"
     assert snapshot.research_health.score <= 89
     assert snapshot.research_health.status == "incomplete"
+
+
+def test_layers_remain_complete_with_one_known_classification(db: Session):
+    company = _company(db, sector="Tech", industry="Unknown")
+    _complete(db, company)
+    snapshot = CompanySnapshotService().build(db, company)
+    assert snapshot.research_health.score == 100
+    assert snapshot.research_health.status == "healthy"
