@@ -212,8 +212,8 @@ def _corrections(db: Session, pub_id: int) -> list[CommunityThesisCorrection]:
         .where(CommunityThesisCorrection.publication_id == pub_id,
                CommunityThesisCorrection.status == "open",
             *(() if demo_visible() else (
-                _not_demo(origin.author_username),
-                not_demo_title(origin.title))),
+                _not_demo(CommunityThesisPublication.author_username),
+                not_demo_title(CommunityThesisPublication.title))),
                *_shared_correction_conditions())
         .order_by(CommunityThesisCorrection.created_at, CommunityThesisCorrection.id)
         .execution_options(include_all_tenants=True)
