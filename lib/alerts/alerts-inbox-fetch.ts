@@ -1,11 +1,11 @@
-import type { AlertInbox } from '@/lib/alerts/inbox';
+import { ALERTS_READ_TIMEOUT_MS, type AlertInbox } from '@/lib/alerts/inbox';
 
 /** Mantener la página anterior ante un fallo. Nunca repetir la mutación. */
 export async function fetchAlertInbox(
     offset: number, priorityOnly: boolean, signal?: AbortSignal, search = '',
 ): Promise<AlertInbox> {
     const controller = new AbortController();
-    const timeout = signal ? null : setTimeout(() => controller.abort(), 15_000);
+    const timeout = signal ? null : setTimeout(() => controller.abort(), ALERTS_READ_TIMEOUT_MS);
     try {
         const needle = search.trim();
         const query = `offset=${offset}&priority_only=${priorityOnly}`
