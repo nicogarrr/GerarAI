@@ -10,6 +10,8 @@ import { DEFAULT_PAGE_SIZE, paginateItems } from '@/lib/ux/pagination';
 import {
     alertOriginCounts,
     canEditAlert,
+    dedupedRules,
+    entryRules,
     filterAlerts,
     groupAlertEntries,
     groupRuleCount,
@@ -434,10 +436,10 @@ export function AlertsList(props: Props) {
     const selectedCount = selectedAlerts.length;
     /** Reglas de la página visible (un grupo aporta todas sus reglas). */
     const pageAlerts = useMemo(
-        () =>
-            slice.items.flatMap((entry) =>
-                entry.kind === 'single' ? [entry.alert] : entry.alerts.map((item) => item.alert),
-            ),
+        // Con copias plegadas: «seleccionar página» y su contador cuentan
+        // las reglas reales, no solo representantes (la copia oculta
+        // seguía disparando tras el lote sobre la visible).
+        () => slice.items.flatMap((entry) => entryRules(entry)),
         [slice.items],
     );
     const pageSelectedCount = pageAlerts.filter((alert) => selected.has(alert._id)).length;
@@ -673,12 +675,12 @@ export function AlertsList(props: Props) {
                                         expanded={openRows.has(entry.alert._id)}
                                         onToggle={() => setOpenRows((prev) => toggle(prev, entry.alert._id))}
                                         selectable={bulkEnabled}
-                                        selected={selected.has(entry.alert._id)}
-                                        onSelect={(value) => setRulesSelected([entry.alert], value)}
+                                        selected={entryRules(entry).every((rule) => selected.has(rule._id))}
+                                        onSelect={(value) => setRulesSelected(entryRules(entry), value)}
                                     />
                                 );
                             }
-                            const groupRules = entry.alerts.map((item) => item.alert);
+                            const groupRules = entryRules(entry);
                             const groupAllSelected = groupRules.every((rule) => selected.has(rule._id));
                             return (
                                 <li key={entry.key} data-testid="alert-group" className="rounded-lg border border-gray-700/50 bg-surface-1">
@@ -706,8 +708,8 @@ export function AlertsList(props: Props) {
                                                 {[
                                                     ti('alerts.view.groupTitle', { symbol: entry.symbol, count: groupRuleCount(entry) }),
                                                     groupTypeCounts(entry).map(({ kind, count }) => `${typeLabels[kind]} ×${count}`).join(' · '),
-                                                    groupCount(entry.alerts.reduce((n, { alert, duplicates }) => n + (hasFiredEver(alert) ? 1 + duplicates : 0), 0), ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
-                                                    groupCount(entry.alerts.reduce((n, { alert, duplicates }) => n + (isSnoozed(alert) ? 1 + duplicates : 0), 0), ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
+                                                    groupCount(groupRules.filter(hasFiredEver).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
+                                                    groupCount(groupRules.filter(isSnoozed).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
                                                 ]
                                                     .filter(Boolean)
                                                     .join(' · ')
@@ -721,7 +723,7 @@ export function AlertsList(props: Props) {
                                     </div>
                                     {openGroups.has(entry.key) ? (
                                         <ul className="space-y-2 border-t border-gray-800 p-2">
-                                            {entry.alerts.map(({ alert, duplicates }) => (
+                                            {entry.alerts.map((item) => { const { alert, duplicates } = item; return (
                                                 <AlertRow
                                                     key={alert._id}
                                                     alert={alert}
@@ -730,10 +732,10 @@ export function AlertsList(props: Props) {
                                                     expanded={openRows.has(alert._id)}
                                                     onToggle={() => setOpenRows((prev) => toggle(prev, alert._id))}
                                                     selectable={bulkEnabled}
-                                                    selected={selected.has(alert._id)}
-                                                    onSelect={(value) => setRulesSelected([alert], value)}
+                                                    selected={dedupedRules(item).every((rule) => selected.has(rule._id))}
+                                                    onSelect={(value) => setRulesSelected(dedupedRules(item), value)}
                                                 />
-                                            ))}
+                                            ); })}
                                         </ul>
                                     ) : null}
                                 </li>
