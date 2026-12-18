@@ -21,6 +21,11 @@ from app.models import (
     ThesisVersion,
 )
 from app.services import thesis_comments as community
+from app.services.community_demo_visibility import (
+    demo_visible,
+    not_demo_author,
+    not_demo_body,
+)
 from app.services.company_resolver import resolve_company
 from app.services.thesis_comments import CommentError
 from app.services.thesis_social_copy import public_alias
@@ -66,10 +71,16 @@ def _preview(row: CompanyPost) -> dict:
 
 
 def _not_demo(column):
-    """El seed demo (demo_*) se ve etiquetado en recientes, pero nunca
-    cuenta como debate real: fuera de activos, seguidas y referentes,
-    igual que public_summary lo excluye de las cifras públicas."""
-    return or_(column.is_(None), ~column.like("demo\\_%", escape="\\"))
+    """Autor real, ni demo ni de prueba: nunca cuenta como debate real
+    en activos, seguidas ni referentes, igual que public_summary lo
+    excluye de las cifras públicas."""
+    return not_demo_author(column)
+
+
+def _real_post():
+    """Debate real para listados: autor y cuerpo sin marca demo/E2E."""
+    return and_(_not_demo(CompanyPost.author_username),
+                not_demo_body(CompanyPost.body))
 
 
 def _level(points: int) -> str:
@@ -198,6 +209,10 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
         CompanyPost.company_id == company.id,
         or_(CompanyPost.status == "visible", and_(own, CompanyPost.status == "hidden")),
     ).execution_options(include_all_tenants=True)
+    if not demo_visible():
+        # Sin opt-in demo, el foro de una empresa no enseña el debate
+        # sembrado ni el de pruebas; lo propio siempre se ve.
+        query = query.where(or_(own, _real_post()))
     if reply_to is not None:
         query = query.where(CompanyPost.reply_to_id == reply_to)
     if before is not None:
@@ -217,10 +232,16 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
     reported = set(db.scalars(select(CompanyPostReport.post_id).where(
         CompanyPostReport.tenant_id == actor[0], CompanyPostReport.post_id.in_(ids)
     ))) if ids else set()
-    counts = dict(db.execute(select(CompanyPost.reply_to_id, func.count()).where(
+    counts_query = select(CompanyPost.reply_to_id, func.count()).where(
         CompanyPost.company_id == company.id, CompanyPost.reply_to_id.in_(ids),
         CompanyPost.status == "visible",
-    ).group_by(CompanyPost.reply_to_id).execution_options(include_all_tenants=True)).all()) if ids else {}
+    )
+    if not demo_visible():
+        # El contador de respuestas cuenta lo que se puede leer.
+        counts_query = counts_query.where(_real_post())
+    counts = dict(db.execute(
+        counts_query.group_by(CompanyPost.reply_to_id)
+        .execution_options(include_all_tenants=True)).all()) if ids else {}
     helpful, voted, points = _vote_context(db, actor, page)
     thesis_versions = _thesis_versions(db, page)
     followed_pairs = community._followed_pairs(db, actor[0], actor[1])
@@ -614,20 +635,22 @@ def hub(db: Session, tickers_raw: str | None = None) -> dict:
     tickers = _hub_tickers(tickers_raw)
     since = datetime.now(UTC) - timedelta(days=30)
     visible = CompanyPost.status == "visible"
-
-    # Recientes: el debate real antes que el demo etiquetado, para que
-    # re-sembrar no empuje fuera de la ventana comentarios de personas.
+    # Sin opt-in demo, recientes es solo debate real: si no hay, el hub
+    # se presenta vacío en vez de enseñar el seed como comunidad. Con
+    # opt-in, el debate real va antes que el demo etiquetado, para que
+    # re-sembrar no empuje fuera comentarios de personas.
+    listed = visible if demo_visible() else and_(visible, _real_post())
     demo_last = case((_not_demo(CompanyPost.author_username), 0), else_=1)
     recent_rows = db.execute(
         select(CompanyPost, Company.ticker).join(Company, Company.id == CompanyPost.company_id)
-        .where(visible).order_by(demo_last, CompanyPost.id.desc()).limit(HUB_RECENT)
+        .where(listed).order_by(demo_last, CompanyPost.id.desc()).limit(HUB_RECENT)
         .execution_options(include_all_tenants=True)
     ).all()
     # Seguimiento: los últimos comentarios visibles en tus seguidas, aunque
     # el debate global los empuje fuera de los recientes generales.
     followed_recent_rows = db.execute(
         select(CompanyPost, Company.ticker).join(Company, Company.id == CompanyPost.company_id)
-        .where(visible, Company.ticker.in_(tickers))
+        .where(listed, Company.ticker.in_(tickers))
         .order_by(demo_last, CompanyPost.id.desc()).limit(HUB_FOLLOWED_RECENT)
         .execution_options(include_all_tenants=True)
     ).all() if tickers else []
