@@ -439,6 +439,10 @@ class StoryMember:
     url_key: str
     wire_key: tuple | None
     content_key: str | None = None
+    # Empresa a la que se atribuyó ESTA copia: la misma historia llega
+    # atribuida a dos empresas (socios de un acuerdo) y al absorberla
+    # su atribución no puede desaparecer tras la del representante.
+    company: Company | None = None
 
 
 @dataclass
@@ -464,17 +468,36 @@ class StoryGroup:
         return (company_key(self.company), "macro" if lane == "macro" else "empresa")
 
 
-def absorb(group: StoryGroup, event: NewsEvent, sig: set[str] | None = None) -> None:
+def coverage_entry(event: NewsEvent, company: Company | None) -> dict:
+    """Cobertura declarada de una copia absorbida, con su atribución:
+    fuente/URL/titular y el ticker al que esa copia atribuía la
+    historia (puede ser el socio del acuerdo, no el representante)."""
+    return {
+        "source": event.source,
+        "url": event.url,
+        "title": original_headline(event),
+        "ticker": company.ticker if company is not None else None,
+    }
+
+
+def absorb(
+    group: StoryGroup, event: NewsEvent, sig: set[str] | None = None,
+    company: Company | None = None,
+) -> None:
     """Añade un evento absorbido a la cobertura del grupo (fuente + URL visibles)
-    y registra su identidad (URL/titular/firma) como miembro del grupo."""
-    group.coverage.append({"source": event.source, "url": event.url, "title": original_headline(event)})
+    y registra su identidad (URL/titular/firma) como miembro del grupo.
+    ``company`` es la atribución de esta copia; sin ella se asume la del
+    grupo (llamadores de una sola empresa, p. ej. novedades de ficha)."""
+    member_company = company if company is not None else group.company
+    group.coverage.append(coverage_entry(event, member_company))
     group.members.append(StoryMember(
         event=event,
-        signature=sig if sig is not None else event_signature(event, group.company),
+        signature=sig if sig is not None else event_signature(event, member_company),
         text_key=exact_key(original_headline(event)),
         url_key=canonical_url_key(event.url),
-        wire_key=_wire_burst_key(event, group.company),
+        wire_key=_wire_burst_key(event, member_company),
         content_key=content_key(event),
+        company=member_company,
     ))
 
 
@@ -489,11 +512,7 @@ def _merge_group_into(primary: StoryGroup, secondary: StoryGroup) -> None:
     cuente su cobertura dos veces."""
     if primary is secondary or secondary.merged:
         return
-    primary.coverage.append({
-        "source": secondary.event.source,
-        "url": secondary.event.url,
-        "title": original_headline(secondary.event),
-    })
+    primary.coverage.append(coverage_entry(secondary.event, secondary.company))
     primary.coverage.extend(secondary.coverage)
     primary.members.append(StoryMember(
         event=secondary.event,
@@ -502,6 +521,7 @@ def _merge_group_into(primary: StoryGroup, secondary: StoryGroup) -> None:
         url_key=secondary.url_key or canonical_url_key(secondary.event.url),
         wire_key=_wire_burst_key(secondary.event, secondary.company),
         content_key=secondary.content_key or content_key(secondary.event),
+        company=secondary.company,
     ))
     primary.members.extend(secondary.members)
     secondary.coverage = []
@@ -998,7 +1018,10 @@ class StoryClusterIndex:
             )
         return idx
 
-    def absorb(self, group: StoryGroup, event: NewsEvent, sig: set[str] | None = None) -> None:
+    def absorb(
+        self, group: StoryGroup, event: NewsEvent, sig: set[str] | None = None,
+        company: Company | None = None,
+    ) -> None:
         """Absorbe en el grupo Y en el índice: sin indexar la copia, una
         tercera copia idéntica a ella no llegaría ni a candidata. Si el
         grupo fue fundido por un puente, la copia entra en su destino."""
@@ -1006,7 +1029,7 @@ class StoryClusterIndex:
         if idx is not None:
             idx = self._resolve(idx)
             group = self._groups[idx]
-        absorb(group, event, sig)
+        absorb(group, event, sig, company)
         if idx is None:
             return
         member = group.members[-1]
