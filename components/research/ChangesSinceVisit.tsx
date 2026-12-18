@@ -47,7 +47,10 @@ function ChangesForTicker({ ticker }: { ticker: string }) {
     }, [ticker]);
 
     if (!data) return null;
-    const total = data.documentos.total + data.hechos.total + data.cambios_tesis.length;
+    // Mismo documento/cambio repetido por lecturas solapadas: una vez.
+    const documentos = [...new Map(data.documentos.items.map((doc) => [`${doc.titulo}|${doc.url ?? ''}`, doc])).values()];
+    const cambiosTesis = [...new Map(data.cambios_tesis.map((change) => [`${change.fecha}|${change.resumen}`, change])).values()];
+    const total = data.documentos.total + data.hechos.total + cambiosTesis.length;
     if (total === 0) return null;
     return (
         <section aria-label={t('research.changesSinceVisit.sectionLabel')} className="rounded-lg border border-teal-500/30 bg-teal-500/5 px-3 py-2 text-sm text-gray-300">
@@ -56,7 +59,7 @@ function ChangesForTicker({ ticker }: { ticker: string }) {
                 {data.documentos.total > 0 ? (
                     <li>
                         {data.documentos.total === 1 ? t('research.changesSinceVisit.newDocuments_one', { count: 1 }) : t('research.changesSinceVisit.newDocuments_other', { count: data.documentos.total })}{' '}
-                        {data.documentos.items.slice(0, 3).map((doc, index) => (
+                        {documentos.slice(0, 3).map((doc, index) => (
                             <span key={`${doc.titulo}-${index}`}>
                                 {index > 0 ? ', ' : ''}
                                 {doc.url && /^https:\/\//.test(doc.url) ? (
@@ -73,7 +76,7 @@ function ChangesForTicker({ ticker }: { ticker: string }) {
                         {' '}({data.hechos.por_metrica.slice(0, 4).map((m) => `${metricLabel(m.metric, locale)} ×${m.n}`).join(', ')})
                     </li>
                 ) : null}
-                {data.cambios_tesis.slice(0, 3).map((change, index) => (
+                {cambiosTesis.slice(0, 3).map((change, index) => (
                     <li key={`${change.fecha}-${index}`}>
                         {t('research.changesSinceVisit.thesis', { text: changeHeadlineCopy(change.resumen, locale).text })}{change.requiere_revision ? t('research.changesSinceVisit.needsReview') : ''}
                         {changeHeadlineCopy(change.resumen, locale).note ? <p className="mt-1 text-xs text-gray-400">{changeHeadlineCopy(change.resumen, locale).note}</p> : null}
