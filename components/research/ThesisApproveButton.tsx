@@ -27,6 +27,10 @@ const BLOCK_REASON_KEYS = {
     not_approvable_status: 'research.thesisApprove.reason.notPublishable',
     empty_content: 'research.thesisApprove.reason.emptyContent',
     withheld: 'research.thesisApprove.reason.withheld',
+    inferred_inputs: 'research.thesisApprove.reason.inferredInputs',
+    valuation_not_publishable: 'research.thesisApprove.reason.valuationNotPublishable',
+    missing_inputs: 'research.thesisApprove.reason.missingInputs',
+    evidence_degraded: 'research.thesisApprove.reason.evidenceDegraded',
 } as const satisfies Record<Exclude<ThesisApproveBlockReason, 'already_published'>, string>;
 
 /**
@@ -51,6 +55,11 @@ export default function ThesisApproveButton({
     olderPublishedVersion = null,
     contentState = 'unknown',
     withheld = false,
+    inferredInputs = false,
+    valuationPublishable = null,
+    missingInputs = 0,
+    evidenceDegraded = false,
+    rating = null,
 }: {
     ticker: string;
     /** Id de la version mostrada: la decision recae sobre ella, no sobre «la ultima». */
@@ -69,6 +78,16 @@ export default function ThesisApproveButton({
     contentState?: ThesisContentState;
     /** Valoración retenida/no publicable (puerta de publicación backend). */
     withheld?: boolean;
+    /** Inputs inferidos que retienen la valoración (puerta backend). */
+    inferredInputs?: boolean;
+    /** Valoración publicable; `false` bloquea, `null` = sin señal. */
+    valuationPublishable?: boolean | null;
+    /** Inputs del modelo pendientes; >0 bloquea. */
+    missingInputs?: number;
+    /** Evidencia documental incompleta/sin verificar. */
+    evidenceDegraded?: boolean;
+    /** Rating del motor (`blocked`/`insufficient_data` no publicable). */
+    rating?: string | null;
 }) {
     const router = useRouter();
     const t = useT();
@@ -81,14 +100,15 @@ export default function ThesisApproveButton({
     const rejectRef = useRef<HTMLButtonElement>(null);
 
     const alreadyPublished = latestStatus === 'published';
-    const blockReason = thesisApproveBlockReason({ status: latestStatus, contentState, withheld });
+    const blockReason = thesisApproveBlockReason({ status: latestStatus, contentState, withheld, inferredInputs, valuationPublishable, missingInputs, evidenceDegraded, rating });
     const notApprovableReason = blockReason && blockReason !== 'already_published'
         ? t(BLOCK_REASON_KEYS[blockReason])
         : undefined;
     const approveBlocked = disabled || thesisVersionId === null || alreadyPublished || notApprovableReason !== undefined;
     const blockNoteId = useId();
     // En todo estado bloqueado/no publicable (sin datos, auditoría fallida,
-    // estado no aprobable, valoración retenida o contenido vacío/placeholder/
+    // estado no aprobable, valoración retenida/no publicable, inputs inferidos
+    // o pendientes, evidencia degradada o contenido vacío/placeholder/
     // sin verificar) tampoco se rechaza: no hay una tesis decidible y el
     // backend responde 409 a ambas decisiones. La única excepción es la ya
     // publicada, que sí se puede retirar rechazándola.
@@ -98,7 +118,7 @@ export default function ThesisApproveButton({
         confirmation.versionId === thesisVersionId && (confirmation.decision === 'approved' ? !approveBlocked : canReject);
     const confirming = confirmationStillApplies ? confirmation.decision : null;
     const decisionContextKey = JSON.stringify([
-        ticker, thesisVersionId, latestVersion, latestStatus, olderPublishedVersion, approveBlocked, canReject, riskNotes, contentState, withheld,
+        ticker, thesisVersionId, latestVersion, latestStatus, olderPublishedVersion, approveBlocked, canReject, riskNotes, contentState, withheld, inferredInputs, valuationPublishable, missingInputs, evidenceDegraded, rating,
     ]);
     useLayoutEffect(() => {
         actionContext.current = Symbol('thesis decision context');
