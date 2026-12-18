@@ -17,7 +17,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { hasPriorClose } from '@/lib/market/session-change';
 import { sessionDateEt } from '@/lib/market/quote-freshness';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
-import { WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_QUOTE_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
+import { EXTENDED_QUOTE_TIMEOUT_MS, EXTENDED_QUOTES_CONCURRENCY, EXTENDED_QUOTES_DEADLINE_MS, WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_QUOTE_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
 import { chunkSymbols, LastGoodStore, mapWithConcurrency, MONITOR_CONCURRENCY, Singleflight } from '@/lib/watchlist/monitor-read';
 
 // Helper para obtener userId (researchRequest añade la identidad firmada
@@ -624,14 +624,22 @@ async function readWatchlistMonitor(wanted: string[]): Promise<WatchlistMonitorR
 }
 
 // Pre/post-mercado (Yahoo via backend propio, cache 60s por ticker).
-export async function getExtendedQuote(symbol: string): Promise<ExtendedQuote | null> {
+// Tope propio y sin reintento tras timeout (ver read-budget): es una
+// línea complementaria y repetirla duplica trabajo en el backend justo
+// cuando va lento.
+async function fetchExtendedQuote(symbol: string, timeoutMs: number): Promise<ExtendedQuote | null> {
     try {
         return await researchRequest<ExtendedQuote>(
             `/api/companies/${encodeURIComponent(symbol.trim().toUpperCase())}/extended-quote`,
+            { timeoutMs, retryOnTimeout: false },
         );
     } catch {
         return null;
     }
+}
+
+export async function getExtendedQuote(symbol: string): Promise<ExtendedQuote | null> {
+    return fetchExtendedQuote(symbol, EXTENDED_QUOTE_TIMEOUT_MS);
 }
 
 /** Límite defensivo del batch de cotizaciones extendidas (una página entera cabe de sobras). */
@@ -640,14 +648,23 @@ const EXTENDED_QUOTES_BATCH_MAX = 100;
 /**
  * Versión batch de getExtendedQuote: UNA invocación serverless por página en
  * vez de una por fila (medido en prod: 12 POSTs de acción por carga de
- * /watchlist solo para cotizaciones extendidas). Las peticiones al backend
- * salen en paralelo dentro de la misma invocación.
+ * /watchlist solo para cotizaciones extendidas). Dentro de la invocación,
+ * concurrencia acotada y plazo total (ver read-budget): antes los hasta
+ * 100 símbolos salían en paralelo con reintento tras timeout y saturaban
+ * el backend en cada carga de Cartera/Watchlist con el motor lento.
+ * Pasado el plazo, el símbolo no empezado resuelve a null sin pedirlo;
+ * el tope de cada petición además se recorta a lo que queda de plazo,
+ * así el lote entero resuelve dentro de EXTENDED_QUOTES_DEADLINE_MS.
  */
 export async function getExtendedQuotes(symbols: string[]): Promise<Record<string, ExtendedQuote | null>> {
     await requireAuthenticatedUser();
     const unique = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].slice(0, EXTENDED_QUOTES_BATCH_MAX);
-    const entries = await Promise.all(
-        unique.map(async (symbol) => [symbol, await getExtendedQuote(symbol)] as const),
-    );
+    const deadline = Date.now() + EXTENDED_QUOTES_DEADLINE_MS;
+    const entries = await mapWithConcurrency(unique, EXTENDED_QUOTES_CONCURRENCY, async (symbol) => {
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) return [symbol, null] as const;
+        const quote = await fetchExtendedQuote(symbol, Math.min(EXTENDED_QUOTE_TIMEOUT_MS, remainingMs));
+        return [symbol, quote] as const;
+    });
     return Object.fromEntries(entries);
 }
