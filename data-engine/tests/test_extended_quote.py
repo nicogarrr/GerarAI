@@ -208,6 +208,118 @@ def test_cache_60_seconds_reclassifies_and_failure_drops_old_price(monkeypatch):
     assert not service.cache
 
 
+def test_concurrent_same_ticker_shares_one_yahoo_flight(monkeypatch):
+    # Estampida en el miss de caché: cabecera de ficha + lote de
+    # Cartera/Watchlist + cotización de alertas piden el mismo símbolo a
+    # la vez. Sin singleflight cada petición lanzaba sus dos llamadas a
+    # Yahoo; con él, una descarga y todos reciben la misma cotización.
+    monkeypatch.setattr(ext_svc, '_redis', lambda: None)
+    monkeypatch.setattr('app.services.extended_quote_service.time.time', lambda: START + 60)
+    service = ExtendedQuoteService()
+    calls = {'intraday': 0, 'daily': 0}
+
+    async def slow_intraday(_ticker):
+        calls['intraday'] += 1
+        await asyncio.sleep(0.05)
+        return deepcopy(chart())
+
+    async def slow_daily(_ticker):
+        calls['daily'] += 1
+        await asyncio.sleep(0.05)
+        return {}
+
+    service.client.extended_chart = slow_intraday
+    service.client.recent_daily_chart = slow_daily
+
+    async def run():
+        return await asyncio.gather(
+            service.get('MSFT'), service.get('msft'), service.get('MSFT'),
+        )
+
+    quotes = asyncio.run(run())
+    assert calls == {'intraday': 1, 'daily': 1}
+    assert len({q.fetched_at for q in quotes}) == 1
+    assert all(q.price is not None for q in quotes)
+
+
+def test_concurrent_different_tickers_still_load_in_parallel(monkeypatch):
+    monkeypatch.setattr(ext_svc, '_redis', lambda: None)
+    monkeypatch.setattr('app.services.extended_quote_service.time.time', lambda: START + 60)
+    service = ExtendedQuoteService()
+    started = []
+
+    async def intraday(ticker):
+        started.append(ticker)
+        await asyncio.sleep(0.05)
+        return deepcopy(chart())
+
+    service.client.extended_chart = intraday
+    service.client.recent_daily_chart = AsyncMock(return_value={})
+
+    async def run():
+        return await asyncio.gather(service.get('MSFT'), service.get('AAPL'))
+
+    asyncio.run(run())
+    assert sorted(started) == ['AAPL', 'MSFT']
+
+
+def test_shared_flight_failure_is_not_cached_and_next_call_retries(monkeypatch):
+    monkeypatch.setattr(ext_svc, '_redis', lambda: None)
+    monkeypatch.setattr('app.services.extended_quote_service.time.time', lambda: START + 60)
+    service = ExtendedQuoteService()
+    calls = {'n': 0}
+
+    async def flaky(_ticker):
+        calls['n'] += 1
+        await asyncio.sleep(0.01)
+        if calls['n'] == 1:
+            raise RuntimeError('Yahoo down')
+        return deepcopy(chart())
+
+    service.client.extended_chart = flaky
+    service.client.recent_daily_chart = AsyncMock(return_value={})
+
+    async def run():
+        failed = await asyncio.gather(service.get('MSFT'), service.get('MSFT'))
+        recovered = await service.get('MSFT')
+        return failed, recovered
+
+    failed, recovered = asyncio.run(run())
+    # Un solo vuelo fallido para los dos esperantes, sin fijar el fallo:
+    # la siguiente petición vuelve a Yahoo y recupera el precio.
+    assert calls['n'] == 2
+    assert all(q.status == 'unavailable' and q.price is None for q in failed)
+    assert recovered.price is not None
+
+
+def test_cancelling_one_waiter_does_not_cancel_shared_flight(monkeypatch):
+    monkeypatch.setattr(ext_svc, '_redis', lambda: None)
+    monkeypatch.setattr('app.services.extended_quote_service.time.time', lambda: START + 60)
+    service = ExtendedQuoteService()
+    calls = {'n': 0}
+
+    async def slow(_ticker):
+        calls['n'] += 1
+        await asyncio.sleep(0.05)
+        return deepcopy(chart())
+
+    service.client.extended_chart = slow
+    service.client.recent_daily_chart = AsyncMock(return_value={})
+
+    async def run():
+        impatient = asyncio.create_task(service.get('MSFT'))
+        patient = asyncio.create_task(service.get('MSFT'))
+        await asyncio.sleep(0.01)
+        impatient.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await impatient
+        return await patient
+
+    quote = asyncio.run(run())
+    assert calls['n'] == 1
+    assert quote.price is not None
+
+
 def test_yahoo_query_contract(monkeypatch):
     seen = []
     def handle(request):
