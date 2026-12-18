@@ -584,23 +584,43 @@ def _published_positive(raw: object) -> float | None:
 
 
 def _reading(source: str, candidate: Candidate, *, stale: bool, rule: str) -> dict:
+    value = _published_positive(candidate.value)
+    base_value = _published_positive(candidate.base_value)
+    expected_value = _published_positive(candidate.expected_value)
+    # Etiqueta canónica esperado/base, la misma en ficha, cartera y memo:
+    # dice QUÉ cifra es el valor canónico, salga de la tesis o del motor.
+    # Antes la tesis no lo decía y el motor decía siempre «valor esperado»
+    # aunque el valor hubiera caído al escenario base por faltar el
+    # esperado: la misma cifra se leía como dos cosas según la pantalla.
+    # Sin base ni esperado de la misma corrida no se afirma ninguno.
+    def _same_figure(figure: float | None) -> bool:
+        return (
+            value is not None
+            and figure is not None
+            and abs(value - figure) <= max(0.01, abs(figure) * 0.001)
+        )
+
+    if _same_figure(expected_value):
+        figure_label = " · valor esperado"
+    elif _same_figure(base_value):
+        figure_label = " · escenario base"
+    else:
+        figure_label = ""
     if source == "tesis":
         label = f"Tesis publicada v{candidate.thesis_version}"
         if stale:
             label += " (antigua)"
+        label += figure_label
     elif source == "motor":
-        label = "Motor de valoración · valor esperado"
+        label = f"Motor de valoración{figure_label}"
     else:
-        label = "Motor de valoración (orientativo) · valor esperado"
+        label = f"Motor de valoración (orientativo){figure_label}"
     if candidate.estimated_inputs:
         label += " · con inputs estimados"
     if candidate.method_label and source != "tesis":
         label += f" · {candidate.method_label}"
     if candidate.warnings and source != "tesis":
         label += " · con avisos del modelo"
-    value = _published_positive(candidate.value)
-    base_value = _published_positive(candidate.base_value)
-    expected_value = _published_positive(candidate.expected_value)
     scenario_range = None
     range_low = _published_positive(candidate.range_low)
     range_high = _published_positive(candidate.range_high)
