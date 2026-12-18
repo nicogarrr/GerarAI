@@ -56,10 +56,10 @@ const COMBINED_WHAT_TITLE = /\b(?:que hace|actividad|descripcion|la empresa (?:y
 const VERDICT_TITLE = /hipotesis|hypothesis|resumen ejecutivo|executive summary|valoracion|valuation|decision|veredicto|verdict/;
 // Lenguaje de veredicto/hipótesis: un párrafo así no describe el negocio,
 // aunque viva en una sección con título de negocio.
-const VERDICT_TEXT = /hipotesis|sin confirmar|no confirmad|valor justo|precio objetivo|infravalorad|sobrevalorad|potencial de (subida|revalorizacion)|margen de seguridad|escenario (base|alcista|bajista)|flujo de caja descontado|recomendamos|fair value|price target|undervalued|overvalued|hypothesis|unconfirmed/;
+const VERDICT_TEXT = /hipotesis|sin confirmar|no confirmad|valor justo|precio objetivo|infravalor\w*|sobrevalor\w*|potencial( de (subida|revalorizacion))?|margen de seguridad|escenario (base|alcista|bajista)|flujo de caja descontado|recomendamos|creemos que|nuestra tesis|la tesis es|el mercado (duda|no reconoce|descuenta|infravalor\w*)|descuento (frente|respecto|del|de un)|cotiza (a|con|por debajo|por encima)|si (logra|consigue|completa|despliega|ejecuta)|podria (valer|duplicar|triplicar)|fair value|price target|undervalued|overvalued|hypothesis|unconfirmed|margin of safety|upside|downside/;
 // Actividad de negocio en el propio párrafo (para secciones combinadas o
 // con título libre del narrador, donde el título no clasifica).
-const BUSINESS_TEXT = /\b(fabrica|produce|opera|vende|ofrece|desarrolla|presta|gestiona|comercializa|distribuye|suministra|construye|alquila|asegura|transporta|extrae|refina|manufactures|operates|sells|provides|develops|offers|manages|supplies|builds|leases|insures)\b|compania de|empresa de|proveedor de|plataforma de|red de|company that|provider of|platform for/;
+const BUSINESS_TEXT = /\b(fabrica|produce|opera|vende|ofrece|desarrolla|presta|gestiona|comercializa|distribuye|suministra|construye|alquila|asegura|transporta|extrae|refina|explota|cultiva|procesa|ensambla|disena|licencia|franquicia|intermedia|manufactures|operates|sells|provides|develops|offers|manages|supplies|builds|leases|insures|designs|licenses|franchises|processes|extracts|transports|underwrites|lends)\b|compania de|empresa de|proveedor de|plataforma de|red de|company that|provider of|platform for/;
 const HOW_TEXT = /cobra|ingresos (por|de|proceden)|revenue (from|comes)|suscripcion|cuota mensual|comision|tarifa|clientes pagan|monetiz|charges|subscription|fees from/;
 const RISKS_TEXT = /riesgo|risk|quema caja|burns cash|necesita financiar|depende de|deuda vence|si el despliegue|if deployment/;
 
@@ -126,7 +126,9 @@ function pick(
 /** ¿Describe actividad, o es veredicto/hipótesis con otro nombre? */
 function describesBusiness(text: string): boolean {
     const normalized = normalize(text);
-    return BUSINESS_TEXT.test(normalized) && !VERDICT_TEXT.test(normalized.slice(0, 240));
+    // La ventana es la del extracto que se pinta (320): un veredicto que
+    // entra en pantalla no puede colarse por empezar tras el carácter 240.
+    return BUSINESS_TEXT.test(normalized) && !VERDICT_TEXT.test(normalized.slice(0, 320));
 }
 
 export function plainSummary(
@@ -147,14 +149,17 @@ export function plainSummary(
         ?? plainExcerpt(thesis.invalidation_criteria?.find((criterion) => criterion.trim().length >= 40));
     // Un título de ingresos solo no describe la actividad. Si es combinado,
     // exige un párrafo de negocio distinto del de ingresos y sin veredicto.
+    // Sin atajo por título: un párrafo de hipótesis dentro de una sección
+    // «La empresa…» respondía a «qué hace» si su veredicto no estaba en la
+    // lista corta. Describir actividad es obligatorio; si la tesis no lo
+    // hace, manda la identidad, no la hipótesis.
     const whatFromThesis = pick(
         pool, used, WHAT_TITLE, BUSINESS_TEXT,
         (c) => {
-            const text = normalize(c.paragraph);
             if (HOW_TITLE.test(c.title)) {
-                return COMBINED_WHAT_TITLE.test(c.title) && describesBusiness(c.paragraph) && !HOW_TEXT.test(text);
+                return COMBINED_WHAT_TITLE.test(c.title) && describesBusiness(c.paragraph) && !HOW_TEXT.test(normalize(c.paragraph));
             }
-            return describesBusiness(c.paragraph) || (WHAT_TITLE.test(c.title) && !VERDICT_TEXT.test(text.slice(0, 240)));
+            return describesBusiness(c.paragraph);
         },
     ) ?? (thesis.executive_summary && describesBusiness(thesis.executive_summary)
         ? plainExcerpt(thesis.executive_summary)
