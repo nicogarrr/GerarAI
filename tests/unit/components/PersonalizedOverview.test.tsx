@@ -734,8 +734,9 @@ describe('PersonalizedOverview', () => {
             trig: [
                 triggered({ createdAt: recent }),
                 triggered({ id: 2, createdAt: recent, severity: 'low', ticker: null, sourceUrl: 'https://x.com/n', alert_type: 'tracked_news', title: 'Noticia sobre META: Lanza algo', eventForm: null, companyName: 'Meta' }),
-                // Crítica publicable: titular verificable + fuente + fecha.
-                triggered({ id: 3, createdAt: recent, ticker: 'ZZZ', sourceUrl: 'https://example.com/noticia-real', severity: 'critical', alert_type: 'news_material_update', eventHeadline: 'Titular real y verificable', eventForm: null }),
+                // Crítica publicable: titular adverso verificable + fuente
+                // + fecha (sin lado adverso confirmado sería alta).
+                triggered({ id: 3, createdAt: recent, ticker: 'ZZZ', sourceUrl: 'https://example.com/noticia-real', severity: 'critical', alert_type: 'news_material_update', eventHeadline: 'ZZZ recorta su previsión anual', eventForm: null }),
                 // Sin evidencia no se publica como crítica: queda pendiente
                 // de revisión y no lleva insignia de severidad.
                 triggered({ id: 4, createdAt: recent, ticker: 'QQQ', sourceUrl: 'https://example.com/sin-evidencia', severity: 'critical', alert_type: 'news_material_update', eventHeadline: null, eventForm: null, title: 'Aviso sin evidencia verificable' }),
@@ -751,7 +752,7 @@ describe('PersonalizedOverview', () => {
         // repite en la tarjeta de Alertas: una sola vez en pantalla.
         expect(screen.getAllByText(/AST SpaceMobile · 8-K/)).toHaveLength(1);
         expect(within(alertsCard).queryByText(/AST SpaceMobile · 8-K/)).not.toBeInTheDocument();
-        expect(within(alertsCard).getByText('Titular real y verificable')).toBeInTheDocument();
+        expect(within(alertsCard).getByText('ZZZ recorta su previsión anual')).toBeInTheDocument();
         expect(screen.getByText('2 reglas activas · muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas')).toBeInTheDocument();
         expect(screen.getAllByText(/Detalle técnico|técnico|Ver|detalle/i).length).toBeGreaterThan(0);
     });

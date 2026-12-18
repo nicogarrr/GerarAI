@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.models.entities import Company, NewsEvent
 from app.services.materiality_service import MaterialityService
+from app.services.news_headline_translation import original_headline
 from app.services.news_story_cluster import (
     StoryClusterIndex,
     StoryGroup,
@@ -20,7 +21,6 @@ from app.services.news_story_cluster import (
     event_signature,
     exact_key,
 )
-from app.services.news_headline_translation import original_headline
 
 NOW = datetime(2026, 12, 18, 12, tzinfo=UTC)
 BODY = (
