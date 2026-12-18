@@ -26,7 +26,6 @@ from app.services.news_relevance import (
     company_is_relevant,
     effective_materiality,
     effective_requires_update,
-    news_genre_tier,
     headline_cites_alias_term,
     headline_cites_company,
     headline_place_only,
@@ -34,6 +33,7 @@ from app.services.news_relevance import (
     headline_subsidiary_brand_only,
     is_generic_market_headline,
     is_promotional_noise,
+    news_genre_tier,
     nonfinancial_noise_reason,
     vinculo_alias_term,
 )
