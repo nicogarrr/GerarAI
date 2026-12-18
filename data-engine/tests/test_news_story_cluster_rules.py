@@ -4,6 +4,7 @@ el criterio documentado en el módulo: ventana de 48 h, mínimo de tokens de
 firma, umbrales Jaccard/contención y la vía de tokens distintivos."""
 
 from datetime import UTC, datetime, timedelta
+from itertools import count
 
 from app.models import Company
 from app.models.entities import NewsEvent
@@ -14,7 +15,6 @@ from app.services.news_story_cluster import (
     StoryClusterIndex,
     StoryGroup,
     _company_tokens,
-    absorb,
     distinctive,
     event_signature,
     exact_key,
@@ -23,6 +23,17 @@ from app.services.news_story_cluster import (
 )
 
 NOW = datetime(2026, 11, 8, 12, tzinfo=UTC)
+
+# Cada nota de un fixture lleva SU URL salvo que el test pruebe la identidad
+# por URL: la misma URL canónica ES el mismo artículo (dedupe por URL) y
+# agruparía aunque la regla bajo prueba (ráfaga, guard de idioma) rechace el
+# par. Compartir «example.com/wire» en todos los eventos escondía la regla
+# que cada test quería aislar (16 fallos preexistentes en 9f293ebf).
+_URL_SEQ = count(1)
+
+
+def _unique_wire_url() -> str:
+    return f"https://example.com/wire/{next(_URL_SEQ)}"
 
 
 def _sig(*tokens: str) -> set[str]:
@@ -116,8 +127,11 @@ class TestSignature:
 
     def test_el_vocabulario_financiero_generico_se_queda_en_la_firma(self):
         # Lo filtra distinctive(), no signature(): forma parte del solape.
+        # La firma singulariza el plural ligero (-s final): earnings ->
+        # earning, results -> result; es el diseño que casa la republicación
+        # en singular con la de plural.
         sig = signature("Earnings results guidance", set())
-        assert sig == {"earnings", "results", "guidance"}
+        assert sig == {"earning", "result", "guidance"}
 
     def test_pliega_tildes_y_descarta_tokens_de_un_caracter(self):
         sig = signature("Acción y inversión a largo plazo", set())
@@ -142,13 +156,25 @@ class TestDistinctive:
     def test_el_generico_financiero_no_distingue_aunque_sea_largo(self):
         assert distinctive(_sig("resultados", "trimestral", "recomendacion")) == set()
 
+    def test_el_generico_en_forma_stemmed_tampoco_distingue(self):
+        # Regresión: la firma llega singularizada y el vocabulario genérico
+        # estaba solo en plural, así que «earning»/«resultado»/«holding»
+        # contaban como distintivos y dos historias que solo comparten
+        # vocabulario financiero común se juntaban por la vía distintiva.
+        sig = signature("Earnings holdings acciones resultados analistas inversores", set())
+        assert distinctive(sig) == set()
+        sig_a = signature("Earnings holdings fotovoltaica desplome aranceles", set())
+        sig_b = signature("Earnings holdings chip rally guidance", set())
+        assert not same_story(sig_a, sig_b, NOW, NOW)
+
 
 class TestExactKey:
     def test_insensible_a_mayusculas_tildes_y_signos(self):
         assert exact_key("¡Tesla Cae un 3%!") == exact_key("tesla   cae un 3%")
 
     def test_colapsa_espacios_y_descarta_lo_no_alfanumerico(self):
-        assert exact_key("  Nvidia  —  resultados  ") == "nvidia resultados"
+        # exact_key también singulariza: la republicación en plural casa con la de singular.
+        assert exact_key("  Nvidia  —  resultados  ") == "nvidia resultado"
 
 
 def _event(title: str, translation: str | None = None) -> NewsEvent:
@@ -178,7 +204,8 @@ class TestEventSignature:
         )
         sig = event_signature(event, None)
         # Tokens de los dos idiomas: la firma no queda en un solo idioma.
-        assert "announces" in sig and "alianza" in sig
+        # announces -> announce (stem -s); alianza viene de la traducción.
+        assert "announce" in sig and "alianza" in sig
         assert "fotovoltaica" in sig
 
     def test_traduccion_con_huella_obsoleta_se_ignora(self):
@@ -186,7 +213,7 @@ class TestEventSignature:
         event.metadata_["headline_translation"]["fingerprint"] = "0" * 64
         sig = event_signature(event, None)
         assert "traducido" not in sig
-        assert "announces" in sig
+        assert "announce" in sig  # announces -> announce (stem -s)
 
     def test_sin_traduccion_usa_el_titular_original(self):
         event = _event("Solo titular original disponible")
@@ -218,10 +245,13 @@ class TestRafagaMultilingueMismoMinuto:
             currency="USD", company_type="holding", valuation_model="unassigned",
         )
 
-    def _wire_event(self, title: str, date: datetime, source: str = "Business Wire") -> NewsEvent:
+    def _wire_event(
+        self, title: str, date: datetime, source: str = "Business Wire",
+        url: str | None = None,
+    ) -> NewsEvent:
         return NewsEvent(
             tenant_id=1, company_id=self._company().id, title=title, source=source,
-            url="https://example.com/wire", date=date,
+            url=url or _unique_wire_url(), date=date,
             metadata_={"connector": "rss", "date_source": "source"},
         )
 
@@ -232,7 +262,7 @@ class TestRafagaMultilingueMismoMinuto:
             sig = event_signature(event, company)
             group = index.find(event, company, sig)
             if group is not None:
-                absorb(group, event)
+                index.absorb(group, event, sig)
             else:
                 index.add(StoryGroup(event=event, company=company, signature=sig, text_key=exact_key(original_headline(event))))
                 visibles += 1
@@ -314,7 +344,7 @@ class TestRafagaMultilingueMismoMinuto:
             sig = event_signature(event, None)
             group = index.find(event, None, sig)
             if group is not None:
-                absorb(group, event)
+                index.absorb(group, event, sig)
             else:
                 index.add(StoryGroup(event=event, company=None, signature=sig, text_key=exact_key(original_headline(event))))
                 visibles += 1
@@ -370,6 +400,25 @@ class TestRafagaMultilingueMismoMinuto:
             ]
             assert self._cluster(events, company) == 2, source
 
+    def test_misma_url_canonica_agrupa_aunque_la_rafaga_rechace(self):
+        # La identidad por URL no se debilita al dar URLs únicas a los demás
+        # fixtures: mismo artículo re-ingerido (tracking aparte) con titular
+        # reescrito, otra fuente y otro minuto sigue siendo UNA fila.
+        company = self._company()
+        base = NOW.replace(hour=20, minute=14, second=0, microsecond=0)
+        events = [
+            self._wire_event(
+                "Acme reports record fourth quarter revenue and raises outlook",
+                base, url="https://example.com/wire/nota-1",
+            ),
+            self._wire_event(
+                "Quarterly outlook raised after strong demand across regions",
+                base.replace(minute=40), source="PR Newswire",
+                url="https://www.example.com/wire/nota-1?utm_source=feed",
+            ),
+        ]
+        assert self._cluster(events, company) == 1
+
     def test_manual_mismo_minuto_no_agrupa(self):
         # Entradas humanas rapidas sobre la misma empresa no son ráfaga.
         company = self._company()
@@ -399,7 +448,7 @@ class TestGuardInglesDensoRafaga:
     def _event(self, title: str, date: datetime) -> NewsEvent:
         return NewsEvent(
             tenant_id=1, company_id=self._company().id, title=title, source="Business Wire",
-            url="https://example.com/wire", date=date,
+            url=_unique_wire_url(), date=date,
             metadata_={"connector": "rss", "date_source": "source"},
         )
 
@@ -413,7 +462,7 @@ class TestGuardInglesDensoRafaga:
             sig = event_signature(event, company)
             group = index.find(event, company, sig)
             if group is not None:
-                absorb(group, event)
+                index.absorb(group, event, sig)
             else:
                 index.add(StoryGroup(event=event, company=company, signature=sig, text_key=exact_key(original_headline(event))))
                 visibles += 1
