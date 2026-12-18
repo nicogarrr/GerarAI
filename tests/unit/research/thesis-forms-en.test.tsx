@@ -43,6 +43,6 @@ describe('thesis forms in English', () => {
     render(<LocaleProvider locale="en"><ThesisApproveButton ticker="TEST" latestStatus="insufficient_data" latestVersion={3} /></LocaleProvider>);
     expect(screen.getByRole('button', { name: 'Approve thesis' })).toBeDisabled();
     expect(screen.getByText('v3 cannot be published: insufficient data.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();
   });
 });
