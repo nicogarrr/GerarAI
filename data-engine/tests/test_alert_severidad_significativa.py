@@ -109,3 +109,30 @@ def test_severidad_del_aviso_no_hereda_alta_de_un_hecho_neutro():
     assert alert_severity(9, "positive") == "high"
     assert alert_severity(5, "neutral") == "medium"
     assert alert_severity(3, "negative") == "low"
+
+
+def test_titular_adverso_grave_sigue_critica():
+    # Espejo backend de los casos de triggered-groups: previsión en
+    # singular y hecho grave (dimisión/investigación/retirada) confirman
+    # el lado adverso; un titular verificado sin dirección, no.
+    rows = triage([
+        _news(1, headline="NVIDIA recorta su previsión anual"),
+        _news(2, company_id=8, ticker="SAN",
+              headline="Santander nombra consejero delegado tras la dimisión del anterior",
+              source_url="https://example.com/dimision"),
+        _news(3, company_id=9, ticker="SAN",
+              headline="Santander, investigada por fraude en la venta de productos",
+              source_url="https://example.com/fraude"),
+        _news(4, company_id=10, ticker="SAN",
+              headline="Santander retrasa el lanzamiento y retira el producto del mercado",
+              source_url="https://example.com/retira"),
+        _news(5, company_id=11, ticker="META",
+              headline="Company chief executive dies after a long illness",
+              source_url="https://example.com/ceo"),
+        _news(6, company_id=12, ticker="MSFT",
+              headline="Titular real verificable sin dirección",
+              source_url="https://example.com/neutro"),
+    ], NOW)
+    by_id = {row.id: row for row in rows}
+    assert [by_id[i].effective_severity for i in range(1, 6)] == ["critical"] * 5
+    assert by_id[6].effective_severity == "high"
