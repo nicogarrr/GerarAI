@@ -161,12 +161,13 @@ def test_own_published_thesis_is_not_marked_shared(world):
     assert batch["latest_thesis"]["shared"] is False
 
 
-def test_own_non_published_latest_falls_back_to_the_shared_published(world):
+def test_latest_workspace_prefers_own_draft_to_shared_publication(world):
     session_for, (a, b) = world
     _add(session_for, a, 1, "published", "publicada de A")
     _add(session_for, b, 2, "draft", "borrador propio de B")
     out = _latest(session_for(b))
-    assert out["executive_summary"] == "publicada de A" and out["shared"] is True
+    assert out["executive_summary"] == "borrador propio de B"
+    assert (out["version"], out["status"], out["shared"]) == (2, "draft", False)
 
 
 def test_shared_payload_hides_private_inputs(world):
@@ -245,20 +246,21 @@ def test_own_older_published_beats_the_shared_one_in_the_snapshot(world):
         service.build_many(db, [company])[company.id].model_dump(mode="json"),
     ):
         assert snap["latest_thesis"]["shared"] is False
-        assert snap["latest_thesis"]["version"] == 2
+        assert snap["latest_thesis"]["version"] == 1
+        assert snap["latest_thesis"]["status"] == "published"
 
 
-def test_shared_only_when_the_tenant_has_no_published_of_its_own(world):
+def test_snapshot_shared_when_tenant_has_only_draft_but_workspace_keeps_draft(world):
     session_for, (a, b) = world
     _add(session_for, b, 1, "draft", "solo borrador de B")
     _add(session_for, a, 4, "published", "de A")
     out = _latest(session_for(b))
-    assert out["shared"] is True and out["version"] == 4
+    assert (out["version"], out["status"], out["shared"]) == (1, "draft", False)
     db = session_for(b)
     company = db.query(Company).filter(Company.ticker == TICKER).one()
     service = CompanySnapshotService()
-    assert service._published_theses_by_scope(db, [company.id])[1] == set()
-    assert service._published_theses_by_scope(db, []) == ({}, set())
+    assert service._published_theses_by_scope(db, [company.id])[1] == {}
+    assert service._published_theses_by_scope(db, []) == ({}, {})
     assert service.build(db, company).latest_thesis.shared is True
 
 
@@ -270,7 +272,7 @@ def test_session_without_tenant_never_owns_a_published_thesis(world):
     db.info.pop("tenant_id")
     service = CompanySnapshotService()
     shared, own = service._published_theses_by_scope(db, [company.id])
-    assert own == set()
+    assert own == {}
     assert shared[company.id].version == 4
 
 
@@ -290,8 +292,8 @@ def test_null_tenant_rows_are_not_own_for_a_session_without_tenant(world):
     db.info.pop("tenant_id")
     service = CompanySnapshotService()
     shared, own = service._published_theses_by_scope(db, [company.id])
-    assert own == set()
+    assert own == {}
     assert shared[company.id].version == 7
     # con tenant activo, la fila NULL tampoco es propia
     db.info["tenant_id"] = a
-    assert service._published_theses_by_scope(db, [company.id])[1] == set()
+    assert service._published_theses_by_scope(db, [company.id])[1] == {}
