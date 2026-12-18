@@ -85,12 +85,15 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
     const fmt = useFormat();
     const { formatMarketDate, formatNumber } = fmt;
     const [retry, setRetry] = useState(0);
+    const [cooldown, setCooldown] = useState<{ until: number; ready: boolean } | null>(() =>
+        snapshot.historyRetryAt === undefined ? null : { until: snapshot.historyRetryAt, ready: false },
+    );
     const [range, setRange] = useState<CompanyChartRange>(defaultRange);
     const [chartType, setChartType] = useState<'line' | 'candles'>(defaultChartType);
     const daily = useMemo(() => normalizeChartPriceUnits(cleanBars(snapshot.history), { ticker: snapshot.ticker, currency: snapshot.currency, candleCurrency: snapshot.historyCurrency }), [snapshot.history, snapshot.ticker, snapshot.currency, snapshot.historyCurrency]);
     const bars = daily.bars;
     const [remote, setRemote] = useState<{ range: CompanyChartRange; attempt: number; data: CompanyChartHistory | null } | null>(null);
-    const response = remote?.range === range && remote.attempt === retry ? remote : null;
+    const response = remote?.range === range && (remote.attempt === retry || (cooldown && remote.data?.bars.length)) ? remote : null;
     const requestState = !response ? 'loading' : response.data ? 'ready' : 'error';
     const localRange = range === '1M' || range === '6M' || range === 'YTD' || range === '1A';
     const localRangeBars = useMemo(
@@ -102,14 +105,28 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
     // 1M/6M/YTD/1A cuando la serie guardada es insuficiente.
     const needsRemote = !localRange || localRangeBars.length < 2;
     useEffect(() => {
-        if (!needsRemote) return;
+        if (!needsRemote || cooldown) return;
         let cancelled = false;
         getCompanyChartHistory(snapshot.ticker, range).then((data) => {
             if (cancelled) return;
+            if (data.retryAt !== undefined) setCooldown({ until: data.retryAt, ready: false });
             setRemote({ range, attempt: retry, data });
         }).catch(() => { if (!cancelled) setRemote({ range, attempt: retry, data: null }); });
         return () => { cancelled = true; };
-    }, [snapshot.ticker, range, needsRemote, retry]);
+    }, [snapshot.ticker, range, needsRemote, retry, cooldown]);
+    const retryAt = cooldown?.until;
+    useEffect(() => {
+        if (retryAt === undefined) return;
+        let timer: ReturnType<typeof setTimeout>;
+        const schedule = () => {
+            timer = setTimeout(() => {
+                if (Date.now() < retryAt) schedule();
+                else setCooldown((current) => current?.until === retryAt ? { ...current, ready: true } : current);
+            }, Math.min(2_147_483_647, Math.max(0, retryAt - Date.now())));
+        };
+        schedule();
+        return () => clearTimeout(timer);
+    }, [retryAt]);
     const remotePrices = useMemo(() => normalizeChartPriceUnits(response?.data?.bars ?? [], { ticker: snapshot.ticker, currency: snapshot.currency, candleCurrency: response?.data?.currency ?? null }), [response, snapshot.ticker, snapshot.currency]);
     const [sinceBuy, setSinceBuy] = useState(false);
     const [chartEvents, setChartEvents] = useState<{ key: string; data: ChartEvents } | null>(null);
@@ -363,7 +380,13 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
                         </div>
                         {!candlesAvailable ? <span className="text-xs text-gray-500">{t('research.chart.candlesUnavailable')}</span> : null}
                     </div>
-                    {needsRemote && requestState === 'loading' ? <div className="grid h-[340px] place-items-center text-xs text-gray-500 sm:h-[440px] xl:h-[520px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[340px] place-items-center text-sm text-gray-500 sm:h-[440px] xl:h-[520px]" role="alert">
+                    {cooldown && (needsRemote || (!cooldown.ready && visible.length > 0)) ? <div className={needsRemote && visible.length === 0 ? 'grid h-[340px] place-items-center text-sm text-gray-500 sm:h-[440px] xl:h-[520px]' : 'mb-3 text-sm text-gray-500'}>
+                        <div className="text-center">
+                            <p role="status">{t(cooldown.ready ? 'research.chart.rangeRetryReady' : 'research.chart.rangeTemporarilyLimited')}</p>
+                            {needsRemote ? <button type="button" disabled={!cooldown.ready} className="mt-2 min-h-11 rounded-md border border-gray-700 px-4 text-gray-200 hover:bg-gray-800 disabled:opacity-50" onClick={() => { setCooldown(null); setRetry((count) => count + 1); }}>{t('common.actions.retry')}</button> : null}
+                        </div>
+                    </div> : null}
+                    {needsRemote && cooldown && visible.length === 0 ? null : needsRemote && requestState === 'loading' ? <div className="grid h-[340px] place-items-center text-xs text-gray-500 sm:h-[440px] xl:h-[520px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[340px] place-items-center text-sm text-gray-500 sm:h-[440px] xl:h-[520px]" role="alert">
                         <div className="text-center">
                             <p>{t('research.chart.rangeError')}</p>
                             <button type="button" className="mt-2 min-h-11 rounded-md border border-gray-700 px-4 text-gray-200 hover:bg-gray-800" onClick={() => setRetry((count) => count + 1)}>{t('common.actions.retry')}</button>

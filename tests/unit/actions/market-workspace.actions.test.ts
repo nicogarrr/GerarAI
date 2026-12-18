@@ -182,6 +182,15 @@ describe('getCompanyMarketSnapshot', () => {
         expect(snap.historyCurrency).toBeNull();
     });
 
+    it('lleva al gráfico el plazo del snapshot sin borrar sus velas anteriores', async () => {
+        quoteSymbolFor.mockReturnValue('AAPL');
+        const history = [{ date: '2026-10-26', close: 150 }];
+        normalizeChartCandles.mockReturnValue(history);
+        const retryAt = Date.now() + 30_000;
+        getCandles.mockResolvedValue({ s: 'ok', c: [150], source: 'Yahoo Finance', currency: 'USD', retryAt });
+        await expect(getCompanyMarketSnapshot('AAPL')).resolves.toMatchObject({ history, historyRetryAt: retryAt, historySource: 'Yahoo Finance', historyCurrency: 'USD' });
+    });
+
     it('fixture E2E activo -> devuelve el fixture sin tocar proveedores', async () => {
         isE2EMarketFixtureEnabled.mockReturnValue(true);
         const snap = await getCompanyMarketSnapshot('E2E');

@@ -1456,6 +1456,8 @@
     "seriesSource": "serie de velas {source}",
     "loadingRange": "Cargando rango {range}",
     "rangeError": "No se pudo cargar este rango",
+    "rangeTemporarilyLimited": "El historial está temporalmente limitado.",
+    "rangeRetryReady": "Ya puedes reintentar este rango.",
     "rangeAria": "Rango del gráfico",
     "range1D": "1D",
     "range5D": "5D",

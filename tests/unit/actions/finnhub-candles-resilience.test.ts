@@ -99,7 +99,8 @@ describe('getCandles: un abort de 8 s no deja la ficha sin velas (5-nov-2026)', 
         const [first, second] = await both;
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(first.c).toEqual([10, 11]);
-        expect(second.c).toEqual([10, 11]);
+        expect(second.c).toEqual([11]);
+        expect(second.t).toEqual([1_731_000_000]);
     });
 
     it('un 403 de Finnhub se recuerda por símbolo y no se repaga en otro rango', async () => {
@@ -125,6 +126,105 @@ describe('getCandles: un abort de 8 s no deja la ficha sin velas (5-nov-2026)', 
         expect(result.s).toBe('no_data');
         expect(result.c).toEqual([]);
         expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([503, 429])('no reintenta en caliente al recibir %s con Retry-After', async (status) => {
+        const { getCandles } = await loadModule(undefined);
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(1_762_000_000_000);
+        try {
+            const request = vi.fn().mockImplementation(() => new Response(null, {
+                status, headers: { 'Retry-After': '37' },
+            }));
+            vi.stubGlobal('fetch', request);
+            const result = await getCandles('CHTR', 1_730_000_000, 1_762_000_000);
+            expect(result).toMatchObject({ s: 'no_data', c: [], retryAt: 1_762_000_037_000 });
+            clock.mockReturnValue(1_762_000_005_000);
+            await expect(getCandles('CHTR', 1_730_000_030, 1_762_000_060)).resolves.toMatchObject({ retryAt: 1_762_000_037_000 });
+            await expect(getCandles('CHTR', 1_761_000_000, 1_762_000_060, '60')).resolves.toMatchObject({ retryAt: 1_762_000_037_000 });
+            expect(request).toHaveBeenCalledTimes(1);
+            clock.mockReturnValue(1_762_000_037_000);
+            request.mockResolvedValueOnce(okResponse());
+            const recovered = await getCandles('CHTR', 1_730_000_000, 1_762_000_000);
+            expect(recovered).toMatchObject({s: 'ok', c: [10, 11]});
+            expect(recovered).not.toHaveProperty('retryAt');
+            expect(request).toHaveBeenCalledTimes(2);
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    it('conserva una fecha HTTP de la pausa y la última serie buena no pierde su fuente', async () => {
+        const { getCandles } = await loadModule(undefined);
+        const now = 1_762_000_000_000;
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            const request = vi.fn().mockResolvedValueOnce(okResponse());
+            vi.stubGlobal('fetch', request);
+            await getCandles('CHTR', 1_730_000_000, 1_762_000_000);
+            clock.mockReturnValue(now + 16 * 60_000);
+            const retryAt = now + 16 * 60_000 + 15_000;
+            request.mockImplementation(() => Promise.resolve(new Response(null, {
+                status: 503, headers: { 'Retry-After': new Date(retryAt).toUTCString() },
+            })));
+            await expect(getCandles('TEST', 1_730_000_000, 1_762_000_000)).resolves.toMatchObject({ s: 'no_data', retryAt });
+            await expect(getCandles('CHTR', 1_730_000_000, 1_762_000_000)).resolves.toMatchObject({ s: 'ok', c: [10, 11], source: 'Yahoo Finance', retryAt });
+            await expect(getCandles('CHTR', 1_730_000_030, 1_762_000_000)).resolves.toMatchObject({ c: [11], source: 'Yahoo Finance', retryAt });
+            expect(request).toHaveBeenCalledTimes(3); // semilla, presión sin copia, presión con copia
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    it.each([[5, 30], [30, 5]])('rangos D/60 ya en vuelo: conserva el mayor plazo de %s y %s s', async (firstSeconds, secondSeconds) => {
+        const { getCandles } = await loadModule(undefined);
+        const start = 1_762_000_000_000;
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+        const responses = new Map<string, (response: Response) => void>();
+        try {
+            const request = vi.fn((url: string) => new Promise<Response>((resolve) => {
+                responses.set(new URL(url).searchParams.get('resolution')!, resolve);
+            }));
+            vi.stubGlobal('fetch', request);
+            const daily = getCandles('CHTR', 1_730_000_000, 1_762_000_000, 'D');
+            const hourly = getCandles('CHTR', 1_761_000_000, 1_762_000_000, '60');
+            await vi.waitFor(() => expect(responses.size).toBe(2));
+            const limit = (seconds: number) => new Response(null, { status: 503, headers: { 'Retry-After': String(seconds) } });
+            responses.get('D')!(limit(firstSeconds));
+            expect((await daily).retryAt).toBe(start + firstSeconds * 1000);
+            responses.get('60')!(limit(secondSeconds));
+            const honored = (await hourly).retryAt;
+            clock.mockReturnValue(start + 5000);
+            // El stub no deja la prueba colgada si hubo un GET prematuro.
+            request.mockResolvedValueOnce(new Response(JSON.stringify(okPayload)));
+            const followup = await getCandles('CHTR', 1_730_000_000, 1_762_000_000, 'D');
+            expect({ honored, retryAt: followup.retryAt, requests: request.mock.calls.length }).toEqual({
+                honored: start + 30_000, retryAt: start + 30_000, requests: 2,
+            });
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    it('la pausa de un usuario y listado no bloquea a otro usuario ni otro símbolo', async () => {
+        const { getCandles } = await loadModule(undefined);
+        const request = vi.fn().mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '30' } }))
+            .mockImplementation(() => okResponse());
+        vi.stubGlobal('fetch', request);
+        await expect(getCandles('CHTR', 1_730_000_000, 1_762_000_000)).resolves.toHaveProperty('retryAt');
+        await expect(getCandles('TEST', 1_730_000_000, 1_762_000_000)).resolves.not.toHaveProperty('retryAt');
+        requireAuthenticatedUser.mockResolvedValueOnce({ id: 'tenant-two' });
+        await expect(getCandles('CHTR', 1_730_000_000, 1_762_000_000)).resolves.not.toHaveProperty('retryAt');
+        expect(request).toHaveBeenCalledTimes(3);
+    });
+
+    it('una ventana 404 conocida no se reintenta ni se anuncia como pausa', async () => {
+        const { getCandles } = await loadModule(undefined);
+        const request = vi.fn().mockImplementation(() => new Response(null, { status: 404 }));
+        vi.stubGlobal('fetch', request);
+        const result = await getCandles('CHTR', 1_730_000_000, 1_762_000_000);
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(result).toMatchObject({ s: 'no_data', c: [], emptyWindow: true });
+        expect(result).not.toHaveProperty('retryAt');
     });
 
     it('un 403 de Finnhub cae al fallback y lo cachea para la siguiente', async () => {
