@@ -818,6 +818,8 @@
       "staleCash": "la caja de una foto del tramo es de un extracto antiguo y quedó fuera del patrimonio: sincroniza tu bróker o importa un extracto posterior para calcularlo",
       "unvaluedPositions": "una foto del tramo tiene posiciones sin valorar y su patrimonio no es comparable: refresca los precios para calcularlo",
       "nonPositiveStart": "el patrimonio inicial del tramo no es positivo: hace falta una foto inicial con patrimonio positivo para calcularlo",
+      "multipleRoots": "los flujos admiten varias tasas válidas; no se muestra una como si fuera la única",
+      "unverifiedRoots": "no se pudo verificar que estos flujos tengan una única tasa",
       "noRoot": "la TIR no converge con los flujos registrados: revisa las aportaciones y retiradas del tramo",
       "misalignedReturns": "los retornos diarios no cuadran con las fotos del tramo: sincroniza o importa un extracto reciente para reconstruir el tramo",
       "nonFiniteReturn": "un retorno diario del tramo no es un número válido: sincroniza o importa un extracto reciente para reconstruir el tramo",
@@ -1335,6 +1337,8 @@
       "staleCashBalance": "la foto de caja es anterior a movimientos posteriores y ya no es la caja de hoy",
       "shortPeriod": "el periodo con flujos es menor de 30 días y anualizarlo no sería comparable",
       "insufficientCashflows": "faltan flujos de caja en el registro de transacciones",
+      "multipleRoots": "los flujos admiten varias tasas válidas; no se muestra una como si fuera la única",
+      "unverifiedRoots": "no se pudo verificar que estos flujos tengan una única tasa",
       "noRoot": "no converge con los flujos registrados",
       "default": "sin flujos suficientes en el registro de transacciones"
     },

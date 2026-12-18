@@ -19,6 +19,10 @@ test('XIRR «N/D» reason follows the chosen language', () => {
   assert.equal(xirrUnavailableReason('no_xirr_root'), 'no converge con los flujos registrados');
   assert.equal(xirrUnavailableReason(null), 'sin flujos suficientes en el registro de transacciones');
   assert.equal(xirrUnavailableReason('toString', en), 'not enough cash flows in the transaction record');
+  assert.match(xirrUnavailableReason('multiple_xirr_roots', en), /several valid rates/);
+  assert.match(xirrUnavailableReason('multiple_xirr_roots'), /varias tasas válidas/);
+  assert.match(xirrUnavailableReason('unverified_xirr_roots', en), /could not be verified/);
+  assert.match(xirrUnavailableReason('unverified_xirr_roots'), /no se pudo verificar/);
 });
 
 test('alert channel and delivery labels follow the chosen language', () => {

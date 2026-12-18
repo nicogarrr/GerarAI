@@ -14,9 +14,8 @@ ver docs de huecos): enseñar las dos rentabilidades lado a lado.
 - Efecto timing = MWRR - TWRR anualizado: positivo si aportar cuando se
   aportó ayudó frente a estar siempre invertido.
 
-Sin dependencias nuevas: XIRR por bisección en el mismo intervalo
-[-99,99 %, +1.000 %] que el XIRR de inteligencia
-(``portfolio_intelligence_service.solve_xirr``): los mismos flujos dan la
+Sin dependencias nuevas: solver XIRR compartido con Inteligencia en el
+intervalo [-99,99 %, +1.000 %]. Los mismos flujos dan la
 misma cifra —o la misma ausencia de cifra— en Inicio, Cartera e
 Inteligencia. Nada se inventa: sin tramo continuo, con divisa base
 cambiante, con flujos ambiguos o desconocidos, con una foto incompleta
@@ -33,6 +32,8 @@ from collections.abc import Sequence
 from datetime import date
 from statistics import fmean, stdev
 from typing import Any
+
+from app.services.portfolio_xirr import solve_xirr
 
 MIN_DAYS_TO_ANNUALIZE = 30
 # ACT/365, la misma convención canónica del XIRR de inteligencia
@@ -71,17 +72,6 @@ _INCOMPLETE_SNAPSHOT_BLOCKERS = (
     "cash_stale_forward",
     "positions_only",
 )
-
-# Intervalo canónico del XIRR, el mismo de inteligencia: por debajo de
-# -99,99 % el descuento explota y por encima de +1.000 % anual la cifra
-# no es una rentabilidad útil. Antes este solver buscaba hasta +10.000 %
-# en una rejilla gruesa: una ganancia del 2.000 % en un año salía como
-# MWRR titular mientras Inteligencia decía «no converge», y con dos
-# raíces (10 % y 20 %) la rejilla devolvía la primera mientras
-# Inteligencia no publicaba ninguna.
-_XIRR_LOW = -0.9999
-_XIRR_HIGH = 10.0
-
 
 TRADING_DAYS_PER_YEAR = 252
 
@@ -136,58 +126,9 @@ def sharpe_ratio(
     return fmean(excess) / deviation * math.sqrt(periods)
 
 
-def _xirr_npv(flows: list[tuple[date, float]], origin: date, rate: float) -> float:
-    try:
-        return sum(
-            amount / (1.0 + rate) ** ((day - origin).days / _DAYS_PER_YEAR)
-            for day, amount in flows
-        )
-    except OverflowError:
-        # Tasa pegada a -100 % y plazo largo: el término dominante es el
-        # flujo más lejano; su signo es el del VAN (solo se usa el signo).
-        return math.copysign(math.inf, flows[-1][1])
-
-
 def xirr(cashflows: Sequence[tuple[date, float]]) -> float | None:
-    """TIR anual (ACT/365) de flujos fechados; None si no hay raíz única
-    afirmable en [-99,99 %, +1.000 %].
-
-    Misma semántica que ``solve_xirr`` de inteligencia (bisección sobre el
-    intervalo canónico): si el VAN tiene el mismo signo en los dos
-    extremos no se publica cifra —con dos raíces, p. ej. -100, +230 al
-    año y -132 a los dos años (raíces 10 % y 20 % exactas), no hay UNA
-    rentabilidad que enseñar— y fuera del intervalo tampoco (ganancia
-    del 2.000 % en un año: raíz 20,0 > 10). Dentro, la bisección elige
-    la misma raíz que Inteligencia para los mismos flujos.
-    """
-    flows = [
-        (day, float(amount)) for day, amount in cashflows
-        if amount and math.isfinite(float(amount))
-    ]
-    if len(flows) != sum(1 for _, amount in cashflows if amount):
-        # Un flujo NaN/infinito no es un cero: sin raiz afirmable.
-        return None
-    if len(flows) < 2:
-        return None
-    flows.sort(key=lambda item: item[0])
-    origin = flows[0][0]
-    if flows[-1][0] == origin:
-        return None
-    if not (any(amount < 0 for _, amount in flows) and any(amount > 0 for _, amount in flows)):
-        return None
-    low, high = _XIRR_LOW, _XIRR_HIGH
-    if _xirr_npv(flows, origin, low) * _xirr_npv(flows, origin, high) > 0:
-        return None
-    middle = low
-    for _ in range(200):
-        middle = (low + high) / 2
-        if abs(_xirr_npv(flows, origin, middle)) < 1e-8:
-            break
-        if _xirr_npv(flows, origin, low) * _xirr_npv(flows, origin, middle) <= 0:
-            high = middle
-        else:
-            low = middle
-    return middle
+    """TIR anual verificable de los flujos fechados (ACT/365)."""
+    return solve_xirr(cashflows)[0]
 
 
 def _annualize(cumulative: float | None, days: int) -> float | None:
@@ -328,9 +269,12 @@ def performance_from_segment(
         result["status"] = "ok"
         result["reason"] = "tramo_corto_sin_anualizar"
         return result
-    mwrr = xirr(flows)
+    mwrr, method = solve_xirr(flows)
     if mwrr is None:
-        result["reason"] = "xirr_sin_raiz"
+        result["reason"] = {
+            "multiple_roots": "xirr_varias_raices",
+            "unverified_roots": "xirr_raiz_no_verificable",
+        }.get(method, "xirr_sin_raiz")
         return result
     result["status"] = "ok"
     result["mwrr_xirr"] = mwrr

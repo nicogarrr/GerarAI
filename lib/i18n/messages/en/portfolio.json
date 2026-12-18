@@ -818,6 +818,8 @@
       "staleCash": "cash in a snapshot of the stretch comes from an old statement and was left out of net worth: sync your broker or import a later statement to compute it",
       "unvaluedPositions": "a snapshot in the stretch has unvalued positions and its net worth is not comparable: refresh prices to compute it",
       "nonPositiveStart": "net worth at the start of the stretch is not positive: an opening snapshot with positive net worth is needed to compute it",
+      "multipleRoots": "the cash flows have several valid rates; no single rate is shown",
+      "unverifiedRoots": "a unique rate could not be verified for these cash flows",
       "noRoot": "the IRR does not converge with the recorded flows: review the deposits and withdrawals in the stretch",
       "misalignedReturns": "daily returns do not line up with the snapshots in the stretch: sync or import a recent statement to rebuild the stretch",
       "nonFiniteReturn": "a daily return in the stretch is not a valid number: sync or import a recent statement to rebuild the stretch",
@@ -1335,6 +1337,8 @@
       "staleCashBalance": "the cash snapshot predates later movements and is no longer today's cash",
       "shortPeriod": "the period with cash flows is under 30 days and annualizing it would not be comparable",
       "insufficientCashflows": "cash flows are missing from the transaction record",
+      "multipleRoots": "the cash flows have several valid rates; no single rate is shown",
+      "unverifiedRoots": "a unique rate could not be verified for these cash flows",
       "noRoot": "it does not converge with the recorded cash flows",
       "default": "not enough cash flows in the transaction record"
     },

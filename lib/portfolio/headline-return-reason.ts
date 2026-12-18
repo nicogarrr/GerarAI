@@ -18,6 +18,8 @@ const REASON_KEYS: Record<string, Parameters<TranslateFn>[0]> = {
     caja_antigua: 'portfolio.tearsheetExtra.performanceReasons.staleCash',
     posiciones_sin_valorar: 'portfolio.tearsheetExtra.performanceReasons.unvaluedPositions',
     nav_inicial_no_positivo: 'portfolio.tearsheetExtra.performanceReasons.nonPositiveStart',
+    xirr_varias_raices: 'portfolio.tearsheetExtra.performanceReasons.multipleRoots',
+    xirr_raiz_no_verificable: 'portfolio.tearsheetExtra.performanceReasons.unverifiedRoots',
     xirr_sin_raiz: 'portfolio.tearsheetExtra.performanceReasons.noRoot',
     // Motivos que el motor ya emitía y caían al genérico «faltan fotos»:
     // cada uno dice qué hay que corregir para poder calcularlo.
