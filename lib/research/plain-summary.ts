@@ -23,7 +23,11 @@ import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
  * distintos), el resumen ejecutivo solo vale si describe actividad y no
  * abre con veredicto, y si la tesis no describe el negocio se usa la
  * identidad ya existente de la empresa (nombre + clasificación
- * sector/industria del snapshot, sin LLM), declarando su origen.
+ * sector/industria del snapshot, sin LLM), declarando su origen. La
+ * descripción vale también en forma nominal («Banco comercial…»,
+ * «Biotecnológica en fase clínica…») y un párrafo que mezcla negocio e
+ * hipótesis aporta solo sus frases de actividad: la hipótesis nunca se
+ * pinta como negocio, en ningún tipo de empresa.
  */
 export type PlainSummary = {
     what: string | null;
@@ -56,10 +60,14 @@ const COMBINED_WHAT_TITLE = /\b(?:que hace|actividad|descripcion|la empresa (?:y
 const VERDICT_TITLE = /hipotesis|hypothesis|resumen ejecutivo|executive summary|valoracion|valuation|decision|veredicto|verdict/;
 // Lenguaje de veredicto/hipótesis: un párrafo así no describe el negocio,
 // aunque viva en una sección con título de negocio.
-const VERDICT_TEXT = /hipotesis|sin confirmar|no confirmad|valor justo|precio objetivo|infravalor\w*|sobrevalor\w*|potencial( de (subida|revalorizacion))?|margen de seguridad|escenario (base|alcista|bajista)|flujo de caja descontado|recomendamos|creemos que|nuestra tesis|la tesis es|el mercado (duda|no reconoce|descuenta|infravalor\w*)|descuento (frente|respecto|del|de un)|cotiza (a|con|por debajo|por encima)|si (logra|consigue|completa|despliega|ejecuta)|podria (valer|duplicar|triplicar)|fair value|price target|undervalued|overvalued|hypothesis|unconfirmed|margin of safety|upside|downside/;
+const VERDICT_TEXT = /hipotesis|sin confirmar|no confirmad|por confirmar|por demostrar|valor justo|valor intrinseco|precio objetivo|objetivo de precio|infravalor\w*|sobrevalor\w*|potencial( de (subida|revalorizacion))?|revalorizacion|margen de seguridad|escenario (base|alcista|bajista)|flujo de caja descontado|recomendamos|creemos que|nuestra tesis|la tesis es|el mercado (duda|no reconoce|descuenta|infravalor\w*)|descuento (frente|respecto|del|de un)|cotiza (a|con|por debajo|por encima|barat\w*|car\w*)|barat\w* frente a|car\w* frente a|multiplos (bajos|deprimidos|baratos|exigentes|altos)|frente a (sus )?comparables|oportunidad de (compra|inversion)|punto de entrada|precio de entrada|catalizador|rentabilidad esperada|tir esperada|sobreponderar|infraponderar|si (logra|consigue|completa|despliega|ejecuta)|podria (valer|duplicar|triplicar)|fair value|intrinsic value|price target|price objective|undervalued|overvalued|hypothesis|unconfirmed|margin of safety|upside|downside|trading at|cheap relative|expected return|entry point|catalyst|overweight|underweight|re-?rating|buy rating|sell rating/;
 // Actividad de negocio en el propio párrafo (para secciones combinadas o
 // con título libre del narrador, donde el título no clasifica).
-const BUSINESS_TEXT = /\b(fabrica|produce|opera|vende|ofrece|desarrolla|presta|gestiona|comercializa|distribuye|suministra|construye|alquila|asegura|transporta|extrae|refina|explota|cultiva|procesa|ensambla|disena|licencia|franquicia|intermedia|manufactures|operates|sells|provides|develops|offers|manages|supplies|builds|leases|insures|designs|licenses|franchises|processes|extracts|transports|underwrites|lends)\b|compania de|empresa de|proveedor de|plataforma de|red de|company that|provider of|platform for/;
+// También formas nominales: muchas tesis describen sin verbo de actividad
+// («Banco comercial que…», «Biotecnológica en fase clínica…», «Cadena de
+// supermercados…», «Constelación de satélites en despliegue…») y exigir el
+// verbo dejaba esas empresas con la identidad fina de sector/industria.
+const BUSINESS_TEXT = /\b(fabrica|produce|opera|vende|ofrece|desarrolla|presta|gestiona|comercializa|distribuye|suministra|construye|alquila|asegura|transporta|extrae|refina|explota|cultiva|procesa|ensambla|disena|licencia|franquicia|intermedia|capta|concede|financia|invierte|investiga|patenta|genera|entrega|aloja|arrienda|adquiere|posee|manufactures|operates|sells|provides|develops|offers|manages|supplies|builds|leases|insures|designs|licenses|franchises|processes|extracts|transports|underwrites|lends|takes deposits)\b|compania de|empresa de|proveedor de|plataforma de|red de|banco (comercial|minorista|de inversion|universal)|entidad financiera|aseguradora|reaseguradora|farmaceutica|biotecnologica|laboratorio farmaceutico|cadena de (tiendas|supermercados|hoteles|restaurantes|farmacias)|supermercados de|minorista|mayorista|aerolinea|naviera|petrolera|gasista|inmobiliaria|promotora|constructora|fabricante de|productor de|operador de|constelacion de|gestora de|holding de|company that|provider of|platform for|retail bank|commercial bank|investment bank|insurer|pharmaceutical|biotech|retailer|supermarket chain|airline|manufacturer of|operator of|developer of|satellite constellation|clinical-stage|real estate company|construction company/;
 const HOW_TEXT = /cobra|ingresos (por|de|proceden)|revenue (from|comes)|suscripcion|cuota mensual|comision|tarifa|clientes pagan|monetiz|charges|subscription|fees from/;
 const RISKS_TEXT = /riesgo|risk|quema caja|burns cash|necesita financiar|depende de|deuda vence|si el despliegue|if deployment/;
 
@@ -85,6 +93,32 @@ function plainExcerpt(paragraph: string | null | undefined, max = 320): string |
     return `${excerpt}…`;
 }
 
+/**
+ * Extracto limpio para una pregunta: desde la primera frase que la responde
+ * (cue) hasta antes de la primera frase de veredicto/hipótesis. Un párrafo
+ * real mezcla a menudo negocio e hipótesis («Constelación en despliegue…
+ * Hipótesis sin confirmar: el valor justo…»); rechazarlo entero dejaba la
+ * identidad fina y aceptarlo entero pintaba la hipótesis como negocio.
+ */
+function cleanExcerpt(paragraph: string | null | undefined, cue: RegExp): string | null {
+    if (isPlaceholderThesisText(paragraph)) return null;
+    if (paragraph && isEvidenceGapParagraph(paragraph)) return null;
+    const text = (paragraph ?? '').replace(/\s+/g, ' ').trim();
+    if (text.length < 40) return null;
+    const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const start = sentences.findIndex((sentence) => {
+        const normalized = normalize(sentence);
+        return cue.test(normalized) && !VERDICT_TEXT.test(normalized);
+    });
+    if (start < 0) return null;
+    const kept: string[] = [];
+    for (const sentence of sentences.slice(start, start + 3)) {
+        if (VERDICT_TEXT.test(normalize(sentence))) break;
+        kept.push(sentence);
+    }
+    return plainExcerpt(kept.join(' '));
+}
+
 type Candidate = { title: string; paragraph: string; excerpt: string };
 
 function candidates(sections: ReadingSection[]): Candidate[] {
@@ -106,6 +140,7 @@ function pick(
     title: RegExp,
     textCue: RegExp,
     gate: (candidate: Candidate) => boolean,
+    excerptOf: (candidate: Candidate) => string | null = (candidate) => candidate.excerpt,
 ): string | null {
     const usable = pool.filter((c) => !used.has(c) && gate(c));
     // Título y contenido puntúan: en una sección combinada («La empresa y
@@ -120,15 +155,12 @@ function pick(
     }
     if (!chosen) return null;
     used.add(chosen);
-    return chosen.excerpt;
+    return excerptOf(chosen);
 }
 
-/** ¿Describe actividad, o es veredicto/hipótesis con otro nombre? */
-function describesBusiness(text: string): boolean {
-    const normalized = normalize(text);
-    // La ventana es la del extracto que se pinta (320): un veredicto que
-    // entra en pantalla no puede colarse por empezar tras el carácter 240.
-    return BUSINESS_TEXT.test(normalized) && !VERDICT_TEXT.test(normalized.slice(0, 320));
+/** Frases de actividad del texto, sin veredicto/hipótesis; null si no hay. */
+function businessExcerpt(text: string | null | undefined): string | null {
+    return cleanExcerpt(text, BUSINESS_TEXT);
 }
 
 export function plainSummary(
@@ -136,14 +168,26 @@ export function plainSummary(
     identityText?: string | null,
 ): PlainSummary {
     const identity = (identityText ?? '').replace(/\s+/g, ' ').trim();
-    const identityWhat = identity.length >= 8 && !isPlaceholderThesisText(identity) ? identity : null;
+    // La identidad es clasificación registrada, nunca una hipótesis que el
+    // llamante haya pasado por error como descripción.
+    const identityWhat = identity.length >= 8 && !isPlaceholderThesisText(identity)
+        && !VERDICT_TEXT.test(normalize(identity)) ? identity : null;
     if (!thesis) {
         return { what: identityWhat, how: null, risks: null, whatSource: identityWhat ? 'identity' : null };
     }
     const pool = candidates(readingSections(thesis));
     const used = new Set<Candidate>();
+    // «Cómo gana» vale por cue textual o por título de ingresos (una sección
+    // «Ingresos» puede repartir por geografía sin decir «cobra»); en ambos
+    // casos el extracto corta antes de la primera frase de veredicto.
+    const howExcerpt = (c: Candidate) => cleanExcerpt(c.paragraph, HOW_TEXT)
+        ?? (HOW_TITLE.test(c.title) && !COMBINED_WHAT_TITLE.test(c.title)
+            ? cleanExcerpt(c.paragraph, /./)
+            : null);
     const how = pick(pool, used, HOW_TITLE, HOW_TEXT, (c) =>
-        !(HOW_TITLE.test(c.title) && COMBINED_WHAT_TITLE.test(c.title)) || HOW_TEXT.test(normalize(c.paragraph)),
+        howExcerpt(c) !== null
+        && (!(HOW_TITLE.test(c.title) && COMBINED_WHAT_TITLE.test(c.title)) || HOW_TEXT.test(normalize(c.paragraph))),
+        howExcerpt,
     );
     const risks = pick(pool, used, RISKS_TITLE, RISKS_TEXT, () => true)
         ?? plainExcerpt(thesis.invalidation_criteria?.find((criterion) => criterion.trim().length >= 40));
@@ -156,14 +200,15 @@ export function plainSummary(
     const whatFromThesis = pick(
         pool, used, WHAT_TITLE, BUSINESS_TEXT,
         (c) => {
+            const excerpt = businessExcerpt(c.paragraph);
+            if (!excerpt) return false;
             if (HOW_TITLE.test(c.title)) {
-                return COMBINED_WHAT_TITLE.test(c.title) && describesBusiness(c.paragraph) && !HOW_TEXT.test(normalize(c.paragraph));
+                return COMBINED_WHAT_TITLE.test(c.title) && !HOW_TEXT.test(normalize(excerpt));
             }
-            return describesBusiness(c.paragraph);
+            return true;
         },
-    ) ?? (thesis.executive_summary && describesBusiness(thesis.executive_summary)
-        ? plainExcerpt(thesis.executive_summary)
-        : null);
+        (c) => businessExcerpt(c.paragraph),
+    ) ?? businessExcerpt(thesis.executive_summary);
     const what = whatFromThesis ?? identityWhat;
     // La misma frase no responde a dos preguntas: si una respuesta coincide
     // con otra, se queda solo la primera en leerse.

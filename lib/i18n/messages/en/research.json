@@ -204,7 +204,7 @@
     "what": "What does it do?",
     "how": "How does it make money?",
     "risks": "What could go wrong?",
-    "source": "From the current thesis; details under Thesis."
+    "source": "“What it does” and the rest come from the current thesis; details and sources under Thesis."
   },
   "fichaSecTesis": "Thesis",
   "fichaSecCambios": "Changes and revisions",
@@ -3838,7 +3838,7 @@
   },
   "fichaSintesis": {
     "identityWhat": "{name} operates in {classification}.",
-    "sourceIdentity": "“What it does” comes from the company classification; the rest, from the current thesis.",
+    "sourceIdentity": "“What it does” is inferred from the registered classification (sector and industry): the thesis does not yet describe the business with sources. The rest comes from the current thesis.",
     "draftOutsideDecision": "It stays out of the decision until it is published.",
     "techContradiction": "Daily and weekly disagree: daily {daily} ({dailyBullish} bullish · {dailyBearish} bearish, bars through {dailyDate}) versus weekly {weekly} ({weeklyBullish} bullish · {weeklyBearish} bearish, bars through {weeklyDate}). They are not averaged: your decision horizon rules; the daily reading is the most recent.",
     "techBullishShort": "bullish",
