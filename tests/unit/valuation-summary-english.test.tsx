@@ -52,6 +52,9 @@ describe('valuation summary in English', () => {
     }
     expect(valuationSummaryText('Tesis publicada v3 (antigua)', 'en')).toBe('Published thesis v3 (old)');
     expect(valuationSummaryText('Tesis publicada v12', 'en')).toBe('Published thesis v12');
+    expect(valuationSummaryText('Tesis publicada v3 · valor esperado', 'en')).toBe('Published thesis v3 · expected value');
+    expect(valuationSummaryText('Tesis publicada v2 (antigua) · escenario base', 'en')).toBe('Published thesis v2 (old) · base scenario');
+    expect(valuationSummaryText('Tesis publicada v3 · valor esperado', 'es')).toBe('Tesis publicada v3 · valor esperado');
     expect(valuationSummaryText('Texto nuevo', 'en')).toBe('Texto nuevo');
   });
 
