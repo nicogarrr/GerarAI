@@ -292,3 +292,27 @@ def test_tenant_language_reuses_loaded_tenant_metadata(entorno, monkeypatch):
     assert db.info["language"] == "en"
     tenant_selects = [s for s in statements if "FROM tenants" in s]
     assert len(tenant_selects) == 1
+
+
+def test_rollback_de_limpieza_que_explota_no_enmascara_ni_salta_el_cierre(entorno, monkeypatch):
+    """Idle-in-transaction mató la sesión: el rollback del finally lanza
+    y antes sustituía la respuesta por un 500 y saltaba db.close()."""
+    gen = coredb.get_db(principal=None, request=None)
+    db = next(gen)
+    cerrada = []
+    monkeypatch.setattr(
+        db, "rollback",
+        lambda: (_ for _ in ()).throw(RuntimeError("sesión muerta")),
+    )
+    monkeypatch.setattr(db, "close", lambda: cerrada.append(True))
+    with pytest.raises(StopIteration):
+        next(gen)
+    assert cerrada == [True]
+
+
+def test_rollback_quietly_traga_el_fallo():
+    class _Muerta:
+        def rollback(self):
+            raise RuntimeError("idle-in-transaction timeout")
+
+    coredb._rollback_quietly(_Muerta())  # no debe lanzar
