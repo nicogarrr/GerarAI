@@ -50,6 +50,7 @@ from app.valuation.engines.base import (
     wacc_not_above_terminal_result,
     wacc_source_is_publishable,
 )
+from app.valuation.dilution_model import apply_dilution_to_value
 from app.valuation.fact_reference import mean_fact_confidence
 from app.valuation.funding_gap import estimate_funding_gap
 from app.valuation.moat_framework import empty_moat_framework
@@ -253,6 +254,36 @@ class PreRevenueScenarioEngine(ValuationEngine):
                 "trace": trace,
             }
 
+        # Misma dilución por funding gap que las rutas ordinaria y
+        # especulativa: esta orientación no la aplicaba y el objetivo
+        # saltaba según la ruta que tocara (sin diluir aquí, diluido
+        # allí) sin que cambiara ningún fundamental. Con crédito por el
+        # capital captado (apply_dilution_to_value), igual en las tres.
+        funding = estimate_funding_gap(
+            snapshot,
+            current_price=current_price,
+            value_per_share=scenario_values.get("base"),
+        )
+        dilution_pct = (
+            float(funding.dilution.get("dilution_pct") or 0.0) if funding.dilution else 0.0
+        )
+        scenario_dilution = {
+            "bear": max(dilution_pct, 0.15),
+            "base": dilution_pct,
+            "bull": dilution_pct * 0.5,
+        }
+        for name, raw_value in list(scenario_values.items()):
+            if raw_value is None:
+                continue
+            diluted = apply_dilution_to_value(
+                raw_value, scenario_dilution[name], funding.issuance_price
+            )
+            scenario_values[name] = diluted
+            scenario_traces[name]["undiluted_value_per_share"] = raw_value
+            scenario_traces[name]["value_per_share"] = diluted
+            scenario_traces[name]["dilution_pct"] = scenario_dilution[name]
+            scenario_traces[name]["issuance_price"] = funding.issuance_price
+
         probabilities = evidence_weighted_probabilities(
             evidence_confidence=0.0, downside_risk=0.0
         )
@@ -329,6 +360,14 @@ class PreRevenueScenarioEngine(ValuationEngine):
                     "wacc": wacc,
                     "wacc_source": wacc_source,
                     "terminal_growth": terminal,
+                    "funding_gap": {
+                        "status": funding.status,
+                        "funding_gap": funding.funding_gap,
+                        "missing_inputs": funding.missing_inputs,
+                        "dilution": funding.dilution,
+                        "issuance_price": funding.issuance_price,
+                        "scenario_dilution_pct": scenario_dilution,
+                    },
                     "missing_valuation_scenarios": missing_scenarios,
                     "expected_value_raw": expected_raw,
                     "scenario_notes": scenario_notes,
@@ -554,13 +593,15 @@ class PreRevenueScenarioEngine(ValuationEngine):
                 }
                 continue
             extra_dilution = float(scenario.assumptions.get("extra_dilution_pct") or 0.0)
-            # La dilución recorta un valor positivo. Multiplicar un valor
-            # NEGATIVO (quema de caja) lo acercaría a cero y rompería el
-            # orden bear <= base <= bull: una quema diluida no vale menos
-            # negativo.
-            value = dcf.value_per_share
-            if value > 0:
-                value *= 1.0 - min(extra_dilution, 0.80)
+            # Dilución con crédito por el capital captado, no recorte
+            # puro: value*(1-d) trataba la ampliación como si el dinero
+            # entrado valiera cero y el objetivo se movía con el precio
+            # (caía el precio, más acciones para el mismo hueco, mayor
+            # recorte) sin cambio fundamental. Un valor no positivo no
+            # se diluye: acercarlo a cero rompería bear <= base <= bull.
+            value = apply_dilution_to_value(
+                dcf.value_per_share, extra_dilution, funding.issuance_price
+            )
             scenario_results[scenario.name] = {
                 "definition": scenario_definition_trace(scenario),
                 "value_per_share": value,
@@ -910,13 +951,15 @@ class PreRevenueScenarioEngine(ValuationEngine):
                 }
                 continue
             extra_dilution = float(scenario.assumptions.get("extra_dilution_pct") or 0.0)
-            # La dilución recorta un valor positivo. Multiplicar un valor
-            # NEGATIVO (quema de caja) lo acercaría a cero y rompería el
-            # orden bear <= base <= bull: una quema diluida no vale menos
-            # negativo.
-            value = dcf.value_per_share
-            if value > 0:
-                value *= 1.0 - min(extra_dilution, 0.80)
+            # Dilución con crédito por el capital captado, no recorte
+            # puro: value*(1-d) trataba la ampliación como si el dinero
+            # entrado valiera cero y el objetivo se movía con el precio
+            # (caía el precio, más acciones para el mismo hueco, mayor
+            # recorte) sin cambio fundamental. Un valor no positivo no
+            # se diluye: acercarlo a cero rompería bear <= base <= bull.
+            value = apply_dilution_to_value(
+                dcf.value_per_share, extra_dilution, funding.issuance_price
+            )
             scenario_results[scenario.name] = {
                 "definition": scenario_definition_trace(scenario),
                 "value_per_share": value,
