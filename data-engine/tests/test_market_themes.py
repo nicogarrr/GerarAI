@@ -302,10 +302,10 @@ def test_resultado_parcial_caduca_pronto_y_uno_completo_dura_el_ttl():
         return {"symbols_with_data": 5, "status": "parcial"}
 
     cache.get(compute_partial)
-    clock["now"] = 299
+    clock["now"] = mt.PARTIAL_TTL_SECONDS - 1
     assert cache.get(compute_partial)["stale"] is False
-    clock["now"] = 301
-    assert cache.get(compute_partial)["stale"] is True  # caducado a los 5 min, no a la hora
+    clock["now"] = mt.PARTIAL_TTL_SECONDS + 1
+    assert cache.get(compute_partial)["stale"] is True  # caduca pronto, no a la hora
 
     ok = mt.ThemesCache(ttl=3600, clock=lambda: clock["now"])
     clock["now"] = 0

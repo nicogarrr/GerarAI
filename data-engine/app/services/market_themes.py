@@ -425,8 +425,13 @@ MAX_STALE_DAYS = 7
 TURN_MIN_ABS_1M = 1.0
 HOT_TOP_N = 3
 CACHE_TTL_SECONDS = 3600.0
-# Un resultado parcial (Yahoo limitando) se reintenta pronto en vez de durar una hora.
-PARTIAL_TTL_SECONDS = 300.0
+# Un resultado parcial (Yahoo limitando) se reintenta pronto en vez de durar
+# una hora: 300 s dejaba cestas bajo el 70 % sin datos cinco minutos aunque
+# el proveedor ya respondiera; 60 s acota el hueco sin martillar Yahoo.
+PARTIAL_TTL_SECONDS = 60.0
+# Segunda pasada solo para los ausentes de la primera, con plazo propio
+# menor: reintentar los ~177 símbolos enteros duplicaba la descarga.
+RETRY_DEADLINE_SECONDS = 20.0
 # Un calculo sin datos (Yahoo caido) se recuerda poco tiempo: sin esto cada visita
 # relanzaba las ~177 descargas (hasta FETCH_DEADLINE_SECONDS) y las peticiones
 # concurrentes se encolaban una tras otra en el candado de calculo.
@@ -710,6 +715,34 @@ def fetch_all(
     return out
 
 
+def fetch_all_with_retry(
+    symbols: list[str],
+    fetch_one: Callable[[str], dict | None],
+    workers: int = FETCH_WORKERS,
+    deadline_seconds: float = FETCH_DEADLINE_SECONDS,
+    retry_deadline_seconds: float = RETRY_DEADLINE_SECONDS,
+) -> dict[str, dict | None]:
+    """Primera pasada completa + segunda SOLO para los ausentes.
+
+    En frío, un deadline de 40 s dejaba símbolos sin descargar y las
+    cestas bajo el 70 % de cobertura salían sin datos (8/17 en el
+    benchmark) sin reintento hasta caducar la caché parcial. La segunda
+    pasada pide únicamente los que faltan (None o sin velas válidas) con
+    plazo propio; lo ya descargado no se repite ni se pisa con un fallo.
+    """
+    out = fetch_all(symbols, fetch_one, workers=workers, deadline_seconds=deadline_seconds)
+    missing = [sym for sym in symbols if not _bars(out.get(sym))]
+    if not missing:
+        return out
+    retried = fetch_all(
+        missing, fetch_one, workers=workers, deadline_seconds=retry_deadline_seconds
+    )
+    for sym in missing:
+        if _bars(retried.get(sym)):
+            out[sym] = retried[sym]
+    return out
+
+
 class ThemesCache:
     """Cache de 1 h con refresco en segundo plano (stale-while-revalidate).
 
@@ -794,6 +827,19 @@ class ThemesCache:
                 self._failed_at = self._clock()
             return
         with self._lock:
+            current = self._value
+            if (
+                current is not None
+                and fresh.get("status") != "ok"
+                and int(fresh.get("symbols_with_data", 0))
+                < int(current.get("symbols_with_data", 0))
+            ):
+                # Un parcial peor no pisa el LKG con más cobertura: se
+                # conserva el bueno (su generated_at declara la edad) y
+                # se reintenta tras el TTL parcial, no al instante.
+                self._at = self._clock()
+                self._effective_ttl = min(self._ttl, PARTIAL_TTL_SECONDS)
+                return
             self._value = fresh
             self._failed = None
             self._at = self._clock()
