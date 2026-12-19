@@ -28,6 +28,7 @@ from app.valuation.dcf_fcff import (
     run_dcf,
     run_dcf_margin_convergence,
 )
+from app.valuation.dilution_model import apply_dilution_to_value
 from app.valuation.engines.base import (
     MODEL_VERSION,
     NET_DEBT_REQUIRED_REASON,
@@ -50,7 +51,6 @@ from app.valuation.engines.base import (
     wacc_not_above_terminal_result,
     wacc_source_is_publishable,
 )
-from app.valuation.dilution_model import apply_dilution_to_value
 from app.valuation.fact_reference import mean_fact_confidence
 from app.valuation.funding_gap import estimate_funding_gap
 from app.valuation.moat_framework import empty_moat_framework

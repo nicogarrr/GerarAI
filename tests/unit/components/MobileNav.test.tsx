@@ -75,13 +75,14 @@ describe('MobileNav (dialog nativo)', () => {
         expect(dialog.open).toBe(true);
         expect(dialog).toHaveAttribute('closedby', 'any');
         expect(screen.getByRole('link', { name: 'Cartera' })).toBeInTheDocument();
-        // Acordeón: en /inicio solo se ven los 7 hubs + Ayuda; los hijos
+        // Acordeón: en /inicio solo se ven los 7 hubs (sin Ayuda en el menú,
+        // orden 2026-12-19); los hijos
         // (Aprender, Biblioteca…) salen al desplegar su hub, sin perder
         // ningún destino del árbol.
         const hubHrefs = NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href));
         const visible = () => [...dialog.querySelectorAll('nav a[href]')]
             .map((link) => link.getAttribute('href'));
-        expect(visible()).toEqual(['/help', ...hubHrefs]);
+        expect(visible()).toEqual(hubHrefs);
         const seen = new Set<string | null>(visible());
         for (const hub of ['Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Comunidad']) {
             fireEvent.click(screen.getByRole('button', { name: `Desplegar ${hub}` }));
@@ -89,7 +90,7 @@ describe('MobileNav (dialog nativo)', () => {
         }
         expect(screen.getByRole('link', { name: 'Aprender' })).toHaveAttribute('href', '/inversores/aprender');
         expect([...seen].sort()).toEqual(
-            [...flattenNavItems(NAV_SECTIONS).map((item) => item.href), '/help'].sort(),
+            flattenNavItems(NAV_SECTIONS).map((item) => item.href).sort(),
         );
         for (const link of dialog.querySelectorAll('nav a[href]')) expect(link).toHaveClass('min-h-12');
     });
