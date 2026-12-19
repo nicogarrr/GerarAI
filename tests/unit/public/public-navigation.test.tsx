@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import PublicLayout from '@/app/(public)/layout';
 import PublicCompanyPage from '@/app/(public)/empresa/[ticker]/page';
 
-const request = vi.hoisted(() => ({ path: '/help', signedIn: false, signUpOpen: false }));
+const request = vi.hoisted(() => ({ path: '/help', signedIn: false, signUpOpen: false, locale: 'es' as 'es' | 'en' }));
 vi.mock('next/navigation', () => ({ usePathname: () => request.path }));
 vi.mock('next/headers', () => ({ headers: async () => ({ get: () => request.path }) }));
 vi.mock('@/lib/auth/public-session', () => ({ isPublicSignedIn: async () => request.signedIn }));
@@ -13,8 +13,8 @@ vi.mock('@/lib/i18n/server', async () => {
     const { createFormatters } = await import('@/lib/format');
     return {
         getT: async () => (key: string) => key,
-        getLocale: async () => 'es',
-        getFormat: async () => createFormatters('es'),
+        getLocale: async () => request.locale,
+        getFormat: async () => createFormatters(request.locale),
     };
 });
 vi.mock('@/lib/public-fonts', () => ({ publicSans: { className: 'sans' } }));
@@ -26,6 +26,30 @@ vi.mock('@/components/layout/AppVersion', () => ({ AppVersion: () => null }));
 vi.mock('@/components/ui/info-tip', () => ({ InfoTip: () => null }));
 
 describe('navegación pública con el layout y el shell montados juntos', () => {
+    it.each([
+        ['en', '?lang=en', '?lang=en', false],
+        ['es', '?lang=es', '?lang=es', false],
+        ['es', '', '', false],
+        ['en', '?lang=en', '?lang=en', true],
+    ] as const)('la ficha propaga el idioma público (%s, query %s)', async (locale, search, suffix, signedIn) => {
+        Object.assign(request, { path: `/empresa/MSFT${search}`, locale, signedIn, signUpOpen: false });
+        try {
+            const page = await PublicCompanyPage({ params: Promise.resolve({ ticker: 'MSFT' }) });
+            render(await PublicLayout({ children: page }));
+            const links = within(screen.getByRole('article')).getAllByRole('link').map((item) => item.getAttribute('href'));
+            for (const path of ['/ejemplo', '/metodologia', '/empresa/UBER', '/empresa/ASTS', '/empresa/NVDA', '/empresa/BN']) {
+                expect(links).toContain(`${path}${suffix}`);
+            }
+            if (signedIn) {
+                expect(links.filter(href => href?.startsWith('/inicio'))).toEqual(['/inicio']);
+            } else {
+                expect(links).toContain(`/sign-up${suffix}`);
+                expect(links).toContain(`/sign-in${suffix}`);
+            }
+        } finally {
+            request.locale = 'es';
+        }
+    });
     it.each([
         ['/help', true, 1],
         ['/help', false, 0],
