@@ -8,11 +8,13 @@ import { LocaleProvider } from '@/lib/i18n/client';
 const actions = vi.hoisted(() => ({
     save: vi.fn(),
     remove: vi.fn(),
+    probe: vi.fn(),
 }));
 
 vi.mock('@/lib/actions/data-providers.actions', () => ({
     saveDataProviderKey: actions.save,
     deleteDataProviderKey: actions.remove,
+    probeDataProviderKey: actions.probe,
 }));
 
 function view(provider_id: string, name: string, configured = false): DataProviderView {
@@ -45,6 +47,7 @@ describe('DataProvidersForm', () => {
     beforeEach(() => {
         actions.save.mockReset();
         actions.remove.mockReset();
+        actions.probe.mockReset();
     });
 
     it('distingue FRED para WACC de Alpha Vantage solo almacenada', () => {
