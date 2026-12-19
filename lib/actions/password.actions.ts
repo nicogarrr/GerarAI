@@ -41,18 +41,24 @@ async function requestT(): Promise<TranslateFn> {
     return createTranslator(locale);
 }
 
-export async function requestPasswordReset(email: string): Promise<PasswordActionResult> {
+type PasswordResetRequestResult = {
+    kind: 'error' | 'neutral';
+    message: string;
+    emailConfigured: boolean;
+};
+
+export async function requestPasswordReset(email: string): Promise<PasswordResetRequestResult> {
     const t = await requestT();
     if (!isPasswordResetEmailConfigured()) {
         return {
-            success: false,
+            kind: 'error',
             emailConfigured: false,
             message: t('security.password.resetNotConfigured'),
         };
     }
     const normalized = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
-        return { success: false, emailConfigured: true, message: t('security.password.invalidEmail') };
+        return { kind: 'error', emailConfigured: true, message: t('security.password.invalidEmail') };
     }
     try {
         await callAuthEndpoint('/request-password-reset', {
@@ -60,10 +66,15 @@ export async function requestPasswordReset(email: string): Promise<PasswordActio
             redirectTo: `${siteUrl()}/reset-password`,
         });
     } catch (error: unknown) {
-        // No se revela si el email existe ni el detalle del proveedor.
-        console.error('Password reset request failed:', toAppError(error).code);
+        const code = toAppError(error).code;
+        console.error('Password reset request failed:', code);
+        if (code === 'AUTH_PRE_HANDLER_UNAVAILABLE') {
+            return { kind: 'error', emailConfigured: true, message: t('auth.forgotPassword.requestError') };
+        }
+        // Tras entrar al handler, el resultado visible no distingue cuentas
+        // ni promete que se haya enviado un correo.
     }
-    return { success: true, emailConfigured: true, message: t('security.password.resetRequested') };
+    return { kind: 'neutral', emailConfigured: true, message: t('security.password.resetRequested') };
 }
 
 export async function resetPasswordWithToken(input: {

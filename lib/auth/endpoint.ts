@@ -35,8 +35,11 @@ export async function callAuthEndpoint(
     body: unknown,
     extraHeaders: Record<string, string> = {},
 ): Promise<{ twoFactorRedirect?: boolean; accountStatus?: string }> {
-    const auth = await getAuth();
-    const context = await auth.$context;
+    const { auth, context } = await getAuth().then(async auth => ({ auth, context: await auth.$context })).catch((error: unknown) => {
+        if (path !== '/request-password-reset') throw error;
+        // No se ha llamado aún al handler ni se ha comprobado una cuenta.
+        throw new AppError('El servicio de acceso no está disponible.', 'AUTH_PRE_HANDLER_UNAVAILABLE', 503);
+    });
     const incoming = await headers();
     const forwarded = new Headers();
     // Keep Origin as supplied so the official CSRF check can reject it. The
