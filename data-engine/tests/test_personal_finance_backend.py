@@ -440,13 +440,30 @@ def test_history_pagination_is_stable_and_tenant_scoped(engine):
     service = PortfolioHistoryService()
     seen: list[tuple[str, int]] = []
     offset = 0
-    while True:
-        page = service.history(db, kind="all", limit=2, offset=offset)
-        seen.extend((item["kind"], item["id"]) for item in page["items"])
-        if not page["has_more"]:
-            assert page["next_offset"] is None
-            break
-        offset = page["next_offset"]
+    key_queries = []
+
+    def capture_keys(_connection, _cursor, statement, parameters, _context, _executemany):
+        sql = " ".join(statement.lower().split())
+        if sql.startswith("select transactions.id, transactions.trade_date, transactions.created_at from transactions"):
+            key_queries.append((sql, parameters))
+
+    event.listen(engine, "before_cursor_execute", capture_keys)
+    try:
+        while True:
+            page = service.history(db, kind="all", limit=2, offset=offset)
+            assert page["total"] == 5
+            seen.extend((item["kind"], item["id"]) for item in page["items"])
+            if not page["has_more"]:
+                assert page["next_offset"] is None
+                break
+            offset = page["next_offset"]
+        end = service.history(db, kind="all", limit=2, offset=5)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture_keys)
+    assert end == {"items": [], "total": 5, "has_more": False, "next_offset": None}
+    assert len(key_queries) == 4
+    assert all("limit ? offset ?" in sql for sql, _parameters in key_queries)
+    assert [parameters[-2:] for _, parameters in key_queries] == [(2, 0), (4, 0), (6, 0), (7, 0)]
     assert len(seen) == 5
     assert len(set(seen)) == 5  # sin repetidos entre páginas
     db.close()
