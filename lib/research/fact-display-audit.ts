@@ -9,7 +9,7 @@ export function factDisplayAudit(_ticker: string, fact: {
   if (fact.metric === 'market_cap' && !/^[A-Z]{3}$/.test(fact.unit)) {
     return t('research.factAuditNotice.marketCapCurrency');
   }
-  if (fact.metric !== 'eps_diluted' && fact.metric !== 'eps') return null;
+  if (fact.metric !== 'eps_diluted' && fact.metric !== 'eps' && fact.metric !== 'eps_basic') return null;
   // EPS is currency per share. A currency total or a share count is not EPS.
   if (!/^[A-Z]{3}\/(?:share|shares)$/.test(fact.unit)) {
     return t('research.factAuditNotice.epsUnit');
