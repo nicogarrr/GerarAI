@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('next/link',()=>({default:({children,...props}:React.AnchorHTMLAttributes<HTMLAnchorElement>)=><a {...props}>{children}</a>}));
+vi.mock('next/link',()=>({useLinkStatus:()=>({pending:false}),default:({children,...props}:React.AnchorHTMLAttributes<HTMLAnchorElement>)=><a {...props}>{children}</a>}));
 // NewsEventsFlow usa getT(): sin cookie el locale es «es».
 vi.mock('next/headers', () => ({
     cookies: async () => ({ get: () => undefined }),
