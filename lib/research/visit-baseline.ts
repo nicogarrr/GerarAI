@@ -13,6 +13,21 @@ export interface StorageLike {
 
 export const LAST_VISIT_KEY_PREFIX = 'cavaai:last-visit:';
 
+/** «Desde tu última visita» solo enseña lo reciente: una referencia de
+ *  hace meses convertía el banner en un volcado histórico. La ventana
+ *  es la misma que el decaimiento de alertas (>30 días ya no es
+ *  accionable) y la aplica también el backend (company_changes_service). */
+export const VISIT_CHANGES_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Referencia utilizable: ni futura ni anterior a la ventana reciente. */
+export function recentVisitBaseline(baseline: string | null, now: Date): string | null {
+    if (!baseline) return null;
+    const at = Date.parse(baseline);
+    if (!Number.isFinite(at) || at > now.getTime()) return null;
+    const floor = now.getTime() - VISIT_CHANGES_WINDOW_MS;
+    return at < floor ? new Date(floor).toISOString() : baseline;
+}
+
 const tickerKey = (ticker: string) => ticker.toUpperCase();
 
 /** Tickers con una ficha abierta en este navegador (solo lectura local). */
@@ -50,7 +65,7 @@ export function resolveVisitBaseline(
         session.setItem(sessionKey, baseline ?? '');
     }
     local.setItem(`${LAST_VISIT_KEY_PREFIX}${tickerKey(ticker)}`, now.toISOString());
-    return baseline;
+    return recentVisitBaseline(baseline, now);
 }
 
 /** «Marcar como leído»: la referencia pasa a ahora en este navegador (sin tocar el servidor). */
