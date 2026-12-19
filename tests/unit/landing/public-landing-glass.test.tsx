@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => true }));
 vi.mock('@/lib/i18n/server', async () => {
     const { createTranslator } = await import('@/lib/i18n/translate');
@@ -33,21 +34,21 @@ describe('PublicLanding: acentos Liquid Glass', () => {
     });
     afterEach(() => { vi.unstubAllGlobals(); });
 
-    it('ramal desktop: los CTA de alta montan el motor; los de metodología son enlaces planos subrayados', async () => {
+    it('ramal desktop: el botón de alta monta el motor y la tarjeta no; los de metodología son enlaces planos subrayados', async () => {
         stubMatchMedia(true);
         render(await PublicLanding());
         // El motor se importa en idle tras la hidratación y SUSTITUYE los
         // nodos base: consultar de nuevo dentro del waitFor (referencias
         // frescas), no reutilizar las del primer render.
-        await waitFor(() => {
-            for (const link of screen.getAllByRole('link', { name: es.hero.ctaStart })) expect(link).toHaveAttribute('data-glass-host');
-        });
-        const signup = screen.getAllByRole('link', { name: es.hero.ctaStart });
-        expect(signup).toHaveLength(2);
-        for (const link of signup) {
-            expect(link).toHaveAttribute('href', '/sign-up');
-            expect(link.className).toContain('bg-primary');
-        }
+        await waitFor(() => expect(screen.getByRole('link', { name: es.hero.ctaStart })).toHaveAttribute('data-glass-host'));
+        const signup = screen.getByRole('link', { name: es.hero.ctaStart });
+        expect(signup).toHaveAttribute('href', '/sign-up');
+        expect(signup).toHaveClass('bg-primary');
+        const investorCard = screen.getByRole('link', { name: (name) => name.startsWith(es.hero.paths.investor.title)
+                && name.includes(es.hero.paths.investor.body) && name.endsWith(es.hero.ctaStart) });
+        expect(investorCard).toHaveAttribute('href', '/sign-up');
+        expect(screen.getAllByRole('link').filter((link) => link.getAttribute('href') === '/sign-up')).toEqual([investorCard, signup]);
+        expect(investorCard).not.toHaveAttribute('data-glass-host');
         // Los CTA secundarios son deliberadamente enlaces planos subrayados
         // (convención inline-link-underline), no GlassButton.
         const metodologia = [
@@ -102,13 +103,15 @@ describe('PublicLanding: acentos Liquid Glass', () => {
         const { container } = render(await PublicLanding());
         // Sin importación del motor: nada cambia tras el idle.
         await new Promise((resolve) => setTimeout(resolve, 20));
-        const signup = screen.getAllByRole('link', { name: es.hero.ctaStart });
-        expect(signup).toHaveLength(2);
-        for (const link of signup) {
-            expect(link).toHaveAttribute('href', '/sign-up');
-            expect(link).not.toHaveAttribute('data-glass-host');
-            expect(link.className).toContain('rounded-full');
-        }
+        const signup = screen.getByRole('link', { name: es.hero.ctaStart });
+        expect(signup).toHaveAttribute('href', '/sign-up');
+        expect(signup).not.toHaveAttribute('data-glass-host');
+        expect(signup).toHaveClass('rounded-full');
+        const investorCard = screen.getByRole('link', { name: (name) => name.startsWith(es.hero.paths.investor.title)
+                && name.includes(es.hero.paths.investor.body) && name.endsWith(es.hero.ctaStart) });
+        expect(investorCard).toHaveAttribute('href', '/sign-up');
+        expect(screen.getAllByRole('link').filter((link) => link.getAttribute('href') === '/sign-up')).toEqual([investorCard, signup]);
+        expect(investorCard).not.toHaveAttribute('data-glass-host');
         const metodologia = [
             ...screen.getAllByRole('link', { name: es.hero.ctaMethodology }),
             ...screen.getAllByRole('link', { name: es.product.access.methodology }),
