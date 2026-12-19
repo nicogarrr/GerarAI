@@ -49,6 +49,20 @@ describe('legacyRedirect', () => {
         expect(legacyRedirect('/alertas', '?vista=activas')).toBe('/alerts?vista=activas');
     });
 
+    it.each([
+        ['/ayuda', '?lang=en&junk=fixture', '/help?lang=en'],
+        ['/methodology', '?lang=es', '/metodologia?lang=es'],
+        ['/login', '?lang=en&next=%2Finicio', '/sign-in?lang=en'],
+        ['/entrar', '?lang=es', '/sign-in?lang=es'],
+        ['/acceso/', '?lang=en', '/sign-in?lang=en'],
+        ['/register', '?lang=en', '/sign-up?lang=en'],
+        ['/signup', '?lang=en', '/sign-up?lang=en'],
+        ['/registro', '?lang=es', '/sign-up?lang=es'],
+        ['/ayuda', '?lang=fr', '/help'],
+    ])('el alias %s conserva solo la elección explícita de idioma (%s)', (alias, search, target) => {
+        expect(legacyRedirect(alias, search)).toBe(target);
+    });
+
     it('el resto de rutas históricas sigue descartando la query', () => {
         expect(legacyRedirect('/login', '?next=%2Finicio')).toBe('/sign-in');
         expect(legacyRedirect('/movers', '?vista=caidas')).toBe('/screener?vista=subidas');
