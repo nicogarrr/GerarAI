@@ -104,7 +104,12 @@ describe('PortfolioAtAGlance', () => {
         });
         await act(async () => {});
         expect(screen.queryByText('P(-0.1346)')).not.toBeInTheDocument();
-        expect(screen.getByText(new RegExp(snapshots === null ? 'portfolio.tearsheetExtra.snapshotCountUnavailable' : 'portfolio.tearsheetExtra.insufficientNote'))).toBeInTheDocument();
+        // Motivo corto visible junto al valor; el conteo largo de
+        // sesiones vive tras la (i) (movil 360-390: en media tarjeta
+        // envolvia en muchas lineas y dejaba hueco en la vecina).
+        expect(screen.getByText('portfolio.glance.riskInsufficient')).toBeInTheDocument();
+        expect(screen.queryByText(new RegExp(snapshots === null ? 'portfolio.tearsheetExtra.snapshotCountUnavailable' : 'portfolio.tearsheetExtra.insufficientNote'))).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /portfolio\.glance\.risk/ })).toBeInTheDocument();
     });
 
     it('distingue un fallo de carga de un historial insuficiente', async () => {
