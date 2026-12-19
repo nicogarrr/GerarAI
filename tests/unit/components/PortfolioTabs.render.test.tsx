@@ -105,7 +105,9 @@ describe('Resumen: cambiar el periodo del gráfico', () => {
         let utils!: import('@testing-library/react').RenderResult;
         await act(async () => { utils = render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
         await act(async () => { utils.rerender(<PortfolioTabs summary={{ ...summary, holdings: [...summary.holdings] }} {...base} userId="u" />); });
-        expect(counts()).toEqual([2, 4, 2, 0]);
+        // Avisos: warnings repinta con el resumen nuevo; details solo depende de
+        // summary.quality (misma referencia) y no repinta: 2 + 1 = 3.
+        expect(counts()).toEqual([2, 3, 2, 0]);
     });
 
     it('la pestaña Historial monta el tearsheet y el detalle de datos', async () => {
