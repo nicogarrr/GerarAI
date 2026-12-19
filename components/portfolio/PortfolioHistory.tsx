@@ -251,13 +251,13 @@ const HistoryRow = memo(function HistoryRow({ item, userId, deleting, setConfirm
                     ) : null}
                 </div>
             </div>
-            {!isCashFlow ? (
+            {!isCashFlow && item.transactionId !== null ? (
                 <div className="mt-1 flex justify-end">
                     {item.symbol && item.quantity !== null && item.price !== null && currency ? (
                         <EditTransactionButton
                             userId={userId}
                             transaction={{
-                                _id: item.id,
+                                _id: item.transactionId,
                                 symbol: item.symbol,
                                 type: item.kind as 'buy' | 'sell',
                                 quantity: item.quantity,
@@ -295,10 +295,10 @@ export default function PortfolioHistory({ page, userId, error }: Props) {
     const filtered = page.kind !== 'all';
     const noHistoryAtAll = page.items.length === 0 && page.total === 0 && !filtered;
 
-    const handleDelete = async (itemId: string) => {
-        setDeleting(itemId);
+    const handleDelete = async (rowId: string, transactionId: string) => {
+        setDeleting(rowId);
         try {
-            const result = await deleteTransaction(userId, itemId);
+            const result = await deleteTransaction(userId, transactionId);
             if (result?.success === false) {
                 toast.error(result.error ?? ti('portfolio.transactions.toastError'));
                 return;
@@ -306,7 +306,7 @@ export default function PortfolioHistory({ page, userId, error }: Props) {
             toast.success(ti('portfolio.transactions.toastDeleted'));
             router.refresh();
         } catch (deleteError) {
-            showErrorToast(deleteError, { onRetry: () => handleDelete(itemId) });
+            showErrorToast(deleteError, { onRetry: () => handleDelete(rowId, transactionId) });
         } finally {
             setDeleting(null);
         }
@@ -419,7 +419,7 @@ export default function PortfolioHistory({ page, userId, error }: Props) {
                 onOpenChange={(next) => { if (!next) setConfirmId(null); }}
                 title={ti('portfolio.transactions.confirmTitle')}
                 description={describeHistoryDeletion(confirmItem, ti, f)}
-                onConfirm={() => { if (confirmId) handleDelete(confirmId); }}
+                onConfirm={() => { if (confirmItem?.transactionId) handleDelete(confirmItem.id, confirmItem.transactionId); }}
             />
         </Card>
     );

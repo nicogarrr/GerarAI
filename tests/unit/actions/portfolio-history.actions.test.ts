@@ -37,8 +37,8 @@ describe('getPortfolioHistory', () => {
         expect(result.total).toBe(120);
         expect(result.hasMore).toBe(true);
         expect(result.nextOffset).toBe(100);
-        expect(result.items[0]).toMatchObject({ id: '7', kind: 'buy', fxRate: 0.92, isin: 'US0378331005', notes: 'Compra mensual' });
-        expect(result.items[1]).toMatchObject({ kind: 'contribution', amount: 500, symbol: null, notes: '' });
+        expect(result.items[0]).toMatchObject({ id: 'transaction-7', transactionId: '7', kind: 'buy', fxRate: 0.92, isin: 'US0378331005', notes: 'Compra mensual' });
+        expect(result.items[1]).toMatchObject({ kind: 'contribution', transactionId: null, amount: 500, symbol: null, notes: '' });
     });
 
     it('valores no finitos o vacíos llegan como ausencia (null), no como 0', async () => {
@@ -55,6 +55,22 @@ describe('getPortfolioHistory', () => {
             symbol: null, name: null, quantity: null, price: null, currency: null,
         });
         expect(result.hasMore).toBe(false);
+    });
+
+    it('mantiene claves separadas por fuente y rechaza IDs no canónicos sin extraer un fragmento', async () => {
+        const date = '2026-01-15';
+        m.request.mockResolvedValue({ items: [
+            { id: 19, source: 'transaction', kind: 'sell', date },
+            { id: 19, source: 'plan', kind: 'contribution', date },
+            { id: 19, source: 'broker', kind: 'contribution', date },
+            { id: 'transaction-23', source: 'transaction', kind: 'buy', date },
+            { id: '-23', source: 'transaction', kind: 'buy', date },
+            { id: '9007199254740992', source: 'transaction', kind: 'buy', date },
+            { id: 23, source: 'unknown', kind: 'buy', date },
+        ], total: 7, has_more: false, next_offset: null });
+        const result = await getPortfolioHistory('user-1');
+        expect(result.items.slice(0, 3).map((item) => item.id)).toEqual(['transaction-19', 'plan-19', 'broker-19']);
+        expect(result.items.map((item) => item.transactionId)).toEqual(['19', null, null, null, null, null, null]);
     });
 
     it('kind/offset/limit inválidos se sanean antes de llamar', async () => {
