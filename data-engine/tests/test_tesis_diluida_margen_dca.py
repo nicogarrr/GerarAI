@@ -27,7 +27,7 @@ from app.services.dca_signal_engine import (
     margin_cap_level,
 )
 from app.services.valuation_level_provider import margin_to_level
-from app.valuation.dilution_model import apply_dilution_to_value, run_dilution, DilutionInput
+from app.valuation.dilution_model import DilutionInput, apply_dilution_to_value, run_dilution
 from app.valuation.guardrails import apply_valuation_guardrails
 
 
