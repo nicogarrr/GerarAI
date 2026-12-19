@@ -1,0 +1,185 @@
+"""Biblioteca buscable coherente: estado, fuente, relevancia y drenaje.
+
+Auditoría 2026-12-19: 852 documentos, 73,1 % en el índice de preguntas,
+documentos «no buscable» que devolvían fragmentos, búsqueda de Biblioteca
+con filings SEC ajenos, «fuente desconocida» en documentos con autor y
+miles de principios pendientes contaminando resultados. Sin red ni
+producción: SQLite en memoria y candidatos sintéticos.
+"""
+
+from decimal import Decimal
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.core.database import Base
+from app.models import (
+    InvestmentPrinciple,
+    KnowledgeChunk,
+    KnowledgeCollection,
+    KnowledgeDocument,
+    Tenant,
+)
+from app.services.knowledge_library_service import KnowledgeLibraryService
+from app.services.rag import RAGIndex, order_backfill_candidates
+from app.services.universal_search_service import UniversalSearchService
+
+
+def _db():
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    db = Session(engine)
+    tenant = Tenant(external_id="biblio-coherente", name="Biblio")
+    db.add(tenant)
+    db.flush()
+    db.info["tenant_id"] = tenant.id
+    collection = KnowledgeCollection(name="Cartas", slug="cartas-coherente")
+    db.add(collection)
+    db.flush()
+    return db, collection
+
+
+def _doc(db, collection, *, title, author=None, ticker=None, status="ready",
+         document_type="fund_letter", source_url=None, chunk_text=None,
+         qdrant_point_id=None):
+    document = KnowledgeDocument(
+        collection_id=collection.id, title=title, author=author,
+        ticker=ticker, document_type=document_type, status=status,
+        source_url=source_url,
+    )
+    db.add(document)
+    db.flush()
+    chunk = None
+    if chunk_text is not None:
+        chunk = KnowledgeChunk(
+            knowledge_document_id=document.id, chunk_index=0,
+            content=chunk_text, qdrant_point_id=qdrant_point_id,
+        )
+        db.add(chunk)
+        db.flush()
+    return document, chunk
+
+
+def test_fragmentos_solo_ready_con_fuente_e_indexado_coherentes():
+    db, collection = _db()
+    listo, _ = _doc(
+        db, collection, title="Carta anual", author="Ada Inversora",
+        ticker="ACME", chunk_text="La asignación de capital manda.",
+        qdrant_point_id=None,  # texto extraído, aún sin índice de preguntas
+    )
+    _doc(
+        db, collection, title="Borrador a medias", status="processing",
+        chunk_text="La asignación de capital en borrador.",
+    )
+    indexado, _ = _doc(
+        db, collection, title="Libro indexado", author="Ben Autor",
+        document_type="book", chunk_text="Asignación de capital indexada.",
+        qdrant_point_id="punto-1",
+    )
+    db.commit()
+
+    response = UniversalSearchService().search(
+        db, "asignación capital", entity_types={"knowledge_chunk"},
+        include_vector=False,
+    )
+    by_title = {row["title"]: row for row in response["results"]}
+    assert set(by_title) == {"Carta anual", "Libro indexado"}
+    carta = by_title["Carta anual"]
+    # No se oculta (el texto existe y se encontró por texto), pero se
+    # etiqueta: autor, ticker y pendiente de índice, sin «desconocida».
+    assert carta["author"] == "Ada Inversora"
+    assert carta["ticker"] == "ACME"
+    assert carta["semantic_indexed"] is False
+    assert carta["source_tier"] == "tier_7_user_input"
+    assert by_title["Libro indexado"]["semantic_indexed"] is True
+    assert listo.id != indexado.id
+
+
+def test_principios_pendientes_no_contaminan_la_busqueda():
+    db, collection = _db()
+    document, chunk = _doc(
+        db, collection, title="Carta", author="Ada",
+        chunk_text="Disciplina de capital siempre.",
+    )
+    for n, status in enumerate(
+        ("proposed", "rejected", "merged", "superseded", "approved")
+    ):
+        db.add(InvestmentPrinciple(
+            knowledge_document_id=document.id, knowledge_chunk_id=chunk.id,
+            collection_id=collection.id,
+            principle=f"Disciplina de capital regla {status}.",
+            principle_fingerprint=str(n) * 64, category="capital",
+            exact_fragment="Disciplina de capital siempre.", author="Ada",
+            confidence=Decimal("0.9"), status=status,
+            applies_to_company_ids=[],
+        ))
+    db.commit()
+
+    response = UniversalSearchService().search(
+        db, "disciplina capital", entity_types={"investment_principle"},
+        include_vector=False,
+    )
+    assert [row["status"] for row in response["results"]] == ["approved"]
+    assert response["results"][0]["source_tier"] == "tier_7_user_input"
+
+
+def test_lista_documentos_ordena_por_relevancia_no_por_recencia():
+    db, collection = _db()
+    # El que solo menciona el término en un fragmento se ingiere después
+    # (id mayor, misma fecha): por recencia encabezaría la lista.
+    _doc(db, collection, title="Carta de Buffett 2019", author="Warren Buffett",
+         chunk_text="Texto de la carta.")
+    _doc(db, collection, title="Notas varias", author="Otra Persona",
+         chunk_text="Aquí se menciona a Buffett de pasada.")
+    _doc(db, collection, title="Informe ACME", ticker="ACME",
+         chunk_text="Resultados del trimestre.")
+    _doc(db, collection, title="Sector en revisión",
+         chunk_text="ACME aparece entre los comparables.")
+    db.commit()
+
+    por_autor = KnowledgeLibraryService.search_documents(db, "buffett")
+    assert [item["title"] for item in por_autor["items"]] == [
+        "Carta de Buffett 2019", "Notas varias",
+    ]
+    por_ticker = KnowledgeLibraryService.search_documents(db, "acme")
+    assert [item["title"] for item in por_ticker["items"]] == [
+        "Informe ACME", "Sector en revisión",
+    ]
+
+
+def test_backfill_biblioteca_y_cero_indexados_no_quedan_al_final():
+    candidates = [
+        ("document", 1, 500, 500),    # filing sin indexar
+        ("knowledge", 2, 998, 998),   # el libro 0/998
+        ("knowledge", 3, 120, 40),    # parcial
+        ("knowledge", 4, 50, 50),     # cero indexado pequeño
+        ("document", 5, 80, 5),       # filing parcial
+    ]
+    assert order_backfill_candidates(candidates) == [
+        ("knowledge", 2, 998),
+        ("knowledge", 4, 50),
+        ("knowledge", 3, 120),
+        ("document", 1, 500),
+        ("document", 5, 80),
+    ]
+
+
+def test_backfill_cuenta_solo_biblioteca_y_no_se_duplica(db=None):
+    db, collection = _db()
+    _doc(db, collection, title="Pendiente", chunk_text="Fragmento pendiente.")
+    db.commit()
+    tenant_id = db.info["tenant_id"]
+
+    dry = RAGIndex().backfill_missing_documents(db, dry_run=True)
+    assert dry["knowledge_chunks_missing_before"] == 1
+    assert dry["chunks_missing_before"] == 1
+
+    # Un drenaje ya en curso del mismo tenant no embebe en paralelo.
+    RAGIndex._backfill_tenants.add(tenant_id)
+    try:
+        ocupado = RAGIndex().backfill_missing_documents(db)
+    finally:
+        RAGIndex._backfill_tenants.discard(tenant_id)
+    assert ocupado["already_running"] is True
+    assert ocupado["chunks_indexed"] == 0
+    assert ocupado["knowledge_chunks_missing_after"] == 1

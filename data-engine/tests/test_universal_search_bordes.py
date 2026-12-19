@@ -175,7 +175,7 @@ def _documento_con_chunk(db: Session, company: Company) -> DocumentChunk:
 
 
 def _knowledge_con_chunk(
-    db: Session, status: str = "active"
+    db: Session, status: str = "ready"
 ) -> tuple[KnowledgeChunk, KnowledgeDocument, KnowledgeCollection]:
     collection = KnowledgeCollection(name="Coleccion bordes", slug="bordes")
     db.add(collection)
@@ -283,11 +283,14 @@ def test_hydrate_knowledge_chunk_con_coleccion(db_tenant) -> None:
     assert candidato.text == "termino suelto"
     assert candidato.collection == "Coleccion bordes"
     assert candidato.collection_id == collection.id
-    assert candidato.status == "active"
+    assert candidato.status == "ready"
     assert candidato.metadata == {
         "knowledge_document_id": document.id,
         "page_number": 3,
         "source_locator": {},
+        "author": None,
+        "document_type": "personal_note",
+        "semantic_indexed": False,
     }
 
 
@@ -314,7 +317,7 @@ def test_search_vector_dedup_filtros_y_huerfanas(db_tenant, monkeypatch: pytest.
     db, _tid = db_tenant
     company = _empresa(db)
     chunk = _documento_con_chunk(db, company)
-    knowledge_chunk, _document, _collection = _knowledge_con_chunk(db, status="active")
+    knowledge_chunk, _document, _collection = _knowledge_con_chunk(db, status="ready")
     db.add(
         DecisionJournalEntry(
             company_id=company.id,

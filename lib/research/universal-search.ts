@@ -45,6 +45,12 @@ export type UniversalSearchResult = {
   collection: string | null;
   status: string;
   source_type: string;
+  /** URL de la fuente si consta; null si no (nunca inventada). */
+  source_url?: string | null;
+  /** Autor del documento de Biblioteca si consta. */
+  author?: string | null;
+  /** En el índice semántico que responde preguntas; null = no consta/no aplica. */
+  semantic_indexed?: boolean | null;
   source_tier: string;
   source_trust: number | null;
   as_of: string | null;
@@ -126,6 +132,9 @@ function asResultItem(value: unknown): UniversalSearchResult {
     collection: asStringOrNull(value.collection),
     status: asString(value.status),
     source_type: asString(value.source_type),
+    source_url: asStringOrNull(value.source_url),
+    author: asStringOrNull(value.author),
+    semantic_indexed: typeof value.semantic_indexed === 'boolean' ? value.semantic_indexed : null,
     source_tier: asString(value.source_tier),
     source_trust: asFiniteNumber(value.source_trust),
     as_of: asStringOrNull(value.as_of),

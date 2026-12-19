@@ -28,4 +28,25 @@ describe('Vista previa desde resultados de Biblioteca', () => {
     expect(within(unidentified).queryByRole('link', { name: 'Sin documento identificado' })).toBeNull();
     expect(within(notReady).queryByRole('link', { name: 'Todavía no listo' })).toBeNull();
   });
+
+  it('enseña autor, fuente original y pendiente de índice sin contradecir el estado', () => {
+    render(<GroupedSearchResults results={[
+      result({
+        author: 'Ada Inversora', semantic_indexed: false,
+        source_url: 'https://example.org/carta', source_tier: 'tier_7_user_input',
+      }),
+      result({
+        entity_id: 107, document_id: 43, title: 'Ya indexado',
+        semantic_indexed: true, source_url: 'javascript:alert(1)',
+      }),
+    ]} total={2} query="capital" locale="es" t={createTranslator('es')} />);
+    const [pending, indexed] = screen.getAllByRole('article');
+    expect(within(pending).getByText('Ada Inversora')).toBeTruthy();
+    expect(within(pending).getByText(/Aún no está en el índice/)).toBeTruthy();
+    expect(within(pending).getByRole('link', { name: 'Fuente original' })
+      .getAttribute('href')).toBe('https://example.org/carta');
+    expect(within(indexed).queryByText(/Aún no está en el índice/)).toBeNull();
+    // Una URL no http(s) nunca se pinta como enlace de fuente.
+    expect(within(indexed).queryByRole('link', { name: 'Fuente original' })).toBeNull();
+  });
 });

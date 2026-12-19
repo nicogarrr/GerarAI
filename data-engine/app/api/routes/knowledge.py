@@ -299,6 +299,15 @@ def backfill_missing_index(
         "batch_chunks": int(result.get("batch_chunks") or 0),
         "chunks_missing_before": int(result.get("chunks_missing_before") or 0),
         "chunks_missing_after": int(result.get("chunks_missing_after") or 0),
+        # Solo Biblioteca (sin filings): es el denominador del progreso
+        # que pinta la pantalla de Biblioteca.
+        "knowledge_chunks_missing_before": int(
+            result.get("knowledge_chunks_missing_before") or 0
+        ),
+        "knowledge_chunks_missing_after": int(
+            result.get("knowledge_chunks_missing_after") or 0
+        ),
+        "already_running": bool(result.get("already_running")),
         "documents_missing": int(result.get("knowledge_documents_missing") or 0)
         + int(result.get("documents_missing") or 0),
         # Solo el conteo: el detalle puede llevar host/puerto de Qdrant.

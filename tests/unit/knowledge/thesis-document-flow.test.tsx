@@ -73,7 +73,7 @@ describe('Ficha → memoria publicada → Cerebro → pasaje', () => {
     const sourceView = render(await ThesisLibrarySource(source));
     const link = screen.getByRole('link', { name: /Tesis POOL v4/ });
     expect(link.getAttribute('href')).toBe('/knowledge?document=21&thesis=71#fragmentos');
-    expect(screen.getByText(/2 de 351 fragmentos buscables/)).toBeTruthy();
+    expect(screen.getByText(/2 de 351 fragmentos en el índice de preguntas/)).toBeTruthy();
     sourceView.unmount();
     const view = render(<>{await reader({ document: '21', thesis: '71' })}<GlobalBrain userId="u1" /></>);
     expect(document.querySelectorAll('#brain-library-context')).toHaveLength(1);

@@ -772,14 +772,19 @@ export async function backfillLibraryIndex(excludeIds: string[] = []): Promise<L
     const query = exclude.length ? `?exclude=${encodeURIComponent(exclude.join(','))}` : '';
     const result = await researchRequest<{
       documents_indexed: number; chunks_indexed: number;
-      chunks_missing_after: number; errors: number; error_document_ids?: string[];
+      chunks_missing_after: number; knowledge_chunks_missing_after?: number;
+      errors: number; error_document_ids?: string[];
     }>(`/api/knowledge/index/backfill-missing${query}`, { method: 'POST', timeoutMs: 50_000 });
     revalidatePath('/knowledge');
     return {
       ok: true,
       documentsIndexed: result.documents_indexed,
       chunksIndexed: result.chunks_indexed,
-      chunksMissingAfter: result.chunks_missing_after,
+      // Pendientes de Biblioteca, no del corpus entero: el % y los
+      // pendientes de esta pantalla son de Biblioteca; mezclar filings
+      // hacía que el progreso no cuadrara con el aviso. El campo total
+      // solo cubre respuestas de un motor anterior.
+      chunksMissingAfter: result.knowledge_chunks_missing_after ?? result.chunks_missing_after,
       errors: result.errors,
       failedIds: result.error_document_ids ?? [],
     };
@@ -875,8 +880,17 @@ export async function searchResearchLibrary(input: {
   const wantedTypes = csv(KNOWLEDGE_TYPE_FILTERS[input.docType ?? '']).sort();
   const wantedLang = input.docLang === 'es' || input.docLang === 'en' ? input.docLang : null;
   const actualTypes = result.filters?.document_types;
+  // Igual con el acotado de corpus/estado: Biblioteca pide solo
+  // fragmentos listos y un motor que no lo confirme no puede colar
+  // filings ni documentos a medias en esa pantalla.
+  const wantedEntities = [...new Set(csv(input.entityTypes))].sort();
+  const wantedStatuses = [...new Set(csv(input.statuses))].sort();
+  const echoMatches = (wanted: string[], actual: unknown) => !wanted.length
+    || (Array.isArray(actual) && JSON.stringify(actual) === JSON.stringify(wanted));
   if ((wantedTypes.length && (!Array.isArray(actualTypes) || JSON.stringify(actualTypes) !== JSON.stringify(wantedTypes)))
-    || (wantedLang && result.filters?.document_language !== wantedLang)) {
+    || (wantedLang && result.filters?.document_language !== wantedLang)
+    || !echoMatches(wantedEntities, result.filters?.entity_types)
+    || !echoMatches(wantedStatuses, result.filters?.statuses)) {
     throw new Error('El motor de búsqueda no confirmó los filtros de Biblioteca.');
   }
   return result;
