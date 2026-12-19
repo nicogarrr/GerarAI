@@ -108,6 +108,10 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
     }
 
     async function readCapture(selected: File) {
+        if (lock.current) return;
+        // Una captura nueva invalida la revisión anterior incluso si falla al leerla.
+        setFile(null); setPreview(null); setDrafts([]); setCashDrafts([]);
+        setConfirmAck(false); setWarningAck(false);
         const invalid = imageFileError(selected, ti);
         if (invalid) { setError({ kind: 'generic', message: invalid }); return; }
         setFile(selected); setError(null);
@@ -123,7 +127,6 @@ export default function ImportCapturePanel({ active, onImported }: { active: boo
             setPreview(result.data);
             setDrafts(captureDrafts(result.data));
             setCashDrafts(captureCashDrafts(result.data));
-            setConfirmAck(false); setWarningAck(false);
             requestAnimationFrame(() => previewHeading.current?.focus());
         });
     }
