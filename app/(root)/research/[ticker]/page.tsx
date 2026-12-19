@@ -2133,7 +2133,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </Panel>
         )}
         <InstitutionalHoldersPanel data={institutions} locale={locale} />
-        <InstitutionalActivitySection ticker={ticker} query={query} locale={locale} />
+        <InstitutionalActivitySection ticker={ticker} query={{ ...query, pagina: Array.isArray(query.pagina) ? query.pagina[0] : query.pagina }} locale={locale} />
         <FundHoldersPanel data={funds} locale={locale} />
       </div>
     );
