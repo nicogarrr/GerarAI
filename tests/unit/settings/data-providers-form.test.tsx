@@ -30,6 +30,7 @@ const INITIAL: DataProviderView[] = [
     view('fred', 'FRED'),
     view('fmp', 'Financial Modeling Prep'),
     view('finnhub', 'Finnhub', true),
+    view('alpha_vantage', 'Alpha Vantage'),
 ];
 
 function renderForm() {
@@ -46,12 +47,13 @@ describe('DataProvidersForm', () => {
         actions.remove.mockReset();
     });
 
-    it('estado honesto: guardada sin verificar y FRED solo se guarda', () => {
+    it('distingue FRED para WACC de Alpha Vantage solo almacenada', () => {
         renderForm();
         expect(screen.getByText(/Guardada sin verificar ····wxyz/)).toBeInTheDocument();
         expect(screen.getByText(/ninguna consulta usa todavía la clave/)).toBeInTheDocument();
         expect(screen.getByText(/CSV público de FRED/)).toBeInTheDocument();
-        expect(screen.getAllByRole('link', { name: 'Crear mi clave' })).toHaveLength(3);
+        expect(screen.getByText(/tipo libre de riesgo/)).toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: 'Crear mi clave' })).toHaveLength(4);
     });
 
     it('revisa antes de guardar y envía cada clave por separado', async () => {
