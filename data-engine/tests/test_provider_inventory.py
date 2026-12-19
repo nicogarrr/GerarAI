@@ -76,6 +76,7 @@ def test_pendientes_de_alta_en_salud_declarados() -> None:
     assert {card.key for card in providers_without_health_circuit()} == {
         "marketstack",
         "fr_inpi",  # solo CLI con activación expresa; sin trabajadores ni sondeo
+        "gleif",  # testigo LEI bajo demanda en ESEF; sin circuito propio aún
         "llm",
     }
 
