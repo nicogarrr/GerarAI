@@ -26,6 +26,14 @@ describe('holdingDisplayMode', () => {
         expect(holdingDisplayMode({ cost: 1000, value: 1100, valueMissing: false, fxMissing: false, quoteMissing: true, pnlBasis: 'last_sell' })).toBe('gain');
         expect(holdingDisplayMode({ cost: 1000, value: 1100, valueMissing: false, fxMissing: false, quoteMissing: true, pnlBasis: null })).toBe('value');
     });
+    it('un corto valorado sin coste conserva el valor firmado, no una G/P', () => {
+        const short = { cost: null, value: -50, gainPercent: null, valueMissing: false, fxMissing: false };
+        expect(holdingDisplayMode(short)).toBe('value');
+        expect(holdingDisplayMode({ ...short, valueMissing: true })).toBe('na');
+        expect(holdingDisplayMode({ ...short, value: 0 })).toBe('na');
+        expect(holdingDisplayMode({ ...short, value: Number.POSITIVE_INFINITY })).toBe('na');
+        expect(holdingDisplayMode({ ...short, valuationHold: { reason: 'split', effectiveDate: null } })).toBe('na');
+    });
     it('un valor ausente (valueMissing) no cuenta como valor aunque llegue un número', () => {
         expect(holdingDisplayMode({ cost: 0, value: 500, valueMissing: true, fxMissing: false })).toBe('na');
     });

@@ -663,6 +663,18 @@ describe('PersonalizedOverview', () => {
         expect(within(missing).queryByText(/^·/)).not.toBeInTheDocument();
     });
 
+    it('un corto sin base de coste conserva el valor firmado y su peso, no una rentabilidad', async () => {
+        setup({ portfolio: summary([
+            holding('LARGO', { value: 150, cost: null, gain: null, gainPercent: null }),
+            holding('CORTO', { quantity: -5, value: -50, cost: null, gain: null, gainPercent: null }),
+        ], { totalValue: 100, equityValue: 100, cash: 0 }) });
+        await renderHome();
+        const row = within(screen.getByRole('link', { name: /^CORTO/ }));
+        expect(row.getByText(/^[-−]50,00\s*€$/)).toBeInTheDocument();
+        expect(row.getByText(/^· Peso sin caja: [-−]25,0\s?%$/)).toBeInTheDocument();
+        expect(row.queryByText('—', { selector: 'span.font-mono' })).not.toBeInTheDocument();
+    });
+
     it('sin base de coste: la (i) dice qué falta y el enlace cómo completarlo', async () => {
         setup({ portfolio: summary([holding('AAA', { cost: 0, gain: 0, gainPercent: 0, value: 1000 })]) });
         await renderHome();
