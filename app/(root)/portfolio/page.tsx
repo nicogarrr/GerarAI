@@ -110,15 +110,15 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     // el «sin historial» es una respuesta 200 con métricas null, no un throw.
     const tearsheetPromise = getPortfolioTearsheetStrict(userId).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadTearsheetFailed') }));
     // La previsión es lectura tolerante: un fallo deja la pestaña con aviso, nunca rompe la página.
-    const forecastPromise = afterSummary(() => getPortfolioForecast().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadForecastFailed') }), null);
+    const forecastPromise = afterSummary(() => getPortfolioForecast().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadForecastFailed') })), null);
     // La proyección de dividendos también es lectura tolerante: un fallo
     // deja la pestaña con aviso, nunca rompe la página.
-    const dividendsPromise = afterSummary(() => getPortfolioDividendProjection().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadDividendsFailed') }), null);
+    const dividendsPromise = afterSummary(() => getPortfolioDividendProjection().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadDividendsFailed') })), null);
     // El digest de movimientos es lectura tolerante: un fallo deja su bloque
     // con aviso, nunca rompe la página ni el historial.
-    const movesPromise = afterSummary(() => getPortfolioMoves().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: ti('portfolio.page.loadMovesFailed') }), null);
+    const movesPromise = afterSummary(() => getPortfolioMoves().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: ti('portfolio.page.loadMovesFailed') })), null);
     const xrayPromise = getPortfolioXray().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: null as string | null }));
-    const wealthPromise = afterSummary(() => getPortfolioWealth().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.wealth.loadError') }), null);
+    const wealthPromise = afterSummary(() => getPortfolioWealth().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.wealth.loadError') })), null);
     // El aviso de lectura parcial también se calcula sin bloquear: aparece
     // solo cuando alguna lectura tolerante ha fallado.
     const partialMessagePromise = Promise.all([historyPromise, scoresPromise, tearsheetPromise]).then(([historyResult, scoresResult, tearsheetResult]) => {
