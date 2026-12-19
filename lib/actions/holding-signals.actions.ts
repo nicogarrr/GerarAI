@@ -2,7 +2,7 @@
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
-import { mapDcaSignals, mapFairValues, type HoldingSignalsWithFailures } from '@/lib/portfolio/holding-signals';
+import { mapDcaSignals, mapFairValueAbsences, mapFairValues, type HoldingSignalsWithFailures } from '@/lib/portfolio/holding-signals';
 
 /** Nivel DCA + valor justo único de un grupo de posiciones, en dos peticiones.
  *  Valor justo: `live_missing=12` deriva en el backend, etiquetadas como
@@ -13,7 +13,7 @@ import { mapDcaSignals, mapFairValues, type HoldingSignalsWithFailures } from '@
 export async function getHoldingSignals(symbols: string[]): Promise<HoldingSignalsWithFailures> {
     await requireAuthenticatedUser();
     const wanted = Array.from(new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))).slice(0, 60);
-    if (wanted.length === 0) return { fairValues: {}, fairValuesFailed: false, dca: null, dcaFailed: false };
+    if (wanted.length === 0) return { fairValues: {}, fairValueAbsences: {}, fairValuesFailed: false, dca: null, dcaFailed: false };
     const [fair, dca] = await Promise.allSettled([
         researchRequest<unknown>(`/api/valuation/fair-value?tickers=${encodeURIComponent(wanted.join(','))}&live_missing=12`, {
             cache: 'no-store',
@@ -25,6 +25,9 @@ export async function getHoldingSignals(symbols: string[]): Promise<HoldingSigna
     // borraba) y la UI lo pintaba como ausencia de dato.
     return {
         fairValues: fair.status === 'fulfilled' ? mapFairValues(fair.value) : {},
+        // La ausencia con motivo viaja con la cifra: sin ella la tarjeta
+        // de una posición sin valor justo quedaba en un guion mudo.
+        fairValueAbsences: fair.status === 'fulfilled' ? mapFairValueAbsences(fair.value) : {},
         fairValuesFailed: fair.status === 'rejected',
         dca: dca.status === 'fulfilled' ? mapDcaSignals(dca.value) : null,
         dcaFailed: dca.status === 'rejected',
