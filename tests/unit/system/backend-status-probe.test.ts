@@ -73,6 +73,7 @@ describe('sonda de estado publico', () => {
         const { status, body } = await getBackendStatusProbe();
         expect(status).toBe(200);
         expect(body.status).toBe('ok');
+        expect(body.impact).toBe('none');
         expect((body.components as Record<string, string>).auth).toBe('ok');
         expect(body.freshness).toEqual({
             scheduler: { lastRunAt: FRESH },
@@ -122,7 +123,32 @@ describe('sonda de estado publico', () => {
         const { status, body } = await getBackendStatusProbe();
         expect(status).toBe(200);
         expect(body.status).toBe('degraded');
+        // Limitación de proveedor externo, no degradación del servicio.
+        expect(body.impact).toBe('provider');
         expect((body.components as Record<string, string>).llm).toBe('degraded');
+    });
+
+    // La separación proveedor/servicio no reclasifica lo que no consta:
+    // IA degradada por configuración, o cuota acompañada de un
+    // componente propio degradado, es impacto del servicio.
+    it.each([
+        [{ llm: 'error:gemini_api_key_not_configured' }, 'service'],
+        [{ llm: 'degraded:quota', redis: 'error:down' }, 'service'],
+        [{ llm: 'degraded:quota_unverified' }, 'provider'],
+    ])('impacto con readiness %o es %s', async (overrides, impact) => {
+        mockBackend(health(), readiness(overrides));
+        const { body } = await getBackendStatusProbe();
+        expect(body.status).toBe('degraded');
+        expect(body.impact).toBe(impact);
+    });
+
+    it('proveedores con límites solos constan como proveedor; sin señal, servicio', async () => {
+        mockBackend(health({ providers: { state: 'degraded' } }), readiness());
+        expect((await getBackendStatusProbe()).body.impact).toBe('provider');
+        resetPublicProbeCacheForTests();
+        resetBackendStatusStabilityForTests();
+        mockBackend(health({ providers: { state: 'unknown' } }), readiness());
+        expect((await getBackendStatusProbe()).body.impact).toBe('service');
     });
 
     it('noticias viejas y notificaciones sin latido degradan con su fecha', async () => {
@@ -194,6 +220,7 @@ describe('sonda de estado publico', () => {
         const { status, body } = await getBackendStatusProbe();
         expect(status).toBe(503);
         expect(body.status).toBe('down');
+        expect(body.impact).toBe('outage');
     });
 
     it('health caido pero readiness ok: degradado con componentes de readiness, no motor caido 1/15', async () => {

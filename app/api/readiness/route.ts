@@ -3,6 +3,7 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
 import { authRuntimeCheck } from '@/lib/system/auth-status';
 import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 import { BACKEND_PROBE_TIMEOUT_MS } from '@/lib/system/status-probe-reading';
+import { classifyStatusImpact, type StatusImpact } from '@/lib/system/status-impact';
 
 /**
  * Readiness pública del motor (A13 H1): proxy de GET /health/ready del
@@ -37,6 +38,10 @@ import { BACKEND_PROBE_TIMEOUT_MS } from '@/lib/system/status-probe-reading';
  * - 503 `{status: 'unavailable', checks: {}}`: el backend no responde.
  * - 502 `{status: 'unavailable', checks: {}}`: el backend responde con
  *   algo que no es el contrato de readiness.
+ * `impact` (none | provider | service | outage) separa la limitación
+ * de proveedor externo —solo la cuota de IA declarada, con el resto
+ * operativo— de la degradación del propio servicio y de la caída, sin
+ * cambiar ni `status` ni el código HTTP que mira el monitor.
  * Sin sesión y sin datos: solo salud del motor, nunca cifras ni contenido.
  * El cuerpo NO se reenvía tal cual: se reconstruye con lista blanca
  * (status ready/degraded + los nueve checks conocidos con valores
@@ -81,7 +86,7 @@ const CHECK_VALUE = /^(ok|error:[A-Za-z0-9_]+)$/;
 function sanitizeReadiness(
   data: unknown,
   auth: string,
-): { status: string; checks: Record<string, string> } | null {
+): { status: string; impact: StatusImpact; checks: Record<string, string> } | null {
   if (typeof data !== 'object' || data === null) return null;
   const body = data as ReadinessBody;
   if (body.status !== 'ready' && body.status !== 'degraded') return null;
@@ -106,7 +111,19 @@ function sanitizeReadiness(
   checks.version = versionCheck(body.version);
   const allOk = CHECK_KEYS.every((key) => checks[key] === 'ok')
     && checks.auth === 'ok' && checks.version === 'ok';
-  return { status: allOk ? body.status : 'degraded', checks };
+  const status = allOk ? body.status : 'degraded';
+  const nonOk = [...CHECK_KEYS, 'auth', 'version'].filter((key) => checks[key] !== 'ok');
+  const impact = classifyStatusImpact({
+    status: status === 'ready' ? 'ok' : 'degraded',
+    nonOkComponents: nonOk,
+    // Solo la cuota de IA declarada es limitación de proveedor; un
+    // error de configuración de la IA es degradación del servicio.
+    providerLimitedComponents:
+      checks.llm === 'degraded:quota' || checks.llm === 'degraded:quota_unverified'
+        ? ['llm']
+        : [],
+  });
+  return { status, impact, checks };
 }
 
 async function probeBackend(): Promise<PublicProbeResult> {
@@ -129,10 +146,10 @@ async function probeBackend(): Promise<PublicProbeResult> {
       const status = auth !== 'ok' && res.status === 200 ? 503 : res.status;
       return { status, body: sanitized };
     }
-    return { status: 502, body: { status: 'unavailable', checks: { auth } } };
+    return { status: 502, body: { status: 'unavailable', impact: 'outage', checks: { auth } } };
   } catch {
     const auth = await authPromise;
-    return { status: 503, body: { status: 'unavailable', checks: { auth } } };
+    return { status: 503, body: { status: 'unavailable', impact: 'outage', checks: { auth } } };
   }
 }
 

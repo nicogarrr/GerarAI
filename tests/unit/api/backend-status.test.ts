@@ -96,6 +96,7 @@ describe('/api/backend-status: estado por componente', () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({
             status: 'ok',
+            impact: 'none',
             version: 'main-22db97ba',
             components: ALL_COMPONENTS_OK,
             freshness: EXPECTED_FRESHNESS,
@@ -176,6 +177,7 @@ describe('/api/backend-status: estado por componente', () => {
         expect(res.status).toBe(503);
         expect(await res.json()).toEqual({
             status: 'down',
+            impact: 'outage',
             since: expect.any(String),
             reason: 'unreachable',
             components: {
@@ -338,6 +340,7 @@ describe('getServiceStatus/getBackendStatus: SSR de /estado', () => {
         mockProbe(healthOk(), readinessOk());
         await expect(getServiceStatus()).resolves.toEqual({
             status: 'ok',
+            impact: 'none',
             components: ALL_COMPONENTS_OK,
             freshness: EXPECTED_FRESHNESS,
             providerIssues: [],

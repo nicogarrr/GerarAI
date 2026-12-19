@@ -54,7 +54,7 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: CHECKS_OK, version: VERSION_OK }));
         const res = await GET();
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ status: 'ready', checks: CHECKS_PUBLICOS_OK });
+        expect(await res.json()).toEqual({ status: 'ready', impact: 'none', checks: CHECKS_PUBLICOS_OK });
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(String(fetchMock.mock.calls[0][0])).toBe('http://backend:8000/health/ready');
         expect(res.headers.get('Cache-Control')).toBe('no-store');
@@ -68,6 +68,7 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.status).toBe('degraded');
+        expect(body.impact).toBe('service');
         expect(body.checks.pool).toBe('error:PoolTimeout');
     });
 
@@ -79,6 +80,7 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         expect(res.status).toBe(503);
         const body = await res.json();
         expect(body.status).toBe('degraded');
+        expect(body.impact).toBe('service');
         expect(body.checks.database).toBe('error:OperationalError');
     });
 
@@ -97,14 +99,14 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
         const res = await GET();
         expect(res.status).toBe(503);
-        expect(await res.json()).toEqual({ status: 'unavailable', checks: { auth: 'ok' } });
+        expect(await res.json()).toEqual({ status: 'unavailable', impact: 'outage', checks: { auth: 'ok' } });
     });
 
     it('backend con cuerpo ajeno al contrato: 502 unavailable con auth', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, { foo: 1 }));
         const res = await GET();
         expect(res.status).toBe(502);
-        expect(await res.json()).toEqual({ status: 'unavailable', checks: { auth: 'ok' } });
+        expect(await res.json()).toEqual({ status: 'unavailable', impact: 'outage', checks: { auth: 'ok' } });
     });
 
     it('lista blanca: campos extra y valores con detalle nunca se exponen', async () => {
@@ -120,6 +122,7 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({
             status: 'degraded',
+            impact: 'service',
             // version 'main-abc' no es un build válido: unknown, y
             // nunca se expone la cadena cruda del backend.
             checks: { ...CHECKS_OK, database: 'error:unknown', auth: 'ok', version: 'error:unknown' },
@@ -151,7 +154,7 @@ describe('/api/readiness: proxy público de /health/ready', () => {
             fetchMock.mockResolvedValueOnce(upstream(200, { status: 'degraded', checks: { ...CHECKS_OK, llm }, version: VERSION_OK }));
             const res = await GET();
             expect(res.status).toBe(200);
-            expect(await res.json()).toEqual({ status: 'degraded', checks: { ...CHECKS_PUBLICOS_OK, llm } });
+            expect(await res.json()).toEqual({ status: 'degraded', impact: 'provider', checks: { ...CHECKS_PUBLICOS_OK, llm } });
         },
     );
 
@@ -161,7 +164,8 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         }));
         const res = await GET();
         expect(await res.json()).toEqual({
-            status: 'degraded', checks: { ...CHECKS_PUBLICOS_OK, llm: 'error:unknown', redis: 'error:unknown' },
+            status: 'degraded', impact: 'service',
+            checks: { ...CHECKS_PUBLICOS_OK, llm: 'error:unknown', redis: 'error:unknown' },
         });
     });
 
@@ -198,13 +202,28 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         expect(body.checks.schema).toBe('error:alembic_not_head');
     });
 
+    // La cuota de IA no se mezcla con una degradación propia: con pool
+    // también degradado el impacto ya es del servicio, y un error de
+    // configuración de la IA nunca consta como proveedor.
+    it.each([
+        [{ llm: 'degraded:quota', pool: 'error:PoolTimeout' }, 'service'],
+        [{ llm: 'error:gemini_api_key_not_configured' }, 'service'],
+    ])('impacto con %o es %s sin cambiar el código HTTP', async (overrides, impact) => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'degraded', checks: { ...CHECKS_OK, ...overrides }, version: VERSION_OK }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(200);
+        expect((await res.json()).impact).toBe(impact);
+    });
+
     it('anti-amplificación A14: peticiones repetidas en 5 s no re-sondean el backend', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: CHECKS_OK, version: VERSION_OK }));
         const [a, b] = await Promise.all([GET(), GET()]);
         const c = await GET();
         expect(fetchMock).toHaveBeenCalledTimes(1);
-        expect(await a.json()).toEqual({ status: 'ready', checks: CHECKS_PUBLICOS_OK });
-        expect(await b.json()).toEqual({ status: 'ready', checks: CHECKS_PUBLICOS_OK });
-        expect(await c.json()).toEqual({ status: 'ready', checks: CHECKS_PUBLICOS_OK });
+        expect(await a.json()).toEqual({ status: 'ready', impact: 'none', checks: CHECKS_PUBLICOS_OK });
+        expect(await b.json()).toEqual({ status: 'ready', impact: 'none', checks: CHECKS_PUBLICOS_OK });
+        expect(await c.json()).toEqual({ status: 'ready', impact: 'none', checks: CHECKS_PUBLICOS_OK });
     });
 });

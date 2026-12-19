@@ -4,6 +4,7 @@ import { getBackendStatusHistory, recordBackendStatus, type BackendStatusHistory
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 import { BackendStatusStabilizer } from '@/lib/system/backend-status-stability';
 import { BACKEND_PROBE_TIMEOUT_MS, parseProbeSince } from '@/lib/system/status-probe-reading';
+import { classifyStatusImpact, isStatusImpact, type StatusImpact } from '@/lib/system/status-impact';
 
 /**
  * Sonda del servicio compartida por /api/backend-status (banda global de
@@ -40,6 +41,11 @@ import { BACKEND_PROBE_TIMEOUT_MS, parseProbeSince } from '@/lib/system/status-p
  * - `freshness`: ultima ejecucion (ISO) de scheduler/noticias/notificaciones
  *   cuando consta; la pagina la pinta en hora de Madrid.
  * - `version` (`main-<sha>`, lista blanca) y `reason` cuando no es ok.
+ * - `impact`: none | provider | service | outage (lib/system/
+ *   status-impact). Separa la limitación de proveedor externo (cuota
+ *   de IA conocida, proveedores de datos con límites, con el resto
+ *   operativo) de la degradación del propio servicio y de la caída,
+ *   que antes compartían el mismo «degraded» en el historial.
  * - `since` (ISO) solo en degradado/caído confirmado: desde cuándo consta
  *   ese estado en el historial, para que la banda global y /estado digan
  *   la misma hora. Sin confirmación no se inventa.
@@ -52,8 +58,9 @@ import { BACKEND_PROBE_TIMEOUT_MS, parseProbeSince } from '@/lib/system/status-p
  * instante (retener el «down» desmentía a readiness y a la app). Sin ella un
  * check en el borde cambiaba el componente en cada ciclo de caché y
  * la banda aparecía/desaparecía según el sondeo que le tocara. El
- * historial sigue contando cada sondeo crudo: su porcentaje no se
- * maquilla, solo se estabiliza lo que se pinta como estado actual.
+ * historial cuenta comprobaciones confirmadas por clase de impacto
+ * (la caída, al instante): no se maquilla, se deja de sumar parpadeos
+ * y de mezclar cuota de proveedor con degradación del servicio.
  *
  * Coalescing + caché de 15 s (A14, lib/system/public-probe-cache): la
  * página y la ruta comparten la misma entrada `backend-status`, así que
@@ -95,6 +102,8 @@ export type ProviderIssue = { key: string; name: string; reason: ProviderIssueRe
 
 export type ServiceStatus = {
   status: BackendStatus;
+  /** Impacto para el usuario: proveedor externo, servicio o caída. */
+  impact: StatusImpact;
   components: ServiceComponents;
   freshness: ComponentFreshness;
   /** Proveedores degradados con nombre y motivo (detalle real, sin TTL). */
@@ -272,7 +281,12 @@ async function fetchJson(path: string): Promise<ProbeResponse> {
  */
 function readinessComponents(
   readiness: ProbeResponse,
-): { components: Partial<ServiceComponents>; failing: ServiceComponent | null } | null {
+): {
+  components: Partial<ServiceComponents>;
+  failing: ServiceComponent | null;
+  /** La IA consta degradada por cuota del proveedor, no por otro fallo. */
+  llmQuota: boolean;
+} | null {
   if (!readiness) return null;
   const checks = readiness.data.checks;
   if (typeof checks !== 'object' || checks === null) return null;
@@ -286,7 +300,14 @@ function readinessComponents(
     components[component] = ok ? 'ok' : 'degraded';
     if (!ok && failing === null) failing = component;
   }
-  return { components, failing };
+  return {
+    components,
+    failing,
+    // Solo la cuota declarada por el backend es limitación de
+    // proveedor; un error de configuración de la IA (sin clave,
+    // modelo no aprobado) es degradación del servicio.
+    llmQuota: raw.llm === 'degraded:quota' || raw.llm === 'degraded:quota_unverified',
+  };
 }
 
 
@@ -333,6 +354,26 @@ function providersOf(data: BackendHealth): ComponentStatus {
   return raw.state === 'ok' ? 'ok' : raw.state === 'degraded' ? 'degraded' : 'unknown';
 }
 
+
+/**
+ * Impacto del cuerpo ya construido: lo único no operativo consta como
+ * proveedor solo si es la IA degradada por cuota declarada o los
+ * proveedores de datos degradados por límites/freno. Un componente
+ * `unknown` o degradado por otra causa es impacto del servicio.
+ */
+function impactOf(body: Record<string, unknown>, llmQuota: boolean): StatusImpact {
+  const status = body.status === 'ok' || body.status === 'degraded' ? body.status : 'down';
+  const raw =
+    typeof body.components === 'object' && body.components !== null
+      ? (body.components as Record<string, unknown>)
+      : {};
+  const nonOk = SERVICE_COMPONENTS.filter((component) => raw[component] !== 'ok');
+  const providerLimited = SERVICE_COMPONENTS.filter((component) =>
+    (component === 'providers' && raw.providers === 'degraded')
+    || (component === 'llm' && raw.llm === 'degraded' && llmQuota));
+  return classifyStatusImpact({ status, nonOkComponents: nonOk, providerLimitedComponents: providerLimited });
+}
+
 async function probeBackendOnce(): Promise<PublicProbeResult> {
   const [health, readiness, authCheck] = await Promise.all([
     fetchJson('/api/health'),
@@ -346,6 +387,10 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   const ceiling = statementTimeoutMs === undefined ? {} : { statement_timeout_ms: statementTimeoutMs };
   const versionField = version ? { version } : {};
   const ready = readinessComponents(readiness);
+  const finish = (result: PublicProbeResult): PublicProbeResult => ({
+    ...result,
+    body: { ...result.body, impact: impactOf(result.body, ready?.llmQuota ?? false) },
+  });
 
   // Health caído/lento pero readiness responde: el motor NO está caído
   // (readiness acaba de sondear BD/Redis/Qdrant/...). Antes esta rama
@@ -362,7 +407,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         ...ready.components,
       };
       const databaseDown = readiness?.status === 503 && components.database !== 'ok';
-      return {
+      return finish({
         status: databaseDown ? 503 : 200,
         body: {
           status: databaseDown ? 'down' : 'degraded',
@@ -370,12 +415,12 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
           reason: databaseDown ? (ready.failing ?? 'readiness') : 'health',
           components,
         },
-      };
+      });
     }
     // Ni health ni readiness responden (p. ej. el 502 del proxy cuando
     // el contenedor no está): down, y los componentes internos quedan
     // `unknown` porque desde fuera no se pueden observar.
-    return {
+    return finish({
       status: 503,
       body: {
         status: 'down',
@@ -383,7 +428,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         reason: 'unreachable',
         components: baseComponents('down', authStatus),
       },
-    };
+    });
   }
 
   const { states: freshnessStates, freshness } = freshnessOf(backend);
@@ -430,7 +475,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   // alternaba Caído/Degradado según la sonda: alarmista con el servicio
   // en pie. LLM/embeddings/proveedores degradan, no tumban.
   if (readiness && readiness.status === 503 && ready && components.database !== 'ok') {
-    return {
+    return finish({
       status: 503,
       body: {
         status: 'down',
@@ -440,11 +485,11 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         components,
         ...freshnessField,
       },
-    };
+    });
   }
 
   if (backend.status !== 'ok') {
-    return {
+    return finish({
       status: 200,
       body: {
         status: 'degraded',
@@ -454,11 +499,11 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         components,
         ...freshnessField,
       },
-    };
+    });
   }
 
   if (schedulerStopped(backend)) {
-    return {
+    return finish({
       status: 200,
       body: {
         status: 'degraded',
@@ -468,13 +513,13 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         components,
         ...freshnessField,
       },
-    };
+    });
   }
 
   // Health ok pero readiness ilegible o con algún componente no-ok:
   // antes esto salía como «Operativo» y era falso.
   if (!ready) {
-    return {
+    return finish({
       status: 200,
       body: {
         status: 'degraded',
@@ -484,10 +529,10 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         components,
         ...freshnessField,
       },
-    };
+    });
   }
   if (ready.failing !== null) {
-    return {
+    return finish({
       status: 200,
       body: {
         status: 'degraded',
@@ -497,7 +542,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         components,
         ...freshnessField,
       },
-    };
+    });
   }
   // «Operativo» exige todos los componentes comprobados en ok: uno
   // `unknown` (tareas sin latido observable, esquema sin declarar) degrada
@@ -513,7 +558,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
     && !APP_BUILD_SHA_SHORT.startsWith(backendSha)
   ) {
     components.web = 'degraded';
-    return {
+    return finish({
       status: 200,
       body: {
         status: 'degraded',
@@ -523,11 +568,11 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         components,
         ...freshnessField,
       },
-    };
+    });
   }
   const unchecked = SERVICE_COMPONENTS.find((component) => components[component] !== 'ok');
   if (unchecked) {
-    return {
+    return finish({
       status: 200,
       body: {
         status: 'degraded',
@@ -537,13 +582,13 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         components,
         ...freshnessField,
       },
-    };
+    });
   }
 
-  return {
+  return finish({
     status: 200,
     body: { status: 'ok', ...versionField, ...ceiling, components, ...freshnessField },
-  };
+  });
 }
 
 const stabilizer = new BackendStatusStabilizer();
@@ -556,7 +601,10 @@ export function resetBackendStatusStabilityForTests(): void {
 async function probeBackend(): Promise<PublicProbeResult> {
   const raw = await probeBackendOnce();
   const rawStatus = raw.body.status;
-  recordBackendStatus(rawStatus === 'ok' || rawStatus === 'degraded' ? rawStatus : 'down');
+  recordBackendStatus(
+    rawStatus === 'ok' || rawStatus === 'degraded' ? rawStatus : 'down',
+    raw.body.impact === 'provider' ? 'provider' : 'service',
+  );
   const { result, sinceMs } = stabilizer.observe(raw, Date.now());
   const status = result.body.status;
   if ((status === 'degraded' || status === 'down') && sinceMs !== null) {
@@ -632,7 +680,13 @@ function parseServiceStatus(body: Record<string, unknown>): ServiceStatus {
   // la pinta en el SSR sin esperar a su refresco ni derivarla del
   // historial, que confirma más tarde y decía otra hora.
   const since = honestStatus === 'ok' ? null : parseProbeSince(body);
-  return { status: honestStatus, components, freshness, providerIssues, since };
+  // Sin `impact` en el cuerpo (sonda anterior) se deriva de forma
+  // conservadora: una IA degradada sin cuota declarada no se
+  // reclasifica como proveedor.
+  const impact = isStatusImpact(body.impact) && !(honestStatus === 'ok' && body.impact !== 'none')
+    ? body.impact
+    : impactOf({ status: honestStatus, components }, false);
+  return { status: honestStatus, impact, components, freshness, providerIssues, since };
 }
 
 /**
