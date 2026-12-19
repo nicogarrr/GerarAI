@@ -421,8 +421,8 @@
     "uncheckedNote": "Some sources are only queried when you ask the Brain (for example, the Bank of England and the Bundesbank): until then they show as unchecked, not healthy."
   },
   "dataProviders": {
-    "title": "Personal sources",
-    "description": "Your own key for each data source, stored encrypted only in your workspace. You can skip any of them: without a key, what works today keeps working. Saving does not check the key with the provider, schedule tasks or switch on every screen at once; each source says below whether your key is already used, only runs manually, or is only stored for now.",
+    "title": "Your data sources",
+    "description": "Pick a professional source, paste your key and test the connection. It is stored encrypted only in your space; data from your key is never served to other users. Each source says whether it already feeds queries, runs manually, or is currently only stored and tested.",
     "importHint": "To bring several at once, paste into an empty field only the lines for these sources, for example FMP_API_KEY=… and FINNHUB_API_KEY=…. Any other line is rejected: never paste a whole configuration file.",
     "savedUnverified": "Saved, unverified ····{last4}",
     "notSaved": "No personal key",
@@ -469,7 +469,21 @@
     "importAccepted": "{accepted} key(s) placed in their field. Review them before saving.",
     "importRejected": "{accepted} key(s) placed; {rejected} line(s) rejected for not belonging to these sources ({names}). Their values were not kept.",
     "deleteCancel": "Cancel",
-    "replaceNote": "The previous key stays live at the provider until you revoke it on their website; replacing it here only changes the copy stored in GerarAI."
+    "replaceNote": "The previous key stays live at the provider until you revoke it on their website; replacing it here only changes the copy stored in GerarAI.",
+    "searchLabel": "Search source",
+    "searchPlaceholder": "Prices, fundamentals, news, Polygon…",
+    "categoryAll": "All",
+    "searchEmpty": "No source matches that search.",
+    "probe": "Test connection",
+    "probing": "Testing…",
+    "probeStatus": {
+      "ok": "Connection works: your key responded.",
+      "invalid": "Key is not valid for this provider.",
+      "quota": "Key is valid but out of quota right now.",
+      "plan": "Your plan does not include this query.",
+      "unreachable": "Could not reach the provider.",
+      "not_configured": "Save a key before testing it."
+    }
   },
   "textSize": {
     "title": "Text size",
