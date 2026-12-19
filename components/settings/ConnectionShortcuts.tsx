@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useT } from '@/lib/i18n/client';
 
 const ids = ['ibkr', 'telegram', 'api', 'fuentes', 'salud-fuentes'] as const;
@@ -19,11 +19,27 @@ function targetId() {
 
 export default function ConnectionShortcuts() {
   const t = useT();
+  const navRef = useRef<HTMLElement>(null);
   const labels = { ibkr: 'IBKR', telegram: t('settings.telegram.title'), api: t('settings.apiKeys.title'), fuentes: t('settings.dataProviders.title'), 'salud-fuentes': t('settings.sourcesHealth.title') };
   const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => '');
   const current = hash === '#fuentes-personales' ? '#fuentes' : hash;
 
   useEffect(() => {
+    const nav = navRef.current;
+    const scope = nav?.closest<HTMLElement>('main');
+    if (!nav || !scope) return;
+    // El scroll-padding global reserva la cabecera. Los atajos tienen su
+    // propio alto, que cambia con el ancho, idioma y tamaño de letra.
+    const margin = '--connections-shortcuts-h';
+    const measure = () => {
+      const height = `${Math.ceil(nav.getBoundingClientRect().height)}px`;
+      if (scope.style.getPropertyValue(margin) !== height) scope.style.setProperty(margin, height);
+    };
+    measure();
+    const navObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    navObserver?.observe(nav, { box: 'border-box' });
+    window.addEventListener('resize', measure);
+
     // Ancla fría: el navegador salta antes de que los paneles de arriba
     // terminen de pintar y la sección queda fuera de sitio. Posicionamos
     // al montar y repetimos mientras el alto cambie (3 s), salvo que la
@@ -50,6 +66,9 @@ export default function ConnectionShortcuts() {
     window.addEventListener('keydown', mark);
     window.addEventListener('hashchange', position);
     return () => {
+      navObserver?.disconnect();
+      window.removeEventListener('resize', measure);
+      scope.style.removeProperty(margin);
       cancelAnimationFrame(raf);
       timers.forEach((timer) => window.clearTimeout(timer));
       window.clearTimeout(stop);
@@ -63,6 +82,7 @@ export default function ConnectionShortcuts() {
 
   return (
     <nav
+      ref={navRef}
       aria-label={t('settings.pages.connections.title')}
       className="sticky top-[var(--shell-top)] z-10 grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-xl border border-theme-separator bg-surface-1 p-1"
     >
