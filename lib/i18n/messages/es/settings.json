@@ -486,6 +486,12 @@
     "failed": "No se pudo guardar el tamaño de letra. Comprueba tu conexión e inténtalo de nuevo.",
     "invalid": "Tamaño de letra no válido."
   },
+  "privacyMode": {
+    "title": "Modo privacidad",
+    "description": "Oculta los importes de tu cartera en este navegador para compartir pantalla sin enseñar cifras. Los porcentajes y precios de mercado siguen visibles.",
+    "on": "Importes ocultos",
+    "off": "Importes visibles"
+  },
   "privacyDefaults": {
     "title": "Privacidad por defecto",
     "description": "Tu perfil, tu cartera y tu actividad en Comunidad nacen privados. Nada se comparte hasta que tú lo publicas.",

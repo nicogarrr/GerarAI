@@ -47,20 +47,11 @@ describe('Sidebar (navegación de escritorio)', () => {
         }
     });
 
-    it('Ayuda vive abajo a la izquierda, en el pie y fuera de la lista principal', () => {
+    it('sin «Ayuda · Empieza aquí» en el menú: Ayuda vive en Ajustes', () => {
         const { container } = render(<Sidebar collapsed={false} />);
-        const help = screen.getByRole('link', { name: 'Ayuda' });
-        expect(help).toHaveAttribute('href', '/help');
-        const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
-        expect(nav.contains(help)).toBe(false);
-        const footer = container.querySelector('[data-sidebar-footer]');
-        expect(footer).not.toBeNull();
-        expect(footer?.contains(help)).toBe(true);
-        expect(footer?.className).toContain('mt-auto');
-        expect(footer?.className).toContain('shrink-0');
-        // Último elemento del aside: esquina inferior, no tras Comunidad.
-        const aside = container.querySelector('aside');
-        expect(aside?.lastElementChild).toBe(footer);
+        expect(screen.queryByRole('link', { name: /Ayuda/ })).toBeNull();
+        expect(container.querySelector('a[href="/help"]')).toBeNull();
+        expect(container.querySelector('[data-sidebar-footer]')).toBeNull();
     });
 
     it('a ≤900px se pliega a iconos aunque la preferencia sea expandido', () => {

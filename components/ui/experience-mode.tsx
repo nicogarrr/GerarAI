@@ -1,9 +1,6 @@
 'use client';
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import Link from 'next/link';
-
-import { useT } from '@/lib/i18n/client';
 import type { ExperienceMode } from '@/lib/ui/experience-mode';
 
 /**
@@ -27,10 +24,9 @@ export function ExperienceModeProvider({
   children: ReactNode;
 }) {
   // Estado vivo, no solo la prop del layout: al guardar un nivel en
-  // Perfil la cabecera (y la densidad de toda la app) se sincroniza en
+  // Perfil la densidad de toda la app se sincroniza en
   // el acto vía setExperienceMode, sin depender de que router.refresh()
-  // re-resuelva la sesión/layout —antes la cabecera seguía enseñando el
-  // nivel anterior tras guardar el nuevo—. La prop del servidor sigue
+  // re-resuelva la sesión/layout. La prop del servidor sigue
   // mandando cuando cambia (navegación/recarga con otro nivel guardado).
   const [current, setCurrent] = useState<ExperienceMode>(mode);
   const [serverMode, setServerMode] = useState<ExperienceMode>(mode);
@@ -53,21 +49,6 @@ export function useExperienceMode(): ExperienceMode {
 /** Actualiza el nivel efectivo en cliente tras guardarlo (cuenta/cookie). */
 export function useSetExperienceMode(): (mode: ExperienceMode) => void {
   return useContext(SetExperienceModeContext);
-}
-
-/**
- * Nivel en cabecera: lee el contexto vivo, así coincide siempre con el
- * nivel guardado/elegido y no con la prop que el layout pintó al cargar.
- */
-export function HeaderExperienceLevel() {
-  const t = useT();
-  const mode = useExperienceMode();
-  return (
-    <Link href="/settings/perfil#nivel" data-testid="header-experience-level" aria-label={`${t('settings.experience.title')}: ${t(`settings.experience.options.${mode}`)}`} className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-theme-separator/60 px-3 text-sm text-chrome-ink transition-colors hover:border-chrome-level-border/60 hover:text-chrome-level sm:inline-flex">
-      <span className="hidden text-muted-foreground lg:inline">{t('settings.experience.title')}</span>{' '}
-      <span className="font-semibold text-chrome-level">{t(`settings.experience.options.${mode}`)}</span>
-    </Link>
-  );
 }
 
 /**
@@ -159,27 +140,4 @@ export function NextStep({
   const mode = useExperienceMode();
   if (mode === 'avanzado') return null;
   return <p className={className}>{children}</p>;
-}
-
-/**
- * Acceso visible al nivel desde la propia pantalla (Inicio, ficha) solo en móvil:
- * desde sm la cabecera ya lo muestra y repetirlo era ruido duplicado.
- * dice el nivel efectivo y lleva a Ajustes > Perfil, donde el selector
- * lo muestra marcado. Objetivo táctil de 44 px.
- */
-export function ExperienceLevelLink({ className = '' }: { className?: string }) {
-  const mode = useExperienceMode();
-  const t = useT();
-  return (
-    <Link
-      href="/settings/perfil#nivel"
-      data-testid="experience-level-link"
-      data-experience-mode={mode}
-      aria-label={`${t('settings.experience.title')}: ${t(`settings.experience.options.${mode}`)}`}
-      className={`inline-flex min-h-11 sm:hidden min-w-11 shrink-0 items-center gap-1.5 rounded-lg border border-theme-separator/60 px-3 text-base text-ink-emphasis transition-colors hover:border-chrome-level-border/60 hover:text-chrome-level ${className}`}
-    >
-      <span className="text-muted-foreground">{t('settings.experience.title')}</span>
-      <span className="font-semibold text-chrome-level">{t(`settings.experience.options.${mode}`)}</span>
-    </Link>
-  );
 }

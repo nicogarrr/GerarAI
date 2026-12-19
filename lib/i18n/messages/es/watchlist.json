@@ -454,25 +454,5 @@
     "countQuarterOne": "1 nueva posición este trimestre ({period})",
     "scope": "{count} empresas de tu watchlist",
     "allNoData": "No hay datos 13F verificados para comparar las {count} empresas consultadas de tu watchlist."
-  },
-  "tabs": {
-    "title": "Pestañas y listas",
-    "info": "Cada ficha que abres queda como pestaña para volver a ella sin buscarla otra vez. Puedes crear listas con nombre (por ejemplo, «Dividendos» o «Por revisar») y guardar en ellas los símbolos que quieras tener a mano. Se guarda en este navegador, en tu cuenta.",
-    "openTabs": "Acciones abiertas",
-    "closeTab": "Cerrar la pestaña {title}",
-    "deleteList": "Eliminar la lista {title}",
-    "newList": "Nueva lista",
-    "listName": "Nombre de la lista",
-    "listNamePlaceholder": "Por ejemplo, Dividendos",
-    "listTickers": "Símbolos separados por comas",
-    "createList": "Crear lista",
-    "addCurrent": "Añadir {ticker} a esta lista",
-    "empty": "Abre una ficha o crea una lista para empezar.",
-    "invalid": "Revisa el nombre y los símbolos: el nombre no puede repetirse y hace falta al menos un símbolo válido.",
-    "tabLimit": "{count} de {limit} pestañas abiertas. Cierra una para crear la lista.",
-    "tickerCount": "{count} de {limit} símbolos distintos",
-    "tickerLimit": "La lista admite hasta {limit} símbolos distintos. Quita los que sobren.",
-    "fullList": "Esta lista ya tiene {limit} símbolos. Quita uno para añadir {ticker}.",
-    "listCount": "{count} símbolos"
   }
 }

@@ -7,9 +7,7 @@ import { X } from 'lucide-react';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import NavItems from '@/components/NavItems';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
-import Link from 'next/link';
 import { useT } from '@/lib/i18n/client';
-import { ExperienceLevelLink } from '@/components/ui/experience-mode';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
 import { useNativeNavDrawer } from '@/hooks/useNativeNavDrawer';
 
@@ -89,25 +87,12 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
                     <button type="button" className="mb-3 flex min-h-11 w-full shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-accent-ink hover:bg-surface-2" onClick={() => { closeDrawer(); openBrain(); }}>
                         <BrainGlassesIcon className="h-5 w-5" />{t('brain.name')}
                     </button>
-                    {/* Zona desplazable con alto definido: NavItems usa
-                        min-h-full + mt-auto para dejar Ayuda abajo a la
-                        izquierda sin pegarla a la lista principal. */}
+                    {/* Zona desplazable con alto definido para la lista. */}
                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                         <Suspense fallback={null}><NavItems /></Suspense>
                     </div>
-                    {/* Nivel y letra a la vista en móvil: en la cabecera no
-                        caben sin sacar la cuenta (HeaderExperienceLevel va
-                        oculto bajo sm) y enterrados en Perfil no se
-                        encontraban. Mismo selector marcado de Perfil. */}
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-theme-separator/50 px-3 py-3">
-                        <ExperienceLevelLink />
-                        <Link
-                            href="/settings/perfil#letra"
-                            className="inline-flex min-h-11 items-center rounded-lg border border-theme-separator/60 px-3 text-sm text-chrome-ink transition-colors hover:border-chrome-level-border/60 hover:text-chrome-level"
-                        >
-                            {t('settings.textSize.title')}
-                        </Link>
-                    </div>
+                    {/* Sin nivel ni letra en el menú: solo en Ajustes
+                        (orden 2026-12-19). */}
                 </nav>
             </DialogPortalContainerProvider>
         </dialog>,

@@ -6,7 +6,7 @@ import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, CheckCircle2, Circle, CircleDashed, Columns2, Eye, RefreshCw, SlidersHorizontal, Wallet } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BellRing, CalendarDays, CheckCircle2, Circle, CircleDashed, Eye, RefreshCw, Wallet } from 'lucide-react';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueCoverage, fairValueGapAbsenceReason, fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
@@ -19,7 +19,7 @@ import { netWorthBreakdown, portfolioAsOfDeclaration, portfolioAsOfWithQuality }
 import { headlineReturnUnavailableText } from '@/lib/portfolio/headline-return-reason';
 import PortfolioBeginnerRamp from '@/components/portfolio/PortfolioBeginnerRamp';
 import { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
-import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
+import { useExperienceMode } from '@/components/ui/experience-mode';
 import { allocationWeightByHolding, topHoldingsByWeight } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { researchHref } from '@/lib/research/research-href';
@@ -46,9 +46,9 @@ import CanonicalCutoffLine from '@/components/common/CanonicalCutoffLine';
 import { priceSessionDate } from '@/lib/market/canonical-cutoff';
 import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
 import {
-    DEFAULT_HOME_LAYOUT, HOME_VIEWS, homePresetLayout, isDefaultHomeLayout, isHomeBlockHalfWidth, moveHomeBlock,
-    parseHomeLayout, serializeHomeLayout, toggleHomeBlock, toggleHomeBlockWidth, visibleHomeBlocks,
-    type HomeBlock, type HomeLayout, type HomePresetView,
+    DEFAULT_HOME_LAYOUT, isDefaultHomeLayout, isHomeBlockHalfWidth,
+    parseHomeLayout, visibleHomeBlocks,
+    type HomeBlock, type HomeLayout,
 } from '@/lib/home/home-layout';
 
 // Secciones bajo el pliegue en chunks propios (auditoria-3, hueco P1 nº 10,
@@ -899,149 +899,6 @@ function alertHeading(heading: string, dateSuffix: string | null, createdAt: str
 }
 
 
-/**
- * Panel «Personalizar Inicio»: vista preset o ajuste fino (mostrar/ocultar
- * y subir/bajar cada bloque, sin arrastrar: funciona con teclado y en
- * móvil). Cada cambio se aplica al instante y se guarda en la cuenta; si
- * el guardado falla se dice y se puede reintentar, nunca se finge guardado.
- */
-function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
-    layout: HomeLayout;
-    saveState: 'idle' | 'saving' | 'saved' | 'error';
-    onApply: (next: HomeLayout) => void;
-    onRetry: () => void;
-}) {
-    const t = useT();
-    const presetViews = HOME_VIEWS.filter((view): view is HomePresetView => view !== 'personalizada');
-    // Claves explícitas (no plantilla): el guard i18n las ve y el tipado
-    // impide pedir una clave que no exista en el diccionario.
-    const blockName = (block: HomeBlock) => t(({
-        today: 'home.customize.blocks.today',
-        market: 'home.customize.blocks.market',
-        portfolio: 'home.customize.blocks.portfolio',
-        onboarding: 'home.customize.blocks.onboarding',
-        attention: 'home.customize.blocks.attention',
-        alerts: 'home.customize.blocks.alerts',
-        calendar: 'home.customize.blocks.calendar',
-        watchlist: 'home.customize.blocks.watchlist',
-        opportunities: 'home.customize.blocks.opportunities',
-        news: 'home.customize.blocks.news',
-    } as const)[block]);
-    const viewName = (view: HomePresetView) => t(({
-        completa: 'home.customize.views.completa',
-        cartera: 'home.customize.views.cartera',
-        mercado: 'home.customize.views.mercado',
-        decisiones: 'home.customize.views.decisiones',
-        minima: 'home.customize.views.minima',
-    } as const)[view]);
-    const moveButtonClass = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-200 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gray-400';
-    return (
-        <Card id="home-customize-panel">
-            <CardContent className="pt-4">
-                <h2 className="flex items-center gap-1 text-lg font-semibold text-white">{t('home.customize.title')}<InfoTip label={t('home.customize.title')}><p>{t('home.customize.hint')}</p></InfoTip></h2>
-
-                <p className="mt-4 text-base font-medium text-gray-300" id="home-customize-view-label">{t('home.customize.viewLabel')}</p>
-                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="home-customize-view-label">
-                    {presetViews.map((view) => (
-                        <button
-                            key={view}
-                            type="button"
-                            aria-pressed={layout.view === view}
-                            onClick={() => onApply(homePresetLayout(view))}
-                            className={layout.view === view
-                                ? 'inline-flex min-h-11 items-center rounded-lg border border-teal-500/60 bg-teal-500/10 px-3 text-base font-medium text-teal-200'
-                                : 'inline-flex min-h-11 items-center rounded-lg border border-gray-700/60 px-3 text-base text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200'}
-                        >
-                            {viewName(view)}
-                        </button>
-                    ))}
-                    {layout.view === 'personalizada' ? (
-                        <span aria-current="true" className="inline-flex min-h-11 items-center rounded-lg border border-teal-500/60 bg-teal-500/10 px-3 text-base font-medium text-teal-200">
-                            {t('home.customize.views.personalizada')}
-                        </span>
-                    ) : null}
-                </div>
-
-                <p className="mt-4 text-base font-medium text-gray-300" id="home-customize-blocks-label">{t('home.customize.blocksLabel')}</p>
-                <ul className="mt-2 divide-y divide-gray-700/40" aria-labelledby="home-customize-blocks-label">
-                    {layout.order.map((block, index) => {
-                        const visible = !layout.hidden.includes(block);
-                        const name = blockName(block);
-                        return (
-                            <li key={block} className="flex items-center gap-1 py-1">
-                                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 text-base text-gray-200">
-                                    <input
-                                        type="checkbox"
-                                        checked={visible}
-                                        aria-label={t('home.customize.showBlock', { block: name })}
-                                        onChange={() => onApply(toggleHomeBlock(layout, block))}
-                                        className="h-5 w-5 shrink-0 accent-teal-400"
-                                    />
-                                    <span className={visible ? 'min-w-0 wrap-anywhere' : 'min-w-0 wrap-anywhere text-gray-500'}>{name}</span>
-                                </label>
-                                <button
-                                    type="button"
-                                    aria-label={t(isHomeBlockHalfWidth(layout, block) ? 'home.customize.fullWidth' : 'home.customize.halfWidth', { block: name })}
-                                    aria-pressed={isHomeBlockHalfWidth(layout, block)}
-                                    disabled={!visible}
-                                    onClick={() => onApply(toggleHomeBlockWidth(layout, block))}
-                                    className={isHomeBlockHalfWidth(layout, block)
-                                        ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-teal-400/10 text-teal-300 transition-colors disabled:cursor-not-allowed disabled:opacity-30'
-                                        : moveButtonClass}
-                                >
-                                    <Columns2 aria-hidden="true" className="h-4 w-4" />
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label={t('home.customize.moveUp', { block: name })}
-                                    disabled={index === 0}
-                                    onClick={() => onApply(moveHomeBlock(layout, block, -1))}
-                                    className={moveButtonClass}
-                                >
-                                    <ArrowUp aria-hidden="true" className="h-4 w-4" />
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label={t('home.customize.moveDown', { block: name })}
-                                    disabled={index === layout.order.length - 1}
-                                    onClick={() => onApply(moveHomeBlock(layout, block, 1))}
-                                    className={moveButtonClass}
-                                >
-                                    <ArrowDown aria-hidden="true" className="h-4 w-4" />
-                                </button>
-                            </li>
-                        );
-                    })}
-                </ul>
-
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <button
-                        type="button"
-                        onClick={() => onApply(DEFAULT_HOME_LAYOUT)}
-                        className="inline-flex min-h-11 items-center text-base text-gray-400 underline underline-offset-2 hover:text-teal-200"
-                    >
-                        {t('home.customize.reset')}
-                    </button>
-                    <p className="text-base text-gray-500" aria-live="polite">
-                        {saveState === 'saving' ? t('home.customize.saving')
-                            : saveState === 'saved' ? t('home.customize.saved')
-                                : saveState === 'error' ? t('home.customize.saveError')
-                                    : null}
-                    </p>
-                    {saveState === 'error' ? (
-                        <button
-                            type="button"
-                            onClick={onRetry}
-                            className="inline-flex min-h-11 items-center text-base text-teal-300 underline underline-offset-2 hover:text-teal-200"
-                        >
-                            {t('home.customize.retry')}
-                        </button>
-                    ) : null}
-                </div>
-            </CardContent>
-        </Card>
-    );
-}
 
 export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
     return <PersonalizedOverviewForUser key={props.userId} {...props} />;
@@ -1060,37 +917,13 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // Primera página sin N/D: hueco discreto, detalle en Cartera.
     const NA = '—';
     const locale = useLocale();
-    // Inicio configurable: vista, orden y bloques visibles, guardados en
-    // la cuenta (lib/home/home-layout). Sin preferencia, el orden de
-    // siempre; el panel solo aparece al pedirlo («Personalizar»).
-    const [layout, setLayout] = useState<HomeLayout>(
+    // Inicio configurable guardado en la cuenta (lib/home/home-layout):
+    // aquí solo se pinta; se cambia en Ajustes > Perfil > Personalizar
+    // Inicio (orden 2026-12-19, sin controles en la pantalla).
+    const layout = useMemo<HomeLayout>(
         () => parseHomeLayout(initialLayout) ?? DEFAULT_HOME_LAYOUT,
+        [initialLayout],
     );
-    const [customizing, setCustomizing] = useState(false);
-    const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-    const saveSeq = useRef(0);
-    const saveQueue = useRef(Promise.resolve());
-
-    const applyLayout = (next: HomeLayout) => {
-        setLayout(next);
-        const spec = serializeHomeLayout(next);
-        const seq = ++saveSeq.current;
-        setSaveState('saving');
-        // Import dinámico: la acción de servidor no viaja en el primer
-        // pintado de Inicio; solo se pide cuando el usuario personaliza.
-        // Solo una escritura en vuelo. Si se reordena varias veces, guardar
-        // únicamente la última edición pendiente después de la anterior.
-        saveQueue.current = saveQueue.current.then(async () => {
-            if (seq !== saveSeq.current) return;
-            try {
-                const { updateHomeLayout } = await import('@/lib/actions/home-layout.actions');
-                const result = await updateHomeLayout(spec);
-                if (saveSeq.current === seq) setSaveState(result.ok ? 'saved' : 'error');
-            } catch {
-                if (saveSeq.current === seq) setSaveState('error');
-            }
-        });
-    };
 
     // Solo se piden las lecturas que consume algún bloque visible: con la
     // vista guardada en «cartera» no se leía la tesis (bloque oculto) y con
@@ -2030,39 +1863,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     return (
         <div className="space-y-4 sm:space-y-6">
             {/* Encabezado: el h1 es el dato accionable del día, no un saludo. */}
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <h1 className="text-2xl font-bold tracking-tight break-words text-gray-100 sm:text-4xl">{t('home.overview.title')}</h1>
-                <div className="flex flex-wrap items-center gap-2">
-                <ExperienceLevelLink />
-                <button
-                    type="button"
-                    aria-expanded={customizing}
-                    aria-controls="home-customize-panel"
-                    onClick={() => setCustomizing((open) => !open)}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700/60 px-3 text-base text-gray-200 transition-colors hover:border-teal-700/60 hover:text-teal-200"
-                >
-                    <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-                    {t('home.customize.button')}
-                </button>
-                </div>
-            </div>
-
-            {!customizing && saveState === 'error' ? (
-                <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-gray-200">
-                    {t('home.customize.saveError')}
-                    <button className="min-h-11 underline" type="button" onClick={() => applyLayout(layout)}>
-                        {t('home.customize.retry')}
-                    </button>
-                </div>
-            ) : null}
-            {customizing ? (
-                <HomeCustomizePanel
-                    layout={layout}
-                    saveState={saveState}
-                    onApply={applyLayout}
-                    onRetry={() => applyLayout(layout)}
-                />
-            ) : null}
+            <h1 className="text-2xl font-bold tracking-tight break-words text-gray-100 sm:text-4xl">{t('home.overview.title')}</h1>
 
             {/* Primera carga sincronizada: un único esqueleto (un solo
                 estado de carga anunciado) hasta que la foto primaria se

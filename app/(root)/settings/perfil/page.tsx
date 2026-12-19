@@ -16,6 +16,8 @@ import { InvestorProfileSettings } from '@/components/research/InvestorProfilePa
 import HorizonForm from '@/components/settings/HorizonForm';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
 import TextSizeForm from '@/components/settings/TextSizeForm';
+import HomeCustomizeForm from '@/components/settings/HomeCustomizeForm';
+import PrivacyModeForm from '@/components/settings/PrivacyModeForm';
 import AppearancePreview from '@/components/settings/AppearancePreview';
 import { APPEARANCE_COOKIE, resolveAppearance } from '@/lib/ui/appearance';
 import { EXPERIENCE_MODE_COOKIE, parseExperienceModeChoice, resolveExperienceMode } from '@/lib/ui/experience-mode';
@@ -32,10 +34,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SettingsProfilePage() {
   let accountExperienceMode: string | null = null;
   let accountTextSize: string | null = null;
+  let accountHomeLayout: string | null = null;
   try {
     const accountUser = await requireAuthenticatedUser();
     accountExperienceMode = accountUser.experienceMode ?? null;
     accountTextSize = accountUser.textSize ?? null;
+    accountHomeLayout = accountUser.homeLayout ?? null;
   } catch {
     return redirectToSignIn();
   }
@@ -72,6 +76,14 @@ export default async function SettingsProfilePage() {
         <TextSizeForm initial={textSize} accountChoice={parseTextSizeChoice(accountTextSize)} />
       </Panel>
       <AppearancePreview key={appearance} initial={appearance} />
+      {/* Personalizar Inicio y modo privacidad: antes en Inicio y en el
+          menú de usuario; ahora solo aquí (orden 2026-12-19). */}
+      <Panel id="inicio" className="scroll-mt-24" title={t('home.customize.title')} description={t('home.customize.hint')}>
+        <HomeCustomizeForm initialLayout={accountHomeLayout} />
+      </Panel>
+      <Panel id="privacidad" className="scroll-mt-24" title={t('settings.privacyMode.title')} description={t('settings.privacyMode.description')}>
+        <PrivacyModeForm />
+      </Panel>
       <Panel title={t('settings.language.title')} description={t('settings.language.description')}>
         <LanguageForm />
       </Panel>

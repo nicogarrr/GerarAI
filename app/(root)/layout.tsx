@@ -5,8 +5,6 @@ import Header from "@/components/Header";
 import BottomNav from "@/components/layout/BottomNav";
 import { GlobalBrain } from "@/components/brain/GlobalBrain";
 import CompareTray from "@/components/search/CompareTray";
-import OpenStockTabs from "@/components/workspace/OpenStockTabs";
-import { pestanasEnabled } from "@/lib/pestanas-acciones-listas";
 import GuidedTourGate from "@/components/GuidedTourGate";
 import Sidebar from "@/components/layout/Sidebar";
 import { SIDEBAR_COLLAPSED_COOKIE } from "@/lib/ui/sidebar-preference";
@@ -14,6 +12,7 @@ import { ExperienceModeProvider } from "@/components/ui/experience-mode";
 import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode, type ExperienceMode } from "@/lib/ui/experience-mode";
 import { resolveTextSize, TEXT_SIZE_COOKIE, type TextSize } from "@/lib/ui/text-size";
 import TextSizeSync from "@/components/ui/text-size-sync";
+import PrivacyModeSync from "@/components/ui/privacy-mode-sync";
 import InheritReadingPrefs from "@/components/ui/inherit-reading-prefs";
 import { inheritedReadingPrefs } from "@/lib/ui/reading-prefs";
 import OnlineBanner from "@/components/OnlineBanner";
@@ -104,6 +103,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     return (
         <ExperienceModeProvider mode={experienceMode}>
         <TextSizeSync size={textSize} />
+        <PrivacyModeSync />
         {inheritedPrefs.mode || inheritedPrefs.textSize ? (
             <InheritReadingPrefs mode={inheritedPrefs.mode} textSize={inheritedPrefs.textSize} />
         ) : null}
@@ -116,7 +116,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 DOM en vez de medido por JS. */}
             <div className="shell-sticky sticky top-0 z-50">
                 <OnlineBanner />
-                <Header user={user} experienceMode={experienceMode} />
+                <Header user={user} />
             </div>
             {/* El aviso de servicio no tapa el menú al hacer scroll. Traducir
                 aquí evita cargar toda Ayuda en el navegador de cada ruta. */}
@@ -133,10 +133,8 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     <Sidebar collapsed={collapsed} />
                 </React.Suspense>
                 <div className="app-content min-w-0 flex-1 pl-[calc(var(--shell-gutter)+env(safe-area-inset-left))] pr-[calc(var(--shell-gutter)+env(safe-area-inset-right))] pb-[var(--bottom-nav-clearance)] pt-3 md:pb-24 md:py-6">
-                    {/* Pestañas de acciones abiertas y listas con nombre:
-                        solo con NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS=1
-                        (apagado por defecto, sin barra). */}
-                    {pestanasEnabled() ? <OpenStockTabs userId={user.id} /> : null}
+                    {/* Sin barra de pestañas/listas sobre cada pantalla:
+                        ruido permanente (orden 2026-12-19). */}
                     <Breadcrumbs />
                     <ErrorBoundary>
                         {/* Último dato bueno de las pantallas motor: si una
@@ -145,9 +143,9 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         <PrivateViewCacheScope key={user.id} userId={user.id}><LastGoodScreen>{children}</LastGoodScreen></PrivateViewCacheScope>
                     </ErrorBoundary>
                     {/* Sin pie en la app: Metodología/Estado/Privacidad/Términos/
-                        Cookies viven en Ayuda (cajón móvil y esquina del sidebar)
-                        y repetirlos al final de cada pantalla era ruido, sobre
-                        todo en móvil (2-3 filas por pantalla). */}
+                        Cookies viven en Ayuda (tarjeta en Ajustes) y repetirlos
+                        al final de cada pantalla era ruido, sobre todo en
+                        móvil (2-3 filas por pantalla). */}
                 </div>
             </div>
             <BottomNav />

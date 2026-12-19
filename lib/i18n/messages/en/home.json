@@ -160,7 +160,6 @@
     "title": "What changed"
   },
   "customize": {
-    "button": "Customize",
     "title": "Customize Home",
     "hint": "Pick a view or adjust which blocks show, in what order and at what width. It is saved to your account.",
     "viewLabel": "View",
