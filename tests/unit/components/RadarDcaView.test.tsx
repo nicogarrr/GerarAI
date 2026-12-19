@@ -290,13 +290,35 @@ describe('RadarDcaView', () => {
 
     it('vacío por calidad con otro filtro activo: cuenta las excluidas sin prometer que quitar solo calidad baste', async () => {
         mockGet.mockResolvedValueOnce(RESULT)
-            .mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 2 } });
+            .mockResolvedValue({
+                ...RESULT, total: 0, items: [],
+                excluded: { quality: 25, quality_base: 25, implausible: 2 },
+                filter_counts: { current: 25, after_sector: 25, after_quality: 0, after_outside_tracked: null, total: 0 },
+            });
         render(<RadarDcaView />);
         await screen.findByText('T04');
         fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
         const empty = await screen.findByTestId('radar-dca-empty');
         await waitFor(() => expect(empty).toHaveTextContent(/25 valores quedaron fuera por calidad\/liquidez/));
         await waitFor(() => expect(empty).toHaveTextContent(/Además hay otros filtros activos/));
+        expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeInTheDocument();
+    });
+
+    it('vacío por nivel tras calidad: no culpa a calidad si ese paso dejó filas', async () => {
+        // Calidad excluyó 20 de 25, pero dejó 5 (todas 1X): quien vacía es
+        // el nivel 4X elegido. Culpar a calidad mandaba a quitar el filtro
+        // equivocado y prometía vigentes que el nivel seguía tapando.
+        mockGet.mockResolvedValueOnce(RESULT).mockResolvedValue({
+            ...RESULT, total: 0, items: [], counts_by_level: { '1': 5 },
+            excluded: { quality: 20, quality_base: 25, implausible: 0 },
+            filter_counts: { current: 25, after_sector: 25, after_quality: 5, after_outside_tracked: null, total: 0 },
+        });
+        render(<RadarDcaView />);
+        await screen.findByText('T04');
+        fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
+        const empty = await screen.findByTestId('radar-dca-empty');
+        await waitFor(() => expect(empty).toHaveTextContent(/Sin oportunidades con estos filtros\. El resto del universo/));
+        expect(empty).not.toHaveTextContent(/quedaron fuera por calidad/);
         expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeInTheDocument();
     });
 
