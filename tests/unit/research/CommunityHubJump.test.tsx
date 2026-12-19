@@ -117,10 +117,44 @@ describe('Comunidad · acceso por nombre o símbolo', () => {
     await settle();
     clickOpen();
     expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(input()).toHaveFocus();
     expect(mocks.push).not.toHaveBeenCalled();
     write(' san.mc ');
     await settle();
     clickOpen();
     expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/research/SAN.MC/foro');
+  });
+
+  it.each(['botón', 'Intro'])('sin empresa, %s no es un callejón: guía a elegir y enfoca el buscador', async (method) => {
+    const button = screen.getByRole('button', { name: 'Abrir foro' });
+    // Nunca deshabilitado: un botón muerto no explica qué falta.
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-describedby', 'community-ticker-hint');
+    expect(document.getElementById('community-ticker-hint')).toHaveTextContent(researchEs.forum.hubJumpHint);
+    if (method === 'botón') clickOpen();
+    else {
+      act(() => input().focus());
+      fireEvent.keyDown(input(), { key: 'Enter' });
+    }
+    expect(screen.getByRole('alert')).toHaveTextContent(researchEs.forum.hubJumpEmpty);
+    expect(input()).toHaveFocus();
+    expect(input()).toHaveAttribute('aria-invalid', 'true');
+    expect(input()).toHaveAttribute('aria-describedby', 'community-ticker-error');
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.searchStocksWithStatus).not.toHaveBeenCalled();
+    // Al escribir, el aviso se retira y el flujo normal sigue vivo.
+    write('nvidia');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await settle();
+    clickOpen();
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/research/NVDA/foro');
+  });
+
+  it('solo espacios cuenta como sin empresa, no como ticker inválido', () => {
+    write('   ');
+    clickOpen();
+    expect(screen.getByRole('alert')).toHaveTextContent(researchEs.forum.hubJumpEmpty);
+    expect(input()).toHaveFocus();
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 });

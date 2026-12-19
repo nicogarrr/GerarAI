@@ -55,6 +55,7 @@
     "hubJumpPlaceholder": "E.g. SAN.MC, MSFT, BRK.B",
     "hubJumpAction": "Open forum",
     "hubJumpInvalid": "Enter a valid ticker, such as SAN.MC or MSFT.",
+    "hubJumpEmpty": "Pick a company first: type its name or ticker and tap a suggestion to open its forum.",
     "hubJumpHint": "Type the ticker or the company name and pick a suggestion: its forum opens right away.",
     "hubWatchlistTitle": "Discussions in your watchlist",
     "hubWatchlistLink": "View my watchlist",
