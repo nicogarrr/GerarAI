@@ -129,6 +129,7 @@ describe('editar una regla', () => {
             symbol: 'AAPL',
             type: 'price_above',
             condition: { operator: '>', value: 175.5 },
+            severity: 'medium',
         }));
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Alerta actualizada'));
         expect(api.getUserAlertsResult.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -145,6 +146,7 @@ describe('editar una regla', () => {
             symbol: 'AAPL',
             type: 'price_below',
             condition: { operator: '<', value: 190 },
+            severity: 'medium',
         }));
     });
 
