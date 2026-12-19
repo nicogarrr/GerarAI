@@ -381,12 +381,7 @@ export default function RadarDcaView() {
                 const qualityEmptiedAll = qualityExcludedCount > 0
                     && qualityExcludedCount >= qualityBase
                     && (data.filter_counts ? data.filter_counts.after_quality === 0 : true);
-                // Solo en la primera pantalla sin otros filtros: con nivel,
-                // sector, buscador o fuera-de-cartera activos, apagar calidad
-                // en silencio esconde la causa del vacío; ahí manda el
-                // mensaje que cuenta las excluidas y avisa de los demás filtros.
-                if (qualityClear && !qualityManual && level === null && sector === '' && q === '' && !outsideTracked
-                    && filtered.total === 0 && filtered.items.length === 0
+                if (qualityClear && !qualityManual && filtered.total === 0 && filtered.items.length === 0
                     && data.coverage.ok > 0 && qualityEmptiedAll) {
                     setKnownSectors(data.sectors);
                     setAutoRelaxedQualityCount(qualityExcludedCount);
