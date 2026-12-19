@@ -66,8 +66,22 @@ def _validate_existing(inspector: sa.Inspector, dialect: sa.engine.Dialect) -> l
     reflected = {col["name"]: col for col in inspector.get_columns(_TABLE)}
     expected = _expected_columns()
     expected_names = {name for name, _, _ in expected}
+    # Columnas de migraciones posteriores (0198, secreto BYOK): un
+    # create_all fresco ya las trae; se validan si estan, no se exigen
+    # ni cuentan como divergencia.
+    optional = {
+        "api_secret_ciphertext": (sa.Text(), True),
+        "api_secret_last4": (sa.String(8), True),
+    }
+    for name, (opt_type, opt_nullable) in optional.items():
+        if name in reflected:
+            column = reflected[name]
+            if column["type"].compile(dialect=dialect) != opt_type.compile(dialect=dialect):
+                divergences.append(f"columna {name}: tipo inesperado")
+            if bool(column["nullable"]) != opt_nullable:
+                divergences.append(f"columna {name}: nullable inesperado")
     missing = expected_names - set(reflected)
-    extra = set(reflected) - expected_names
+    extra = set(reflected) - expected_names - set(optional)
     if missing:
         divergences.append(f"columnas ausentes: {sorted(missing)}")
     if extra:
