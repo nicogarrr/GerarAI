@@ -305,3 +305,26 @@ def test_shared_inflight_marker_avoids_duplicate_compute(db, monkeypatch):
     assert again["pending"] is True
     assert len(spawned) == 1
     spawned[0]()
+
+
+def test_new_ticker_in_universe_salvages_previous_batch_items(db, monkeypatch):
+    _warm(db, monkeypatch, tickers="AAA,BBB")
+    db.add(Company(
+        ticker="CCC", name="CCC", exchange="NYSE", currency="USD",
+        company_type="listed", valuation_model="dcf",
+    ))
+    db.commit()
+    calls = _fake_engine(monkeypatch, score=2)
+    spawned = _capture_spawn(monkeypatch, db)
+    # Universo con una empresa más: no vuelve el frío sin filas; AAA/BBB
+    # se sirven fechadas del lote anterior y solo CCC se calcula.
+    partial = routes.recommendations(tickers="AAA,BBB,CCC", db=db)
+    assert partial["pending"] is True and partial["partial"] is True
+    assert set(partial["items"]) == {"AAA", "BBB"}
+    assert partial["computed"] == 2 and partial["total"] == 3
+    assert len(spawned) == 1
+    spawned[0]()
+    assert calls == [["CCC"]]
+    fresh = routes.recommendations(tickers="AAA,BBB,CCC", db=db)
+    assert fresh["pending"] is False and fresh["stale"] is False
+    assert set(fresh["items"]) == {"AAA", "BBB", "CCC"}

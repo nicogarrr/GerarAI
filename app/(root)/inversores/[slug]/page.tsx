@@ -113,7 +113,7 @@ export default async function InvestorPage({
       <InvestorSelector investors={choices.investors} selected={investor.slug} />
 
       <header className="flex items-center gap-3">
-        <InvestorAvatar name={investor.name} size="lg" slug={investor.slug} />
+        <InvestorAvatar name={investor.name} priority size="lg" slug={investor.slug} />
         <div className="min-w-0">
           <h1 className="truncate text-xl font-semibold sm:text-2xl text-gray-100">
             {investor.name}

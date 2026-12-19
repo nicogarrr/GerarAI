@@ -119,6 +119,18 @@ describe('NameAvatar', () => {
         render(<NameAvatar name="Warren Buffett" photoSrc="/buffett.jpg" photoTitle="Foto de Warren Buffett" />);
         expect(screen.getByAltText('Foto de Warren Buffett')).toBeInTheDocument();
     });
+    it('foto lazy con dimensiones y sizes reales por defecto; priority solo si se pide', () => {
+        const { rerender } = render(<NameAvatar dimension={44} name="Warren Buffett" photoSrc="/buffett.jpg" />);
+        const img = screen.getByAltText('Foto de Warren Buffett');
+        expect(img).toHaveAttribute('loading', 'lazy');
+        expect(img).toHaveAttribute('width', '44');
+        expect(img).toHaveAttribute('height', '44');
+        expect(img).toHaveAttribute('sizes', '44px');
+        rerender(<NameAvatar dimension={64} name="Warren Buffett" photoSrc="/buffett.jpg" priority />);
+        const eager = screen.getByAltText('Foto de Warren Buffett');
+        expect(eager).toHaveAttribute('loading', 'eager');
+        expect(eager).toHaveAttribute('sizes', '64px');
+    });
 });
 
 describe('Avatar', () => {
