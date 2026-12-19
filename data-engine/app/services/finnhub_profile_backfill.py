@@ -140,7 +140,7 @@ class FinnhubProfileBackfill:
     ) -> dict[str, Any]:
         """Rellena perfiles Finnhub con presupuesto de llamadas. Idempotente."""
         today = today or datetime.now(UTC).date()
-        if not getattr(self.settings, "finnhub_api_key", None):
+        if not self._api_key_override and not getattr(self.settings, "finnhub_api_key", None):
             return {"status": "sin_clave", "detail": "FINNHUB_API_KEY no configurada"}
 
         blocked = float(self._pacer.blocked_for() or 0.0)
@@ -207,7 +207,9 @@ class FinnhubProfileBackfill:
             # en adr_candidates para revisión.
             weburl = (profile.get("weburl") or "").strip() if profile else ""
             ir_url_written = False
-            if weburl and not (company.ir_url or "").strip():
+            # Company es compartida. Una clave personal solo alimenta documentos
+            # y hechos del espacio, nunca los atributos del directorio global.
+            if not self._api_key_override and weburl and not (company.ir_url or "").strip():
                 if unknown_exchange:
                     adr_candidates["weburl"] = weburl
                 else:
@@ -217,7 +219,7 @@ class FinnhubProfileBackfill:
                         ir_url_written = True
                         changed = True
             name = (profile.get("name") or "").strip()
-            if name and (
+            if not self._api_key_override and name and (
                 not (company.name or "").strip()
                 or company.name.strip().upper() == (company.ticker or "").upper()
                 or "_" in (company.name or "")
@@ -232,7 +234,7 @@ class FinnhubProfileBackfill:
                 for key, value in (("exchange", exchange), ("currency", currency), ("country", country)):
                     if value:
                         adr_candidates[key] = value
-            else:
+            elif not self._api_key_override:
                 # exchange conocido y no placeholder: se respeta tal cual.
                 if currency and not (company.currency or "").strip():
                     company.currency = currency
