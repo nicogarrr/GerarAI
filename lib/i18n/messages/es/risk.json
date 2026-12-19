@@ -19,6 +19,7 @@
     "t20": "Umbral 20% del valor de la cartera: por encima, una sola posición concentra el riesgo. Regla de concentración, no un VaR ni una probabilidad de pérdida.",
     "t10": "Umbral 10% para empresas pre-FCF (todavía no generan caja libre): el doble de estricto que el 20% general.",
     "t0": "La caja de esta divisa está en negativo (saldo deudor). Revisa los saldos o las operaciones en esa divisa; el umbral es no bajar de cero.",
+    "marginDebt": "Los saldos a favor pueden compensar los saldos deudores al calcular la caja neta, pero no cancelan la deuda de margen.",
     "generic": "Alerta disparada al superar el umbral indicado junto al valor medido."
   },
   "labels": {
@@ -111,6 +112,8 @@
   "alertText": {
     "over20": "{ticker} supera el 20 % de peso en la cartera",
     "over20Net": "{ticker} supera el 20 % de peso en la cartera: es el {pct} % de tu patrimonio neto",
+    "shortPosition": "{message} (posición corta)",
+    "marginDebt": "Hay deuda de margen aunque el saldo neto de caja no sea negativo",
     "preFcfOver10": "{ticker} es pre-FCF y supera el 10 % de peso en la cartera",
     "preFcfOver10Net": "{ticker} es pre-FCF y supera el 10 % de peso en la cartera: es el {pct} % de tu patrimonio neto",
     "netCashNegative": "El saldo neto de caja, convertido a {currency}, es negativo",

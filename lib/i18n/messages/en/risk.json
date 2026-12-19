@@ -19,6 +19,7 @@
     "t20": "20% threshold of portfolio value: above it, a single position concentrates the risk. A concentration rule, not a VaR or a probability of loss.",
     "t10": "10% threshold for pre-FCF companies (not yet generating free cash flow): twice as strict as the general 20%.",
     "t0": "The cash in this currency is negative (debit balance). Review the balances or the trades in that currency; the threshold is not falling below zero.",
+    "marginDebt": "Positive balances can offset debit balances when calculating net cash, but they do not clear the margin debt.",
     "generic": "Alert triggered by exceeding the threshold shown next to the measured value."
   },
   "labels": {
@@ -111,6 +112,8 @@
   "alertText": {
     "over20": "{ticker} is more than 20% of the portfolio",
     "over20Net": "{ticker} is more than 20% of the portfolio: it is {pct}% of your net worth",
+    "shortPosition": "{message} (short position)",
+    "marginDebt": "There is margin debt even though the net cash balance is not negative",
     "preFcfOver10": "{ticker} is pre-FCF and more than 10% of the portfolio",
     "preFcfOver10Net": "{ticker} is pre-FCF and more than 10% of the portfolio: it is {pct}% of your net worth",
     "netCashNegative": "The net cash balance, converted to {currency}, is negative",
