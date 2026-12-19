@@ -27,6 +27,9 @@ class DataProviderSpec:
     #: Aviso de licencia que la UI muestra ANTES de guardar la clave.
     #: None = sin restriccion conocida mas alla de los ToS estandar.
     license_note: str | None = None
+    categories: tuple[str, ...] = ()
+    probe_path: str = ""
+    probe_params: tuple[tuple[str, str], ...] = ()
 
 
 #: Fuentes con clave que admiten BYOK, en el orden de migracion acordado.
@@ -118,7 +121,51 @@ DATA_PROVIDER_CATALOG: dict[str, DataProviderSpec] = {
         "apikey",
         "query",
     ),
+    "massive": DataProviderSpec(
+        "massive", "Massive (antes Polygon.io)", "https://api.massive.com",
+        "Authorization", "header",
+        license_note="Los planes individuales de Massive son de uso personal: los datos de tu clave solo se usan en tu espacio y nunca se sirven a otros usuarios.",
+    ),
+    "eodhd": DataProviderSpec(
+        "eodhd", "EODHD (bolsas globales)", "https://eodhd.com",
+        "Authorization", "header",
+        license_note="Los planes personales de EODHD son de uso personal: los datos de tu clave solo se usan en tu espacio y nunca se sirven a otros usuarios.",
+    ),
+    "marketaux": DataProviderSpec(
+        "marketaux", "Marketaux (noticias por ticker)", "https://api.marketaux.com/v1",
+        "api_token", "query",
+        license_note="Los datos traidos con tu clave de Marketaux solo se usan en tu espacio y nunca se sirven a otros usuarios.",
+    ),
+    "intrinio": DataProviderSpec(
+        "intrinio", "Intrinio (fundamentales EE. UU.)", "https://api-v2.intrinio.com",
+        "Authorization", "header",
+        license_note="El plan individual de Intrinio es personal, sin display ni redistribucion: los datos de tu clave solo se usan en tu espacio.",
+    ),
 }
+
+# Metadatos de descubrimiento/sonda: categorias buscables y llamada minima.
+# La sonda nunca escribe cache ni datos: solo valida la clave guardada.
+_PROVIDER_META: dict[str, tuple[tuple[str, ...], str, tuple[tuple[str, str], ...]]] = {
+    "fred": (("macro", "tipos"), "/series", (("series_id", "DGS10"), ("file_type", "json"))),
+    "eia": (("energia", "macro"), "/petroleum/pri/spt/data/", (("frequency", "weekly"), ("data[0]", "value"), ("length", "1"))),
+    "companies_house": (("empresas", "filings"), "/search/companies", (("q", "Tesco"), ("items_per_page", "1"))),
+    "openfigi": (("identificadores",), "/mapping", ()),
+    "fmp": (("precios", "fundamentales", "noticias"), "/quote", (("symbol", "AAPL"),)),
+    "finnhub": (("precios", "fundamentales", "noticias"), "/quote", (("symbol", "AAPL"),)),
+    "tiingo": (("precios", "noticias"), "/tiingo/daily/AAPL", ()),
+    "twelvedata": (("precios", "fundamentales", "forex"), "/price", (("symbol", "AAPL"),)),
+    "alpha_vantage": (("precios", "fundamentales", "noticias", "macro"), "/query", (("function", "GLOBAL_QUOTE"), ("symbol", "IBM"))),
+    "massive": (("precios", "noticias", "opciones"), "/v2/aggs/ticker/AAPL/prev", ()),
+    "eodhd": (("precios", "fundamentales", "noticias"), "/api/user", (("fmt", "json"),)),
+    "marketaux": (("noticias",), "/news/all", (("symbols", "AAPL"), ("limit", "1"))),
+    "intrinio": (("precios", "fundamentales"), "/companies/AAPL", ()),
+}
+for _pid, (_cats, _path, _params) in _PROVIDER_META.items():
+    if _pid in DATA_PROVIDER_CATALOG:
+        _spec = DATA_PROVIDER_CATALOG[_pid]
+        object.__setattr__(_spec, "categories", _cats)
+        object.__setattr__(_spec, "probe_path", _path)
+        object.__setattr__(_spec, "probe_params", _params)
 
 
 def get_provider_spec(provider_id: str) -> DataProviderSpec | None:
