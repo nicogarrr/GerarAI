@@ -30,7 +30,7 @@ export default function CompanyActionsMenu({ ticker, changeCount }: { ticker: st
                     <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
                 </button>
             </PopoverTrigger>
-            <PopoverContent align="end" sideOffset={8} collisionPadding={12} className="max-h-[min(75dvh,34rem)] w-[min(92vw,15rem)] overflow-y-auto overscroll-contain border-gray-700 bg-gray-900 p-2 shadow-xl">
+            <PopoverContent align="end" sideOffset={8} collisionPadding={12} className="max-h-[min(75dvh,34rem,var(--radix-popover-content-available-height))] w-[min(92vw,15rem)] overflow-y-auto overscroll-contain border-gray-700 bg-gray-900 p-2 shadow-xl">
                 <nav aria-label={tr('research.companyMenu.navLabel')} className="flex flex-col [&>button]:rounded-md [&>button]:px-2 [&>button]:focus-visible:outline-2 [&>button]:focus-visible:outline-offset-[-2px] [&>button]:focus-visible:outline-teal-400" onClick={() => setOpen(false)}>
                     <GuideBrainButton ticker={ticker} />
                     <Link className={ITEM} href={`/research/${t}?view=fuentes#cambios`}>

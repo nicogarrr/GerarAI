@@ -2716,13 +2716,15 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               misma línea que el logo (shrink-0, ~200px) la columna del ticker se
               quedaba en ~66px a 375px y el h1 elidía hasta tickers de 4 letras
               («UB…», medido en prod con UBER/ASTS/BFIT.AS). En móvil las acciones
-              bajan a una fila completa alineadas a la derecha; ≥sm no cambia nada. */}
+              bajan a una fila completa alineadas a la derecha. Si no caben sus
+              objetivos táctiles y etiquetas, envuelven dentro de esa fila;
+              ≥sm no cambia nada. */}
           <div className="flex flex-wrap items-start gap-x-3 gap-y-1 sm:gap-4">
             <CompanyLogo ticker={ticker} name={company.name || ticker} className="size-12 shrink-0 rounded-xl sm:size-14" />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3"><h1 className="min-w-0 truncate text-2xl font-bold sm:text-3xl">{ticker}</h1><span className="inline-flex items-center gap-2">{exchangeDisplayName(company.exchange) ? <Badge variant="outline">{exchangeDisplayName(company.exchange)}</Badge> : null}<Badge variant="outline">{company.currency}</Badge></span></div>
             </div>
-            <div className="-mr-2 flex shrink-0 items-center max-sm:order-3 max-sm:basis-full max-sm:justify-end">
+            <div className="flex shrink-0 items-center max-sm:order-3 max-sm:min-w-0 max-sm:basis-full max-sm:flex-wrap max-sm:justify-end sm:-mr-2">
               <FollowButtonSlot symbol={ticker} company={company.name} membership={membership} />
               <Link href={`/research/${encodeURIComponent(ticker)}/foro`} prefetch={false}
                 className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-teal-300 hover:bg-surface-2 sm:text-xs">
