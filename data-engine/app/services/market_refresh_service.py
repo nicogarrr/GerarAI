@@ -354,6 +354,17 @@ def fetch_intraday_yahoo(symbols: list[str], currencies: dict[str, str] | None =
         for start in range(0, len(symbols), 100):
             merged.update(fetch_intraday_yahoo(symbols[start : start + 100], currencies))
         return merged
+    # yfinance pide crumb por su cuenta y con threads=True lo repetia en
+    # rafaga contra un 429 activo (worker-prices, 19-dic-2026). Durante el
+    # cooldown global no se descarga: ausencia explicita y el resto de
+    # proveedores del refresco sigue; al expirar, la siguiente pasada es
+    # la sonda de recuperacion.
+    from app.services.connectors.yahoo_gate import YahooBusy, pace_sync
+
+    try:
+        pace_sync(5.0)
+    except YahooBusy:
+        return {}
     frame = yf.download(
         " ".join(symbols),
         period="1d",
