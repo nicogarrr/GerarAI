@@ -37,6 +37,8 @@ class NextEventOut(BaseModel):
 
 class EventHistoryItemOut(BaseModel):
     period: str
+    release_date: str | None = None
+    fiscal_period: str | None = None
     quarter: int | None = None
     year: int | None = None
     eps_estimate: float | None = None
