@@ -21,17 +21,59 @@ from typing import Any
 
 import httpx
 
+from app.services.connectors.yahoo_gate import YahooBusy, note_rate_limited, pace_sync
 from app.services.data_source_health import get_data_source_registry
 
 SOURCE_NAME = "yahoo_quoteSummary"
-_REGISTRY_KEY = "yahoo_finance"
+# Carril propio, fuera del agregado de precios: ver data_source_health.
+_REGISTRY_KEY = "yahoo_quotesummary"
+
+
+class YahooQuoteSummaryCircuitOpen(RuntimeError):
+    """Circuito quoteSummary abierto: sin llamada hasta el enfriamiento."""
 
 
 def _record_http_failure(exc: httpx.HTTPStatusError) -> None:
     # 400/404: simbolo sin quoteSummary (consulta concreta), no fuente caida.
     if exc.response.status_code in (400, 404):
         return
+    if exc.response.status_code in (429, 999):
+        note_rate_limited(exc.response.headers.get("Retry-After"))
     get_data_source_registry().record_failure(_REGISTRY_KEY, f"HTTP {exc.response.status_code}")
+
+
+def _gate_before_call(*, probe: bool = True) -> None:
+    """Breaker + ritmo global antes de tocar Yahoo.
+
+    Sin esto, cada copia encolada del job volvia a pedir crumb con el
+    circuito ya abierto (12->18 fallos en ~1 s, 19-dic-2026): el 429 se
+    autorrenovaba y Yahoo no se recuperaba al reintentar. Con el
+    circuito abierto no sale llamada ni se registra otro fallo; pasado
+    el enfriamiento, una sonda decide.
+    """
+    registry = get_data_source_registry()
+    if probe:
+        skip, _fallback = registry.should_use_fallback(_REGISTRY_KEY)
+    else:
+        # fetch tras yahoo_session: la sonda HALF_OPEN ya la consumio la
+        # sesion; volver a pedirla aqui bloquearia justo la recuperacion.
+        # Solo se corta con el circuito OPEN y el enfriamiento vigente.
+        import time as _time
+
+        status = registry.get_status(_REGISTRY_KEY)
+        skip = (
+            status.state.value == "open"
+            and _time.perf_counter() - status.last_failure_time <= status.cooldown_seconds
+        )
+    if skip:
+        raise YahooQuoteSummaryCircuitOpen(
+            "circuito quoteSummary abierto tras fallos consecutivos; sin llamada"
+        )
+    try:
+        pace_sync(5.0)
+    except YahooBusy:
+        registry.get_status(_REGISTRY_KEY).release_probe()
+        raise
 
 
 def _record_transport_failure(exc: Exception) -> None:
@@ -79,16 +121,28 @@ _NEUTRAL_HINTS = (
 
 
 def yahoo_session(client: httpx.Client | None = None) -> tuple[httpx.Client, str]:
-    """Cookie fc.yahoo.com + crumb (mismo patron que earnings_dates_service)."""
+    """Cookie fc.yahoo.com + crumb, tras la compuerta compartida."""
+    _gate_before_call()
     owned = client or httpx.Client(
         headers={"User-Agent": "Mozilla/5.0"}, timeout=TIMEOUT_SECONDS, follow_redirects=True
     )
     try:
         owned.get("https://fc.yahoo.com")  # 404 esperado: solo fija la cookie
-        crumb = owned.get("https://query1.finance.yahoo.com/v1/test/getcrumb").text.strip()
+        response = owned.get("https://query1.finance.yahoo.com/v1/test/getcrumb")
     except httpx.TransportError as exc:
         _record_transport_failure(exc)
         raise
+    if response.status_code != 200:
+        # Antes el cuerpo del 429 ("Too Many Requests") se leia como
+        # crumb invalido y se registraba como "error de red": ni cooldown
+        # ni causa real, y el siguiente job reintentaba al instante.
+        if response.status_code in (429, 999):
+            note_rate_limited(response.headers.get("Retry-After"))
+        get_data_source_registry().record_failure(
+            _REGISTRY_KEY, f"HTTP {response.status_code} al pedir crumb"
+        )
+        raise RuntimeError("yahoo_crumb_unavailable")
+    crumb = response.text.strip()
     if not crumb or " " in crumb or len(crumb) > 40:
         # Yahoo bloquea o cambia el flujo de crumb: fuente degradada.
         _record_transport_failure(RuntimeError("yahoo_crumb_unavailable"))
@@ -98,6 +152,7 @@ def yahoo_session(client: httpx.Client | None = None) -> tuple[httpx.Client, str
 
 def fetch_insider_transactions(symbol: str, client: httpx.Client, crumb: str) -> list[dict[str, Any]]:
     """Movimientos crudos de Yahoo para un simbolo; [] si no hay modulo."""
+    _gate_before_call(probe=False)
     try:
         response = client.get(
             f"{QUOTESUMMARY_URL}/{symbol}",
