@@ -273,6 +273,7 @@
     "testHelp": "This test checks your own API key, not GerarAI's provider.",
     "testHelpReady": " It checks the connection without generating text or using tokens.",
     "testHelpNoKey": " Enter a key to enable it. You don't need your own key to use GerarAI's AI.",
+    "saveNeedsKey": "Enter your API key to save these settings: without one, saving would turn off your account AI instead of staying on GerarAI's.",
     "saving": "Saving...",
     "testing": "Testing...",
     "test": "Test connection",
