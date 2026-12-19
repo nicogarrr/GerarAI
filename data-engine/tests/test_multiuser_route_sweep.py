@@ -158,6 +158,19 @@ def world(monkeypatch):
     from app.api.routes import screeners as screeners_routes
 
     refetch_calls.clear()
+    # Aislamiento: las cachés de módulo del screener sobreviven entre tests
+    # del mismo worker y el tenant_id entero puede reutilizarse tras
+    # init_db(); un bucket fresco (<60 s) de otro test hacía que /real no
+    # programara refresh y el assert final fallara según el orden (visto en
+    # el smoke gate de deploy: 629 passed, solo este rojo, sin fugas).
+    for cache in (
+        screeners_routes._real_items_cache,
+        screeners_routes._real_response_cache,
+        screeners_routes._real_refresh_futures,
+        screeners_routes._real_refresh_generations,
+        screeners_routes._real_refresh_last_attempt,
+    ):
+        cache.clear()
 
     def refetch_hermetico(*, vendor=None, tenant_id=None, publish=None):
         refetch_calls.append((vendor, tenant_id))
