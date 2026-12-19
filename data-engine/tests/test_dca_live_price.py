@@ -337,6 +337,73 @@ def test_service_persists_live_level_labelled_never_as_close(monkeypatch):
     db.close()
 
 
+@pytest.mark.parametrize(("session", "expected_level", "price_basis", "publishable"), [
+    ("regular", 2, 74.0, True),  # (100 - 74)/100 = 26%; el cierre daría solo 15%.
+    ("regular", 2, 74.0, False),  # Lo orientativo no publica el margen de la tarjeta.
+    ("closed", 1, 85.0, True),
+])
+def test_worker_and_watch_card_share_the_official_margin_and_price(
+    monkeypatch, session, expected_level, price_basis, publishable,
+):
+    import asyncio
+
+    from app.api.routes import watchlist as route
+    from app.models import DcaAlertSettings
+    from app.services import fair_value_service
+    from app.services.dca_signal_engine import DEFAULT_PARAMS
+    from app.services.extended_quote_service import extended_quote_service
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW.astimezone(tz) if tz is not None else NOW.replace(tzinfo=None)
+
+    monkeypatch.setattr(route, "datetime", FrozenDateTime)
+    with _b2_db(monkeypatch) as db:
+        company = _company(db, "AAA")
+        _watch(db, "AAA")
+        fetcher = FakeFetcher()
+        fetcher.set("AAA", series(85.0, base=180.0, months=48))
+        quote = _quote(session=session, price_session=session, price=74.0)
+        quote.source = "fixture"
+        _patch_quotes(monkeypatch, {"AAA": quote})
+        monkeypatch.setattr(svc, "fetch_yahoo_history_cached", fetcher)
+        monkeypatch.setattr(fair_value_service, "resolve_fair_values", lambda *_args, **_kwargs: {
+            company.id: {"value": 100.0, "currency": "USD", "source": "fixture", "publishable": publishable}
+        })
+
+        async def get_quote(_symbol):
+            return quote
+
+        monkeypatch.setattr(extended_quote_service, "get", get_quote)
+        if session == "regular":
+            db.add(DcaAlertSettings(tenant_id=1, up_min_level=2, down_max_level=1))
+            db.commit()
+            _patch_quotes(monkeypatch, {"AAA": _quote(session="closed", price_session="closed")})
+            evaluate_watchlist(db, fetcher=fetcher, now=NOW, today=B2_TODAY, params=DEFAULT_PARAMS)
+            _patch_quotes(monkeypatch, {"AAA": quote})
+        summary = evaluate_watchlist(db, fetcher=fetcher, now=NOW, today=B2_TODAY, params=DEFAULT_PARAMS)
+        card = asyncio.run(route.dca_watch_card("AAA", db))
+        state = _b2_state(db)
+        monthly = next(frame for frame in card["timeframes"] if frame["key"] == "month")
+        assert (state.level, card["current"]["level"], monthly["zone"]["level"]) == (expected_level,) * 3
+        assert card["current"]["close"] == pytest.approx(price_basis)
+        assert float(state.close) == 85.0
+        assert state.signal_date == date(2026, 10, 15)
+        margin = (100 - price_basis) / 100
+        assert summary["valuation_capped"][0]["margin"] == pytest.approx(margin)
+        assert card["valuation_cap"]["publishable"] == publishable
+        assert card["valuation_cap"]["margin"] == (pytest.approx(margin) if publishable else None)
+        assert card["valuation_cap"]["technical_level"] == 4
+        assert card["current"]["months_in_zone"] is None
+        assert card["last_change"] is None
+        if session == "regular":
+            (alert,) = _alerts(db)
+            emitted = alert.metadata_["dca"]
+            assert emitted["level"] == expected_level
+            assert emitted["close_kind"] == "live" and emitted["live"]["price"] == price_basis
+
+
 def test_service_live_alert_discloses_premarket_basis(monkeypatch):
     db = _b2_db(monkeypatch)
     _company(db, "AAA")

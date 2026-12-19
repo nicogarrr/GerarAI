@@ -403,6 +403,8 @@
       "year": "A"
     },
     "tfMissing": "Sin historia suficiente en este marco",
+    "valuationCap": "El margen de seguridad ({margin}) limita el nivel técnico de {technical}X a {level}X.",
+    "valuationCapIndicative": "Una valoración orientativa limita el nivel técnico de {technical}X a {level}X.",
     "monthsInZone": "{count} meses en zona",
     "forming": "provisional: el mes no ha cerrado",
     "livePre": "Con precio premercado {price} ({time})",

@@ -403,6 +403,8 @@
       "year": "Y"
     },
     "tfMissing": "Not enough history in this timeframe",
+    "valuationCap": "The margin of safety ({margin}) caps the technical level from {technical}X to {level}X.",
+    "valuationCapIndicative": "An indicative valuation caps the technical level from {technical}X to {level}X.",
     "monthsInZone": "{count} months in zone",
     "forming": "provisional: the month has not closed",
     "livePre": "With pre-market price {price} ({time})",

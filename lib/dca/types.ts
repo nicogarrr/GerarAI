@@ -213,7 +213,7 @@ export interface DcaWatchTimeframe {
     zone?: DcaWatchZone;
     status?: string;
     period?: string;
-    streak?: number;
+    streak?: number | null;
 }
 
 export interface DcaWatchCardData {
@@ -230,8 +230,10 @@ export interface DcaWatchCardData {
         close: number | null;
         /** "live": el cierre mostrado es un precio actual etiquetado (premercado/sesión/post), nunca un cierre. */
         close_kind?: 'close' | 'live';
-        months_in_zone: number;
+        months_in_zone: number | null;
     };
+    /** Solo cuando el margen limita el nivel mensual. El historial sigue siendo técnico. */
+    valuation_cap?: { margin: number | null; technical_level: number; publishable: boolean };
     /** Precio actual usado en el periodo en formación, o por qué no se usó. Ausente en backends antiguos. */
     live?:
         | { used: true; price: number; session: 'pre' | 'regular' | 'post' | string; timestamp: number | null; currency?: string | null; source?: string }

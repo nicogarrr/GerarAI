@@ -59,6 +59,31 @@ describe('DcaWatchCard', () => {
     expect(screen.queryByTestId('dca-card-live-missing')).toBeNull();
   });
 
+  it.each([
+    ['es', true, '26,0', 'El margen de seguridad'],
+    ['en', false, null, 'An indicative valuation'],
+  ] as const)('explica el techo de valoración (%s) sin inventar una racha o cambio', (locale, publishable, margin, copy) => {
+    const monthlyZone = { level: 2, key: '2x', label: '2X DCA', zone: 'Zona de compra', color: '#00AA78', fg: '#FFFFFF' };
+    const capped: DcaWatchCardData = {
+      ...data,
+      current: { ...data.current!, ...monthlyZone, months_in_zone: null },
+      timeframes: data.timeframes.map(tf => tf.key === 'month' ? { ...tf, zone: monthlyZone, streak: null } : tf),
+      valuation_cap: { margin: publishable ? 0.26 : null, technical_level: 4, publishable },
+      last_change: null,
+    };
+    render(<DcaWatchCard data={capped} ti={createTranslator(locale)} locale={locale} />);
+    const notice = screen.getByTestId('dca-card-valuation-cap');
+    expect(notice).toHaveTextContent(copy);
+    if (margin) expect(notice).toHaveTextContent(margin);
+    else expect(notice).not.toHaveTextContent(/%/);
+    expect(notice).toHaveTextContent(/4X.*2X/);
+    expect(screen.getByTestId('dca-tf-month')).toHaveTextContent('2X');
+    expect(screen.getByTestId('dca-card-current')).toHaveTextContent('2X DCA');
+    expect(screen.getByTestId('dca-card-current')).not.toHaveTextContent(/meses en zona|months in zone/);
+    expect(screen.queryByTestId('dca-card-change')).toBeNull();
+    expect(screen.queryByText(/Sin cambio de nivel|No level change/)).toBeNull();
+  });
+
   it('en inglés y sin datos', () => {
     const { unmount } = render(<DcaWatchCard data={data} ti={createTranslator('en')} locale="en" />);
     expect(screen.getByTestId('dca-card-risk').textContent).toBe('High risk');

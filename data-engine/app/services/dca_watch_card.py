@@ -21,6 +21,7 @@ from app.services.dca_signal_engine import (
     DailyBar,
     DcaParams,
     MonthlyVerdict,
+    cap_verdict_by_fair_value,
     evaluate_series,
 )
 
@@ -242,6 +243,10 @@ def build_watch_card(
     stale: bool = False,
     current_price: float | None = None,
     live: dict | None = None,
+    fair_value: Mapping[str, object] | None = None,
+    settled_price: float | None = None,
+    live_price: float | None = None,
+    currency: str | None = None,
 ) -> dict:
     """Tarjeta completa a partir de las barras diarias asentadas (las de la señal diaria).
 
@@ -251,6 +256,10 @@ def build_watch_card(
     la UI (precio real, sesión, hora) o el motivo de no usarlo.
     """
     monthly = evaluate_series(bars, params=params, today=today, current_price=current_price)
+    official = cap_verdict_by_fair_value(
+        monthly[-1], fair_value, settled_price=settled_price, live_price=live_price, currency=currency,
+    ) if monthly else None
+    limited = official is not None and official.level != monthly[-1].level
     timeframes = []
     for key, short, label in TIMEFRAMES:
         series = monthly if key == "month" else evaluate_series(bars, params=params, today=today, period=key, current_price=current_price)
@@ -258,16 +267,16 @@ def build_watch_card(
             timeframes.append({"key": key, "short": short, "label": label, "available": False,
                                "reason": f"hacen falta {params.min_months} periodos de historia"})
             continue
-        last = series[-1]
+        last = official if key == "month" and official is not None else series[-1]
         timeframes.append({
             "key": key, "short": short, "label": label, "available": True,
             "zone": _zone(last.level), "status": last.status, "period": last.period,
-            "streak": _streak(series, key),
+            "streak": None if key == "month" and limited else _streak(series, key),
         })
-    if not monthly:
+    if official is None:
         return {"available": False, "reason": f"hacen falta {params.min_months} meses de historia",
                 "timeframes": timeframes}
-    last = monthly[-1]
+    last = official
     return {
         "available": True,
         "official_timeframe": "month",
@@ -278,10 +287,17 @@ def build_watch_card(
             "signal_date": last.signal_date.isoformat(),
             "close": last.close,
             "close_kind": last.close_kind,
-            "months_in_zone": _streak(monthly),
+            # No se conoce el margen de cada mes histórico: el techo actual
+            # no demuestra una racha ni un cambio de nivel en el pasado.
+            "months_in_zone": None if limited else _streak(monthly),
         },
         "timeframes": timeframes,
-        "last_change": _last_change(monthly),
+        "last_change": None if limited else _last_change(monthly),
+        **({"valuation_cap": {
+            "margin": last.metrics["valuation_margin"] if last.metrics["valuation_publishable"] else None,
+            "technical_level": last.metrics["technical_level"],
+            "publishable": last.metrics["valuation_publishable"],
+        }} if limited else {}),
         "risk": _risk(last, pre_revenue=pre_revenue, stale=stale),
         "why": _why(last, params),
         "live": live,
