@@ -11,10 +11,6 @@ vi.mock('next/headers', () => ({
 }));
 vi.mock('@/lib/auth/public-session', () => ({ getPublicSession: async () => null }));
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => false }));
-vi.mock('@/components/landing/LandingMockup', () => ({ default: () => null }));
-vi.mock('@/components/landing/LandingResearchPreview', () => ({ default: () => null }));
-vi.mock('@/components/landing/LandingGlass', () => ({ LandingGlassCard: 'div', LandingGlassButton: 'div' }));
-vi.mock('@/lib/public-fonts-editorial-italic', () => ({ publicEditorialItalic: { variable: '', className: '' } }));
 
 import LandingPage from '@/app/(public)/page';
 import PublicLanding from '@/components/landing/PublicLanding';
@@ -25,7 +21,7 @@ describe('salidas a Metodología desde la portada pública', () => {
         ['/', 'en', '?lang=en'],
         ['/?lang=es', 'en', '?lang=es'],
         ['/', null, ''],
-    ] as const)('conserva el idioma de %s (%s) en los tres enlaces', async (path, localeCookie, suffix) => {
+    ] as const)('conserva el idioma de %s (%s) en el enlace de la portada', async (path, localeCookie, suffix) => {
         Object.assign(request, { path, localeCookie });
         const route = await LandingPage();
         const landing = Children.toArray(route.props.children).find((child) => isValidElement(child) && child.type === PublicLanding);
@@ -34,6 +30,6 @@ describe('salidas a Metodología desde la portada pública', () => {
         const links = within(screen.getByRole('main')).getAllByRole('link')
             .map((link) => link.getAttribute('href'))
             .filter((href) => href?.split('?')[0] === '/metodologia');
-        expect(links).toEqual(Array(3).fill(`/metodologia${suffix}`));
+        expect(links).toEqual([`/metodologia${suffix}`]);
     });
 });

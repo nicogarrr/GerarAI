@@ -1,10 +1,7 @@
 /**
  * Guard ruido/pulido de páginas públicas (2026-12-16).
  *
- * - La demo de la portada respeta el idioma: el camino principiante y la
- *   vista previa enlazan a `publicDemoPath(locale)`, no a `/ejemplo` fijo
- *   (un visitante en inglés aterrizaba en la ficha en español), y el hero
- *   no repite un tercer enlace a la misma demo.
+ * - La demo de la portada respeta el idioma y aparece en un único CTA.
  * - /ejemplo no pinta una sección con solo el título y la (i): lo que el
  *   ejemplo no muestra vive en la (i) de Fuentes.
  * - /developers declara su propio padding: sin él el texto tocaba los
@@ -24,10 +21,8 @@ test('la demo de la portada va en el idioma del visitante y sin enlace repetido'
   const landing = source('components/landing/PublicLanding.tsx');
   assert.doesNotMatch(landing, /href="\/ejemplo"/);
   assert.match(landing, /<LocaleBoundaryLink href=\{demoPath\}/);
-  assert.doesNotMatch(landing, /landing\.hero\.ctaDemo/);
-  const preview = source('components/landing/LandingResearchPreview.tsx');
-  assert.doesNotMatch(preview, /href="\/ejemplo"/);
-  assert.match(preview, /href=\{publicDemoPath\(locale\)\}/);
+  assert.equal((landing.match(/href=\{demoPath\}/g) ?? []).length, 1);
+  assert.match(landing, /publicDemoPath\(locale\)/);
 });
 
 test('/ejemplo no deja una sección vacía de solo título e (i)', () => {

@@ -17,7 +17,7 @@ test.describe("landing pública (harness E2E con bypass de auth)", () => {
     // garantiza que no hubo redirect inesperado a otra ruta de la app.
     await expect(page).toHaveURL(/\/$/);
     await expect(
-      page.getByRole("heading", { level: 1, name: /empresas que entiendes/i }),
+      page.getByRole("heading", { level: 1, name: /analiza empresas/i }),
     ).toBeVisible();
     await expect(
       page.getByText(/Application error|Something went wrong/i),
@@ -42,31 +42,32 @@ test.describe("landing pública (harness E2E con bypass de auth)", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   });
 
-  for (const width of [390, 1100, 1440]) {
-    test(`la captura de ordenador conserva la imagen completa a ${width}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto("/");
-      if (width < 640) {
-        const desktop = page.getByRole("button", { name: "Ver en ordenador" });
-        await expect(page.getByRole("button", { name: "Ver en móvil" })).toHaveAttribute("aria-pressed", "true");
-        await desktop.click();
-      }
-      const image = page.getByAltText(/Ficha de empresa de GerarAI/);
-      await expect(image).toBeVisible();
-      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  for (const width of [320, 390, 768, 1100, 1440]) {
+    test(`la portada muestra la captura correcta sin recortar ni desbordar a ${width}px`, async ({ page }) => {
+      const mobile = width < 640;
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/?lang=es');
+      const image = page.getByAltText(/Ficha de Microsoft en GerarAI/);
+      await expect(image).toBeInViewport({ ratio: 0.2 });
+      await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(mobile ? 390 : 1120);
       const geometry = await image.evaluate((img: HTMLImageElement) => {
         const box = img.getBoundingClientRect();
-        const frame = img.closest("figure")!.getBoundingClientRect();
-        // La captura empieza después de la barra del marco, no debajo de ella.
-        const chrome = img.closest("figure")!.firstElementChild!.getBoundingClientRect();
+        const frame = img.closest('figure')!.getBoundingClientRect();
+        const root = document.documentElement;
         return {
-          ratioError: Math.abs(box.height - (box.width * 900) / 1440),
-          contained: box.left >= frame.left && box.right <= frame.right &&
-            box.top >= chrome.bottom - 1 && box.bottom <= frame.bottom,
+          image: new URL(img.currentSrc).pathname,
+          ratioError: Math.abs(box.height - box.width * img.naturalHeight / img.naturalWidth),
+          contained: box.left >= frame.left && box.right <= frame.right && box.bottom <= frame.bottom + 1,
+          overflow: root.scrollWidth - root.clientWidth,
         };
       });
+      expect(geometry.image).toBe(`/landing/app-company-es-${mobile ? 'mobile' : 'desktop'}.webp`);
       expect(geometry.ratioError).toBeLessThan(1);
       expect(geometry.contained).toBe(true);
+      expect(geometry.overflow).toBeLessThanOrEqual(1);
+      const main = page.getByRole('main');
+      await expect(main.getByRole('button')).toHaveCount(0);
+      await expect(main.getByRole('link', { name: 'Ver la demo' })).toHaveAttribute('href', '/ejemplo?lang=es');
     });
   }
 

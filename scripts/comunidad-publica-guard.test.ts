@@ -63,12 +63,11 @@ test('ruta pública con límite propio, antes del router privado', () => {
   assert.ok(openapi.components.schemas.CommunityPublicSummaryOut);
 });
 
-test('descubrimiento: nav pública, landing y normas del hub enlazan', () => {
+test('descubrimiento: la navegación pública y las normas del hub enlazan, sin CTA duplicado', () => {
   const layout = source('app/(public)/layout.tsx');
-  assert.match(layout, /\{ href: publicNavHref\('\/comunidad-de-tesis', locale\), label: t\('landing\.nav\.community'\) \}/);
+  assert.match(layout, /\{ href: navHref\('\/comunidad-de-tesis'\), label: t\('landing\.nav\.community'\) \}/);
   const landing = source('components/landing/PublicLanding.tsx');
-  assert.match(landing, /href: publicNavHref\('\/comunidad-de-tesis', locale\), cta: t\('landing\.whatsNew\.features\.community\.cta'\)/);
-  assert.match(landing, /<LocaleBoundaryLink\b[^>]*\bhref=\{href\}[^>]*>\s*\{cta\}/);
+  assert.doesNotMatch(landing, /landing\.whatsNew\.features\.community/);
   const hub = source('app/(root)/comunidad/page.tsx');
   assert.match(hub, /<Link\b[^>]*href="\/comunidad-de-tesis"[^>]*>\s*\{t\('research\.forum\.hubRulesPublicLink'\)\}\s*<\/Link>/);
 });

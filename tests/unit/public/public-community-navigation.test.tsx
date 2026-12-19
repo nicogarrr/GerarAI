@@ -15,14 +15,11 @@ vi.mock('@/lib/i18n/server', async () => {
 });
 vi.mock('@/lib/public-fonts', () => ({ publicSans: { className: 'sans' } }));
 vi.mock('@/lib/public-fonts-editorial', () => ({ publicEditorial: { variable: 'editorial' } }));
-vi.mock('@/lib/public-fonts-editorial-italic', () => ({ publicEditorialItalic: { variable: '', className: '' } }));
 vi.mock('@/components/layout/BottomNav', () => ({ default: () => null }));
 vi.mock('@/components/GerarAIWordmark', () => ({ GerarAIWordmark: () => null }));
 vi.mock('@/components/PublicMobileNav', () => ({ default: () => null }));
 vi.mock('@/components/layout/AppVersion', () => ({ AppVersion: () => null }));
 vi.mock('@/components/ui/info-tip', () => ({ InfoTip: () => null }));
-vi.mock('@/components/landing/LandingMockup', () => ({ default: () => null }));
-vi.mock('@/components/landing/LandingResearchPreview', () => ({ default: () => null }));
 
 import PublicLayout from '@/app/(public)/layout';
 import PublicLanding from '@/components/landing/PublicLanding';
@@ -33,13 +30,13 @@ describe('descubrimiento público de Comunidad', () => {
     beforeEach(() => vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false }))));
     afterEach(() => vi.unstubAllGlobals());
 
-    it.each([['es', '/comunidad-de-tesis'], ['en', '/comunidad-de-tesis?lang=en']] as const)('el enlace de navegación y el CTA preservan el idioma actual (%s)', async (locale, href) => {
+    it.each([['es', '/comunidad-de-tesis'], ['en', '/comunidad-de-tesis?lang=en']] as const)('la navegación conserva Comunidad y su idioma sin repetirla en la portada (%s)', async (locale, href) => {
         request.locale = locale;
         const text = locale === 'es' ? es : en;
         render(await PublicLayout({ children: await PublicLanding() }));
         const nav = screen.getByRole('navigation', { name: text.nav.ariaLabel });
         const main = screen.getByRole('main');
         expect(within(nav).getByRole('link', { name: text.nav.community })).toHaveAttribute('href', href);
-        expect(within(main).getByRole('link', { name: text.whatsNew.features.community.cta })).toHaveAttribute('href', href);
+        expect(within(main).getAllByRole('link').filter(link => link.getAttribute('href') === href)).toHaveLength(0);
     });
 });

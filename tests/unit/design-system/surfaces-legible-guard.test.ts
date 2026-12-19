@@ -30,10 +30,11 @@ describe('superficies legibles: ajustes, landing, precios, ayuda', () => {
         expect(s).not.toContain('uppercase');
     });
 
-    it('landing: «no es broker» grande bajo el CTA, en el primer pantallazo', () => {
+    it('landing: «no es bróker» legible después de la captura, una sola vez', () => {
         const s = src('components/landing/PublicLanding.tsx');
-        expect(s).toContain("t('landing.hero.notBroker')");
-        expect(s).toContain('text-base font-medium leading-7 text-gray-200');
+        expect(s).toMatch(/text-base leading-relaxed text-ink-secondary">\s*<p>\{t\('landing\.hero\.productDisclaimer'\)\}/);
+        expect(s.indexOf('landing.hero.productDisclaimer')).toBeGreaterThan(s.indexOf('</figure>'));
+        expect(s.match(/landing\.hero\.productDisclaimer/g)).toHaveLength(1);
     });
 
     it('precios: IVA/no se cobra y descargo en letra grande, sin activar cobro', () => {
