@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
     DATA_PROVIDER_META,
+    filterDataProviders,
     keyFitsProvider,
     looksLikeProviderKeyImport,
     parseProviderKeyImport,
 } from '@/lib/settings/data-providers';
 
 describe('catálogo de fuentes personales', () => {
-    it('cubre las nueve fuentes con alta oficial https', () => {
+    it('cubre las fuentes profesionales con alta oficial https', () => {
         expect(DATA_PROVIDER_META.map((meta) => meta.id)).toEqual([
             'fred',
             'eia',
@@ -19,6 +20,10 @@ describe('catálogo de fuentes personales', () => {
             'tiingo',
             'twelvedata',
             'alpha_vantage',
+            'massive',
+            'eodhd',
+            'marketaux',
+            'intrinio',
         ]);
         for (const meta of DATA_PROVIDER_META) {
             expect(meta.signupUrl.startsWith('https://')).toBe(true);
@@ -79,5 +84,14 @@ describe('pegado', () => {
         expect(keyFitsProvider('abcd1234efgh5678')).toBe(true);
         expect(keyFitsProvider('corta')).toBe(false);
         expect(keyFitsProvider('con espacios en medio')).toBe(false);
+    });
+});
+
+describe('filterDataProviders', () => {
+    const providers = DATA_PROVIDER_META.map((m) => ({ provider_id: m.id, name: m.id }));
+    it('busca por keyword y categoria', () => {
+        expect(filterDataProviders(providers, 'polygon', null).map((p) => p.provider_id)).toEqual(['massive']);
+        expect(filterDataProviders(providers, '', 'noticias').map((p) => p.provider_id)).toContain('marketaux');
+        expect(filterDataProviders(providers, 'inexistente', null)).toEqual([]);
     });
 });
