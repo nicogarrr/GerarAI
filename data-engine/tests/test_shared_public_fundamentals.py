@@ -270,7 +270,7 @@ def test_empty_tenant_sees_shared_facts_terminal_ttm_and_metrics_with_strict_pre
     facts_res = client.get("/api/companies/ACME/facts")
     assert facts_res.status_code == 200
     facts_json = facts_res.json()
-    assert len(facts_json) == 6
+    assert len(facts_json) == 5  # el hecho Finnhub (BYOK) ya no se dona entre espacios
     rev = next(f for f in facts_json if f["metric"] == "revenue")
     assert Decimal(str(rev["value"])) == Decimal("1000")
     assert rev["source_url"] == sec_doc.source_url
@@ -535,7 +535,7 @@ def test_snapshot_counts_share_public_facts_and_calculated_metrics_with_own_prec
     single = svc.build(db, target)
     batch = svc.build_many(db, [target])[target.id]
     for snap in (single, batch):
-        assert snap.counts.facts == 6  # excludes the manual fact
+        assert snap.counts.facts == 5  # excludes the manual fact and the Finnhub BYOK fact
         assert snap.counts.calculated_metrics == 1
         assert "financial_facts" not in snap.research_health.missing
         # Private layers stay 0
