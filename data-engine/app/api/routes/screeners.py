@@ -1033,8 +1033,19 @@ def _store_real_items(
 def _refresh_real_items_background(
     vendor: str, generation: int, tenant_id: int | None = None
 ) -> None:
+    def publish_early(items: list[dict]) -> None:
+        # Publicación temprana tras los precios: en frío la pantalla pinta
+        # filas reales mientras los perfiles que falten llegan en fondo,
+        # en vez de `refreshing=true` sin filas hasta agotar el limitador.
+        with _real_refresh_state_lock:
+            stale_generation = generation != _real_refresh_generations.get(tenant_id, 0)
+        if items and not stale_generation:
+            _store_real_items(items, vendor, tenant_id)
+
     try:
-        items = _refetch_real_items(vendor=vendor, tenant_id=tenant_id)
+        items = _refetch_real_items(
+            vendor=vendor, tenant_id=tenant_id, publish=publish_early
+        )
         with _real_refresh_state_lock:
             stale_generation = generation != _real_refresh_generations.get(tenant_id, 0)
         if items and not stale_generation:
@@ -1173,92 +1184,16 @@ def _safe_fetch_profile(client: httpx.Client, symbol: str, vendor: str) -> dict 
         return None
 
 
-def _refetch_real_items(
-    *, vendor: str | None = None, tenant_id: int | None = None
+def _build_real_items(
+    *,
+    quotes: dict[str, dict],
+    profiles: dict[str, dict],
+    db_universe: dict[str, tuple[str, str]],
+    ratios: dict[str, dict],
+    canonical_caps: dict[str, dict],
+    active: ScreenQuoteVendor,
 ) -> list[dict]:
-    """Universo completo con precios/market cap reales (vendor configurable).
-
-    Fase 1: /quote en paralelo (35 llamadas, con retry en 429).
-    Fase 2: /stock/profile2 en un pool acotado (sin sleep O(n)); el burst queda
-    dentro del límite gratuito de 60 llamadas/min para el universo de 35 tickers.
-
-    `tenant_id` se propaga a la carga de ratios: sin él, el hilo en background
-    abría su propia sesión sin scope de tenant.
-    """
-    db_universe = _load_universe_from_db()
-    settings = get_settings()
-    active = resolve_screener_vendor(
-        vendor if vendor is not None else settings.screener_quote_vendor
-    )
-    headers = {"User-Agent": "GerarAI/0.1"}
-
-    quotes: dict[str, dict] = {}
-    with httpx.Client(headers=headers, timeout=15) as client:
-        fn_key = settings.finnhub_api_key
-        # El token solo se fija cuando el vendor de QUOTES es Finnhub: con
-        # Yahoo activo, httpx fusionaria Client(params) en cada URL de quote
-        # y la key de Finnhub se filtraria a Yahoo.
-        client.params = {"token": fn_key} if fn_key and active.name == "finnhub" else {}
-        with ThreadPoolExecutor(max_workers=QUOTE_MAX_WORKERS) as pool:
-            futures = {
-                pool.submit(_safe_fetch_quote, client, symbol, active.name): symbol
-                for symbol, _, _ in _REAL_UNIVERSE
-            }
-            for future, symbol in futures.items():
-                quote = future.result()
-                if quote:
-                    quotes[symbol] = quote
-
-    # Precio en vivo como fallback del ratio cuando no hay MarketPrice en BD
-    # (la procedencia del ratio queda marcada con el vendor en vivo).
-    live_prices = {
-        symbol: {
-            "price": quote["price"],
-            "source": active.source_label,
-            "as_of": (
-                time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(quote["asOf"]))
-                if quote.get("asOf")
-                else None
-            ),
-        }
-        for symbol, quote in quotes.items()
-        if quote.get("price")
-    }
-    ratios = _load_screener_ratios(live_prices=live_prices, tenant_id=tenant_id)
-    canonical_caps = _load_canonical_caps(tenant_id=tenant_id)
-
-    profiles: dict[str, dict] = {}
-    profile_symbols = [symbol for symbol, _, _ in _REAL_UNIVERSE if symbol in quotes]
-    with httpx.Client(headers=headers, timeout=15) as client:
-        profile_vendor = resolve_profile_vendor(active)
-        fn_key = settings.finnhub_api_key
-        client.params = {"token": fn_key} if fn_key and profile_vendor.name == "finnhub" else {}
-        now = time.monotonic()
-        with _real_cache_lock:
-            cached_profiles = {}
-            for symbol in profile_symbols:
-                cached = _real_profile_cache.get(f"{profile_vendor.name}:{symbol}")
-                if cached and now - float(cached.get("at", 0.0)) < _PROFILE_TTL:
-                    cached_profiles[symbol] = cached["data"]
-        missing_profiles = [
-            symbol for symbol in profile_symbols if symbol not in cached_profiles
-        ]
-        profiles.update(cached_profiles)
-        if missing_profiles:
-            with ThreadPoolExecutor(
-                max_workers=min(PROFILE_MAX_WORKERS, len(missing_profiles))
-            ) as pool:
-                futures = {
-                    pool.submit(
-                        _safe_fetch_profile, client, symbol, profile_vendor.name
-                    ): symbol
-                    for symbol in missing_profiles
-                }
-                for future, symbol in futures.items():
-                    profile = future.result()
-                    if profile:
-                        profiles[symbol] = profile
-
+    """Filas del universo con lo ya descargado; sin red (publicable en frío)."""
     items: list[dict] = []
     for symbol, name_fb, sector_fb in _REAL_UNIVERSE:
         quote = quotes.get(symbol)
@@ -1319,3 +1254,106 @@ def _refetch_real_items(
             }
         )
     return items
+
+
+def _refetch_real_items(
+    *,
+    vendor: str | None = None,
+    tenant_id: int | None = None,
+    publish=None,
+) -> list[dict]:
+    """Universo completo con precios/market cap reales (vendor configurable).
+
+    Fase 1: /quote en paralelo (35 llamadas, con retry en 429).
+    Fase 2: /stock/profile2 SOLO para símbolos sin capitalización canónica
+    (nombre/sector tienen respaldo BD/universo y la cap canónica manda):
+    pedir los 35 perfiles en frío sumaba 70 llamadas contra el limitador
+    de 55/min y la segunda mitad esperaba a la ventana siguiente con la
+    pantalla vacía. Antes de esa fase, `publish` recibe las filas ya con
+    precios para pintarlas mientras llegan los perfiles que falten.
+
+    `tenant_id` se propaga a la carga de ratios: sin él, el hilo en background
+    abría su propia sesión sin scope de tenant.
+    """
+    db_universe = _load_universe_from_db()
+    settings = get_settings()
+    active = resolve_screener_vendor(
+        vendor if vendor is not None else settings.screener_quote_vendor
+    )
+    headers = {"User-Agent": "GerarAI/0.1"}
+
+    quotes: dict[str, dict] = {}
+    with httpx.Client(headers=headers, timeout=15) as client:
+        fn_key = settings.finnhub_api_key
+        # El token solo se fija cuando el vendor de QUOTES es Finnhub: con
+        # Yahoo activo, httpx fusionaria Client(params) en cada URL de quote
+        # y la key de Finnhub se filtraria a Yahoo.
+        client.params = {"token": fn_key} if fn_key and active.name == "finnhub" else {}
+        with ThreadPoolExecutor(max_workers=QUOTE_MAX_WORKERS) as pool:
+            futures = {
+                pool.submit(_safe_fetch_quote, client, symbol, active.name): symbol
+                for symbol, _, _ in _REAL_UNIVERSE
+            }
+            for future, symbol in futures.items():
+                quote = future.result()
+                if quote:
+                    quotes[symbol] = quote
+
+    # Precio en vivo como fallback del ratio cuando no hay MarketPrice en BD
+    # (la procedencia del ratio queda marcada con el vendor en vivo).
+    live_prices = {
+        symbol: {
+            "price": quote["price"],
+            "source": active.source_label,
+            "as_of": (
+                time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(quote["asOf"]))
+                if quote.get("asOf")
+                else None
+            ),
+        }
+        for symbol, quote in quotes.items()
+        if quote.get("price")
+    }
+    ratios = _load_screener_ratios(live_prices=live_prices, tenant_id=tenant_id)
+    canonical_caps = _load_canonical_caps(tenant_id=tenant_id)
+
+    profile_vendor = resolve_profile_vendor(active)
+    now = time.monotonic()
+    with _real_cache_lock:
+        profiles = {}
+        for symbol in quotes:
+            cached = _real_profile_cache.get(f"{profile_vendor.name}:{symbol}")
+            if cached and now - float(cached.get("at", 0.0)) < _PROFILE_TTL:
+                profiles[symbol] = cached["data"]
+    # Perfil de red solo si falta la cap canónica (y no hay perfil cacheado):
+    # es el único dato del perfil sin respaldo local.
+    missing_profiles = [
+        symbol for symbol, _, _ in _REAL_UNIVERSE
+        if symbol in quotes and symbol not in canonical_caps and symbol not in profiles
+    ]
+    if publish is not None and missing_profiles:
+        publish(_build_real_items(
+            quotes=quotes, profiles=profiles, db_universe=db_universe,
+            ratios=ratios, canonical_caps=canonical_caps, active=active,
+        ))
+    if missing_profiles:
+        with httpx.Client(headers=headers, timeout=15) as client:
+            fn_key = settings.finnhub_api_key
+            client.params = {"token": fn_key} if fn_key and profile_vendor.name == "finnhub" else {}
+            with ThreadPoolExecutor(
+                max_workers=min(PROFILE_MAX_WORKERS, len(missing_profiles))
+            ) as pool:
+                futures = {
+                    pool.submit(
+                        _safe_fetch_profile, client, symbol, profile_vendor.name
+                    ): symbol
+                    for symbol in missing_profiles
+                }
+                for future, symbol in futures.items():
+                    profile = future.result()
+                    if profile:
+                        profiles[symbol] = profile
+    return _build_real_items(
+        quotes=quotes, profiles=profiles, db_universe=db_universe,
+        ratios=ratios, canonical_caps=canonical_caps, active=active,
+    )
