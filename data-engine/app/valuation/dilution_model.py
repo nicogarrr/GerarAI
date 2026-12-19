@@ -78,3 +78,38 @@ def run_dilution(inputs: DilutionInput) -> dict:
         },
     }
 
+
+
+def apply_dilution_to_value(
+    value_per_share: float,
+    dilution_pct: float,
+    issuance_price: float | None = None,
+) -> float:
+    """Valor por acción tras una ampliación, con crédito por el capital.
+
+    ``dilution_pct`` es ``new_shares / pro_forma_shares``. La forma
+    pro-forma de :func:`run_dilution` es ``(E + C) / (S + N)``; con
+    ``d = N / (S + N)`` y ``C = N * issuance_price`` equivale a
+    ``value * (1 - d) + issuance_price * d``. El recorte anterior
+    ``value * (1 - d)`` trataba el capital captado como si valiera cero:
+    una ampliación a precio de mercado destruía valor en el papel, el
+    objetivo caía cuando caía el precio (más acciones nuevas para el
+    mismo hueco, recorte mayor) y subía cuando subía, sin que cambiara
+    ningún fundamental. Con crédito, emitir al valor es neutro y emitir
+    con descuento solo cuesta el descuento.
+
+    Sin precio de emisión conocido no hay crédito que reconocer: queda
+    el recorte puro, declarado por quien llama en su traza. Un valor no
+    positivo no se diluye (acercarlo a cero rompería el orden de
+    escenarios); la dilución se acota al 80 % como hasta ahora.
+    """
+    if not math.isfinite(value_per_share) or value_per_share <= 0:
+        return value_per_share
+    if not math.isfinite(dilution_pct):
+        return value_per_share
+    d = min(max(dilution_pct, 0.0), 0.80)
+    if d == 0.0:
+        return value_per_share
+    if issuance_price is not None and math.isfinite(issuance_price) and issuance_price > 0:
+        return value_per_share * (1.0 - d) + issuance_price * d
+    return value_per_share * (1.0 - d)
