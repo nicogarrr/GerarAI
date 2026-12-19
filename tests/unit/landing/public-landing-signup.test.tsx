@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({ open: false, locale: 'es' as 'es' | 'en' }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => state.open }));
 vi.mock('@/lib/i18n/server', async () => {
     const { createTranslator } = await import('@/lib/i18n/translate');
@@ -26,7 +27,12 @@ describe('PublicLanding: registro abierto o cerrado', () => {
         const text = locale === 'es' ? es : en;
         const view = render(await PublicLanding());
         const cta = open ? text.hero.ctaStart : text.hero.ctaAccess;
-        expect(screen.getAllByRole('link', { name: cta })).toHaveLength(2);
+        const signup = screen.getByRole('link', { name: cta });
+        const investorCard = screen.getByRole('link', { name: (name) => name.startsWith(text.hero.paths.investor.title)
+                && name.includes(text.hero.paths.investor.body) && name.endsWith(cta) });
+        expect(signup).toHaveAttribute('href', '/sign-up');
+        expect(investorCard).toHaveAttribute('href', '/sign-up');
+        expect(screen.getAllByRole('link').filter((link) => link.getAttribute('href') === '/sign-up')).toEqual([investorCard, signup]);
         // La nota de acceso vive en hero.accessNote (era product.access.note).
         expect(screen.getByText(text.hero.accessNote)).toBeInTheDocument();
         expect(screen.getByText(text.product.access.body)).toBeInTheDocument();
@@ -35,7 +41,6 @@ describe('PublicLanding: registro abierto o cerrado', () => {
         // inventar condiciones: invitación, cobro automático, condiciones por
         // revelar.
         expect(view.container.textContent).not.toMatch(/invitación|invite-only|te contamos las condiciones|share the terms|cobro automático|automatic charge/i);
-        for (const link of screen.getAllByRole('link', { name: cta })) expect(link).toHaveAttribute('href', '/sign-up');
         expect((await generateMetadata()).openGraph).toMatchObject({ locale: locale === 'es' ? 'es_ES' : 'en_US' });
     });
     it.each(['es', 'en'] as const)('sin nav duplicada previa a la captura (%s)', async (locale) => {
