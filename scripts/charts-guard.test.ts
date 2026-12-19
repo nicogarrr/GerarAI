@@ -32,7 +32,7 @@ describe('charts: montaje solo-cliente (ESM-only, Next 16)', () => {
     it('el workspace monta el chart técnico solo en un efecto del cliente', () => {
         assert.match(workspace, /^'use client';/m);
         assert.match(workspace, /useEffect\(\(\) => \{[\s\S]*loadTechnicalChart\(\)/);
-        assert.match(chunks, /loadTechnicalChart = \(\) => import\('\.\/CompanyTechnicalChart'\)/);
+        assert.match(chunks, /loadTechnicalChart = \(\) => \{[\s\S]*return import\('\.\/CompanyTechnicalChart'\);/);
     });
 
     it('el chart no importa la librería ESM hasta el efecto del cliente', () => {
