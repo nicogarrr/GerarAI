@@ -525,3 +525,60 @@ def test_toponimo_bn_institucion_y_tema_local_2cf76501():
         "Santander elecciones municipales: candidatos a la alcaldía")
     assert headline_cites_company(
         "SAN", "Banco Santander", "Santander gana un 10% más y sube el dividendo")
+
+
+def test_toponimo_bn_dateline_institucion_y_resumen_local_304d5179():
+    # Re-test 304d5179 (7,8): dateline/estado sin coma, institución y
+    # tema local nuevos, y el resumen local que repetía el nombre
+    # desnudo de la ciudad pasaba como protagonista de BN.
+    bn = ("BN", "Brookfield Corporation")
+    for headline in (
+        "Brookfield Memorial Hospital opens new wing",
+        "Brookfield officials approve road repairs",
+        "Brookfield roads closed after storm",
+        "Brookfield traffic delays expected on I-94",
+        "Brookfield real estate market heats up",
+        "Brookfield family loses home in fire",
+        "Brookfield native wins national title",
+        "Brookfield East football wins regional final",
+        "BROOKFIELD — City council approves new library",
+        "Brookfield WI approves new library",
+        "Festival in Brookfield this weekend draws crowds",
+        "New restaurant opens in Brookfield on Friday",
+        "Brookfield's roads to be repaved this summer",
+    ):
+        assert not headline_cites_company(*bn, headline), headline
+        assert headline_place_only(*bn, headline), headline
+    for headline in (
+        "Brookfield Corporation raises dividend",
+        "Shares in Brookfield rose after earnings",
+        "Brookfield in talks to acquire insurer",
+        "Brookfield earnings beat, guidance raised",
+    ):
+        assert headline_cites_company(*bn, headline), headline
+    # General, sin hardcode a BN.
+    assert not headline_cites_company(
+        "SAN", "Banco Santander", "Festival en Santander este sábado")
+    assert headline_cites_company(
+        "SAN", "Banco Santander", "Santander gana un 10% más")
+
+    local = "Brookfield, Wisconsin approves new library"
+    local_summary = (
+        "Brookfield officials said Brookfield crews will start work "
+        "in Brookfield next month. Brookfield residents welcomed it.")
+    assert not company_is_relevant(*bn, headline=local, summary=local_summary)
+    assert not company_is_central(*bn, headline=local, text=local_summary)
+    # Los ingresos del presupuesto local no rescatan.
+    assert not company_is_relevant(
+        *bn, headline=local,
+        summary="Brookfield officials said revenue from property taxes "
+        "rose in Brookfield. Brookfield crews will repave Brookfield roads.")
+    # La mención corporativa inequívoca sí rescata el mismo titular.
+    assert company_is_relevant(
+        *bn, headline=local,
+        summary="Brookfield Corporation said its Brookfield plant will "
+        "hire more staff. Brookfield Corporation shares rose.")
+    assert company_is_relevant(
+        *bn, headline=local,
+        summary="Brookfield shares rose after earnings. Brookfield "
+        "guidance was raised and Brookfield dividend increased.")
