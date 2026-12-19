@@ -12,7 +12,7 @@ import { etiquetaFactor, etiquetaSector, etiquetaSeveridad } from '@/lib/labels'
 import { useT, useFormat } from '@/lib/i18n/client';
 import { formatWipeoutShock } from '@/lib/portfolio/wipeout-display';
 import { valuationHoldReason } from '@/lib/portfolio/forecast-excluded-reason';
-import { riskAlertText } from '@/lib/risk/alert-text';
+import { isMarginDebtAlert, riskAlertText } from '@/lib/risk/alert-text';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
 import { getRiskDashboard } from '@/lib/actions/risk.actions';
@@ -58,7 +58,7 @@ function thresholdExplanation(t: TFunction, alert: DataRecord): string {
         return t('risk.thresholds.t10');
     }
     if (threshold === 0) {
-        return t('risk.thresholds.t0');
+        return t(isMarginDebtAlert(alert.message) ? 'risk.thresholds.marginDebt' : 'risk.thresholds.t0');
     }
     return t('risk.thresholds.generic');
 }
@@ -498,7 +498,7 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
                                 <div className="rounded-md border border-gray-700/60 bg-black/20 p-3" key={alertKey(alert)}>
                                     <div className="flex flex-wrap items-center gap-2">
                                         <Badge variant="outline">{etiquetaSeveridad(formatRecordValue(alert.severity), f.locale)}</Badge>
-                                        <span className="text-sm text-gray-200">{riskAlertText(formatRecordValue(alert.message), f.locale, t)}</span>
+                                        <span className="text-sm text-gray-200">{riskAlertText(formatRecordValue(alert.message, t, f.locale === 'en' ? 'en' : undefined), f.locale, t)}</span>
                                     </div>
                                     <p className="mt-2 text-xs leading-5 text-gray-400">{thresholdExplanation(t, alert)}</p>
                                 </div>
