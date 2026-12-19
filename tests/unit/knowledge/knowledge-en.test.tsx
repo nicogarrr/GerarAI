@@ -43,7 +43,9 @@ describe('Knowledge library in English', () => {
     expect(screen.getByLabelText('Search the library')).toBeTruthy();
     expect(screen.getByText('1 document matches “memo”.')).toBeTruthy();
     const table = screen.getByRole('table');
-    expect(within(table).getByText('Parser')).toBeTruthy();
+    // La columna es la colección (antes el test esperaba «Parser», que
+    // ya no pinta ninguna cabecera: test caducado en main).
+    expect(within(table).getByText('Collection')).toBeTruthy();
     expect(within(table).getByText('Fund letter')).toBeTruthy();
     expect(within(table).getByText('Unknown author')).toBeTruthy();
     expect(within(table).getByText('ready')).toBeTruthy();
