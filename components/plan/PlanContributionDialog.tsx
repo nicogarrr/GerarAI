@@ -93,6 +93,7 @@ export default function PlanContributionDialog({
     );
     const [currency, setCurrency] = useState(initialCurrency);
     const [note, setNote] = useState('');
+    const [kind, setKind] = useState<'contribution' | 'withdrawal'>('contribution');
     const currencies = CURRENCY_OPTIONS.includes(initialCurrency) ? CURRENCY_OPTIONS : [initialCurrency, ...CURRENCY_OPTIONS];
 
     // Cerrar por cualquier vía (Cancelar, Esc, clic fuera, guardado) deja el
@@ -117,13 +118,13 @@ export default function PlanContributionDialog({
         setErrorField(null);
         setPending(true);
         try {
-            const result = await addPlanContribution({ date, amount: parsed as number, currency, note: note.trim() });
+            const result = await addPlanContribution({ date, amount: parsed as number, currency, note: note.trim(), kind });
             if (!result.ok) {
                 // El aviso de la acción de servidor llega en castellano; se muestra en el idioma de la interfaz.
                 setError(t('plan.contribution.saveFailed'));
                 return;
             }
-            toast.success(t('plan.contribution.savedToast'));
+            toast.success(t(kind === 'withdrawal' ? 'plan.contribution.savedWithdrawalToast' : 'plan.contribution.savedToast'));
             closeDialog();
             setNote('');
             router.refresh();
@@ -154,6 +155,19 @@ export default function PlanContributionDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                    <fieldset className="space-y-1.5">
+                        <legend className="text-sm text-gray-300">{t('plan.contribution.kindLabel')}</legend>
+                        <div className="flex gap-2">
+                            {(['contribution', 'withdrawal'] as const).map((option) => (
+                                <label key={option}
+                                    className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-gray-700 px-3 text-sm text-gray-100 has-checked:border-teal-500 has-checked:bg-teal-950">
+                                    <input type="radio" name="contribution-kind" value={option} checked={kind === option}
+                                        onChange={() => setKind(option)} className="size-4 accent-teal-400" />
+                                    {t(option === 'withdrawal' ? 'plan.contribution.kindWithdrawal' : 'plan.contribution.kindContribution')}
+                                </label>
+                            ))}
+                        </div>
+                    </fieldset>
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label htmlFor="contribution-date" className="text-gray-300">{t('plan.contribution.dateLabel')}</Label>
