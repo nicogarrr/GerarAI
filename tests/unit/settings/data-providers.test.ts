@@ -19,6 +19,7 @@ describe('catálogo de fuentes personales', () => {
             'finnhub',
             'tiingo',
             'twelvedata',
+            'alpaca',
             'alpha_vantage',
             'massive',
             'eodhd',
@@ -36,7 +37,9 @@ describe('catálogo de fuentes personales', () => {
         expect(usage.alpha_vantage).toBe('stored-only');
         expect(usage.openfigi).toBe('manual');
         expect(usage.tiingo).toBe('manual');
-        expect(usage.twelvedata).toBe('manual');
+        expect(usage.twelvedata).toBe('active');
+        expect(usage.alpaca).toBe('active');
+        expect(DATA_PROVIDER_META.find((m) => m.id === 'alpaca')?.requiresSecret).toBe(true);
         expect(usage.eia).toBe('active');
         expect(usage.fmp).toBe('active');
     });
@@ -65,6 +68,15 @@ describe('parseProviderKeyImport', () => {
         expect(result.rejectedNames).toEqual(['DATABASE_URL', 'OPENAI_API_KEY']);
         expect(result.rejectedLines).toBe(1);
         expect(JSON.stringify(result)).not.toContain('secreto');
+    });
+
+    it('la clave Alpaca entra por importación y su secreto no', () => {
+        const result = parseProviderKeyImport(
+            'APCA_API_KEY_ID=clave-alpaca-1234\nAPCA_API_SECRET_KEY=secreto-alpaca-99',
+        );
+        expect(result.accepted).toEqual({ alpaca: 'clave-alpaca-1234' });
+        expect(result.rejectedNames).toEqual(['APCA_API_SECRET_KEY']);
+        expect(JSON.stringify(result)).not.toContain('secreto-alpaca');
     });
 
     it('rechaza valores con espacios o vacíos', () => {
