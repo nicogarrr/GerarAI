@@ -13,7 +13,8 @@
  * salvo en los alias en español de abajo (`PRESERVE_QUERY`): son nombres
  * que la gente teclea o comparte con parámetros vivos del destino
  * (`/laboratorio?empresa=MSFT`, `/explorar?vista=...`), y perderlos
- * aterrizaba en la vista por defecto en vez de en la pedida.
+ * aterrizaba en la vista por defecto en vez de en la pedida. Los alias
+ * públicos de lectura y acceso solo arrastran el idioma válido (`lang`).
  */
 const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
     '/research/settings': '/settings',
@@ -99,6 +100,11 @@ const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
 /** Alias cuya query pertenece al destino y viaja con la redirección. */
 const PRESERVE_QUERY: ReadonlySet<string> = new Set(['/cartera', '/explorar', '/laboratorio', '/alertas']);
 
+/** Alias públicos: conservan la elección de idioma sin arrastrar otros parámetros. */
+const PRESERVE_LANGUAGE: ReadonlySet<string> = new Set([
+    '/ayuda', '/methodology', '/login', '/register', '/signup', '/registro', '/entrar', '/acceso',
+]);
+
 /**
  * Prefijos históricos con un segmento dinámico: el Cerebro emitía
  * `/companies/<ticker>` e `/investors/<slug>` (nombres del motor) como
@@ -132,6 +138,10 @@ export function legacyRedirect(pathname: string, search = '', method = 'GET'): s
     if (exact) {
         if (PRESERVE_QUERY.has(normalized) && search.startsWith('?') && search.length > 1) {
             return exact.includes('?') ? `${exact}&${search.slice(1)}` : `${exact}${search}`;
+        }
+        if (PRESERVE_LANGUAGE.has(normalized)) {
+            const locale = new URLSearchParams(search).get('lang');
+            if (locale === 'es' || locale === 'en') return `${exact}?lang=${locale}`;
         }
         return exact;
     }
