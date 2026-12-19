@@ -11,6 +11,7 @@ export type DataProviderView = {
     license_note: string | null;
     api_key_configured: boolean;
     api_key_last4: string | null;
+    categories?: string[];
 };
 
 export type DataProvidersList = { providers: DataProviderView[] };
@@ -42,5 +43,16 @@ export async function deleteDataProviderKey(providerId: string): Promise<DataPro
     return researchRequest<DataProviderView>(
         `/api/settings/providers/${encodeURIComponent(providerId)}`,
         { method: 'DELETE' },
+    );
+}
+
+export type DataProviderProbe = { provider_id: string; status: 'ok' | 'invalid' | 'quota' | 'plan' | 'unreachable' | 'not_configured' };
+
+/** POST /api/settings/providers/{id}/probe: comprueba la clave guardada. */
+export async function probeDataProviderKey(providerId: string): Promise<DataProviderProbe> {
+    await requireAuthenticatedUser();
+    return researchRequest<DataProviderProbe>(
+        `/api/settings/providers/${encodeURIComponent(providerId)}/probe`,
+        { method: 'POST', body: JSON.stringify({}) },
     );
 }
