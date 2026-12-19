@@ -295,7 +295,8 @@ def test_candle_http_distinguishes_provider_failure_from_empty_and_bad_range(mon
     assert response.status_code == expected
     assert response.headers.get("retry-after") == retry_after
     assert "internal upstream" not in response.text
-    assert len(calls) == (0 if expected == 422 else 1)
+    # bad_gateway/connection_error prueban query2 antes de rendirse.
+    assert len(calls) == (0 if expected == 422 else 2 if mode in ("bad_gateway", "connection_error") else 1)
     assert not market._candles_cache
 
 

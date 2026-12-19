@@ -56,10 +56,8 @@ _cache_lock = threading.RLock()
 
 def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
     try:
-        resp = client.get(
-            f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
-            params={"range": "5d", "interval": "1d"},
-            timeout=15,
+        resp = _yahoo_chart_get(
+            client, symbol, {"range": "5d", "interval": "1d"}, 15, max_wait=2.0
         )
         if resp.status_code != 200:
             return None
@@ -201,7 +199,7 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
             "change": round(float(change), 2),
             "changePercent": round(change_percent, 2),
         }
-    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, OverflowError):
+    except (_YahooCandlesUnavailable, httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, OverflowError):
         return None
 
 
@@ -211,6 +209,7 @@ _quote_cache: dict[str, dict] = {}
 _quote_cache_lock = threading.RLock()
 
 _YAHOO_CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart"
+_YAHOO_CHART_FALLBACK_URL = "https://query2.finance.yahoo.com/v8/finance/chart"
 
 # Un solo cliente HTTP para /quote y /candles: antes cada fallo de caché abría
 # un httpx.Client nuevo (DNS + TCP + TLS a Yahoo en cada petición). httpx.Client
@@ -246,6 +245,74 @@ def close_shared_yahoo_client() -> None:
 # La conversión de clases US punto->guion (BRK.B -> BRK-B) vive en el
 # conector Yahoo (fuente única); aquí se reexporta con el nombre histórico.
 from app.services.connectors.yahoo import yahoo_chart_symbol as _yahoo_chart_symbol
+from app.services.connectors.yahoo_gate import YahooBusy, blocked_seconds, note_rate_limited, pace_sync
+from app.services.data_source_health import get_data_source_registry
+
+
+def _yahoo_chart_get(client, symbol, params, timeout, *, max_wait=3.0):
+    """GET chart sincrono tras la compuerta compartida de Yahoo.
+
+    Indices, quote y velas llamaban a query1 sin ritmo, sin breaker y
+    sin registrar salud: su rafaga disparaba el 429, el banner degradaba
+    por otros carriles y reintentar en la ficha volvia a golpear contra
+    el limite activo sin recuperarse. Ahora: circuito abierto o
+    cooldown = sin llamada y 503 limitado con Retry-After; fallo
+    transitorio (red/5xx) = un intento en query2; 429/999 = cooldown
+    global y SIN reintento inmediato (limite por IP). Un solo registro
+    de salud por llamada logica; el exito republica salud y el banner
+    se recupera en el siguiente sondeo.
+    """
+    registry = get_data_source_registry()
+    skip, _fallback = registry.should_use_fallback("yahoo_finance")
+    if skip:
+        blocked = blocked_seconds()
+        raise _YahooCandlesUnavailable(
+            limited=True,
+            retry_after=str(max(1, math.ceil(blocked))) if blocked > 0 else None,
+        )
+    last_resp = None
+    last_exc = None
+    for attempt, base_url in enumerate((_YAHOO_CHART_URL, _YAHOO_CHART_FALLBACK_URL)):
+        try:
+            pace_sync(max_wait)
+        except YahooBusy:
+            if attempt == 0:
+                registry.get_status("yahoo_finance").release_probe()
+                blocked = blocked_seconds()
+                raise _YahooCandlesUnavailable(
+                    limited=True,
+                    retry_after=str(max(1, math.ceil(blocked))) if blocked > 0 else None,
+                ) from None
+            break
+        try:
+            resp = client.get(f"{base_url}/{symbol}", params=params, timeout=timeout)
+        except httpx.HTTPError as exc:
+            last_exc = exc
+            continue
+        if resp.status_code in (429, 999):
+            note_rate_limited(resp.headers.get("Retry-After"))
+            registry.record_failure(
+                "yahoo_finance", f"HTTP {resp.status_code}: rate limit o CAPTCHA probable"
+            )
+            return resp
+        if resp.status_code in (400, 404):
+            registry.get_status("yahoo_finance").record_reachable()
+            return resp
+        if resp.status_code == 200:
+            registry.record_success("yahoo_finance")
+            return resp
+        if resp.status_code >= 500:
+            last_resp = resp
+            continue
+        registry.record_failure("yahoo_finance", f"HTTP {resp.status_code}")
+        return resp
+    if last_resp is not None:
+        registry.record_failure("yahoo_finance", f"HTTP {last_resp.status_code}")
+        return last_resp
+    registry.record_failure(
+        "yahoo_finance", f"error de red: {type(last_exc).__name__ if last_exc else 'sin hueco'}"
+    )
+    raise _YahooCandlesUnavailable() from last_exc
 
 logger = logging.getLogger(__name__)
 
@@ -282,12 +349,10 @@ def _fetch_yahoo_quote(client: httpx.Client, symbol: str) -> dict | None:
 
     symbol = _yahoo_chart_symbol(symbol)
     try:
-        resp = client.get(
-            f"{_YAHOO_CHART_URL}/{symbol}",
-            params={"range": "5d", "interval": "1d"},
-            timeout=_YAHOO_QUOTE_TIMEOUT,
+        resp = _yahoo_chart_get(
+            client, symbol, {"range": "5d", "interval": "1d"}, _YAHOO_QUOTE_TIMEOUT
         )
-    except httpx.HTTPError:
+    except _YahooCandlesUnavailable:
         return None
     if resp.status_code != 200:
         return None
@@ -678,14 +743,12 @@ def _fetch_yahoo_candles(
     mantener la alineación por índice que espera el frontend.
     """
     symbol = _yahoo_chart_symbol(symbol)
-    try:
-        resp = client.get(
-            f"{_YAHOO_CHART_URL}/{symbol}",
-            params={"period1": from_ts, "period2": to_ts, "interval": interval},
-            timeout=_YAHOO_CANDLES_TIMEOUT,
-        )
-    except httpx.HTTPError as exc:
-        raise _YahooCandlesUnavailable() from exc
+    resp = _yahoo_chart_get(
+        client,
+        symbol,
+        {"period1": from_ts, "period2": to_ts, "interval": interval},
+        _YAHOO_CANDLES_TIMEOUT,
+    )
     if resp.status_code == 429:
         raise _YahooCandlesUnavailable(limited=True, retry_after=_candle_retry_after(resp.headers.get("Retry-After")))
     if resp.status_code == 404:

@@ -26,6 +26,11 @@ YAHOO_MIN_INTERVAL_SECONDS = 0.2
 DEFAULT_MAX_WAIT_SECONDS = 1.0
 # Tope del cooldown por Retry-After (declarado, no medido).
 MAX_COOLDOWN_SECONDS = 120.0
+# Cooldown cuando Yahoo limita (429/999) SIN Retry-After: sin esto el
+# siguiente caller reintentaba al instante y la racha de 429 se
+# autorrenovaba (medido 19-dic-2026: getcrumb 429 cada ~100 ms con el
+# circuito ya abierto). Mismo orden que el enfriamiento del breaker.
+DEFAULT_RATE_LIMIT_COOLDOWN_SECONDS = 60.0
 
 
 class YahooBusy(RuntimeError):
@@ -52,6 +57,22 @@ yahoo_pacer = GlobalPacer(
     min_interval_seconds=YAHOO_MIN_INTERVAL_SECONDS,
     redis_client_factory=_redis_client,
 )
+
+
+def pace_sync(max_wait: float = DEFAULT_MAX_WAIT_SECONDS) -> None:
+    """Sync twin of pace() for the synchronous Yahoo lanes.
+
+    Market quote/candles, crumb sessions and yfinance intraday used to
+    call Yahoo with no pacing at all: their aggregate rate is what
+    triggers the 429 that then blocks the paced lanes too.
+    """
+    if not yahoo_pacer.wait_sync_within(max_wait):
+        raise YahooBusy(f"sin hueco de ritmo en {max_wait:.1f}s (o cooldown de Retry-After); sin llamada")
+
+
+def blocked_seconds() -> float:
+    """Cooldown global vigente (0 si Yahoo acepta llamadas ahora)."""
+    return yahoo_pacer.blocked_for()
 
 
 async def pace(max_wait: float = DEFAULT_MAX_WAIT_SECONDS) -> None:
@@ -90,3 +111,19 @@ def note_retry_after(value: str | None) -> None:
     seconds = _retry_after_seconds(value)
     if seconds is not None:
         yahoo_pacer.cool_down(min(seconds, MAX_COOLDOWN_SECONDS))
+
+
+def note_rate_limited(value: str | None) -> None:
+    """429/999 -> cooldown global, con o sin Retry-After.
+
+    Con cabecera manda ella (acotada); sin cabecera, un enfriamiento por
+    defecto: reintentar al instante contra un limite activo solo alarga
+    el bloqueo y deja el banner degradado sin recuperacion al reintentar.
+    La recuperacion llega al expirar el cooldown: la siguiente llamada
+    real es la sonda que cierra el circuito y republica salud.
+    """
+    seconds = _retry_after_seconds(value)
+    yahoo_pacer.cool_down(
+        min(seconds, MAX_COOLDOWN_SECONDS) if seconds is not None
+        else DEFAULT_RATE_LIMIT_COOLDOWN_SECONDS
+    )

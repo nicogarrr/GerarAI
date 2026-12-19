@@ -34,6 +34,7 @@ from app.core.tenancy import tenant_filters
 from app.models.entities import Company, DividendRecord, EarningsDate, Position, WatchItem
 from app.services.async_bridge import run_from_any_context
 from app.services.connectors.earnings_calendar import BROWSER_HEADERS, EARNINGS_URL
+from app.services.connectors.yahoo_gate import note_rate_limited, pace_sync
 from app.services.market_refresh_service import _us_listed
 from app.services.propicks_price_service import yahoo_symbol
 
@@ -121,9 +122,19 @@ def market_timezone(symbol: str) -> str | None:
 
 
 def _yahoo_session() -> tuple[httpx.Client, str]:
+    # Misma compuerta que el resto de carriles Yahoo: sin ritmo ni
+    # cooldown, este crumb reintentaba contra un 429 activo y lo alargaba
+    # para precios. YahooBusy sube como excepcion y el caller devuelve
+    # ausencia (hay respaldo Nasdaq), sin llamada.
+    pace_sync(5.0)
     client = httpx.Client(headers={"User-Agent": "Mozilla/5.0"}, timeout=15, follow_redirects=True)
     client.get("https://fc.yahoo.com")  # 404 esperado: solo fija la cookie
-    crumb = client.get("https://query1.finance.yahoo.com/v1/test/getcrumb").text.strip()
+    response = client.get("https://query1.finance.yahoo.com/v1/test/getcrumb")
+    if response.status_code != 200:
+        if response.status_code in (429, 999):
+            note_rate_limited(response.headers.get("Retry-After"))
+        raise RuntimeError("yahoo_crumb_unavailable")
+    crumb = response.text.strip()
     if not crumb or " " in crumb or len(crumb) > 40:
         raise RuntimeError("yahoo_crumb_unavailable")
     return client, crumb

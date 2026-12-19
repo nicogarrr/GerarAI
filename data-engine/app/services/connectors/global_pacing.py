@@ -271,6 +271,43 @@ class GlobalPacer:
                     if self._monotonic() >= self._local_blocked_until:
                         return
 
+    def wait_sync_within(self, max_wait: float) -> bool:
+        """Sync twin of wait_within: reserve only if the wait fits the cap.
+
+        False means no slot was reserved (cooldown or queue longer than the
+        cap), so a rejected caller neither calls the provider nor pushes
+        other callers further out. Used by the synchronous Yahoo lanes
+        (market routes, crumb sessions) that previously bypassed pacing.
+        """
+        client = self._client()
+        if client is not None:
+            try:
+                wait_ms = client.eval(
+                    _CLAIM_SLOT_BOUNDED_LUA, 2, self._slot_key, self._cooldown_key,
+                    int(self._wall() * 1000), int(self.min_interval_seconds * 1000),
+                    self._slot_ttl_ms, int(max_wait * 1000),
+                )
+                if float(wait_ms) < 0:
+                    return False
+                if float(wait_ms) > 0:
+                    self._sleep(float(wait_ms) / 1000.0)
+                return True
+            except Exception:
+                logger.warning("global pacer %s: Redis unavailable, fallback local", self.key, exc_info=True)
+        if not self._fallback_local:
+            return True
+        self._log_local_fallback(client is None)
+        with self._local_lock:
+            now = self._monotonic()
+            start = max(now, self._local_next, self._local_blocked_until)
+            wait = start - now
+            if wait > max_wait:
+                return False
+            self._local_next = start + self.min_interval_seconds
+        if wait > 0:
+            self._sleep(wait)
+        return True
+
     def cool_down(self, seconds: float) -> None:
         """Marca un cooldown 429 (extend-only) visible por TODOS los procesos."""
         if seconds <= 0:

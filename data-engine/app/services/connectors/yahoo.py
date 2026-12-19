@@ -14,7 +14,13 @@ from typing import Any
 
 import httpx
 
-from app.services.connectors.yahoo_gate import DEFAULT_MAX_WAIT_SECONDS, YahooBusy, note_retry_after, pace
+from app.services.connectors.yahoo_gate import (
+    DEFAULT_MAX_WAIT_SECONDS,
+    YahooBusy,
+    note_rate_limited,
+    pace,
+    pace_sync,
+)
 from app.services.data_source_health import get_data_source_registry
 
 # Clave de este proveedor en el registry de salud de fuentes: sin registrar
@@ -62,6 +68,11 @@ class YahooFinanceClient:
     # Tope de espera del pacer en la ruta de peticion (ver yahoo_gate).
     max_wait_seconds = DEFAULT_MAX_WAIT_SECONDS
     base_url = "https://query1.finance.yahoo.com/v8/finance/chart"
+    # Respaldo de host: query2 sirve la misma chart API. Solo se usa ante
+    # fallo transitorio del primer host (red/5xx); ante 429/999 NO se
+    # reintenta en el otro host: el limite es por IP y golpear el segundo
+    # host solo alarga el bloqueo.
+    fallback_base_url = "https://query2.finance.yahoo.com/v8/finance/chart"
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -96,45 +107,64 @@ class YahooFinanceClient:
         skip, _fallback = registry.should_use_fallback(REGISTRY_KEY)
         if skip:
             raise YahooCircuitOpen("circuito de Yahoo abierto tras fallos consecutivos; sin llamada")
-        # Ritmo global con espera acotada: YahooBusy (RuntimeError) si no hay hueco.
-        try:
-            await pace(self.max_wait_seconds)
-        except YahooBusy:
-            # No salio ninguna llamada: la sonda de HALF_OPEN no se consume.
-            registry.get_status(REGISTRY_KEY).release_probe()
-            raise
         started = time.perf_counter()
-        try:
-            async with httpx.AsyncClient(timeout=30) as client:
-                response = await client.get(
-                    f"{self.base_url}/{yahoo_chart_symbol(ticker)}", params=params, headers=self.headers
+        payload = None
+        last_exc: Exception | None = None
+        for attempt, base_url in enumerate((self.base_url, self.fallback_base_url)):
+            # Ritmo global con espera acotada en CADA intento: el respaldo
+            # tambien cuenta contra el limite de Yahoo.
+            try:
+                await pace(self.max_wait_seconds)
+            except YahooBusy:
+                if attempt == 0:
+                    # No salio ninguna llamada: la sonda HALF_OPEN no se consume.
+                    registry.get_status(REGISTRY_KEY).release_probe()
+                    raise
+                break
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    response = await client.get(
+                        f"{base_url}/{yahoo_chart_symbol(ticker)}", params=params, headers=self.headers
+                    )
+                    if getattr(response, "status_code", None) in (429, 999):
+                        note_rate_limited(response.headers.get("Retry-After"))
+                    response.raise_for_status()
+                    payload = response.json()
+                break
+            except httpx.HTTPStatusError as exc:
+                status = exc.response.status_code
+                if status in (400, 404):
+                    # Ticker inexistente o clase con notacion distinta: la
+                    # FUENTE respondio; no se degrada el circuito por un
+                    # simbolo, pero una respuesta asi SI cierra una sonda.
+                    registry.get_status(REGISTRY_KEY).record_reachable()
+                    raise
+                last_exc = exc
+                if status in (429, 999) or status < 500:
+                    break  # limite por IP o error no transitorio: sin respaldo
+            except httpx.TransportError as exc:
+                last_exc = exc  # red caida en un host: probar el otro
+            except ValueError as exc:
+                # JSONDecodeError: un 200 con HTML es la senal de CAPTCHA o
+                # de un cambio de pagina en Yahoo.
+                registry.record_failure(REGISTRY_KEY, "respuesta no JSON (posible CAPTCHA o cambio de HTML)")
+                raise RuntimeError("Yahoo no devolvio JSON (posible CAPTCHA o cambio de HTML)") from exc
+        if payload is None:
+            # Un solo fallo registrado por llamada logica, aunque hubiera
+            # dos intentos de host: contar ambos abria el circuito al
+            # doble de velocidad y el banner degradaba sin causa nueva.
+            if isinstance(last_exc, httpx.HTTPStatusError):
+                status = last_exc.response.status_code
+                reason = (
+                    f"HTTP {status}: rate limit o CAPTCHA probable"
+                    if status in (429, 999) else f"HTTP {status}"
                 )
-                if getattr(response, "status_code", None) == 429:
-                    note_retry_after(response.headers.get("Retry-After"))
-                response.raise_for_status()
-                payload = response.json()
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-            if status in (400, 404):
-                # Ticker inexistente o clase con notacion distinta: la FUENTE
-                # respondio; no se degrada el circuito por un simbolo, pero
-                # una respuesta asi SI cierra una sonda HALF_OPEN.
-                registry.get_status(REGISTRY_KEY).record_reachable()
-                raise
-            # 429 y 999 son las senales tipicas de rate limit / CAPTCHA de Yahoo
-            reason = (
-                f"HTTP {status}: rate limit o CAPTCHA probable" if status in (429, 999) else f"HTTP {status}"
-            )
-            registry.record_failure(REGISTRY_KEY, reason)
-            raise
-        except httpx.TransportError as exc:
-            registry.record_failure(REGISTRY_KEY, f"error de red: {type(exc).__name__}")
-            raise
-        except ValueError as exc:
-            # JSONDecodeError: un 200 con HTML es la senal de CAPTCHA o de un
-            # cambio de pagina en Yahoo (la chart API ya no devuelve JSON).
-            registry.record_failure(REGISTRY_KEY, "respuesta no JSON (posible CAPTCHA o cambio de HTML)")
-            raise RuntimeError("Yahoo no devolvio JSON (posible CAPTCHA o cambio de HTML)") from exc
+                registry.record_failure(REGISTRY_KEY, reason)
+            elif last_exc is not None:
+                registry.record_failure(REGISTRY_KEY, f"error de red: {type(last_exc).__name__}")
+            if last_exc is not None:
+                raise last_exc
+            raise YahooBusy("sin hueco de ritmo para el host de respaldo; sin llamada")
         registry.record_success(REGISTRY_KEY, (time.perf_counter() - started) * 1000)
         result = payload.get("chart", {}).get("result") if isinstance(payload, dict) else None
         if not result:
@@ -199,14 +229,28 @@ def chart_listing_probe(symbol: str, *, timeout: float) -> tuple[bool | None, st
     JSON = (None, None): sin respuesta, el caller no decide por ella. No
     toca el registry de salud: es una consulta interactiva de un símbolo.
     """
-    try:
-        response = httpx.get(
-            f"{YahooFinanceClient.base_url}/{yahoo_chart_symbol(symbol)}",
-            params={"interval": "1d", "range": "5d"},
-            headers=YahooFinanceClient.headers,
-            timeout=timeout,
-        )
-    except httpx.HTTPError:
+    response = None
+    for base_url in (YahooFinanceClient.base_url, YahooFinanceClient.fallback_base_url):
+        try:
+            pace_sync(DEFAULT_MAX_WAIT_SECONDS)
+        except YahooBusy:
+            return None, None  # cooldown/cola: sin respuesta, no se golpea
+        try:
+            response = httpx.get(
+                f"{base_url}/{yahoo_chart_symbol(symbol)}",
+                params={"interval": "1d", "range": "5d"},
+                headers=YahooFinanceClient.headers,
+                timeout=timeout,
+            )
+        except httpx.HTTPError:
+            continue  # red caida en un host: probar el otro
+        if response.status_code in (429, 999):
+            note_rate_limited(response.headers.get("Retry-After"))
+            return None, None
+        if response.status_code >= 500:
+            continue
+        break
+    if response is None:
         return None, None
     if response.status_code in (400, 404):
         return False, None

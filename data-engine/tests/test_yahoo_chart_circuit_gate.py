@@ -61,7 +61,7 @@ def test_circuito_cerrado_sigue_llamando(status, monkeypatch):
     assert status.state == CircuitState.CLOSED
     with pytest.raises(yahoo_module.httpx.ConnectError):
         asyncio.run(YahooFinanceClient().quote("AAPL"))
-    assert _Boom.calls == 1
+    assert _Boom.calls == 2  # query1 + respaldo query2 ante fallo de red
 
 
 def test_tras_el_enfriamiento_se_reintenta(status, monkeypatch):
@@ -78,4 +78,4 @@ def test_tras_el_enfriamiento_se_reintenta(status, monkeypatch):
     monkeypatch.setattr(yahoo_module.httpx, "AsyncClient", _Boom)
     with pytest.raises(yahoo_module.httpx.ConnectError):
         asyncio.run(YahooFinanceClient().quote("AAPL"))
-    assert _Boom.calls == 1
+    assert _Boom.calls == 2  # query1 + respaldo query2 ante fallo de red
