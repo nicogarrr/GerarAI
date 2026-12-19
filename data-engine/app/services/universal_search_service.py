@@ -30,7 +30,7 @@ from app.models import (
     KnowledgeDocument,
     ThesisSection,
 )
-from app.services.source_hierarchy_service import classify_source
+from app.services.source_hierarchy_service import SOURCE_TIERS, classify_source
 
 TOKEN_RE = re.compile(r"[\w.-]+", re.UNICODE)
 
@@ -124,6 +124,25 @@ def _lexical_score(query: str, candidate: SearchCandidate) -> float:
     if markup_density > 0.02:
         score *= max(0.25, 1.0 - markup_density * 4)
     return score
+
+
+def _source_tier(item: SearchCandidate):
+    """Nivel de fuente honesto para el corpus de Biblioteca.
+
+    ``source_type`` de un fragmento de Biblioteca es el tipo de documento
+    (``book``, ``fund_letter``…), no su procedencia: clasificarlo tal cual
+    caía en «fuente desconocida» aunque el documento tiene título, autor,
+    colección y a veces URL. Si la URL es de un regulador o un medio
+    conocido manda esa procedencia; si no, es material del corpus del
+    usuario (nivel de entrada del usuario), nunca una fuente oficial
+    inventada ni una desconocida falsa.
+    """
+    if item.entity_type in {"knowledge_chunk", "investment_principle"}:
+        by_url = classify_source(None, item.source_url)
+        if by_url.key != "tier_unknown":
+            return by_url
+        return SOURCE_TIERS["tier_7_user_input"]
+    return classify_source(item.source_type, item.source_url)
 
 
 def _parent_document_key(item: SearchCandidate) -> str | None:
@@ -424,7 +443,7 @@ class UniversalSearchService:
         ranked: list[tuple[float, SearchCandidate]] = []
         for key, fusion_score in rrf.items():
             item = by_key[key]
-            source = classify_source(item.source_type, item.source_url)
+            source = _source_tier(item)
             canonical_bonus = 0.08 if item.status in {"approved", "verified", "active"} else 0
             hierarchy_bonus = (source.trust_score / max(source.rank, 1)) * 0.12
             ranked.append((fusion_score + hierarchy_bonus + canonical_bonus, item))
@@ -441,7 +460,8 @@ class UniversalSearchService:
         page_rows = ranked[start : start + max(1, min(limit, 100))]
         results = []
         for rerank_score, item in page_rows:
-            tier = classify_source(item.source_type, item.source_url)
+            tier = _source_tier(item)
+            metadata = item.metadata or {}
             results.append(
                 {
                     "entity_type": item.entity_type,
@@ -454,6 +474,13 @@ class UniversalSearchService:
                     "collection": item.collection,
                     "status": item.status,
                     "source_type": item.source_type,
+                    "source_url": item.source_url,
+                    # Procedencia visible sin adivinar: autor del documento
+                    # de Biblioteca y si el fragmento ya está en el índice
+                    # semántico que responde preguntas (None = no aplica o
+                    # no consta; nunca un falso «buscable»).
+                    "author": metadata.get("author"),
+                    "semantic_indexed": metadata.get("semantic_indexed"),
                     "source_tier": tier.key,
                     "source_trust": tier.trust_score,
                     "as_of": item.as_of,
@@ -657,6 +684,7 @@ class UniversalSearchService:
                         metadata={
                             "document_id": document.id,
                             "chunk_index": chunk.chunk_index,
+                            "semantic_indexed": chunk.qdrant_point_id is not None,
                         },
                     )
                 )
@@ -673,7 +701,11 @@ class UniversalSearchService:
                     KnowledgeCollection,
                     KnowledgeDocument.collection_id == KnowledgeCollection.id,
                 )
-                .where(KnowledgeChunk.id.in_(knowledge_ids), *(knowledge_document_filters or []))
+                .where(
+                    KnowledgeChunk.id.in_(knowledge_ids),
+                    KnowledgeDocument.status == "ready",
+                    *(knowledge_document_filters or []),
+                )
             )
             if collection_id is not None:
                 statement = statement.where(KnowledgeDocument.collection_id == collection_id)
@@ -687,6 +719,7 @@ class UniversalSearchService:
                         entity_id=chunk.id,
                         title=document.title,
                         text=chunk.content,
+                        ticker=document.ticker,
                         source_type=document.document_type,
                         source_url=document.source_url,
                         collection_id=document.collection_id,
@@ -697,6 +730,9 @@ class UniversalSearchService:
                             "knowledge_document_id": document.id,
                             "page_number": chunk.page_number,
                             "source_locator": chunk.source_locator,
+                            "author": document.author,
+                            "document_type": document.document_type,
+                            "semantic_indexed": chunk.qdrant_point_id is not None,
                         },
                     )
                 )
@@ -736,6 +772,7 @@ class UniversalSearchService:
                         metadata={
                             "document_id": document.id,
                             "chunk_index": chunk.chunk_index,
+                            "semantic_indexed": chunk.qdrant_point_id is not None,
                         },
                     )
                 )
@@ -948,7 +985,14 @@ class UniversalSearchService:
                     KnowledgeDocument.collection_id == KnowledgeCollection.id,
                 )
             )
-            statement = statement.where(*knowledge_document_filters)
+            # Solo documentos con texto extraído (ready): un documento en
+            # cola/procesando/fallido puede tener fragmentos parciales y
+            # presentarlos como evidencia completa contradice su estado.
+            # La lista de documentos de Biblioteca sí lo sigue mostrando
+            # para gestionarlo; el buscador de fragmentos no.
+            statement = statement.where(
+                KnowledgeDocument.status == "ready", *knowledge_document_filters
+            )
             if collection_id is not None:
                 statement = statement.where(KnowledgeDocument.collection_id == collection_id)
             if company_ticker is not None:
@@ -966,6 +1010,7 @@ class UniversalSearchService:
                         entity_id=chunk.id,
                         title=document.title,
                         text=chunk.content,
+                        ticker=document.ticker,
                         source_type=document.document_type,
                         source_url=document.source_url,
                         collection_id=document.collection_id,
@@ -976,6 +1021,9 @@ class UniversalSearchService:
                             "knowledge_document_id": document.id,
                             "page_number": chunk.page_number,
                             "source_locator": chunk.source_locator,
+                            "author": document.author,
+                            "document_type": document.document_type,
+                            "semantic_indexed": chunk.qdrant_point_id is not None,
                         },
                     )
                 )
@@ -1010,6 +1058,14 @@ class UniversalSearchService:
                 InvestmentPrinciple.collection_id == KnowledgeCollection.id,
             )
         )
+        # Solo principios aprobados de documentos listos: los propuestos
+        # (miles pendientes de revisión), rechazados, fusionados o
+        # sustituidos no son evidencia y contaminaban la búsqueda como si
+        # ya estuvieran curados. Su sitio es la pestaña de principios.
+        statement = statement.where(
+            InvestmentPrinciple.status == "approved",
+            KnowledgeDocument.status == "ready",
+        )
         if knowledge_document_filters:
             statement = statement.where(*knowledge_document_filters)
         if collection_id is not None:
@@ -1039,6 +1095,7 @@ class UniversalSearchService:
                             *row.exceptions,
                         )
                     ),
+                    ticker=document.ticker,
                     source_type=document.document_type,
                     source_url=document.source_url,
                     collection_id=row.collection_id,
@@ -1049,6 +1106,7 @@ class UniversalSearchService:
                         "author": row.author,
                         "page_number": row.page_number,
                         "knowledge_document_id": row.knowledge_document_id,
+                        "document_type": document.document_type,
                     },
                 )
             )
