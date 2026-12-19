@@ -154,6 +154,41 @@ describe('ExportView (diario de decisiones)', () => {
         await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(1));
     });
 
+    const emptyRaw = {
+        year: YEAR, exported_at: '2026-12-18', base_currency: 'EUR',
+        transactions: [], positions: [], plan_contributions: [], journal_entries: [],
+        personal_finance_entries: [], personal_finance_settings: null, cash_balances: [], theses: [], tax: null,
+        data_lineage: { export_guard_enforced: true, blocked_fields: [], attributions: [] },
+    };
+
+    it('JSON realmente vacío con el contrato actual: no descarga metadatos solos', async () => {
+        mockExport.mockResolvedValueOnce({ content: JSON.stringify(emptyRaw), contentType: 'application/json', filename: `journal-${YEAR}.json` });
+        render(<ExportView />);
+        await pickOption('Formato', 'JSON (datos crudos)');
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        expect(await screen.findByText(new RegExp(`Sin datos en ${YEAR}`))).toBeInTheDocument();
+        expect(mockDownload).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['un ingreso de finanzas personales', { personal_finance_entries: [{ kind: 'income', amount: 123, currency: 'EUR' }] }],
+        ['ajustes de finanzas personales', { personal_finance_settings: { outside_broker_balance: 0, currency: 'EUR' } }],
+        ['una fila de caja', { cash_balances: [{ currency: 'USD', balance: 150 }] }],
+        ['una tesis', { theses: [{ ticker: 'DEMO', version: 1 }] }],
+        ['datos fiscales', { tax: { summary: {}, dividends: [{ ticker: 'DEMO' }], realized: [], misc: [] } }],
+        ['un diagnóstico fiscal', { tax: { status: 'unavailable', error: 'sin datos fiscales' } }],
+        ['procedencia que precisa aviso', { data_lineage: { export_guard_enforced: true, blocked_fields: [{ field: 'test' }], attributions: [] } }],
+        ['una extensión desconocida', { future_records: [{ id: 1 }] }],
+    ])('JSON con %s y sin entradas de diario sí se descarga', async (_label, patch) => {
+        const filename = `journal-${YEAR}.json`;
+        mockExport.mockResolvedValueOnce({ content: JSON.stringify({ ...emptyRaw, ...patch }), contentType: 'application/json', filename });
+        render(<ExportView />);
+        await pickOption('Formato', 'JSON (datos crudos)');
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
+        await waitFor(() => expect(mockDownload).toHaveBeenCalledExactlyOnceWith(filename, expect.any(Blob)), { timeout: 450 });
+        expect(screen.queryByText(/Sin datos en/)).not.toBeInTheDocument();
+    });
+
     it('el aviso de año vacío desaparece al cambiar de año', async () => {
         mockExport.mockResolvedValue({ content: '\uFEFFtype,date,ticker,value1,value2,value3,value4,value5\r\n', contentType: 'text/csv', filename: `journal-${YEAR}.csv` });
         render(<ExportView />);
@@ -176,16 +211,32 @@ describe('ExportView (diario de decisiones)', () => {
         expect(screen.queryByText(/Sin datos en/)).not.toBeInTheDocument();
     });
 
-    it('JSON sin las listas o no parseable: no es vacío, descarga como antes', async () => {
-        // Cota declarada: forma no prevista nunca bloquea una descarga.
-        render(<ExportView />);
+    it.each([
+        ['cuerpo vacío', ''],
+        ['HTML devuelto como 2xx', '<html><body>error interno de prueba</body></html>'],
+        ['objeto de error detail', '{"detail":"error interno de prueba"}'],
+        ['objeto sin las listas del informe', '{}'],
+        ['JSON no parseable', 'no es json'],
+        ['informe de otro año', JSON.stringify({ ...emptyRaw, year: YEAR - 1 })],
+        ['lista con forma incorrecta', JSON.stringify({ ...emptyRaw, positions: {} })],
+        ['caja como objeto de error', JSON.stringify({ ...emptyRaw, cash_balances: { detail: 'error interno de prueba' } })],
+        ['tesis como texto', JSON.stringify({ ...emptyRaw, theses: 'error interno de prueba' })],
+        ['movimientos personales con forma incorrecta', JSON.stringify({ ...emptyRaw, personal_finance_entries: {} })],
+        ['ajustes personales como lista', JSON.stringify({ ...emptyRaw, personal_finance_settings: [] })],
+        ['Fiscalidad como texto', JSON.stringify({ ...emptyRaw, tax: 'error interno de prueba' })],
+        ['procedencia con lista de avisos incorrecta', JSON.stringify({ ...emptyRaw, data_lineage: { blocked_fields: {} } })],
+    ])('JSON inválido (%s): avisa del error, no descarga ni anuncia vacío', async (_label, content) => {
+        const view = render(<ExportView />);
         await pickOption('Formato', 'JSON (datos crudos)');
-        mockExport.mockResolvedValueOnce({ content: '{}', contentType: 'application/json', filename: `journal-${YEAR}.json` });
-        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(1));
-        mockExport.mockResolvedValueOnce({ content: 'no es json', contentType: 'application/json', filename: `journal-${YEAR}.json` });
-        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(2));
+        mockExport.mockResolvedValueOnce({ content, contentType: 'application/json', filename: `journal-${YEAR}.json` });
+        const button = screen.getByRole('button', { name: 'Exportar diario' });
+        fireEvent.click(button);
+        await waitFor(() => expect(mockShowError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.any(Object)), { timeout: 450 });
+        expect(mockShowError.mock.calls[0]?.[0]).not.toHaveProperty('message', expect.stringContaining('error interno de prueba'));
+        expect(button).toBeEnabled();
+        expect(mockDownload).not.toHaveBeenCalled();
+        expect(mockSuccess).not.toHaveBeenCalled();
+        expect(view.container.querySelector('pre')).toBeNull();
         expect(screen.queryByText(/Sin datos en/)).not.toBeInTheDocument();
     });
 

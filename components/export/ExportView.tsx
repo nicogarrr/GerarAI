@@ -24,31 +24,68 @@ const YEAR_RANGE = 10;
  *  y bajan por el proxy /api/export/[year] (límite 25 MB, como el backend). */
 type UiExportFormat = ExportFormat | 'xlsx' | 'zip';
 
+/** CSV vacío: solo cabecera canónica (con o sin BOM), o ninguna fila. */
+function isEmptyCsvExport(content: string): boolean {
+    const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim() !== '');
+    return lines.length === 0 || (lines.length === 1 && lines[0] === 'type,date,ticker,value1,value2,value3,value4,value5');
+}
+
 /**
- * Veracidad: un año sin operaciones, posiciones, aportaciones ni decisiones
- * produce un archivo vacío (CSV solo con la cabecera, JSON con las cuatro
- * listas a cero — medido en data-engine/app/api/routes/export.py). Detectarlo
- * aquí permite decirlo y no descargar, en vez de celebrar un archivo vacío.
- * Forma desconocida (JSON que no parsea, listas ausentes): se conserva el
- * comportamiento actual, nunca se bloquea una descarga legítima.
+ * El JSON también exporta caja, tesis, finanzas, fiscalidad y procedencia.
+ * Un bloque nuevo se conserva si la respuesta tiene la forma del informe.
+ * Un cuerpo sin esa forma no es ni un archivo descargable ni un año vacío.
  */
-function isEmptyExport(content: string, format: ExportFormat): boolean {
-    if (format === 'csv') {
-        // El engine escribe UTF-8 con BOM y siempre la misma cabecera de 8
-        // columnas: vacío es exactamente «archivo sin filas o solo cabecera».
-        // Una sola línea con otro contenido NO es vacío (nunca se bloquea
-        // una descarga legítima aunque llegue en una forma no prevista).
-        const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim() !== '');
-        return lines.length === 0 || (lines.length === 1 && lines[0] === 'type,date,ticker,value1,value2,value3,value4,value5');
-    }
+function classifyJsonExport(content: string, year: number): 'invalid' | 'empty' | 'data' {
+    const isRecord = (value: unknown): value is Record<string, unknown> =>
+        typeof value === 'object' && value !== null && !Array.isArray(value);
     try {
-        const data: unknown = JSON.parse(content);
-        if (typeof data !== 'object' || data === null) return false;
-        const record = data as Record<string, unknown>;
-        return ['transactions', 'positions', 'plan_contributions', 'journal_entries']
-            .every((key) => Array.isArray(record[key]) && (record[key] as unknown[]).length === 0);
+        const data: unknown = JSON.parse(content.replace(/^\uFEFF/, ''));
+        if (!isRecord(data)) return 'invalid';
+        const requiredLists = ['transactions', 'positions', 'plan_contributions', 'journal_entries'];
+        if (data.year !== year || !requiredLists.every((key) => Array.isArray(data[key]))) return 'invalid';
+        let empty = true;
+        for (const [key, value] of Object.entries(data)) {
+            switch (key) {
+                case 'year':
+                    break;
+                case 'exported_at':
+                case 'base_currency':
+                    if (typeof value !== 'string') return 'invalid';
+                    break;
+                case 'transactions':
+                case 'positions':
+                case 'plan_contributions':
+                case 'journal_entries':
+                case 'cash_balances':
+                case 'theses':
+                case 'personal_finance_entries':
+                    if (!Array.isArray(value)) return 'invalid';
+                    if (value.length > 0) empty = false;
+                    break;
+                case 'personal_finance_settings':
+                case 'tax':
+                    if (value === null) break;
+                    if (!isRecord(value)) return 'invalid';
+                    empty = false;
+                    break;
+                case 'data_lineage': {
+                    if (!isRecord(value)) return 'invalid';
+                    const { export_guard_enforced: enforced, blocked_fields: blocked, attributions } = value;
+                    if (('export_guard_enforced' in value && typeof enforced !== 'boolean')
+                        || ('blocked_fields' in value && !Array.isArray(blocked))
+                        || ('attributions' in value && !Array.isArray(attributions))) return 'invalid';
+                    const emptyLineage = typeof enforced === 'boolean' && Array.isArray(blocked) && blocked.length === 0
+                        && Array.isArray(attributions) && attributions.length === 0 && Object.keys(value).length === 3;
+                    if (!emptyLineage) empty = false;
+                    break;
+                }
+                default:
+                    empty = false;
+            }
+        }
+        return empty ? 'empty' : 'data';
     } catch {
-        return false;
+        return 'invalid';
     }
 }
 
@@ -109,7 +146,10 @@ export default function ExportView() {
                 return;
             }
             const result = await exportJournal(selectedYear, format);
-            if (isEmptyExport(result.content, format)) {
+            const state = format === 'json' ? classifyJsonExport(result.content, selectedYear)
+                : isEmptyCsvExport(result.content) ? 'empty' : 'data';
+            if (state === 'invalid') throw new Error(t('errors.friendly.unexpected'));
+            if (state === 'empty') {
                 setFeedback({ year: selectedYear, format, preview: null });
                 return;
             }

@@ -8,6 +8,8 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { exportJournal } from '@/lib/actions/export.actions';
 import { downloadBlob } from '@/lib/download-blob';
+import { showErrorToast } from '@/lib/toast';
+import { toast } from 'sonner';
 import ExportView from '@/components/export/ExportView';
 
 const mockExport = vi.mocked(exportJournal);
@@ -25,24 +27,14 @@ describe('ExportView (lote 57): JSON que no es un objeto', () => {
         vi.clearAllMocks();
     });
 
-    it('un JSON que parsea a escalar (número) NO es vacío: la descarga sigue', async () => {
-        // Mata la guarda `typeof data !== 'object' || data === null`: parsea
-        // bien pero no es un objeto exportable; la cota declarada es nunca
-        // bloquear una descarga legítima en una forma no prevista.
+    it.each(['5', 'null'])('JSON válido sin forma de informe (%s) avisa del error en vez de descargar', async (content) => {
         render(<ExportView />);
         await pickOption('Formato', 'JSON (datos crudos)');
-        mockExport.mockResolvedValueOnce({ content: '5', contentType: 'application/json', filename: `journal-${YEAR}.json` });
+        mockExport.mockResolvedValueOnce({ content, contentType: 'application/json', filename: `journal-${YEAR}.json` });
         fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(1));
-        expect(screen.queryByText(/Sin datos en/)).not.toBeInTheDocument();
-    });
-
-    it('un JSON null literal tampoco bloquea la descarga', async () => {
-        render(<ExportView />);
-        await pickOption('Formato', 'JSON (datos crudos)');
-        mockExport.mockResolvedValueOnce({ content: 'null', contentType: 'application/json', filename: `journal-${YEAR}.json` });
-        fireEvent.click(screen.getByRole('button', { name: 'Exportar diario' }));
-        await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledOnce(), { timeout: 450 });
+        expect(mockDownload).not.toHaveBeenCalled();
+        expect(toast.success).not.toHaveBeenCalled();
         expect(screen.queryByText(/Sin datos en/)).not.toBeInTheDocument();
     });
 });
