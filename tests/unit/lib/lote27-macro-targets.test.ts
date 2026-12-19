@@ -9,11 +9,13 @@ const mocks = vi.hoisted(() => ({
     requireAuthenticatedUser: vi.fn(async () => ({ id: 'u1' })),
     researchRequest: vi.fn(),
     getResearchCompanyBasics: vi.fn(),
+    getResearchCompaniesBasics: vi.fn(async () => null),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: mocks.requireAuthenticatedUser }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: mocks.researchRequest }));
 vi.mock('@/lib/actions/market-workspace.actions', () => ({
     getResearchCompanyBasics: mocks.getResearchCompanyBasics,
+    getResearchCompaniesBasics: mocks.getResearchCompaniesBasics,
 }));
 
 import {
@@ -82,13 +84,13 @@ describe('analyst-targets.actions: un fallo o una ausencia devuelven estado, nun
         await getListingAnalystTargets('asml');
         expect(mocks.getResearchCompanyBasics).toHaveBeenCalledWith('ASML');
         expect(mocks.researchRequest).toHaveBeenCalledWith(
-            '/api/companies/ASML.AS/analyst-targets', { timeoutMs: 14000 });
+            '/api/companies/ASML.AS/analyst-targets', { timeoutMs: 6000, retryOnTimeout: false });
         mocks.researchRequest.mockClear();
         mocks.researchRequest.mockResolvedValueOnce({ status: 'empty' });
         await getListingAnalystTargets('SAN', 'SAN.MC');
         expect(mocks.getResearchCompanyBasics).toHaveBeenCalledTimes(1); // no otra llamada
         expect(mocks.researchRequest).toHaveBeenCalledWith(
-            '/api/companies/SAN.MC/analyst-targets', { timeoutMs: 14000 });
+            '/api/companies/SAN.MC/analyst-targets', { timeoutMs: 6000, retryOnTimeout: false });
     });
     it('normaliza: mean solo si finito y > 0, divisa recortada en mayúsculas, firms = filas, defaults honestos', async () => {
         mocks.researchRequest.mockResolvedValueOnce({
