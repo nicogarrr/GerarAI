@@ -264,7 +264,7 @@ def test_aware_non_utc_generated_at_is_converted(db):
 
 def test_truncation_is_explicit(db):
     items = [{"ticker": f"T{i:02d}", "status": "disponible", "price_change_pct": float(i)}
-             for i in range(20)]
+             for i in range(1, 21)]
     items += [{"ticker": f"S{i:02d}", "status": "sin datos"} for i in range(20)]
     digest = make_digest(db, items=items)
     alert = emit_digest_alert(db, digest, AS_OF)
@@ -317,6 +317,46 @@ def english(db, monkeypatch):
     yield
     monkeypatch.delenv("I18N_GENERATION_ENABLED")
     get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("locale", ["es", "en"])
+@pytest.mark.parametrize("has_missing", [False, True])
+def test_zero_close_moves_are_covered_but_not_movers(db, request, locale, has_missing):
+    if locale == "en":
+        request.getfixturevalue("english")
+    items = [
+        {"ticker": "FLAT", "status": "disponible", "price_change_pct": 0.0},
+        {"ticker": "FLAT2", "status": "disponible", "price_change_pct": -0.0},
+    ]
+    if has_missing:
+        items.append({"ticker": "NOPRICE", "status": "sin datos"})
+    alert = emit_digest_alert(db, make_digest(db, items=items), AS_OF)
+    if locale == "en":
+        assert alert.message.startswith(f"No change: closing data for 2 of {len(items)} positions.")
+        assert ("No data: NOPRICE." in alert.message) == has_missing
+    else:
+        assert alert.message.startswith(f"Sin variación: cierre comprobado en 2 de {len(items)} posiciones.")
+        assert ("Sin datos: NOPRICE." in alert.message) == has_missing
+    assert alert.metadata_["coverage"] == ("parcial" if has_missing else "complete")
+    assert alert.metadata_["digest_items"][0]["pct"] == 0.0
+    assert alert.metadata_["digest_items"][0]["status"] == "disponible"
+
+
+@pytest.mark.parametrize("locale", ["es", "en"])
+def test_only_nonzero_positions_count_as_movers(db, request, locale):
+    if locale == "en":
+        request.getfixturevalue("english")
+    items = [
+        {"ticker": "FLAT", "status": "disponible", "price_change_pct": 0.0},
+        {"ticker": "MOVER", "status": "disponible", "price_change_pct": -2.5},
+    ]
+    alert = emit_digest_alert(db, make_digest(db, items=items), AS_OF)
+    expected = ("1 of 2 positions moved: MOVER -2.50%." if locale == "en"
+                else "1 de 2 posiciones con variación: MOVER -2,50 %.")
+    assert alert.message.startswith(expected)
+    assert "FLAT" not in alert.message
+    assert alert.metadata_["coverage"] == "complete"
+    assert len(alert.metadata_["digest_items"]) == 2
 
 
 def test_digest_in_english_for_user_with_english_saved(db, english):
