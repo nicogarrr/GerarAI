@@ -58,4 +58,6 @@ def test_solo_sin_circuito_las_declaradas() -> None:
     sin_circuito = {
         card.key for card in PROVIDER_INVENTORY if card.health_key is None
     }
-    assert sin_circuito == {"marketstack", "llm", "fr_inpi"}
+    # gleif: lectura en vivo bajo demanda sin circuito propio; si cae, la
+    # resolucion ESEF falla explicita (fail-closed), sin identidad inventada.
+    assert sin_circuito == {"marketstack", "llm", "fr_inpi", "gleif"}
