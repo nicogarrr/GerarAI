@@ -30,13 +30,15 @@ export function LibraryPagination({
   if (total <= pageSize && offset === 0) return null;
   const currentPage = Math.floor(offset / pageSize) + 1;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const outOfRange = currentPage > totalPages;
+  const previousOffset = outOfRange ? (totalPages - 1) * pageSize : Math.max(0, offset - pageSize);
   const pages = pageNumbers(currentPage, totalPages);
   return (
     <nav aria-label={ariaLabel} className="my-4 flex flex-wrap items-center gap-2 text-sm text-gray-400">
       <span>{count ? t('knowledge.pagerRange', { start: offset + 1, end: offset + count, total }) : t('knowledge.pagerRangeZero', { total })}</span>
       {currentPage > 1 ? (
         <Button asChild className="min-h-11" variant="outline">
-          <Link href={href(Math.max(0, offset - pageSize))}>{t('knowledge.pagerPrevious')}</Link>
+          <Link href={href(previousOffset)}>{t('knowledge.pagerPrevious')}</Link>
         </Button>
       ) : null}
       {pages.map((page, index) => {
@@ -58,9 +60,11 @@ export function LibraryPagination({
           </span>
         );
       })}
-      <span className="text-sm whitespace-nowrap text-gray-400">
-        {t('researchShared.pageOf', { current: currentPage, total: totalPages })}
-      </span>
+      {!outOfRange ? (
+        <span className="text-sm whitespace-nowrap text-gray-400">
+          {t('researchShared.pageOf', { current: currentPage, total: totalPages })}
+        </span>
+      ) : null}
       {offset + count < total ? (
         <Button asChild className="min-h-11" variant="outline">
           <Link href={href(offset + pageSize)}>{t('knowledge.pagerNext')}</Link>
