@@ -15,6 +15,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.models.entities import Base, FXRate
 from app.services.investment_plan_service import (
@@ -30,7 +31,7 @@ def contract_on(monkeypatch):
 
 @pytest.fixture
 def db():
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine("sqlite:///:memory:", poolclass=StaticPool, connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         session.info["tenant_id"] = "tenant-test"
@@ -123,19 +124,82 @@ def test_missing_rate_on_due_period_keeps_totals_unknown(db):
     assert m["gap_base"] is None and m["on_track"] is None
 
 
-def test_rate_carries_forward_from_earlier_date(db):
+@pytest.mark.parametrize("age_days,expected_reason", [(None, "no_rate_on_or_before_due_date"), (14, "rate_too_old"), (7, None)])
+def test_plan_http_distinguishes_stale_candidate_from_no_rate(db, monkeypatch, age_days, expected_reason):
+    from datetime import timedelta
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.routes import plan as routes
+    from app.services import investment_plan_service as service_module
+
     service = InvestmentPlanService()
     _usd_plan(service, db, date(2026, 1, 15))
-    _rate(db, "0.9", date(2026, 2, 1))
+    due = date(2026, 2, 15)
+    candidate_date = due - timedelta(days=age_days) if age_days is not None else None
+    if candidate_date is not None:
+        # El candidato elegido puede ser inverso si es más reciente.
+        _rate(db, "0.9", candidate_date - timedelta(days=1), source="direct-old")
+        db.add(FXRate(base_currency="USD", quote_currency="EUR", rate=Decimal("2"),
+                      rate_date=candidate_date, source="inverse-candidate"))
+        db.commit()
+    _rate(db, "0.99", due + timedelta(days=1), source="future")
+    monkeypatch.setattr(service_module, "local_today", lambda: date(2026, 2, 20))
+    app = FastAPI()
+    app.include_router(routes.router, prefix="/api/plan")
+    app.dependency_overrides[routes.get_db] = lambda: db
+    res = TestClient(app).get("/api/plan")
+    assert res.status_code == 200
+    payload = res.json()
+    period, = payload["expected_periods"]
+    if expected_reason is None:
+        assert payload["expected_contributions_base"] == 250
+        assert payload["expected_missing_fx"] == [] and period["status"] == "converted"
+        assert period["rate"] == 0.5 and period["rate_date"] == candidate_date.isoformat()
+        return
+
+    assert payload["expected_contributions_base"] is None
+    assert payload["expected_contributions_converted_base"] == 0
+    assert payload["expected_conversion_complete"] is False
+    missing, = payload["expected_missing_fx"]
+    assert (missing["reason"], period.get("reason")) == (expected_reason, expected_reason)
+    assert period["status"] == "missing_rate" and period["rate"] is None
+    if candidate_date is not None:
+        for row in (missing, period):
+            assert (row["rate_date"], row["source"], row["direction"]) == (
+                candidate_date.isoformat(), "inverse-candidate", "inverse",
+            )
+            assert (row["age_days"], row["max_age_days"]) == (14, 7)
+    else:
+        assert period["rate_date"] is None and period["source"] is None
+
+
+def test_rate_carries_forward_up_to_seven_days_per_period(db):
+    service = InvestmentPlanService()
+    _usd_plan(service, db, date(2026, 1, 15))
+    _rate(db, "0.9", date(2026, 2, 8))
+    _rate(db, "0.9", date(2026, 3, 8))
     m = service.plan_metrics(db, today=TODAY)
     assert m["expected_missing_fx"] == []
+    assert [p["rate_date"] for p in m["expected_periods"]] == ["2026-02-08", "2026-03-08"]
     assert m["expected_contributions_base"] == pytest.approx(900)
+
+
+def test_eight_day_old_rate_does_not_cover_the_installment(db):
+    service = InvestmentPlanService()
+    _usd_plan(service, db, date(2026, 1, 15))
+    _rate(db, "0.9", date(2026, 2, 7))
+    m = service.plan_metrics(db, today=date(2026, 2, 20))
+    assert m["expected_periods"][0]["rate"] is None
+    assert m["expected_contributions_base"] is None
+    assert m["expected_conversion_complete"] is False
 
 
 def test_partial_month_future_anniversary_is_pending_not_converted(db):
     service = InvestmentPlanService()
     _usd_plan(service, db, date(2026, 1, 25))  # 25-feb vencida, 25-mar FUTURA
-    _rate(db, "0.9", date(2026, 2, 1))
+    _rate(db, "0.9", date(2026, 2, 18))
     _rate(db, "9.9", date(2026, 3, 20))  # tasa de hoy: no debe atribuirse al 25-mar
     m = service.plan_metrics(db, today=TODAY)
     assert m["months_elapsed"] == 2
@@ -155,7 +219,8 @@ def test_partial_month_future_anniversary_is_pending_not_converted(db):
 def test_leap_day_and_month_end_anniversaries_are_deterministic(db):
     service = InvestmentPlanService()
     _usd_plan(service, db, date(2024, 1, 31))
-    _rate(db, "0.9", date(2024, 1, 1))
+    _rate(db, "0.9", date(2024, 2, 22))
+    _rate(db, "0.9", date(2024, 3, 24))
     m = service.plan_metrics(db, today=date(2024, 3, 31))
     due = [p["due_date"] for p in m["expected_periods"]]
     assert due == ["2024-02-29", "2024-03-31"]
@@ -190,11 +255,11 @@ def test_drift_exposes_next_contribution_currency(db):
 def test_periods_expose_rate_date_source_and_direction(db):
     service = InvestmentPlanService()
     _usd_plan(service, db, date(2026, 1, 15))
-    _rate(db, "0.9", date(2026, 2, 1), source="ecb")
+    _rate(db, "0.9", date(2026, 2, 8), source="ecb")
     _rate(db, "0.8", date(2026, 3, 15), source="manual")
     first, second = service.plan_metrics(db, today=TODAY)["expected_periods"]
     assert (first["rate_date"], first["rate"], first["source"], first["direction"]) == (
-        "2026-02-01", 0.9, "ecb", "direct")
+        "2026-02-08", 0.9, "ecb", "direct")
     assert (second["rate_date"], second["source"]) == ("2026-03-15", "manual")
 
 
@@ -202,13 +267,13 @@ def test_inverse_rate_reports_inverse_source_and_reciprocal(db):
     service = InvestmentPlanService()
     _usd_plan(service, db, date(2026, 1, 15))
     db.add(FXRate(base_currency="USD", quote_currency="EUR",
-                  rate=Decimal("2"), rate_date=date(2026, 2, 1), source="inv-src"))
+                  rate=Decimal("2"), rate_date=date(2026, 2, 8), source="inv-src"))
     db.commit()
     period = service.plan_metrics(db, today=date(2026, 2, 20))["expected_periods"][0]
     assert period["direction"] == "inverse"
     assert period["rate"] == pytest.approx(0.5)
     assert period["source"] == "inv-src"
-    assert period["rate_date"] == "2026-02-01"
+    assert period["rate_date"] == "2026-02-08"
 
 
 # --- Capability OFF (default): combinaciones seguras, sin reinterpretar ---
@@ -325,7 +390,8 @@ def test_fx_and_same_currency_agree_on_due_installments(db):
     """Misma cuota, misma fecha: con tasa 1 la via FX debe exigir lo mismo que la via sin FX."""
     service = InvestmentPlanService()
     _usd_plan(service, db, date(2026, 1, 31))
-    _rate(db, "1", date(2026, 1, 1))
+    _rate(db, "1", date(2026, 2, 21))
+    _rate(db, "1", date(2026, 3, 24))
     m = service.plan_metrics(db, today=date(2026, 4, 29))  # 30-abr aun no vence
     assert m["expected_contributions_base"] == pytest.approx(1000)  # feb + mar
     assert [p["status"] for p in m["expected_periods"]] == ["converted", "converted", "pending_due_date"]

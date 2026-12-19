@@ -29,7 +29,7 @@ from app.models import (
 )
 from app.services.external_contributions import ExternalMovement, external_movements
 from app.services.finance_snapshot import invalidate_finance_snapshot
-from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, is_rate_fresh
 from app.services.position_value import position_base_value
 
 
@@ -533,36 +533,36 @@ class InvestmentPlanService:
                     }
                 )
                 continue
+            # Consultar solo una vez la mejor tasa anterior o del mismo día.
+            # La más reciente manda en ambos sentidos; si caducó ninguna
+            # anterior puede ser más fresca. Se conserva su procedencia,
+            # pero nunca el tipo como si hubiera sido aplicado a la cuota.
             found = self.fx.rate_with_provenance(
                 db,
                 quote_currency=plan_currency,
                 base_currency=base_currency,
                 as_of=due_date,
-                max_age_days=MAX_FX_AGE_DAYS,
             )
-            rate = found["rate"] if found else None
-            if rate is None:
-                missing.append(
-                    {
-                        "period": period,
-                        "due_date": due_date.isoformat(),
-                        "reason": "no_rate_on_or_before_due_date",
-                        "quote_currency": plan_currency,
-                        "base_currency": base_currency,
+            old_candidate = found is not None and found["direction"] != "same" and not is_rate_fresh(
+                found["rate_date"], as_of=due_date, max_age_days=MAX_FX_AGE_DAYS,
+            )
+            if found is None or old_candidate:
+                reason = "rate_too_old" if old_candidate else "no_rate_on_or_before_due_date"
+                unavailable: dict = {"period": period, "due_date": due_date.isoformat(), "reason": reason}
+                provenance: dict = {"rate_date": None, "source": None}
+                if found is not None and (rate_date := found["rate_date"]) is not None:
+                    provenance = {
+                        "rate_date": rate_date.isoformat(),
+                        "source": found["source"],
+                        "direction": found["direction"],
+                        "age_days": (due_date - rate_date).days,
+                        "max_age_days": MAX_FX_AGE_DAYS,
                     }
-                )
-                periods.append(
-                    {
-                        "period": period,
-                        "due_date": due_date.isoformat(),
-                        "status": "missing_rate",
-                        "rate_date": None,
-                        "rate": None,
-                        "source": None,
-                    }
-                )
+                    unavailable.update(provenance)
+                missing.append({**unavailable, "quote_currency": plan_currency, "base_currency": base_currency})
+                periods.append({**unavailable, **provenance, "status": "missing_rate", "rate": None})
                 continue
-            assert found is not None  # rate no es None => hubo cotizacion
+            rate = found["rate"]
             total += plan.monthly_contribution * rate
             periods.append(
                 {
