@@ -40,7 +40,7 @@ export async function getPlanCurrencyContractEnabled(): Promise<boolean> {
 /** GET /api/plan/contributions — historial de aportaciones */
 export async function getPlanContributions(): Promise<PlanRecord[]> {
     await requireAuthenticatedUser();
-    return researchRequest<PlanRecord[]>('/api/plan/contributions');
+    return researchRequest<PlanRecord[]>('/api/plan/contributions?limit=1000');
 }
 
 /**
@@ -118,6 +118,8 @@ export type PlanContributionInput = {
     amount: number;
     currency: string;
     note?: string;
+    /** Aportación o retirada; sin tipo, aportación (clientes anteriores). */
+    kind?: 'contribution' | 'withdrawal';
 };
 
 /** Resultado de registrar/borrar una aportación: un Server Action en producción
@@ -136,12 +138,15 @@ export async function addPlanContribution(input: PlanContributionInput): Promise
                 amount: input.amount,
                 currency: input.currency.toUpperCase(),
                 note: (input.note ?? '').slice(0, 500),
+                kind: input.kind ?? 'contribution',
             }),
         });
     } catch {
         return { ok: false, message: 'No se pudo registrar la aportación. Revisa la fecha, el importe y la divisa.' };
     }
     revalidatePath('/plan');
+    revalidatePath('/portfolio');
+    revalidatePath('/inicio');
     return { ok: true };
 }
 
@@ -157,6 +162,8 @@ export async function deletePlanContribution(contributionId: number): Promise<Pl
         return { ok: false, message: 'No se pudo eliminar la aportación. Inténtalo de nuevo.' };
     }
     revalidatePath('/plan');
+    revalidatePath('/portfolio');
+    revalidatePath('/inicio');
     return { ok: true };
 }
 
