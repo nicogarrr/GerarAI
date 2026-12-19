@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import cast, exists, func, select
+from sqlalchemy import String, cast, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
@@ -104,7 +104,14 @@ def _lexical_score(query: str, candidate: SearchCandidate) -> float:
     query_tokens = _tokens(query)
     if not query_tokens:
         return 0.0
-    text = f"{candidate.title} {candidate.text}".lower()
+    metadata = candidate.metadata or {}
+    identity = " ".join(
+        str(metadata.get(key) or "")
+        for key in ("author", "document_type", "filename")
+    )
+    if candidate.collection:
+        identity = f"{identity} {candidate.collection}"
+    text = f"{candidate.title} {identity} {candidate.text}".lower()
     title = candidate.title.lower()
     hits = {token: _token_hits(token, text) for token in set(query_tokens)}
     matched = sum(1 for count in hits.values() if count)
@@ -621,12 +628,45 @@ class UniversalSearchService:
         return True
 
     @staticmethod
-    def _fts(statement, column, query: str, db: Session):
+    def _fts(statement, column, query: str, db: Session, *, order_by=None):
+        return UniversalSearchService._fts_columns(
+            statement, [column], query, db, order_by=order_by
+        )
+
+    @staticmethod
+    def _fts_columns(statement, columns, query: str, db: Session, *, order_by=None):
+        """Candidatos FTS sobre TODAS las columnas de identidad, ordenados.
+
+        Antes el FTS de Biblioteca solo miraba el texto del fragmento:
+        buscar por autor, título, ticker o metadatos (nombre de fichero,
+        colección, tipo) no devolvía nada en PostgreSQL aunque el
+        documento existiera —los tests SQLite no lo veían porque allí
+        ``_fts`` no filtraba y el ``limit(300)`` sin orden cogía un
+        subconjunto arbitrario—. Ahora la condición cubre todas las
+        columnas, el límite se aplica DESPUÉS de ordenar por rango FTS
+        (PostgreSQL) y fuera de PostgreSQL se filtra por término con
+        ILIKE para que el comportamiento sea el mismo que se testea.
+        """
         if db.bind and db.bind.dialect.name == "postgresql":
             tsquery = func.websearch_to_tsquery("simple", query)
-            statement = statement.where(
-                func.to_tsvector("simple", func.coalesce(column, "")).op("@@")(tsquery)
+            vector = func.to_tsvector(
+                "simple",
+                func.concat_ws(
+                    " ", *[func.coalesce(cast(column, String), "") for column in columns]
+                ),
             )
+            statement = statement.where(vector.op("@@")(tsquery))
+            statement = statement.order_by(func.ts_rank(vector, tsquery).desc())
+        else:
+            tokens = _tokens(query)
+            if tokens:
+                statement = statement.where(or_(*(
+                    cast(column, String).ilike(f"%{token}%")
+                    for token in tokens
+                    for column in columns
+                )))
+        if order_by is not None:
+            statement = statement.order_by(order_by)
         return statement
 
     @staticmethod
@@ -733,6 +773,9 @@ class UniversalSearchService:
                 .where(
                     KnowledgeChunk.id.in_(knowledge_ids),
                     KnowledgeDocument.status == "ready",
+                    KnowledgeDocument.metadata_["upload"]["is_latest"]
+                    .as_boolean()
+                    .is_not(False),
                     *(knowledge_document_filters or []),
                 )
             )
@@ -783,7 +826,14 @@ class UniversalSearchService:
             )
             if company_id is not None:
                 statement = statement.where(Document.company_id == company_id)
-            statement = self._fts(statement, DocumentChunk.text, query, db).limit(300)
+            statement = self._fts_columns(
+                statement,
+                [DocumentChunk.text, Document.title, Document.source_type,
+                 Company.ticker, Company.name],
+                query,
+                db,
+                order_by=DocumentChunk.id,
+            ).limit(300)
             for chunk, document, company in _rows(db, statement):
                 result.append(
                     SearchCandidate(
@@ -1020,7 +1070,14 @@ class UniversalSearchService:
             # La lista de documentos de Biblioteca sí lo sigue mostrando
             # para gestionarlo; el buscador de fragmentos no.
             statement = statement.where(
-                KnowledgeDocument.status == "ready", *knowledge_document_filters
+                KnowledgeDocument.status == "ready",
+                # La versión sustituida (is_latest=false) no es buscable:
+                # sus fragmentos son la copia vieja del documento vigente
+                # y salían duplicados en los resultados.
+                KnowledgeDocument.metadata_["upload"]["is_latest"]
+                .as_boolean()
+                .is_not(False),
+                *knowledge_document_filters,
             )
             if collection_id is not None:
                 statement = statement.where(KnowledgeDocument.collection_id == collection_id)
@@ -1030,7 +1087,24 @@ class UniversalSearchService:
                 # sin empresa asociada (KnowledgeDocument.ticker se guarda
                 # normalizado en mayúsculas).
                 statement = statement.where(KnowledgeDocument.ticker == company_ticker)
-            statement = self._fts(statement, KnowledgeChunk.content, query, db).limit(300)
+            statement = self._fts_columns(
+                statement,
+                [
+                    KnowledgeChunk.content,
+                    KnowledgeChunk.section_title,
+                    KnowledgeDocument.title,
+                    KnowledgeDocument.author,
+                    KnowledgeDocument.ticker,
+                    KnowledgeDocument.document_type,
+                    KnowledgeDocument.language,
+                    KnowledgeDocument.source_url,
+                    KnowledgeDocument.metadata_["filename"].as_string(),
+                    KnowledgeCollection.name,
+                ],
+                query,
+                db,
+                order_by=KnowledgeChunk.id,
+            ).limit(300)
             for chunk, document, collection in _rows(db, statement):
                 result.append(
                     SearchCandidate(
@@ -1052,6 +1126,7 @@ class UniversalSearchService:
                             "source_locator": chunk.source_locator,
                             "author": document.author,
                             "document_type": document.document_type,
+                            "filename": (document.metadata_ or {}).get("filename"),
                             "semantic_indexed": chunk.qdrant_point_id is not None,
                         },
                     )
@@ -1094,6 +1169,9 @@ class UniversalSearchService:
         statement = statement.where(
             InvestmentPrinciple.status == "approved",
             KnowledgeDocument.status == "ready",
+            KnowledgeDocument.metadata_["upload"]["is_latest"]
+            .as_boolean()
+            .is_not(False),
         )
         if knowledge_document_filters:
             statement = statement.where(*knowledge_document_filters)
@@ -1107,7 +1185,21 @@ class UniversalSearchService:
                     db.bind.dialect.name if db.bind else None,
                 )
             )
-        statement = self._fts(statement, InvestmentPrinciple.principle, query, db).limit(300)
+        statement = self._fts_columns(
+            statement,
+            [
+                InvestmentPrinciple.principle,
+                InvestmentPrinciple.exact_fragment,
+                InvestmentPrinciple.author,
+                InvestmentPrinciple.category,
+                KnowledgeDocument.title,
+                KnowledgeDocument.author,
+                KnowledgeDocument.ticker,
+            ],
+            query,
+            db,
+            order_by=InvestmentPrinciple.id,
+        ).limit(300)
         result = []
         for row, document, collection in _rows(db, statement):
             result.append(
