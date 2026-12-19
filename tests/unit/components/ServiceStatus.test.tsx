@@ -137,6 +137,9 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                     windowChecks: 1,
                     windowOkChecks: 1,
                     windowDegradedChecks: 0,
+                    windowProviderChecks: 0,
+                    windowServiceDegradedChecks: 0,
+                    windowUnclassifiedDegradedChecks: 0,
                     windowDownChecks: 0,
                     persistent,
                     transitions: [{ status: 'ok', at: '2026-12-14T16:31:39.000Z' }],
@@ -146,8 +149,9 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         expect(screen.getByText(/Última comprobación:.*17:31 CET \(hora de Madrid\)/)).toBeInTheDocument();
         const memory = /Registro desde el último despliegue/;
         const saved = /Registro guardado entre despliegues/;
-        // Con 1 comprobación en la ventana no hay porcentaje que valga.
-        expect(screen.getByText(/Aún no hay porcentaje de los últimos 30 días: 1 de 20 comprobaciones mínimas\./)).toBeInTheDocument();
+        // Recuento sin porcentaje: 1 comprobación confirmada se dice tal cual.
+        expect(screen.getByText(/Últimos 30 días, 1 comprobaciones confirmadas: 1 sin limitaciones, 0 solo con limitación de proveedor externo, 0 con limitaciones del servicio y 0 caídas\./)).toBeInTheDocument();
+        expect(screen.queryByText(/%/)).not.toBeInTheDocument();
         expect(screen.getByText(persistent ? saved : memory)).toBeInTheDocument();
         expect(screen.queryByText(persistent ? memory : saved)).not.toBeInTheDocument();
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -201,6 +205,9 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                     windowChecks: 100,
                     windowOkChecks: 0,
                     windowDegradedChecks: 98,
+                    windowProviderChecks: 90,
+                    windowServiceDegradedChecks: 5,
+                    windowUnclassifiedDegradedChecks: 3,
                     windowDownChecks: 2,
                     persistent: true,
                     transitions: [
@@ -211,11 +218,13 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                 }}
             />,
         );
-        // Cuotas excluyentes sobre la ventana móvil de 30 días (100
-        // comprobaciones), no sobre las 250 acumuladas: la ventana y el
-        // denominador se dicen en la misma frase.
-        expect(screen.getByText(/Últimos 30 días: 0\s% operativas \(0 de 100 comprobaciones\), 98\s% con limitaciones \(98\) y 2\s% caídas \(2\)\./)).toBeInTheDocument();
-        expect(screen.getByText(/cada comprobación cuenta igual, no es un porcentaje del tiempo/)).toBeInTheDocument();
+        // Recuento sobre la ventana móvil de 30 días (100
+        // comprobaciones), no sobre las 250 acumuladas, sin porcentaje
+        // y con el degradado separado en proveedor/servicio/sin clasificar.
+        expect(screen.getByText(/Últimos 30 días, 100 comprobaciones confirmadas: 0 sin limitaciones, 90 solo con limitación de proveedor externo, 5 con limitaciones del servicio y 2 caídas\./)).toBeInTheDocument();
+        expect(screen.getByText(/3 comprobaciones con limitaciones anteriores a esta separación no se reparten/)).toBeInTheDocument();
+        expect(screen.queryByText(/\d\s% (operativas|con limitaciones|caídas)/)).not.toBeInTheDocument();
+        expect(screen.getByText(/no un porcentaje del tiempo ni un compromiso de disponibilidad/)).toBeInTheDocument();
         expect(screen.getByText(/Degradado desde el .*08:30 CET \(hora de Madrid\)/)).toBeInTheDocument();
         expect(screen.queryByText(/Caído desde/)).not.toBeInTheDocument();
         // Solo la fila del componente afectado, ninguna del historial.
@@ -224,7 +233,7 @@ describe('ServiceStatus: estado por componente en /estado', () => {
     });
 
     it('historial con datos: contexto visible de las comprobaciones y de «limitaciones» (QA 2026-12-16)', async () => {
-        // Los porcentajes del historial salían sin contexto (la explicación
+        // El recuento del historial salía sin contexto (la explicación
         // vivía tras la (i)): qué cuenta una comprobación y qué significa
         // «con limitaciones» se leen ahora en la propia sección.
         vi.stubGlobal('fetch', vi.fn(async () =>
@@ -243,15 +252,32 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                     windowChecks: 100,
                     windowOkChecks: 60,
                     windowDegradedChecks: 38,
+                    windowProviderChecks: 30,
+                    windowServiceDegradedChecks: 8,
+                    windowUnclassifiedDegradedChecks: 0,
                     windowDownChecks: 2,
                     persistent: true,
                     transitions: [],
                 }}
             />,
         );
-        expect(screen.getByText(/Una pasada de la sonda sobre los 16 componentes/)).toBeInTheDocument();
-        expect(screen.getByText(/El porcentaje cuenta pasadas, no tiempo/)).toBeInTheDocument();
-        expect(screen.getByText(/«Con limitaciones» significa que el servicio seguía funcionando/)).toBeInTheDocument();
+        expect(screen.getByText(/Una pasada confirmada de la sonda sobre los 16 componentes/)).toBeInTheDocument();
+        expect(screen.getByText(/El recuento es de pasadas, no de tiempo/)).toBeInTheDocument();
+        expect(screen.getByText(/«Solo proveedor externo» es cuota de IA agotada/)).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
+    // Cuota IA sola: se nombra como limitación de proveedor externo
+    // con el resto operativo, sin el «no distingue la causa».
+    it('limitación solo de proveedor se explica como tal, no como caída del servicio', async () => {
+        const components = { ...ALL_OK, llm: 'degraded' as const };
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'degraded', impact: 'provider', components }),
+        ));
+        render(<ServiceStatus initialStatus="degraded" initialImpact="provider" initialComponents={components} />);
+        expect(screen.getByText('Funcionando con limitaciones')).toBeInTheDocument();
+        expect(screen.getByText(/limitación de proveedor externo.*el resto del servicio consta operativo/)).toBeInTheDocument();
+        expect(screen.queryByText(/no distingue la causa/)).not.toBeInTheDocument();
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
@@ -283,6 +309,9 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                     windowChecks: 0,
                     windowOkChecks: 0,
                     windowDegradedChecks: 0,
+                    windowProviderChecks: 0,
+                    windowServiceDegradedChecks: 0,
+                    windowUnclassifiedDegradedChecks: 0,
                     windowDownChecks: 0,
                     persistent: false,
                     transitions: [],
