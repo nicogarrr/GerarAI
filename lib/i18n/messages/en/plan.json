@@ -52,11 +52,11 @@
   },
   "driftKeys": {
     "plan_exists": "Plan configured",
-    "portfolio_value_base": "Net portfolio value (positions + cash)",
-    "cash_base": "Cash",
+    "portfolio_value_base": "Net portfolio value (positions + cash/debt)",
+    "cash_base": "Cash/debt",
     "missing_fx": "Missing exchange rate for",
     "suggestions_blocked": "Suggestions blocked (partial coverage)",
-    "current_weights": "Current weights (net: positions + cash)",
+    "current_weights": "Current weights (net: positions + cash/debt)",
     "weights_basis": "Plan weights basis",
     "current_weights_gross": "Gross weights (excluding cash, Portfolio basis)",
     "gross_weights_basis": "Gross weights basis",
@@ -89,7 +89,7 @@
     "direction": "Operation",
     "detail": "Detail",
     "within_band": "Within band",
-    "current_pct": "Current weight",
+    "current_pct": "Current weight (net)",
     "deviation_pct": "Deviation",
     "action": "Action",
     "amount_base": "Suggested rebalance",
@@ -372,5 +372,6 @@
     },
     "linkFromPortfolio": "See spending and savings in Plan",
     "linkToPortfolio": "See your portfolio transaction history"
-  }
+  },
+  "weightsSum": "Sum of net weights (positions + cash/debt): {sum}"
 }
