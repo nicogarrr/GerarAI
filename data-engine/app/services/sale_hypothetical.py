@@ -28,6 +28,7 @@ from app.services.price_units import price_in_currency
 from app.services.sale_simulation import FifoSale, apply_backward_repurchase, consume_fifo
 from app.services.tax_irpf_filing import calculate_savings_tax
 from app.services.tax_report_service import MAX_FX_AGE_DAYS, _rate_not_older_than
+from app.services.tax_repurchase import declared_repurchase_rule
 from app.valuation.currency import listing_currency
 
 TAX_CURRENCY = "EUR"
@@ -497,6 +498,7 @@ def simulate_hypothetical_sale(
         apply_backward_repurchase(
             result.fifo, queue,
             [(lot.trade_date, lot.quantity) for lot in ordered], [], today,
+            rule=declared_repurchase_rule(company.exchange if company is not None else None),
         )
     sale_rate = (
         Decimal("1") if result.sale_currency == TAX_CURRENCY

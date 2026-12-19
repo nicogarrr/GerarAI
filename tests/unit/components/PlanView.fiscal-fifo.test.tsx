@@ -56,6 +56,25 @@ describe('PlanView: coste fiscal FIFO del rebalanceo', () => {
         expect(text).not.toContain('tax_band_eur');
     });
 
+    it('con mezcla de ventanas no inventa una fecha global', () => {
+        const text = render(driftWith({
+            status: 'ok', gain_eur: -1100, cost_eur: 2000, blocked_loss_eur: 300,
+            repurchase_deadline: null,
+        }));
+        expect(text).toContain('Revisa la ventana de recompra de cada valor.');
+        expect(text).not.toContain('No recompres valores homogéneos hasta');
+        expect(text).not.toContain('regla de los dos meses');
+        expect(text).toContain('Pérdida bloqueada por recompras previas');
+    });
+
+    it('con una ventana conocida presenta la fecha como inclusiva', () => {
+        const text = render(driftWith({
+            status: 'ok', gain_eur: -1100, cost_eur: 2000, blocked_loss_eur: 0,
+            repurchase_deadline: '2027-12-19',
+        }));
+        expect(text).toContain('Revisa las recompras hasta el 19 dic 2027, inclusive.');
+    });
+
     it('sin lotes fiables dice el motivo, no una cifra inventada', () => {
         const text = render(driftWith({
             status: 'sin_datos',

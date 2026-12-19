@@ -4503,6 +4503,14 @@ class ChatService:
             return self._no_position_sale_answer(label)
         return None
 
+    @staticmethod
+    def _repurchase_window_label(rule: str, *, english: bool = False) -> str:
+        from app.services.tax_repurchase import UNLISTED_REPURCHASE_RULE
+
+        if rule == UNLISTED_REPURCHASE_RULE:
+            return "one-year rule" if english else "regla de un año"
+        return "two-month rule" if english else "regla de los dos meses"
+
     def _hypothetical_sale_answer(
         self, db: Session, question: str, lots: list, company: Company | None, label: str | None,
     ) -> ChatResponse:
@@ -4606,9 +4614,15 @@ class ChatService:
                 if res.fifo.blocking_qty < res.quantity:
                     answer += f" El resto, {_fmt_money_es(float(-res.gain_eur - blocked))} €, queda sujeto a las posibles recompras posteriores."
             elif res.undated:
-                answer += " Sin las fechas de todas las compras no puedo confirmar si la pérdida se puede compensar por la regla de los dos meses."
+                answer += " Sin las fechas de todas las compras no puedo confirmar si la pérdida se puede compensar."
+            elif res.fifo is not None and res.fifo.wash_sale_rule:
+                from app.services.sale_simulation import repurchase_deadline
+
+                rule = res.fifo.wash_sale_rule
+                deadline = _fmt_date_es(repurchase_deadline(local_today(), rule).isoformat())
+                answer += f" La pérdida podría compensar otras ganancias si no recompras hasta el {deadline}, inclusive ({self._repurchase_window_label(rule)})."
             else:
-                answer += " La pérdida compensa otras ganancias si no recompras en los dos meses siguientes."
+                answer += " Sin confirmar el mercado de cotización no puedo determinar si la pérdida se puede compensar."
         answer += f" {method} Es una estimación, no asesoría fiscal."
         return ChatResponse(
             answer=answer, sources=sources, model="deterministic",
@@ -4638,6 +4652,7 @@ class ChatService:
 
         from app.services.sale_simulation import repurchase_deadline, simulate_fifo_sale
         from app.services.tax_irpf_filing import calculate_savings_tax
+        from app.services.tax_repurchase import declared_repurchase_rule
 
         tenant_id = db.info.get("tenant_id")
         if type(tenant_id) is not int or tenant_id <= 0:
@@ -4719,6 +4734,15 @@ class ChatService:
         fifo = simulate_fifo_sale(
             db, tenant_id=tenant_id, company_id=company.id, quantity=qty, held_quantity=held, sale_date=today,
         )
+        rule = declared_repurchase_rule(company.exchange)
+        trace["wash_sale_rule"] = rule
+        if rule is None and fifo is None:
+            return ChatResponse(
+                answer=("I can't reliably estimate this sale for IRPF without confirming the listing market and FIFO lots."
+                        if english else "No puedo estimar el IRPF de esta venta con fiabilidad sin confirmar el mercado de cotización y los lotes FIFO."),
+                sources=[source], model="deterministic", prompt_version=_SALE_TAX_PROMPT_VERSION,
+                confidence=0, llm_trace=trace,
+            )
         value_base = pos.market_value_base if (pos.base_currency or "EUR") == "EUR" else None
         # Criterio del informe fiscal (DGT V0152-26): coste nativo de los lotes
         # al cambio de la VENTA. Sin precio dado, el cambio es el implícito del
@@ -4887,13 +4911,15 @@ class ChatService:
         else:
             loss = -gain
             answer = f"{head}, pérdida de {_fmt_money_es(float(loss))} €. No pagarías IRPF por esta venta."
-            deadline = _fmt_date_es(repurchase_deadline(today).isoformat())
-            if fifo is not None and fifo_cost is not None and fifo.blocking_qty > 0:
+            if rule is None or fifo is None or fifo_cost is None:
+                answer += " No puedo confirmar si la pérdida se puede compensar sin clasificar el mercado y verificar los lotes FIFO."
+            elif fifo.blocking_qty > 0:
+                label = self._repurchase_window_label(rule)
                 blocked = loss * fifo.blocking_qty / qty
                 dates = ", ".join(_fmt_date_es(d.isoformat()) for d in fifo.blocking_dates)
                 trace["wash_sale_blocked_qty"] = float(fifo.blocking_qty)
                 answer += (
-                    f" Pero ojo con la regla de los dos meses: compraste {company.ticker} el {dates} "
+                    f" Pero ojo con la {label}: compraste {company.ticker} el {dates} "
                     f"y esas {_fmt_number_es(float(fifo.blocking_qty), 4)} acciones siguen en cartera tras la venta, "
                     f"así que {_fmt_money_es(float(blocked))} € de la pérdida no se pueden compensar ahora: "
                     "se aplazan hasta que vendas esas acciones."
@@ -4903,9 +4929,10 @@ class ChatService:
                         f" El resto, {_fmt_money_es(float(loss - blocked))} €, sí compensa otras ganancias del año."
                     )
             else:
+                deadline = _fmt_date_es(repurchase_deadline(today, rule).isoformat())
                 answer += (
-                    " La pérdida compensa otras ganancias del año, siempre que no recompres "
-                    f"{company.ticker} antes del {deadline} (regla de los dos meses)."
+                    " La pérdida podría compensar otras ganancias del año si no recompras "
+                    f"{company.ticker} hasta el {deadline}, inclusive ({self._repurchase_window_label(rule)})."
                 )
         if english:
             answer = self._sale_gain_text_en(
@@ -4926,9 +4953,8 @@ class ChatService:
             llm_trace=trace,
         )
 
-    @staticmethod
     def _sale_gain_text_en(
-        what, as_of, value, cost, gain, year, ticker, today, fifo, fifo_cost, qty, price_text,
+        self, what, as_of, value, cost, gain, year, ticker, today, fifo, fifo_cost, qty, price_text,
     ) -> str:
         """Cifras de _sale_tax_answer en inglés (mismo cálculo, mismo orden de frases)."""
         from app.services.sale_simulation import repurchase_deadline
@@ -4956,11 +4982,15 @@ class ChatService:
             )
         loss = -gain
         answer = f"{head}, a loss of {_fmt_money_en(float(loss))} €. You wouldn't pay IRPF on this sale."
-        if fifo is not None and fifo_cost is not None and fifo.blocking_qty > 0:
+        rule = fifo.wash_sale_rule if fifo else None
+        if rule is None or fifo_cost is None:
+            answer += " I can't confirm whether the loss can be offset without verifying the listing market and FIFO lots."
+        elif fifo.blocking_qty > 0:
+            label = self._repurchase_window_label(rule, english=True)
             blocked = loss * fifo.blocking_qty / qty
             dates = ", ".join(_fmt_date_en(d.isoformat()) for d in fifo.blocking_dates)
             answer += (
-                f" But watch the two-month rule: you bought {ticker} on {dates} "
+                f" But watch the {label}: you bought {ticker} on {dates} "
                 f"and those {_fmt_number_en(float(fifo.blocking_qty), 4)} shares stay in the portfolio after the sale, "
                 f"so {_fmt_money_en(float(blocked))} € of the loss can't be offset now: "
                 "it's deferred until you sell those shares."
@@ -4969,8 +4999,8 @@ class ChatService:
                 answer += f" The rest, {_fmt_money_en(float(loss - blocked))} €, does offset other gains this year."
         else:
             answer += (
-                f" The loss offsets other gains this year, as long as you don't buy {ticker} back "
-                f"before {_fmt_date_en(repurchase_deadline(today).isoformat())} (two-month rule)."
+                f" The loss could offset other gains this year if you don't buy {ticker} back "
+                f"through {_fmt_date_en(repurchase_deadline(today, rule).isoformat())}, inclusive ({self._repurchase_window_label(rule, english=True)})."
             )
         return answer
 

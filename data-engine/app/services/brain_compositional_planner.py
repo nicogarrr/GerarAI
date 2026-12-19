@@ -86,6 +86,7 @@ from app.services.sale_simulation import repurchase_deadline, simulate_fifo_sale
 from app.services.schedule13dg_service import filings_for_ticker
 from app.services.short_positions_service import read_shorts
 from app.services.tax_irpf_filing import calculate_savings_tax
+from app.services.tax_repurchase import LISTED_REPURCHASE_RULE, UNLISTED_REPURCHASE_RULE
 from app.services.thesis_invalidation_rules import normalize_rules
 from app.services.unified_retrieval import retrieve_unified
 from app.services.work_product_service import WorkProductService
@@ -174,7 +175,7 @@ TOOL_ARGUMENT_MODELS: dict[str, type[BaseModel]] = {
 }
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
-    "simulate_sale_tax": "Simula IRPF FIFO y regla de 2 meses al vender una posición en cartera.",
+    "simulate_sale_tax": "Simula IRPF FIFO y la ventana de recompra aplicable al vender una posición en cartera.",
     "simulate_portfolio_whatif": "Simula impacto de 1 o 2 movimientos (p. ej. venta A + compra B) en pesos, HHI y exposiciones.",
     "company_profile_bundle": "Resumen de hechos financieros, moat, red flags, deuda/leasing, márgenes y valor justo.",
     "company_signals": "Señales guardadas: catalizadores, promesas, cortos, políticos, contratos públicos, insiders y 13D/G.",
@@ -362,7 +363,14 @@ def build_compositional_registry(
             )
         gain_eur = sale_value_eur - cost_eur
         tax_eur = calculate_savings_tax(gain_eur, today.year) if gain_eur > 0 else Decimal("0")
-        blocking_qty = float(fifo.blocking_qty) if fifo is not None else 0.0
+        rule = fifo.wash_sale_rule if fifo is not None and method == "fifo" else None
+        repurchase = {
+            "status": "classified" if rule else "pending",
+            "rule": rule,
+            "blocking_qty": float(fifo.blocking_qty) if fifo is not None and rule else None,
+            "blocking_dates": [d.isoformat() for d in fifo.blocking_dates] if fifo is not None and rule else [],
+            "repurchase_deadline": repurchase_deadline(today, rule).isoformat() if rule else None,
+        }
         return bounded_read_result(
             source_id=f"position:{pos.id}",
             as_of=now,
@@ -377,11 +385,9 @@ def build_compositional_registry(
                 "cost_eur": round(float(cost_eur), 2),
                 "gain_or_loss_eur": round(float(gain_eur), 2),
                 "estimated_irpf_eur": round(float(tax_eur), 2),
-                "two_month_rule": {
-                    "blocking_qty": blocking_qty,
-                    "blocking_dates": [d.isoformat() for d in fifo.blocking_dates] if fifo else [],
-                    "repurchase_deadline": repurchase_deadline(today).isoformat(),
-                },
+                "repurchase": repurchase,
+                **({"two_month_rule": {k: repurchase[k] for k in ("blocking_qty", "blocking_dates", "repurchase_deadline")}}
+                   if rule == LISTED_REPURCHASE_RULE else {}),
             },
         )
 
@@ -1364,10 +1370,22 @@ def _format_tool_synthesis_es(
             continue
 
         if call.name == "simulate_sale_tax":
+            repurchase = payload.get("repurchase")
+            window = {
+                LISTED_REPURCHASE_RULE: "regla de dos meses",
+                UNLISTED_REPURCHASE_RULE: "regla de un año",
+            }
+            repurchase_line = "tratamiento de la recompra pendiente: sin mercado o lotes FIFO verificables"
+            if isinstance(repurchase, dict) and repurchase.get("rule") in window:
+                deadline = repurchase.get("repurchase_deadline")
+                if isinstance(deadline, str):
+                    repurchase_line = f"{window[repurchase['rule']]} hasta {deadline}, inclusive"
+                    if payload["gain_or_loss_eur"] < 0 and (blocked := repurchase.get("blocking_qty")):
+                        repurchase_line += f"; {blocked:g} acc. afectadas por recompra previa"
             inferido_lines.append(
                 f"- Simulación fiscal {payload['ticker']} ({payload['method']}): "
                 f"venta de {payload['sell_quantity']} acc., ganancia/pérdida {payload['gain_or_loss_eur']} €, "
-                f"IRPF estimado {payload['estimated_irpf_eur']} €; regla 2 meses hasta {payload['two_month_rule']['repurchase_deadline']}."
+                f"IRPF estimado {payload['estimated_irpf_eur']} €; {repurchase_line}."
             )
         elif call.name == "simulate_portfolio_whatif":
             inferido_lines.append(

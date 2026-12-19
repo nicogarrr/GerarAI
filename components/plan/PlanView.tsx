@@ -213,7 +213,10 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 ? record.tax_band_eur as DataRecord : {};
             const base = record.gain_eur >= 0
                 ? t('plan.values.fiscalGain', { gain: money(record.gain_eur), cost: money(record.cost_eur), min: money(band.min_eur), max: money(band.max_eur) })
-                : t('plan.values.fiscalLoss', { loss: money(-record.gain_eur), cost: money(record.cost_eur), deadline: f.formatMarketDate(typeof record.repurchase_deadline === 'string' ? record.repurchase_deadline : null) });
+                : t('plan.values.fiscalLoss', { loss: money(-record.gain_eur), cost: money(record.cost_eur) })
+                    + (typeof record.repurchase_deadline === 'string'
+                        ? t('plan.values.fiscalRepurchaseThrough', { deadline: f.formatMarketDate(record.repurchase_deadline) })
+                        : t('plan.values.fiscalRepurchaseBySecurity'));
             return typeof record.blocked_loss_eur === 'number' && record.blocked_loss_eur > 0
                 ? base + t('plan.values.fiscalBlocked', { blocked: money(record.blocked_loss_eur) })
                 : base;
