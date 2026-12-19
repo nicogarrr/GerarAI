@@ -10,6 +10,7 @@ import {
     parseResearchIndexScope,
     parseResearchIndexSort,
     researchIndexHref,
+    researchIndexShowsControls,
     sortResearchIndex,
     type ResearchIndexSortable,
 } from '@/lib/research/index-filter';
@@ -84,9 +85,9 @@ describe('paginateResearchIndex', () => {
     const rows = Array.from({ length: 95 }, (_, i) => i);
     it('tamaño de página por defecto y límites de página', () => {
         const p1 = paginateResearchIndex(rows, 1);
-        expect(p1).toMatchObject({ page: 1, pages: 3, total: 95, from: 1, to: RESEARCH_INDEX_PAGE_SIZE });
+        expect(p1).toMatchObject({ page: 1, pages: 5, total: 95, from: 1, to: RESEARCH_INDEX_PAGE_SIZE });
         const last = paginateResearchIndex(rows, 99);
-        expect(last).toMatchObject({ page: 3, from: 81, to: 95 });
+        expect(last).toMatchObject({ page: 5, from: 81, to: 95 });
         expect(last.rows).toHaveLength(15);
         expect(paginateResearchIndex(rows, -4).page).toBe(1);
     });
@@ -122,6 +123,16 @@ describe('parámetros de búsqueda', () => {
         expect(parseResearchIndexSort('margin')).toBe('margin');
         expect(parseResearchIndexSort('valuation')).toBe('valuation');
         expect(parseResearchIndexSort('coverage')).toBe('coverage');
+    });
+    it('ámbito vacío sin búsqueda no pinta buscador ni orden; con búsqueda o empresas sí', () => {
+        // 0 en «Mis empresas»/«Valorables»: solo pestañas + estado vacío.
+        expect(researchIndexShowsControls(0, '')).toBe(false);
+        expect(researchIndexShowsControls(0, '   ')).toBe(false);
+        // Búsqueda activa: controles para corregirla/quitarla.
+        expect(researchIndexShowsControls(0, 'aapl')).toBe(true);
+        // Ámbito con empresas, haya o no coincidencias con la búsqueda.
+        expect(researchIndexShowsControls(3, '')).toBe(true);
+        expect(researchIndexShowsControls(3, 'zzz')).toBe(true);
     });
     it('researchIndexHref conserva filtro, ámbito y orden y escapa', () => {
         expect(researchIndexHref('', 1)).toBe('/research');

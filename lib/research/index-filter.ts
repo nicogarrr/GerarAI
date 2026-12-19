@@ -188,6 +188,18 @@ export function parseIndexPage(raw: string | undefined): number {
     return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 1;
 }
 
+/**
+ * Buscador y orden solo se pintan si pueden cambiar algo: con el ámbito
+ * vacío (0 empresas en «Mis empresas» o 0 valorables) y sin búsqueda, esos
+ * controles sobre el estado vacío son ruido que sugiere que hay algo que
+ * filtrar. Con búsqueda activa se conservan para poder corregirla o
+ * quitarla, y las pestañas de ámbito quedan siempre como salida.
+ * `scopedCount` es el recuento del ámbito antes de aplicar la búsqueda.
+ */
+export function researchIndexShowsControls(scopedCount: number, query: string): boolean {
+    return scopedCount > 0 || query.trim() !== '';
+}
+
 /** Ámbito inválido o ausente cae al defecto prudente: «Mis empresas». */
 export function parseResearchIndexScope(raw: string | undefined): ResearchIndexScope {
     const value = (raw ?? '').trim().toLowerCase();
