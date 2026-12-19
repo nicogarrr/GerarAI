@@ -941,7 +941,7 @@ class InvestmentPlanService:
 
         Reutiliza el simulador fiscal existente (``sale_simulation``: lotes
         FIFO art. 37.2 LIRPF, coste DGT V0152-26 y pérdida bloqueada por la
-        regla de los dos meses art. 33.5.f) y la escala del ahorro vigente
+        regla de recompra aplicable art. 33.5.f/g) y la escala del ahorro vigente
         como BANDA (nunca una cifra exacta: el tipo marginal depende del
         resto de la base del ahorro). Un objetivo de sector reparte la venta
         entre sus tickers en proporción a su valor. Si algún ticker no tiene
@@ -970,7 +970,7 @@ class InvestmentPlanService:
             "computable_gain_eur": None,
             "blocked_loss_eur": None,
             "tax_band_eur": None,
-            "repurchase_deadline": repurchase_deadline(today).isoformat(),
+            "repurchase_deadline": None,
             "tickers": [],
             "note": None,
             "disclaimer": (
@@ -981,7 +981,7 @@ class InvestmentPlanService:
                 "Venta hipotética hoy por el importe de rebalanceo (sector: "
                 "reparto proporcional al valor de cada ticker); coste FIFO "
                 "art. 37.2 LIRPF con criterio DGT V0152-26; pérdida bloqueada "
-                "art. 33.5.f LIRPF; impuesto como banda de la escala del "
+                "art. 33.5.f/g LIRPF; impuesto como banda de la escala del "
                 "ahorro del ejercicio, sin conocer el resto de la base."
             ),
         }
@@ -1018,6 +1018,7 @@ class InvestmentPlanService:
         failures: list[str] = []
         total_cost = Decimal("0")
         total_blocked = Decimal("0")
+        loss_deadlines: set[date] = set()
         for index, entry in enumerate(entries):
             if index == len(entries) - 1:
                 alloc = amount - allocated
@@ -1086,6 +1087,14 @@ class InvestmentPlanService:
                 failures.append(ticker_row["reason"])
                 continue
             gain = alloc - cost
+            if gain < 0:
+                if fifo.wash_sale_rule is None:
+                    ticker_row["reason"] = "Mercado de cotización sin clasificar: no se puede determinar si la pérdida es compensable."
+                    failures.append(ticker_row["reason"])
+                    continue
+                deadline = repurchase_deadline(today, fifo.wash_sale_rule)
+                loss_deadlines.add(deadline)
+                ticker_row.update(wash_sale_rule=fifo.wash_sale_rule, repurchase_deadline=deadline.isoformat())
             blocked = (
                 max(-gain, Decimal("0")) * fifo.blocking_qty / quantity
                 if quantity > 0
@@ -1115,6 +1124,8 @@ class InvestmentPlanService:
             result["reason"] = failures[0]
             return result
 
+        if len(loss_deadlines) == 1:
+            result["repurchase_deadline"] = next(iter(loss_deadlines)).isoformat()
         gain = amount - total_cost
         computable = gain + total_blocked
         if computable > 0:
@@ -1129,16 +1140,18 @@ class InvestmentPlanService:
             )
         else:
             tax_band = {"min_eur": 0.0, "max_eur": 0.0}
-            note = (
-                "Sin ganancia computable en esta venta; la pérdida computable "
-                "podría compensar ganancias del ejercicio y, si no, arrastrarse "
-                "4 ejercicios (art. 49.1 LIRPF). No recompres valores homogéneos "
-                f"hasta el {result['repurchase_deadline']} (art. 33.5.f LIRPF)."
-            )
+            note = "Sin ganancia computable en esta venta."
+            if computable < 0:
+                note += (" La pérdida computable podría compensar ganancias del ejercicio y, "
+                         "si no, arrastrarse 4 ejercicios (art. 49.1 LIRPF).")
+        if result["repurchase_deadline"]:
+            note += f" Comprueba recompras hasta el {result['repurchase_deadline']}, inclusive (art. 33.5.f/g LIRPF)."
+        elif loss_deadlines:
+            note += " Las ventanas son distintas; consulta la fecha de recompra de cada valor."
         if total_blocked > 0:
             note += (
-                " Parte de la pérdida queda bloqueada hoy por compras de los "
-                "dos meses anteriores que seguirían en cartera tras la venta."
+                " Hay pérdida bloqueada por compras previas dentro de la ventana aplicable "
+                "que seguirían en cartera tras la venta."
             )
         result.update(
             status="ok",

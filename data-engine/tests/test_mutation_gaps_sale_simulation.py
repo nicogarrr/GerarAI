@@ -29,7 +29,7 @@ def db():
     with Session(engine) as session:
         session.info["tenant_id"] = 1
         for ticker, currency in (("EURCO", "EUR"), ("USDCO", "USD"), ("OTHER", "EUR")):
-            session.add(Company(ticker=ticker, name=ticker, exchange="XETRA", currency=currency,
+            session.add(Company(ticker=ticker, name=ticker, exchange="XETA", currency=currency,
                                 company_type="holding", valuation_model="unassigned"))
         session.add(Portfolio(tenant_id=1, name="P", base_currency="EUR", is_default=True))
         for day, rate in RATES.items():

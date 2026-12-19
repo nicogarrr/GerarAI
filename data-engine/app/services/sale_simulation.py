@@ -12,10 +12,9 @@ del informe fiscal (DGT V0152-26): coste en la divisa del valor al cambio de
 la FECHA DE VENTA (``cost_eur_dgt``); ``cost_eur`` (cambio de compra) queda
 solo para lotes en una divisa distinta de la de venta.
 
-Regla de los dos meses (art. 33.5.f LIRPF): una pérdida no se computa si se
-compraron valores homogéneos en los dos meses anteriores a la venta y siguen
-en cartera después de ella. Se calcula con los lotes que quedan tras la venta
-FIFO.
+La ventana de recompra se comparte con el informe anual: dos meses si
+consta admisión en mercado cubierto, un año para los valores no admitidos.
+Con plaza sin clasificar no se publica un bloqueo como cifra definitiva.
 """
 
 from __future__ import annotations
@@ -25,21 +24,25 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from dateutil.relativedelta import relativedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.local_date import local_today
-from app.models import Transaction
+from app.models import Company, Transaction
 from app.services.tax_report_service import (
     BUY_ACTIONS,
     MAX_FX_AGE_DAYS,
     SELL_ACTIONS,
-    WASH_SALE_WINDOW,
     _fifo_sort_key,
     _rate_not_older_than,
     backward_repurchase_quantity,
     replay_tax_fifo,
+)
+from app.services.tax_repurchase import (
+    LISTED_REPURCHASE_RULE,
+    UNLISTED_REPURCHASE_RULE,
+    declared_repurchase_rule,
+    repurchase_window,
 )
 from app.valuation.currency import normalize_currency
 
@@ -91,6 +94,7 @@ class FifoSale:
     #: meses anteriores: bloquean una pérdida por esa cantidad.
     blocking_qty: Decimal = Decimal("0")
     blocking_dates: list[date] = field(default_factory=list)
+    wash_sale_rule: str | None = None
 
     @property
     def cost_eur(self) -> Decimal | None:
@@ -128,6 +132,7 @@ def simulate_fifo_sale(
     ese caso el llamante usa el coste medio y lo dice.
     """
     sale_date = sale_date or local_today()
+    rule = declared_repurchase_rule(db.scalar(select(Company.exchange).where(Company.id == company_id)))
     rows = list(
         db.scalars(
             select(Transaction).where(
@@ -160,7 +165,14 @@ def simulate_fifo_sale(
             base_currency=TAX_CURRENCY, as_of=as_of, max_age_days=MAX_FX_AGE_DAYS,
         )
 
-    lots, history = replay_tax_fifo(legs, resolve_rate, date.min, sale_date)
+    window = repurchase_window(rule or LISTED_REPURCHASE_RULE)
+    lots, history = replay_tax_fifo(legs, resolve_rate, date.min, sale_date, window=window)
+    if rule is None:
+        other_lots, _ = replay_tax_fifo(
+            legs, resolve_rate, date.min, sale_date, window=repurchase_window(UNLISTED_REPURCHASE_RULE),
+        )
+        if lots != other_lots:
+            return None  # la plaza podría cambiar el coste arrastrado
     if any(entry["over_sell"] for entry in history):
         return None
     if sum((lot["qty"] for lot in lots), Decimal("0")) != Decimal(held_quantity) or not 0 < quantity <= held_quantity:
@@ -177,22 +189,24 @@ def simulate_fifo_sale(
         sale, lots,
         [(row.trade_date, row.quantity) for row in legs if row.action.lower() in BUY_ACTIONS],
         [(row.trade_date, row.quantity) for row in legs if row.action.lower() in SELL_ACTIONS],
-        sale_date,
+        sale_date, rule=rule,
     )
     return sale
 
 
-def apply_backward_repurchase(sale, lots, prior_buys, prior_sells, sale_date):
+def apply_backward_repurchase(sale, lots, prior_buys, prior_sells, sale_date, *, rule: str | None):
     """Share annual-report backward proportionality and initial-buy exception."""
-    if any(lot["date"] is None for lot in lots):
+    sale.wash_sale_rule = rule
+    if rule is None or any(lot["date"] is None for lot in lots):
         return  # callers must disclose that undated losses cannot be classified
     for lot in lots:
         lot.setdefault("capacity", lot["qty"])
+    window = repurchase_window(rule)
     sale.blocking_qty = backward_repurchase_quantity(
-        prior_buys, prior_sells, lots, sale_date, sale.quantity,
+        prior_buys, prior_sells, lots, sale_date, sale.quantity, window=window,
     )
     sale.blocking_dates = sorted({lot["date"] for lot in lots
-                                 if lot["date"] >= sale_date - WASH_SALE_WINDOW
+                                 if lot["date"] >= sale_date - window
                                  and lot["qty"] > 0 and lot["capacity"] > 0}) if sale.blocking_qty else []
 
 
@@ -217,6 +231,6 @@ def consume_fifo(lots: deque[dict], quantity: Decimal) -> FifoSale:
     return sale
 
 
-def repurchase_deadline(sale_date: date) -> date:
+def repurchase_deadline(sale_date: date, rule: str = LISTED_REPURCHASE_RULE) -> date:
     """Último día en que una recompra bloquearía la pérdida de esta venta."""
-    return sale_date + relativedelta(months=2)
+    return sale_date + repurchase_window(rule)

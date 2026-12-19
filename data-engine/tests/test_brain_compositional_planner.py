@@ -614,3 +614,33 @@ def test_multidomain_uses_useful_reads_even_without_planning_provider(db):
     assert result.llm_trace["provider_calls"] == 0
     assert "AAPL revenue (2025-09-30:FY): 394000000000.0 USD" in result.answer
     assert any(source["id"] == "company:AAPL" for source in result.sources)
+
+
+@pytest.mark.parametrize(("exchange", "lot_quantity", "expected"), [
+    ("OTC", "10", "regla de un año"),
+    ("XMAD", "10", "regla de dos meses"),
+    ("BME", "10", "tratamiento de la recompra pendiente"),
+    ("OTC", "5", "tratamiento de la recompra pendiente"),
+])
+def test_full_multidomain_sale_plan_synthesizes_repurchase_without_legacy_key(db, exchange, lot_quantity, expected):
+    company = db.scalar(select(Company).where(Company.ticker == "AAPL"))
+    holding = db.scalar(select(Position).where(Position.company_id == company.id))
+    lot = db.scalar(select(Transaction).where(Transaction.company_id == company.id))
+    company.exchange = exchange
+    holding.market_value = holding.market_value_base = Decimal("500")
+    lot.quantity = Decimal(lot_quantity)
+    db.commit()
+    provider = _StubPlannerProvider(tool_calls=[
+        ToolCall(id="tax", name="simulate_sale_tax", arguments={"ticker": "AAPL", "quantity": 5}),
+        ToolCall(id="profile", name="company_profile_bundle", arguments={"ticker": "AAPL"}),
+    ])
+    result = asyncio.run(run_compositional_plan(
+        db, question="Simula el IRPF si vendo AAPL y analiza su valor justo y catalizadores.", provider=provider,
+    ))
+    assert result is not None and result.model == "deterministic"
+    assert result.llm_trace["mode"] == "multi_domain"
+    assert "simulate_sale_tax" in result.llm_trace["tools_called"]
+    assert expected in result.answer
+    if expected != "regla de dos meses":
+        assert "regla de dos meses" not in result.answer
+    assert "AAPL revenue" in result.answer

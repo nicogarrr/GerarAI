@@ -42,7 +42,7 @@ def db():
 
 def _company(db, ticker, sector="Technology"):
     company = Company(
-        ticker=ticker, name=ticker, exchange="XETRA", currency="EUR",
+        ticker=ticker, name=ticker, exchange="XETA", currency="EUR",
         sector=sector, industry=sector, company_type="holding",
         valuation_model="unassigned", special_sources=[], special_risks=[],
         factor_tags=[],
@@ -221,3 +221,30 @@ def test_cash_target_sell_is_no_aplica(db):
     fiscal = _sell_suggestion(db)["fiscal_fifo"]
     assert fiscal["status"] == "no_aplica"
     assert fiscal["gain_eur"] is None
+
+
+@pytest.mark.parametrize(("exchange", "status", "blocked"), [
+    ("OTC", "ok", 1100.0),
+    ("BME", "sin_datos", None),
+])
+def test_plan_does_not_offer_two_month_offset_for_uncovered_or_unknown_market(db, exchange, status, blocked):
+    _plan(InvestmentPlanService(), db, target_allocations=[
+        {"kind": "ticker", "label": "AAA", "target_pct": 25, "band_pct": 5},
+        {"kind": "ticker", "label": "BBB", "target_pct": 75, "band_pct": 5},
+    ])
+    aaa = _company(db, "AAA")
+    aaa.exchange = exchange
+    bbb = _company(db, "BBB")
+    _buy(db, aaa, 400, "10", "200")
+    _buy(db, aaa, 180, "10", "200")
+    _position(db, aaa, "20", "1800")
+    _position(db, bbb, "10", "1800")
+    db.commit()
+    fiscal = _sell_suggestion(db)["fiscal_fifo"]
+    assert fiscal["status"] == status and fiscal["blocked_loss_eur"] == blocked
+    if status == "ok":
+        assert fiscal["computable_gain_eur"] == 0
+        assert fiscal["tickers"][0]["wash_sale_rule"] == "es-irpf-1y"
+        assert fiscal["repurchase_deadline"] == fiscal["tickers"][0]["repurchase_deadline"]
+    else:
+        assert fiscal["repurchase_deadline"] is None and fiscal["computable_gain_eur"] is None

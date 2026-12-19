@@ -43,7 +43,7 @@ def ledger(monkeypatch):
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         db.info["tenant_id"] = 1
-        company = Company(ticker="TEST", name="Synthetic", exchange="XETRA", currency="EUR",
+        company = Company(ticker="TEST", name="Synthetic", exchange="XETA", currency="EUR",
                           company_type="holding", valuation_model="unassigned")
         db.add(company)
         db.flush()
@@ -191,3 +191,57 @@ def test_future_buy_date_rejected_even_in_euros(ledger):
     resp = ChatService()._hypothetical_sale_answer(db, q, parse_purchase_lots(q), company, "TEST")
     assert "futura" in resp.answer
     assert "IRPF estimado" not in resp.answer
+
+
+@pytest.mark.parametrize(("exchange", "blocked", "net", "rule"), [
+    ("OTC", 500, 0, "es-irpf-1y"),
+    ("XMAD", 0, -500, "es-irpf-2m"),
+    ("BME", None, None, None),
+])
+def test_saved_sale_matches_annual_admission_rule(ledger, exchange, blocked, net, rule):
+    db, company = ledger
+    company.exchange = exchange
+    buy_sell(db, company, "2026-01-10", "buy", "10", "100")
+    buy_sell(db, company, "2026-04-01", "buy", "10", "80")
+    position(db, company, qty="20", value="1000")
+    resp = answer(db, "IRPF si vendo 10 acciones de TEST")
+    assert resp.llm_trace.get("wash_sale_rule") == rule
+    if blocked:
+        assert "500,00 € de la pérdida no se pueden compensar ahora" in resp.answer
+        assert "regla de un año" in resp.answer
+    elif rule is None:
+        assert "No puedo confirmar si la pérdida se puede compensar" in resp.answer
+        assert "dos meses" not in resp.answer
+    else:
+        assert "regla de los dos meses" in resp.answer
+        assert "27 dic 2026" in resp.answer and "inclusive" in resp.answer
+    buy_sell(db, company, "2026-10-27", "sell", "10", "50")
+    row = TaxReportService().compute_report(db, 2026, include_filing=False)["realized"][0]["sales"][-1]
+    assert row["wash_sale_rule"] == rule
+    assert row["gain_base"] == net
+    assert row["blocked_loss_base"] == blocked
+
+
+def test_hypothetical_otc_only_blocks_when_one_year_applies(ledger):
+    db, company = ledger
+    company.exchange = "OTC"
+    question = ("Compré 10 acciones a 100 euros el 10 de enero de 2026 y otras 10 a 80 euros "
+                "el 1 de abril de 2026, ¿qué IRPF si vendo 10 a 50 euros?")
+    result = ChatService()._hypothetical_sale_answer(db, question, parse_purchase_lots(question), company, "TEST")
+    assert "500,00 € de la pérdida no se pueden compensar ahora" in result.answer
+
+
+def test_otc_sale_carries_a_previous_loss_deferred_by_one_year_rule(ledger):
+    db, company = ledger
+    company.exchange = "OTC"
+    for args in [("2025-01-01", "buy", "10", "100"), ("2025-07-01", "sell", "10", "80"),
+                 ("2025-12-01", "buy", "10", "80")]:
+        buy_sell(db, company, *args)
+    position(db, company, qty="10", value="900")
+    result = simulate_fifo_sale(db, tenant_id=1, company_id=company.id,
+                                quantity=D(10), held_quantity=D(10), sale_date=TODAY)
+    assert result.cost_eur == D(1000)
+    company.exchange = "BME"
+    db.flush()
+    assert simulate_fifo_sale(db, tenant_id=1, company_id=company.id,
+                              quantity=D(10), held_quantity=D(10), sale_date=TODAY) is None
