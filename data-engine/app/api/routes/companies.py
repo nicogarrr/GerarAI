@@ -373,6 +373,23 @@ async def company_extended_quote(ticker: str, db: Session = Depends(get_db)) -> 
                         "source": f"Yahoo Finance (no oficial) - listado {entry['symbol']} en {entry['currency']}, retraso posible",
                     }
                 )
+    # Precio BYOK (Alpaca/Twelve con la clave del tenant): solo en su
+    # sesion, sin cache compartida ni redistribucion; sustituye el de
+    # Yahoo solo si es mas fresco y declara fuente/feed y hora. Sin
+    # clave propia no se llama a nadie.
+    try:
+        tenant_id = db.info.get("tenant_id")
+    except Exception:  # noqa: BLE001 - sin sesion de tenant no hay BYOK
+        tenant_id = None
+    if isinstance(tenant_id, int):
+        try:
+            from app.services.byok_quote_service import fetch_byok_quote, overlay_byok_quote
+
+            byok = await fetch_byok_quote(db, tenant_id, ticker)
+            if byok is not None:
+                quote = overlay_byok_quote(quote, byok, now=int(time.time()))
+        except Exception:  # noqa: BLE001 - el BYOK no tumba la cotizacion
+            logger.warning("byok quote unavailable for %s", ticker, exc_info=True)
     if quote.session == "cerrado" and quote.price is not None:
         try:
             def _close_change() -> dict | None:
