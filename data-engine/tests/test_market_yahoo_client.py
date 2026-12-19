@@ -75,5 +75,6 @@ def test_requests_send_connect_timeout(monkeypatch):
     assert market._fetch_yahoo_quote(client, "AAA") is None
     with pytest.raises(market._YahooCandlesUnavailable):
         market._fetch_yahoo_candles(client, "AAA", 0, 9999, "1d")
-    assert [t["connect"] for t in timeouts] == [5.0, 5.0]
-    assert [t["read"] for t in timeouts] == [15.0, 20.0]
+    # 500 en query1 -> respaldo query2, en quote y en velas.
+    assert [t["connect"] for t in timeouts] == [5.0, 5.0, 5.0, 5.0]
+    assert [t["read"] for t in timeouts] == [15.0, 15.0, 20.0, 20.0]
