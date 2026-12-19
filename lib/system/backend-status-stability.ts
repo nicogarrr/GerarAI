@@ -93,7 +93,12 @@ export function statusFingerprint(result: StableProbeResult): string {
             .sort()
         : [];
     const reason = typeof body.reason === 'string' ? body.reason : '';
-    return [statusOf(result), reason, components.join(','), providers.join(',')].join('|');
+    // El impacto forma parte de la huella: la IA degradada por cuota y
+    // la IA degradada por otro fallo comparten componente y motivo,
+    // pero no impacto; sin esto se seguiría publicando «proveedor»
+    // cuando la causa ya es del servicio.
+    const impact = typeof body.impact === 'string' ? body.impact : '';
+    return [statusOf(result), reason, impact, components.join(','), providers.join(',')].join('|');
 }
 
 type Published = {
