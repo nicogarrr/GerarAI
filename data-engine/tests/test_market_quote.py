@@ -36,9 +36,12 @@ def _payload(closes=(100.0, 101.0, 102.5), opens=(99.0, 100.5, 101.0),
 
 
 class _Resp:
-    def __init__(self, status_code=200, payload=None):
+    def __init__(self, status_code=200, payload=None, headers=None):
         self.status_code = status_code
         self._payload = payload or {}
+        # httpx.Response siempre trae headers; la compuerta Yahoo lee
+        # Retry-After en 429/999 y el doble debe imitar ese contrato.
+        self.headers = headers or {}
 
     def json(self):
         return self._payload

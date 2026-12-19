@@ -88,7 +88,7 @@ describe('Resumen: cambiar el periodo del gráfico', () => {
 
     it('solo repinta el gráfico, no las métricas ni el donut', async () => {
         await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
-        expect(counts()).toEqual([1, 1, 1, 0]);
+        expect(counts()).toEqual([1, 2, 1, 0]);
         // LazyMount espera al siguiente frame cuando jsdom no tiene IntersectionObserver.
         const before = Number((await screen.findByTestId('nav-chart')).dataset.points);
         for (const name of ['1A', '3M']) {
@@ -98,19 +98,19 @@ describe('Resumen: cambiar el periodo del gráfico', () => {
         }
         expect(Number(screen.getByTestId('nav-chart').dataset.points)).not.toBe(before);
         expect(within(screen.getByRole('group')).getByRole('button', { name: '3M' })).toHaveAttribute('aria-pressed', 'true');
-        expect(counts()).toEqual([1, 1, 1, 0]);
+        expect(counts()).toEqual([1, 2, 1, 0]);
     });
 
     it('un resumen nuevo (refresco de datos) sí repinta métricas y donut', async () => {
         let utils!: import('@testing-library/react').RenderResult;
         await act(async () => { utils = render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
         await act(async () => { utils.rerender(<PortfolioTabs summary={{ ...summary, holdings: [...summary.holdings] }} {...base} userId="u" />); });
-        expect(counts()).toEqual([2, 2, 2, 0]);
+        expect(counts()).toEqual([2, 4, 2, 0]);
     });
 
     it('la pestaña Historial monta el tearsheet y el detalle de datos', async () => {
         await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
-        expect(counts()).toEqual([1, 1, 1, 0]);
+        expect(counts()).toEqual([1, 2, 1, 0]);
         await act(async () => {
             fireEvent.mouseDown(screen.getByRole('tab', { name: 'Historial' }));
         });

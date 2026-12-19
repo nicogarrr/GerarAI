@@ -486,6 +486,11 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
             <PortfolioDataNotice quality={summary.quality} mode="warnings" />
         </>
     ), [summary]);
+    // Detalle de valoración memoizado igual que dailyDecision: cambiar el
+    // periodo del gráfico no debe repintar ninguno de los dos avisos.
+    const dataNoticeDetails = useMemo(() => (
+        <PortfolioDataNotice quality={summary.quality} mode="details" />
+    ), [summary.quality]);
     const allocationPanel = useMemo(() => (
         <PortfolioAllocation
             holdings={summary.holdings}
@@ -629,7 +634,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                         En Historial solo va la serie (tearsheet de
                         rentabilidad y reconstrucción); los movimientos
                         tienen su pestaña. */}
-                    <PortfolioDataNotice quality={summary.quality} mode="details" />
+                    {dataNoticeDetails}
                     {xrayPanel}
                     {/* Métricas en fila */}
                     {summaryMetrics}

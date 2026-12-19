@@ -15,7 +15,8 @@ import httpx
 import pytest
 
 from app.api.routes import market
-from app.services.connectors import ca_insider_yahoo, yahoo as yahoo_module, yahoo_gate
+from app.services.connectors import ca_insider_yahoo, yahoo_gate
+from app.services.connectors import yahoo as yahoo_module
 from app.services.connectors.global_pacing import GlobalPacer
 from app.services.connectors.yahoo import YahooFinanceClient
 from app.services.data_source_health import get_data_source_registry
