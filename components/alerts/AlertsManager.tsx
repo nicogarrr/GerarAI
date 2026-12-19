@@ -1049,12 +1049,25 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         loadPageRef.current = loadPage;
         loadAlertsRef.current = loadAlerts;
         const refresh = () => {
+            if (loading || refreshInFlight.current || triaging.size > 0) return;
+            // Un 429 tiene su propio reintento tras la ventana de 60 s:
+            // pedir antes alarga el bloqueo del motor.
+            if (loadError?.cause === 'rate') return;
             // Si el último cambio se guardó pero falló su lectura, la página
             // anterior ya no es válida. Reintentar solo la GET al reconectar.
             const target = failedPage.current ?? page;
-            if (target && !loading && !refreshInFlight.current && triaging.size === 0 && !loadError) {
+            if (target && !loadError && !showingCache) {
                 void loadPage(target.offset, target.priorityOnly, false, false, target.query ?? '');
+                return;
             }
+            // Sin página exacta, enseñando la copia guardada o tras un error
+            // de carga (motor caído, sesión, permiso): loadPage no puede
+            // recuperar nada (sin objetivo, o mayMutate lo frena con la
+            // copia) y la guarda anterior descartaba el tick de 60 s y el
+            // evento online de la campana, dejando la bandeja bloqueada
+            // hasta recargar a mano. La recarga de fondo conserva lo
+            // pintado hasta que el dato fresco llega.
+            if (activeMount.current && (cache?.active() ?? true)) void loadAlerts(true);
         };
         const refreshRules = () => {
             if (activeMount.current && (cache?.active() ?? true)) void loadAlerts(true);
