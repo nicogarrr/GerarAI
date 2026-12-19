@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Download } from 'lucide-react';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { Button } from '@/components/ui/button';
 import { exportActivities } from '@/lib/actions/broker-import.actions';
