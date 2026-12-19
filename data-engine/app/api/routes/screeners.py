@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.local_date import USER_TIMEZONE, local_today
-from app.models import CustomMetricDefinition, SavedScreen, SavedScreenMatch
+from app.models import Company, CustomMetricDefinition, SavedScreen, SavedScreenMatch
 from app.schemas.api import (
     ScreenerCustomMetricOut,
     ScreenerMetricCoverageOut,
@@ -495,15 +495,23 @@ def _gics_sector(value: str | None) -> str | None:
 
 
 def _load_universe_from_db() -> dict[str, tuple[str, str]]:
-    """Enriquecimiento best-effort desde companies (nombre/sector reales)."""
-    try:
-        from sqlalchemy import text as _text
+    """Enriquecimiento best-effort desde companies (nombre/sector reales).
 
+    Solo se leen los símbolos del universo real: el refresco corre cada
+    minuto por tenant y el único consumidor busca por símbolo, así que
+    traer el master entero (miles de empresas) para quedarse con 35 filas
+    era un barrido completo por refresco. ``upper(ticker)`` conserva la
+    tolerancia a tickers guardados en minúscula que ya tenía el dict.
+    """
+    try:
         from app.core.database import SessionLocal
 
+        symbols = [symbol for symbol, _, _ in _REAL_UNIVERSE]
         with SessionLocal() as db:
             rows = db.execute(
-                _text("SELECT ticker, name, sector FROM companies")
+                select(Company.ticker, Company.name, Company.sector).where(
+                    func.upper(Company.ticker).in_(symbols)
+                )
             ).fetchall()
         return {str(r[0]).upper(): (str(r[1]), str(r[2])) for r in rows}
     except Exception:  # noqa: BLE001 — el screener funciona sin BD
