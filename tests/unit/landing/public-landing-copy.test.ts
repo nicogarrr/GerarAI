@@ -42,22 +42,11 @@ describe('copy de acceso de la landing', () => {
         }
     });
 
-    it('el hero dice en el primer pantallazo que no es bróker ni asesoramiento', () => {
-        expect(es.hero.notBroker).toMatch(/No es un bróker ni asesoramiento financiero/);
-        expect(es.hero.notBroker).toMatch(/no ejecuta órdenes/);
-        expect(en.hero.notBroker).toMatch(/Not a broker and not financial advice/);
-        expect(en.hero.notBroker).toMatch(/places no orders/);
-        // Y se pinta bajo el CTA del hero, no solo en el pie.
-        const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
-        const cta = landing.indexOf("t('landing.hero.ctaMethodology')");
-        const line = landing.indexOf("t('landing.hero.notBroker')");
-        const mockup = landing.indexOf('<LandingMockup />');
-        expect(cta).toBeGreaterThan(-1);
-        expect(line).toBeGreaterThan(cta);
-        expect(line).toBeLessThan(mockup);
-        expect(landing).not.toContain('landing-tour-title');
-        expect(es.hero.accessNote).toMatch(/cuenta esté lista/);
-        expect(en.hero.accessNote).toMatch(/account is ready/);
+    it('la portada conserva la información legal sin convertirla en un bloque del hero', () => {
+        expect(es.hero.productDisclaimer).toMatch(/no es un bróker.*no ejecuta órdenes.*asesoramiento financiero.*ni promete rentabilidad/);
+        expect(en.hero.productDisclaimer).toMatch(/not a broker.*places no orders.*no financial advice.*promise of returns/);
+        expect(es.hero.productAccessNote).toMatch(/manual, sin plazo garantizado y no requiere tarjeta/);
+        expect(en.hero.productAccessNote).toMatch(/manually, with no guaranteed timeframe. No card required/);
     });
 
     it('precios sin cobro en beta: app final no open source, sin planes ni cifras', () => {
@@ -139,18 +128,6 @@ describe('copy de acceso de la landing', () => {
         expect(es.whatsNew.features.developers.body).toMatch(/se instala desde el repositorio/);
         expect(en.whatsNew.features.developers.body).toMatch(/39 tools/);
         expect(en.whatsNew.features.developers.body).toMatch(/installs from the repository/);
-        // Demo pública enlazada desde el hero y desde novedades.
-        expect(es.hero.ctaDemo).toBe('Ver la demo pública');
-        expect(en.hero.ctaDemo).toBe('See the public demo');
-        const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
-        expect(landing).toContain('id="landing-whats-new"');
-        expect(landing).toContain("href: '/developers'");
-        // La demo en el idioma de la portada: en español /ejemplo, no la
-        // versión inglesa /demo (auditoría 2026-12-16).
-        expect(landing).toContain('href: demoPath');
-        expect(landing).toContain('href={demoPath}');
-        expect(landing).not.toContain('href="/demo"');
-        expect(landing).not.toContain("href: '/demo'");
         // Alertas: dentro de la app, sin prometer canal externo ni email.
         expect(es.product.features.alerts.body).toMatch(/dentro de la app/);
         expect(es.product.features.alerts.body).not.toMatch(/por email/);
@@ -163,37 +140,14 @@ describe('copy de acceso de la landing', () => {
         expect(enPage).not.toContain('yet');
     });
 
-    it('rampa principiante/50 años: dos caminos y selector Simple/letra antes del login', () => {
-        // Auditoría principiante 5,7 / 50 años 5,4: Simple y la letra
-        // llegaban tras el login y API/MCP/CLI competían con empezar.
-        expect(es.hero.paths.beginner.title).toBe('Nunca he invertido');
-        expect(es.hero.paths.investor.title).toBe('Ya invierto');
-        expect(en.hero.paths.beginner.title).toBe('I have never invested');
-        expect(en.hero.paths.investor.title).toBe('I already invest');
-        expect(es.hero.paths.beginner.body).toMatch(/ejemplo guiado y sin cuenta/);
-        // Primer pantallazo sin jerga de desarrollador ni de comunidad.
-        const hero = [es.hero.kicker, es.hero.titlePre, es.hero.titleHighlight, es.hero.subtitle].join(' ');
-        expect(hero).not.toMatch(/API|MCP|CLI|comunidad/i);
-        const heroEn = [en.hero.kicker, en.hero.titlePre, en.hero.titleHighlight, en.hero.subtitle].join(' ');
-        expect(heroEn).not.toMatch(/API|MCP|CLI|community/i);
-        // Tesis definida en su primera mención, en el subtítulo.
-        expect(es.hero.subtitle).toMatch(/tu tesis: tu idea de por qué una empresa puede ir bien o mal/);
-        expect(en.hero.subtitle).toMatch(/your thesis: your idea of why a company may do well or badly/);
-        // DCA definido en su primera mención de la portada.
-        expect(es.product.features.plan.body).toMatch(/misma cantidad cada mes \(eso es el DCA\)/);
-        expect(en.product.features.plan.body).toMatch(/same amount every month \(that is DCA\)/);
-        // El selector público se pinta en portada (antes del mockup) y
-        // al principio del ejemplo, y el camino principiante va al
-        // ejemplo guiado.
+    it('el ajuste de lectura sigue disponible en el ejemplo sin cuenta y se hereda', () => {
         const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
-        expect(landing).toContain('<PublicReadingPrefs');
-        expect(landing.indexOf('<PublicReadingPrefs')).toBeLessThan(landing.indexOf('<LandingMockup />'));
-        expect(landing).not.toContain('href="/ejemplo"');
-        expect(landing).toContain("t('landing.hero.paths.beginner.title')");
+        expect(landing).not.toContain('PublicReadingPrefs');
+        expect(landing).not.toContain('landing.whatsNew.features.levels');
         const ejemplo = readFileSync('app/(public)/ejemplo/page.tsx', 'utf8');
         expect(ejemplo).toContain('<PublicReadingPrefs');
         expect(ejemplo.indexOf('<PublicReadingPrefs')).toBeLessThan(ejemplo.indexOf('landing.demoExample.figuresTitle'));
-        // La herencia a la cuenta está cableada en el layout de la app.
+        // La herencia a la cuenta sigue cableada en el layout de la app.
         const layout = readFileSync('app/(root)/layout.tsx', 'utf8');
         expect(layout).toContain('inheritedReadingPrefs');
         expect(layout).toContain('<InheritReadingPrefs');

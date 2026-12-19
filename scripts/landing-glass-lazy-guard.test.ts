@@ -23,7 +23,7 @@ const STATIC_GLASS = /^import\s+[^;]*from\s+['"]@\/components\/liquid-glass/m;
 describe('landing: cristal diferido', () => {
     it('PublicLanding no importa liquid-glass en estatico', () => {
         assert.ok(!STATIC_GLASS.test(landing), 'PublicLanding debe usar LandingGlass, no liquid-glass directo');
-        assert.match(landing, /from '@\/components\/landing\/LandingGlass'/);
+        assert.doesNotMatch(landing, /LandingGlass/);
     });
 
     it('LandingGlass tampoco: solo import() dinamico', () => {

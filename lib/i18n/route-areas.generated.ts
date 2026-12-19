@@ -12,7 +12,7 @@ export const NOT_FOUND_AREAS: readonly string[] = [...BASE_AREAS];
 
 /** Patrón de ruta (como en app/, sin grupos) -> áreas extra que pide. */
 export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
-  "/": [...BASE_AREAS, "landing", "settings"],
+  "/": [...BASE_AREAS, "landing"],
   "/alerts": [...BASE_AREAS, "alerts", "research"],
   "/calendar": [...BASE_AREAS, "calendar"],
   "/calendar/dividendos": [...BASE_AREAS, "calendar"],

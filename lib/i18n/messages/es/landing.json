@@ -65,7 +65,14 @@
     "prefs": {
       "title": "Lee a tu manera, sin cuenta",
       "body": "Elige cuánto detalle quieres ver y el tamaño de la letra. Se guarda en este navegador y, si creas una cuenta, tu cuenta lo hereda."
-    }
+    },
+    "productTitle": "Analiza empresas. Sigue tu cartera.",
+    "productSubtitle": "Precios, resultados y tesis de inversión, con las fuentes a mano.",
+    "productDemo": "Ver la demo",
+    "productImageAlt": "Ficha de Microsoft en GerarAI, con el precio, su variación y un gráfico de evolución.",
+    "productCaption": "Microsoft · Datos de ejemplo",
+    "productDisclaimer": "GerarAI no es un bróker, no ejecuta órdenes y no ofrece asesoramiento financiero ni promete rentabilidad.",
+    "productAccessNote": "Puedes ver la demo sin cuenta. El alta es manual, sin plazo garantizado y no requiere tarjeta."
   },
   "product": {
     "kicker": "Todo el ciclo de inversión",

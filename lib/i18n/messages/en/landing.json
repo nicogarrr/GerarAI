@@ -65,7 +65,14 @@
     "prefs": {
       "title": "Read your way, no account needed",
       "body": "Choose how much detail you want to see and the text size. It is saved in this browser and, if you create an account, your account inherits it."
-    }
+    },
+    "productTitle": "Research companies. Track your portfolio.",
+    "productSubtitle": "Prices, earnings and investment theses, with sources close at hand.",
+    "productDemo": "See the demo",
+    "productImageAlt": "Microsoft in GerarAI, with its price, price change and price history chart.",
+    "productCaption": "Microsoft · Sample data",
+    "productDisclaimer": "GerarAI is not a broker, places no orders, and provides no financial advice or promise of returns.",
+    "productAccessNote": "No account needed for the demo. Accounts are approved manually, with no guaranteed timeframe. No card required."
   },
   "product": {
     "kicker": "The full investment loop",

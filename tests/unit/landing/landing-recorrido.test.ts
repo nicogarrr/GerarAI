@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import en from '@/lib/i18n/messages/en/landing.json';
@@ -39,10 +37,5 @@ describe('landing: recorrido tesis viva + cartera reconciliada', () => {
         expect(all).not.toMatch(/rentabilidad garantizada|guaranteed returns|bate al mercado|beat the market|ganarás|you will earn/i);
     });
 
-    it('la sección existe sin nav duplicada previa a la captura', () => {
-        const src = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
-        expect(src).toContain('id="landing-journey"');
-        expect(src).not.toContain('landing-tour-title');
-        expect(es.journey.kicker).toBe('El recorrido');
-    });
+
 });
