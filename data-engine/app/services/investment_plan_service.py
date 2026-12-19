@@ -27,6 +27,7 @@ from app.models import (
     PlanContribution,
     Position,
 )
+from app.services.external_contributions import ExternalMovement, external_movements
 from app.services.finance_snapshot import invalidate_finance_snapshot
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.position_value import position_base_value
@@ -252,21 +253,16 @@ class InvestmentPlanService:
         db.refresh(contribution)
         return contribution
 
-    def list_contributions(self, db: Session, *, limit: int = 500) -> list[PlanContribution]:
-        plan = self.get_plan(db)
-        if plan is None:
-            return []
-        return list(
-            db.scalars(
-                select(PlanContribution)
-                .where(
-                    PlanContribution.plan_id == plan.id,
-                    *tenant_filters(db, PlanContribution),
-                )
-                .order_by(PlanContribution.date, PlanContribution.id)
-                .limit(limit)
-            )
-        )
+    def list_contributions(
+        self, db: Session, *, limit: int = 500
+    ) -> list[ExternalMovement]:
+        # Libro único (manual + extracto deduplicado): la lista que ve
+        # el usuario es la misma que suman las métricas y el flujo.
+        # Con tope se enseñan los más recientes, no los más antiguos:
+        # antes, pasado el límite, el alta de hoy no aparecía en Plan
+        # aunque sí contaba en los totales y en Cartera.
+        movements = external_movements(db)
+        return movements[-limit:] if limit > 0 else []
 
     def delete_contribution(self, db: Session, contribution_id: int) -> bool:
         # Select con filtro de tenant, no db.get: el criteria de tenant no
@@ -301,17 +297,8 @@ class InvestmentPlanService:
         # uno anterior al inicio (p. ej. tras mover start_date al editar el
         # plan) o fechado en el futuro no tapa cuotas previstas desde el
         # inicio ni anula el total por falta de FX.
-        contributions = list(
-            db.scalars(
-                select(PlanContribution)
-                .where(
-                    PlanContribution.plan_id == plan.id,
-                    PlanContribution.date >= plan.start_date,
-                    PlanContribution.date <= today,
-                    *tenant_filters(db, PlanContribution),
-                )
-                .order_by(PlanContribution.date, PlanContribution.id)
-            )
+        contributions = external_movements(
+            db, date_from=plan.start_date, date_to=today
         )
         portfolio = self.fx.portfolio(db)
         base_currency = portfolio.base_currency.upper() if portfolio else None
@@ -319,7 +306,7 @@ class InvestmentPlanService:
         missing_fx: list[dict] = []
         for contribution in contributions:
             sign = Decimal("-1") if contribution.kind == "withdrawal" else Decimal("1")
-            currency = (contribution.currency or "").upper()
+            currency = contribution.currency
             if base_currency is not None and currency == base_currency:
                 total_actual += sign * contribution.amount
                 continue
@@ -457,20 +444,16 @@ class InvestmentPlanService:
         if quota is None:
             return None
         net = Decimal("0")
-        rows = db.scalars(
-            select(PlanContribution).where(
-                PlanContribution.plan_id == plan.id,
-                PlanContribution.date >= period_start,
-                PlanContribution.date < period_end,
-                PlanContribution.date <= today,
-                *tenant_filters(db, PlanContribution),
-            )
+        rows = external_movements(
+            db,
+            date_from=period_start,
+            date_to=min(period_end - timedelta(days=1), today),
         )
         for row in rows:
             converted = self._convert(
                 db,
                 amount=row.amount,
-                from_currency=(row.currency or "").upper(),
+                from_currency=row.currency,
                 to_currency=target_currency,
                 as_of=row.date,
             )
