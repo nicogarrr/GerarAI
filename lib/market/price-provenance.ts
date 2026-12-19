@@ -50,7 +50,10 @@ export function priceSourceLabel(raw: string | null | undefined): string | null 
     if (!value) return null;
     const known = SOURCE_LABELS[value.toLowerCase()];
     if (known) return known;
-    return /^[A-Za-z][A-Za-z0-9 .&-]*$/.test(value) && !value.includes('_') ? value : null;
+    // Paréntesis y comas: la fuente declarada los lleva («Alpaca IEX,
+    // una bolsa (tu clave)», «Yahoo Finance (no oficial), retraso
+    // posible»); sin ellos la procedencia pintaba solo la hora.
+    return /^[A-Za-z][A-Za-z0-9 .&(),/-]*$/.test(value) && !value.includes('_') ? value : null;
 }
 
 function instantMs(provenance: PriceProvenance): number | null {
