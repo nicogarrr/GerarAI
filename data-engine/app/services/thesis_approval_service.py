@@ -593,15 +593,36 @@ def _latest_model_blocker(db: Session, thesis: ThesisVersion) -> str | None:
     modelo más reciente): antes solo iba a la confirmación de riesgo de la
     UI y el backend publicaba igual. Sin modelo persistido no hay señal
     (versiones antiguas) y no se inventa un bloqueo.
+
+    El modelo vigente es el del tenant de la tesis (o legacy sin tenant):
+    sin ese scope, el modelo bloqueado de otro tenant vetaba una tesis
+    publicable y, peor, un modelo publicable ajeno con versión mayor
+    enmascaraba el bloqueado propio. Se scopea por ``thesis.tenant_id``
+    y no por el contexto de sesión porque el poller de Telegram y el
+    barrido aprueban sin contexto de petición.
     """
     from app.models import FundamentalModelVersion
 
-    model = db.scalar(
-        select(FundamentalModelVersion)
-        .where(FundamentalModelVersion.company_id == thesis.company_id)
-        .order_by(FundamentalModelVersion.version.desc())
-        .limit(1)
-    )
+    def _latest(tenant_id: int | None):
+        return db.scalar(
+            select(FundamentalModelVersion)
+            .where(
+                FundamentalModelVersion.company_id == thesis.company_id,
+                FundamentalModelVersion.tenant_id == tenant_id,
+            )
+            .order_by(
+                FundamentalModelVersion.version.desc(),
+                FundamentalModelVersion.id.desc(),
+            )
+            .limit(1)
+        )
+
+    # Primero el modelo del tenant de la tesis; el legacy sin tenant solo
+    # es la señal si ese tenant aún no tiene modelo propio (si no, un
+    # legacy publicable enmascararía el bloqueado propio).
+    model = _latest(thesis.tenant_id)
+    if model is None and thesis.tenant_id is not None:
+        model = _latest(None)
     if model is None:
         return None
     if not model.publishable:

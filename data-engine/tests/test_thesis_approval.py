@@ -12,7 +12,14 @@ import pytest
 
 from app.core.config import Settings
 from app.core.database import SessionLocal, init_db
-from app.models import Company, FundamentalModelVersion, ProductEvent, ThesisSection, ThesisVersion
+from app.models import (
+    Company,
+    FundamentalModelVersion,
+    ProductEvent,
+    Tenant,
+    ThesisSection,
+    ThesisVersion,
+)
 from app.services import thesis_approval_service as approval
 
 
@@ -140,6 +147,18 @@ def db_thesis():
             .all()
         ):
             db.delete(section)
+        # Los modelos de _add_model hay que borrarlos tambien: la FK a
+        # companies no tiene ondelete y SQLite reutiliza el id de la
+        # empresa borrada, asi que un modelo bloqueado huerfano pasaba a
+        # ser el "modelo vigente" de la empresa del siguiente test (asi
+        # cayo test_documented_rate_inference_does_not_block en el gate:
+        # heredaba el modelo no publicable de quema_de_caja).
+        for model in (
+            db.query(FundamentalModelVersion)
+            .filter(FundamentalModelVersion.company_id == company_id)
+            .all()
+        ):
+            db.delete(model)
         db.delete(db.get(ThesisVersion, thesis_id))
         db.delete(db.get(Company, company_id))
         db.commit()
@@ -626,10 +645,11 @@ def test_publishable_content_requires_real_minimum_not_placeholder():
     ))
 
 
-def _add_model(db, company_id, *, publishable, snapshot=None):
+def _add_model(db, company_id, *, publishable, snapshot=None, tenant_id=None, version=1):
     model = FundamentalModelVersion(
         company_id=company_id,
-        version=1,
+        tenant_id=tenant_id,
+        version=version,
         engine_version="test",
         algorithm_version="test",
         framework_key="test",
@@ -727,6 +747,9 @@ def test_cash_burn_verdict_still_publishes_without_valuation(db_thesis):
 
 
 def test_documented_rate_inference_does_not_block(db_thesis):
+    # WACC inferido pero documentado (base + fuentes) con modelo vigente
+    # publicable: publica. Sin documentar retiene igual que antes
+    # (test_non_publishable_thesis_cannot_be_approved_or_rejected).
     db, thesis_id, _ = db_thesis
     thesis = db.get(ThesisVersion, thesis_id)
     thesis.valuation_basis = {"inferred_inputs_used": [{
@@ -736,5 +759,29 @@ def test_documented_rate_inference_does_not_block(db_thesis):
         "urls_inferencia": ["https://example.com/fuente"],
     }]}
     db.commit()
+    _add_model(db, thesis.company_id, publishable=True)
     decided = approval.apply_approval_decision(db, thesis_id, "approve", via="api")
     assert decided.status == "published"
+
+
+def test_other_tenant_blocked_model_does_not_block(db_thesis):
+    # El modelo vigente es el del tenant de la tesis: un modelo bloqueado
+    # de otro tenant (aunque tenga version mayor) no veta, y un modelo
+    # publicable ajeno tampoco enmascara el bloqueado propio
+    # (test_non_publishable_or_incomplete_model_blocks_decision).
+    db, thesis_id, _ = db_thesis
+    thesis = db.get(ThesisVersion, thesis_id)
+    other = Tenant(external_id=f"other-{uuid4().hex}", name="Other workspace")
+    db.add(other)
+    db.commit()
+    model = _add_model(
+        db, thesis.company_id, publishable=False,
+        tenant_id=other.id, version=99,
+    )
+    try:
+        decided = approval.apply_approval_decision(db, thesis_id, "approve", via="api")
+        assert decided.status == "published"
+    finally:
+        db.delete(model)
+        db.delete(other)
+        db.commit()
