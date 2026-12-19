@@ -656,7 +656,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     /** Regla con un PATCH de silencio/reactivacion en curso. */
     const [snoozing, setSnoozing] = useState<string | null>(null);
     /** Reintentar desde el toast: referencias al ultimo render (fecha elegida y guarda de busy actuales). */
-    const snoozeRef = useRef<() => Promise<void>>(async () => {});
+    const snoozeRef = useRef<(expected?: { id: string; until: string }) => Promise<void>>(async () => {});
     const reactivateRef = useRef<(alert: Alert) => Promise<void>>(async () => {});
     /** Alertas disparadas con accion de triaje en curso. Por alerta, no
      *  global: descartar una no debe deshabilitar los botones de las
@@ -1350,10 +1350,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     };
 
     /** Silencia la regla hasta el final del día elegido (o la reactiva). */
-    const handleSnooze = async () => {
+    const handleSnooze = async (expected?: { id: string; until: string }) => {
         if (!mayMutate()) return;
         if (!snoozeTarget || snoozing) return;
         const until = endOfLocalDay(snoozeDate);
+        if (expected && (snoozeTarget._id !== expected.id || until !== expected.until)) return;
         if (!until || Date.parse(until) <= Date.now()) {
             toast.error(ti('alerts.snooze.invalid'));
             return;
@@ -1366,7 +1367,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             toast.success(ti('alerts.toast.snoozed', { date: f.formatUserDate(snoozeDate) }));
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
-            showErrorToast(error, { onRetry: () => void snoozeRef.current() });
+            const expected = { id: snoozeTarget._id, until };
+            showErrorToast(error, { onRetry: () => void snoozeRef.current(expected) });
         } finally {
             setSnoozing(null);
         }
@@ -1981,7 +1983,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 </Button>
                                 <Button
                                     type="button"
-                                    onClick={handleSnooze}
+                                    onClick={() => void handleSnooze()}
                                     disabled={snoozing !== null}
                                     aria-busy={snoozing !== null}
                                     title={snoozing !== null ? ti('alerts.disabledBusy') : undefined}
