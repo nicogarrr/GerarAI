@@ -29,6 +29,7 @@ from app.services.news_relevance import (
     effective_requires_update,
     headline_cites_alias_term,
     headline_cites_company,
+    headline_other_listed_entity_only,
     headline_place_only,
     headline_sibling_class_only,
     headline_subsidiary_brand_only,
@@ -262,6 +263,15 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     # cotización en noticia de esta ficha.
     if headline_sibling_class_only(company.ticker, company.name, headline):
         return True
+    # Filial cotizada / preferentes de la filial (BEP/BPY en la ficha
+    # de BN, re-test 2026-12-19): especifica otro valor del grupo y
+    # nunca nombra a la matriz; el vínculo «sobre» por la marca
+    # compartida no la convierte en noticia material de esta ficha.
+    if headline_other_listed_entity_only(
+        company.ticker, company.name, headline,
+        aliases=_verified_aliases(company),
+    ):
+        return True
     # Marca filial/franquicia tangencial (BRK.B, auditoría 2026-12-17):
     # «Berkshire Hathaway HomeServices …» solo cita a la matriz como
     # prefijo de otra entidad y sin señal material es ruido local de la
@@ -335,6 +345,7 @@ def _served_requires_update(event: NewsEvent) -> bool:
         headline=original_headline(event),
         source_tier=persisted.get("source_tier"),
         portfolio_weight=persisted.get("portfolio_weight"),
+        source=event.source,
     )
 
 
@@ -359,7 +370,8 @@ def _promote_material_representative(group: StoryGroup, company_by_id: dict) -> 
 
     def tier(event: NewsEvent) -> int:
         persisted = (event.metadata_ or {}).get("assessment") or {}
-        return news_genre_tier(original_headline(event), persisted.get("source_tier"))
+        return news_genre_tier(
+            original_headline(event), persisted.get("source_tier"), event.source)
 
     rep_tier = tier(group.event)
     if rep_tier == 0:
@@ -433,7 +445,8 @@ def _cluster_served_fields(
 
     def tier(event: NewsEvent) -> int:
         persisted = (event.metadata_ or {}).get("assessment") or {}
-        return news_genre_tier(original_headline(event), persisted.get("source_tier"))
+        return news_genre_tier(
+            original_headline(event), persisted.get("source_tier"), event.source)
 
     best_tier = min(tier(event) for event in events)
     contributing = [event for event in events if tier(event) == best_tier]

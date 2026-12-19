@@ -652,7 +652,7 @@ class NewsService:
             # abre revisión hasta que una fuente primaria lo corrobore.
             # Sin titular de fuente (análisis manual) manda el arranque
             # del texto, que es donde el género se declara.
-            genre = opinion_list_rumor_reason(source_headline or text[:300])
+            genre = opinion_list_rumor_reason(source_headline or text[:300], source)
             if genre is not None:
                 genre_kind, genre_pattern = genre
                 genre_cap = (

@@ -30,6 +30,10 @@ from app.services.connectors.base import ConnectorItem, ConnectorResult
 from app.services.english_frequent_words import FREQUENT_ENGLISH_WORDS
 
 # Re-exportado: la ruta de noticias lo importa desde este carril.
+from app.services.news_relevance import (
+    headline_other_listed_entity_only,
+    headline_place_only,
+)
 from app.services.news_relevance import is_analyst_action_headline as is_analyst_action_headline
 from app.services.spcx_news_identity import is_spacex_listing, spcx_matches_listing
 
@@ -513,6 +517,17 @@ def company_mentioned(company, text: str, evidence_level, aliases: Sequence[Alia
         return False
     if evidence_level(company.ticker, company.name, text) > 0:
         return True
+    # La marca suelta también es topónimo y prefijo de filial cotizada:
+    # «Brookfield boys basketball…», «Vendors sought for Brookfield
+    # festival» o «Brookfield Renewable Partners (NYSE: BEP)…» citaban
+    # a BN por la palabra-marca (re-test 2026-12-19). Si TODA mención
+    # distintiva es forma de lugar o de otro valor del grupo sin
+    # mención de matriz, no hay cita de esta empresa, la traiga el
+    # alias o la marca.
+    if headline_place_only(company.ticker, company.name, text):
+        return False
+    if headline_other_listed_entity_only(company.ticker, company.name, text):
+        return False
     if aliases and alias_hit(text, aliases) is not None:
         return True
     terms = list(_verified_aliases(company))

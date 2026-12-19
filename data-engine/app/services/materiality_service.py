@@ -12,6 +12,8 @@ from app.services.llm_router import route_model
 from app.services.news_relevance import (
     ANALYST_MAX_MATERIALITY,
     genre_materiality_cap,
+    headline_other_listed_entity_only,
+    headline_place_only,
     is_analyst_action_headline,
     news_genre_tier,
 )
@@ -259,9 +261,18 @@ POSITIONS_SNAPSHOT_KEY = "materiality_positions_snapshot"
 
 
 def mentions_company(text: str, company: Company | None) -> bool:
-    """El texto cita el ticker o una palabra distintiva del nombre de la empresa."""
+    """El texto cita el ticker o una palabra distintiva del nombre de la empresa.
+
+    El token compartido con el topónimo o con una filial cotizada no
+    cita a la empresa: «Brookfield boys basketball…» o la distribución
+    de BEP no hacen material para BN el vocabulario de esa noticia.
+    """
     if company is None:
         return True
+    if headline_place_only(company.ticker, company.name, text):
+        return False
+    if headline_other_listed_entity_only(company.ticker, company.name, text):
+        return False
     folded = _fold(text or "")
     ticker = (company.ticker or "").strip().lower()
     if ticker and re.search(rf"(?<![a-z0-9]){re.escape(ticker)}(?![a-z0-9])", folded):
@@ -452,11 +463,11 @@ class MaterialityService:
         # dejando el flag incoherente en cada superficie que lo lee.
         # Mismo techo que effective_materiality (genre_materiality_cap);
         # sin titular (análisis manual) no hay género que declarar.
-        genre_cap = genre_materiality_cap(headline, source_tier.key) if headline else None
+        genre_cap = genre_materiality_cap(headline, source_tier.key, source) if headline else None
         if genre_cap is not None and materiality > genre_cap:
             materiality = int(genre_cap)
             reasons.append(f"genero editorial sin hecho => max {int(genre_cap)}")
-        opinion_or_list = bool(headline) and news_genre_tier(headline, source_tier.key) == 2
+        opinion_or_list = bool(headline) and news_genre_tier(headline, source_tier.key, source) == 2
         materiality = max(1, min(materiality, 10))
         requires_update = materiality >= 7 or (portfolio_weight >= 0.10 and materiality >= 6)
         if analyst_note or opinion_or_list or (body_only and not critical_hits):

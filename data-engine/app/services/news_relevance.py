@@ -326,7 +326,26 @@ _GENRE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("opinion", "valuation_verdict", re.compile(
         r"\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b"
         r"|\b(?:overvalued|undervalued)\s+stock\b"
-        r"|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b",
+        r"|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b"
+        # Veredictos de valoración que escapaban (re-test 2026-12-19:
+        # opinión RKLB «crítica» por encima del cierre de adquisición
+        # «alta»): «priced for perfection», valoración estirada o
+        # acciones caras/baratas son juicio editorial, no hecho. El
+        # productor ya los marcaba dirección negativa sin género, y
+        # esa combinación (materialidad alta + negativo) es justo la
+        # que fabrica una crítica sin evento confirmado.
+        r"|\bpriced\s+for\s+perfection\b"
+        r"|\b(?:stretched|rich|full|demanding)\s+valuation\b"
+        r"|\bvaluation\s+(?:concern|risk|is\s+(?:stretched|rich|full))\b"
+        r"|\b(?:shares?|stock)\s+(?:is|are|looks?|seems?)\s+(?:still\s+)?"
+        r"(?:overpriced|underpriced|fully\s+valued|too\s+expensive|"
+        r"too\s+cheap|not\s+worth)\b"
+        r"|\bcase\s+(?:against|for)\s+(?:owning|buying|selling)\b"
+        r"|\bupside\s+(?:is\s+)?(?:limited|capped)\b"
+        r"|\brisk[/ ]reward\s+(?:is\s+)?(?:unattractive|poor|unfavorable|"
+        r"unfavourable)\b"
+        r"|\bprecio\s+(?:exigente|descontado)\b"
+        r"|\bvaloraci[oó]n\s+(?:exigente|estirada|ajustada)\b",
         re.IGNORECASE)),
     ("opinion", "buy_sell_verdict", re.compile(
         r"\btime\s+to\s+(?:sell|buy|trim|exit)\b"
@@ -393,12 +412,55 @@ _GENRE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
 )
 
 
-def opinion_list_rumor_reason(headline: str | None) -> tuple[str, str] | None:
+# Plataformas cuyo contenido por defecto es opinión de contribuyentes
+# o análisis editorial, no crónica: la misma pieza que en Reuters sería
+# noticia, ahí es un veredicto sin hecho nuevo salvo que el titular
+# declare el hecho duro con su verbo. Son tier_5 (proveedor de datos),
+# así que el techo por calidad de fuente no las capa y una opinión con
+# vocabulario material salía crítica (re-test 2026-12-19, RKLB).
+_OPINION_PLATFORM_SOURCE = re.compile(
+    r"\b(?:seeking\s*alpha|motley\s*fool|fool\.com|simply\s*wall\s*st|"
+    r"gurufocus|zacks|24/7\s*wall\s*st|investorplace|barchart)\b",
+    re.IGNORECASE,
+)
+# Hecho duro declarado en el titular: rescata la pieza de una plataforma
+# de opinión (y solo eso; mencionar «earnings» de pasada no rescata).
+_HARD_FACT_HEADLINE = re.compile(
+    r"\b(?:reports?|reported|beats?|miss(?:es|ed)?|tops?|presenta|"
+    r"publica)\b[^.?!]{0,40}\b(?:earnings|revenue|estimates|results|"
+    r"resultados|ingresos|beneficio)\b"
+    r"|\b(?:cuts?|raises?|lowers?|withdraws?|recorta|eleva|rebaja)\b"
+    r"[^.?!]{0,30}\b(?:guidance|outlook|forecast|previsiones|dividend|"
+    r"dividendo)\b"
+    r"|\b(?:announces?|agrees?|completes?|closes?|anuncia|acuerda|"
+    r"cierra|completa)\b[^.?!]{0,50}\b(?:acquisition|merger|buyback|"
+    r"dividend|contract|adquisici[oó]n|fusi[oó]n|recompra|dividendo|"
+    r"contrato)\b"
+    r"|\b(?:files?|filed|presents?)\b[^.?!]{0,30}\b(?:8-k|10-q|10-k|"
+    r"20-f|6-k)\b"
+    r"|\b(?:bankruptcy|quiebra|fraud\s+charges?|lawsuit|demanda|"
+    r"layoffs?|despidos|recall|resign\w*|dimite|dimisi[oó]n|"
+    r"fda\s+(?:approv\w+|reject\w+)|aprobaci[oó]n\s+de\s+la\s+fda)\b",
+    re.IGNORECASE,
+)
+
+
+def is_opinion_platform_source(source: str | None) -> bool:
+    """Fuente cuyo género por defecto es opinión/análisis editorial."""
+    return bool(source and _OPINION_PLATFORM_SOURCE.search(source))
+
+
+def opinion_list_rumor_reason(
+    headline: str | None, source: str | None = None,
+) -> tuple[str, str] | None:
     """(género, patrón) si el titular es opinión/lista/rumor, o None.
 
     Solo el titular: el género lo declara el titular, y buscar en el
     cuerpo marcaría crónicas que citan una opinión ajena. Un hecho duro
-    («X cuts guidance», «X files 8-K») no casa ningún patrón.
+    («X cuts guidance», «X files 8-K») no casa ningún patrón. Con
+    `source` de plataforma de opinión, el titular sin hecho duro
+    declarado es opinión aunque no traiga veredicto explícito: la
+    procedencia es parte del género.
     """
     text = (headline or "").strip()
     if not text:
@@ -408,6 +470,8 @@ def opinion_list_rumor_reason(headline: str | None) -> tuple[str, str] | None:
             return genre, name
     if is_analyst_action_headline(text):
         return "analyst", "analyst_action"
+    if is_opinion_platform_source(source) and not _HARD_FACT_HEADLINE.search(text):
+        return "opinion", "opinion_platform_source"
     return None
 
 
@@ -417,6 +481,7 @@ def _is_primary_tier(source_tier: str | None) -> bool:
 
 def genre_materiality_cap(
     headline: str | None, source_tier: str | None = None,
+    source: str | None = None,
 ) -> float | None:
     """Techo de materialidad por género editorial, o None si es un hecho.
 
@@ -427,7 +492,7 @@ def genre_materiality_cap(
     rumor."""
     if _is_primary_tier(source_tier):
         return None
-    genre = opinion_list_rumor_reason(headline)
+    genre = opinion_list_rumor_reason(headline, source)
     if genre is None:
         return None
     if genre[0] == "rumor":
@@ -437,7 +502,10 @@ def genre_materiality_cap(
     return float(PROMOTIONAL_NOISE_MAX_MATERIALITY)
 
 
-def news_genre_tier(headline: str | None, source_tier: str | None = None) -> int:
+def news_genre_tier(
+    headline: str | None, source_tier: str | None = None,
+    source: str | None = None,
+) -> int:
     """Jerarquía editorial para elegir representante de una historia:
     0 hecho material, 1 rumor/nota de analista, 2 opinión/lista.
 
@@ -447,7 +515,7 @@ def news_genre_tier(headline: str | None, source_tier: str | None = None) -> int
     de la opinión, el hecho escondido en coverage)."""
     if _is_primary_tier(source_tier):
         return 0
-    genre = opinion_list_rumor_reason(headline)
+    genre = opinion_list_rumor_reason(headline, source)
     if genre is None:
         return 0
     return 1 if genre[0] in ("rumor", "analyst") else 2
@@ -456,7 +524,7 @@ def news_genre_tier(headline: str | None, source_tier: str | None = None) -> int
 def effective_requires_update(
     requires_update: bool | None, effective_score: float | None, *,
     headline: str | None, source_tier: str | None = None,
-    portfolio_weight: float | None = None,
+    portfolio_weight: float | None = None, source: str | None = None,
 ) -> bool:
     """requires_update servido, coherente con la materialidad servida.
 
@@ -469,9 +537,9 @@ def effective_requires_update(
     (>=7, o >=6 con peso en cartera >=10 %)."""
     if not requires_update:
         return False
-    if news_genre_tier(headline, source_tier) == 2:
+    if news_genre_tier(headline, source_tier, source) == 2:
         return False
-    genre = None if _is_primary_tier(source_tier) else opinion_list_rumor_reason(headline)
+    genre = None if _is_primary_tier(source_tier) else opinion_list_rumor_reason(headline, source)
     if genre is not None and genre[0] == "analyst":
         return False
     if effective_score is None:
@@ -521,6 +589,11 @@ def company_is_central(
     # de GOOGL): cita al emisor, pero no a ESTA cotización; no es central
     # para ella aunque nombre al emisor muchas veces.
     if headline_sibling_class_only(ticker, name, headline):
+        return False
+    # Otra cotización/valor del grupo (filial cotizada, preferentes de
+    # la filial) sin mención de matriz: no abre revisión de ESTA ficha
+    # aunque el hecho sea material para ese otro valor.
+    if headline_other_listed_entity_only(ticker, name, headline):
         return False
     tk = re.escape((ticker or "").upper())
 
@@ -667,7 +740,17 @@ _PLACE_SUFFIX = (
     r"crime|real estate|homes|apartments|restaurants|events|"
     r"family|native|football|basketball|baseball|soccer|athletics|"
     r"taxes|budget|zoning|parque|iglesia|hospital|tr[aá]fico|"
-    r"delincuencia|inmobiliaria|eventos|familia)"
+    r"delincuencia|inmobiliaria|eventos|familia|"
+    # Re-test 2026-12-19: deporte escolar («Brookfield boys/girls/
+    # varsity basketball»), vendedores y feria local («Brookfield
+    # vendors/farmers market/craft fair») y suceso policial con el
+    # lugar como adjetivo («Brookfield police chase» ya casaba por
+    # police; «Brookfield robbery/arrest» no). Ninguna es forma
+    # societaria ni verbo de la empresa.
+    r"boys|girls|varsity|junior varsity|men'?s|women'?s|"
+    r"vendors?|farmers market|craft fair|festival|parade|"
+    r"robbery|burglary|arrests?|shooting|stabbing|homicide|theft|"
+    r"vendedores|feria|fiestas|robo|atraco|detenidos?)"
 )
 
 
@@ -737,7 +820,9 @@ def _strip_place_mentions(text: str, terms: list[str]) -> str:
         out = re.sub(
             rf"\b(?:in|near|outside|en|cerca\s+de)\s+{t}\s+"
             rf"(?:crash|fire|flood|shooting|accident|incendio|accidente|"
-            rf"injures?|kills?|dies|road|traffic)\b",
+            rf"injures?|kills?|dies|road|traffic|robbery|burglary|"
+            rf"stabbing|homicide|theft|arrests?|investigation|"
+            rf"festival|fair|parade|vendors?|police|school)\b",
             " ", out, flags=re.IGNORECASE)
         # Dateline en mayúsculas y estado sin coma (re-test 304d5179):
         # «BROOKFIELD — City council approves…», «Brookfield WI
@@ -760,8 +845,9 @@ def _strip_place_mentions(text: str, terms: list[str]) -> str:
         # La continuación financiera («shares in Brookfield rose») no
         # está en la lista y sigue citando.
         out = re.sub(
-            rf"\b(?:in|near|at|outside)\s+{t}\s+(?:on|this|next|after|"
-            rf"before|during|for\s+the|draws|hosts|welcomes|celebrates)\b",
+            rf"\b(?:in|near|at|outside|for)\s+{t}\s+(?:on|this|next|after|"
+            rf"before|during|for\s+the|draws|hosts|welcomes|celebrates|"
+            rf"festival|fair|parade|event|vendors?)\b",
             " ", out, flags=re.IGNORECASE)
         out = re.sub(
             rf"\b(?:en|cerca\s+de)\s+{t}\s+(?:este|esta|el\s+pr[oó]ximo|"
@@ -811,7 +897,8 @@ _CORPORATE_SUFFIX = (
 _MARKET_SENTENCE = re.compile(
     r"\b(?:shares?|stock|dividend|earnings|guidance|analysts?|price target|"
     r"buyback|NYSE|NASDAQ|acciones|bolsa|dividendo|precio objetivo|"
-    r"recompra)\b",
+    r"recompra|acquisition|merger|takeover|adquisici[oó]n|fusi[oó]n|"
+    r"deliveries|production|backlog|entregas|producci[oó]n)\b",
     re.IGNORECASE,
 )
 
@@ -1053,6 +1140,10 @@ def headline_cites_company(
     # cotización.
     if headline_sibling_class_only(ticker, name, text):
         return False
+    # Filial cotizada / preferentes de la filial sin mención de matriz
+    # ni de este ticker: cita a otro valor del grupo, no a esta ficha.
+    if headline_other_listed_entity_only(ticker, name, text, aliases):
+        return False
     tk = (ticker or "").upper()
     if tk:
         if re.search(rf"\${re.escape(tk)}\b", text, flags=re.IGNORECASE):
@@ -1105,6 +1196,7 @@ _ENTITY_SUFFIX_WORDS = {
     "capital", "ventures", "partners", "management", "services",
     "solutions", "technologies", "systems", "networks", "media",
     "entertainment", "foods", "beverages", "retail", "stores",
+    "partnership", "preferred", "units",
 }
 _ENTITY_SUFFIX_PHRASES = (
     "asset management", "wealth management", "consumer finance",
@@ -1225,6 +1317,115 @@ def headline_subsidiary_brand_only(
     return subsidiary > 0 and standalone == 0
 
 
+# --- Filial cotizada / otro valor del grupo (re-test 2026-12-19: BN) ---
+# «Brookfield Renewable Partners (NYSE: BEP) declares distribution» y
+# las preferentes de la filial salían como noticia MATERIAL de BN: la
+# señal material (dividendo/distribución) rescataba la marca filial y
+# el token compartido citaba a la matriz. Regla general, sin mapa de
+# filiales: si el titular especifica OTRA cotización (cashtag, bolsa:
+# ticker o ticker entre paréntesis distinto del propio) o la forma de
+# valor de la filial (preferentes, units, distribución de la
+# partnership) y nunca nombra a la matriz (nombre completo, forma
+# societaria propia o ticker propio), es noticia de ese otro valor,
+# no de esta ficha. Si nombra a la matriz («Brookfield Corporation
+# anuncia que su filial…», «BN shares…») entra como antes; y un hecho
+# material de filial sin forma de valor ni otra cotización («…Asset
+# Management closes $5B fund») conserva el rescate anterior.
+_LISTED_SECURITY_FORM = re.compile(
+    r"\bpreferred\s+(?:shares?|stock|units?|securities)\b"
+    r"|\b(?:declares?|announces?|pays?)\b[^.?!]{0,40}\bdistribution\b"
+    r"|\bdistribution\s+(?:declared|announced|of\s+\$)\b"
+    r"|\bpartners?\s+l\.?\s?p\.?\b|\bpartnership\s+units?\b"
+    r"|\bacciones\s+preferentes\b|\bparticipaciones\s+preferentes\b",
+    re.IGNORECASE,
+)
+_PARENT_CORPORATE_FORM = (
+    r"(?:corporation|corp|inc|company|plc|holdings|group|sa|ag|nv|se)"
+)
+
+
+def _has_parent_mention(
+    ticker: str | None, name: str | None, text: str | None,
+    aliases: tuple[str, ...] = (),
+) -> bool:
+    """Mención de la matriz como tal: ticker propio en contexto, nombre
+    completo o token distintivo con su forma societaria («Brookfield
+    Corporation», «Banco Santander»). El token desnudo no basta: es el
+    que comparte con la filial y con el topónimo."""
+    body = text or ""
+    if not body.strip():
+        return False
+    own = (ticker or "").strip().upper()
+    if own:
+        strong, weak = _ticker_context_tokens(body)
+        if own in strong or own in weak:
+            return True
+    words = [w for w in re.split(r"\W+", name or "") if w]
+    phrase = " ".join(
+        w for w in words if w.lower().strip(".") not in _NAME_NOISE
+    )
+    if len(phrase.split()) >= 2 and _count_mentions([phrase], body) > 0:
+        return True
+    for term in distinctive_terms(ticker, name, aliases):
+        if " " in term:
+            continue
+        if re.search(
+            rf"(?<!\w){re.escape(term)}\s+{_PARENT_CORPORATE_FORM}\b",
+            body, flags=re.IGNORECASE,
+        ):
+            return True
+    return False
+
+
+def headline_other_listed_entity_only(
+    ticker: str | None, name: str | None, headline: str | None,
+    aliases: tuple[str, ...] = (),
+) -> bool:
+    """El titular es de otra cotización/valor del grupo, no de esta.
+
+    Como `headline_sibling_class_only` pero entre entidades distintas
+    que comparten el token de marca: especifica otro ticker o la forma
+    de valor de la filial y nunca nombra a la matriz ni a este ticker.
+    """
+    text = (headline or "").strip()
+    own = (ticker or "").strip().upper()
+    if not text or not own:
+        return False
+    # La etiqueta de feed con el ticker propio no es mención de matriz.
+    body = re.sub(
+        rf"^\s*\$?{re.escape(own)}\s*[:\-–]\s*", "", text, flags=re.IGNORECASE,
+    )
+    if _has_parent_mention(ticker, name, body, aliases):
+        return False
+    bases = sorted(
+        {t for t in distinctive_terms(ticker, name, aliases) if t},
+        key=len, reverse=True,
+    )
+    if not bases:
+        return False
+    occupied: list[tuple[int, int]] = []
+    subsidiary = 0
+    standalone = 0
+    for base in bases:
+        for match in re.finditer(
+            rf"(?<!\w){re.escape(base)}(?!\w)", body, flags=re.IGNORECASE,
+        ):
+            span = (match.start(), match.end())
+            if any(span[0] < end and start < span[1] for start, end in occupied):
+                continue
+            occupied.append(span)
+            if _entity_suffix_follows(body[match.end():]):
+                subsidiary += 1
+            else:
+                standalone += 1
+    if subsidiary == 0 or standalone > 0:
+        return False
+    strong, _weak = _ticker_context_tokens(body)
+    if {token for token in strong if token != own}:
+        return True
+    return bool(_LISTED_SECURITY_FORM.search(body))
+
+
 def company_is_relevant(
     ticker: str | None, name: str | None, *, headline: str | None,
     summary: str | None, aliases: tuple[str, ...] = (),
@@ -1237,10 +1438,21 @@ def company_is_relevant(
     entra. Sin nombre ni alias conocidos no se puede afirmar relevancia
     por texto: solo el ticker con contexto (headline_cites_company).
     """
+    # Filial cotizada / otro valor del grupo: solo entra si el resumen
+    # nombra a la matriz como tal (nombre completo o ticker propio);
+    # repetir la marca de la filial no la convierte en noticia suya.
+    if headline_other_listed_entity_only(
+        ticker, name, headline, aliases,
+    ) and not _has_parent_mention(ticker, name, summary, aliases):
+        return False
     # Marca filial tangencial: la cita es solo el prefijo de otra entidad
     # («Berkshire Hathaway HomeServices…») sin señal material; ni el
     # titular ni un resumen que repite la marca la hacen noticia suya.
-    if headline_subsidiary_brand_only(ticker, name, headline, summary, aliases):
+    # Un resumen que nombra a la matriz como tal sí la rescata (es el
+    # mismo rescate que el de la filial cotizada de arriba).
+    if headline_subsidiary_brand_only(
+        ticker, name, headline, summary, aliases,
+    ) and not _has_parent_mention(ticker, name, summary, aliases):
         return False
     if headline_cites_company(ticker, name, headline, aliases):
         return True
@@ -1272,6 +1484,15 @@ def company_is_relevant(
     # Danone→BN heredadas bajo el ticker equivocado).
     lead = body[:240]
     if _count_mentions(terms, lead) < 1:
+        return False
+    # Protagonista solo por repetición del token desnudo no basta: el
+    # resumen de la noticia local (vendedores, policía, deporte) y el
+    # de otra empresa (Danone/Mars citando el token de pasada) lo
+    # repetían tres veces sin una sola mención corporativa. Sin cita
+    # en el titular, el resumen debe traer la mención inequívoca:
+    # nombre completo, forma societaria, ticker en contexto o frase
+    # de mercado/operación con el token.
+    if not _has_corporate_mention(ticker, terms, body):
         return False
     # Protagonista del resumen, pero especificando solo la clase hermana
     # («Alphabet Class C shares…» tres veces, nunca GOOGL/Class A): es
@@ -1491,7 +1712,7 @@ def effective_materiality(
         result = min(result, float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
     elif is_generic_market_headline(headline):
         result = min(result, GENERIC_MARKET_MAX_MATERIALITY)
-    genre_cap = genre_materiality_cap(headline, source_tier)
+    genre_cap = genre_materiality_cap(headline, source_tier, source)
     if genre_cap is not None:
         result = min(result, genre_cap)
     cap = _source_quality_cap(source_tier, source_trust_score)

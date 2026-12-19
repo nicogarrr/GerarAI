@@ -276,6 +276,8 @@ _GENERIC_NEWS = re.compile(
 )
 _MATERIAL_EVENT = re.compile(
     r"\b(?:earnings|revenue|guidance|merger|acquisition|takeover|bankruptcy|"
+    r"fraud|halt|default|delist\w*|going concern|restatement|dilution|"
+    r"offering|sec charges?|"
     r"lawsuit|antitrust|fda|approval|dividend|buyback|layoffs?|recall|"
     r"investigat\w*|resign\w*|contract|resultados|ingresos|"
     r"beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|"
@@ -545,7 +547,7 @@ def _genre_cap(row: TriageRow) -> str | None:
     text = _evidence_headline(row)
     if not text:
         return None
-    genre = opinion_list_rumor_reason(text)
+    genre = opinion_list_rumor_reason(text, row.source_name)
     if genre is not None:
         # Opinión/lista: materialidad <=2 en Noticias => baja aquí.
         # Rumor/analista: materialidad <=6 => alta como mucho.
@@ -829,6 +831,23 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     genre_cap = _genre_cap(row)
     if genre_cap is not None:
         severity = _cap(severity, genre_cap)
+    if (
+        severity == "critical"
+        and not row.user_rule
+        and not row.event_form
+        and _family(alert_type) == "news"
+        and not _MATERIAL_EVENT.search(_evidence_headline(row))
+        and not _ADVERSE_HEADLINE.search(_evidence_headline(row))
+        and not _POSITIVE_HEADLINE.search(_evidence_headline(row))
+    ):
+        # Crítica solo con hecho material confirmado en el titular (o
+        # filing enlazado): la materialidad por vocabulario del cuerpo
+        # y la dirección negativa del productor convertían una opinión
+        # («priced for perfection», 10-dic) en crítica por encima del
+        # cierre confirmado de una adquisición (18-dic, alta por ser
+        # positivo). Sin hecho declarado en el titular es, como mucho,
+        # alta: se lee hoy, no alarma como riesgo confirmado.
+        severity = "high"
     # La tesis no degrada por genérica/rutinaria como una noticia suelta
     # (la regla ya filtró el hecho), pero sí pasa la puerta de titular
     # de abajo. Espejo de displaySeverity; sin el espejo la campana y
