@@ -72,6 +72,51 @@ describe('AnalystTargetLine: reintento tras timeout o error (A11, cartera)', () 
         expect(container.textContent).toContain('1.000,00');
     });
 
+    it('transitorio del lote (no disponible/fetch_failed): motivo visible y Reintentar recupera el consenso', async () => {
+        // El lote resuelve «no disponible» por presupuesto como DATO:
+        // antes era un N/D mudo (motivo solo en el title) sin reintento,
+        // mientras la ficha enseñaba el consenso de la misma empresa.
+        mocked.mockResolvedValueOnce({
+            'ASTS:': {
+                status: 'unavailable', mean: null, currency: null, firms: 0,
+                fetchedAt: null, source: 'Yahoo Finance', note: null, noteCode: 'fetch_failed',
+            },
+        });
+        mocked.mockResolvedValueOnce({ 'ASTS:': value });
+        const { container } = render(<AnalystTargetLine symbol="ASTS" currency="USD" referencePrice={800} />);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(container.textContent).toContain('N/D');
+        expect(container.textContent).toContain('No se pudo consultar el consenso ahora');
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        });
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(mocked).toHaveBeenCalledTimes(2);
+        expect(container.textContent).toContain('1.000,00');
+        expect(container.textContent).not.toContain('N/D');
+    });
+
+    it('un transitorio no queda cacheado: el siguiente montaje vuelve a pedir el consenso', async () => {
+        mocked.mockResolvedValueOnce({ 'ASTS:ASTS': null });
+        const first = render(<AnalystTargetLine symbol="ASTS" quoteSymbol="ASTS" currency="USD" referencePrice={800} />);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(first.container.textContent).toContain('N/D');
+        first.unmount();
+        mocked.mockResolvedValueOnce({ 'ASTS:ASTS': value });
+        const second = render(<AnalystTargetLine symbol="ASTS" quoteSymbol="ASTS" currency="USD" referencePrice={800} />);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(mocked).toHaveBeenCalledTimes(2);
+        expect(second.container.textContent).toContain('1.000,00');
+    });
+
     it('sin dato (no hay consenso) sigue siendo N/D sin botón de reintento', async () => {
         // Sin consenso no hay nada que reintentar: el N/D es el dato.
         mocked.mockResolvedValueOnce({ 'ASTS:ASTS': { ...value, mean: null } });

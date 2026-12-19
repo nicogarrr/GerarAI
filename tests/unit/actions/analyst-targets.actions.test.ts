@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { researchRequest, getResearchCompanyBasics, quoteSymbolFor } = vi.hoisted(() => ({
+const { researchRequest, getResearchCompanyBasics, getResearchCompaniesBasics, quoteSymbolFor } = vi.hoisted(() => ({
     researchRequest: vi.fn(),
     getResearchCompanyBasics: vi.fn(),
+    getResearchCompaniesBasics: vi.fn(),
     quoteSymbolFor: vi.fn(),
 }));
 vi.mock('@/lib/research/client', () => ({ researchRequest }));
-vi.mock('@/lib/actions/market-workspace.actions', () => ({ getResearchCompanyBasics }));
+vi.mock('@/lib/actions/market-workspace.actions', () => ({ getResearchCompanyBasics, getResearchCompaniesBasics }));
 vi.mock('@/lib/market/quote-symbol', () => ({ quoteSymbolFor }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 
@@ -118,5 +119,53 @@ describe('getListingAnalystTargetsBatch', () => {
         expect(out['AAPL:AAPL']).toMatchObject({ status: 'available', mean: 185.5 });
         // La lenta resuelve «no disponible» por fallo de lectura, no «sin objetivos».
         expect(out['SLOW:SLOW']).toMatchObject({ status: 'unavailable', mean: null, noteCode: 'fetch_failed' });
+    });
+
+    it('sin listado (cartera): UNA llamada agregada de basics para todas las filas, no un basics por fila', async () => {
+        // El basics individual reintenta 4 s + 12 s: dentro del
+        // presupuesto de fila caía a «no disponible» y Posiciones
+        // pintaba N/D mientras la ficha enseñaba el consenso.
+        getResearchCompaniesBasics.mockResolvedValue({
+            AAA: { exchange: 'NASDAQ', currency: 'USD' },
+            BBB: { exchange: 'BME', currency: 'EUR' },
+        });
+        quoteSymbolFor.mockImplementation((basics: { exchange?: string } | null, ticker: string) =>
+            basics?.exchange === 'BME' ? `${ticker}.MC` : ticker);
+        researchRequest.mockResolvedValue({
+            status: 'available', currency: 'USD', consensus: { mean: 53.32 }, rows: [{}],
+        });
+        const out = await getListingAnalystTargetsBatch([{ symbol: 'AAA' }, { symbol: 'BBB' }]);
+        expect(getResearchCompaniesBasics).toHaveBeenCalledTimes(1);
+        expect(getResearchCompaniesBasics).toHaveBeenCalledWith(['AAA', 'BBB']);
+        expect(getResearchCompanyBasics).not.toHaveBeenCalled();
+        expect(out['AAA:']).toMatchObject({ status: 'available', mean: 53.32 });
+        expect(out['BBB:']).toMatchObject({ status: 'available', mean: 53.32 });
+        const paths = researchRequest.mock.calls.map((call) => String(call[0]));
+        expect(paths).toContain('/api/companies/AAA/analyst-targets');
+        expect(paths).toContain('/api/companies/BBB.MC/analyst-targets');
+    });
+
+    it('agregado presente pero símbolo sin listado verificado -> null sin consultar consenso; las demás filas entregan', async () => {
+        getResearchCompaniesBasics.mockResolvedValue({ AAA: { exchange: 'NASDAQ', currency: 'USD' } });
+        quoteSymbolFor.mockImplementation((basics: unknown, ticker: string) => (basics ? ticker : null));
+        researchRequest.mockResolvedValue({
+            status: 'available', currency: 'USD', consensus: { mean: 10 }, rows: [{}],
+        });
+        const out = await getListingAnalystTargetsBatch([{ symbol: 'AAA' }, { symbol: 'NOPE' }]);
+        expect(out['AAA:']).toMatchObject({ status: 'available', mean: 10 });
+        expect(out['NOPE:']).toBeNull();
+        expect(researchRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('agregado no disponible (null) -> vía por fila de siempre, acotada al lote', async () => {
+        getResearchCompaniesBasics.mockResolvedValue(null);
+        getResearchCompanyBasics.mockResolvedValue({ exchange: 'NASDAQ', currency: 'USD' });
+        quoteSymbolFor.mockReturnValue('AAA');
+        researchRequest.mockResolvedValue({
+            status: 'available', currency: 'USD', consensus: { mean: 10 }, rows: [{}],
+        });
+        const out = await getListingAnalystTargetsBatch([{ symbol: 'AAA' }]);
+        expect(getResearchCompanyBasics).toHaveBeenCalledWith('AAA');
+        expect(out['AAA:']).toMatchObject({ status: 'available', mean: 10 });
     });
 });
