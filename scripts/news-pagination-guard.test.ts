@@ -57,3 +57,29 @@ test('solo quedan carriles de fuentes: Gobierno se conserva y Social desaparece'
   assert.equal(flowEs.lane.government, 'Gobierno');
   assert.match(route, /retired_lane != "social"/);
 });
+
+test('?pagina estricto y compartido: nada de parseInt suelto en noticias ni en la ficha', () => {
+  const paging = readFileSync('lib/news-paging.ts', 'utf8');
+  assert.match(paging, /export function parseNewsPageParam/);
+  assert.match(paging, /NEWS_PAGE_MAX = 1000/);
+  assert.match(page, /parseNewsPageParam\(query\.pagina\)/);
+  assert.doesNotMatch(page, /Number\.parseInt\(firstSearchParam\(query\.pagina\)/);
+  const ficha = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+  assert.match(ficha, /parseNewsPageParam\(query\.pagina\)/);
+  assert.doesNotMatch(ficha, /Number\.parseInt\(query\.pagina/);
+});
+
+test('la landing de cotización no consume hueco: se descarta en el barrido, antes de cortar la página', () => {
+  assert.match(route, /def _is_quote_landing/);
+  assert.match(route, /if _is_quote_landing\(event\):\s+continue/);
+  // Mismo criterio estricto que la barrera del frontend (lib/news-landing.ts).
+  assert.match(route, /finance\\\.yahoo\\\.com\/quote\//);
+  assert.match(route, /Stock Price, News, Quote/);
+});
+
+test('página fuera de rango: vacío propio con retorno a la primera, no «carril sin noticias»', () => {
+  assert.match(flow, /emptyPageTitle/);
+  assert.match(flow, /emptyPageAction/);
+  assert.equal(flowEs.emptyPageAction, 'Volver a la primera página');
+  assert.match(flow, /aria-current="page"/);
+});
