@@ -4,11 +4,10 @@
 // next/dynamic desde UserDropdown: radix-menu + floating-ui (~30-40 KB min)
 // solo se descargan cuando el menú va a abrirse (preload en hover/focus del
 // trigger), no en la primera carga del shell autenticado.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuCheckboxItem,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
@@ -18,20 +17,17 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useRouter } from "next/navigation";
 import IntentLink from "@/components/layout/IntentLink";
 import { Button } from "@/components/ui/button";
-import { BrainCircuit, ChevronDown, Download, Eye, EyeOff, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { BrainCircuit, ChevronDown, Download, FlaskConical, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { signOut } from "@/lib/actions/auth.actions";
 import { lazyToast } from "@/lib/lazy-toast";
 import { runSignOut } from "@/lib/auth/sign-out-flow";
 import { clearPrivateViewsOnSignOut } from "@/lib/auth/private-view-cache";
 import { useT } from "@/lib/i18n/client";
-import { applyPrivacyMode, initPrivacyMode } from "@/lib/privacy-mode";
 
 const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initiallyOpen?: boolean }) => {
     const router = useRouter();
     const t = useT();
     const [open, setOpen] = useState(initiallyOpen);
-    const [privacyMode, setPrivacyMode] = useState(false);
-    useEffect(() => { setPrivacyMode(initPrivacyMode()); }, []);
     const handleSignOut = async () => {
         await runSignOut({
             signOut,
@@ -89,9 +85,8 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                         </div>
                     </div>
                 </DropdownMenuLabel>
-                {/* Sin «Ayuda» aquí: ya va en el pie del lateral (escritorio)
-                    y lo primero del cajón (móvil); en el menú de usuario era
-                    el tercer enlace al mismo sitio. */}
+                {/* Sin «Ayuda» aquí ni en el menú lateral/cajón móvil
+                    (orden 2026-12-19): se abre desde su tarjeta en Ajustes. */}
                 <DropdownMenuSeparator className="bg-theme-separator/50" />
                 <DropdownMenuItem
                     asChild
@@ -140,20 +135,8 @@ const UserDropdownMenu = ({ user, initiallyOpen = false }: { user: User; initial
                         {t('shell.user.security')}
                     </IntentLink>
                 </DropdownMenuItem>
-                <DropdownMenuCheckboxItem
-                    checked={privacyMode}
-                    onSelect={(event) => event.preventDefault()}
-                    onCheckedChange={(next) => {
-                        setPrivacyMode(next);
-                        applyPrivacyMode(next);
-                    }}
-                    className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
-                >
-                    {privacyMode
-                        ? <EyeOff aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />
-                        : <Eye aria-hidden="true" className="mr-2 hidden h-4 w-4 sm:block" />}
-                    {t('shell.user.privacyMode')}
-                </DropdownMenuCheckboxItem>
+                {/* Sin modo privacidad aquí: es un control de configuración
+                    y vive en Ajustes > Perfil (orden 2026-12-19). */}
                 <DropdownMenuItem
                     onClick={handleSignOut}
                     className="cursor-pointer max-sm:min-h-11 text-sm font-medium text-ink-heading transition-colors focus:text-accent-ink"
