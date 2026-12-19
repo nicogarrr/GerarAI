@@ -38,7 +38,7 @@ import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
 import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
 import { canonicalValueRank, contextualTags, extremeRatioSide, fairValueReading, valuationBreakdown, valueRankCoverage, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
 import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
-import { formatPriceProvenance } from '@/lib/market/price-provenance';
+import { formatPriceProvenance, priceSourceLabel } from '@/lib/market/price-provenance';
 import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
 import { WATCHLIST_MONITOR_TIMEOUT_MS, WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
@@ -221,7 +221,8 @@ async function AnalystTargetStream({ promise, stock }: {
     // Presupuesto corto: la línea (y su petición en cliente) no espera al FX;
     // si no llega, el objetivo sale en su divisa etiquetada, sin conversión.
     const fx = await withinBudget(promise.catch(() => null), 300).then((r) => r.value);
-    return <AnalystTargetLine discreetEmpty symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fx?.fxRates} baseCurrency={fx?.baseCurrency} />;
+    const locale = await getLocale();
+    return <AnalystTargetLine discreetEmpty symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} referencePriceProvenance={formatPriceProvenance({ source: stock.priceSource, timestamp: stock.priceKind === 'live' ? stock.priceTimestamp : null, date: stock.priceKind === 'close' ? stock.priceAsOf?.slice(0, 10) : null }, locale === 'en' ? 'en' : 'es')} fxRates={fx?.fxRates} baseCurrency={fx?.baseCurrency} />;
 }
 
 async function ThesisCoverageStream({ promise, formatNumber, t }: {
@@ -1248,13 +1249,14 @@ export default async function WatchlistPage({
                                         <TableCell data-col="price" className="block min-w-0 font-mono text-lg font-semibold text-gray-100 xl:table-cell xl:text-right">
                                             <span className="block font-sans text-sm font-normal text-gray-400 xl:hidden">{t('watchlist.page.sort.price')}</span>
                                             {stock.price === null || !Number.isFinite(stock.price) || stock.price <= 0 ? emptyCell(noQuoteReason(stock)) : (
-                                                <span title={[stock.priceSource, stock.priceKind === 'close' && stock.priceAsOf ? formatMarketDate(stock.priceAsOf) : null, stock.previousClose !== null && stock.previousClose !== undefined && Number.isFinite(stock.previousClose) ? `${t('research.headerQuote.previousClose')}: ${formatPriceCell(stock.previousClose, stock.currency)}` : null].filter(Boolean).join(' · ') || undefined}>{formatPriceCell(stock.price, stock.currency)}</span>
+                                                <span title={[priceSourceLabel(stock.priceSource), stock.priceKind === 'close' && stock.priceAsOf ? formatMarketDate(stock.priceAsOf) : null, stock.previousClose !== null && stock.previousClose !== undefined && Number.isFinite(stock.previousClose) ? `${t('research.headerQuote.previousClose')}: ${formatPriceCell(stock.previousClose, stock.currency)}` : null].filter(Boolean).join(' · ') || undefined}>{formatPriceCell(stock.price, stock.currency)}</span>
                                             )}
                                             {(() => {
-                                                // Sesión compacta por fila: solo «Cierre <fecha>»
-                                                // (+ antigüedad si la sesión es vieja); fuente y
-                                                // cierre anterior viven en el title del precio,
-                                                // no en una segunda línea que envuelve por fila.
+                                                // Sesión compacta por fila: «Cierre <fecha> · fuente»
+                                                // (+ antigüedad si la sesión es vieja). La fuente
+                                                // del cierre vivía solo en el title (invisible en
+                                                // móvil) y en crudo; el precio en vivo ya declara
+                                                // hora y fuente en su procedencia.
                                                 const provenance = stock.price === null || stock.priceKind !== 'live' ? null
                                                     : formatPriceProvenance({ source: stock.priceSource, timestamp: stock.priceTimestamp }, locale === 'en' ? 'en' : 'es');
                                                 const sessionDay = stock.priceAsOf?.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
@@ -1263,6 +1265,7 @@ export default async function WatchlistPage({
                                                 const parts = [
                                                     stock.priceKind === 'close' && stock.price !== null ? (stock.priceAsOf ? t('watchlist.page.closeOn', { date: formatMarketDate(stock.priceAsOf) }) : t('watchlist.page.closeUndated')) : null,
                                                     stale ? t('watchlist.page.sessionAge', { days: sessionAgeDays ?? 0 }) : null,
+                                                    stock.priceKind === 'close' ? priceSourceLabel(stock.priceSource) : null,
                                                     provenance,
                                                 ].filter(Boolean);
                                                 return parts.length ? <div className={`font-sans text-sm font-normal break-words text-gray-400`} title={stock.priceKind === 'live' && stock.priceTimestamp ? t('watchlist.page.priceTimeMadrid') : undefined}>{parts.join(' · ')}</div> : null;
