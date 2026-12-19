@@ -103,6 +103,16 @@ describe('PortfolioSummary', () => {
         fireEvent.click(screen.getByRole('button', { name: /Más información: Coste de las posiciones/ }));
         expect(screen.getAllByText(/Sin base de coste válida/)).toHaveLength(1);
     });
+    it('no pide corregir el coste cuando hay coste y solo falta la cotización', () => {
+        render(<PortfolioSummary hideTotals summary={summary({
+            totalGain: null, totalGainPercent: null,
+            holdings: [holding({ cost: 1000, quoteMissing: true, gain: null, gainPercent: null })],
+        })} />);
+        expect(screen.getByTestId('portfolio-cost-nodata-reason')).toHaveTextContent('Sin cotización actual');
+        expect(screen.getByTestId('portfolio-cost-nodata-reason').querySelector('a')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Más información: Coste de las posiciones/ }));
+        expect(screen.queryByText(/Sin base de coste válida/)).toBeNull();
+    });
     it('con datos no hay motivo ni enlace a Ajustes', () => {
         render(<PortfolioSummary summary={summary()} />);
         expect(screen.queryByText(/Revisar en Ajustes/)).toBeNull();
