@@ -39,11 +39,11 @@ beforeEach(() => {
 describe('macro-calendar.actions: cada indicador oficial con su endpoint y sesión', () => {
     it('eventos FOMC/BLS paginados de 10 y digest 8-K de 5', async () => {
         await getMacroEvents(3);
-        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/macro-calendar/events?page=3&page_size=10');
+        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/macro-calendar/events?page=3&page_size=10', { timeoutMs: 8000, retryOnTimeout: false });
         await getMacroEvents();
-        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/macro-calendar/events?page=1&page_size=10');
+        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/macro-calendar/events?page=1&page_size=10', { timeoutMs: 8000, retryOnTimeout: false });
         await getEightKDigest(2);
-        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/macro-calendar/8k?page=2&page_size=5');
+        expect(mocks.researchRequest).toHaveBeenCalledWith('/api/macro-calendar/8k?page=2&page_size=5', { timeoutMs: 8000, retryOnTimeout: false });
     });
     it('los diez paneles de indicadores consultan su fuente oficial', async () => {
         const casos: [() => Promise<unknown>, string][] = [
@@ -61,7 +61,7 @@ describe('macro-calendar.actions: cada indicador oficial con su endpoint y sesi�
         for (const [fn, path] of casos) {
             mocks.researchRequest.mockClear();
             await fn();
-            expect(mocks.researchRequest).toHaveBeenCalledWith(path);
+            expect(mocks.researchRequest).toHaveBeenCalledWith(path, { timeoutMs: 8000, retryOnTimeout: false });
         }
     });
     it('sesión exigida antes de consultar', async () => {
