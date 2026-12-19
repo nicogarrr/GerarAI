@@ -96,7 +96,9 @@ export function useNativeNavDrawer({
         // reutilizar una presión cancelada al comenzar el scroll táctil.
         let pressedPointer: number | null = null;
         const onDown = (e: PointerEvent) => {
-            if (e.button !== 0 || !e.isPrimary || pressedPointer !== null) return;
+            // isPrimary === false: un puntero secundario real; undefined
+            // (evento sintético sin PointerEvent) cuenta como primario.
+            if (e.button !== 0 || e.isPrimary === false || pressedPointer !== null) return;
             if (outside(e)) pressedPointer = e.pointerId;
         };
         const onCancel = (e: PointerEvent) => {
