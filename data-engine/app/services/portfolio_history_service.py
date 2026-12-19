@@ -22,7 +22,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -130,36 +130,50 @@ class PortfolioHistoryService:
     ) -> dict:
         if kind not in _KINDS:
             raise ValueError(f"kind debe ser uno de {', '.join(_KINDS)}")
-        # Claves de ambas fuentes ya deduplicadas (el depósito del
-        # extracto con gemela manual cuenta una vez, como en Plan y en
-        # el flujo). Solo viajan claves; la fila completa se lee por
-        # página.
-        keys: list[tuple] = []
-        if kind in ("all", "buy", "sell"):
-            actions = ["buy", "sell"] if kind == "all" else [kind]
+        if kind in ("buy", "sell"):
+            # Estos filtros no mezclan efectivo: paginar sus claves en SQL
+            # no altera la unión deduplicada de Todo/entradas/salidas.
+            filters = (Transaction.action == kind, *tenant_filters(db, Transaction))
+            total = db.scalar(select(func.count()).select_from(Transaction).where(*filters)) or 0
             rows = db.execute(
                 select(Transaction.id, Transaction.trade_date, Transaction.created_at)
-                .where(
-                    Transaction.action.in_(actions),
-                    *tenant_filters(db, Transaction),
-                )
+                .where(*filters)
+                .order_by(Transaction.trade_date.desc(), Transaction.created_at.desc().nulls_last(), Transaction.id.desc())
+                .limit(limit)
+                .offset(offset)
             ).all()
-            keys.extend(
-                (row.trade_date, row.created_at, "transaction", row.id, None)
-                for row in rows
+            page = [(row.trade_date, row.created_at, "transaction", row.id, None) for row in rows]
+        else:
+            # Claves de ambas fuentes ya deduplicadas (el depósito del
+            # extracto con gemela manual cuenta una vez, como en Plan y en
+            # el flujo). Solo viajan claves; la fila completa se lee por
+            # página.
+            keys: list[tuple] = []
+            if kind == "all":
+                actions = ["buy", "sell"]
+                rows = db.execute(
+                    select(Transaction.id, Transaction.trade_date, Transaction.created_at)
+                    .where(
+                        Transaction.action.in_(actions),
+                        *tenant_filters(db, Transaction),
+                    )
+                ).all()
+                keys.extend(
+                    (row.trade_date, row.created_at, "transaction", row.id, None)
+                    for row in rows
+                )
+            if kind in ("all", "contribution", "withdrawal"):
+                keys.extend(
+                    (m.date, m.created_at, m.source, m.id, m)
+                    for m in external_movements(db)
+                    if kind == "all" or m.kind == kind
+                )
+            keys.sort(
+                key=lambda k: (k[0], k[1] or datetime.min, k[2], k[3]),
+                reverse=True,
             )
-        if kind in ("all", "contribution", "withdrawal"):
-            keys.extend(
-                (m.date, m.created_at, m.source, m.id, m)
-                for m in external_movements(db)
-                if kind == "all" or m.kind == kind
-            )
-        keys.sort(
-            key=lambda k: (k[0], k[1] or datetime.min, k[2], k[3]),
-            reverse=True,
-        )
-        total = len(keys)
-        page = keys[offset : offset + limit]
+            total = len(keys)
+            page = keys[offset : offset + limit]
         base_currency = self.fx.base_currency(db)
         items = [
             self._item(
