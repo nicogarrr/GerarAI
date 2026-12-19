@@ -607,6 +607,19 @@ export default function RadarDcaView() {
                                             quality: result.excluded?.quality ?? 0,
                                             implausible: result.excluded?.implausible ?? 0,
                                         }))
+                                    : autoRelaxedQualityCount !== null && !qualityClear
+                                        && (level !== null || sector !== '' || q !== '' || outsideTracked)
+                                        // El defecto de calidad se apagó solo
+                                        // por vaciar su base y aun así no hay
+                                        // filas: el vacío sigue debiendo el
+                                        // conteo de excluidas por calidad,
+                                        // sin prometer que quitar solo
+                                        // calidad baste (ya está apagada y
+                                        // los otros filtros siguen activos).
+                                        ? t('propicks.radarDca.emptyQualityWithFilters', {
+                                            quality: autoRelaxedQualityCount,
+                                            implausible: result.excluded?.implausible ?? 0,
+                                        })
                                     : (level !== null || sector !== '' || q !== '' || outsideTracked || qualityClear)
                                         ? t('propicks.radarDca.emptyFiltered')
                                         : t('propicks.radarDca.emptyUniverse')}
