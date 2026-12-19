@@ -1526,7 +1526,7 @@ async def run_compositional_plan(
     ticker: str | None = None,
     user_id: str = "chat-user",
 ) -> ChatResponse | None:
-    """Ejecuta el planificador composicional de 2 niveles sobre ``ReadRegistry``."""
+    """Ejecuta el planificador composicional; multidominio responde desde las lecturas."""
     mode, tickers, managers, domains = _classify_mode(db, question, ticker=ticker)
     if mode is None:
         return None
@@ -1616,8 +1616,10 @@ async def run_compositional_plan(
     model_name = "deterministic"
     generated = False
 
-    # Paso 2 (1 llamada de síntesis grounded €0 si hay proveedor activo y datos).
-    if provider is not None and not isinstance(provider, DisabledProvider) and not all_missing:
+    # En multidominio las herramientas devuelven evidencia tipada, pero la
+    # guarda de prosa no verifica que cada afirmación se derive de ella. No
+    # sustituir la respuesta reproducible ni llamar al modelo para descartarla.
+    if mode != "multi_domain" and provider is not None and not isinstance(provider, DisabledProvider) and not all_missing:
         # Una misma herramienta puede consultar varias empresas. La identidad
         # de cada ejecución está en la fila, no en una clave que se sobrescribe.
         context_payload = [

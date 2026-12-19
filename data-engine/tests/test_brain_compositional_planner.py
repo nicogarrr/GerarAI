@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.llm import LLMResponse, Message, ToolCall, Usage
@@ -348,7 +347,7 @@ def test_swap_devils_advocate_and_consejo_via_chat_service(db):
 
 
 def test_multidomain_llm_tool_calling_and_ungrounded_number_guard(db):
-    # Tool calling planificador (1 llamada) + síntesis que inventa cifra -> cae a baseline
+    # Tool calling planifica las lecturas, pero no reescribe sus resultados.
     provider = _StubPlannerProvider(
         tool_calls=[
             ToolCall(id="tc1", name="company_profile_bundle", arguments={"ticker": "AAPL"}),
@@ -365,7 +364,8 @@ def test_multidomain_llm_tool_calling_and_ungrounded_number_guard(db):
     )
     assert resp is not None
     assert resp.llm_trace["mode"] == "multi_domain"
-    assert resp.llm_trace["generated"] is False  # cifra inventada rechazada
+    assert resp.llm_trace["generated"] is False
+    assert len(provider.requests) == 1
     assert "743219" not in resp.answer
     assert "**OFICIAL**" in resp.answer
 
@@ -525,6 +525,14 @@ def test_planner_forwards_rag_corpus_and_cites_passage(db, monkeypatch, scope):
 
 
 def test_multi_domain_synthesis_keeps_both_executions_of_the_same_tool(db):
+    company = db.scalar(select(Company).where(Company.ticker == "MSFT"))
+    assert company is not None
+    db.add(FinancialFact(
+        tenant_id=1, company_id=company.id, metric="revenue", value=Decimal("285000000000"),
+        unit="USD", period="2025-06-30:FY", fiscal_year=2025, fiscal_quarter="FY",
+        source_type="SEC", is_reported=True,
+    ))
+    db.commit()
     provider = _StubPlannerProvider(tool_calls=[
         ToolCall(id="tc1", name="company_profile_bundle", arguments={"ticker": "AAPL"}),
         ToolCall(id="tc2", name="company_profile_bundle", arguments={"ticker": "MSFT"}),
@@ -533,12 +541,12 @@ def test_multi_domain_synthesis_keeps_both_executions_of_the_same_tool(db):
         db, question="Analiza el valor justo de AAPL, sus catalizadores y el régimen de mercado VIX comparando con MSFT.",
         provider=provider,
     ))
-    assert response is not None and len(provider.requests) == 2
-    request = provider.requests[-1].messages[-1].content
-    rows = json.loads(request.split("Datos de herramientas:\n", 1)[1])
-    assert [(item["tool"], item["data"]["ticker"]) for item in rows] == [
-        ("company_profile_bundle", "AAPL"), ("company_profile_bundle", "MSFT"),
-    ]
+    assert response is not None and len(provider.requests) == 1
+    assert response.llm_trace["tools_called"] == ["company_profile_bundle", "company_profile_bundle"]
+    assert {source["id"] for source in response.sources} == {"company:AAPL", "company:MSFT"}
+    assert "AAPL revenue (2025-09-30:FY): 394000000000.0 USD" in response.answer
+    assert "MSFT revenue (2025-06-30:FY): 285000000000.0 USD" in response.answer
+    assert not response.insufficient_data
 
 
 @pytest.mark.parametrize('claim', [
@@ -556,7 +564,7 @@ def test_multidomain_single_digit_financial_claim_needs_tool_evidence(db, claim)
         db, question='Analiza el valor justo de AAPL, sus catalizadores y el régimen de mercado VIX. ¿7 EUR y 4 %?',
         provider=provider,
     ))
-    assert response is not None and len(provider.requests) == 2
+    assert response is not None and len(provider.requests) == 1
     assert response.llm_trace['generated'] is False
     assert claim not in response.answer
 
@@ -568,3 +576,41 @@ def test_small_unit_detector_does_not_treat_ordinary_counts_as_figures():
     assert _small_unit_figures('4 euros y −7 %') == {(4, 'eur'), (-7, '%')}
     assert _small_unit_figures('0,7 USD o 14 %') == set()
     assert _small_unit_figures("7.0 EUR") == _small_unit_figures("7 euros")
+
+
+@pytest.mark.parametrize('candidate', [
+    'El beneficio neto de Apple fue de 394000000000 EUR.',
+    'Apple aprobó la venta de todo su negocio de servicios.',
+])
+def test_multidomain_user_answer_preserves_evidence_not_unsourced_prose(db, candidate):
+    provider = _StubPlannerProvider(
+        tool_calls=[
+            ToolCall(id='tc1', name='company_profile_bundle', arguments={'ticker': 'AAPL'}),
+            ToolCall(id='tc2', name='macro_and_regime', arguments={}),
+        ],
+        synth_text=candidate,
+    )
+    result = asyncio.run(run_compositional_plan(
+        db, question='Analiza el valor justo de AAPL, sus catalizadores y el régimen de mercado VIX.',
+        provider=provider,
+    ))
+    assert result is not None
+    assert result.llm_trace['mode'] == 'multi_domain'
+    assert candidate not in result.answer
+    assert not result.llm_trace['generated'] and result.model == 'deterministic'
+    assert len(provider.requests) == 1 and provider.requests[0].tools
+    assert 'AAPL revenue (2025-09-30:FY): 394000000000.0 USD' in result.answer
+    assert any(source['id'] == 'company:AAPL' for source in result.sources)
+    assert not result.insufficient_data
+
+
+
+def test_multidomain_uses_useful_reads_even_without_planning_provider(db):
+    result = asyncio.run(run_compositional_plan(
+        db, question="Analiza el valor justo de AAPL, sus catalizadores y el régimen de mercado VIX.",
+    ))
+    assert result is not None and not result.insufficient_data
+    assert result.llm_trace["mode"] == "multi_domain"
+    assert result.llm_trace["provider_calls"] == 0
+    assert "AAPL revenue (2025-09-30:FY): 394000000000.0 USD" in result.answer
+    assert any(source["id"] == "company:AAPL" for source in result.sources)
