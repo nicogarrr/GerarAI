@@ -219,6 +219,17 @@ class DataSourceHealthRegistry:
                 is_primary=True,
                 fallback_source="alpha_vantage",
             ),
+            # Carril quoteSummary (crumb: insiders CA, fechas, sector): su
+            # 429 es del flujo de crumb, no de la chart API de precios.
+            # Compartir "yahoo_finance" hacia que un crumb limitado
+            # degradara el banner de precios y bloqueara el chart aunque
+            # este respondiera (medido 19-dic-2026). Fuera del agregado:
+            # ni degrada ni prueba la salud de precios/fundamentales.
+            "yahoo_quotesummary": DataSourceStatus(
+                name="Yahoo Finance (quoteSummary)",
+                is_primary=False,
+                fallback_source=None,
+            ),
             "alpha_vantage": DataSourceStatus(
                 name="Alpha Vantage",
                 is_primary=False,
