@@ -148,3 +148,44 @@ def test_flat_prices_without_fees_still_return_zero():
         assert metrics["retorno_total"] == pytest.approx(0)
         assert metrics["cagr"] == pytest.approx(0)
         assert metrics["max_drawdown"] == pytest.approx(0)
+
+
+def _missing_sale_session(exit_price=None, *, missing_terminal=False):
+    days = [d for i in range(116) if (d := date(2026, 1, 1) + timedelta(days=i)).weekday() < 5]
+    buy_day, sell_day = date(2026, 2, 2), date(2026, 3, 2)
+    prices_a = [(d, 10) for d in days if d <= buy_day]
+    if exit_price is not None:
+        prices_a.append((sell_day, exit_price))
+    prices_b = [(d, 10) for d in (days[:-1] if missing_terminal else days)]
+    return _run(
+        [_obs("AAA", 0.30, days[0]), _obs("BBB", 0.20, days[0]), _obs("AAA", 0.15, date(2026, 2, 15))],
+        prices={"AAA": prices_a, "BBB": prices_b}, benchmark=[(d, 10) for d in days],
+        rebalance="monthly", commission_bps=0, slippage_bps=0,
+    )
+
+
+def test_missing_exit_price_does_not_liquidate_at_previous_close():
+    out = _missing_sale_session()
+    assert out["estado"] == "insuficiente"
+    assert out["neto"] is None and out["bruto"] is None and out["curva"] == []
+    assert "AAA" in out["motivo"] and "2026-03-02" in out["motivo"]
+    assert "no se ejecutó" in out["motivo"]
+    assert len(out["rebalanceos"]) == 2
+    assert out["rebalanceos"][-1]["ejecutado"] is False
+    assert out["rebalanceos"][-1]["sin_cierre_de_ejecucion"] == ["AAA"]
+    assert "rotacion" not in out["rebalanceos"][-1]
+
+
+def test_exit_with_exact_session_price_does_realize_the_loss():
+    out = _missing_sale_session(exit_price=1)
+    assert out["estado"] == "ok"
+    assert out["neto"]["retorno_total"] == pytest.approx(-0.9)
+    assert out["neto"]["valor_final"] == pytest.approx(10)
+
+
+def test_missing_last_price_does_not_report_final_return_on_stale_valuation():
+    out = _missing_sale_session(exit_price=1, missing_terminal=True)
+    assert out["estado"] == "insuficiente"
+    assert out["neto"] is None and out["bruto"] is None
+    assert "BBB" in out["motivo"] and "cierre final" in out["motivo"]
+    assert "2026-04-24" in out["motivo"]
