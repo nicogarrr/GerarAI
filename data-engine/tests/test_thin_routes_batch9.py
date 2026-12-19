@@ -131,7 +131,11 @@ def test_lista_aportaciones_mapea_campos(monkeypatch):
     monkeypatch.setattr(plan_route, "InvestmentPlanService", lambda: servicio)
     result = plan_route.list_contributions(limit=10, db=_db())
     assert result == [
-        {"id": 1, "date": "2026-01-15T00:00:00", "amount": 100.0, "currency": "EUR", "note": None}
+        {
+            "id": 1, "source": "plan", "kind": "contribution",
+            "date": "2026-01-15T00:00:00", "amount": 100.0,
+            "currency": "EUR", "note": "",
+        }
     ]
 
 

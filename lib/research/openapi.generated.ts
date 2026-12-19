@@ -18788,6 +18788,12 @@ export interface components {
             price: number | null;
             /** Quantity */
             quantity: number | null;
+            /**
+             * Source
+             * @default transaction
+             * @enum {string}
+             */
+            source: "transaction" | "plan" | "broker";
             /** Symbol */
             symbol: string | null;
         };

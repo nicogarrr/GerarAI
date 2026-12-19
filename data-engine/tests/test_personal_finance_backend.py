@@ -621,9 +621,11 @@ def test_routes_contract_and_cross_tenant(monkeypatch):
     assert set(history) == {"items", "total", "has_more", "next_offset"}
     assert history["total"] == 1
     assert set(history["items"][0]) == {
-        "id", "kind", "date", "symbol", "name", "isin", "quantity", "price",
-        "gross", "net", "fees", "currency", "fx_rate", "amount", "notes",
+        "id", "source", "kind", "date", "symbol", "name", "isin", "quantity",
+        "price", "gross", "net", "fees", "currency", "fx_rate", "amount",
+        "notes",
     }
+    assert history["items"][0]["source"] == "plan"
     assert history["items"][0]["amount"] == -100.0
 
     # La API registra un vencimiento sin convertirlo en gasto pagado.
@@ -799,3 +801,164 @@ def test_migration_0197_marks_legacy_unreviewed_without_rewriting_entries(tmp_pa
         assert conn.execute(text('SELECT * FROM personal_finance_settings')).one() == (1, 750)
         assert conn.execute(text('SELECT * FROM personal_finance_entries')).one() == (1, 125)
     eng.dispose()
+
+
+def test_external_movements_union_dedupes_plan_and_broker(engine):
+    """Tenant de prueba: el mismo dinero manual+extracto cuenta una vez.
+
+    Gastos/ahorro/flujo, métricas del plan, lista de aportaciones e
+    historial de Cartera leen el mismo libro: depósito importado sin
+    gemela manual baja el resto y cubre cuota; la gemela no duplica.
+    """
+    db, _ = _tenant_session(engine, "pf-union")
+    plan = InvestmentPlanService()
+    plan.upsert_plan(
+        db, monthly_contribution=Decimal("300"),
+        monthly_contribution_currency="EUR", start_date=date(2026, 1, 1),
+        horizon_years=30, target_allocations=[],
+    )
+    pf = PersonalFinanceService()
+    pf.create_entry(
+        db, kind="income", category="Nómina", essential=False,
+        amount=Decimal("2000"), currency="EUR", date_=date(2026, 2, 1), note="",
+    )
+    pf.create_entry(
+        db, kind="expense", category="Alquiler", essential=True,
+        amount=Decimal("1000"), currency="EUR", date_=date(2026, 2, 2), note="",
+    )
+    # Manual 300 el 5-feb y su gemela en el extracto: un solo movimiento.
+    plan.add_contribution(db, date_=date(2026, 2, 5), amount=Decimal("300"))
+    db.add_all([
+        Transaction(
+            company_id=None, trade_date=date(2026, 2, 5), action="deposit",
+            quantity=Decimal("1"), price=Decimal("300"), fees=Decimal("0"),
+            currency="EUR", raw_payload={},
+        ),
+        # Depósito solo en el extracto y retirada solo en el extracto.
+        Transaction(
+            company_id=None, trade_date=date(2026, 2, 6), action="deposit",
+            quantity=Decimal("1"), price=Decimal("200"), fees=Decimal("0"),
+            currency="EUR", raw_payload={},
+        ),
+        Transaction(
+            company_id=None, trade_date=date(2026, 2, 7), action="withdrawal",
+            quantity=Decimal("1"), price=Decimal("50"), fees=Decimal("0"),
+            currency="EUR", raw_payload={},
+        ),
+        # cash_misc externo antiguo con signo.
+        Transaction(
+            company_id=None, trade_date=date(2026, 2, 8), action="cash_misc",
+            quantity=Decimal("1"), price=Decimal("100"), fees=Decimal("0"),
+            currency="EUR", raw_payload={"type": "Deposit"},
+        ),
+    ])
+    db.commit()
+
+    out = pf.overview(
+        db, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28),
+        today=date(2026, 2, 28),
+    )
+    summary = out["summary"]
+    assert summary["contributions"] == 600.0  # 300 manual + 200 + 100 extracto
+    assert summary["withdrawals"] == 50.0
+    assert summary["net_contributions"] == 550.0
+    assert summary["savings"] == 1000.0
+    assert summary["remainder"] == 450.0  # ahorro - neto, sin doble conteo
+    assert out["monthly"][0]["contributions"] == 600.0
+    assert out["monthly"][0]["withdrawals"] == 50.0
+    assert out["monthly"][0]["net"] == 450.0
+    links = {(link["source"], link["target"]): link["value"]
+             for link in out["sankey"]["links"]}
+    assert links[("income", "contributions")] == 550.0
+    assert sum(v for (src, _), v in links.items() if src == "income") == 2000.0
+    # La cuota de febrero queda cubierta también por el extracto.
+    assert summary["plan_pending_current_period"] == 0.0
+
+    metrics = plan.plan_metrics(db, today=date(2026, 2, 28))
+    assert metrics["actual_contributions_base"] == 550.0
+
+    listed = plan.list_contributions(db)
+    assert [(m.source, m.kind, float(m.amount)) for m in listed] == [
+        ("plan", "contribution", 300.0),
+        ("broker", "contribution", 200.0),
+        ("broker", "withdrawal", 50.0),
+        ("broker", "contribution", 100.0),
+    ]
+    # Con tope, los más recientes (antes salían los más antiguos).
+    assert [float(m.amount) for m in plan.list_contributions(db, limit=2)] == [
+        50.0, 100.0,
+    ]
+
+    history = PortfolioHistoryService()
+    all_items = history.history(db, kind="all", limit=50, offset=0)
+    assert all_items["total"] == 4
+    assert [(i["source"], i["kind"], i["amount"]) for i in all_items["items"]] == [
+        ("broker", "contribution", 100.0),
+        ("broker", "withdrawal", -50.0),
+        ("broker", "contribution", 200.0),
+        ("plan", "contribution", 300.0),
+    ]
+    assert history.history(db, kind="contribution", limit=50, offset=0)["total"] == 3
+    assert history.history(db, kind="withdrawal", limit=50, offset=0)["total"] == 1
+    db.close()
+
+    # Otro tenant no ve ni suma los movimientos de este.
+    db_b, _ = _tenant_session(engine, "pf-union-other")
+    out_b = PersonalFinanceService().overview(
+        db_b, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28),
+        today=date(2026, 2, 28),
+    )
+    assert out_b["summary"]["contributions"] == 0.0
+    assert PortfolioHistoryService().history(
+        db_b, kind="all", limit=50, offset=0
+    )["total"] == 0
+    db_b.close()
+
+
+def test_save_and_edit_personal_finance_tenant_roundtrip(engine):
+    """Guardar/editar en tenant de prueba se refleja en el resumen."""
+    db, _ = _tenant_session(engine, "pf-edit")
+    pf = PersonalFinanceService()
+    pf.upsert_settings(
+        db, outside_broker_balance=Decimal("5000"), currency="EUR",
+        balance_date=date(2026, 2, 1), essential_monthly=Decimal("1000"),
+        cushion_months=3,
+    )
+    entry = pf.create_entry(
+        db, kind="expense", category="Ocio", essential=False,
+        amount=Decimal("100"), currency="EUR", date_=date(2026, 2, 3), note="",
+    )
+    pf.create_entry(
+        db, kind="income", category="Nómina", essential=False,
+        amount=Decimal("2000"), currency="EUR", date_=date(2026, 2, 1), note="",
+    )
+    out = pf.overview(
+        db, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28),
+        today=date(2026, 2, 28),
+    )
+    assert out["summary"]["expenses"] == 100.0
+    assert out["summary"]["savings"] == 1900.0
+    assert out["summary"]["cushion_target"] == 3000.0
+
+    pf.update_entry(db, entry.id, {"amount": Decimal("250"), "essential": True})
+    pf.upsert_settings(
+        db, outside_broker_balance=Decimal("5000"), currency="EUR",
+        balance_date=date(2026, 2, 1), essential_monthly=Decimal("1000"),
+        cushion_months=6,
+    )
+    out = pf.overview(
+        db, date_from=date(2026, 2, 1), date_to=date(2026, 2, 28),
+        today=date(2026, 2, 28),
+    )
+    assert out["summary"]["expenses"] == 250.0
+    assert out["summary"]["essential_expenses"] == 250.0
+    assert out["summary"]["savings"] == 1750.0
+    assert out["summary"]["cushion_target"] == 6000.0
+    db.close()
+
+    # Editar/borrar el movimiento de otro tenant no lo toca.
+    db_b, _ = _tenant_session(engine, "pf-edit-other")
+    pf_b = PersonalFinanceService()
+    assert pf_b.update_entry(db_b, entry.id, {"amount": Decimal("1")}) is None
+    assert pf_b.delete_entry(db_b, entry.id) is False
+    db_b.close()

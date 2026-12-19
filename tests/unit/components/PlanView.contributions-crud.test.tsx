@@ -31,6 +31,19 @@ describe('Plan: registrar y borrar aportaciones desde la UI', () => {
         expect(html).toContain('Eliminar aportación: 30 abr 2026');
         expect(html).toContain('Registrar aportación');
     });
+    it('una retirada se lee con tipo y signo, y la del extracto no se borra desde Plan', () => {
+        const html = text([
+            { id: 3, source: 'plan', kind: 'withdrawal', date: '2026-04-30', amount: 100, currency: 'EUR', note: '' },
+            { id: 3, source: 'broker', kind: 'contribution', date: '2026-05-01', amount: 200, currency: 'EUR', note: '' },
+        ]);
+        expect(html).toContain('Retirada');
+        expect(html).toContain('Extracto del bróker');
+        expect(html).toMatch(/-100/);
+        // Solo la manual ofrece eliminar; borrar la del extracto por id
+        // borraría la fila manual con el mismo id.
+        expect(html).toContain('Eliminar aportación: 30 abr 2026');
+        expect(html).not.toContain('Eliminar aportación: 1 may 2026');
+    });
     it('tras router.refresh() la lista pinta la aportación nueva (no se queda con el estado inicial)', () => {
         const first = [{ id: 3, date: '2026-04-30', amount: 300, currency: 'EUR', note: '' }];
         const { rerender } = render(<PlanView initialPlan={plan} initialContributions={first} initialDrift={null} />);

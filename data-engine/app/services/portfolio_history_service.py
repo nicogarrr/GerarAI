@@ -1,7 +1,8 @@
 """Historial único de movimientos de cartera, mezclado en servidor.
 
-Compras y ventas (``transactions``) y aportaciones/retiradas del plan
-(``plan_contributions``) en una sola lista paginada con orden estable
+Compras y ventas (``transactions``) y aportaciones/retiradas externas
+(libro único manual + extracto deduplicado, ``external_contributions``)
+en una sola lista paginada con orden estable
 (fecha, creación, origen e id descendentes), para que el cliente no tenga
 que mezclar dos listados ni paginar a ciegas.
 
@@ -18,13 +19,15 @@ compañía o ``None`` si no consta o no tiene formato de ISIN.
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import func, literal, select, union_all
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
-from app.models import Company, PlanContribution, Transaction
+from app.models import Company, Transaction
+from app.services.external_contributions import ExternalMovement, external_movements
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 
 _KINDS = ("all", "buy", "sell", "contribution", "withdrawal")
@@ -127,12 +130,46 @@ class PortfolioHistoryService:
     ) -> dict:
         if kind not in _KINDS:
             raise ValueError(f"kind debe ser uno de {', '.join(_KINDS)}")
-        page = self._page_keys(db, kind=kind, limit=limit, offset=offset)
-        total = self._total(db, kind=kind)
+        # Claves de ambas fuentes ya deduplicadas (el depósito del
+        # extracto con gemela manual cuenta una vez, como en Plan y en
+        # el flujo). Solo viajan claves; la fila completa se lee por
+        # página.
+        keys: list[tuple] = []
+        if kind in ("all", "buy", "sell"):
+            actions = ["buy", "sell"] if kind == "all" else [kind]
+            rows = db.execute(
+                select(Transaction.id, Transaction.trade_date, Transaction.created_at)
+                .where(
+                    Transaction.action.in_(actions),
+                    *tenant_filters(db, Transaction),
+                )
+            ).all()
+            keys.extend(
+                (row.trade_date, row.created_at, "transaction", row.id, None)
+                for row in rows
+            )
+        if kind in ("all", "contribution", "withdrawal"):
+            keys.extend(
+                (m.date, m.created_at, m.source, m.id, m)
+                for m in external_movements(db)
+                if kind == "all" or m.kind == kind
+            )
+        keys.sort(
+            key=lambda k: (k[0], k[1] or datetime.min, k[2], k[3]),
+            reverse=True,
+        )
+        total = len(keys)
+        page = keys[offset : offset + limit]
         base_currency = self.fx.base_currency(db)
         items = [
-            self._item(db, source=source, row_id=row_id, base_currency=base_currency)
-            for source, row_id in page
+            self._item(
+                db,
+                source=source,
+                row_id=row_id,
+                movement=movement,
+                base_currency=base_currency,
+            )
+            for _date, _created, source, row_id, movement in page
         ]
         items = [item for item in items if item is not None]
         next_offset = offset + len(page)
@@ -144,64 +181,14 @@ class PortfolioHistoryService:
             "next_offset": next_offset if has_more else None,
         }
 
-    def _union(self, db: Session, *, kind: str):
-        """(source, id, fecha, creado) de ambas fuentes ya filtradas."""
-        selects = []
-        if kind in ("all", "buy", "sell"):
-            actions = ["buy", "sell"] if kind == "all" else [kind]
-            selects.append(
-                select(
-                    literal("transaction").label("source"),
-                    Transaction.id.label("row_id"),
-                    Transaction.trade_date.label("row_date"),
-                    Transaction.created_at.label("row_created"),
-                ).where(
-                    Transaction.action.in_(actions),
-                    *tenant_filters(db, Transaction),
-                )
-            )
-        if kind in ("all", "contribution", "withdrawal"):
-            kinds = (
-                ["contribution", "withdrawal"] if kind == "all" else [kind]
-            )
-            selects.append(
-                select(
-                    literal("plan").label("source"),
-                    PlanContribution.id.label("row_id"),
-                    PlanContribution.date.label("row_date"),
-                    PlanContribution.created_at.label("row_created"),
-                ).where(
-                    # Filas anteriores a 0196: kind contribution por default;
-                    # el coalesce cubre una BD local aún sin migrar el dato.
-                    func.coalesce(PlanContribution.kind, "contribution").in_(kinds),
-                    *tenant_filters(db, PlanContribution),
-                )
-            )
-        return union_all(*selects).subquery()
-
-    def _page_keys(
-        self, db: Session, *, kind: str, limit: int, offset: int
-    ) -> list[tuple[str, int]]:
-        merged = self._union(db, kind=kind)
-        rows = db.execute(
-            select(merged.c.source, merged.c.row_id)
-            .order_by(
-                merged.c.row_date.desc(),
-                merged.c.row_created.desc(),
-                merged.c.source.desc(),
-                merged.c.row_id.desc(),
-            )
-            .limit(limit)
-            .offset(offset)
-        ).all()
-        return [(row.source, row.row_id) for row in rows]
-
-    def _total(self, db: Session, *, kind: str) -> int:
-        merged = self._union(db, kind=kind)
-        return db.scalar(select(func.count()).select_from(merged)) or 0
-
     def _item(
-        self, db: Session, *, source: str, row_id: int, base_currency: str
+        self,
+        db: Session,
+        *,
+        source: str,
+        row_id: int,
+        movement: ExternalMovement | None,
+        base_currency: str,
     ) -> dict | None:
         if source == "transaction":
             row = db.execute(
@@ -219,6 +206,7 @@ class PortfolioHistoryService:
             net = gross + tx.fees if tx.action == "buy" else gross - tx.fees
             return {
                 "id": tx.id,
+                "source": "transaction",
                 "kind": tx.action,
                 "date": tx.trade_date.isoformat(),
                 "symbol": company.ticker if company else None,
@@ -241,18 +229,12 @@ class PortfolioHistoryService:
                 # sin ellas, guardar desde la fila las borraría.
                 "notes": user_notes_and_broker_codes(tx.raw_payload or {})[0] or "",
             }
-        movement = db.scalar(
-            select(PlanContribution).where(
-                PlanContribution.id == row_id,
-                *tenant_filters(db, PlanContribution),
-            )
-        )
         if movement is None:
             return None
-        kind = movement.kind or "contribution"
         return {
             "id": movement.id,
-            "kind": kind,
+            "source": movement.source,
+            "kind": movement.kind,
             "date": movement.date.isoformat(),
             "symbol": None,
             "name": None,
@@ -262,17 +244,15 @@ class PortfolioHistoryService:
             "gross": _money(movement.amount),
             "net": _money(movement.amount),
             "fees": 0.0,
-            "currency": (movement.currency or "").upper(),
+            "currency": movement.currency,
             "fx_rate": self._fx_rate(
                 db,
-                currency=(movement.currency or "").upper(),
+                currency=movement.currency,
                 base_currency=base_currency,
                 as_of=movement.date,
             ),
-            "amount": _money(
-                -movement.amount if kind == "withdrawal" else movement.amount
-            ),
-            "notes": movement.note or "",
+            "amount": _money(movement.signed_amount),
+            "notes": movement.note,
         }
 
     def _fx_rate(

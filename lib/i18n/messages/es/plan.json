@@ -69,7 +69,13 @@
     "id": "Identificador",
     "amount": "Importe",
     "currency": "Divisa",
-    "note": "Nota"
+    "note": "Nota",
+    "kind": "Tipo",
+    "source": "Origen",
+    "sourcePlan": "Manual",
+    "sourceBroker": "Extracto del bróker",
+    "kindContribution": "Aportación",
+    "kindWithdrawal": "Retirada"
   },
   "fieldKeys": {
     "kind": "Tipo",
@@ -184,7 +190,7 @@
   "contribution": {
     "trigger": "Registrar aportación",
     "title": "Registrar aportación",
-    "description": "Anota el dinero que has aportado al plan. Sirve para saber si vas al día con tu cuota; no realiza ninguna orden.",
+    "description": "Anota el dinero que has aportado o retirado del bróker. Sirve para saber si vas al día con tu cuota y cuadra con Gastos y ahorro y con el historial de Cartera; no realiza ninguna orden.",
     "dateLabel": "Fecha",
     "amountLabel": "Importe",
     "currencyLabel": "Divisa",
@@ -199,7 +205,11 @@
     "errorDateFuture": "La fecha no puede ser futura: registra la aportación cuando la hagas.",
     "errorAmountMin": "El importe debe ser mayor que 0 (mínimo 0,01).",
     "errorAmountMax": "El importe no puede superar 10.000.000.",
-    "saveFailed": "No se pudo registrar la aportación. Revisa la fecha, el importe y la divisa."
+    "saveFailed": "No se pudo registrar la aportación. Revisa la fecha, el importe y la divisa.",
+    "kindLabel": "Tipo",
+    "kindContribution": "Aportación",
+    "kindWithdrawal": "Retirada",
+    "savedWithdrawalToast": "Retirada registrada"
   },
   "deleteContribution": {
     "deleting": "Eliminando…",

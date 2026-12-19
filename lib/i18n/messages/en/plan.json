@@ -69,7 +69,13 @@
     "id": "Identifier",
     "amount": "Amount",
     "currency": "Currency",
-    "note": "Note"
+    "note": "Note",
+    "kind": "Type",
+    "source": "Source",
+    "sourcePlan": "Manual",
+    "sourceBroker": "Broker statement",
+    "kindContribution": "Contribution",
+    "kindWithdrawal": "Withdrawal"
   },
   "fieldKeys": {
     "kind": "Type",
@@ -184,7 +190,7 @@
   "contribution": {
     "trigger": "Record contribution",
     "title": "Record contribution",
-    "description": "Record the money you have added to the plan. It tracks whether you are keeping up with your instalment; it does not place any order.",
+    "description": "Record money you have added to or withdrawn from the broker. It tracks your instalment and reconciles with Expenses and savings and the Portfolio history; it does not place any order.",
     "dateLabel": "Date",
     "amountLabel": "Amount",
     "currencyLabel": "Currency",
@@ -199,7 +205,11 @@
     "errorDateFuture": "The date cannot be in the future: record the contribution when you make it.",
     "errorAmountMin": "The amount must be greater than 0 (minimum 0.01).",
     "errorAmountMax": "The amount cannot exceed 10,000,000.",
-    "saveFailed": "The contribution could not be saved. Check the date, amount and currency."
+    "saveFailed": "The contribution could not be saved. Check the date, amount and currency.",
+    "kindLabel": "Type",
+    "kindContribution": "Contribution",
+    "kindWithdrawal": "Withdrawal",
+    "savedWithdrawalToast": "Withdrawal recorded"
   },
   "deleteContribution": {
     "deleting": "Deleting…",

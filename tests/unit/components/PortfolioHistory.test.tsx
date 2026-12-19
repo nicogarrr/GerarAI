@@ -23,7 +23,7 @@ import { parseHistoryKind, historyHref } from '@/components/portfolio/portfolio-
 import type { PortfolioHistoryItem, PortfolioHistoryPage } from '@/lib/actions/portfolio-history.actions';
 
 const item = (over: Partial<PortfolioHistoryItem> = {}): PortfolioHistoryItem => ({
-    id: '1', kind: 'buy', date: '2026-01-15', symbol: 'AAPL', name: 'Apple Inc.',
+    id: 'transaction-1', source: 'transaction', kind: 'buy', date: '2026-01-15', symbol: 'AAPL', name: 'Apple Inc.',
     isin: 'US0378331005', quantity: 3, price: 10.5, gross: 31.5, net: 32.5,
     fees: 1, currency: 'EUR', fxRate: null, amount: null, notes: '', ...over,
 });

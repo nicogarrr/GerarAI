@@ -20,6 +20,8 @@ export type PortfolioHistoryItemKind = Exclude<PortfolioHistoryKind, 'all'>;
 
 export type PortfolioHistoryItem = {
     id: string;
+    /** Procedencia: operación, registro manual del plan o extracto. */
+    source: 'transaction' | 'plan' | 'broker';
     kind: PortfolioHistoryItemKind;
     date: string;
     symbol: string | null;
@@ -49,6 +51,7 @@ export type PortfolioHistoryPage = {
 
 type RawHistoryItem = {
     id: string | number;
+    source?: string | null;
     kind: string;
     date: string;
     symbol?: string | null;
@@ -106,7 +109,12 @@ export async function getPortfolioHistory(
     const items = (page.items ?? [])
         .filter((item) => (ITEM_KINDS as readonly string[]).includes(item.kind))
         .map((item): PortfolioHistoryItem => ({
-            id: String(item.id),
+            // El id solo es único dentro de su fuente: una aportación
+            // manual y un depósito del extracto pueden compartirlo.
+            id: `${item.source ?? 'transaction'}-${item.id}`,
+            source: item.source === 'plan' || item.source === 'broker'
+                ? item.source
+                : 'transaction',
             kind: item.kind as PortfolioHistoryItemKind,
             date: item.date,
             symbol: textOrNull(item.symbol),

@@ -3710,6 +3710,11 @@ class PersonalFinanceOut(BaseModel):
 
 class PortfolioHistoryItemOut(BaseModel):
     id: int
+    # Procedencia de la fila: operación del extracto, registro manual
+    # del plan o depósito/retirada del extracto sin gemela manual.
+    # Sin ella, una aportación manual y un depósito con el mismo id
+    # colisionaban en el cliente.
+    source: Literal["transaction", "plan", "broker"] = "transaction"
     kind: Literal["buy", "sell", "contribution", "withdrawal"]
     date: str
     symbol: str | None

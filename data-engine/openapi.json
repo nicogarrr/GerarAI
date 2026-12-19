@@ -22684,6 +22684,16 @@
             ],
             "title": "Quantity"
           },
+          "source": {
+            "default": "transaction",
+            "enum": [
+              "transaction",
+              "plan",
+              "broker"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
           "symbol": {
             "anyOf": [
               {
@@ -122377,7 +122387,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 200,
+              "default": 1000,
               "maximum": 1000,
               "minimum": 1,
               "title": "Limit",
