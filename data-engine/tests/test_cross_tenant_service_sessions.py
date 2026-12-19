@@ -226,7 +226,7 @@ def test_screener_items_cache_does_not_leak_ratios_between_tenants(monkeypatch):
 
     universe_symbol = screeners._REAL_UNIVERSE[0][0]
 
-    def _refetch(vendor=None, tenant_id=None):
+    def _refetch(vendor=None, tenant_id=None, publish=None):
         # El store publica solo simbolos del universo real (merge LKG).
         # Forma completa de ScreenerRealItemOut (response_model desde #3698):
         # el marcador de tenant viaja en `name`, campo declarado que SI
