@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('settings.pages.connections.title') };
 }
 
-const targetClass = 'scroll-mt-14 [&_:focus-visible]:scroll-mt-14 target:border-nav-active/60 focus-visible:outline-2 focus-visible:outline-accent-ink';
+const targetClass = 'scroll-mt-(--connections-shortcuts-h) [&_:focus-visible]:scroll-mt-(--connections-shortcuts-h) target:border-nav-active/60 focus-visible:outline-2 focus-visible:outline-accent-ink';
 
 export default async function SettingsConnectionsPage() {
   try {
@@ -50,7 +50,7 @@ export default async function SettingsConnectionsPage() {
     : null;
 
   const content = (
-    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5 [--connections-shortcuts-h:8rem] sm:[--connections-shortcuts-h:3.5rem]">
       <h1 className="text-3xl font-bold tracking-tight text-ink-heading">{t('settings.pages.connections.title')}</h1>
       <SettingsNav />
       <ConnectionShortcuts />
