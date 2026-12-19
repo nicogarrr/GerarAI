@@ -13,6 +13,7 @@ from app.models.entities import Base, Company, FinancialFact
 from app.services.company_changes_service import changes_since
 
 SINCE = datetime(2026, 10, 1, tzinfo=UTC)
+NOW = datetime(2026, 10, 20, tzinfo=UTC)
 
 
 def _fact(db, company, metric, value, period, when, source="sec_xbrl"):
@@ -35,7 +36,7 @@ def test_changes_since_lists_old_and_new_value_per_metric():
         _fact(db, company, "fcf", "26", "Q3 2026", after)  # periodo nuevo
         _fact(db, company, "eps", "1.5", "Q3 2026", after)  # sin dato previo
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     by_metric = {c["metric"]: c for c in out["cambios_metricas"]}
     assert by_metric["revenue"]["anterior"]["valor"] == 100.0 and by_metric["revenue"]["nuevo"]["valor"] == 104.0
     assert by_metric["fcf"]["anterior"]["periodo"] == "Q2 2026" and by_metric["fcf"]["nuevo"]["periodo"] == "Q3 2026"
@@ -61,7 +62,7 @@ def test_changes_since_never_compares_across_a_decade():
         _fact(db, company, "capex", "-7358", "FY2013", datetime(2026, 9, 20, tzinfo=UTC))  # relleno, el mas reciente guardado
         _fact(db, company, "capex", "32250", "FY2023", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     change = {c["metric"]: c for c in out["cambios_metricas"]}["capex"]
     assert change["nuevo"]["periodo"] == "FY2023"
     assert change["anterior"] is None  # dato nuevo, no un salto de 10 anios
@@ -77,7 +78,7 @@ def test_changes_since_compares_with_the_adjacent_period_and_declares_both():
         _fact(db, company, "fcf", "12", "Q4 2024", datetime(2026, 9, 2, tzinfo=UTC))
         _fact(db, company, "fcf", "15", "Q2 2025", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     by = {c["metric"]: c for c in out["cambios_metricas"]}
     assert (by["capex"]["anterior"]["periodo"], by["capex"]["nuevo"]["periodo"]) == ("FY2022", "FY2023")
     # trimestral: el trimestre inmediatamente previo, aunque se guardara antes que otro mas lejano
@@ -92,7 +93,7 @@ def test_changes_since_does_not_mix_annual_and_quarterly_or_unknown_periods():
         _fact(db, company, "eps", "1", "TTM", datetime(2026, 9, 1, tzinfo=UTC))
         _fact(db, company, "eps", "2", "FY2026", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     by = {c["metric"]: c for c in out["cambios_metricas"]}
     assert by["revenue"]["anterior"] is None
     assert by["eps"]["anterior"] is None
@@ -107,7 +108,7 @@ def test_changes_since_sec_xbrl_format_fy_and_q_consecutive():
         _fact(db, company, "capex", "-10", "2026-03-31:Q1", datetime(2026, 9, 1, tzinfo=UTC))
         _fact(db, company, "capex", "-12", "2026-06-30:Q2", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     by = {c["metric"]: c for c in out["cambios_metricas"]}
     assert (by["revenue"]["anterior"]["periodo"], by["revenue"]["nuevo"]["periodo"]) == ("2024-12-31:FY", "2025-12-31:FY")
     assert (by["capex"]["anterior"]["periodo"], by["capex"]["nuevo"]["periodo"]) == ("2026-03-31:Q1", "2026-06-30:Q2")
@@ -121,7 +122,7 @@ def test_changes_since_sec_xbrl_old_backfill_is_not_the_previous_period():
         _fact(db, company, "capex", "-7358", "2013-12-31:FY", datetime(2026, 9, 20, tzinfo=UTC))
         _fact(db, company, "capex", "32250", "2023-12-31:FY", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     change = {c["metric"]: c for c in out["cambios_metricas"]}["capex"]
     assert change["anterior"] is None
 
@@ -145,7 +146,7 @@ def test_changes_since_window_edges_are_fixed():
         _fact(db, company, "eps", "9", "2025-12-31:FY", datetime(2026, 9, 2, tzinfo=UTC))
         _fact(db, company, "eps", "2", "2026-03-31:Q1", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     by = {c["metric"]: c for c in out["cambios_metricas"]}
     assert by["revenue"]["anterior"] is None
     assert by["capex"]["anterior"] is None
@@ -162,7 +163,7 @@ def test_changes_since_same_end_date_is_the_same_period_not_a_change():
         _fact(db, company, "eps", "1", "2026-03-31:Q1", datetime(2026, 9, 1, tzinfo=UTC))
         _fact(db, company, "eps", "2", "2026-03-31:Q3", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     change = {c["metric"]: c for c in out["cambios_metricas"]}["eps"]
     assert change["anterior"] is None
 
@@ -178,7 +179,7 @@ def test_changes_since_never_mixes_kinds_even_when_slots_coincide():
         _fact(db, company, "fcf", "1", "0022-02-20:FY", datetime(2026, 9, 1, tzinfo=UTC))
         _fact(db, company, "fcf", "2", "2026-03-31:Q1", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     change = {c["metric"]: c for c in out["cambios_metricas"]}["fcf"]
     assert change["anterior"] is None
 
@@ -191,6 +192,21 @@ def test_changes_since_future_fy_in_history_is_not_the_previous_period():
         _fact(db, company, "revenue", "9", "2027-12-31:FY", datetime(2026, 9, 1, tzinfo=UTC))
         _fact(db, company, "revenue", "2", "2026-12-31:FY", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
-        out = changes_since(db, company.id, SINCE)
+        out = changes_since(db, company.id, SINCE, now=NOW)
     change = {c["metric"]: c for c in out["cambios_metricas"]}["revenue"]
     assert change["anterior"] is None
+
+
+def test_changes_since_only_recent_window():
+    """Referencia de hace meses: se recorta a 30 dias y lo anterior no sale."""
+    db, company = _db_with_company()
+    with db:
+        _fact(db, company, "revenue", "100", "FY2025", datetime(2026, 8, 1, tzinfo=UTC))
+        _fact(db, company, "revenue", "104", "FY2025", datetime(2026, 10, 15, tzinfo=UTC))
+        db.commit()
+        out = changes_since(db, company.id, datetime(2026, 1, 1, tzinfo=UTC), now=NOW)
+    assert out["since"] == "2026-09-20T00:00:00+00:00"
+    # El hecho de agosto queda como anterior comparable, no como novedad:
+    # la novedad es solo la de octubre.
+    assert [c["nuevo"]["fecha"][:10] for c in out["cambios_metricas"]] == ["2026-10-15"]
+    assert out["hechos"]["total"] == 1

@@ -280,7 +280,7 @@ def test_company_changes_counts_and_review_bridge_are_tenant_scoped(two):
     from app.services.company_changes_service import changes_since
 
     _as(db, tenant_a)
-    out_a = changes_since(db, company_a.id, since)
+    out_a = changes_since(db, company_a.id, since, now=created + timedelta(days=1))
     assert out_a["documentos"]["total"] == 1
     assert [d["titulo"] for d in out_a["documentos"]["items"]] == ["A doc"]
     assert out_a["hechos"]["total"] == 1
@@ -289,7 +289,7 @@ def test_company_changes_counts_and_review_bridge_are_tenant_scoped(two):
     assert out_a["cambios_tesis"][0]["fuente_url"] is None
 
     _as(db, tenant_b)
-    out_b = changes_since(db, company_a.id, since)
+    out_b = changes_since(db, company_a.id, since, now=created + timedelta(days=1))
     assert out_b["documentos"]["total"] == 1
     assert [d["titulo"] for d in out_b["documentos"]["items"]] == ["B doc"]
     assert out_b["hechos"]["total"] == 1

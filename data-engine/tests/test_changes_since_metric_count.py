@@ -80,7 +80,7 @@ def test_metric_changes_usa_consultas_constantes():
     metrics = [f"metric_{i:02d}" for i in range(40)]
     out = _metric_changes(db, company.id, SINCE, metrics)
     n_metric = len(statements)
-    out2 = changes_since(db, company.id, SINCE)
+    out2 = changes_since(db, company.id, SINCE, now=datetime(2026, 10, 20, tzinfo=UTC))
     event.remove(engine, "before_cursor_execute", _cuenta)
     assert len(out) == 40
     # 2 propias (nuevos + histórico) + 1 constante de resolución de tenant
@@ -95,7 +95,7 @@ def test_metric_changes_usa_consultas_constantes():
 
 def test_metric_changes_misma_salida_que_el_top1_por_metrica():
     engine, db, company = _setup()
-    out = changes_since(db, company.id, SINCE)
+    out = changes_since(db, company.id, SINCE, now=datetime(2026, 10, 20, tzinfo=UTC))
     by_metric = {c["metric"]: c for c in out["cambios_metricas"]}
     # revisión del mismo periodo: anterior es el valor FY2025 previo, no el FY2024
     assert by_metric["metric_00"]["anterior"]["valor"] == 100.0

@@ -8,10 +8,10 @@ la aporta el cliente (``since``); aqui no se guarda estado.
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.source_urls import linkable_source_url
@@ -21,6 +21,13 @@ from app.services.news_headline_translation import display_translation, original
 from app.services.thesis_change_identity import ChangeItem, group_change_items
 
 MAX_ITEMS = 8
+
+# «Desde tu ultima visita» solo lo reciente: una referencia de hace meses
+# convertia el banner en un volcado historico (y un relleno antiguo
+# ingerido ayer parecia novedad). Misma ventana que el frontend
+# (visit-baseline) y que el decaimiento de alertas (>30 dias no es
+# accionable).
+RECENT_WINDOW = timedelta(days=30)
 
 _PERIOD_FY = re.compile(r"^FY\s*(\d{4})$", re.IGNORECASE)
 _PERIOD_Q = re.compile(r"^Q([1-4])\s*(\d{4})$", re.IGNORECASE)
@@ -98,12 +105,21 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-def changes_since(db: Session, company_id: int, since: datetime) -> dict[str, Any]:
+def changes_since(
+    db: Session, company_id: int, since: datetime, now: datetime | None = None
+) -> dict[str, Any]:
     since = _aware(since)
+    now = _aware(now) if now is not None else datetime.now(UTC)
+    # Solo recientes: ni referencia futura ni anterior a la ventana.
+    since = min(max(since, now - RECENT_WINDOW), now)
     docs = (
         db.execute(
             select(Document)
-            .where(Document.company_id == company_id, Document.created_at > since)
+            .where(
+                Document.company_id == company_id,
+                Document.created_at > since,
+                or_(Document.published_at.is_(None), Document.published_at > since),
+            )
             .order_by(Document.created_at.desc())
             .limit(MAX_ITEMS)
         )
@@ -117,6 +133,7 @@ def changes_since(db: Session, company_id: int, since: datetime) -> dict[str, An
             .where(
                 Document.company_id == company_id,
                 Document.created_at > since,
+                or_(Document.published_at.is_(None), Document.published_at > since),
                 *tenant_filters(db, Document),
             )
         )
@@ -173,7 +190,7 @@ def changes_since(db: Session, company_id: int, since: datetime) -> dict[str, An
             "total": facts_total,
             "por_metrica": [{"metric": metric, "n": n} for metric, n in fact_rows],
         },
-        "cambios_tesis": _project_changes(db, changes),
+        "cambios_tesis": _project_changes(db, changes, since),
         # «Qué ha cambiado» (idea Jera Value): valor anterior → nuevo por métrica, de los hechos ya guardados.
         "cambios_metricas": _metric_changes(db, company_id, since, [metric for metric, _n in fact_rows]),
     }
@@ -268,7 +285,9 @@ def _metric_changes(
     return out
 
 
-def _project_changes(db: Session, changes: list[ThesisChange]) -> list[dict[str, Any]]:
+def _project_changes(
+    db: Session, changes: list[ThesisChange], since: datetime
+) -> list[dict[str, Any]]:
     """Proyección de presentación con identidad atribuida del evento origen.
 
     El ThesisChange no enlaza con su NewsEvent; la ResearchReview creada con
@@ -300,6 +319,9 @@ def _project_changes(db: Session, changes: list[ThesisChange]) -> list[dict[str,
     items: list[ChangeItem] = []
     for orden, change in enumerate(changes):
         event = events.get(event_id_by_change.get(change.id))
+        # Hecho antiguo ingerido ahora (relleno): no es un cambio reciente.
+        if event is not None and _aware(event.date) <= since:
+            continue
         translation = display_translation(event) if event is not None else None
         items.append(
             ChangeItem(

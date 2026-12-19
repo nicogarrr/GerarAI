@@ -46,7 +46,7 @@ def test_changes_since_no_enlaza_documento_con_url_de_api():
     db.add(Document(company_id=company.id, title="10-K anual",
                     source_type="sec_filing", source_url=HUMAN_URL, created_at=new))
     db.flush()
-    items = changes_since(db, company.id, T0)["documentos"]["items"]
+    items = changes_since(db, company.id, T0, now=T0 + timedelta(days=2))["documentos"]["items"]
     by_title = {d["titulo"]: d["url"] for d in items}
     assert by_title["Finnhub profile backfill 2026-12-04"] is None
     assert by_title["10-K anual"] == HUMAN_URL
