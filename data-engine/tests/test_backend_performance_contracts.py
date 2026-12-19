@@ -323,3 +323,43 @@ def test_real_response_cache_is_bounded(monkeypatch):
         screeners.real_time_screener(limit=1, sector=sector, db=_fake_tenant_db())
 
     assert len(screeners._real_response_cache) <= 2
+
+
+def test_universe_enrichment_reads_only_universe_symbols(monkeypatch):
+    """El refresco del screener no barre el master entero de empresas.
+
+    Solo 35 símbolos alimentan la pantalla; la consulta debe filtrar por
+    ellos en SQL (antes traía todas las filas de ``companies`` en cada
+    refresco por tenant y descartaba el resto en Python).
+    """
+    captured = {}
+
+    class _Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, stmt):
+            captured["stmt"] = stmt
+            return SimpleNamespace(
+                fetchall=lambda: [("aapl", "Apple Inc.", "Information Technology")]
+            )
+
+    from app.core import database
+
+    monkeypatch.setattr(database, "SessionLocal", lambda: _Session())
+
+    result = screeners._load_universe_from_db()
+
+    # La tolerancia a ticker en minúscula se conserva.
+    assert result == {"AAPL": ("Apple Inc.", "Information Technology")}
+    sql = str(captured["stmt"])
+    assert "upper(companies.ticker) IN" in sql, sql
+    bound = {
+        value
+        for param in captured["stmt"].compile().params.values()
+        for value in (param if isinstance(param, (list, tuple)) else [param])
+    }
+    assert bound == {symbol for symbol, _, _ in screeners._REAL_UNIVERSE}
