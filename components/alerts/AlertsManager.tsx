@@ -2085,6 +2085,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             </span>
                         ) : null}
                     </h3>
+                    {page && (inboxRefreshing || pageBusy) && !inboxError ? (
+                        <p role="status" aria-busy="true" className="mt-1 text-sm text-gray-400">
+                            {ti('alerts.triggered.updating')}
+                        </p>
+                    ) : null}
                     {page ? (
                         <AlertInboxPager page={page} busy={pageBusy || triaging.size > 0} stale={inboxError || !!loadError} updating={alertsStaleUpdating(stalePollAttempt)}
                             onChange={(offset, priorityOnly) => void loadPage(offset, priorityOnly)} />
