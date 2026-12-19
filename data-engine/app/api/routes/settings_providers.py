@@ -83,9 +83,18 @@ class ProviderKeyUpdateRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     api_key: str = Field(min_length=1, max_length=500)
+    # Solo fuentes de par clave+secreto (Alpaca); el servicio rechaza el
+    # secreto en el resto y su ausencia donde es obligatorio.
+    api_secret: str | None = Field(default=None, max_length=500)
 
 
-_PROVIDER_AUDIT_FIELDS = ("provider_id", "api_key_configured", "api_key_last4")
+_PROVIDER_AUDIT_FIELDS = (
+    "provider_id",
+    "api_key_configured",
+    "api_key_last4",
+    "api_secret_configured",
+    "api_secret_last4",
+)
 
 
 def _provider_audit_state(view: dict) -> dict:
@@ -123,7 +132,10 @@ def put_provider_key(
         )
     before_state = _provider_audit_state(provider_settings_service.provider_view(db, tenant_id, provider_id))
     try:
-        provider_settings_service.save_key(db, tenant_id, provider_id, payload.api_key, app_settings)
+        provider_settings_service.save_key(
+            db, tenant_id, provider_id, payload.api_key, app_settings,
+            api_secret=payload.api_secret,
+        )
         after_state = _provider_audit_state(
             provider_settings_service.provider_view(db, tenant_id, provider_id)
         )
@@ -166,7 +178,13 @@ def delete_provider_key(provider_id: str, db: Session = Depends(get_db)) -> dict
             resource_id=f"{tenant_id}:{provider_id}",
             user_id=actor,
             before_state=before_state,
-            after_state={"provider_id": provider_id, "api_key_configured": False, "api_key_last4": None},
+            after_state={
+                "provider_id": provider_id,
+                "api_key_configured": False,
+                "api_key_last4": None,
+                "api_secret_configured": False,
+                "api_secret_last4": None,
+            },
         )
     db.commit()
     return provider_settings_service.provider_view(db, tenant_id, provider_id)
