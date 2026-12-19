@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { callAuthEndpoint, isPasswordResetEmailConfigured, requireAuthenticatedUser, getCredentialState, setPasswordApi } = vi.hoisted(() => ({
+const { callAuthEndpoint, isPasswordResetEmailConfigured, requireAuthenticatedUser, getCredentialState, setPasswordApi, getLocale } = vi.hoisted(() => ({
     callAuthEndpoint: vi.fn(),
     isPasswordResetEmailConfigured: vi.fn(),
     requireAuthenticatedUser: vi.fn(),
     getCredentialState: vi.fn(),
     setPasswordApi: vi.fn(),
+    getLocale: vi.fn(),
 }));
 vi.mock('@/lib/auth/endpoint', () => ({ callAuthEndpoint }));
 vi.mock('@/lib/auth/email', () => ({ isPasswordResetEmailConfigured }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
 vi.mock('@/lib/auth/credential-account', () => ({ getCredentialState }));
 vi.mock('@/lib/better-auth/auth', () => ({ getAuth: async () => ({ api: { setPassword: setPasswordApi } }) }));
+vi.mock('@/lib/i18n/server', () => ({ getLocale }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 
 import { AppError } from '@/lib/types/errors';
@@ -21,6 +23,7 @@ const ENV_KEYS = ['NEXT_PUBLIC_SITE_URL', 'BETTER_AUTH_URL', 'VERCEL_URL'] as co
 
 beforeEach(() => {
     vi.clearAllMocks();
+    getLocale.mockResolvedValue('es');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     isPasswordResetEmailConfigured.mockReturnValue(true);
     requireAuthenticatedUser.mockResolvedValue({ id: 'tenant-one' });
@@ -37,7 +40,7 @@ describe('requestPasswordReset', () => {
     it('sin SMTP configurado: no llama al endpoint y lo dice claro', async () => {
         isPasswordResetEmailConfigured.mockReturnValue(false);
         const result = await requestPasswordReset('nico@example.com');
-        expect(result.success).toBe(false);
+        expect(result.kind).toBe('error');
         expect(result.emailConfigured).toBe(false);
         expect(result.message).toContain('no podemos enviar enlaces de restablecimiento');
         expect(callAuthEndpoint).not.toHaveBeenCalled();
@@ -46,7 +49,7 @@ describe('requestPasswordReset', () => {
     it('email inválido: valida antes de llamar al endpoint', async () => {
         for (const bad of ['sin-arroba', 'a@b', '@example.com', 'a b@example.com']) {
             const result = await requestPasswordReset(bad);
-            expect(result).toEqual({ success: false, emailConfigured: true, message: 'Introduce un email válido.' });
+            expect(result).toEqual({ kind: 'error', emailConfigured: true, message: 'Introduce un email válido.' });
         }
         expect(callAuthEndpoint).not.toHaveBeenCalled();
     });
@@ -59,16 +62,35 @@ describe('requestPasswordReset', () => {
             email: 'nico@example.com',
             redirectTo: 'https://gerarai.example/reset-password',
         });
-        expect(result.success).toBe(true);
+        expect(result.kind).toBe('neutral');
         expect(result.emailConfigured).toBe(true);
     });
 
-    it('aunque el endpoint falle responde lo mismo: no revela si el email existe ni el detalle', async () => {
-        callAuthEndpoint.mockRejectedValue(new AppError('SMTP auth failed user=secret', 'AUTH_ENDPOINT_ERROR', 500));
-        const result = await requestPasswordReset('nico@example.com');
-        expect(result.success).toBe(true);
-        expect(result.message).toContain('Si ese email tiene cuenta');
-        expect(result.message).not.toContain('secret');
+    it.each([
+        ['es', 'Si tienes una cuenta, comprueba si ha llegado un enlace de restablecimiento, también en spam. Si no llega, espera unos minutos antes de volver a intentarlo.'],
+        ['en', 'If you have an account, check for a password reset link, including in your spam folder. If it doesn’t arrive, wait a few minutes before trying again.'],
+    ] as const)('los fallos de origen indeterminado no confirman el envío ni distinguen cuentas (%s)', async (locale, message) => {
+        getLocale.mockResolvedValue(locale);
+        callAuthEndpoint.mockResolvedValueOnce({});
+        const accepted = await requestPasswordReset('fixture@example.invalid');
+        expect(accepted).toEqual({ kind: 'neutral', emailConfigured: true, message });
+        for (const code of ['AUTH_ENDPOINT_ERROR', 'AUTH_UNAVAILABLE']) {
+            for (const status of [429, 503]) {
+                callAuthEndpoint.mockRejectedValueOnce(new AppError('fixture internal detail', code, status));
+                expect(await requestPasswordReset('fixture@example.invalid')).toEqual(accepted);
+            }
+        }
+        expect(callAuthEndpoint).toHaveBeenCalledTimes(5);
+    });
+
+    it.each([
+        ['es', 'No se pudo procesar la solicitud. Inténtalo de nuevo en unos minutos.'],
+        ['en', 'The request could not be processed. Please try again in a few minutes.'],
+    ] as const)('informa de un fallo seguro antes del handler (%s)', async (locale, message) => {
+        getLocale.mockResolvedValue(locale);
+        callAuthEndpoint.mockRejectedValueOnce(new AppError('fixture internal detail', 'AUTH_PRE_HANDLER_UNAVAILABLE', 503));
+        expect(await requestPasswordReset('fixture@example.invalid')).toEqual({ kind: 'error', emailConfigured: true, message });
+        expect(callAuthEndpoint).toHaveBeenCalledTimes(1);
     });
 });
 

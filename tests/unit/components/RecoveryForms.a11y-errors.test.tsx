@@ -80,8 +80,8 @@ describe('Restablecer contraseña: errores accesibles', () => {
 });
 
 describe('Recuperar contraseña: errores accesibles', () => {
-    it('un error del servidor enlaza el aviso al email; una confirmación no', async () => {
-        mocks.requestPasswordReset.mockResolvedValueOnce({ success: false, message: 'Demasiados intentos.' });
+    it('un error del servidor enlaza el aviso al email; un resultado neutro no', async () => {
+        mocks.requestPasswordReset.mockResolvedValueOnce({ kind: 'error', message: 'Demasiados intentos.' });
         render(<ForgotPasswordForm emailConfigured supportEmail="" />);
         const email = screen.getByLabelText('Email de la cuenta');
         expect(email).not.toHaveAttribute('aria-describedby');
@@ -89,7 +89,7 @@ describe('Recuperar contraseña: errores accesibles', () => {
         await act(async () => { fireEvent.submit(email.closest('form') as HTMLFormElement); });
         const alert = screen.getByRole('alert');
         expect(email.getAttribute('aria-describedby')).toBe(alert.id);
-        mocks.requestPasswordReset.mockResolvedValueOnce({ success: true, message: 'Revisa tu correo.' });
+        mocks.requestPasswordReset.mockResolvedValueOnce({ kind: 'neutral', message: 'Revisa tu correo.' });
         await act(async () => { fireEvent.submit(email.closest('form') as HTMLFormElement); });
         expect(screen.getByRole('status')).toHaveTextContent('Revisa tu correo.');
         expect(email).not.toHaveAttribute('aria-describedby');

@@ -97,33 +97,33 @@ describe('ForgotPasswordForm: con SMTP configurado', () => {
     it('envía el email a la acción y muestra el mensaje como status, no alert', async () => {
         // La normalización (trim + minúsculas) la hace la acción en el servidor;
         // aquí importa que el componente la llame y muestre su mensaje.
-        requestPasswordReset.mockResolvedValue({ success: true, message: 'Si ese email tiene cuenta, recibirás un enlace.' });
+        requestPasswordReset.mockResolvedValue({ kind: 'neutral', message: 'Si tienes una cuenta, comprueba si ha llegado un enlace.' });
         render(<ForgotPasswordForm emailConfigured supportEmail="" />);
         fillEmailAndSubmit('nico@ejemplo.com');
-        expect(await screen.findByRole('status')).toHaveTextContent('Si ese email tiene cuenta, recibirás un enlace.');
+        expect(await screen.findByRole('status')).toHaveTextContent('Si tienes una cuenta, comprueba si ha llegado un enlace.');
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-        // En éxito el campo no queda marcado como inválido.
+        // Con un resultado neutro el campo no queda marcado como inválido.
         expect(screen.getByLabelText('Email de la cuenta')).not.toHaveAttribute('aria-invalid');
         expect(requestPasswordReset).toHaveBeenCalledWith('nico@ejemplo.com');
         expect(screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })).not.toBeDisabled();
     });
 
     it('deshabilita el botón mientras la solicitud está en vuelo', async () => {
-        let resolveRequest: (value: { success: boolean; message: string }) => void = () => {};
+        let resolveRequest: (value: { kind: 'neutral' | 'error'; message: string }) => void = () => {};
         requestPasswordReset.mockImplementation(() => new Promise((resolve) => { resolveRequest = resolve; }));
         render(<ForgotPasswordForm emailConfigured supportEmail="" />);
         const button = fillEmailAndSubmit('nico@ejemplo.com');
         expect(button).toBeDisabled();
         expect(button).toHaveTextContent('Enviando…');
         await act(async () => {
-            resolveRequest({ success: true, message: 'listo' });
+            resolveRequest({ kind: 'neutral', message: 'listo' });
         });
         expect(screen.getByRole('status')).toHaveTextContent('listo');
         expect(screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })).not.toBeDisabled();
     });
 
     it('un rechazo de la acción se muestra como alert con el mensaje del servidor', async () => {
-        requestPasswordReset.mockResolvedValue({ success: false, message: 'El restablecimiento por correo no está configurado en este despliegue.' });
+        requestPasswordReset.mockResolvedValue({ kind: 'error', message: 'El restablecimiento por correo no está configurado en este despliegue.' });
         render(<ForgotPasswordForm emailConfigured supportEmail="" />);
         fillEmailAndSubmit('nico@ejemplo.com');
         expect(await screen.findByRole('alert')).toHaveTextContent('no está configurado en este despliegue');

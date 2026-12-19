@@ -13,13 +13,13 @@ export function AuthFormNotice({ title, children }: { title: ReactNode; children
 }
 
 /** Resultado de un formulario de autenticación: alerta roja si es error,
- *  status verde si es confirmación. */
-export function AuthFormResult({ message, isError, id }: { message: string | null; isError: boolean; id?: string }) {
+ *  status neutro al no confirmar una acción. */
+export function AuthFormResult({ message, isError, id, neutral = false }: { message: string | null; isError: boolean; id?: string; neutral?: boolean }) {
     if (!message) return null;
     return (
         <p
             id={id}
-            className={`text-sm ${isError ? 'text-feedback-error-ink' : 'text-chrome-level'}`}
+            className={`text-sm ${isError ? 'text-feedback-error-ink' : neutral ? 'text-ink-muted' : 'text-chrome-level'}`}
             role={isError ? 'alert' : 'status'}
         >
             {message}

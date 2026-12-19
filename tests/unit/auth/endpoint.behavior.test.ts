@@ -82,6 +82,19 @@ describe('auth endpoint bridge contracts', () => {
         expect(cookieSet).toHaveBeenCalledWith('synthetic-pending', '', expect.objectContaining({ maxAge: 0, httpOnly: true }));
     });
 
+    it('distingue únicamente la inicialización previa del handler de recuperación', async () => {
+        getAuth.mockRejectedValueOnce(new Error('fixture internal detail'));
+        await expect(callAuthEndpoint('/request-password-reset', body)).rejects.toMatchObject({
+            code: 'AUTH_PRE_HANDLER_UNAVAILABLE', statusCode: 503,
+        });
+        expect(handler).not.toHaveBeenCalled();
+        handler.mockRejectedValueOnce(new Error('fixture internal detail'));
+        await expect(callAuthEndpoint('/request-password-reset', body)).rejects.toMatchObject({
+            code: 'AUTH_UNAVAILABLE', statusCode: 503,
+        });
+        expect(handler).toHaveBeenCalledTimes(1);
+    });
+
     it('fails closed with a safe 503 when the auth handler throws', async () => {
         handler.mockRejectedValue(new Error('synthetic private store detail'));
         await expect(callAuthEndpoint('/sign-in/email', body)).rejects.toMatchObject({

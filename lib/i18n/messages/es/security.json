@@ -94,7 +94,7 @@
     "submitting": "Cambiando…",
     "successTitle": "Contraseña cambiada",
     "sessionUnavailable": "La sesión no está disponible. Vuelve a iniciar sesión.",
-    "resetRequested": "Si ese email tiene cuenta, recibirás un enlace para restablecer la contraseña. Revisa también la carpeta de spam.",
+    "resetRequested": "Si tienes una cuenta, comprueba si ha llegado un enlace de restablecimiento, también en spam. Si no llega, espera unos minutos antes de volver a intentarlo.",
     "resetNotConfigured": "Ahora mismo no podemos enviar enlaces de restablecimiento. Inicia sesión y cambia la contraseña desde Seguridad, o contacta con soporte.",
     "invalidEmail": "Introduce un email válido.",
     "invalidLink": "El enlace no es válido o ha caducado. Pide uno nuevo.",

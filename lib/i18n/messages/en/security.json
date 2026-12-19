@@ -94,7 +94,7 @@
     "submitting": "Changing…",
     "successTitle": "Password changed",
     "sessionUnavailable": "Your session isn't available. Please sign in again.",
-    "resetRequested": "If that email has an account, you'll get a link to reset your password. Check your spam folder too.",
+    "resetRequested": "If you have an account, check for a password reset link, including in your spam folder. If it doesn’t arrive, wait a few minutes before trying again.",
     "resetNotConfigured": "Password reset by email isn't set up on this deployment. Sign in and change your password from Security, or contact support.",
     "invalidEmail": "Enter a valid email address.",
     "invalidLink": "This link is invalid or has expired. Ask for a new one.",

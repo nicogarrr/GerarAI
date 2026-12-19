@@ -71,7 +71,7 @@ export default function ForgotPasswordForm({
         try {
             const result = await requestPasswordReset(trimmed);
             setMessage(result.message);
-            setIsError(!result.success);
+            setIsError(result.kind === 'error');
         } catch {
             setMessage(t('auth.forgotPassword.requestError'));
             setIsError(true);
@@ -103,7 +103,7 @@ export default function ForgotPasswordForm({
             <Button className="min-h-11" disabled={!hydrated || busy} type="submit">
                 {busy ? t('auth.forgotPassword.submitting') : t('auth.forgotPassword.submit')}
             </Button>
-            <AuthFormResult id="forgot-result" message={message} isError={isError} />
+            <AuthFormResult id="forgot-result" message={message} isError={isError} neutral />
             <AuthFormFooterLink href={recoveryHref('/sign-in', navigationLocale)}>{t('auth.forgotPassword.backToSignIn')}</AuthFormFooterLink>
         </form>
     );
