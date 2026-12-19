@@ -60,8 +60,24 @@ def test_daily_change_weighted_across_portfolios(db):
     assert payload["daily_return"] == pytest.approx(0.0175)
     assert payload["amount_base"] == pytest.approx(70)
     assert payload["net_external_flow_base"] == pytest.approx(50)
+    assert payload["pricing_coverage"] == pytest.approx((0.5 * 1100 + 2970) / (1100 + 2970))
     assert payload["is_today"] is True
     assert payload["previous_date"] == YESTERDAY
+
+
+@pytest.mark.parametrize("today_values", [("0",), ("50", "-50")])
+def test_daily_change_with_zero_net_keeps_complete_pricing_coverage(db, today_values):
+    for index, value in enumerate(today_values):
+        portfolio = _portfolio(db, name=str(index))
+        _snap(db, portfolio, YESTERDAY, "100")
+        daily_return = Decimal(value) / Decimal("100") - 1
+        _snap(db, portfolio, TODAY, value, str(daily_return))
+    payload = _daily_change_payload(db)
+    assert payload is not None
+    assert payload["pricing_coverage"] == 1.0
+    assert payload["daily_return"] == pytest.approx(-1)
+    assert payload["amount_base"] == pytest.approx(-100 * len(today_values))
+    assert payload["net_external_flow_base"] == 0
 
 
 def test_daily_change_none_when_a_portfolio_lacks_snapshot(db):
