@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({
     signOut: vi.fn(async () => ({ success: true })),
     toastError: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: m.push, refresh: m.refresh }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: m.push, refresh: m.refresh }), usePathname: () => '/inicio' }));
 vi.mock('@/lib/actions/auth.actions', () => ({ signOut: m.signOut }));
 vi.mock('@/lib/lazy-toast', () => ({ lazyToast: { error: m.toastError } }));
 
@@ -44,26 +44,12 @@ describe('UserDropdownMenu (lote 46)', () => {
         expect(m.push).not.toHaveBeenCalled();
     });
 
-    it('sin «Ayuda»: ya va en el lateral y en el cajón móvil, no se triplica', () => {
+    it('sin «Ayuda» ni controles de configuración: Ayuda y privacidad viven en Ajustes', () => {
         render(<UserDropdownMenu user={user} initiallyOpen />);
         expect(screen.queryByRole('menuitem', { name: 'Ayuda' })).toBeNull();
+        expect(screen.queryByRole('menuitemcheckbox', { name: /modo privacidad/i })).toBeNull();
     });
 
-    it('privacidad es una opción marcable, no un enlace, y no cierra el menú', () => {
-        render(<UserDropdownMenu user={user} initiallyOpen />);
-        const toggle = screen.getByRole('menuitemcheckbox', { name: /modo privacidad/i });
-        expect(toggle).not.toHaveAttribute('href');
-        expect(toggle).toHaveAttribute('aria-checked', 'false');
-        fireEvent.click(toggle);
-        expect(toggle).toHaveAttribute('aria-checked', 'true');
-        expect(document.documentElement.dataset.privacyMode).toBe('on');
-        fireEvent.keyDown(toggle, { key: 'Enter' });
-        expect(toggle).toHaveAttribute('aria-checked', 'false');
-        expect(document.documentElement.dataset.privacyMode).toBe('off');
-        expect(screen.getByRole('menu')).toBeVisible();
-        expect(m.push).not.toHaveBeenCalled();
-        expect(m.signOut).not.toHaveBeenCalled();
-    });
 
     it('cierre de sesion con exito: navega a /sign-in y refresca', async () => {
         render(<UserDropdownMenu user={user} initiallyOpen />);
