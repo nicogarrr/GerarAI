@@ -398,10 +398,13 @@ class CompanyEventsService:
                     "source": "Finnhub /stock/earnings",
                 },
             )
-            if entry["eps_estimate"] is None:
-                entry["eps_estimate"] = _event_number(row.get("estimate"))
-            if entry["eps_actual"] is None:
-                entry["eps_actual"] = _event_number(row.get("actual"))
+            contributed = False
+            for field, provider_key in (("eps_estimate", "estimate"), ("eps_actual", "actual")):
+                if entry[field] is None and (value := _event_number(row.get(provider_key))) is not None:
+                    entry[field] = value
+                    contributed = True
+            if contributed and entry["source"] == "Finnhub /calendar/earnings":
+                entry["source"] += " + Finnhub /stock/earnings"
         # La sorpresa se recalcula desde el par mostrado (ver
         # _eps_surprise_percent): el valor del proveedor no cuadra con las
         # cifras redondeadas de la propia tabla.
@@ -966,3 +969,4 @@ def stored_timeline_events(db: Session, company: Company, desde: date, hasta: da
             "source_url": None,
         })
     return events.result()
+
