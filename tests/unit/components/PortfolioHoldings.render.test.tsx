@@ -76,6 +76,33 @@ describe('Posiciones: coste guardado sin verificar', () => {
     });
 });
 
+describe('Posiciones: tarjeta sin cotización', () => {
+    it('dice por qué no hay precio/valor y que no entra en el total, en vez de guiones mudos', () => {
+        const sinCotizacion = [{
+            symbol: 'NORTE', name: 'Norte Robotics', quantity: 100, avgPrice: 2, currentPrice: null,
+            valuationHold: null, value: null, cost: 200, gain: null, gainPercent: null,
+            nativeCurrency: 'CAD', baseCurrency: 'EUR', fxMissing: false, quoteMissing: true,
+            nativeGain: null, nativeCost: null, valueMissing: true,
+            firstBuyDate: '2024-01-15', holdingDays: 400, fiscalBucket: 'largo_plazo',
+        }] as any[];
+        render(<PortfolioHoldings holdings={sinCotizacion} userId="u" />);
+        expect(screen.getByTestId('holding-no-quote-notice')).toHaveTextContent(/Sin cotización actual/);
+        expect(screen.getByTestId('holding-no-quote-notice')).toHaveTextContent(/no entra en el total valorado/);
+    });
+
+    it('con cotización y valor no pinta el aviso', () => {
+        const conValor = [{
+            symbol: 'ITX.MC', quantity: 10, avgPrice: 40, currentPrice: 52.3, valuationHold: null,
+            value: 523, cost: 400, gain: 123, gainPercent: 30.75, nativeCurrency: 'EUR', baseCurrency: 'EUR',
+            fxMissing: false, nativeGain: null, nativeCost: null, valueMissing: false,
+            firstBuyDate: '2024-01-15', holdingDays: 400, fiscalBucket: 'largo_plazo',
+        }] as any[];
+        render(<PortfolioHoldings holdings={conValor} userId="u" />);
+        expect(screen.queryByTestId('holding-no-quote-notice')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('holding-no-fx-notice')).not.toBeInTheDocument();
+    });
+});
+
 describe('Posiciones: fecha del precio por posición', () => {
     const base = {
         symbol: 'ITX.MC', quantity: 10, avgPrice: 40, currentPrice: 52.3, valuationHold: null,
