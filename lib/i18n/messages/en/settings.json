@@ -308,7 +308,17 @@
     "storedOnly": "Saved settings, not active. Chat uses only the platform’s Gemini, not your key.",
     "useWhenAvailable": "Use these settings if personal keys are enabled again",
     "chatModelManage": "Configure provider and model",
-    "chatModelManageUnavailable": "Provider and model settings aren't available right now: the AI section couldn't be loaded."
+    "chatModelManageUnavailable": "Provider and model settings aren't available right now: the AI section couldn't be loaded.",
+    "providerSearchLabel": "Search AI API",
+    "providerSearchPlaceholder": "Claude, GPT, Gemini, cheap, fast…",
+    "providerCategoryAll": "All",
+    "providerCategory": {
+      "razonamiento": "Reasoning",
+      "rapido": "Fast",
+      "barato": "Cheap",
+      "multimodelo": "Multi-model",
+      "compatible-openai": "OpenAI-compatible"
+    }
   },
   "tax": {
     "title": "Declarant tax details",
