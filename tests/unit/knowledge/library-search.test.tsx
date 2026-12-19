@@ -87,7 +87,12 @@ describe('Biblioteca: buscador', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       render(<LocaleProvider locale={language}>{await Knowledge({ searchParams: Promise.resolve({ q: 'fixture', docType: 'books', docLang: 'en' }) })}</LocaleProvider>);
-      expect(textSearch).toHaveBeenCalledWith({ query: 'fixture', docType: 'books', docLang: 'en' });
+      // Acotado a fragmentos de Biblioteca listos: sin esto el motor
+      // universal colaba filings SEC en la pantalla de Biblioteca.
+      expect(textSearch).toHaveBeenCalledWith({
+        query: 'fixture', docType: 'books', docLang: 'en',
+        entityTypes: 'knowledge_chunk', statuses: 'ready',
+      });
       expect(screen.getAllByRole('link', { name: 'Documento local' }).length).toBeGreaterThan(0);
       const notice = screen.getByTestId('knowledge-fragment-search-error');
       expect(within(notice).getByRole('alert')).toHaveTextContent(message);
