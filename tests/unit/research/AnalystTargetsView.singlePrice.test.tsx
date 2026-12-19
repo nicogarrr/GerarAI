@@ -12,7 +12,7 @@ const data = {
     source: 'x', source_url: null, fetched_at: 1793120400, reference_price: 30.82,
 } as components['schemas']['AnalystTargets'];
 const NOW = Date.UTC(2026, 11, 18, 15, 0);
-const live: ExtendedQuote = { ticker: 'ASTS', price: 31.29, currency: 'USD', status: 'available', source: 'x', fetched_at: NOW / 1000, timestamp: (NOW - 5 * 60_000) / 1000, session: 'regular', price_session: 'regular' };
+const live: ExtendedQuote = { ticker: 'ASTS', price: 31.29, currency: 'USD', status: 'available', source: 'yfinance', fetched_at: NOW / 1000, timestamp: (NOW - 5 * 60_000) / 1000, session: 'regular', price_session: 'regular' };
 
 describe('panel de analistas: un solo precio', () => {
     beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(NOW));
@@ -25,6 +25,10 @@ describe('panel de analistas: un solo precio', () => {
         expect(section).toHaveTextContent('31,29');
         expect(section).toHaveTextContent('cotización de la cabecera');
         expect(section).not.toHaveTextContent('30,82');
+        // Media del consenso con el mismo potencial/base que las filas y
+        // fuente del precio base visible en el pie (hora en la etiqueta).
+        expect(screen.getByTestId('analyst-consensus-upside')).toHaveTextContent('+27,8');
+        expect(section).toHaveTextContent('Yahoo Finance');
     });
     it.each([
         ['2026-12-18', '+27,8', '31,29'],

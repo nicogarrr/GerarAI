@@ -164,6 +164,10 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
         missing_fx: t('plan.driftKeys.missing_fx'),
         suggestions_blocked: t('plan.driftKeys.suggestions_blocked'),
         current_weights: t('plan.driftKeys.current_weights'),
+        weights_basis: t('plan.driftKeys.weights_basis'),
+        current_weights_gross: t('plan.driftKeys.current_weights_gross'),
+        gross_weights_basis: t('plan.driftKeys.gross_weights_basis'),
+        gross_exposure_base: t('plan.driftKeys.gross_exposure_base'),
         deviations: t('plan.driftKeys.deviations'),
         suggestions: t('plan.driftKeys.suggestions'),
         next_contribution: t('plan.driftKeys.next_contribution'),
@@ -255,6 +259,8 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
             empty_portfolio: t('plan.values.statusEmptyPortfolio'),
             buy: t('plan.values.buy'),
             sell: t('plan.values.sell'),
+            net_portfolio_value: t('plan.values.netBasis'),
+            gross_positions_excluding_cash: t('plan.values.grossBasis'),
         };
         // Detalle de la sugerencia (investment_plan_service): el backend lo manda en castellano.
         const drift = locale === 'en' ? /^([\s\S]+) está (\S+) puntos por (debajo|encima) del objetivo$/.exec(cleanText) : null;
@@ -338,8 +344,8 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
             dates: shown.length ? ` (${shown.join(', ')})` : '',
         });
     };
-    const PLAN_FORMAT = {contributions_missing_fx: planContributionsMissingFx, start_date: (value: unknown) => f.formatMarketDate(value as string), monthly_contribution: planMonthly, next_contribution: planNext, expected_periods: planExpectedPeriods, expected_missing_fx: planExpectedMissingFx, ...Object.fromEntries(['expected_contributions_base', 'expected_contributions_converted_base', 'actual_contributions_base', 'actual_contributions_converted_base', 'gap_base', 'portfolio_value_base', 'cash_base'].map(key => [key, planMoney]))};
-    const DETAIL_FORMAT = Object.fromEntries(['target_allocations', 'current_weights', 'deviations', 'suggestions', 'missing_fx', 'status'].map(key => [key, (value: unknown, record: DataRecord) => planValue(value, typeof record.base_currency === 'string' ? record.base_currency : undefined, key === 'current_weights')]));
+    const PLAN_FORMAT = {contributions_missing_fx: planContributionsMissingFx, start_date: (value: unknown) => f.formatMarketDate(value as string), monthly_contribution: planMonthly, next_contribution: planNext, expected_periods: planExpectedPeriods, expected_missing_fx: planExpectedMissingFx, ...Object.fromEntries(['expected_contributions_base', 'expected_contributions_converted_base', 'actual_contributions_base', 'actual_contributions_converted_base', 'gap_base', 'portfolio_value_base', 'cash_base', 'gross_exposure_base'].map(key => [key, planMoney]))};
+    const DETAIL_FORMAT = Object.fromEntries(['target_allocations', 'current_weights', 'current_weights_gross', 'deviations', 'suggestions', 'missing_fx', 'status', 'weights_basis', 'gross_weights_basis'].map(key => [key, (value: unknown, record: DataRecord) => planValue(value, typeof record.base_currency === 'string' ? record.base_currency : undefined, key === 'current_weights' || key === 'current_weights_gross')]));
 
     const tickers = extractPlanTickers(initialDrift, initialPlan);
 
@@ -384,14 +390,25 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 {(() => {
                     const weights = initialDrift?.current_weights;
                     if (!weights || typeof weights !== 'object' || Array.isArray(weights)) return null;
+                    // Base neta (posiciones + caja/deuda) y, para posiciones,
+                    // tambien la bruta sin caja de Cartera: sin las dos bases
+                    // rotuladas el mismo peso parecia contradecirse. Cortos y
+                    // deuda se ensenan con signo, no se esconden.
+                    const gross = initialDrift?.current_weights_gross;
+                    const grossOf = (key: string): number | null => {
+                        if (!gross || typeof gross !== 'object' || Array.isArray(gross)) return null;
+                        const value = (gross as Record<string, unknown>)[key];
+                        return typeof value === 'number' && Number.isFinite(value) ? value : null;
+                    };
                     const rows = Object.entries(weights as Record<string, unknown>)
                         .filter(([key, value]) => (key.startsWith('ticker:') || key === 'asset_class:Cash')
-                            && typeof value === 'number' && Number.isFinite(value) && value > 0)
+                            && typeof value === 'number' && Number.isFinite(value) && value !== 0)
                         .map(([key, value]) => ({
                             label: key === 'asset_class:Cash' ? t('plan.kind.cash') : key.slice('ticker:'.length),
                             pct: value as number,
+                            grossPct: key === 'asset_class:Cash' ? null : grossOf(key),
                         }))
-                        .sort((a, b) => b.pct - a.pct)
+                        .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))
                         .slice(0, 8);
                     if (rows.length === 0) return null;
                     return (
@@ -401,7 +418,9 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                             <ul className="mt-3 grid gap-2 text-sm text-gray-200 sm:grid-cols-2">
                                 {rows.map((row) => (
                                     <li key={row.label} className="flex min-h-11 items-center rounded-lg border border-gray-800 px-3 py-2">
-                                        {t('plan.previewWeight', { label: row.label, pct: f.formatPercent(row.pct / 100) })}
+                                        {row.grossPct !== null
+                                            ? t('plan.previewWeightGross', { label: row.label, pct: f.formatPercent(row.pct / 100), gross: f.formatPercent(row.grossPct / 100) })
+                                            : t('plan.previewWeight', { label: row.label, pct: f.formatPercent(row.pct / 100) })}
                                     </li>
                                 ))}
                             </ul>

@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.models.entities import Base, Company, Position
+from app.models.entities import Base, CashBalance, Company, Position
 from app.services.investment_plan_service import InvestmentPlanService
 from tests.test_investment_plan_service import _plan
 
@@ -43,10 +43,10 @@ def _company(ticker, sector="Tech"):
     )
 
 
-def _position(company, value):
+def _position(company, value, quantity=Decimal("10")):
     return Position(
         company_id=company.id,
-        quantity=Decimal("10"),
+        quantity=quantity,
         market_price=Decimal("100"),
         currency="EUR",
         market_value_base=value,
@@ -133,3 +133,44 @@ def test_two_positions_same_ticker_accumulate_once_per_sector(db):
     dev = {d["label"]: d for d in drift["deviations"]}
     assert dev["AAPL"]["current_pct"] == 75.0
     assert dev["AAPL"]["within_band"] is True
+
+
+def test_drift_net_vs_gross_denominators_are_labelled_and_reconcile(db):
+    """Largo 150 + corto -50 + caja 100: neto 200, bruto 200 sin caja.
+
+    En neto el largo pesa 75 % y la caja 50 %; en bruto (base Cartera) el
+    largo 75 % y el corto -25 %. Con deuda de margen (caja -100) el neto
+    baja a 0 y no hay pesos netos, pero el bruto sigue reconciliando.
+    """
+    service = InvestmentPlanService()
+    _plan(service, db, target_allocations=[{"kind": "ticker", "label": "LONG", "target_pct": 75, "band_pct": 1}])
+    long_c, short_c, closed_c = _company("LONG"), _company("SHORT", sector="ShortSec"), _company("CLOSED", sector="ClosedSec")
+    db.add_all([long_c, short_c, closed_c])
+    db.flush()
+    db.add(_position(long_c, Decimal("150")))
+    db.add(_position(short_c, Decimal("-50"), quantity=Decimal("-5")))
+    # Cerrada con valor rancio: fuera de ambos denominadores.
+    db.add(_position(closed_c, Decimal("1000"), quantity=Decimal("0")))
+    db.add(CashBalance(currency="EUR", balance=Decimal("100"), as_of=date(2026, 9, 20)))
+    db.commit()
+
+    drift = service.drift_analysis(db)
+    assert drift["weights_basis"] == "net_portfolio_value"
+    assert drift["gross_weights_basis"] == "gross_positions_excluding_cash"
+    assert drift["portfolio_value_base"] == 200.0
+    assert drift["gross_exposure_base"] == 200.0
+    assert drift["current_weights"]["ticker:LONG"] == 75.0
+    assert drift["current_weights"]["ticker:SHORT"] == -25.0
+    assert drift["current_weights"]["asset_class:Cash"] == 50.0
+    assert drift["current_weights_gross"] == {
+        "Tech": 75.0, "ticker:LONG": 75.0, "ShortSec": -25.0, "ticker:SHORT": -25.0,
+    }
+    assert "ticker:CLOSED" not in drift["current_weights"]
+    # Deuda de margen: neto 0 -> sin pesos netos inventados; bruto intacto.
+    cash = db.query(CashBalance).one()
+    cash.balance = Decimal("-100")
+    db.commit()
+    drift = service.drift_analysis(db)
+    assert drift["portfolio_value_base"] == 0.0
+    assert drift["current_weights"] == {}
+    assert drift["current_weights_gross"]["ticker:LONG"] == 75.0

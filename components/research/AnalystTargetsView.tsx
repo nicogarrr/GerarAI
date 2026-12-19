@@ -8,6 +8,7 @@ import { extendedQuoteLabel, type ExtendedQuote } from '@/lib/market/extended-qu
 import type { components } from '@/lib/research/openapi.generated';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { sourceDisplay } from '@/lib/research/source-display';
+import { priceSourceLabel } from '@/lib/market/price-provenance';
 import { safeHttpUrl } from '@/lib/safe-http-url';
 type AnalystTargets = components['schemas']['AnalystTargets'];
 export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTargets|null;currency?:string|null;headerQuote?:ExtendedQuote|null}) {
@@ -27,6 +28,11 @@ export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTarg
     const basePrice = cur ? analystPrice(cur, data?.reference_price, headerQuote) : null;
     const upsideOf = (row: { price_target?: number | null; upside_percent?: number | null }) =>
         !cur ? null : analystUpside(row.price_target, row.upside_percent, basePrice);
+    // La media del consenso lleva el mismo potencial y la misma base que las
+    // filas y que la linea de listas: sin el, ASTS daba un % en watchlist y
+    // ninguno (o implícito distinto) en la ficha.
+    const consensusUpside = data?.consensus ? upsideOf({ price_target: data.consensus.mean }) : null;
+    const headerSource = basePrice?.basis === 'header' ? priceSourceLabel(headerQuote?.source) : null;
     const fmtTarget = (value: number | null | undefined) =>
         value === null || value === undefined
             ? fmt.na
@@ -52,6 +58,7 @@ export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTarg
                         <div className="mt-1 text-sm text-gray-300">
                             <p>
                                 {t('research.analystTargets.consensus', { median: fmtTarget(data.consensus.median), mean: fmtTarget(data.consensus.mean), low: fmtTarget(data.consensus.low), high: fmtTarget(data.consensus.high), count: data.rows.length, date: fmt.formatUserDateTime(data.fetched_at * 1000) })}
+                                {consensusUpside !== null ? <> · <span data-testid="analyst-consensus-upside">{t('research.analystTargets.consensusUpside', { pct: fmt.formatPercent(consensusUpside, { fromRatio: false, signDisplay: 'always' }) })}</span></> : null}
                             </p>
 
                         </div>
@@ -118,7 +125,7 @@ export function AnalystTargetsView({data,currency,headerQuote}:{data:AnalystTarg
                     ) : null}
                     <p className="mt-2 text-xs text-gray-500">
                         {t('research.analystTargets.fetched', { date: fmt.formatUserDateTime(data.fetched_at * 1000) })}
-                        {cur && basePrice ? t('research.analystTargets.upsideVs', { price: fmtTarget(basePrice.price), source: basePrice.basis === 'header' ? `${t('research.analystTargets.headerPrice')} · ${extendedQuoteLabel(headerQuote ?? null, locale)}` : (referencePriceSourceText(data, t) ?? t('research.analystTargets.referencePrice')) }) : t('research.analystTargets.noReference')}
+                        {cur && basePrice ? t('research.analystTargets.upsideVs', { price: fmtTarget(basePrice.price), source: basePrice.basis === 'header' ? [t('research.analystTargets.headerPrice'), extendedQuoteLabel(headerQuote ?? null, locale), headerSource].filter(Boolean).join(' · ') : (referencePriceSourceText(data, t) ?? t('research.analystTargets.referencePrice')) }) : t('research.analystTargets.noReference')}
                         {t('research.analystTargets.thirdParty')}
                     </p>
                 </>

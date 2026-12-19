@@ -46,7 +46,8 @@ describe('PlanView sin plan configurado', () => {
         const drift = {
             plan_exists: false, status: 'sin_plan', base_currency: 'EUR',
             portfolio_value_base: 2000, cash_base: 1000,
-            current_weights: { 'ticker:AAPL': 50, 'asset_class:Cash': 50, Tech: 50 },
+            current_weights: { 'ticker:AAPL': 50, 'ticker:SHORT': -25, 'asset_class:Cash': -25, Tech: 50 },
+            current_weights_gross: { 'ticker:AAPL': 66.67, 'ticker:SHORT': -33.33 },
             deviations: [], suggestions: [],
         };
         const out = text(renderToStaticMarkup(
@@ -56,6 +57,11 @@ describe('PlanView sin plan configurado', () => {
         expect(out).toContain('AAPL');
         expect(out).toContain('Caja');
         expect(out).toContain('sin ningún objetivo guardado');
+        // Neto y bruto rotulados; corto y deuda con signo, no escondidos.
+        expect(out).toContain('50,0 % neto');
+        expect(out).toContain('66,7 % bruto sin caja');
+        expect(out).toContain('SHORT');
+        expect(out).toContain('-25,0 %');
         // El sector no se duplica en la preview: solo ticker y caja.
         expect(out).not.toContain('Tech:');
     });
