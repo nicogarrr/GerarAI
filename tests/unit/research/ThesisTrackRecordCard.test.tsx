@@ -126,3 +126,16 @@ describe('«Nuestro acierto»', () => {
   });
 
 });
+
+it('does not crown one direction hit among three matured theses', () => {
+  const thin = { ...ready.horizons['6M'], samples: 3, direction_samples: 1, hits: 1, hit_rate: 1 };
+  render(<LocaleProvider locale="es"><ThesisTrackRecordCard data={{ ...ready, best_horizon: '6M', horizons: { '6M': thin, '12M': empty } }} /></LocaleProvider>);
+  expect(screen.getByTestId('thesis-track-record-6M')).toHaveTextContent('(1 de 1)');
+  expect(screen.getByTestId('thesis-track-record-best')).toHaveTextContent('Faltan muestras');
+});
+
+it('does not let an unqualified rival invalidate a qualified winner', () => {
+  const thin = { ...ready.horizons['6M'], samples: 3, direction_samples: 1, hits: 1, hit_rate: 1 };
+  render(<LocaleProvider locale="en"><ThesisTrackRecordCard data={{ ...ready, horizons: { '6M': thin, '12M': ready.horizons['12M'] } }} /></LocaleProvider>);
+  expect(screen.getByTestId('thesis-track-record-12M')).toHaveTextContent('Best');
+});

@@ -85,9 +85,9 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
   const bestRate = bestStats?.hit_rate;
   const otherRate = otherStats?.hit_rate;
   const bestHorizon = declaredBest && minSamples > 0 && sane(bestStats) && bestRate != null &&
-    bestStats.samples >= minSamples &&
+    (bestStats.direction_samples ?? 0) >= minSamples &&
     !(sane(otherStats) && otherRate != null &&
-      otherStats.samples >= minSamples && otherRate > bestRate)
+      (otherStats.direction_samples ?? 0) >= minSamples && otherRate > bestRate)
     ? declaredBest
     : null;
   return (
