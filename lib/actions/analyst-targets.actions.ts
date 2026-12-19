@@ -1,7 +1,7 @@
 'use server';
 
 import { researchRequest } from '@/lib/research/client';
-import { getResearchCompanyBasics } from '@/lib/actions/market-workspace.actions';
+import { getResearchCompaniesBasics, getResearchCompanyBasics } from '@/lib/actions/market-workspace.actions';
 import { quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import {
@@ -74,6 +74,16 @@ export async function getListingAnalystTargets(
     // se descuenta; sin margen útil se resuelve parcial «no disponible»
     // con reintento, sin lanzar otra lectura condenada.
     const remainingMs = ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS - (Date.now() - startedAt);
+    return fetchTargetsForListing(listing, remainingMs);
+}
+
+/** Consenso de UN listado ya resuelto con el margen que queda del
+ *  presupuesto de la fila/lote (nunca un presupuesto nuevo por fase:
+ *  basics + consenso comparten el mismo reloj). */
+async function fetchTargetsForListing(
+    listing: string,
+    remainingMs: number,
+): Promise<ListingAnalystTargets | null> {
     if (remainingMs < 500) return unavailableTargets();
     try {
         const data = await researchRequest<BackendAnalystTargets>(
@@ -136,6 +146,8 @@ export async function getListingAnalystTargetsBatch(
     items: AnalystTargetsBatchItem[],
 ): Promise<Record<string, ListingAnalystTargets | null>> {
     await requireAuthenticatedUser();
+    const startedAt = Date.now();
+    const remainingMs = () => ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS - (Date.now() - startedAt);
     const seen = new Map<string, AnalystTargetsBatchItem>();
     for (const item of items.slice(0, ANALYST_TARGETS_BATCH_MAX)) {
         const symbol = item.symbol?.trim().toUpperCase();
@@ -143,12 +155,48 @@ export async function getListingAnalystTargetsBatch(
         const key = `${symbol}:${(item.quoteSymbol ?? '').trim().toUpperCase()}`;
         if (!seen.has(key)) seen.set(key, { symbol, quoteSymbol: item.quoteSymbol });
     }
-    const entries = await Promise.all(
-        [...seen.entries()].map(async ([key, item]) => [
+    const all = [...seen.entries()];
+    // Filas con listado ya resuelto (watchlist) o sin listado verificado
+    // (null explícito): salen ya, sin esperar a resolver las demás.
+    const resolved = Promise.all(
+        all.filter(([, item]) => item.quoteSymbol !== undefined).map(async ([key, item]) => [
             key,
-            await withinItemBudget(getListingAnalystTargets(item.symbol, item.quoteSymbol)),
+            await withinItemBudget(
+                item.quoteSymbol ? fetchTargetsForListing(item.quoteSymbol, remainingMs()) : Promise.resolve(null),
+                remainingMs(),
+            ),
         ] as const),
     );
+    // Filas sin listado (cartera): UNA llamada agregada de basics para
+    // todas, no un basics por fila. El basics individual reintenta con
+    // techos 4 s + 12 s (arranque en frío del master): dentro del
+    // presupuesto de fila (6,5 s) la fila caía a «no disponible» aunque
+    // la ficha —que ya trae el listado resuelto, sin basics en su
+    // presupuesto— sí enseñara el consenso: N/D en Posiciones y cifra en la ficha para
+    // la misma empresa. El agregado tiene tope propio de 4 s y su
+    // gasto se descuenta del mismo reloj del lote.
+    const unresolved = (async () => {
+        const pending = all.filter(([, item]) => item.quoteSymbol === undefined);
+        if (pending.length === 0) return [];
+        const basicsBySymbol = await getResearchCompaniesBasics(
+            [...new Set(pending.map(([, item]) => item.symbol))],
+        );
+        return Promise.all(pending.map(async ([key, item]) => {
+            if (basicsBySymbol === null) {
+                // Agregado no disponible (backend antiguo/caído en un
+                // despliegue escalonado): vía por fila de siempre,
+                // acotada al margen que quede del lote.
+                return [key, await withinItemBudget(
+                    getListingAnalystTargets(item.symbol), remainingMs(),
+                )] as const;
+            }
+            const listing = quoteSymbolFor(basicsBySymbol[item.symbol] ?? null, item.symbol);
+            return [key, listing
+                ? await withinItemBudget(fetchTargetsForListing(listing, remainingMs()), remainingMs())
+                : null] as const;
+        }));
+    })();
+    const entries = [...await resolved, ...await unresolved];
     return Object.fromEntries(entries);
 }
 
@@ -161,12 +209,14 @@ export async function getListingAnalystTargetsBatch(
  */
 function withinItemBudget(
     promise: Promise<ListingAnalystTargets | null>,
+    budgetMs: number = ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS,
 ): Promise<ListingAnalystTargets | null> {
+    if (budgetMs < 500) return Promise.resolve(unavailableTargets());
     let timer: ReturnType<typeof setTimeout> | undefined;
     return Promise.race([
         promise,
         new Promise<ListingAnalystTargets>((resolve) => {
-            timer = setTimeout(() => resolve(unavailableTargets()), ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS);
+            timer = setTimeout(() => resolve(unavailableTargets()), budgetMs);
         }),
     ]).finally(() => {
         if (timer) clearTimeout(timer);
