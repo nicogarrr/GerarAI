@@ -452,14 +452,14 @@ def test_store_real_items_invalida_respuestas_del_tenant():
 def test_refresh_background_guarda_si_generacion_vigente(monkeypatch):
     # El merge conserva solo simbolos del universo: uso uno real.
     simbolo = s._REAL_UNIVERSE[0][0]
-    monkeypatch.setattr(s, "_refetch_real_items", lambda vendor, tenant_id: [{"symbol": simbolo}])
+    monkeypatch.setattr(s, "_refetch_real_items", lambda vendor, tenant_id, publish=None: [{"symbol": simbolo}])
     s._real_refresh_generations[1] = 3
     s._refresh_real_items_background("yahoo", 3, 1)
     assert s._real_items_cache[1]["items"] == [{"symbol": simbolo}]
 
 
 def test_refresh_background_traga_el_fallo(monkeypatch):
-    def roto(vendor, tenant_id):
+    def roto(vendor, tenant_id, publish=None):
         raise ConnectionError("vendor caido")
 
     monkeypatch.setattr(s, "_refetch_real_items", roto)
@@ -767,7 +767,7 @@ def test_fetch_profile_leader_sin_dato_no_cachea(monkeypatch):
 
 
 def test_refresh_background_generacion_vieja_no_guarda(monkeypatch):
-    monkeypatch.setattr(s, "_refetch_real_items", lambda vendor, tenant_id: [{"symbol": "X"}])
+    monkeypatch.setattr(s, "_refetch_real_items", lambda vendor, tenant_id, publish=None: [{"symbol": "X"}])
     s._real_refresh_generations[1] = 5
     s._refresh_real_items_background("yahoo", 3, 1)
     assert 1 not in s._real_items_cache
