@@ -32,10 +32,10 @@ describe('P10 UX móvil', () => {
         expect(src('components/PublicMobileNav.tsx')).toContain('pb-[env(safe-area-inset-bottom)]');
     });
 
-    it('barra inferior sin texto de 11px: text-xs truncado', () => {
+    it('barra inferior sin texto de 11px: 13px sin partir', () => {
         const bottomNav = src('components/layout/BottomNav.tsx');
         expect(bottomNav).not.toContain('text-[11px]');
-        expect(bottomNav).toContain('truncate px-0.5 text-xs');
+        expect(bottomNav).toContain('whitespace-nowrap text-[0.8125rem]');
     });
 
     it('español por defecto aunque el navegador pida inglés', () => {
@@ -43,9 +43,10 @@ describe('P10 UX móvil', () => {
         expect(negotiateLocale('en', 'es-ES')).toBe('en');
     });
 
-    it('Inicio por defecto enfocado y personalizable (workspace)', () => {
+    it('Inicio por defecto enfocado; personalizar vive en Ajustes, no en Inicio', () => {
         expect(visibleHomeBlocks(DEFAULT_HOME_LAYOUT)).toEqual(['today', 'portfolio', 'alerts']);
-        expect(src('components/PersonalizedOverview.tsx')).toContain('home.customize.button');
+        expect(src('components/PersonalizedOverview.tsx')).not.toContain('home.customize');
+        expect(src('app/(root)/settings/perfil/page.tsx')).toContain('HomeCustomizeForm');
     });
 
     it('Insider y Comunidad: lo secundario plegado, identidad (username) visible', () => {
