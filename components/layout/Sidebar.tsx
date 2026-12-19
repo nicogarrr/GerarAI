@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import IntentLink from '@/components/layout/IntentLink';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsNavSectionTitle, type NavItem } from '@/lib/constants';
 
 import { isSidebarToggleShortcut, SIDEBAR_COLLAPSED_COOKIE } from '@/lib/ui/sidebar-preference';
@@ -142,21 +142,8 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                 </ul>
             </nav>
 
-            {/* Ayuda en la esquina inferior izquierda, separada de la
-                lista principal. El pie ocupa su propio espacio (shrink-0)
-                y la navegación desplaza por encima: no tapa destinos. */}
-            <div data-sidebar-footer className="mt-auto shrink-0 border-t border-theme-separator/50 px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-                <IntentLink
-                    href="/help"
-                    aria-label={t('nav.items.ayudaStart')}
-                    title={collapsed ? t('nav.items.ayudaStart') : undefined}
-                    aria-current={pathname === '/help' ? 'page' : undefined}
-                    className={linkClasses(pathname === '/help', collapsed, 'text-base font-medium')}
-                >
-                    <CircleHelp aria-hidden="true" className={`h-6 w-6 shrink-0 ${pathname === '/help' ? 'text-nav-active' : ''}`} />
-                    {!collapsed && <span>{t('nav.items.ayudaStart')}</span>}
-                </IntentLink>
-            </div>
+            {/* Sin «Ayuda · Empieza aquí» en el menú (orden 2026-12-19):
+                Ayuda se abre desde su tarjeta en Ajustes. */}
         </aside>
     );
 }

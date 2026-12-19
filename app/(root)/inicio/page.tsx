@@ -5,7 +5,6 @@ import { after } from 'next/server';
 import { cookies } from 'next/headers';
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
-import SavedViewsBar from '@/components/share/SavedViewsBar';
 // «Empieza aquí» solo se descarga en la primera entrada (sin nivel
 // elegido): el panel de siempre no paga su JS ni el del selector.
 const FirstRunGuide = nextDynamic(() => import('@/components/onboarding/FirstRunGuide'));
@@ -95,10 +94,10 @@ export default async function Home({
             */}
             {/* El calendario (logos grandes, lectura rápida) va entre Alertas y
                 Watchlist: PersonalizedOverview lo pinta en su sitio. */}
-            {/* Las vistas guardadas son utilidad secundaria: iban antes
-                del h1 y empujaban título y «Qué ha cambiado» fuera de
-                la primera pantalla móvil. Van tras el panel; las
-                vistas preset siguen en «Personalizar» de la cabecera. */}
+            {/* Sin barra de vistas guardadas en Inicio: su estado no vive
+                en la URL, así que guardar la vista solo duplicaba /inicio
+                (ruido al pie, orden 2026-12-19). En screener/watchlist/
+                comparador sí guarda filtros reales y se queda. */}
             <PersonalizedOverview
                 userId={userId}
                 initialLayout={user.homeLayout}
@@ -137,7 +136,6 @@ export default async function Home({
                     </Suspense>
                 )}
             />
-            <SavedViewsBar scope="dashboard" />
         </main>
     );
 }

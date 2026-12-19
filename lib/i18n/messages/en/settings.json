@@ -486,6 +486,12 @@
     "failed": "The text size could not be saved. Check your connection and try again.",
     "invalid": "Invalid text size."
   },
+  "privacyMode": {
+    "title": "Privacy mode",
+    "description": "Hides your portfolio amounts in this browser so you can share your screen without showing figures. Percentages and market prices stay visible.",
+    "on": "Amounts hidden",
+    "off": "Amounts visible"
+  },
   "privacyDefaults": {
     "title": "Private by default",
     "description": "Your profile, portfolio and Community activity start private. Nothing is shared until you publish it.",

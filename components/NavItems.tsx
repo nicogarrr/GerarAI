@@ -6,7 +6,7 @@ import {isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsN
 import {useT} from '@/lib/i18n/client'
 import {useExperienceMode} from '@/components/ui/experience-mode'
 import {plainLabelKey} from '@/lib/ui/experience-mode'
-import {ChevronDown, CircleHelp} from 'lucide-react'
+import {ChevronDown} from 'lucide-react'
 import {useState} from 'react'
 
 /**
@@ -18,9 +18,6 @@ const NavItems = () => {
     const pathname = usePathname()
     const search = useSearchParams()
     const t = useT()
-    // Simple: filas de 48 px e iconos de 20 px (antes 44/16 en los tres
-    // niveles: el nivel no se notaba en la navegacion).
-    const simple = useExperienceMode() === 'principiante'
     // Mismo acordeón que el Sidebar: un solo hub abierto (el de la ruta),
     // siete destinos a la vista en vez de 30+ filas planas en el cajón.
     const [hubOverride, setHubOverride] = useState<{path: string; hub: string | null} | null>(null)
@@ -30,18 +27,6 @@ const NavItems = () => {
 
     return (
         <ul className="flex min-h-full max-w-full flex-col gap-1 p-2 text-sm font-medium">
-            {/* Ayuda lo primero y con nombre completo: al pie, tras el scroll
-                de la lista, no la encontraba quien más la necesita. */}
-            <li className="shrink-0 pb-2">
-                <IntentLink
-                    href="/help"
-                    aria-current={pathname === '/help' ? 'page' : undefined}
-                    className={`${classes(pathname === '/help', 'text-base', false, simple)} border border-teal-500/40 bg-nav-active/10 font-semibold text-overlay-help-ink`}
-                >
-                    <CircleHelp aria-hidden="true" className="h-6 w-6 shrink-0" />
-                    <span>{t('nav.items.ayudaStart')}</span>
-                </IntentLink>
-            </li>
             {NAV_SECTIONS.map((section) => (
                 <li key={section.titleKey ?? section.items[0]?.href}>
                     {showsNavSectionTitle(section) && (

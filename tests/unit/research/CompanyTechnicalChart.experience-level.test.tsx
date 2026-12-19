@@ -41,10 +41,8 @@ describe('ficha: densidad real por nivel de detalle', () => {
         expect(screen.getByText(/Niveles de retroceso/).closest('details')).not.toBeNull();
         const signals = screen.getAllByText('Señales técnicas');
         expect(signals.some((el) => el.closest('summary') !== null)).toBe(true);
-        const link = screen.getByTestId('experience-level-link');
-        expect(link).toHaveAttribute('data-experience-mode', 'principiante');
-        expect(link).toHaveAttribute('href', '/settings/perfil#nivel');
-        expect(link).toHaveTextContent('Simple');
+        // Sin acceso al nivel en la ficha: solo en Ajustes.
+        expect(screen.queryByTestId('experience-level-link')).toBeNull();
     });
 
     it('Intermedio: métricas abiertas, Fibonacci y señales a un toque', () => {
@@ -54,7 +52,7 @@ describe('ficha: densidad real por nivel de detalle', () => {
         expect(screen.getByText(/Niveles de retroceso/).closest('details')).not.toBeNull();
         const signals = screen.getAllByText('Señales técnicas');
         expect(signals.some((el) => el.closest('summary') !== null)).toBe(true);
-        expect(screen.getByTestId('experience-level-link')).toHaveTextContent('Intermedio');
+        expect(screen.queryByTestId('experience-level-link')).toBeNull();
     });
 
     it('Experto: todo el detalle técnico abierto, sin desplegables de nivel', () => {
@@ -68,8 +66,6 @@ describe('ficha: densidad real por nivel de detalle', () => {
             expect(signals.closest('details')).toBeNull();
             expect(signals.closest('summary')).toBeNull();
         }
-        const link = screen.getByTestId('experience-level-link');
-        expect(link).toHaveAttribute('data-experience-mode', 'avanzado');
-        expect(link).toHaveTextContent('Experto');
+        expect(screen.queryByTestId('experience-level-link')).toBeNull();
     });
 });

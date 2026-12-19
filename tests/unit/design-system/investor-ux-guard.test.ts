@@ -1,7 +1,7 @@
 /**
  * UX de inversor (ronda 2026-12-18): escanear posiciones sin perder contexto.
- * - El nivel de detalle no se duplica en escritorio (cabecera + pantalla);
- *   en móvil sigue en pantalla porque la cabecera lo oculta.
+ * - El nivel de detalle no se pinta en cabecera ni pantallas: solo se
+ *   cambia en Ajustes > Perfil (orden 2026-12-19).
  * - La fila enfocada por teclado y la seleccionada se distinguen sin
  *   depender solo del color de fondo.
  * - La cabecera de tabla queda visible al desplazar regiones con altura
@@ -16,11 +16,13 @@ const ROOT = join(__dirname, '..', '..', '..');
 const src = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 describe('UX inversor: contexto y escaneo', () => {
-    it('nivel de detalle en pantalla solo en móvil (sin duplicado con cabecera)', () => {
+    it('sin acceso al nivel fuera de Ajustes (ni cabecera ni pantalla)', () => {
         const exp = src('components/ui/experience-mode.tsx');
-        expect(exp).toContain('data-testid="experience-level-link"');
-        expect(exp).toContain('min-h-11 sm:hidden');
-        expect(exp).toContain('data-testid="header-experience-level"');
+        expect(exp).not.toContain('experience-level-link');
+        expect(exp).not.toContain('header-experience-level');
+        for (const file of ['components/Header.tsx', 'components/PersonalizedOverview.tsx', 'components/portfolio/PortfolioTabs.tsx', 'components/research/CompanyTechnicalChart.tsx']) {
+            expect(src(file)).not.toContain('settings/perfil#nivel');
+        }
     });
 
     it('fila de tabla: foco dentro y selección visibles sin solo color', () => {

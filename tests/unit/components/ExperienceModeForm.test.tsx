@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
-import { ExperienceModeProvider, HeaderExperienceLevel } from '@/components/ui/experience-mode';
+import { ExperienceModeProvider, useExperienceMode } from '@/components/ui/experience-mode';
 import { updateExperienceMode } from '@/lib/actions/experience-mode.actions';
 
 const refresh = vi.fn();
@@ -153,16 +153,17 @@ it('avisa cuando ni la cuenta ni la cookie guardan y permite reintentar', async 
     expect(refresh).toHaveBeenCalled();
 });
 
-it('la cabecera se sincroniza al guardar el nivel, sin esperar al refresh', async () => {
+it('la densidad se sincroniza al guardar el nivel, sin esperar al refresh', async () => {
+    function Probe() {
+        return <span data-testid="nivel-efectivo">{useExperienceMode()}</span>;
+    }
     render(
         <ExperienceModeProvider mode="avanzado">
-            <HeaderExperienceLevel />
+            <Probe />
             <ExperienceModeForm initial="avanzado" />
         </ExperienceModeProvider>,
     );
-    const link = screen.getByRole('link', { name: 'Nivel de detalle: Experto' });
-    expect(link).toHaveAttribute('href', '/settings/perfil#nivel');
-    expect(link.textContent).toBe('Nivel de detalle Experto');
+    expect(screen.getByTestId('nivel-efectivo')).toHaveTextContent('avanzado');
     fireEvent.click(screen.getByRole('button', { name: /Intermedio/ }));
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Nivel de detalle: Intermedio' }).textContent).toBe('Nivel de detalle Intermedio'));
+    await waitFor(() => expect(screen.getByTestId('nivel-efectivo')).toHaveTextContent('intermedio'));
 });

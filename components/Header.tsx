@@ -6,8 +6,6 @@ import SearchCommand from '@/components/SearchCommand';
 import MobileNav from '@/components/MobileNav';
 import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
 import { getT } from '@/lib/i18n/server';
-import { HeaderExperienceLevel } from '@/components/ui/experience-mode';
-import type { ExperienceMode } from '@/lib/ui/experience-mode';
 
 /**
  * Cabecera de una sola fila en TODOS los viewports. Antes el buscador ocupaba
@@ -15,7 +13,7 @@ import type { ExperienceMode } from '@/lib/ui/experience-mode';
  * sticky permanente en movil; ahora por debajo de sm solo hay un icono de lupa
  * que abre el mismo dialogo (Ctrl+K y "/" tambien lo abren).
  */
-const Header = async ({ user, initialStocks, experienceMode }: { user: User; initialStocks?: StockWithWatchlistStatus[]; experienceMode?: ExperienceMode }) => {
+const Header = async ({ user, initialStocks }: { user: User; initialStocks?: StockWithWatchlistStatus[] }) => {
     const t = await getT();
     return (
         <header className="header">
@@ -45,14 +43,8 @@ const Header = async ({ user, initialStocks, experienceMode }: { user: User; ini
                             initialStocks={initialStocks}
                         />
                     </div>
-                    {/* Nivel de detalle visible (no enterrado en Perfil):
-                        dice el efectivo y lleva al selector marcado.
-                        En móvil estrecho el acceso vive en Inicio y en
-                        la ficha; aquí no cabe sin sacar la cuenta. */}
-                    {/* Lee el contexto vivo (no la prop del layout): si el
-                        nivel se guarda en Perfil, la cabecera cambia al
-                        momento y no enseña el anterior. */}
-                    {experienceMode ? <HeaderExperienceLevel /> : null}
+                    {/* Sin nivel de detalle aquí: los controles que cambian
+                        la app viven solo en Ajustes (orden 2026-12-19). */}
                     <HeaderAlertsLink label={t('shell.header.alerts')} userId={user.id} />
                     <UserDropdown user={user} />
                 </div>

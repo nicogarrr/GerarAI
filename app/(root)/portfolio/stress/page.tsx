@@ -8,7 +8,7 @@ import { getHistoricalStress } from '@/lib/actions/historical-stress.actions';
 import type { HistoricalStressReport } from '@/types/historical-stress';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
-import { ExperienceLevelLink, PlainSummary } from '@/components/ui/experience-mode';
+import { PlainSummary } from '@/components/ui/experience-mode';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
@@ -40,7 +40,6 @@ export default async function HistoricalStressPage({ searchParams }: { searchPar
                             {ti('portfolio.stressPage.subtitle')}
                         </PlainSummary>
                     </div>
-                    <ExperienceLevelLink className="self-start" />
                 </div>
                 <form aria-label={ti('portfolio.stressPage.filterFormAria')} method="get" className="mt-4 flex flex-wrap items-end gap-3 [&>*]:min-w-0">
                     <label className="min-w-0 flex-1 basis-40 text-sm text-gray-400 sm:flex-none">
