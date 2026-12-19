@@ -18,7 +18,9 @@ describe('technical chart module loading', () => {
 
     it('reserves the chart frame without starting the client import in SSR', () => {
         const html = renderToString(<CompanyTechnicalWorkspace snapshot={snapshot} />);
-        expect(html).toContain('h-[400px]');
+        expect(html).toContain('h-[40rem]');
+        expect(html).toContain('sm:h-[44rem]');
+        expect(html).toContain('xl:h-[49rem]');
         expect(loadTechnicalChart).not.toHaveBeenCalled();
     });
 
