@@ -159,7 +159,7 @@ def world(monkeypatch):
 
     refetch_calls.clear()
 
-    def refetch_hermetico(*, vendor=None, tenant_id=None):
+    def refetch_hermetico(*, vendor=None, tenant_id=None, publish=None):
         refetch_calls.append((vendor, tenant_id))
         return []
 
