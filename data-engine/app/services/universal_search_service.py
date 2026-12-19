@@ -108,13 +108,24 @@ def _lexical_score(query: str, candidate: SearchCandidate) -> float:
     title = candidate.title.lower()
     hits = {token: _token_hits(token, text) for token in set(query_tokens)}
     matched = sum(1 for count in hits.values() if count)
-    if not matched:
+    # El ticker del candidato es identidad, no texto: buscar «ASTS» debe
+    # puntuar el documento DE ASTS aunque el fragmento hable de la empresa
+    # por su nombre y nunca repita el símbolo (y al revés: el filing ajeno
+    # que lo cita una vez entre comparables no es «de» ASTS).
+    ticker = (candidate.ticker or "").lower()
+    ticker_hit = bool(ticker) and ticker in hits
+    if not matched and not ticker_hit:
         return 0.0
+    if ticker_hit and not hits[ticker]:
+        matched += 1
     coverage = matched / len(set(query_tokens))
     frequency = sum(min(count, 5) for count in hits.values())
     title_hits = sum(1 for token in set(query_tokens) if _token_hits(token, title))
     phrase = 1.0 if query.strip().lower() in text else 0.0
     score = coverage * 4 + math.log1p(frequency) + title_hits * 0.4 + phrase * 2
+    if ticker_hit:
+        # Identidad por encima de la frase citada de pasada en otro texto.
+        score += 3.0
     # Penaliza la densidad de marcado, no la presencia: un filing iXBRL
     # con narrativa y algún concepto suelto apenas se mueve; un bloque
     # de hechos XBRL puros baja por debajo del texto que lo explica.
@@ -252,10 +263,10 @@ def _diversify_ranked(
         occurrence = occurrences.get(parent, 0) if parent else 0
         if parent:
             occurrences[parent] = occurrence + 1
-        # 0,15 por fragmento extra: en la escala real (RRF ~0,016 +
-        # bonos de jerarquía/estado <=0,20) el cuarto fragmento de un
-        # documento baja tras los primeros de otros documentos.
-        penalty = 0.15 * (occurrence - 2) if occurrence >= 3 else 0.0
+        # Penalización proporcional a la puntuación (invariante de escala):
+        # el cuarto fragmento de un documento pierde un 20 % y baja tras
+        # los primeros de otros documentos sin desaparecer del total.
+        penalty = score * 0.2 * (occurrence - 2) if occurrence >= 3 and score > 0 else 0.0
         adjusted.append((score - penalty, item))
     order = {id(item): index for index, (_, item) in enumerate(unique)}
     adjusted.sort(key=lambda pair: (pair[0], -order[id(pair[1])]), reverse=True)
@@ -440,13 +451,31 @@ class UniversalSearchService:
             rrf[key] = rrf.get(key, 0.0) + 1 / (RRF_K + rank)
             vector_scores[key] = float(row.get("score") or 0)
 
+        max_lexical = max(lexical_scores.values(), default=0.0)
         ranked: list[tuple[float, SearchCandidate]] = []
         for key, fusion_score in rrf.items():
             item = by_key[key]
             source = _source_tier(item)
-            canonical_bonus = 0.08 if item.status in {"approved", "verified", "active"} else 0
-            hierarchy_bonus = (source.trust_score / max(source.rank, 1)) * 0.12
-            ranked.append((fusion_score + hierarchy_bonus + canonical_bonus, item))
+            # Bonos en la escala del RRF (primero ~0,016, décimo ~0,013,
+            # centésimo ~0,006), no por encima de él: con 0,12/0,08 la
+            # jerarquía de fuente y el estado mandaban sobre la relevancia
+            # y un filing oficial que citaba el ticker de pasada encabezaba
+            # la búsqueda por delante del documento que trata de él. Ahora
+            # desempatan entre relevancias parecidas (la fuente oficial
+            # gana a igualdad práctica) sin enterrar el mejor resultado.
+            # El RRF además comprime la magnitud: rango 1 y 2 casi empatan
+            # aunque uno trate del tema y el otro lo cite una vez, así que
+            # la magnitud léxica normalizada aporta su propio término.
+            canonical_bonus = 0.001 if item.status in {"approved", "verified", "active"} else 0
+            hierarchy_bonus = (source.trust_score / max(source.rank, 1)) * 0.002
+            lexical_magnitude = (
+                0.008 * lexical_scores.get(item.key, 0) / max_lexical
+                if max_lexical > 0 else 0.0
+            )
+            ranked.append((
+                fusion_score + hierarchy_bonus + canonical_bonus + lexical_magnitude,
+                item,
+            ))
         ranked.sort(
             key=lambda pair: (pair[0], lexical_scores.get(pair[1].key, 0)),
             reverse=True,
