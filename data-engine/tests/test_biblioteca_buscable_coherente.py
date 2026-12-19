@@ -183,3 +183,70 @@ def test_backfill_cuenta_solo_biblioteca_y_no_se_duplica(db=None):
     assert ocupado["already_running"] is True
     assert ocupado["chunks_indexed"] == 0
     assert ocupado["knowledge_chunks_missing_after"] == 1
+
+
+def test_relevancia_manda_sobre_jerarquia_de_fuente():
+    """Buscar un ticker: el documento DE esa empresa va primero.
+
+    Antes los bonos de jerarquía/estado (0,12 + 0,08) aplastaban el RRF
+    (~0,016): un filing SEC ajeno que citaba el símbolo una vez entre
+    comparables encabezaba la búsqueda por delante de la carta de
+    Biblioteca que trata de la empresa. La fuente oficial debe desempatar
+    entre relevancias parecidas, no enterrar el mejor resultado.
+    """
+    from app.models import Company, Document, DocumentChunk
+
+    db, collection = _db()
+    otra = Company(
+        ticker="OTRA", name="Otra Co", exchange="TEST", currency="USD",
+        sector="Industrials", industry="Test", company_type="standard",
+        valuation_model="standard_dcf", special_sources=[],
+        special_risks=[], factor_tags=[],
+    )
+    db.add(otra)
+    db.flush()
+    filing = Document(
+        company_id=otra.id, title="10-K de Otra Co",
+        source_type="sec_filing", source_url="https://www.sec.gov/otra",
+    )
+    db.add(filing)
+    db.flush()
+    db.add(DocumentChunk(
+        document_id=filing.id, chunk_index=0,
+        text="Entre los comparables del sector figuran ACME y otras "
+             "compañías con modelos de negocio distintos al nuestro.",
+    ))
+    _doc(
+        db, collection, title="Carta sobre ACME", author="Ada Inversora",
+        ticker="ACME",
+        chunk_text="ACME despliega su constelación: ACME firma contratos, "
+                   "ACME financia los satélites y ACME cobra por enlace.",
+    )
+    db.commit()
+
+    response = UniversalSearchService().search(
+        db, "ACME", include_vector=False,
+    )
+    titles = [row["title"] for row in response["results"]]
+    assert titles[0] == "Carta sobre ACME"
+    assert "10-K de Otra Co" in titles  # sigue como evidencia, no se oculta
+
+
+def test_ticker_exacto_puntua_aunque_el_fragmento_no_lo_repita():
+    """El documento de la empresa no desaparece si el texto usa su nombre."""
+    db, collection = _db()
+    _doc(
+        db, collection, title="Informe de la constelación", ticker="ACME",
+        chunk_text="La compañía firma contratos de enlace directo al móvil.",
+    )
+    _doc(
+        db, collection, title="Notas del sector",
+        chunk_text="ACME aparece citada una vez entre los comparables.",
+    )
+    db.commit()
+
+    response = UniversalSearchService().search(
+        db, "ACME", entity_types={"knowledge_chunk"}, include_vector=False,
+    )
+    titles = [row["title"] for row in response["results"]]
+    assert titles[0] == "Informe de la constelación"
