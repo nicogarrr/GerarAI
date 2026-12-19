@@ -149,15 +149,19 @@ class PortfolioHistoryService:
             # el flujo). Solo viajan claves; la fila completa se lee por
             # página.
             keys: list[tuple] = []
+            trade_total_delta = 0
             if kind == "all":
-                actions = ["buy", "sell"]
+                filters = (Transaction.action.in_(("buy", "sell")), *tenant_filters(db, Transaction))
+                trade_total = db.scalar(select(func.count()).select_from(Transaction).where(*filters)) or 0
+                # A trade below this prefix cannot enter the mixed page:
+                # enough trades alone already precede it in the same order.
                 rows = db.execute(
                     select(Transaction.id, Transaction.trade_date, Transaction.created_at)
-                    .where(
-                        Transaction.action.in_(actions),
-                        *tenant_filters(db, Transaction),
-                    )
+                    .where(*filters)
+                    .order_by(Transaction.trade_date.desc(), Transaction.created_at.desc().nulls_last(), Transaction.id.desc())
+                    .limit(offset + limit)
                 ).all()
+                trade_total_delta = trade_total - len(rows)
                 keys.extend(
                     (row.trade_date, row.created_at, "transaction", row.id, None)
                     for row in rows
@@ -172,7 +176,7 @@ class PortfolioHistoryService:
                 key=lambda k: (k[0], k[1] or datetime.min, k[2], k[3]),
                 reverse=True,
             )
-            total = len(keys)
+            total = len(keys) + trade_total_delta
             page = keys[offset : offset + limit]
         base_currency = self.fx.base_currency(db)
         items = [
