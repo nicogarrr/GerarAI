@@ -51,7 +51,7 @@ def test_only_rows_after_since_and_only_this_company():
     db.add(ThesisChange(company_id=a.id, summary="antiguo", created_at=old))
     db.add(ThesisChange(company_id=b.id, summary="ajeno", created_at=new))
     db.flush()
-    out = changes_since(db, a.id, T0)
+    out = changes_since(db, a.id, T0, now=T0 + timedelta(days=2))
     assert out["documentos"]["total"] == 1
     assert [d["titulo"] for d in out["documentos"]["items"]] == ["nuevo"]
     assert out["hechos"]["total"] == 2
@@ -63,7 +63,7 @@ def test_nothing_new_returns_empty_and_naive_since_is_treated_as_utc():
     db, a, _ = _db()
     _doc(db, a, "viejo", T0 - timedelta(days=1))
     db.flush()
-    out = changes_since(db, a.id, T0.replace(tzinfo=None))
+    out = changes_since(db, a.id, T0.replace(tzinfo=None), now=T0 + timedelta(days=2))
     assert out["documentos"] == {"total": 0, "items": []}
     assert out["hechos"] == {"total": 0, "por_metrica": []}
     assert out["cambios_tesis"] == []
@@ -74,7 +74,7 @@ def test_list_is_capped_but_total_is_real():
     for i in range(MAX_ITEMS + 5):
         _doc(db, a, f"d{i}", T0 + timedelta(hours=i + 1))
     db.flush()
-    out = changes_since(db, a.id, T0)
+    out = changes_since(db, a.id, T0, now=T0 + timedelta(days=2))
     assert out["documentos"]["total"] == MAX_ITEMS + 5
     assert len(out["documentos"]["items"]) == MAX_ITEMS
 
