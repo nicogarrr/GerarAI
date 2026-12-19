@@ -731,9 +731,9 @@ class _FakeRedis:
         self.store[key] = value
 
 
-def test_shared_cache_serves_other_worker_within_60_seconds(monkeypatch):
+def test_shared_cache_serves_other_worker_within_12_seconds(monkeypatch):
     # Dos workers uvicorn: la cotización calentada por uno sirve al otro
-    # desde Redis dentro de los mismos 60 s, con el fetched_at original.
+    # desde Redis dentro de los mismos 12 s, con el fetched_at original.
     fake = _FakeRedis()
     monkeypatch.setattr(ext_svc, '_redis', lambda: fake)
     clock = {'wall': START + 60, 'mono': 100.0}
@@ -743,24 +743,24 @@ def test_shared_cache_serves_other_worker_within_60_seconds(monkeypatch):
     first_service.client.recent_daily_chart = AsyncMock(return_value={})
     first_service.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
     first = asyncio.run(first_service.get('MSFT'))
-    clock['wall'] += 30
-    clock['mono'] += 30
+    clock['wall'] += 10
+    clock['mono'] += 10
     other_worker = ExtendedQuoteService()
     other_worker.client.recent_daily_chart = AsyncMock(return_value={})
     other_worker.client.extended_chart = AsyncMock(side_effect=AssertionError('no debe llamar a Yahoo'))
     second = asyncio.run(other_worker.get('MSFT'))
     assert second.price == first.price
     assert second.fetched_at == first.fetched_at
-    # La copia adoptada caduca con la compartida, no 60 s tras adoptarla:
-    # a los 61 s de la obtención original se vuelve a Yahoo.
-    clock['wall'] += 31
-    clock['mono'] += 31
+    # La copia adoptada caduca con la compartida, no 12 s tras adoptarla:
+    # a los 13 s de la obtención original se vuelve a Yahoo.
+    clock['wall'] += 3
+    clock['mono'] += 3
     other_worker.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
     asyncio.run(other_worker.get('MSFT'))
     assert other_worker.client.extended_chart.call_count == 1
 
 
-def test_shared_cache_older_than_60_seconds_is_not_served(monkeypatch):
+def test_shared_cache_older_than_12_seconds_is_not_served(monkeypatch):
     fake = _FakeRedis()
     monkeypatch.setattr(ext_svc, '_redis', lambda: fake)
     clock = {'wall': START + 60, 'mono': 100.0}
@@ -770,8 +770,8 @@ def test_shared_cache_older_than_60_seconds_is_not_served(monkeypatch):
     first_service.client.recent_daily_chart = AsyncMock(return_value={})
     first_service.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
     asyncio.run(first_service.get('MSFT'))
-    clock['wall'] += 61
-    clock['mono'] += 61
+    clock['wall'] += 13
+    clock['mono'] += 13
     other_worker = ExtendedQuoteService()
     other_worker.client.recent_daily_chart = AsyncMock(return_value={})
     other_worker.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
