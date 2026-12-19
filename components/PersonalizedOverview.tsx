@@ -26,6 +26,7 @@ import { researchHref } from '@/lib/research/research-href';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { alertInboxQueue, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 import { pendingReviewCount } from '@/lib/alerts/badge';
+import { normalizeAlertSeverity } from '@/lib/alerts/severity';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
 import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
@@ -682,7 +683,7 @@ function TodayPriority({
                 // Peso con la misma etiqueta y formato que la bandeja:
                 // explica por qué este aviso encabeza a igual severidad
                 // y cuadra con el peso sin caja de Cartera.
-                note: [reviewNote,
+                note: [urgent ? t(SEVERITY_KEYS[shownSeverity as keyof typeof SEVERITY_KEYS]) : null, reviewNote,
                     item.portfolioWeightPct && item.portfolioWeightPct > 0
                         ? t('alerts.triggered.groupWeight', { weight: formatNumber(item.portfolioWeightPct, { maximumFractionDigits: 1 }) })
                         : null,
@@ -1532,7 +1533,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // Reglas idénticas heredadas (misma identidad que pliega /alerts): en
     // la mirada de Inicio ocupaban dos de las tres filas con el mismo texto.
     const cardRules = [...new Map(alerts.map((alert) => [
-        [alert.symbol, alert.type, alert.name ?? '', String(alert.condition.operator ?? ''), String(alert.condition.value ?? '')].join('|'),
+        [alert.symbol, alert.type, alert.name ?? '', normalizeAlertSeverity(alert.severity), String(alert.condition.operator ?? ''), String(alert.condition.value ?? '')].join('|'),
         alert,
     ])).values()].slice(0, 3);
 
@@ -1663,7 +1664,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         >
                             <div className="flex flex-wrap items-center gap-2">
                                 {pending ? <Badge variant="neutral">{t('researchShared.sourceLabels.evidenceStatus.pendingReview')}</Badge> : null}
-                                {(severity === 'critical' || severity === 'high') && (copy.sourceHeadline || sourceLabel) ? <Badge variant="outline">{t(SEVERITY_KEYS[severity])}</Badge> : null}
+                                {(severity === 'critical' || severity === 'high') ? <Badge variant="outline">{t(SEVERITY_KEYS[severity])}</Badge> : null}
                                 {sourceLabel && !pending ? <Badge variant="outline" className="min-w-0 max-w-full wrap-anywhere">{t('home.opportunities.source', { label: sourceLabel })}</Badge> : null}
                                 {/* Peso con la misma etiqueta/formato que la
                                     cabecera de grupo de la bandeja: sin él, que
@@ -1708,15 +1709,20 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 </div>
             ) : alertsTotal > 0 ? (
                 <div className="space-y-2">
-                    {cardRules.map((alert) => (
-                        <IntentLink
-                            href="/alerts"
-                            className="flex min-h-11 min-w-0 items-center break-words rounded px-1 -mx-1 py-0.5 text-sm text-gray-300 transition-colors hover:text-teal-200"
-                            key={alert._id}
-                        >
-                            <span className="min-w-0 wrap-anywhere"><HomeAlertRuleLabel alert={alert} tr={t} locale={locale} /></span>
-                        </IntentLink>
-                    ))}
+                    {cardRules.map((alert) => {
+                        const ruleSeverity = normalizeAlertSeverity(alert.severity);
+                        return (
+                        <div className="flex min-w-0 items-center gap-2" key={alert._id}>
+                            <IntentLink
+                                href="/alerts"
+                                className="flex min-h-11 min-w-0 flex-1 items-center break-words rounded px-1 -mx-1 py-0.5 text-sm text-gray-300 transition-colors hover:text-teal-200"
+                            >
+                                <span className="min-w-0 wrap-anywhere"><HomeAlertRuleLabel alert={alert} tr={t} locale={locale} /></span>
+                            </IntentLink>
+                            {(ruleSeverity === 'critical' || ruleSeverity === 'high') ? <Badge variant="outline" data-testid="home-alert-rule-severity">{t(SEVERITY_KEYS[ruleSeverity])}</Badge> : null}
+                        </div>
+                        );
+                    })}
                     <p className="text-sm text-gray-500">
                         {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t(triggeredAlerts.length === 0 && alertOpenCount?.open === 0 ? 'home.alerts.noneTriggered' : 'home.alerts.evaluated')}`}
                     </p>
