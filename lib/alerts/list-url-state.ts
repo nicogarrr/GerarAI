@@ -98,7 +98,9 @@ export function serializeAlertListUrlState(
         if (value) kept.push(`${name}=${value}`);
     };
     put('q', encodeURIComponent(state.query.trim()));
-    put('filter', state.filter && state.filter !== 'all' ? encodeURIComponent(state.filter) : '');
+    // El defecto es «accionables»: se omite; «todas» sí viaja en la URL
+    // para que un enlace compartido no vuelva al defecto al recargar.
+    put('filter', state.filter && state.filter !== 'actionable' ? encodeURIComponent(state.filter) : '');
     put('open', [...state.openRows].map(encodeURIComponent).join(','));
     put('groups', [...state.openGroups].map(encodeURIComponent).join(','));
     return kept.length ? `?${kept.join('&')}` : '';
