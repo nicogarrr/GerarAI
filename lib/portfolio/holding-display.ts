@@ -35,7 +35,8 @@ export function holdingDisplayMode(h: HoldingDisplayInput): HoldingDisplayMode {
     // Inicio lo pintaba como rentabilidad en vez de caer al valor/N/D,
     // mientras Cartera (holdingGainKnown) sí exige Number.isFinite.
     if (h.cost !== null && Number.isFinite(h.cost) && h.cost > 0 && h.gainPercent !== null && (h.gainPercent === undefined || Number.isFinite(h.gainPercent)) && !h.valueMissing && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
-    if (!h.valueMissing && h.value !== null && h.value > 0) return 'value';
+    // Una posición corta puede estar valorada con un importe firmado negativo.
+    if (!h.valueMissing && h.value !== null && Number.isFinite(h.value) && h.value !== 0) return 'value';
     return 'na';
 }
 
