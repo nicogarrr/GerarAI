@@ -1,5 +1,7 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
 import {
   Calculator,
   Database,
@@ -18,7 +20,7 @@ import MetodologiaToc from '@/components/landing/MetodologiaToc';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { Button } from '@/components/ui/button';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { publicPageMetadata } from '@/lib/public/public-pages';
+import { publicNavHref, publicPageMetadata } from '@/lib/public/public-pages';
 import { isPublicSignedIn } from '@/lib/auth/public-session';
 
 export const dynamic = 'force-dynamic';
@@ -36,11 +38,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MetodologiaPage() {
-  const t = await getT();
   // Misma detección que Ayuda y el shell público: con sesión, esta página
   // no debe pedir crear cuenta ni avisar de que los enlaces exigen cuenta
   // (la cabecera ya decía «Ir a mi panel» y el cuerpo lo contradecía).
-  const signedIn = await isPublicSignedIn();
+  const [t, locale, requestHeaders, signedIn] = await Promise.all([
+    getT(), getLocale(), headers(), isPublicSignedIn(),
+  ]);
+  const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
+  const navHref = (href: string) => publicNavHref(href, locale, requestedPath);
 
   const sources = [
     {
@@ -426,11 +431,11 @@ export default async function MetodologiaPage() {
             {signedIn ? (
               <Link href="/inicio">{t('landing.header.dashboard')}</Link>
             ) : (
-              <Link href="/sign-up">{t('landing.metodologia.cta.signUp')}</Link>
+              <Link href={navHref('/sign-up')}>{t('landing.metodologia.cta.signUp')}</Link>
             )}
           </Button>
           <Button asChild className="h-11" variant="outline">
-            <Link href="/help">{t('landing.metodologia.cta.help')}</Link>
+            <Link href={navHref('/help')}>{t('landing.metodologia.cta.help')}</Link>
           </Button>
         </div>
       </section>
