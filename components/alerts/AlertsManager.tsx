@@ -538,7 +538,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // copia guardada, cuyos botones ni se pintan.
     const previewOnly = !page && (pageBusy || inboxError || showingCache);
     const triageBlocked = !page && (inboxError || showingCache);
-    const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(previewOnly ? triggered.filter(isActionable) : triggered);
+    // Ojo: filter pasa el índice como segundo argumento e isActionable
+    // lo leería como reloj (nowMs=0 degrada todo a baja y la muestra
+    // quedaba vacía mientras el total se calculaba).
+    const distinctTriggered = page ? triggered : dedupeTriggeredAlerts(previewOnly ? triggered.filter((item) => isActionable(item)) : triggered);
     const showInbox = page !== null || (!loading && distinctTriggered.length > 0);
     const searchingTicker = tickerQuery.trim() !== '';
     const normalizedQuery = tickerQuery.trim().toUpperCase();
