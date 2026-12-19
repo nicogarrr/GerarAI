@@ -58,7 +58,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                 </Link>
                 {/* Nombre siempre: sin nombre declarado va N/D, no un hueco
                     con solo el ticker (auditoria 15-dic-2026). */}
-                <div className="ml-auto max-w-44 truncate text-sm text-gray-400 md:ml-0 md:max-w-56" title={companyDisplayName(row.name, row.ticker, locale)}>{companyDisplayName(row.name, row.ticker, locale)}</div>
+                <div className="ml-auto wrap-anywhere text-sm text-gray-400 md:ml-0 md:max-w-56 md:truncate" title={companyDisplayName(row.name, row.ticker, locale)}>{companyDisplayName(row.name, row.ticker, locale)}</div>
                 {showVolume ? <div className="mt-1 text-xs text-gray-500 md:hidden">{t('movers.table.volShort')} {row.volume == null || !Number.isFinite(row.volume) || row.volume < 0 ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</div> : null}
                 <TickerContextBadges
                   portfolioTickers={tickerSets.portfolioTickers}
