@@ -103,14 +103,35 @@ def order_backfill_candidates(
     """Orden del backfill con criterio, no por id a ciegas.
 
     Entrada ``(tipo, id, fragmentos_totales, fragmentos_pendientes)``.
-    Primero los que menos pendientes tienen: cada lote acotado completa
-    el mayor numero de documentos posible y el aviso baja de forma
-    visible; el libro de 998 fragmentos no bloquea a los demas ni queda
-    olvidado (el drenaje por lotes llega a el y entra solo en su lote).
+
+    1. Biblioteca (``knowledge``) antes que filings de empresa
+       (``document``): el botón de Biblioteca drena este lote y el
+       backlog SEC no puede tapar los documentos que el usuario ve
+       pendientes en esa pantalla.
+    2. Dentro de cada corpus, primero los que no tienen NADA indexado
+       (pendientes == totales), de mayor a menor: un documento con
+       0 de 998 fragmentos es invisible para las preguntas y, con el
+       orden anterior (menos pendientes primero), quedaba siempre al
+       final de la cola — cada documento pequeño nuevo lo adelantaba y
+       un drenaje interrumpido nunca llegaba a él.
+    3. Después los parcialmente indexados, de menos a más pendientes:
+       cada lote completa el mayor número posible.
+
     Desempate determinista por totales y luego id. Nunca aprueba
     principios ni toca estados: solo ordena la indexacion.
     """
-    ordered = sorted(candidates, key=lambda c: (c[3], c[2], c[1], c[0]))
+    def key(c: tuple[str, int, int, int]) -> tuple[int, int, int, int, int]:
+        kind, doc_id, total, missing = c
+        nothing_indexed = missing >= total
+        return (
+            0 if kind == "knowledge" else 1,
+            0 if nothing_indexed else 1,
+            -missing if nothing_indexed else missing,
+            total,
+            doc_id,
+        )
+
+    ordered = sorted(candidates, key=key)
     return [(kind, doc_id, total) for kind, doc_id, total, _missing in ordered]
 
 
@@ -148,6 +169,12 @@ class RAGIndex:
     _st_model = None
     _st_error: Exception | None = None
     _st_lock = threading.Lock()
+    # Drenaje de backfill en curso por tenant (en este proceso): dos
+    # pestañas o dos clics no deben embeber el mismo backlog en paralelo
+    # compitiendo con el núcleo. shortcut: guarda en proceso, no entre
+    # réplicas del API; revisar si el backfill pasa a un actor de cola.
+    _backfill_tenants: set[int] = set()
+    _backfill_lock = threading.Lock()
     # Circuit breaker del backend fastembed: una vez falla (p.ej. modelo sin
     # pesos locales), no se reintenta por lote durante la vida del proceso.
     _fastembed_error: Exception | None = None
@@ -710,7 +737,7 @@ class RAGIndex:
         if limit_chunks is not None and limit_chunks < 1:
             raise ValueError("limit_chunks must be >= 1")
 
-        def _missing() -> tuple[list[tuple[str, int, int]], int]:
+        def _missing() -> tuple[list[tuple[str, int, int]], int, int]:
             # (tipo, id, fragmentos totales a re-embeber) + pendientes.
             # El total manda en el presupuesto: re-ingerir re-embebe todo
             # el documento, no solo los fragmentos sin punto.
@@ -775,12 +802,13 @@ class RAGIndex:
                     for row in document_rows
                 ]
             )
-            missing_chunks = sum(int(row[2] or 0) for row in knowledge_rows) + sum(
+            knowledge_missing = sum(int(row[2] or 0) for row in knowledge_rows)
+            missing_chunks = knowledge_missing + sum(
                 int(row[2] or 0) for row in document_rows
             )
-            return candidates, missing_chunks
+            return candidates, missing_chunks, knowledge_missing
 
-        candidates, missing_before = _missing()
+        candidates, missing_before, knowledge_missing_before = _missing()
         knowledge_ids = [cid for kind, cid, _ in candidates if kind == "knowledge"]
         document_ids = [cid for kind, cid, _ in candidates if kind == "document"]
         result: dict = {
@@ -791,6 +819,12 @@ class RAGIndex:
             "documents_missing": len(document_ids),
             "chunks_missing_before": missing_before,
             "chunks_missing_after": missing_before,
+            # Solo Biblioteca: el progreso que pinta esa pantalla no puede
+            # mezclar fragmentos de filings de empresa (otro corpus), o el
+            # % buscable y los pendientes dejaban de cuadrar entre sí.
+            "knowledge_chunks_missing_before": knowledge_missing_before,
+            "knowledge_chunks_missing_after": knowledge_missing_before,
+            "already_running": False,
             "batch_documents": 0,
             "batch_chunks": 0,
             "documents_indexed": 0,
@@ -800,36 +834,47 @@ class RAGIndex:
         if dry_run:
             return result
 
-        excluded = exclude or set()
-        batch = select_backfill_batch(
-            [c for c in candidates if (c[0], c[1]) not in excluded],
-            limit_documents=limit_documents,
-            limit_chunks=limit_chunks,
-        )
-        result["batch_documents"] = len(batch)
-        result["batch_chunks"] = sum(total for _, _, total in batch)
-        for kind, document_id, _total in batch:
-            if kind == "knowledge":
-                document = db.get(KnowledgeDocument, document_id)
-                if document is None:
-                    continue
-                outcome = self.ingest_knowledge_document(db, document)
-                error_key = "knowledge_document_id"
-            else:
-                document = db.get(Document, document_id)
-                if document is None:
-                    continue
-                outcome = self.ingest_document(db, document)
-                error_key = "document_id"
-            if outcome.get("error"):
-                result["errors"].append(
-                    {error_key: document_id, "error": outcome["error"]}
-                )
-            else:
-                result["documents_indexed"] += 1
-                result["chunks_indexed"] += int(outcome.get("chunks_indexed", 0))
-        result["chunks_missing_after"] = _missing()[1]
-        return result
+        with RAGIndex._backfill_lock:
+            if tenant_id in RAGIndex._backfill_tenants:
+                result["already_running"] = True
+                return result
+            RAGIndex._backfill_tenants.add(tenant_id)
+        try:
+            excluded = exclude or set()
+            batch = select_backfill_batch(
+                [c for c in candidates if (c[0], c[1]) not in excluded],
+                limit_documents=limit_documents,
+                limit_chunks=limit_chunks,
+            )
+            result["batch_documents"] = len(batch)
+            result["batch_chunks"] = sum(total for _, _, total in batch)
+            for kind, document_id, _total in batch:
+                if kind == "knowledge":
+                    document = db.get(KnowledgeDocument, document_id)
+                    if document is None:
+                        continue
+                    outcome = self.ingest_knowledge_document(db, document)
+                    error_key = "knowledge_document_id"
+                else:
+                    document = db.get(Document, document_id)
+                    if document is None:
+                        continue
+                    outcome = self.ingest_document(db, document)
+                    error_key = "document_id"
+                if outcome.get("error"):
+                    result["errors"].append(
+                        {error_key: document_id, "error": outcome["error"]}
+                    )
+                else:
+                    result["documents_indexed"] += 1
+                    result["chunks_indexed"] += int(outcome.get("chunks_indexed", 0))
+            _candidates, missing_after, knowledge_missing_after = _missing()
+            result["chunks_missing_after"] = missing_after
+            result["knowledge_chunks_missing_after"] = knowledge_missing_after
+            return result
+        finally:
+            with RAGIndex._backfill_lock:
+                RAGIndex._backfill_tenants.discard(tenant_id)
 
     def rebuild_tenant(self, db) -> dict:
         """Recreate one tenant's disposable Qdrant index from PostgreSQL chunks."""
