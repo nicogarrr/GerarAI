@@ -44,7 +44,8 @@ def test_client_configured_refleja_la_clave(monkeypatch):
     assert FREDClient().configured() is False
 
 
-def test_series_happy_path_parametros_y_exito_registrado(monkeypatch):
+@pytest.mark.parametrize("personal", [None, "tenant-test-key"])
+def test_series_happy_path_parametros_y_exito_registrado(monkeypatch, personal):
     _fred_key(monkeypatch)
     seen = {}
 
@@ -54,12 +55,12 @@ def test_series_happy_path_parametros_y_exito_registrado(monkeypatch):
 
     async def probe():
         async with _client(handler) as client:
-            return await FREDClient(client=client).series("CPIAUCSL", limit=7)
+            return await FREDClient(client=client, api_key=personal).series("CPIAUCSL", limit=7)
 
     payload = run_async(probe())
     assert payload["observations"][0]["value"] == "5.3"
     assert seen["params"]["series_id"] == "CPIAUCSL"
-    assert seen["params"]["api_key"] == "test-key"
+    assert seen["params"]["api_key"] == (personal or "test-key")
     assert seen["params"]["file_type"] == "json"
     assert seen["params"]["limit"] == "7"
     assert seen["params"]["sort_order"] == "desc"
