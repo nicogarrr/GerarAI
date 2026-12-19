@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Company, ConnectorState
+from app.services.connectors.yahoo_gate import note_rate_limited, pace_sync
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +168,10 @@ def _halted(host: str) -> bool:
 
 
 def _halt(host: str, response: httpx.Response) -> None:
+    if host == "yahoo":
+        # El freno local (1 h) no bastaba: los demas carriles Yahoo
+        # seguian golpeando y renovando el limite por IP.
+        note_rate_limited(response.headers.get("Retry-After"))
     try:
         wait = float(response.headers.get("Retry-After") or 3600)
     except ValueError:
@@ -206,7 +211,8 @@ def fetch_wikidata(client: httpx.Client, isin: str) -> dict[str, Any]:
 
 
 def _yahoo_crumb(client: httpx.Client) -> str:
-    """Cookie de fc.yahoo.com + crumb (el mismo flujo que earnings_dates_service), sin reintentos."""
+    """Cookie de fc.yahoo.com + crumb, tras la compuerta compartida."""
+    pace_sync(5.0)
     client.get("https://fc.yahoo.com", headers={"User-Agent": "Mozilla/5.0"})  # 404 esperado: fija la cookie
     crumb = _get(client, "yahoo", "https://query1.finance.yahoo.com/v1/test/getcrumb",
                  headers={"User-Agent": "Mozilla/5.0"}).text.strip()
