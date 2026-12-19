@@ -47,7 +47,7 @@ describe('zona táctil de enlaces inline', () => {
         const s = src('app/(root)/watchlist/page.tsx');
         // El tamaño de fuente subió (text-lg en móvil); el contrato táctil
         // es min-h-11 + -mr-5/pr-5, no la cadena exacta de clases.
-        expect(s).toMatch(/className="flex min-h-11 min-w-0 items-center truncate text-(?:base|lg) font-bold[^"]*-mr-5 pr-5 xl:-mr-0 xl:pr-0"/);
+        expect(s).toMatch(/className="flex min-h-11 min-w-0 items-center max-xl:wrap-anywhere xl:truncate text-(?:base|lg) font-bold[^"]*-mr-5 pr-5 xl:-mr-0 xl:pr-0"/);
         expect(s).not.toContain('min-w-11 items-center truncate');
     });
 
