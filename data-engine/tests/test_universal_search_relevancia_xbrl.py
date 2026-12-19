@@ -68,3 +68,33 @@ def test_duplicados_exactos_una_sola_copia_y_diversidad_por_documento():
     # documento entra antes que el cuarto del filing dominante.
     assert ids.index(100) < ids.index(3)
     assert ids[:3] == [0, 1, 2]
+
+
+def test_casi_duplicados_cabecera_truncado_y_cifras_una_sola_copia():
+    base = (
+        "Capital allocation remains disciplined as operating cash flow "
+        "funds reinvestment in the portfolio while leverage stays below "
+        "the target range through the cycle and liquidity is preserved "
+        "for opportunistic acquisitions when pricing becomes attractive."
+    )
+    ranked = [
+        (1.0, _chunk(1, base, 7)),
+        # Misma evidencia con cabecera/pie de página de la reingesta.
+        (0.99, _chunk(2, f"Page 42 Annual report {base} See notes.", 8)),
+        # Copia truncada contenida en la completa.
+        (0.98, _chunk(3, " ".join(base.split()[:30]), 9)),
+        # Solo cambian las cifras (instancia XBRL actualizada).
+        (0.97, _chunk(4, base.replace("disciplined", "disciplined 2026"), 10)),
+        # Evidencia distinta sobre el mismo tema: se conserva.
+        (0.96, _chunk(
+            5,
+            "Dividend policy targets a payout ratio linked to "
+            "distributable earnings per share with annual growth "
+            "funded by contracted cash flows from regulated assets.",
+            11)),
+        # Fragmentos cortos parecidos no se borran por casi-duplicado.
+        (0.95, _chunk(6, "Capital allocation note.", 12)),
+        (0.94, _chunk(7, "Capital allocation note today.", 13)),
+    ]
+    ids = [item.entity_id for _, item in _diversify_ranked(ranked)]
+    assert ids == [1, 5, 6, 7]
