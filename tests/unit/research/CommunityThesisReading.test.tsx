@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { CommunityTheses } from '@/components/research/CommunityTheses';
@@ -126,9 +126,18 @@ it('CT-12: reporta en la tesis elegida, sin confundir su id con el del comentari
   });
   report.mockResolvedValue({ ok: true, data: { reported: true } });
   render(await CommunityTheses({ query: 'otra', selectedId: 8 }));
+  // Las notificaciones entran en su propio Suspense (#10572): render()
+  // deja su promesa pendiente y el clic puede llegar antes de que React
+  // vacíe ese boundary, con el combobox aún sin pintar. Se vacían las
+  // microtareas pendientes y se espera al combobox con findBy, sin
+  // sleeps: la misma espera que ya usan los avisos de actividad.
+  await act(async () => {});
   expect(screen.getAllByRole('button', { name: /Reportar/ })).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: /Reportar comentario de @lector/ }));
-  fireEvent.change(screen.getByRole('combobox', { name: /por qué lo reportas/i }), { target: { value: 'spam' } });
+  fireEvent.change(
+    await screen.findByRole('combobox', { name: /por qué lo reportas/i }),
+    { target: { value: 'spam' } },
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Reportar' }));
   expect(await screen.findByText('Reportado, gracias.')).toBeInTheDocument();
   expect(report).toHaveBeenCalledWith(8, 7, 'spam');
