@@ -6,6 +6,7 @@ import {
     normalizeCapturePreview, type CapturePreview,
 } from '@/lib/portfolio/capture-import';
 import { createTranslator } from '@/lib/i18n/translate';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const es = createTranslator('es');
 const en = createTranslator('en');
@@ -192,4 +193,54 @@ describe('importación por captura con LLM (frontend)', () => {
         expect(capturePending(drafts, 'watchlist', en)).toBeNull();
         expect(capturePending([], 'watchlist', es)).toBe('Incluye al menos una posición.');
     });
+});
+
+it.each([
+    ['es', 'unreadable'], ['en', 'unreadable'], ['es', 'invalid'], ['en', 'invalid'],
+] as const)('un reemplazo fallido invalida la captura revisada (%s, %s)', async (locale, failure) => {
+    vi.clearAllMocks();
+    const t = createTranslator(locale);
+    const getConfirm = () => screen.queryByRole('button', { name: t('portfolio.importCapture.confirmCta') });
+    const openPicker = () => fireEvent.click(screen.getByRole('button', { name: t('portfolio.importImage.changeImage') }));
+    const newPreview = { ...IBKR_PREVIEW, imageHash: 'c'.repeat(64), positions: [{ ...IBKR_PREVIEW.positions[0], ticker: 'MSFT' }] };
+    const previewAction = vi.mocked(previewCaptureImage);
+    previewAction.mockResolvedValueOnce({ ok: true, data: IBKR_PREVIEW });
+    if (failure === 'unreadable') previewAction.mockResolvedValueOnce({ ok: false, kind: 'unreadable', error: 'fixture' });
+    previewAction.mockResolvedValueOnce({ ok: true, data: newPreview });
+    render(<LocaleProvider locale={locale}><ImportImageButton /></LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: t('portfolio.importImage.cta') }));
+    fireEvent.click(screen.getByRole('radio', { name: t('portfolio.importCapture.modeAi') }));
+    const [, gallery] = document.querySelectorAll('input[type=file]');
+    const upload = (name: string, type = 'image/png') => fireEvent.change(gallery, { target: { files: [new File(['bytes'], name, { type })] } });
+    const check = (key: 'warningAck' | 'confirmAck') => screen.getByLabelText(t(`portfolio.importCapture.${key}`));
+    const currency = (index: number) => screen.getByLabelText(t('portfolio.importCapture.currencyLabel'), { selector: `#capture-${index}-currency` });
+    await waitFor(() => expect(gallery).toBeEnabled());
+    upload('a.png');
+    await screen.findByDisplayValue('UBER');
+    for (let index = 0; index < 2; index++) fireEvent.change(currency(index), { target: { value: 'USD' } });
+    fireEvent.click(check('warningAck'));
+    fireEvent.click(check('confirmAck'));
+    expect(getConfirm()).toBeEnabled();
+    openPicker();
+    expect(getConfirm()).toBeEnabled(); // Cerrar el selector sin escoger conserva A.
+    upload(failure === 'invalid' ? 'b.txt' : 'b.png', failure === 'invalid' ? 'text/plain' : 'image/png');
+    expect(await screen.findByRole('alert')).toHaveTextContent(t(failure === 'unreadable' ? 'portfolio.importCapture.errorUnreadable' : 'portfolio.importImage.fileType'));
+    expect(getConfirm()).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue('UBER')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('portfolio.importCapture.chooseCta') })).toBeEnabled();
+    expect(reviewPortfolioImage).not.toHaveBeenCalled();
+    expect(confirmPortfolioImage).not.toHaveBeenCalled();
+    expect(addToWatchlist).not.toHaveBeenCalled();
+    upload('c.png');
+    await screen.findByDisplayValue('MSFT');
+    expect(check('warningAck')).not.toBeChecked();
+    expect(check('confirmAck')).not.toBeChecked();
+    expect(getConfirm()).toBeDisabled();
+    fireEvent.change(currency(0), { target: { value: 'USD' } });
+    fireEvent.click(check('warningAck'));
+    fireEvent.click(check('confirmAck'));
+    fireEvent.click(getConfirm()!);
+    await waitFor(() => expect(confirmPortfolioImage).toHaveBeenCalledExactlyOnceWith(7));
+    expect(reviewPortfolioImage).toHaveBeenCalledExactlyOnceWith('c'.repeat(64), [expect.objectContaining({ ticker: 'MSFT' })]);
+    expect(previewAction.mock.calls.map(([form]) => (form.get('image') as File).name)).toEqual(failure === 'unreadable' ? ['a.png', 'b.png', 'c.png'] : ['a.png', 'c.png']);
 });
