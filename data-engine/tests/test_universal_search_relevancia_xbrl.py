@@ -98,3 +98,31 @@ def test_casi_duplicados_cabecera_truncado_y_cifras_una_sola_copia():
     ]
     ids = [item.entity_id for _, item in _diversify_ranked(ranked)]
     assert ids == [1, 5, 6, 7]
+
+
+def test_busqueda_preserva_dos_ejercicios_fiscales_en_paginas_distintas():
+    from types import SimpleNamespace
+    from typing import cast
+    from unittest.mock import patch
+
+    from sqlalchemy.orm import Session
+
+    from app.services.universal_search_service import UniversalSearchService
+
+    base = (
+        "Revenue for fiscal year {year} was {value} when the company "
+        "reported annual operating results and discussed how its established "
+        "capital allocation policy supports long term investment decisions."
+    )
+    candidates = [
+        _chunk(1, base.format(year=2025, value=100), 7),
+        _chunk(2, base.format(year=2026, value=160), 8),
+        _chunk(3, f"Page 32 {base.format(year=2026, value=160)} See notes.", 9),
+    ]
+    db = cast(Session, SimpleNamespace(info={"tenant_id": "test"}, bind=None))
+    service = UniversalSearchService()
+    with patch.object(service, "_candidates", return_value=candidates):
+        first = service.search(db, "revenue", limit=1, include_vector=False)
+        second = service.search(db, "revenue", limit=1, offset=1, include_vector=False)
+    assert first["total"] == second["total"] == 2
+    assert {first["results"][0]["entity_id"], second["results"][0]["entity_id"]} == {1, 2}

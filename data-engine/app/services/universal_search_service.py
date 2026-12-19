@@ -182,6 +182,18 @@ def _near_duplicate(
     return False
 
 
+_FISCAL_YEAR_RE = re.compile(
+    r"\b(?:fy|fiscal\s+year|ejercicio\s+fiscal)\s*[-:]?\s*((?:19|20)\d{2})\b",
+    re.IGNORECASE,
+)
+
+
+def _explicit_fiscal_years(item: SearchCandidate) -> tuple[str, ...]:
+    if item.entity_type not in {"document_chunk", "knowledge_chunk"}:
+        return ()
+    return tuple(sorted(set(_FISCAL_YEAR_RE.findall(f"{item.title}\n{item.text}"))))
+
+
 def _diversify_ranked(
     ranked: list[tuple[float, SearchCandidate]],
 ) -> list[tuple[float, SearchCandidate]]:
@@ -196,20 +208,23 @@ def _diversify_ranked(
     penaliza para que la primera página mezcle documentos en vez de ser
     un solo filing.
     """
-    seen_texts: set[str] = set()
-    kept_shingles: list[frozenset[tuple[str, ...]]] = []
+    seen_texts: set[tuple[tuple[str, ...], str]] = set()
+    kept_shingles: dict[tuple[str, ...], list[frozenset[tuple[str, ...]]]] = {}
     unique: list[tuple[float, SearchCandidate]] = []
     for score, item in ranked:
+        # No se debe colapsar evidencia de periodos fiscales distintos.
+        # Una fecha sin etiqueta fiscal no aporta identidad al periodo.
+        years = _explicit_fiscal_years(item)
         fingerprint = re.sub(r"\W+", " ", item.text.lower()).strip()
-        if fingerprint and fingerprint in seen_texts:
+        if fingerprint and (years, fingerprint) in seen_texts:
             continue
         shingles = _shingles(item.text)
-        if _near_duplicate(shingles, kept_shingles):
+        if _near_duplicate(shingles, kept_shingles.get(years, [])):
             continue
         if fingerprint:
-            seen_texts.add(fingerprint)
+            seen_texts.add((years, fingerprint))
         if shingles:
-            kept_shingles.append(shingles)
+            kept_shingles.setdefault(years, []).append(shingles)
         unique.append((score, item))
     occurrences: dict[str, int] = {}
     adjusted: list[tuple[float, SearchCandidate]] = []
