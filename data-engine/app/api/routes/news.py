@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlparse
@@ -85,6 +86,29 @@ _FUTURE_SKEW = timedelta(minutes=15)
 _SCAN_CHUNK = 200
 _SCAN_LIMIT = 2000
 _SCAN_CHUNK_MIN = 32
+
+
+# Páginas de cotización de Yahoo indexadas como si fueran noticias
+# (caso HYMC 21-oct-2026). La barrera de presentación del frontend
+# (lib/news-landing.ts) las filtraba DESPUÉS de paginar: una landing en
+# la ventana pedida dejaba la página corta y, si caía en el evento
+# extra (limit+1), el cliente concluía «no hay página siguiente» con
+# histórico aún sin ver. El barrido las descarta aquí, con el mismo
+# criterio estricto, para que el offset cuente solo noticias visibles
+# (como el resto de descartes de _scan). Las filas no se borran.
+_QUOTE_LANDING_URL = re.compile(
+    r"^https?://([a-z-]+\.)*finance\.yahoo\.com/quote/", re.IGNORECASE
+)
+_QUOTE_LANDING_HEADLINE = re.compile(
+    r"\([A-Z0-9.]+\)\s+Stock Price, News, Quote (&|and) History", re.IGNORECASE
+)
+
+
+def _is_quote_landing(event: NewsEvent) -> bool:
+    url = (event.url or "").strip()
+    if _QUOTE_LANDING_URL.match(url):
+        return True
+    return bool(_QUOTE_LANDING_HEADLINE.search(original_headline(event).strip()))
 
 
 def _initial_chunk(limit: int, offset: int) -> int:
@@ -632,6 +656,10 @@ def news_events(
                 # Filas legacy sin contenido (titular y resumen = enlace del visor):
                 # no se borran, no se muestran.
                 if is_viewer_link_only(event.title, event.summary):
+                    continue
+                # Landing de cotización: no es una noticia y no ocupa
+                # hueco de página (ver _is_quote_landing).
+                if _is_quote_landing(event):
                     continue
                 item = None
                 # Dedup/agrupación también en la ficha por ticker
