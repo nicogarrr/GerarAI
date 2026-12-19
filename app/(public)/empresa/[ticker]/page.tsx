@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import { Badge } from '@/components/ui/badge';
 import { InfoTip } from '@/components/ui/info-tip';
 import { buttonVariants } from '@/components/ui/button';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
 import { isPublicSignedIn } from '@/lib/auth/public-session';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { MSFT_DEMO_DERIVED, MSFT_DEMO_FIGURES } from '@/lib/demo/msft-example';
@@ -15,7 +17,7 @@ import {
     PUBLIC_COMPANIES,
     publicCompanyPath,
 } from '@/lib/public/public-companies';
-import { publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
+import { publicNavHref, publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
 import { cn } from '@/lib/utils';
 
 /**
@@ -105,7 +107,9 @@ export default async function PublicCompanyPage({ params }: PageProps) {
     const company = findPublicCompany(ticker);
     if (!company) notFound();
 
-    const [t, f, signedIn] = await Promise.all([getT(), getFormat(), isPublicSignedIn()]);
+    const [t, f, signedIn, locale, requestHeaders] = await Promise.all([getT(), getFormat(), isPublicSignedIn(), getLocale(), headers()]);
+    const requested = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
+    const navHref = (href: string) => publicNavHref(href, locale, requested);
     const copy = COMPANY_COPY_KEYS[company.ticker];
     const cta = resolvePublicCta({ signedIn, signUpOpen: isPublicSignUpOpen() });
     const others = PUBLIC_COMPANIES.filter((other) => other.ticker !== company.ticker);
@@ -246,12 +250,12 @@ export default async function PublicCompanyPage({ params }: PageProps) {
                             : t('landing.publicCompany.exampleBody')}
                     </p>
                     <div className="mt-4 flex flex-wrap gap-3">
-                        <Link className={cn(buttonVariants({ size: 'lg' }), 'min-h-11')} href="/ejemplo">
+                        <Link className={cn(buttonVariants({ size: 'lg' }), 'min-h-11')} href={navHref('/ejemplo')}>
                             {t('landing.publicCompany.exampleCta')}
                         </Link>
                         <Link
                             className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'min-h-11')}
-                            href="/metodologia"
+                            href={navHref('/metodologia')}
                         >
                             {t('landing.demoExample.ctaMethodology')}
                         </Link>
@@ -267,7 +271,7 @@ export default async function PublicCompanyPage({ params }: PageProps) {
                             <li key={other.ticker}>
                                 <Link
                                     className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-4 text-sm font-medium text-gray-200 hover:border-teal-700 hover:text-teal-200"
-                                    href={publicCompanyPath(other.ticker)}
+                                    href={navHref(publicCompanyPath(other.ticker))}
                                 >
                                     {other.name} ({other.ticker})
                                 </Link>
@@ -281,13 +285,13 @@ export default async function PublicCompanyPage({ params }: PageProps) {
                         {t('landing.publicCompany.ctaBody', { ticker: company.ticker })}
                     </p>
                     <div className="mt-4 flex flex-wrap gap-3">
-                        <Link className={cn(buttonVariants({ size: 'lg' }), 'min-h-11')} href={cta.href}>
+                        <Link className={cn(buttonVariants({ size: 'lg' }), 'min-h-11')} href={signedIn ? cta.href : navHref(cta.href)}>
                             {t(cta.labelKey)}
                         </Link>
                         {!signedIn ? (
                             <Link
                                 className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'min-h-11')}
-                                href="/sign-in"
+                                href={navHref('/sign-in')}
                             >
                                 {t('landing.header.signIn')}
                             </Link>
