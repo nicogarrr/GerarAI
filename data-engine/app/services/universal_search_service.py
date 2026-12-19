@@ -162,7 +162,10 @@ def _diversify_ranked(
         occurrence = occurrences.get(parent, 0) if parent else 0
         if parent:
             occurrences[parent] = occurrence + 1
-        penalty = 0.04 * (occurrence - 2) if occurrence >= 3 else 0.0
+        # 0,15 por fragmento extra: en la escala real (RRF ~0,016 +
+        # bonos de jerarquía/estado <=0,20) el cuarto fragmento de un
+        # documento baja tras los primeros de otros documentos.
+        penalty = 0.15 * (occurrence - 2) if occurrence >= 3 else 0.0
         adjusted.append((score - penalty, item))
     order = {id(item): index for index, (_, item) in enumerate(unique)}
     adjusted.sort(key=lambda pair: (pair[0], -order[id(pair[1])]), reverse=True)
