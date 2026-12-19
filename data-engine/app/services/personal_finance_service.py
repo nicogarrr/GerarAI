@@ -33,7 +33,8 @@ from sqlalchemy.orm import Session
 
 from app.core.local_date import local_today
 from app.core.tenancy import session_tenant_id, tenant_filters
-from app.models import PersonalFinanceEntry, PersonalFinanceSettings, PlanContribution
+from app.models import PersonalFinanceEntry, PersonalFinanceSettings
+from app.services.external_contributions import external_movements
 from app.services.finance_snapshot import invalidate_finance_snapshot
 from app.services.investment_plan_service import InvestmentPlanService
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
@@ -261,23 +262,10 @@ class PersonalFinanceService:
                 .order_by(PersonalFinanceEntry.date, PersonalFinanceEntry.id)
             )
         )
-        plan = self.plan.get_plan(db)
-        movements = (
-            list(
-                db.scalars(
-                    select(PlanContribution)
-                    .where(
-                        PlanContribution.plan_id == plan.id,
-                        PlanContribution.date >= date_from,
-                        PlanContribution.date <= date_to,
-                        *tenant_filters(db, PlanContribution),
-                    )
-                    .order_by(PlanContribution.date, PlanContribution.id)
-                )
-            )
-            if plan is not None
-            else []
-        )
+        # Libro único: aportaciones manuales del plan y depósitos/
+        # retiradas del extracto del bróker, deduplicados. Sin plan
+        # también cuentan: el dinero entró en el bróker igual.
+        movements = external_movements(db, date_from=date_from, date_to=date_to)
 
         # Cubos del resumen y de cada mes: None = algún importe sin FX, el
         # total no se inventa sumándolo a la par.
@@ -318,7 +306,7 @@ class PersonalFinanceService:
             converted = self._convert(
                 db,
                 amount=movement.amount,
-                from_currency=(movement.currency or "").upper(),
+                from_currency=movement.currency,
                 to_currency=currency,
                 as_of=movement.date,
             )
