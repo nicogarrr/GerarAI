@@ -76,7 +76,8 @@ export function CalendarTabs() {
     .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
     .sort((a, b) => b.length - a.length)[0];
   return (
-    <div className="relative mx-auto mb-4 w-full min-w-0 max-w-7xl max-sm:-mx-4 max-sm:w-auto">
+    // Compensar solo el gutter del shell, sin invadir el safe area.
+    <div className="relative mx-auto mb-4 w-full min-w-0 max-w-7xl max-sm:-mx-[var(--shell-gutter)] max-sm:w-auto">
     <nav
       ref={navRef}
       onScroll={updateMore}
