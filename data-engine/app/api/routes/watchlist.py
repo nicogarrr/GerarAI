@@ -1674,7 +1674,11 @@ async def dca_watch_card(symbol: str, db: Session = Depends(get_db)) -> dict:
 
     from app.services import dca_signal_service as svc
     from app.services.dca_alert_copy import currency_label
-    from app.services.dca_watch_card import build_watch_card, usable_current_price
+    from app.services.dca_watch_card import (
+        build_watch_card,
+        usable_current_price,
+        watch_card_in_quote_units,
+    )
     from app.services.extended_quote_service import extended_quote_service
 
     key = symbol.strip().upper()
@@ -1699,10 +1703,11 @@ async def dca_watch_card(symbol: str, db: Session = Depends(get_db)) -> dict:
         except Exception as exc:  # proveedor caido o ticker desconocido: se dice, no se inventa
             raise HTTPException(status_code=502, detail=ui_error(502, "history_download_failed", key=key).detail) from exc
         now = datetime.now(UTC)
-        bars, factor = svc.build_bars(svc.settled_rows(fetched.rows, now))
-        return fetched, now, bars, factor
+        settled = svc.settled_rows(fetched.rows, now)
+        bars, factor = svc.build_bars(settled)
+        return fetched, now, bars, factor, {row.day: row.close for row in settled}
 
-    fetched, now, bars, factor = await run_in_threadpool(_load_history)
+    fetched, now, bars, factor, raw_closes = await run_in_threadpool(_load_history)
     if not bars:
         return {"symbol": key, "available": False, "reason": "Sin histórico de precios para este ticker", "timeframes": []}
     today = now.astimezone(ZoneInfo("America/New_York")).date()
@@ -1741,4 +1746,5 @@ async def dca_watch_card(symbol: str, db: Session = Depends(get_db)) -> dict:
     card = build_watch_card(bars, today=today, pre_revenue=pre_revenue, stale=stale,
                             current_price=current_price, live=live_block)
     return {"symbol": key, "currency": currency, "currency_label": currency_label(currency),
-            "data_source": "yfinance", **card}
+            "data_source": "yfinance",
+            **watch_card_in_quote_units(card, factor=factor, raw_closes=raw_closes)}
