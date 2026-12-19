@@ -308,7 +308,17 @@
     "storedOnly": "Configuración guardada, no activa. El chat usa solo Gemini de la plataforma, no tu clave.",
     "useWhenAvailable": "Usar esta configuración si se vuelve a permitir una clave propia",
     "chatModelManage": "Configurar proveedor y modelo",
-    "chatModelManageUnavailable": "La configuración de proveedor y modelo no está disponible ahora mismo: no se pudo cargar la sección de IA."
+    "chatModelManageUnavailable": "La configuración de proveedor y modelo no está disponible ahora mismo: no se pudo cargar la sección de IA.",
+    "providerSearchLabel": "Buscar API de IA",
+    "providerSearchPlaceholder": "Claude, GPT, Gemini, barato, rápido…",
+    "providerCategoryAll": "Todas",
+    "providerCategory": {
+      "razonamiento": "Razonamiento",
+      "rapido": "Rápido",
+      "barato": "Barato",
+      "multimodelo": "Multimodelo",
+      "compatible-openai": "Compatible OpenAI"
+    }
   },
   "tax": {
     "title": "Datos fiscales del declarante",
