@@ -25,6 +25,7 @@ from app.models.entities import Tenant
 from app.services import tenant_provider_settings_service as provider_settings_service
 from app.services.audit_service import record_audit_event
 from app.services.provider_catalog import get_provider_spec
+from app.services.provider_probe import probe_provider_key
 
 router = APIRouter()
 
@@ -169,3 +170,27 @@ def delete_provider_key(provider_id: str, db: Session = Depends(get_db)) -> dict
         )
     db.commit()
     return provider_settings_service.provider_view(db, tenant_id, provider_id)
+
+
+@router.post("/providers/{provider_id}/probe")
+def probe_provider(provider_id: str, db: Session = Depends(get_db)) -> dict:
+    """Comprueba la clave guardada del espacio contra el proveedor.
+
+    Solo owner, solo clave guardada (nunca la global), sin escribir datos
+    ni cache. La auditoria guarda solo el estado clasificado.
+    """
+    tenant_id = _require_tenant(db)
+    actor = _require_settings_owner(db, tenant_id)
+    if get_provider_spec(provider_id) is None:
+        raise HTTPException(status_code=404, detail="Fuente desconocida.")
+    result = probe_provider_key(db, tenant_id, provider_id)
+    record_audit_event(
+        db,
+        action="settings.provider.probe",
+        resource_type="tenant_provider_settings",
+        resource_id=f"{tenant_id}:{provider_id}",
+        user_id=actor,
+        after_state={"provider_id": provider_id, "status": result["status"]},
+    )
+    db.commit()
+    return result
