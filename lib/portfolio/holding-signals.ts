@@ -45,8 +45,22 @@ export type HoldingDcaLevel = {
     fg: string | null;
 };
 
+/** Ausencia declarada de valor justo: el backend responde value=null con
+ *  su motivo (sin tesis, inputs que faltan, cuarentena de extremo...).
+ *  Antes el mapeo la descartaba y la tarjeta solo pintaba «—»: el hueco
+ *  se leía como tarjeta vacía y el motivo solo vivía en un title. */
+export type HoldingFairValueAbsence = {
+    label: string;
+    reason: string | null;
+    missingInputs: string[];
+    asOf: string | null;
+    quarantined: boolean;
+};
+
 export type HoldingSignals = {
     fairValues: Record<string, HoldingFairValue>;
+    /** Ausencias con motivo por ticker (opcional: lecturas viejas sin él). */
+    fairValueAbsences?: Record<string, HoldingFairValueAbsence>;
     /** null = motor DCA no disponible (endpoint ausente o caído): «sin nivel». */
     dca: Record<string, HoldingDcaLevel> | null;
 };
@@ -91,6 +105,32 @@ export function mapFairValues(raw: unknown): Record<string, HoldingFairValue> {
             ...(item.stale === true ? { stale: true } : {}),
             ...(warnings.length ? { warnings } : {}),
             ...(plausibilityWarning ? { plausibilityWarning } : {}),
+        };
+    }
+    return out;
+}
+
+/** Respuesta de /api/valuation/fair-value → ausencias con motivo por ticker.
+ *  Solo lecturas sin cifra válida: una cifra presente nunca es ausencia, y
+ *  sin motivo ni etiqueta no se inventa texto (queda fuera del mapa). */
+export function mapFairValueAbsences(raw: unknown): Record<string, HoldingFairValueAbsence> {
+    const out: Record<string, HoldingFairValueAbsence> = {};
+    const items = isRecord(raw) && isRecord(raw.items) ? raw.items : {};
+    for (const [ticker, item] of Object.entries(items)) {
+        if (!isRecord(item)) continue;
+        const value = typeof item.value === 'number' ? item.value : null;
+        if (value !== null && value > 0 && Number.isFinite(value)) continue;
+        const reason = typeof item.reason === 'string' && item.reason.trim() ? item.reason.trim() : null;
+        const label = typeof item.label === 'string' && item.label.trim() ? item.label.trim() : null;
+        if (!reason && !label) continue;
+        out[ticker.toUpperCase()] = {
+            label: label ?? 'Sin valor justo',
+            reason,
+            missingInputs: Array.isArray(item.missing_inputs)
+                ? item.missing_inputs.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                : [],
+            asOf: typeof item.as_of === 'string' ? item.as_of : null,
+            quarantined: item.quarantined === true,
         };
     }
     return out;
