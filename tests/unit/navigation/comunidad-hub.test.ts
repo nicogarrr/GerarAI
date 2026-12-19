@@ -219,6 +219,7 @@ describe('hub de Comunidad', () => {
       'hubJumpTitle',
       'hubJumpAction',
       'hubJumpInvalid',
+      'hubJumpEmpty',
       'hubWatchlistTitle',
       'hubWatchlistEmpty',
       'hubWatchlistUnavailable',
