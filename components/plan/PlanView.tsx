@@ -178,6 +178,8 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
     const CONTRIBUTION_LABELS: Record<string, string> = {
         id: t('plan.contributionKeys.id'),
         date: t('common.labels.date'),
+        kind: t('plan.contributionKeys.kind'),
+        source: t('plan.contributionKeys.source'),
         amount: t('plan.contributionKeys.amount'),
         currency: t('plan.contributionKeys.currency'),
         note: t('plan.contributionKeys.note'),
@@ -535,25 +537,38 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
             <RecordList
                 // RecordList guarda sus filas en estado local: al alta/baja,
                 // router.refresh() trae props nuevas y la clave fuerza a pintarlas.
-                key={`${staleAt ?? 'fresh'}:${initialContributions.map((row) => String(row.id ?? '')).join(',')}`}
+                key={`${staleAt ?? 'fresh'}:${initialContributions.map((row) => `${String(row.source ?? 'plan')}-${String(row.id ?? '')}`).join(',')}`}
                 title={`${t('plan.sections.contributionsTitle')}${initialContributions.length > 0 ? ` (${f.formatNumber(initialContributions.length)})` : ''}`}
                 titleAs="h2"
                 description={t('plan.sections.contributionsDescription')}
                 icon={<Landmark className="h-5 w-5 text-teal-400" />}
                 records={initialContributions}
                 fetchRecords={readOnly ? undefined : getPlanContributions}
-                columns={['date', 'amount', 'currency', 'note']}
+                columns={['date', 'kind', 'source', 'amount', 'currency', 'note']}
                 columnLabels={CONTRIBUTION_LABELS}
                 formatColumns={{
                     date: (value) => f.formatMarketDate(value as string),
                     currency: (value) => (typeof value === 'string' && value ? value.toUpperCase() : t('common.na')),
-                    amount: (value, record) =>
-                        f.formatMoney(value as number | string | null, typeof record.currency === 'string' ? record.currency : 'EUR'),
+                    kind: (value) => t(value === 'withdrawal'
+                        ? 'plan.contributionKeys.kindWithdrawal'
+                        : 'plan.contributionKeys.kindContribution'),
+                    source: (value) => t(value === 'broker'
+                        ? 'plan.contributionKeys.sourceBroker'
+                        : 'plan.contributionKeys.sourcePlan'),
+                    // Una retirada resta: sin signo se leía como aportación
+                    // positiva mientras los totales la restaban.
+                    amount: (value, record) => {
+                        const amount = typeof value === 'number' ? value : Number(value);
+                        const signed = record.kind === 'withdrawal' && Number.isFinite(amount)
+                            ? -Math.abs(amount)
+                            : value;
+                        return f.formatMoney(signed as number | string | null, typeof record.currency === 'string' ? record.currency : 'EUR');
+                    },
                 }}
                 emptyMessage={t('plan.sections.contributionsEmpty')}
                 emptyAction={readOnly ? undefined : contributionDialog}
                 footer={!readOnly && initialContributions.length > 0 ? <div className="flex justify-end">{contributionDialog}</div> : undefined}
-                rowActions={readOnly ? undefined : (record) => typeof record.id === 'number' ? (
+                rowActions={readOnly ? undefined : (record) => typeof record.id === 'number' && record.source !== 'broker' ? (
                     <DeleteContributionButton
                         contributionId={record.id}
                         label={`${f.formatMarketDate(String(record.date ?? ''))} · ${f.formatMoney(record.amount as number | string | null, typeof record.currency === 'string' && record.currency ? record.currency.toUpperCase() : 'EUR')}`}
