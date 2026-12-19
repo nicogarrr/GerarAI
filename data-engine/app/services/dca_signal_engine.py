@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -481,6 +481,75 @@ def evaluate_series(
             )
         )
     return verdicts
+
+
+# --- Techo por margen de seguridad (valoración) ---------------------------
+#
+# El nivel técnico mira el precio contra su historia; sin contraste con el
+# valor, una caída desde un máximo burbuja daba 4X «compra extrema» con el
+# precio todavía por encima del valor esperado (margen negativo): dos
+# señales de la misma app diciendo lo contrario. Los umbrales son los del
+# proveedor de niveles por valoración (valuation_level_provider: 20/35/50 %
+# de margen para 2X/3X/4X, decisión de producto 2026-12-07); un test fija
+# que coinciden. El techo solo RECORTA el nivel de compra, nunca lo sube ni
+# toca recortes, y sin margen conocido (índice, sin tesis) no se inventa:
+# el DCA técnico sigue como hasta ahora y la ausencia queda en métricas
+# solo cuando quien llama declara que lo buscó.
+VALUATION_MARGIN_THRESHOLDS: tuple[float, float, float] = (0.20, 0.35, 0.50)
+
+
+def margin_cap_level(margin: float | None) -> int | None:
+    """Nivel máximo que sostiene un margen (V-P)/V, o None sin margen."""
+    if margin is None or isinstance(margin, bool):
+        return None
+    try:
+        value = float(margin)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value):
+        return None
+    level = 1
+    for index, threshold in enumerate(VALUATION_MARGIN_THRESHOLDS):
+        if value >= threshold:
+            level = index + 2
+    return level
+
+
+def cap_verdict_by_margin(
+    verdict: MonthlyVerdict,
+    margin: float | None,
+    *,
+    source: str | None = None,
+    publishable: bool | None = None,
+) -> MonthlyVerdict:
+    """Veredicto con el nivel de compra techado por el margen conocido.
+
+    El nivel técnico queda en ``metrics.technical_level`` y el margen y su
+    techo viajan en métricas: la tarjeta y el aviso enseñan por qué un
+    4X técnico sale 1X, no un nivel cambiado en silencio. ``touched_level``
+    se techa igual: el mínimo del mes no «tocó 4X» si el margen no lo
+    sostiene.
+    """
+    cap = margin_cap_level(margin)
+    if cap is None or verdict.level < 1:
+        return verdict
+    metrics = {
+        **verdict.metrics,
+        "valuation_margin": round(float(margin), 6),  # type: ignore[arg-type]
+        "valuation_cap_level": cap,
+        "technical_level": verdict.level,
+    }
+    if source:
+        metrics["valuation_source"] = source
+    if publishable is not None:
+        metrics["valuation_publishable"] = bool(publishable)
+    level = min(verdict.level, cap)
+    touched = verdict.touched_level
+    if touched is not None:
+        touched = min(touched, cap)
+        if touched <= max(level, 1):
+            touched = None
+    return replace(verdict, level=level, metrics=metrics, touched_level=touched)
 
 
 def current_verdict(
