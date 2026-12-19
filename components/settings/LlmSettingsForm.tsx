@@ -146,6 +146,17 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
         status.source === 'tenant' && status.api_key_configured && !clearApiKey && provider === status.provider
         && (!isCustom || baseUrl.trim() === status.base_url),
     );
+    // Guardar crea la fila del tenant, y con fila la plataforma ya no pone
+    // su clave (fail-closed de facturación): guardar desde plataforma sin
+    // clave —aunque se desmarque «usar esta configuración»— dejaba la IA
+    // apagada en missing_key sin camino de vuelta en la interfaz. Lo mismo
+    // con la IA propia activada y sin clave usable (borrada, o guardada
+    // para otro proveedor/URL, que el servidor rechaza). Una fila ya
+    // existente y desactivada sí se puede guardar sin clave: es el estado
+    // honesto «IA propia desactivada».
+    const saveBlockedNoKey = !hasTestKey && (status.source !== 'tenant' || enabled || (
+        status.api_key_configured && !clearApiKey
+    ));
 
     function changeProvider(next: string) {
         setProvider(next);
@@ -164,7 +175,13 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
      *  seguía siendo el por defecto anterior) sin tocar un modelo elegido. */
     function handleApiKey(value: string, pasted = false) {
         setApiKey(value);
-        if (value) setClearApiKey(false);
+        if (value) {
+            // Sustituir la clave que se iba a borrar: la IA propia vuelve a
+            // quedar activada, o guardar la clave nueva la dejaba apagada
+            // en silencio por el desmarcado automático al borrar.
+            if (clearApiKey) setEnabled(true);
+            setClearApiKey(false);
+        }
         const found = detectLlmProviderFromKey(value);
         if (found?.kind !== 'provider') return;
         const nextSpec = status.providers.find((entry) => entry.id === found.provider);
@@ -189,7 +206,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
 
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (rejectedKey) return;
+        if (rejectedKey || saveBlockedNoKey) return;
         setBusy(true);
         setSaveError(null);
         try {
@@ -443,7 +460,14 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                         disabled={busy}
                         onChange={(event) => {
                             setClearApiKey(event.target.checked);
-                            if (event.target.checked) setApiKey('');
+                            if (event.target.checked) {
+                                setApiKey('');
+                                // La etiqueta promete «desactivar la IA
+                                // propia»: sin desmarcar, guardar dejaba
+                                // missing_key (IA apagada culpando a la
+                                // clave) en vez del estado desactivado.
+                                setEnabled(false);
+                            }
                         }}
                         className="mt-0.5 size-5 shrink-0 accent-teal-500"
                         type="checkbox"
@@ -495,8 +519,17 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                     ) : null}
                 </div>
             ) : null}
+            {saveBlockedNoKey ? (
+                <p className="text-base text-ink-secondary" id="llm-save-needs-key">
+                    {t('settings.llm.saveNeedsKey')}
+                </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
-                <Button disabled={!hydrated || busy || rejectedKey || !model.trim()} type="submit">
+                <Button
+                    aria-describedby={saveBlockedNoKey ? 'llm-save-needs-key' : undefined}
+                    disabled={!hydrated || busy || rejectedKey || saveBlockedNoKey || !model.trim()}
+                    type="submit"
+                >
                     {busy ? t('settings.llm.saving') : t('settings.common.save')}
                 </Button>
                 <Button
