@@ -131,9 +131,13 @@ function readFilters(params: Pick<URLSearchParams, 'get'> | null) {
         q: q.length <= 80 ? q : '',
         outsideTracked: params?.get('dcaOutside') === '1',
         // Calidad/liquidez por defecto: sin filtro encabezaban el ranking
-        // valores caídos 99-100% con precio ajustado dudoso. Solo se apaga
-        // desmarcando la casilla (dcaQuality=0 explícito en la URL).
+        // valores caídos 99-100% con precio ajustado dudoso. Sin parámetro
+        // es solo el defecto: si excluyera a todas las que llegan a ese
+        // filtro, la vista lo apaga sola y lo avisa (primera pantalla
+        // nunca vacía habiendo vigentes). dcaQuality=1/0 es elección
+        // manual del usuario y se respeta tal cual, vacío incluido.
         qualityClear: params?.get('dcaQuality') !== '0',
+        qualityManual: params?.get('dcaQuality') === '1' || params?.get('dcaQuality') === '0',
     };
 }
 
@@ -237,7 +241,10 @@ export default function RadarDcaView() {
     const { formatMarketDate } = useFormat();
     const search = useSearchParams();
     const [filters, setFilters] = useState(() => readFilters(search));
-    const { page, level, sector, q, outsideTracked, qualityClear } = filters;
+    const { page, level, sector, q, outsideTracked, qualityClear, qualityManual } = filters;
+    // Excluidas por el defecto de calidad cuando hubo que apagarlo solo
+    // para no arrancar vacío; null si no hubo repliegue que declarar.
+    const [autoRelaxedQualityCount, setAutoRelaxedQualityCount] = useState<number | null>(null);
     // Texto del buscador en local: se aplica con una pequeña espera para no
     // lanzar una lectura por tecla; la URL guarda lo aplicado (dcaQ).
     const [searchText, setSearchText] = useState(q);
@@ -245,7 +252,7 @@ export default function RadarDcaView() {
     const focusNext = useRef<string | null>(null);
     const [knownSectors, setKnownSectors] = useState<string[]>([]);
     const [retryCycle, setRetryCycle] = useState(0);
-    const queryKey = JSON.stringify([page, level, sector, q, outsideTracked, qualityClear, retryCycle]);
+    const queryKey = JSON.stringify([page, level, sector, q, outsideTracked, qualityClear, qualityManual, retryCycle]);
     const [settled, setSettled] = useState<{
         key: string;
     } & ({ kind: 'result'; data: RadarDcaResult } | { kind: 'error' } | { kind: 'timeout' }) | null>(null);
@@ -297,7 +304,15 @@ export default function RadarDcaView() {
             : null;
 
     function updateFilters(change: Partial<typeof filters>) {
-        const next = { ...filters, page: 1, ...change };
+        // Tocar la casilla de calidad es elección manual (=1/=0 en la URL);
+        // el resto de filtros no convierte el defecto en manual.
+        const next = {
+            ...filters, page: 1, ...change,
+            qualityManual: change.qualityManual ?? ('qualityClear' in change ? true : filters.qualityManual),
+        };
+        // El aviso de repliegue describe la consulta que lo provocó: al
+        // cambiar cualquier filtro (paginar no) deja de aplicar.
+        if (Object.keys(change).some((key) => key !== 'page')) setAutoRelaxedQualityCount(null);
         const url = new URL(window.location.href);
         const params = {
             dcaPage: next.page === 1 ? null : String(next.page),
@@ -305,7 +320,7 @@ export default function RadarDcaView() {
             dcaSector: next.sector || null,
             dcaQ: next.q || null,
             dcaOutside: next.outsideTracked ? '1' : null,
-            dcaQuality: next.qualityClear ? null : '0',
+            dcaQuality: next.qualityManual ? (next.qualityClear ? '1' : '0') : null,
         };
         for (const [key, value] of Object.entries(params)) {
             if (value === null) url.searchParams.delete(key);
@@ -352,6 +367,29 @@ export default function RadarDcaView() {
                 const filtered = qualityClear && data.excluded?.quality_fallback === true
                     ? { ...data, total: 0, items: [] }
                     : data;
+                // Primera pantalla nunca vacía por el defecto: si «Solo
+                // calidad clara» (sin elección manual) dejó a cero todo lo
+                // que llegó a ese filtro y hay vigentes, se apaga solo y se
+                // vuelve a leer sin él, manteniendo el resto de filtros.
+                // No se falsea calidad: la casilla queda desmarcada, el
+                // aviso dice cuántas cayeron por calidad/liquidez y cada
+                // tarjeta solo lleva «Calidad clara» si la supera. Sin
+                // escribir dcaQuality=0: recargar re-deriva el aviso, y
+                // marcar la casilla (=1 manual) respeta el vacío.
+                const qualityExcludedCount = data.excluded?.quality ?? 0;
+                const qualityBase = data.excluded?.quality_base ?? data.coverage.ok;
+                const qualityEmptiedAll = qualityExcludedCount > 0
+                    && qualityExcludedCount >= qualityBase
+                    && (data.filter_counts ? data.filter_counts.after_quality === 0 : true);
+                if (qualityClear && !qualityManual && filtered.total === 0 && filtered.items.length === 0
+                    && data.coverage.ok > 0 && qualityEmptiedAll) {
+                    setKnownSectors(data.sectors);
+                    setAutoRelaxedQualityCount(qualityExcludedCount);
+                    setFilters((prev) => (prev.qualityClear && !prev.qualityManual
+                        ? { ...prev, qualityClear: false }
+                        : prev));
+                    return;
+                }
                 setSettled({ key: queryKey, kind: 'result', data: filtered });
                 // data.sectors es la lista global previa al filtro de
                 // sector: se aprende siempre, también llegando con un
@@ -360,7 +398,7 @@ export default function RadarDcaView() {
             })
             .catch(() => { if (!cancelled) setSettled({ key: queryKey, kind: 'error' }); });
         return () => { cancelled = true; };
-    }, [page, level, sector, q, outsideTracked, qualityClear, queryKey]);
+    }, [page, level, sector, q, outsideTracked, qualityClear, qualityManual, queryKey]);
 
     useEffect(() => {
         const applied = searchText.trim().slice(0, 80);
@@ -440,6 +478,15 @@ export default function RadarDcaView() {
             <BeginnerNote className="text-base leading-7 text-gray-300">
                 {t('propicks.radarDca.beginnerNextStep')}
             </BeginnerNote>
+
+            {autoRelaxedQualityCount !== null && !qualityClear && result && result.items.length > 0 && (
+                <p
+                    className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-3 text-sm text-gray-300"
+                    data-testid="radar-dca-quality-fallback"
+                >
+                    {t('propicks.radarDca.qualityFallback', { count: autoRelaxedQualityCount })}
+                </p>
+            )}
 
             {result && result.coverage.ok > 0 && distribution && (
                 <p className="text-sm text-gray-400">
