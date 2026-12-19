@@ -344,12 +344,20 @@ export default function RadarDcaView() {
         const ticker = focusNext.current;
         focusNext.current = null;
         const panel = region.current;
-        if (!panel || document.activeElement !== document.body) return;
+        if (!panel) return;
         const links = Array.from(panel.querySelectorAll<HTMLAnchorElement>('a[data-dca-ticker]'));
         // Si el barrido ha cambiado, la fila puede haber desaparecido.
         const target = links.find((link) => link.dataset.dcaTicker === ticker) ?? links[0] ?? panel;
-        target.focus({ preventScroll: true });
-        target.scrollIntoView?.({ block: 'nearest' });
+        // Al frame siguiente: el botón Reintentar que tenía el foco aún
+        // puede estar montado en este efecto y el guard de body consumía
+        // focusNext sin restaurar nunca (carrera según carga). Si en el
+        // frame el foco ya es de otro control, no se roba.
+        const frame = requestAnimationFrame(() => {
+            if (document.activeElement !== document.body) return;
+            target.focus({ preventScroll: true });
+            target.scrollIntoView?.({ block: 'nearest' });
+        });
+        return () => cancelAnimationFrame(frame);
     }, [active]);
 
     useEffect(() => {
