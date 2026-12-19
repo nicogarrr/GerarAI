@@ -156,6 +156,67 @@ def test_lote_live_missing_mejora_orientativo_sin_crear_rival(db, monkeypatch):
     assert derived["value"] == 55.0 and derived["publishable"] is True
 
 
+def test_lote_live_missing_orientativo_sustituye_orientativo_persistido(db, monkeypatch):
+    """Orientativo persistido + orientativo en vivo: Cartera = ficha.
+
+    La lectura en vivo ya aplica la precedencia canónica; retener el
+    orientativo guardado porque el nuevo tampoco es publicable dejaba
+    dos cifras «orientativas» distintas según la pantalla. General:
+    cualquier perfil sin tesis y con motor no publicable."""
+    company = _company(db, "ORIENT")
+    _engine_output(db, company, status="draft", expected=42.0)
+    db.commit()
+
+    class FakeValuation:
+        def value_company(self, _db, _company):
+            return {"expected_value": 50.0, "publishable": False,
+                    "value_currency": "USD", "value_per_share_basis": "ordinary_share"}
+
+    monkeypatch.setattr("app.services.valuation_service.ValuationService", FakeValuation)
+    single = fvs.resolve_fair_value(db, company, live=True)
+    derived = fvs.resolve_fair_values(db, [company], live_missing_limit=1)[company.id]
+    assert single["value"] == derived["value"] == 50.0
+    assert derived["publishable"] is False
+    assert derived["source"] == single["source"] == "motor_orientativo"
+
+
+def test_lote_live_missing_ausencia_usa_motivo_en_vivo(db, monkeypatch):
+    """Sin cifra en ninguna corrida: el motivo es el de hoy, no el guardado."""
+    company = _company(db, "HUECO")
+    db.commit()
+
+    class FakeValuation:
+        def value_company(self, _db, _company):
+            return {"status": "insufficient_data", "reason": "Faltan estados financieros recientes.",
+                    "missing_inputs": ["financial_statements"]}
+
+    monkeypatch.setattr("app.services.valuation_service.ValuationService", FakeValuation)
+    single = fvs.resolve_fair_value(db, company, live=True)
+    derived = fvs.resolve_fair_values(db, [company], live_missing_limit=1)[company.id]
+    assert derived["value"] is None and single["value"] is None
+    assert derived["reason"] == single["reason"]
+    assert "Faltan estados financieros" in derived["reason"]
+
+
+def test_lote_live_missing_sin_cifra_conserva_orientativo_persistido(db, monkeypatch):
+    """Recálculo sin cifra + orientativo guardado: no se borra la cifra.
+
+    Mismo fallback que el single-ticker: la ausencia en vivo no esconde
+    la lectura persistida que el resto de superficies sigue sirviendo."""
+    company = _company(db, "GUARDA")
+    _engine_output(db, company, status="draft", expected=42.0)
+    db.commit()
+
+    class FakeValuation:
+        def value_company(self, _db, _company):
+            return {"status": "insufficient_data", "reason": "Faltan datos de hoy.",
+                    "missing_inputs": ["financial_statements"]}
+
+    monkeypatch.setattr("app.services.valuation_service.ValuationService", FakeValuation)
+    derived = fvs.resolve_fair_values(db, [company], live_missing_limit=1)[company.id]
+    assert derived["value"] == 42.0 and derived["publishable"] is False
+
+
 def test_sin_canonico_mismo_estado_honesto(db):
     company = _company(db, "EURO", currency="EUR", exchange="BME")
     db.commit()

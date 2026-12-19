@@ -1652,10 +1652,19 @@ def resolve_fair_values(
                     company.ticker, exc_info=True,
                 )
                 continue
-            if live.get("value") is not None and (
-                current.get("value") is None
-                or (live.get("publishable") and not live.get("stale"))
-            ):
+            # La lectura en vivo ES la de la ficha (misma precedencia en
+            # resolve_fair_value, con su fallback a lo persistido si el
+            # recálculo no da cifra): si trae cifra manda sobre cualquier
+            # lectura no publicable vigente, también orientativa contra
+            # orientativa. Antes solo sustituía ausencias o si era
+            # publicable, y Cartera servía el orientativo persistido de
+            # otra corrida mientras la ficha enseñaba el orientativo
+            # recién calculado: misma etiqueta, cifra distinta. Si ambas
+            # son ausencia, manda el motivo en vivo (el más fresco: p. ej.
+            # inputs que faltan hoy, no el hueco de la corrida guardada);
+            # si la en vivo no da cifra y la persistida sí, se conserva la
+            # persistida, como hace el fallback del single-ticker.
+            if live.get("value") is not None or current.get("value") is None:
                 out[company_id] = live
     return out
 

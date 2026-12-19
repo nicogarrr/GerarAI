@@ -43,6 +43,7 @@ export async function fetchHoldingSignals(symbols: string[]): Promise<HoldingSig
     if (
         !isRecord(data)
         || !isRecord(data.fairValues)
+        || !(data.fairValueAbsences === undefined || isRecord(data.fairValueAbsences))
         || !(data.dca === null || isRecord(data.dca))
         || typeof data.fairValuesFailed !== 'boolean'
         || typeof data.dcaFailed !== 'boolean'

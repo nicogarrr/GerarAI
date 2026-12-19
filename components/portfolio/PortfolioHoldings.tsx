@@ -312,6 +312,15 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         </Button>
       </div>
       <TrackedAnalysisStatus analysis={holding.analysis} locale={locale} />
+      {/* Sin cotización o sin conversión la tarjeta era una columna de
+          guiones (precio, valor, peso y G/P en N/D) sin decir por qué ni
+          qué pasa con el total: estado honesto en una línea, general
+          para cualquier posición sin dato de mercado utilizable. */}
+      {!holding.valuationHold && (holding.quoteMissing || holding.currentPrice === null) ? (
+        <p className="mt-2 rounded-lg border border-gray-800 bg-gray-800/30 px-3 py-2 text-sm leading-snug text-gray-300" data-testid="holding-no-quote-notice">{ti('portfolio.holdings.noQuoteNotice')}</p>
+      ) : !holding.valuationHold && holding.fxMissing ? (
+        <p className="mt-2 rounded-lg border border-gray-800 bg-gray-800/30 px-3 py-2 text-sm leading-snug text-gray-300" data-testid="holding-no-fx-notice">{ti('portfolio.holdings.noFxNotice')}</p>
+      ) : null}
       {/* El aviso de coste ya no va por fila (~120 px por
           fila con el mismo texto): vive una sola vez arriba de la tabla. */}
       <dl className="mt-3 space-y-1.5 text-sm">

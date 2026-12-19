@@ -14,7 +14,7 @@ import { useLocale, useT, useFormat } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
 import { readableInk } from '@/lib/dca/readable-ink';
 
-const EMPTY_SIGNALS: HoldingSignals = { fairValues: {}, dca: null };
+const EMPTY_SIGNALS: HoldingSignals = { fairValues: {}, fairValueAbsences: {}, dca: null };
 
 /**
  * Señales de posiciones con su estado de lectura:
@@ -59,8 +59,8 @@ export function useHoldingSignalsState(symbols: string[]): HoldingSignalsState {
     return useMemo<HoldingSignalsState>(() => {
         if (!key) return { signals: EMPTY_SIGNALS, fairValuesFailed: false, dcaFailed: false };
         if (!loaded || loaded.key !== key) return { signals: null, fairValuesFailed: false, dcaFailed: false };
-        const { fairValues, dca, fairValuesFailed, dcaFailed } = loaded.value;
-        return { signals: { fairValues, dca }, fairValuesFailed, dcaFailed };
+        const { fairValues, fairValueAbsences, dca, fairValuesFailed, dcaFailed } = loaded.value;
+        return { signals: { fairValues, fairValueAbsences: fairValueAbsences ?? {}, dca }, fairValuesFailed, dcaFailed };
     }, [key, loaded]);
 }
 
@@ -119,10 +119,20 @@ export function FairValueLine({
     if (signals === null) return <span className="text-xs text-gray-500">…</span>;
     if (failed) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.signalsUnavailableTitle')}>{ti('portfolio.holdingSignals.signalsUnavailable')}</span>;
     const fair = signals.fairValues[symbol.toUpperCase()];
-    // Sin valor justo: guion discreto en la columna ya etiquetada; el
-    // motivo (sin tesis publicada ni valoración del motor) va en el
-    // título/aria, no repetido como texto en cada fila.
-    if (!fair) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.noFairValueTitle')} aria-label={ti('portfolio.holdingSignals.noFairValueTitle')}>—</span>;
+    // Sin valor justo: estado honesto y útil, no un guion mudo. El motivo
+    // del backend (sin tesis, inputs que faltan, cuarentena) se lee en la
+    // propia tarjeta; antes solo vivía en un title y la posición sin
+    // cifra se veía como tarjeta vacía.
+    if (!fair) {
+        const absence = signals.fairValueAbsences?.[symbol.toUpperCase()];
+        const reason = absence?.reason ?? ti('portfolio.holdingSignals.noFairValueTitle');
+        return (
+            <span className="block min-w-0 text-right" data-testid="fair-value-absence">
+                <span className="block text-xs font-medium text-gray-400">{ti('portfolio.holdingSignals.noFairValue')}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-gray-500">{reason}</span>
+            </span>
+        );
+    }
     const gap = fairValueGapPercent(price, priceCurrency, fair);
     // Sin margen, la fila dice por qué (misma puerta que lo retiene): una
     // cifra pelada junto a filas con «(+X % vs precio)» se leía como hueco.
