@@ -52,6 +52,19 @@ describe('AnalystReportView (ASTS)', () => {
     expect(screen.getByTestId('informe-range').textContent).toBe('N/D');
   });
 
+  it('cabecera y tarjeta muestran el mismo nivel limitado sin inventar meses en zona', () => {
+    view('es', { card: {
+      ...data.card!,
+      current: { ...data.card!.current!, level: 2, label: '2X DCA', months_in_zone: null },
+      last_change: null,
+      valuation_cap: { margin: 0.26, technical_level: 4, publishable: true },
+    } });
+    const chip = screen.getByTestId('informe-dca');
+    expect(chip).toHaveTextContent('2X DCA');
+    expect(chip.parentElement).not.toHaveTextContent(/meses en zona/);
+    expect(screen.getByTestId('dca-card-valuation-cap')).toHaveTextContent(/margen de seguridad.*4X a 2X/);
+  });
+
   it.each([
     ['Motor de valoración', 'Valuation engine'],
     ['Motor de valoración (orientativo)', 'Valuation engine (indicative)'],

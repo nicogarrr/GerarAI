@@ -24,7 +24,7 @@ que se ejecuta en produccion.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -550,6 +550,36 @@ def cap_verdict_by_margin(
         if touched <= max(level, 1):
             touched = None
     return replace(verdict, level=level, metrics=metrics, touched_level=touched)
+
+
+def cap_verdict_by_fair_value(
+    verdict: MonthlyVerdict,
+    reading: Mapping[str, object] | None,
+    *,
+    settled_price: float | None,
+    live_price: float | None,
+    currency: str | None,
+) -> MonthlyVerdict:
+    """Share the official cap, using the quote basis that produced the verdict."""
+    if not reading or reading.get("stale") or reading.get("quarantined") or not currency:
+        return verdict
+    value = reading.get("value")
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value <= 0:
+        return verdict
+    price = live_price if verdict.close_kind == "live" else settled_price
+    if price is None or isinstance(price, bool) or not math.isfinite(price) or price <= 0:
+        return verdict
+    value_currency = str(reading.get("currency") or "").strip()
+    if currency == "GBp" and value_currency == "GBP":
+        price /= 100.0
+    elif currency != value_currency:
+        return verdict
+    return cap_verdict_by_margin(
+        verdict,
+        (value - price) / value,
+        source=str(reading.get("source") or "") or None,
+        publishable=bool(reading.get("publishable")),
+    )
 
 
 def current_verdict(

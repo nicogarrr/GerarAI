@@ -87,7 +87,7 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
             <p className="text-xs text-gray-500">{t('research.informe.dcaLevel')}</p>
             {zone ? (
               <p className="mt-1"><span className="inline-block rounded px-2 py-0.5 text-sm font-semibold" data-testid="informe-dca" style={{ backgroundColor: zone.color, color: readableInk(zone.color, zone.fg) }}>{dcaEngineText(zone.label, t)}</span>
-                <span className="block text-xs text-gray-400">{dcaEngineText(zone.zone, t)} · {t('research.informe.monthsInZone', { n: zone.months_in_zone })}</span></p>
+                <span className="block text-xs text-gray-400">{dcaEngineText(zone.zone, t)}{zone.months_in_zone !== null ? ` · ${t('research.informe.monthsInZone', { n: zone.months_in_zone })}` : null}</span></p>
             ) : <p className="mt-1 text-gray-300">{na}</p>}
           </div>
           <div>

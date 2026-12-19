@@ -1743,8 +1743,18 @@ async def dca_watch_card(symbol: str, db: Session = Depends(get_db)) -> dict:
         if live_price is not None
         else {"used": False, "reason": live_reason}
     )
+    fair_value = None
+    if company is not None and not stale:
+        try:
+            from app.services.fair_value_service import resolve_fair_values
+
+            fair_value = resolve_fair_values(db, [company], today=today).get(int(company.id))
+        except Exception as exc:  # noqa: BLE001 - mismo fallback técnico que usa la evaluación
+            logger.warning("DCA card: fair value unavailable (%s)", type(exc).__name__)
     card = build_watch_card(bars, today=today, pre_revenue=pre_revenue, stale=stale,
-                            current_price=current_price, live=live_block)
+                            current_price=current_price, live=live_block,
+                            fair_value=fair_value, settled_price=last_settled_close,
+                            live_price=live_price, currency=currency)
     return {"symbol": key, "currency": currency, "currency_label": currency_label(currency),
             "data_source": "yfinance",
             **watch_card_in_quote_units(card, factor=factor, raw_closes=raw_closes)}

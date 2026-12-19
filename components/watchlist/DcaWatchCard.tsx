@@ -65,6 +65,7 @@ export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardD
     const price = (v: number | null | undefined) => dcaQuote(v, data, locale) ?? '—';
     const cur = data.current;
     const change = data.last_change;
+    const valuationCap = data.valuation_cap;
     const why = data.why;
     const risk = data.risk;
     const live = data.live;
@@ -107,7 +108,8 @@ export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardD
             </ul>
             <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold" style={chipStyle(cur.color, cur.fg)} data-testid="dca-card-current">
-                    {dcaEngineText(cur.label, ti)} · {dcaEngineText(cur.zone, ti)} · {ti('watchlist.dcaCard.monthsInZone', { count: cur.months_in_zone })}
+                    {dcaEngineText(cur.label, ti)} · {dcaEngineText(cur.zone, ti)}
+                    {cur.months_in_zone !== null ? ` · ${ti('watchlist.dcaCard.monthsInZone', { count: cur.months_in_zone })}` : null}
                 </span>
                 {risk ? <span className={`rounded-full border px-2 py-0.5 text-xs ${RISK_TONE[risk.key] ?? ''}`} data-testid="dca-card-risk">{ti(RISK_KEYS[risk.key as keyof typeof RISK_KEYS])}</span> : null}
                 {cur.status === 'forming' ? <span className="text-xs text-gray-400">{ti('watchlist.dcaCard.forming')}</span> : null}
@@ -118,6 +120,13 @@ export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardD
                 </p>
             ) : null}
             {liveWarning ? <p className="text-xs text-gray-400" role="status" data-testid="dca-card-live-missing">{liveWarning}</p> : null}
+            {valuationCap ? (
+                <p className="text-xs text-gray-300" data-testid="dca-card-valuation-cap">
+                    {ti(valuationCap.publishable ? 'watchlist.dcaCard.valuationCap' : 'watchlist.dcaCard.valuationCapIndicative', {
+                        margin: pct(valuationCap.margin), technical: valuationCap.technical_level, level: cur.level,
+                    })}
+                </p>
+            ) : null}
             {change ? (
                 <p className="text-xs text-gray-300" data-testid="dca-card-change">
                     {ti('watchlist.dcaCard.sinceChange', {
@@ -127,7 +136,7 @@ export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardD
                         date: dcaMarketDay(change.signal_date, locale),
                     })}
                 </p>
-            ) : <p className="text-xs text-gray-400">{ti('watchlist.dcaCard.noChange')}</p>}
+            ) : !valuationCap ? <p className="text-xs text-gray-400">{ti('watchlist.dcaCard.noChange')}</p> : null}
             {why ? (
                 <details className="text-xs text-gray-300">
                     <summary className="flex min-h-11 cursor-pointer items-center font-medium text-teal-300">{ti('watchlist.dcaCard.why')}</summary>
