@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import LaboratorioP13 from '@/components/portfolio/LaboratorioP13';
-import { ExperienceLevelLink, PlainSummary } from '@/components/ui/experience-mode';
+import { PlainSummary } from '@/components/ui/experience-mode';
 import BackendOffline from '@/components/system/BackendOffline';
 import { Button } from '@/components/ui/button';
 import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
@@ -168,7 +168,6 @@ export default async function LaboratorioPage(
                             {ti('portfolio.laboratorio.intro')}
                         </PlainSummary>
                     </div>
-                    <ExperienceLevelLink className="self-start" />
                 </div>
             </header>
             <LaboratorioP13
