@@ -639,7 +639,16 @@ _PLACE_SUFFIX = (
     # Lugar/institución local y persona local: «Brookfield Zoo»,
     # «Brookfield man charged…», «Brookfield woman wins…» no citan a BN.
     r"zoo|aquarium|museum|mall|man|woman|men|women|teen|boy|girl|couple|"
-    r"vecinos|estudiantes|barrio|comunidad)"
+    r"vecinos|estudiantes|barrio|comunidad|"
+    # Institución/tema del lugar que escapaba (re-test 2cf76501):
+    # «Brookfield Academy/Library/Public Schools/Township»,
+    # «Brookfield weather/elections/property taxes/home prices» son
+    # la ciudad como adjetivo, no la cotizada. El sufijo societario
+    # («Corporation», «Asset Management») no está aquí y sigue citando.
+    r"academy|library|libraries|public schools|school board|township|"
+    r"village board|town board|suburb|weather|forecast|elections?|"
+    r"mayoral|property taxes|home prices|housing market|"
+    r"biblioteca|colegio|instituto|elecciones)"
 )
 
 
@@ -686,6 +695,31 @@ def _strip_place_mentions(text: str, terms: list[str]) -> str:
         out = re.sub(rf"\b{t}\s*\(\s*(?:{_US_STATES})\s*\)", " ", out, flags=re.IGNORECASE)
         out = re.sub(rf"\b{t}\s*,\s*[A-Z][\w'-]+(?:\s+[A-Z][\w'-]+)?\s+County\b", " ", out)
         out = re.sub(rf"\bdowntown\s+{t}\b", " ", out, flags=re.IGNORECASE)
+        # Institución local con nombre intermedio en mayúscula:
+        # «Brookfield Central High School», «Brookfield East students»,
+        # «Brookfield Square mall». La palabra intermedia debe ser
+        # nombre propio; un verbo en minúscula («Brookfield anuncia
+        # una biblioteca») es cita de la empresa y no se retira.
+        out = re.sub(
+            rf"\b{t}\s+(?:[A-Z][\w'-]+\s+){{1,2}}(?i:{_PLACE_SUFFIX})\b", " ", out)
+        # Aposición de lugar: «Brookfield, a Milwaukee suburb, …».
+        out = re.sub(
+            rf"\b{t}\s*,\s+(?:a|an|the)\s+(?:[\w'-]+\s+){{0,3}}"
+            rf"(?:suburb|town|city|village|community)\b",
+            " ", out, flags=re.IGNORECASE)
+        # Persona/suceso local con preposición: «Man from Brookfield
+        # charged…», «Woman killed in Brookfield crash», «Crash near
+        # Brookfield injures…». Sin esta forma («Shares in Brookfield
+        # rose», «executive from Brookfield resigns») no se toca.
+        out = re.sub(
+            rf"\b(?:man|woman|teen|boy|girl|couple|family|resident|hombre|"
+            rf"mujer|vecino|vecina)\s+(?:from|de)\s+{t}\b",
+            " ", out, flags=re.IGNORECASE)
+        out = re.sub(
+            rf"\b(?:in|near|outside|en|cerca\s+de)\s+{t}\s+"
+            rf"(?:crash|fire|flood|shooting|accident|incendio|accidente|"
+            rf"injures?|kills?|dies|road|traffic)\b",
+            " ", out, flags=re.IGNORECASE)
         # Posesivo local: «Brookfield's mayor announces road repairs».
         out = re.sub(rf"\b{t}(?:-area|(?:'s|’s)?\s+{_PLACE_SUFFIX})\b", " ", out, flags=re.IGNORECASE)
         # Lugar al cierre: «New restaurant opens in Brookfield» (con

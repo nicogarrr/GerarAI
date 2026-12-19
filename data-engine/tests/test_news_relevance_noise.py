@@ -484,3 +484,44 @@ def test_ruido_deporte_tiempo_clickbait_que_escapaba_1215():
     assert nonfinancial_noise_reason(
         headline="Brookfield earnings beat as revenue guidance raised",
     ) is None
+
+
+def test_toponimo_bn_institucion_y_tema_local_2cf76501():
+    # Re-test 2cf76501 (6,9): la ciudad como adjetivo institucional o
+    # tema local seguía etiquetada BN; la cotizada sigue citando.
+    bn = ("BN", "Brookfield Corporation")
+    for headline in (
+        "Brookfield Central High School announces new principal",
+        "Brookfield East students protest",
+        "Brookfield Academy opens new campus",
+        "Brookfield Library hosts author talk",
+        "Brookfield Public Schools close for snow",
+        "Brookfield Township approves budget",
+        "Brookfield Village Board votes on development",
+        "Brookfield Square mall announces new stores",
+        "Brookfield, a Milwaukee suburb, approves library",
+        "Man from Brookfield charged with theft",
+        "Woman killed in Brookfield crash",
+        "Crash on I-94 near Brookfield injures two",
+        "Brookfield weather: snow expected this weekend",
+        "Brookfield elections: candidates for mayor",
+        "Brookfield property taxes to rise next year",
+        "Brookfield home prices climb as inventory falls",
+    ):
+        assert not headline_cites_company(*bn, headline), headline
+        assert headline_place_only(*bn, headline), headline
+        assert not company_is_relevant(*bn, headline=headline, summary=""), headline
+    for headline in (
+        "Brookfield Corporation raises dividend",
+        "Brookfield Asset Management closes $5B fund",
+        "Shares in Brookfield rose after earnings",
+        "Executive from Brookfield resigns after earnings",
+        "Brookfield earnings beat, guidance raised",
+    ):
+        assert headline_cites_company(*bn, headline), headline
+    # General, sin hardcode a BN: otro topónimo homónimo igual.
+    assert not headline_cites_company(
+        "SAN", "Banco Santander",
+        "Santander elecciones municipales: candidatos a la alcaldía")
+    assert headline_cites_company(
+        "SAN", "Banco Santander", "Santander gana un 10% más y sube el dividendo")
