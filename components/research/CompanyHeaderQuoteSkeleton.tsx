@@ -5,8 +5,10 @@
  * (h-40) la llegada del streaming desplazaba la página ~487px en móvil
  * (~76px en desktop) bajo los ojos del usuario. Las alturas son una
  * aproximación deliberada, no una réplica exacta: mantener sincronizadas con
- * CompanyHeaderQuote y con el placeholder h-[400px] de
- * CompanyTechnicalWorkspace.
+ * CompanyHeaderQuote y con el placeholder de CompanyTechnicalWorkspace
+ * (h-[40rem] sm:h-[44rem] xl:h-[49rem]: lienzo + cabecera + conmutador
+ * + lectura + rangos; la reserva anterior de 400px dejaba >200px de
+ * salto al llegar el gráfico real).
  *
  * `compact` replica la variante compacta de CompanyHeaderQuote (vistas
  * secundarias de la ficha: solo etiqueta, precio e insignia, ~93px en
@@ -60,7 +62,7 @@ export function CompanyHeaderQuoteSkeleton({ compact = false, withDecision = fal
                         <div className="mt-2 h-3 w-64 max-w-full rounded bg-gray-800" />
                     </div>
                     {/* Gráfico: misma reserva que el placeholder del dynamic import. */}
-                    <div className="flex h-[400px] flex-col justify-end gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                    <div className="flex h-[40rem] flex-col justify-end gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:h-[44rem] xl:h-[49rem]">
                         <div className="h-3 w-32 rounded bg-gray-800" />
                         <div className="flex h-56 items-end gap-2">{[35, 55, 45, 70, 60, 85, 75, 95].map((h, i) => <div className="flex-1 rounded-t bg-gray-800" key={i} style={{ height: `${h}%` }} />)}</div>
                         <div className="h-3 w-full rounded bg-gray-800" />
