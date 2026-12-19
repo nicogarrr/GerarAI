@@ -69,10 +69,18 @@ export default function ImportBrokerButton() {
         }
     }
 
+    function clearPreview() {
+        setPreview(null);
+        setFilename('');
+    }
+
     async function selectFile(file: File) {
+        if (lock.current) return;
+        // Al elegir otro fichero, la vista anterior deja de poder confirmarse,
+        // incluso si el nuevo no se puede leer.
+        clearPreview();
         const problem = brokerFileProblem(file);
         if (problem) {
-            setPreview(null);
             setError(ti(
                 problem === 'empty'
                     ? 'portfolio.importBroker.fileEmpty'
@@ -226,7 +234,11 @@ export default function ImportBrokerButton() {
                                     size="sm"
                                     className="min-h-11 shrink-0"
                                     disabled={busy !== null}
-                                    onClick={() => fileInput.current?.click()}
+                                    onClick={() => {
+                                        clearPreview();
+                                        setError(null);
+                                        fileInput.current?.click();
+                                    }}
                                 >
                                     {ti('portfolio.importBroker.changeFile')}
                                 </Button>
