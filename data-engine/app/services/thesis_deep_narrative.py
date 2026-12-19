@@ -69,6 +69,7 @@ from app.services.thesis_professional_standard import (
     professional_standard_enabled,
     professional_standard_prompt_block,
 )
+from app.valuation.currency import is_currency_code
 from app.valuation.engines.base import margin_of_safety_reference
 
 logger = logging.getLogger(__name__)
@@ -110,6 +111,9 @@ _RETRY_NOTES = {
         "Cada cifra del título o párrafo debe aparecer en alguno de los "
         "hechos citados por esa misma sección: añade la cita correcta o retira la cifra."
     ),
+    "escenario_importe_no_anclado": "Conserva el importe del hecho de valoración del mismo escenario.",
+    "escenario_divisa_no_anclada": "No cambies ni supongas la divisa de un escenario.",
+    "escenario_no_citado": "Cita el hecho de valoración del mismo escenario o retira la cifra.",
     "obligatorias_ausentes": (
         "Incluye todas las secciones obligatorias del contrato."
     ),
@@ -438,7 +442,7 @@ def fact_pack(
     reverse = (valuation.get("reverse_dcf") or {}) if comparable else {}
     base = valuation.get("base_value")
     mos = valuation.get("margin_of_safety")
-    internal = "Motor de valoración interno (sección 13 del memo)."
+    internal = _VALUATION_LOCATOR
     # Referencia honesta del precio: con fecha de cierre si el paquete la
     # trae; sin ella no se afirma actualidad («precio actual» sería falso).
     raw_as_of = str(((long_term_model or {}).get("trace") or {}).get("market_as_of") or "")[:10]
@@ -738,6 +742,60 @@ def fact_pack(
 
 
 
+_VALUATION_LOCATOR = "Motor de valoración interno (sección 13 del memo)."
+_SCENARIO_LABELS = {
+    "base": ("Escenario base del modelo", r"(?:escenario base|base case)\b"),
+    "bear": ("Escenario pesimista (bear)", r"escenario pesimista\b(?: \(bear\))?|bear case\b"),
+    "bull": ("Escenario optimista (bull)", r"escenario optimista\b(?: \(bull\))?|bull case\b"),
+    "expected": ("Valor esperado del modelo", r"(?:valor esperado|expected value)\b"),
+}
+_SCENARIO_FACT = re.compile(
+    r"(?P<amount>-?[0-9]+\.[0-9]{2}) (?:(?P<currency>[A-Za-z]{3})|"
+    r"\(divisa no declarada por la valoracion\)) por acción\."
+)
+_SCENARIO_STATEMENT = re.compile(
+    r"\b(?:" + "|".join(f"(?P<{key}>{label})" for key, (_, label) in _SCENARIO_LABELS.items())
+    + r")(?: del modelo(?: interno)?| of the model)?"
+    r"(?:\s*:\s*|\s+(?:es(?: de)?|de|se sit[úu]a en|is(?: at)?|was(?: at)?|at)\s+)"
+    r"(?P<amount>-?[0-9]+(?:[.,][0-9]+)*)(?![\w]|[.,][0-9])"
+    r"(?!\s*[%‰$€£])(?:\s+(?P<currency>(?-i:[A-Z]{3}|GBp))\b)?",
+    re.IGNORECASE,
+)
+
+
+def _scenario_support(texts: list[str], visible_facts: list[dict], facts: list[dict]) -> str | None:
+    """Check direct, recognizable model-scenario statements only; not an entailment guard."""
+    anchors: dict[str, list[tuple[str, str | None, str | None]]] = {}
+    prefixes = {label + ": ": key for key, (label, _) in _SCENARIO_LABELS.items()}
+    for fact in facts:
+        if fact["fuente"] != _VALUATION_LOCATOR:
+            continue
+        for prefix, key in prefixes.items():
+            if fact["texto"].startswith(prefix) and (match := _SCENARIO_FACT.fullmatch(fact["texto"][len(prefix):])):
+                anchors.setdefault(key, []).append((fact["id"], _norm_number(match["amount"]), match["currency"]))
+                break
+    visible_ids = {fact["id"] for fact in visible_facts}
+    for text in texts:
+        for statement in _SCENARIO_STATEMENT.finditer(text):
+            key = next(key for key in _SCENARIO_LABELS if statement[key] is not None)
+            number = statement["amount"]
+            if _AMBIGUOUS_SURFACE_RE.fullmatch(number):
+                continue  # do not choose a magnitude for ambiguous punctuation
+            if key not in anchors:
+                continue  # no unequivocal model anchor for this narrowly scoped check
+            cited = [(amount, currency) for fact_id, amount, currency in anchors[key] if fact_id in visible_ids]
+            if not cited:
+                return "escenario_no_citado"
+            norm = _norm_number(number)
+            matching_currencies = {currency for amount, currency in cited if norm is not None and amount == norm}
+            if not matching_currencies:
+                return "escenario_importe_no_anclado"
+            currency = statement["currency"]
+            if is_currency_code(currency) and currency not in matching_currencies:
+                return "escenario_divisa_no_anclada"
+    return None
+
+
 def _validate_sections(
     parsed, facts: list[dict]
 ) -> tuple[list[dict] | None, str | None]:
@@ -802,6 +860,8 @@ def _validate_sections(
         local_numbers, local_surfaces = _allowed_numbers(visible_facts)
         if any(_has_unanchored_figure(text, local_numbers, local_surfaces) for text in texts):
             return None, "cifra_no_citada_en_seccion"
+        if scenario_reason := _scenario_support(texts, visible_facts, facts):
+            return None, scenario_reason
         validated.append({"id": sid, "titulo": titulo.strip(), "parrafos": clean, "fact_ids": cited})
     if not _MANDATORY_IDS.issubset(seen):
         return None, "obligatorias_ausentes"
