@@ -322,9 +322,14 @@ def _reset_data_source_health_registry(monkeypatch):
     worker de xdist (p. ej. ``yahoo_finance`` con fallos previos hacía fallar
     test_yahoo_ticker_desconocido_no_degrada_la_fuente según el orden). Cada
     test parte de un registry nuevo y al acabar se devuelve el anterior."""
+    from app.services.connectors.yahoo_gate import yahoo_pacer
     from app.services.data_source_health import DataSourceHealthRegistry
 
     monkeypatch.setattr(DataSourceHealthRegistry, "_instance", None)
+    # El cooldown local del pacer Yahoo tambien es estado de proceso: un
+    # 429 de un test (cooldown 60-120 s) dejaba sin llamada a los tests
+    # siguientes de market/crumb segun el orden de xdist.
+    yahoo_pacer.reset()
 
 
 # ---------------------------------------------------------------------------
