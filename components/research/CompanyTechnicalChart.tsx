@@ -10,7 +10,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { getCompanyChartHistory, type CompanyChartHistory, type CompanyChartBar } from '@/lib/actions/company-chart.actions';
 import MobileCollapse from '@/components/ui/mobile-collapse';
-import { AdvancedDetail, ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
+import { AdvancedDetail, useExperienceMode } from '@/components/ui/experience-mode';
 import { TRADINGVIEW_URL } from '@/lib/market/candles';
 import { CHART_RANGES, MAX_CHART_RANGE, type CompanyChartRange } from '@/lib/market/chart-ranges';
 import { normalizeChartPriceUnits } from '@/lib/market/chart-price-units';
@@ -369,7 +369,7 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
                         {lastClose != null ? <span className="text-xl font-semibold tabular-nums text-gray-50">{price(lastClose, visibleCurrency, fmt)}</span> : null}
                         {rangeChange != null ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${rangeChange >= 0 ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>{fmt.formatPercent(rangeChange, { fromRatio: false, digits: 1, signDisplay: 'always' })} · {t(RANGE_KEYS[range])}</span> : null}
                         {rangeLow != null && rangeHigh != null ? <span className="text-xs tabular-nums text-gray-500">{price(rangeLow, visibleCurrency, fmt)} – {price(rangeHigh, visibleCurrency, fmt)}</span> : null}
-                        <span className="ml-auto flex items-center gap-2 text-xs text-gray-500" data-testid="chart-price-session"><ExperienceLevelLink />{chartPriceLabel}</span>
+                        <span className="ml-auto flex items-center gap-2 text-xs text-gray-500" data-testid="chart-price-session">{chartPriceLabel}</span>
                     </div>
                     {showHeaderPrint && headerPrice !== null ? <p className="mb-2 text-sm tabular-nums text-gray-400" data-testid="chart-header-print">{headerLabel} · <span className="font-medium text-gray-200">{price(headerPrice, visibleCurrency, fmt)}</span>{headerSource ? ` · ${headerSource}` : ''}</p> : null}
                     {priceLines.length ? <ul className="mb-2 flex flex-wrap gap-1.5" aria-label={t('research.chart.price')}>
