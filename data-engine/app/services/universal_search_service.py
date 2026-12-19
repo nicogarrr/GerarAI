@@ -76,20 +76,100 @@ def _tokens(value: str) -> list[str]:
     return [token.lower() for token in TOKEN_RE.findall(value) if len(token) > 1]
 
 
+# Sopa de etiquetas XBRL/XML: conceptos con namespace («us-gaap:Revenues»),
+# atributos de contexto («contextRef=», «unitRef=») y etiquetas. Un fragmento
+# así repite los términos de la consulta como nombres de concepto y copaba
+# la Biblioteca por frecuencia, por delante del texto narrativo del mismo
+# filing; además el mismo bloque se reingiere en varios documentos.
+_MACHINE_MARKUP_RE = re.compile(
+    r"(?:[a-z][\w-]*:[A-Z][\w]*|</?[a-z][\w:-]*\s|contextRef|unitRef|"
+    r"decimals=|xbrli:|iso4217:)",
+)
+
+
+def _token_hits(token: str, text: str) -> int:
+    """Ocurrencias como palabra (plural tolerado), no como subcadena.
+
+    La subcadena hacía casar «bn» dentro de «abnormal» y «revenue» dentro
+    del concepto CamelCase «RevenueFromContractWithCustomer»: relevancia
+    falsa. El guión bajo y los dos puntos sí separan («return_on_invested_
+    capital», «us-gaap:Revenues» casa «revenue» por el plural).
+    """
+    stem = token[:-1] if len(token) > 3 and token.endswith("s") else token
+    pattern = rf"(?<![a-z0-9]){re.escape(stem)}(?:e?s)?(?![a-z0-9])"
+    return len(re.findall(pattern, text))
+
+
 def _lexical_score(query: str, candidate: SearchCandidate) -> float:
     query_tokens = _tokens(query)
     if not query_tokens:
         return 0.0
     text = f"{candidate.title} {candidate.text}".lower()
     title = candidate.title.lower()
-    matched = sum(1 for token in query_tokens if token in text)
+    hits = {token: _token_hits(token, text) for token in set(query_tokens)}
+    matched = sum(1 for count in hits.values() if count)
     if not matched:
         return 0.0
     coverage = matched / len(set(query_tokens))
-    frequency = sum(min(text.count(token), 5) for token in set(query_tokens))
-    title_hits = sum(1 for token in set(query_tokens) if token in title)
+    frequency = sum(min(count, 5) for count in hits.values())
+    title_hits = sum(1 for token in set(query_tokens) if _token_hits(token, title))
     phrase = 1.0 if query.strip().lower() in text else 0.0
-    return coverage * 4 + math.log1p(frequency) + title_hits * 0.4 + phrase * 2
+    score = coverage * 4 + math.log1p(frequency) + title_hits * 0.4 + phrase * 2
+    # Penaliza la densidad de marcado, no la presencia: un filing iXBRL
+    # con narrativa y algún concepto suelto apenas se mueve; un bloque
+    # de hechos XBRL puros baja por debajo del texto que lo explica.
+    # Sigue apareciendo si es la única evidencia (factor mínimo 0,25).
+    words = max(len(text.split()), 1)
+    markup_density = len(_MACHINE_MARKUP_RE.findall(candidate.text)) / words
+    if markup_density > 0.02:
+        score *= max(0.25, 1.0 - markup_density * 4)
+    return score
+
+
+def _parent_document_key(item: SearchCandidate) -> str | None:
+    if item.entity_type not in {"document_chunk", "knowledge_chunk"}:
+        return None
+    metadata = item.metadata or {}
+    parent = metadata.get("document_id") or metadata.get("knowledge_document_id")
+    return f"{item.entity_type}:{parent}" if parent else None
+
+
+def _diversify_ranked(
+    ranked: list[tuple[float, SearchCandidate]],
+) -> list[tuple[float, SearchCandidate]]:
+    """Sin duplicados exactos y sin que un documento cope la primera página.
+
+    El mismo fragmento reingerido (instancia XBRL + filing, o dos copias
+    del documento) salía repetido fila a fila: se conserva la mejor copia.
+    Del mismo documento se conservan todos los fragmentos (el total y la
+    paginación siguen siendo honestos), pero a partir del tercero —la
+    vista previa agrupada— cada fragmento extra se penaliza para que la
+    primera página mezcle documentos en vez de ser un solo filing.
+    """
+    seen_texts: set[str] = set()
+    unique: list[tuple[float, SearchCandidate]] = []
+    for score, item in ranked:
+        fingerprint = re.sub(r"\W+", " ", item.text.lower()).strip()
+        if fingerprint and fingerprint in seen_texts:
+            continue
+        if fingerprint:
+            seen_texts.add(fingerprint)
+        unique.append((score, item))
+    occurrences: dict[str, int] = {}
+    adjusted: list[tuple[float, SearchCandidate]] = []
+    for score, item in unique:
+        parent = _parent_document_key(item)
+        occurrence = occurrences.get(parent, 0) if parent else 0
+        if parent:
+            occurrences[parent] = occurrence + 1
+        # 0,15 por fragmento extra: en la escala real (RRF ~0,016 +
+        # bonos de jerarquía/estado <=0,20) el cuarto fragmento de un
+        # documento baja tras los primeros de otros documentos.
+        penalty = 0.15 * (occurrence - 2) if occurrence >= 3 else 0.0
+        adjusted.append((score - penalty, item))
+    order = {id(item): index for index, (_, item) in enumerate(unique)}
+    adjusted.sort(key=lambda pair: (pair[0], -order[id(pair[1])]), reverse=True)
+    return adjusted
 
 
 class UniversalSearchService:
@@ -281,6 +361,7 @@ class UniversalSearchService:
             key=lambda pair: (pair[0], lexical_scores.get(pair[1].key, 0)),
             reverse=True,
         )
+        ranked = _diversify_ranked(ranked)
 
         # `total` cuenta todo lo clasificado y `offset` salta las páginas ya
         # vistas: antes la página 2 devolvía otra vez la 1 y el total era el
