@@ -22,6 +22,9 @@ describe('priceSourceLabel', () => {
         expect(priceSourceLabel('yfinance')).toBe('Yahoo Finance');
         expect(priceSourceLabel('yahoo_finance_intraday')).toBe('Yahoo Finance');
         expect(priceSourceLabel('Finnhub')).toBe('Finnhub');
+        // Fuente declarada con paréntesis/coma: BYOK y Yahoo no oficial.
+        expect(priceSourceLabel('Alpaca IEX, una bolsa (tu clave)')).toBe('Alpaca IEX, una bolsa (tu clave)');
+        expect(priceSourceLabel('Yahoo Finance (no oficial), retraso posible')).toBe('Yahoo Finance (no oficial), retraso posible');
     });
 
     it('no pinta identificadores internos desconocidos', () => {
