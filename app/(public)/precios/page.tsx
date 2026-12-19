@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
 import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
 import { isPricingPageEnabled, parsePricingPlanParam, type PricingPlanId } from '@/lib/config/pricing';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { publicDemoPath, publicPageMetadata } from '@/lib/public/public-pages';
+import { publicDemoPath, publicNavHref, publicPageMetadata } from '@/lib/public/public-pages';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 export const dynamic = 'force-dynamic';
@@ -59,7 +61,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * agent-tools/llms.txt (retest 2026-12-15).
  */
 async function BetaPricingPage() {
-    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    const [t, locale, requestHeaders] = await Promise.all([getT(), getLocale(), headers()]);
+    const signUpHref = publicNavHref('/sign-up', locale, requestHeaders.get(REQUESTED_PATH_HEADER) ?? '');
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-12">
             {/* Sin pastilla «Beta gratuita»: repetía el H1 palabra por palabra. */}
@@ -86,7 +89,7 @@ async function BetaPricingPage() {
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                     <Link
-                        href="/sign-up"
+                        href={signUpHref}
                         className="inline-flex min-h-12 items-center justify-center rounded-xl bg-teal-500 px-5 text-base font-semibold text-gray-950 hover:bg-teal-400"
                     >
                         {t('landing.hero.ctaAccess')}
