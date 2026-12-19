@@ -13,6 +13,8 @@
 # lo no verificable alerta, no pasa por sano.
 #
 # Uso: ./check-scheduler-heartbeat.sh [JOB:MAX_AGE_SEG ...]
+#   --alert-evaluation-status: diagnóstico interno JSON de solo ese job.
+#   No acredita ejecución del worker, reglas evaluadas ni entrega de avisos.
 #   Sin argumentos vigila los watchdogs con 2x su cadencia + 10 min:
 #     source_health_watchdog:1200      (cadencia 5 min)
 #     queue_watchdog:1200              (cadencia 5 min)
@@ -24,6 +26,39 @@ set -u
 
 REDIS_CONTAINER="${REDIS_CONTAINER:-cavaai-redis}"
 DOCKER_BIN="${DOCKER_BIN:-docker}"
+
+read_job_heartbeat() {
+  "${DOCKER_BIN}" exec "${REDIS_CONTAINER}" redis-cli GET "scheduler:heartbeat:$1" 2>/dev/null
+}
+
+alert_evaluation_status() {
+  local job=alert_rule_evaluation state=unknown age=null raw stamp now
+  # Tres intervalos de 5 min, margen para el jitter de hasta 60 s y un reinicio breve.
+  local max_age=900 future_tolerance=60
+  local iso_utc='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(\+00:00|Z)$'
+  if raw="$(read_job_heartbeat "${job}")" && [[ "${raw}" =~ ${iso_utc} ]] &&
+     stamp="$(date -d "${raw}" +%s 2>/dev/null)" && now="$(date +%s)" &&
+     [[ "${stamp}" =~ ^-?[0-9]+$ && "${now}" =~ ^[0-9]+$ ]]; then
+    age=$(( now - stamp ))
+    if (( age < -future_tolerance || age > max_age )); then
+      state=stale
+    else
+      state=ok
+    fi
+  fi
+  printf '{"job":"%s","stage":"scheduler_dispatch","state":"%s","age_seconds":%s,"max_age_seconds":%s}\n' \
+    "${job}" "${state}" "${age}" "${max_age}"
+  [ "${state}" = ok ]
+}
+
+if [ "${1:-}" = --alert-evaluation-status ]; then
+  if [ "$#" -ne 1 ]; then
+    printf '%s\n' 'Uso: check-scheduler-heartbeat.sh --alert-evaluation-status' >&2
+    exit 2
+  fi
+  alert_evaluation_status
+  exit $?
+fi
 
 if [ "$#" -gt 0 ]; then
   WATCHED=("$@")
@@ -48,7 +83,7 @@ for par in "${WATCHED[@]}"; do
     ''|*[!0-9]*) echo "[scheduler-hb] ERROR: margen invalido para ${job}: ${max}"; exit 2;;
   esac
 
-  raw="$("${DOCKER_BIN}" exec "${REDIS_CONTAINER}" redis-cli GET "scheduler:heartbeat:${job}" 2>/dev/null)"
+  raw="$(read_job_heartbeat "${job}")"
   if [ $? -ne 0 ]; then
     echo "[scheduler-hb] ALERTA ${job}: no se pudo leer Redis (${REDIS_CONTAINER}); latido no verificable"
     FAIL=1
