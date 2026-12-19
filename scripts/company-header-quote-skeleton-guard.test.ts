@@ -48,14 +48,15 @@ describe('ficha: el fallback de la cotización reserva la altura final (sin CLS)
     });
     it('el skeleton reserva cotización, tira de métricas y el hueco del gráfico', () => {
         const skeleton = readFileSync('components/research/CompanyHeaderQuoteSkeleton.tsx', 'utf8');
-        assert.ok(skeleton.includes('h-[400px]'), 'reserva el gráfico con la altura del placeholder de CompanyTechnicalWorkspace');
+        assert.ok(skeleton.includes('h-[40rem]') && skeleton.includes('sm:h-[44rem]') && skeleton.includes('xl:h-[49rem]'), 'reserva el gráfico con la geometría final (lienzo+cabecera+conmutador+lectura+rangos), igual que CompanyTechnicalWorkspace');
         assert.ok(skeleton.includes('grid-cols-2') && skeleton.includes('sm:grid-cols-4'), 'replica la tira de métricas (2 cols móvil / 4 sm+)');
         assert.ok(skeleton.includes('animate-pulse'), 'sigue siendo un skeleton con pulso');
         assert.ok(!skeleton.includes("'use client'"), 'el skeleton no necesita cliente');
         assert.ok(skeleton.includes('compact'), 'la variante compacta existe (vistas secundarias de la ficha)');
     });
-    it('el placeholder del gráfico dinámico mantiene su reserva h-[400px]', () => {
+    it('el placeholder del gráfico dinámico reserva la geometría final', () => {
         const workspace = readFileSync('components/research/CompanyTechnicalWorkspace.tsx', 'utf8');
-        assert.ok(workspace.includes('h-[400px]'), 'CompanyTechnicalWorkspace sigue reservando 400px al cargar el chunk');
+        assert.ok(workspace.includes('h-[40rem]') && workspace.includes('sm:h-[44rem]') && workspace.includes('xl:h-[49rem]'), 'CompanyTechnicalWorkspace reserva ~640/704/784px al cargar el chunk, no 400px');
+        assert.ok(!workspace.includes('h-[400px]'), 'la reserva corta de 400px no vuelve');
     });
 });
