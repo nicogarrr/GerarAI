@@ -24,7 +24,6 @@ que ya nacían encendidos):
 | `RESUMENES_SESION_ENABLED` | `/resumenes` (IA solo a petición) |
 | `OBJETIVOS_FIRE_ENABLED` | Tarjeta FIRE/rebalanceo en `/plan` |
 | `PAPER_EQUITY_CURVE_ENABLED` | Curva de capital en cuenta demo |
-| `NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS` | Barra de pestañas/listas (persistencia en navegador por cuenta) |
 | `NEXT_PUBLIC_PRICE_PROVENANCE_ENABLED` | Hora y fuente junto a cada precio (Inicio, Cartera, ficha, screener) |
 | `ALERTAS_COMBINADAS_ENABLED` (front) | Panel de alertas combinadas/cruce de medias en `/alerts` |
 | `FREE_SOURCES_ENABLED` + `FREE_SOURCES_ECB_MRO_ENABLED` + `FREE_SOURCES_EUROSTAT_UNEMPLOYMENT_ENABLED` | Treasury/Frankfurter y tipo BCE/paro Eurostat por horizonte (CC BY 4.0 citando fuente, sin clave). BIS y DBnomics/FMI siguen tras su flag propio exacto `=1` |
