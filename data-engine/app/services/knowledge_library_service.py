@@ -1808,8 +1808,7 @@ class KnowledgeLibraryService:
         opcion; en el camino propio el filtro explicito de tenant es la
         segunda capa (ver _scope_tenant_queries).
         """
-        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        pattern = f"%{escaped}%"
+        pattern = KnowledgeLibraryService._ilike_pattern(term)
         chunk_filters = [] if include_all_tenants else tenant_filters(db, KnowledgeChunk)
         chunk_match = exists(
             select(1).where(
@@ -1824,6 +1823,66 @@ class KnowledgeLibraryService:
             | KnowledgeDocument.ticker.ilike(pattern, escape="\\")
             | chunk_match
         )
+
+    @staticmethod
+    def _ilike_pattern(term: str) -> str:
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return f"%{escaped}%"
+
+    @staticmethod
+    def _search_relevance(terms: list[str]):
+        """Orden por relevancia de entidad/término, no solo por recencia.
+
+        Antes la lista salía por fecha de ingesta: buscar «Buffett» podía
+        encabezarla un documento reciente que lo menciona en un fragmento,
+        por delante de la carta de Buffett. Niveles: ticker exacto, frase
+        en el título, frase en el autor, término en el título, término en
+        autor/ticker y, al final, coincidencia solo en el texto.
+        """
+        phrase = " ".join(terms)
+        pattern = KnowledgeLibraryService._ilike_pattern(phrase)
+        title_term = or_(*(
+            KnowledgeDocument.title.ilike(
+                KnowledgeLibraryService._ilike_pattern(term), escape="\\"
+            )
+            for term in terms
+        ))
+        author_ticker_term = or_(*(
+            KnowledgeDocument.author.ilike(
+                KnowledgeLibraryService._ilike_pattern(term), escape="\\"
+            )
+            | KnowledgeDocument.ticker.ilike(
+                KnowledgeLibraryService._ilike_pattern(term), escape="\\"
+            )
+            for term in terms
+        ))
+        return case(
+            (func.upper(func.coalesce(KnowledgeDocument.ticker, "")) == phrase.upper(), 0),
+            (KnowledgeDocument.title.ilike(pattern, escape="\\"), 1),
+            (KnowledgeDocument.author.ilike(pattern, escape="\\"), 2),
+            (title_term, 3),
+            (author_ticker_term, 4),
+            else_=5,
+        )
+
+    @staticmethod
+    def _shared_search_relevance(document: KnowledgeDocument, terms: list[str]) -> int:
+        """El mismo criterio de ``_search_relevance`` sobre filas ya leídas."""
+        phrase = " ".join(terms).lower()
+        title = (document.title or "").lower()
+        author = (document.author or "").lower()
+        ticker = (document.ticker or "").lower()
+        if ticker and ticker == phrase:
+            return 0
+        if phrase in title:
+            return 1
+        if phrase in author:
+            return 2
+        if any(term.lower() in title for term in terms):
+            return 3
+        if any(term.lower() in author or term.lower() in ticker for term in terms):
+            return 4
+        return 5
 
     @staticmethod
     def search_documents(
@@ -1856,7 +1915,11 @@ class KnowledgeLibraryService:
         if total > 0 or session_tenant_id(db) is None:
             statement = (
                 select(KnowledgeDocument).where(*where)
-                .order_by(desc(KnowledgeDocument.created_at), desc(KnowledgeDocument.id))
+                .order_by(
+                    KnowledgeLibraryService._search_relevance(terms),
+                    desc(KnowledgeDocument.created_at),
+                    desc(KnowledgeDocument.id),
+                )
                 .limit(limit).offset(offset)
             )
             rows = db.scalars(statement).all()
@@ -1887,6 +1950,13 @@ class KnowledgeLibraryService:
         shared = KnowledgeLibraryService._shared_public_documents(
             db, document_types=document_types, language=language,
             extra_conditions=shared_conditions,
+        )
+        # Mismo orden de relevancia que el corpus propio (estable: dentro
+        # del nivel manda el orden de recencia que ya traía la lista).
+        shared.sort(
+            key=lambda document: KnowledgeLibraryService._shared_search_relevance(
+                document, terms
+            )
         )
         page = shared[offset : offset + limit]
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
