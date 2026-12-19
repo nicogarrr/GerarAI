@@ -154,7 +154,7 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
           145px a 12px — overflow-hidden la recortaba en silencio. 1 columna
           hasta 420px (el breakpoint que ya usan los valores); desde ahí la
           etiqueta cabe en 2 columnas (>=156px). */}
-      <div className={`grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]`}>
+      <div className={`grid grid-cols-1 items-start min-[420px]:grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]`}>
       {!hideTotals ? (
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-teal-500/40 transition-colors">
         <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
