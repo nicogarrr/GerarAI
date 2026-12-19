@@ -86,14 +86,15 @@ export default async function InvestorsPage({ searchParams }: PageProps) {
             ) : null}
 
             <ul className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-                {paged.items.map((investor) => (
+                {paged.items.map((investor, index) => (
                     <li className="min-w-0" key={investor.slug}>
                         <Link
                             className="flex h-full flex-col gap-4 rounded-2xl border border-gray-800 bg-surface-1 p-6 transition-colors hover:border-gray-700"
                             href={`/inversores/${investor.slug}`}
                         >
                             <span className="flex items-center gap-4">
-                                <InvestorAvatar name={investor.name} slug={investor.slug} />
+                                {/* Primera fila visible: prioridad; resto lazy (benchmark: imágenes pendientes). */}
+                                <InvestorAvatar name={investor.name} priority={index < 2} slug={investor.slug} />
                                 <span className="min-w-0">
                                     <span className="block truncate text-base font-medium text-gray-100">{investor.name}</span>
                                     <span className="block truncate text-sm text-gray-500">{investor.firm}</span>
