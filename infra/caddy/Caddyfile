@@ -53,7 +53,110 @@
 			}
 		}
 	}
-	reverse_proxy gerarai-frontend:3000
+	# PUB-06: el 404 de Next para estos enlaces compartidos puede quedar en blanco sin JS.
+	# Solo documentos con un segmento; la navegación interna de Next no cambia.
+	@pub06_document {
+		method GET HEAD
+		path_regexp pub06 ^/(l|t)/[^/]+$
+		header Accept *text/html*
+		not {
+			header RSC *
+		}
+		not {
+			header Next-Router-State-Tree *
+		}
+		not {
+			header Next-Router-Prefetch *
+		}
+		not {
+			header Next-Router-Segment-Prefetch *
+		}
+		not {
+			header Next-Url *
+		}
+		not {
+			query _rsc=*
+		}
+		not {
+			header Purpose *prefetch*
+		}
+		not {
+			header Sec-Purpose *prefetch*
+		}
+		expression `!header({'Sec-Fetch-Dest': '*'}) || header({'Sec-Fetch-Dest': 'document'})`
+	}
+	@pub06_lang_query query lang=en
+	@pub06_lang_cookie {
+		not query lang=es
+		header_regexp Cookie `(?i)(?:^|;[[:blank:]]*)gerarai_locale=en(?:-[^;]*)?(?:;|$)`
+	}
+	@pub06_en vars pub06_lang en
+	route {
+		reverse_proxy @pub06_document gerarai-frontend:3000 {
+			@pub06_upstream_404 {
+				status 404
+				header Content-Type text/html
+				header Content-Type text/html;*
+			}
+			handle_response @pub06_upstream_404 {
+				# Keep upstream security, referrer and build headers. Discard fields tied to the old body.
+				copy_response_headers {
+					exclude Content-Length Content-Encoding Content-Range Accept-Ranges Etag Last-Modified Link Digest Content-Digest Repr-Digest
+				}
+				route {
+					header {
+						Content-Type "text/html; charset=utf-8"
+						Cache-Control "private, no-store"
+						Referrer-Policy "no-referrer"
+						X-Robots-Tag "noindex, nofollow"
+					}
+					vars @pub06_lang_cookie pub06_lang en
+					vars @pub06_lang_query pub06_lang en
+					header @pub06_en Content-Language en
+					respond @pub06_en <<HTML
+						<!doctype html>
+						<html lang="en"><head><meta charset="utf-8">
+						<meta name="viewport" content="width=device-width, initial-scale=1">
+						<title>Page not found | GerarAI</title>
+						<style>
+						:root{color-scheme:dark;background:#0b0f14;color:#e8edf2;font:100%/1.55 system-ui,sans-serif}
+						body{box-sizing:border-box;min-height:100vh;margin:0;padding:24px;display:grid;place-items:center}
+						main{max-width:34rem;text-align:center}h1{font-size:clamp(2rem,8vw,3rem);line-height:1.1;margin:.35rem 0 1rem}
+						p{margin:0 0 1rem}.code{color:#70d6bb;font-weight:650;letter-spacing:.1em;font-size:.8rem}
+						nav{display:flex;justify-content:center;flex-wrap:wrap;gap:.5rem .75rem}a{color:#96ebd6;min-height:44px;display:inline-flex;align-items:center;text-underline-offset:.24em}
+						a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+						</style>
+						</head><body><main aria-labelledby="not-found-title">
+						<p class="code">ERROR 404</p><h1 id="not-found-title">Page not found</h1>
+						<p>The page you are looking for does not exist or has moved. Check the address or start again from a page you know.</p>
+						<nav aria-label="Navigation"><a href="/en">Back to home</a><a href="/metodologia?lang=en">Methodology</a><a href="/help?lang=en">Help Center</a></nav>
+						</main></body></html>
+					HTML 404
+					header Content-Language es
+					respond <<HTML
+						<!doctype html>
+						<html lang="es"><head><meta charset="utf-8">
+						<meta name="viewport" content="width=device-width, initial-scale=1">
+						<title>Página no encontrada | GerarAI</title>
+						<style>
+						:root{color-scheme:dark;background:#0b0f14;color:#e8edf2;font:100%/1.55 system-ui,sans-serif}
+						body{box-sizing:border-box;min-height:100vh;margin:0;padding:24px;display:grid;place-items:center}
+						main{max-width:34rem;text-align:center}h1{font-size:clamp(2rem,8vw,3rem);line-height:1.1;margin:.35rem 0 1rem}
+						p{margin:0 0 1rem}.code{color:#70d6bb;font-weight:650;letter-spacing:.1em;font-size:.8rem}
+						nav{display:flex;justify-content:center;flex-wrap:wrap;gap:.5rem .75rem}a{color:#96ebd6;min-height:44px;display:inline-flex;align-items:center;text-underline-offset:.24em}
+						a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+						</style>
+						</head><body><main aria-labelledby="not-found-title">
+						<p class="code">ERROR 404</p><h1 id="not-found-title">Página no encontrada</h1>
+						<p>La página que buscas no existe o se ha movido. Revisa la dirección o vuelve a empezar desde un lugar que conozcas.</p>
+						<nav aria-label="Navegación"><a href="/">Volver al inicio</a><a href="/metodologia?lang=es">Ver la metodología</a><a href="/help?lang=es">Centro de ayuda</a></nav>
+						</main></body></html>
+					HTML 404
+				}
+			}
+		}
+		reverse_proxy gerarai-frontend:3000
+	}
 }
 
 # Legacy DuckDNS (enlace en un tuit no editable, orden de Nicolas
