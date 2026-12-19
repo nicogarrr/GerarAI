@@ -6,7 +6,7 @@ import { buildContentSecurityPolicy } from '@/lib/security/csp';
 import { MW_START_HEADER } from '@/lib/home/ssr-timing';
 import { legacyResearchRedirect } from '@/lib/research/research-views';
 import { legacyRedirect } from '@/lib/routing/legacy-redirects';
-import { publicCompanyCanonicalRedirect } from '@/lib/public/public-companies';
+import { PUBLIC_COMPANY_NOT_FOUND_CONTEXT, PUBLIC_COMPANY_NOT_FOUND_PATH, isUnlistedPublicCompanyPath, publicCompanyCanonicalRedirect } from '@/lib/public/public-companies';
 import { isLocale, LOCALE_COOKIE } from '@/lib/i18n/locale';
 import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 
@@ -114,6 +114,19 @@ export function middleware(request: NextRequest) {
         );
         redirect.headers.set('Content-Security-Policy', csp);
         return stampBuild(redirect);
+    }
+
+    // El notFound() del segmento dinámico devolvía 404 con el contenido
+    // solo en el flujo RSC: sin JS la ficha quedaba en blanco. Reescribe
+    // al 404 real de Next antes de renderizar, sin cambiar la URL visible.
+    if ((request.method === 'GET' || request.method === 'HEAD') && isUnlistedPublicCompanyPath(request.nextUrl.pathname)) {
+        const target = new URL(PUBLIC_COMPANY_NOT_FOUND_PATH, request.url);
+        target.searchParams.set('context', PUBLIC_COMPANY_NOT_FOUND_CONTEXT);
+        const language = request.nextUrl.searchParams.get('lang');
+        if (isLocale(language)) target.searchParams.set('lang', language);
+        const response = NextResponse.rewrite(target, { request: { headers: requestHeaders } });
+        response.headers.set('Content-Security-Policy', csp);
+        return stampBuild(response);
     }
 
     const researchTarget = legacyResearchRedirect(request.nextUrl.pathname, request.nextUrl.search);
