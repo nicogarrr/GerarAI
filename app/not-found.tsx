@@ -8,7 +8,8 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { readSessionWhenCookies } from '@/lib/anonymous-session';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import NotFoundContent from '@/components/errors/NotFoundContent';
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { publicNavHref } from '@/lib/public/navigation-locale';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -24,9 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * lectura de sesión a cada visita anónima. El bypass de e2e conserva su
  * usuario sintético sin cookie.
  */
-async function resolveNotFoundAuthenticated(): Promise<boolean> {
-  const requestHeaders = await headers();
-  const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
+async function resolveNotFoundAuthenticated(requestHeaders: Headers, requestedPath: string): Promise<boolean> {
   // Una ficha inexistente sigue siendo pública, también con sesión iniciada.
   if (isPublicCompanyNotFound(requestedPath)) return false;
   const browserTestBypass =
@@ -37,18 +36,21 @@ async function resolveNotFoundAuthenticated(): Promise<boolean> {
 }
 
 export default async function NotFound() {
-  const authenticated = await resolveNotFoundAuthenticated();
-  if (authenticated) return <AuthenticatedLayout><NotFoundContent /></AuthenticatedLayout>;
-  const t = await getT();
+  const requestHeaders = await headers();
+  const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
+  const authenticated = await resolveNotFoundAuthenticated(requestHeaders, requestedPath);
+  if (authenticated) return <AuthenticatedLayout><NotFoundContent requestedPath={requestedPath} /></AuthenticatedLayout>;
+  const [t, locale] = await Promise.all([getT(), getLocale()]);
+  const navHref = (href: string) => publicNavHref(href, locale, requestedPath);
   return <div className="min-h-dvh text-gray-300">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 px-4 py-3">
-      <Link href="/" className="inline-flex min-h-11 items-center" aria-label={t('errors.notFound.wordmarkAria')}><GerarAIWordmark /></Link>
+      <Link href={navHref('/')} className="inline-flex min-h-11 items-center" aria-label={t('errors.notFound.wordmarkAria')}><GerarAIWordmark /></Link>
       <nav aria-label={t('errors.notFound.navAria')} className="flex flex-wrap gap-4">
-        <Link className="inline-flex min-h-11 items-center" href="/">{t('errors.notFound.navHome')}</Link>
-        <Link className="inline-flex min-h-11 items-center" href="/metodologia">{t('errors.notFound.navMethodology')}</Link>
-        <Link className="inline-flex min-h-11 items-center" href="/help">{t('errors.notFound.navHelp')}</Link>
+        <Link className="inline-flex min-h-11 items-center" href={navHref('/')}>{t('errors.notFound.navHome')}</Link>
+        <Link className="inline-flex min-h-11 items-center" href={navHref('/metodologia')}>{t('errors.notFound.navMethodology')}</Link>
+        <Link className="inline-flex min-h-11 items-center" href={navHref('/help')}>{t('errors.notFound.navHelp')}</Link>
       </nav>
     </header>
-    <NotFoundContent />
+    <NotFoundContent requestedPath={requestedPath} />
   </div>;
 }
