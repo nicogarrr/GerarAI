@@ -32,6 +32,9 @@ void test('las acciones bajan a fila propia a todo el ancho solo en <sm', () => 
     const actions = header.slice(header.indexOf('<FollowButton') - 200, header.indexOf('<FollowButton'));
     assert.match(actions, /max-sm:basis-full/);
     assert.match(actions, /max-sm:justify-end/);
+    assert.match(actions, /max-sm:min-w-0/);
+    assert.match(actions, /max-sm:flex-wrap/);
+    assert.doesNotMatch(actions, /\s-mr-2\b/);
     // Sin basis-full a partir de sm: los botones vuelven a la línea del ticker.
     assert.doesNotMatch(actions, /(?<!max-)sm:basis-full/);
 });
@@ -39,4 +42,10 @@ void test('las acciones bajan a fila propia a todo el ancho solo en <sm', () => 
 void test('el h1 del ticker conserva truncate como guarda', () => {
     const h1 = header.slice(header.indexOf('<h1'), header.indexOf('</h1>'));
     assert.match(h1, /min-w-0 truncate /);
+});
+
+void test('el menú de acciones acota el alto al espacio real sin perder el scroll interno', () => {
+    const menu = readFileSync(new URL('../components/research/CompanyActionsMenu.tsx', import.meta.url), 'utf8');
+    assert.match(menu, /max-h-\[min\(75dvh,34rem,var\(--radix-popover-content-available-height\)\)\]/);
+    assert.match(menu, /overflow-y-auto overscroll-contain/);
 });
