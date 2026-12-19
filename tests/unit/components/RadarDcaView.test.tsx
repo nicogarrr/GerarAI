@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RadarDcaResult } from '@/lib/actions/propicks-radar-dca.actions';
 
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock('@/lib/actions/propicks-radar-dca.actions', () => ({ getRadarDcaOpportunities: vi.fn() }));
 import { getRadarDcaOpportunities } from '@/lib/actions/propicks-radar-dca.actions';
 import RadarDcaView from '@/components/proPicks/RadarDcaView';
@@ -41,6 +42,7 @@ const RESULT: RadarDcaResult = {
 
 describe('RadarDcaView', () => {
     beforeEach(() => {
+        window.history.replaceState(null, '', '/propicks?tab=oportunidades');
         mockGet.mockReset();
         mockGet.mockResolvedValue(RESULT);
     });
@@ -205,21 +207,89 @@ describe('RadarDcaView', () => {
         expect(screen.queryByText(/25 vigentes \+ 1 fuera = 26 evaluadas de 27/)).not.toBeInTheDocument();
     });
 
-    it('mantiene Solo calidad clara salvo que el usuario lo desmarque', async () => {
+    it('defecto de calidad que excluye a todas (785/785): se apaga solo, avisa y no arranca vacío', async () => {
+        // Producción: 785 vigentes + 215 fuera = 1.000 evaluadas, y el
+        // defecto «Solo calidad clara» excluía a las 785: primera pantalla
+        // vacía. Al quitarlo, las 785 vigentes son el total listado.
+        const coverage = { universe: 1000, evaluated: 1000, ok: 785, invalid: 100, stale: 63, implausible: 26, penny: 26 };
+        const emptied = {
+            ...RESULT, total: 0, items: [], coverage, counts_by_level: {},
+            excluded: { quality: 785, quality_base: 785, implausible: 26, penny: 26 },
+            filter_counts: { current: 785, after_sector: 785, after_quality: 0, after_outside_tracked: null, total: 0 },
+        };
         mockGet
-            .mockResolvedValueOnce({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 0 } })
+            .mockResolvedValueOnce(emptied)
+            .mockResolvedValueOnce({
+                ...RESULT, total: 785, coverage,
+                excluded: { quality: null, implausible: 26, penny: 26 },
+            })
+            .mockResolvedValue(emptied);
+        render(<RadarDcaView />);
+        // Sin vacío: se relee sin el defecto y se listan las vigentes.
+        await screen.findByText('T04');
+        expect(screen.queryByTestId('radar-dca-empty')).not.toBeInTheDocument();
+        expect(mockGet).toHaveBeenNthCalledWith(1,
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(mockGet).toHaveBeenNthCalledWith(2,
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: false });
+        // Etiqueta clara y conteos coherentes: 785 fuera por calidad en el
+        // aviso, cobertura 785 + 215 = 1.000 y total listado 785.
+        const banner = screen.getByTestId('radar-dca-quality-fallback');
+        expect(banner).toHaveTextContent(/785 fuera por calidad\/liquidez/);
+        expect(banner).toHaveTextContent(/No se presentan como calidad clara/);
+        expect(screen.getByText(/785 vigentes \+ 215 fuera = 1\.000 evaluadas de 1\.000/)).toBeInTheDocument();
+        expect(screen.getByText(/785 en total/)).toBeInTheDocument();
+        // Casilla desmarcada sin falsear el filtro y sin fijar dcaQuality=0
+        // (recargar re-deriva el aviso desde el defecto).
+        const quality = screen.getByRole('checkbox', { name: 'Solo calidad clara' });
+        expect(quality).not.toBeChecked();
+        expect(window.location.search).not.toContain('dcaQuality');
+        // Marcarla es elección manual: se respeta aunque vacíe, con su
+        // explicación y dcaQuality=1 para que recargar no lo relaje.
+        fireEvent.click(quality);
+        const empty = await screen.findByTestId('radar-dca-empty');
+        expect(empty).toHaveTextContent(/las 785 vigentes quedaron fuera por calidad\/liquidez/);
+        expect(quality).toBeChecked();
+        expect(window.location.search).toContain('dcaQuality=1');
+        expect(mockGet).toHaveBeenLastCalledWith(
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(screen.queryByTestId('radar-dca-quality-fallback')).not.toBeInTheDocument();
+    });
+
+    it('calidad clara manual en la URL (dcaQuality=1) se respeta aunque excluya a todas', async () => {
+        window.history.replaceState(null, '', '/propicks?tab=oportunidades&dcaQuality=1');
+        mockGet.mockResolvedValue({
+            ...RESULT, total: 0, items: [],
+            excluded: { quality: 25, quality_base: 25, implausible: 0 },
+            filter_counts: { current: 25, after_sector: 25, after_quality: 0, after_outside_tracked: null, total: 0 },
+        });
+        render(<RadarDcaView />);
+        const empty = await screen.findByTestId('radar-dca-empty');
+        expect(empty).toHaveTextContent(/las 25 vigentes quedaron fuera por calidad\/liquidez/);
+        expect(screen.getByRole('checkbox', { name: 'Solo calidad clara' })).toBeChecked();
+        // Sin repliegue automático: una sola lectura, con el filtro pedido.
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(mockGet).toHaveBeenCalledWith(
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
+    });
+
+    it('repliegue del defecto mantiene el resto de filtros manuales', async () => {
+        // Nivel 4X elegido en la URL + defecto de calidad que vacía su
+        // base: se relaja solo calidad, el nivel sigue aplicado.
+        window.history.replaceState(null, '', '/propicks?tab=oportunidades&dcaLevel=4');
+        mockGet
+            .mockResolvedValueOnce({
+                ...RESULT, total: 0, items: [],
+                excluded: { quality: 25, quality_base: 25, implausible: 0 },
+                filter_counts: { current: 25, after_sector: 25, after_quality: 0, after_outside_tracked: null, total: 0 },
+            })
             .mockResolvedValue(RESULT);
         render(<RadarDcaView />);
-        await screen.findByTestId('radar-dca-empty');
-        expect(screen.getByText(/las 25 vigentes quedaron fuera por calidad\/liquidez/)).toBeInTheDocument();
-        const quality = screen.getByRole('checkbox', { name: 'Solo calidad clara' });
-        expect(quality).toBeChecked();
-        expect(mockGet).toHaveBeenCalledTimes(1);
-        fireEvent.click(quality);
         await screen.findByText('T04');
-        expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: false },
-        );
+        expect(mockGet).toHaveBeenNthCalledWith(2,
+            { page: 1, level: 4, sector: null, outsideTracked: false, qualityClear: false });
+        expect(screen.getByTestId('radar-dca-quality-fallback')).toHaveTextContent(/25 fuera por calidad\/liquidez/);
+        expect(screen.getByRole('combobox', { name: 'Nivel' })).toHaveValue('4');
     });
 
     it('vacío sin barrido: lo dice y no culpa a los filtros', async () => {
