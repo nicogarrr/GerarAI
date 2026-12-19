@@ -35,11 +35,14 @@ describe('screener sin buscadores apilados en móvil', () => {
         expect(page).toContain('/screener?tab=filtros');
     });
 
-    it('presets y catálogo en una fila desplazable en móvil, no en pila', () => {
+    it('presets y catálogo envuelven en móvil, sin scroll horizontal', () => {
+        // Retest móvil 19-dic (Explorar 6,5): la fila desplazable de filtros
+        // escondía chips fuera de pantalla; ahora envuelven como las
+        // pestañas de vistas del screener.
         const workspace = source('components/screeners/ScreenersWorkspace.tsx');
-        const rows = workspace.match(/scroll-affordance-x mt-3 flex flex-nowrap gap-2 overflow-x-auto/g);
+        const rows = workspace.match(/className="mt-3 flex flex-wrap gap-2"/g);
         expect(rows).toHaveLength(2);
-        expect(workspace).toContain('sm:flex-wrap');
+        expect(workspace).not.toContain('flex-nowrap gap-2 overflow-x-auto');
     });
 });
 

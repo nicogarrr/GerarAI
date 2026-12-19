@@ -666,7 +666,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
                           <span className="shrink-0 text-sm text-gray-400 md:hidden">{t('screener.colName')}</span>
                           {/* Mismo destino que el ticker (ya 44 px): el nombre amplía su zona
                               táctil con el pseudo-elemento (48 px efectivos dentro de la tarjeta). */}
-                          <Link href={`/research/${r.symbol}`} className="relative min-w-0 max-w-[55vw] truncate text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:text-left" title={companyDisplayName(r.name, r.symbol, locale)}>{companyDisplayName(r.name, r.symbol, locale)}</Link>
+                          <Link href={`/research/${r.symbol}`} className="relative min-w-0 flex-1 wrap-anywhere text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:flex-none md:truncate md:text-left" title={companyDisplayName(r.name, r.symbol, locale)}>{companyDisplayName(r.name, r.symbol, locale)}</Link>
                         </td>
                         <td data-col="price" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colPrice')}</span>

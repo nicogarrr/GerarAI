@@ -19,14 +19,14 @@ export function MoverName({ name, ticker }: { name: string | null; ticker: strin
     const displayName = moverDisplayName(name, ticker);
     const featured = simple ? displayName : null;
     return (
-        <div className="min-w-0">
-            <Link className="relative text-base font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(ticker)}`}>
+        <div className="min-w-0 flex-1">
+            <Link className="relative wrap-anywhere text-base font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(ticker)}`}>
                 {featured ?? ticker}
             </Link>
             {featured ? (
-                <p className="truncate text-sm text-gray-400">{ticker}</p>
+                <p className="wrap-anywhere text-sm text-gray-400">{ticker}</p>
             ) : displayName ? (
-                <p className="truncate text-sm text-gray-400" title={displayName}>{displayName}</p>
+                <p className="wrap-anywhere text-sm text-gray-400" title={displayName}>{displayName}</p>
             ) : null}
         </div>
     );
