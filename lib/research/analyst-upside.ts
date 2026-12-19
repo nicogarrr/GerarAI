@@ -69,17 +69,19 @@ export function analystPrice(
 }
 
 /**
- * Potencial (%) de un objetivo. Con precio de cabecera se recalcula (1 decimal,
- * como el backend); con el de referencia se usa el del backend. En ambos
- * casos manda la banda 0,2x-5x (plausibleUpsidePct, la misma del consenso):
- * un objetivo 12x/0,1x el precio no deriva un +1.100 %/-90 % en el panel.
+ * Potencial (%) de un objetivo contra el precio declarado (cabecera o
+ * referencia), recalculado siempre con 1 decimal: la media del consenso no
+ * trae potencial del backend y antes la ficha no lo ensenaba mientras las
+ * listas si, con otra base. Sin precio declarado se usa el del backend.
+ * En ambos casos manda la banda 0,2x-5x (plausibleUpsidePct, la misma del
+ * consenso): un objetivo 12x/0,1x el precio no deriva un +1.100 %/-90 %.
  */
 export function analystUpside(
     target: number | null | undefined,
     backendUpside: number | null | undefined,
     price: AnalystPrice | null,
 ): number | null {
-    if (price?.basis === 'header') {
+    if (price) {
         if (target === null || target === undefined || !Number.isFinite(target) || target <= 0) return null;
         if (!Number.isFinite(price.price) || price.price <= 0) return null;
         // Banda sobre el % crudo: 400,04 % no entra redondeado a 400,0 %.
