@@ -334,6 +334,20 @@ PROVIDER_INVENTORY += (
         health_key="yahoo_finance",
     ),
     ProviderCard(
+        key="yahoo_quotesummary", name="Yahoo Finance (quoteSummary)",
+        area="precios",
+        provides="Insiders de Canadá y datos quoteSummary con crumb "
+        "(fuente no oficial; SEDI es la verdad oficial de consulta manual)",
+        quota_limit="sin API oficial y sin límite publicado; términos prohíben scraping sin permiso",
+        cadence_ttl="ingesta programada de insiders CA (ingest_ca_insider_yahoo); lectura bajo demanda",
+        fallback="ninguno",
+        if_down="circuito propio: un 429 del flujo de crumb abre este carril "
+        "sin degradar el banner de precios ni bloquear el chart (19-dic-2026)",
+        stale_policy=STALE_FUNDAMENTALES,
+        source="app/services/connectors/ca_insider_yahoo.py",
+        health_key="yahoo_quotesummary",
+    ),
+    ProviderCard(
         key="twelvedata", name="Twelve Data",
         area="precios", provides="FX (tipos de cambio) para ingesta",
         quota_limit="según plan contratado; sin cifra en el repo: verificar en twelvedata.com/pricing",
