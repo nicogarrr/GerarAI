@@ -106,6 +106,18 @@ function AnalystTargetReading({
                     ),
             ),
             ANALYST_TARGETS_TTL_S,
+            {
+                // Solo se cachea el dato definitivo (consenso, vacío o
+                // motivo estable tipo «no es una acción»). Un transitorio
+                // («no disponible» por presupuesto/red, o null) cacheado
+                // 5 min fijaba el N/D en Posiciones aunque la ficha ya
+                // enseñara el consenso y el reintento lo recuperara.
+                validate: (value) => value !== null && (
+                    (value.status === 'available' && value.mean !== null)
+                    || value.status === 'empty'
+                    || (value.noteCode != null && value.noteCode !== 'fetch_failed')
+                ),
+            },
         )
             .then((value) => {
                 if (cancelled || finished) return;
@@ -155,8 +167,20 @@ function AnalystTargetReading({
             </span>
         );
     }
-    if (timedOut || failed) {
-        const reason = t(failed ? 'ui.analystTargets.loadError' : 'ui.analystTargets.timeout');
+    // Transitorio llegado como DATO (el lote resuelve «no disponible»
+    // por presupuesto, o null por fallo del motor): mismo trato que el
+    // timeout/error —motivo visible y Reintentar—, no un N/D mudo con
+    // el motivo solo en el title (invisible en móvil) que se leía como
+    // «sin analistas» mientras la ficha enseñaba el consenso.
+    const transient = settled && !timedOut && !failed
+        && (data === null || data.status === 'unavailable' || data.noteCode === 'fetch_failed');
+    if (timedOut || failed || transient) {
+        const reason = failed
+            ? t('ui.analystTargets.loadError')
+            : timedOut
+              ? t('ui.analystTargets.timeout')
+              : (data ? analystTargetsNote({ symbol, note: data.note, note_code: data.noteCode, instrument_type: data.instrumentType }, t) : null)
+                ?? t('ui.analystTargets.notes.fetchFailed');
         return (
             <span role="status" className="block min-w-0 text-gray-400" title={discreetEmpty ? reason : undefined}>
                 {discreetEmpty ? (
