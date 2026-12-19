@@ -281,18 +281,19 @@ def upsert_plan(payload: PlanUpsertInput, db: Session = Depends(get_db)) -> dict
 
 @router.get("/contributions")
 def list_contributions(
-    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 1000,
     db: Session = Depends(get_db),
 ) -> list[dict]:
     service = InvestmentPlanService()
     return [
         {
             "id": c.id,
-            "kind": c.kind or "contribution",
+            "source": getattr(c, "source", "plan"),
+            "kind": getattr(c, "kind", None) or "contribution",
             "date": c.date.isoformat(),
             "amount": float(c.amount),
             "currency": c.currency,
-            "note": c.note,
+            "note": c.note or "",
         }
         for c in service.list_contributions(db, limit=limit)
     ]
