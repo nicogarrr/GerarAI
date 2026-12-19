@@ -3,14 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 import { ScreenerPricesPending } from '@/components/screener/ScreenerPricesPending';
 
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+
 const retryHref = '/screener?sector=Health%20Care&orden=cambio&dir=asc&q=MSFT';
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); refresh.mockClear(); });
 
 describe('/screener: respuesta vacía con refresco en curso', () => {
     it.each([
         ['es', /Cargando precios/, 'La actualización de precios está tardando', 'Reintentar'],
         ['en', /Loading market prices/, 'The price update is taking longer than expected', 'Retry'],
-    ] as const)('acota la espera visible, mantiene el foco y no consulta por su cuenta (%s)', async (locale, loading, delayed, retry) => {
+    ] as const)('acota la espera visible, mantiene el foco y sondea con tope (%s)', async (locale, loading, delayed, retry) => {
         vi.useFakeTimers();
         const fetch = vi.fn();
         vi.stubGlobal('fetch', fetch);
@@ -29,9 +32,13 @@ describe('/screener: respuesta vacía con refresco en curso', () => {
         await act(async () => { vi.advanceTimersByTime(1); });
         expect(notice).toHaveTextContent(delayed);
         expect(notice).not.toHaveTextContent(loading);
-        await act(async () => { vi.advanceTimersByTime(203_000); });
+        for (let i = 0; i < 12; i += 1) {
+            await act(async () => { vi.advanceTimersByTime(4_000); });
+        }
         expect(notice).toHaveTextContent(delayed);
         expect(link).toHaveFocus();
         expect(fetch).not.toHaveBeenCalled();
+        // Sondeo acotado: 8 refrescos y para (antes: ninguno, espera manual).
+        expect(refresh).toHaveBeenCalledTimes(8);
     });
 });
