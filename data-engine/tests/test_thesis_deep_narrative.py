@@ -1299,7 +1299,7 @@ def test_field_figure_probe_narrow_pattern_and_no_anchor_cases():
     assert _fieldm("El ESCENARIO BASE del modelo es 800.00 USD por accion segun el motor interno.") == []
 
 
-def test_field_figure_log_does_not_change_acceptance_and_has_no_content(context, caplog):
+def test_crossed_scenario_falls_back_to_factual_and_logs_rule_without_content(context, caplog):
     import logging
 
     facts = _facts()
@@ -1312,12 +1312,17 @@ def test_field_figure_log_does_not_change_acceptance_and_has_no_content(context,
         "supuestos del motor interno."
     )
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, Provider(payload=out)) is not None
-    msgs = [r.getMessage() for r in caplog.records if "campo_cifra_no_anclada" in r.getMessage()]
-    assert msgs == ["narrativa extensa: campo_cifra_no_anclada secciones=['que_sabemos'] modelo=deepseek-v4.1-flash"]
+        provider = Provider(payload=out)
+        result = _call(context, provider)
+    assert result is not None and result["mode"] == "factual"
+    assert result["fallback_reason"] == "validation_failed" and provider.calls == 2
+    assert any("Escenario base del modelo: 800.00 USD" in line
+               for section in result["sections"] for line in section["parrafos"])
+    msgs = [r.getMessage() for r in caplog.records if "escenario_importe_no_anclado" in r.getMessage()]
+    assert len(msgs) == 2 and all("600.00" not in msg for msg in msgs)
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger="app.services.thesis_deep_narrative"):
-        assert _call(context, Provider(payload=_model_output(facts))) is not None
+        assert _call(context, Provider(payload=_model_output(facts)))["mode"] == "llm"
     assert not [r for r in caplog.records if "campo_cifra_no_anclada" in r.getMessage()]
 
 
@@ -1690,3 +1695,66 @@ def test_deterministic_fallback_uses_real_facts_with_citations_and_no_new_figure
 def test_deterministic_sections_require_minimum_facts():
     assert svc.deterministic_sections([], "provider_error") == []
     assert svc.deterministic_sections(_facts()[:2], "provider_error") == []
+
+
+@pytest.mark.parametrize(('original', 'candidate', 'reason'), [
+    ('base del modelo de 800.00 USD', 'base del modelo de 600.00 USD', 'escenario_importe_no_anclado'),
+    ('base del modelo de 800.00 USD', 'base del modelo de 800.00 EUR', 'escenario_divisa_no_anclada'),
+    ('base del modelo de 800.00 USD', 'base del modelo de 800,00 USD', None),
+])
+def test_known_scenario_value_and_currency_follow_the_same_valuation_fact(original, candidate, reason):
+    facts = _facts()
+    payload = _model_output(facts)
+    section = payload['secciones'][0]
+    section['parrafos'][0] = section['parrafos'][0].replace(original, candidate)
+    assert candidate in section['parrafos'][0]
+    result, actual = svc._validate_sections(payload, facts)
+    assert actual == reason
+    assert (result is None) == (reason is not None)
+
+
+@pytest.mark.parametrize(('title', 'reason'), [
+    ('Escenario base: 800.00 EUR', 'escenario_divisa_no_anclada'),
+    ('Escenario base: 600.00 USD', 'escenario_importe_no_anclado'),
+    ('Escenario base: 800,00 USD', None),
+    ('Escenario base: 800.00 DCF', None),
+    ('Escenario base: 600.00 DCF', 'escenario_importe_no_anclado'),
+    ('Escenario pesimista (bear): 800.00 USD', 'escenario_importe_no_anclado'),
+    ('Escenario pesimista (bear): 600.00 USD', None),
+    ('Escenario optimista (bull): 950.00 EUR', 'escenario_divisa_no_anclada'),
+    ('Escenario optimista (bull): 950.00 USD', None),
+])
+def test_known_scenario_is_checked_in_the_title_too(title, reason):
+    facts = _facts()
+    payload = _model_output(facts)
+    payload['secciones'][0]['titulo'] = title
+    assert svc._validate_sections(payload, facts)[1] == reason
+
+
+@pytest.mark.parametrize(('text', 'reason'), [
+    ('Base case: 800.00 USD versus the bear case at 600.00 USD.', None),
+    ('Base case: 800.00 EUR versus the bear case at 600.00 USD.', 'escenario_divisa_no_anclada'),
+    ('Base case: 800.00 versus the bear case at 600.00 USD.', None),
+    ('Escenario base: comparado con el escenario pesimista de 600.00 USD.', None),
+    ('El escenario pesimista (bear) se sitúa en 600.00 DCF.', None),
+    ('El escenario pesimista (bear) se sitúa en 800.00 USD.', 'escenario_importe_no_anclado'),
+    ('El escenario optimista (bull) se sitúa en 950.00 EUR.', 'escenario_divisa_no_anclada'),
+])
+def test_unambiguous_statements_do_not_confuse_legitimate_scenario_comparisons(text, reason):
+    facts = _facts()
+    assert svc._scenario_support([text], facts, facts) == reason
+
+
+def test_scenario_requires_its_own_cited_fact_and_never_infers_a_missing_currency():
+    facts = _facts()
+    base = next(f for f in facts if f['texto'].startswith('Escenario base del modelo:'))
+    same_number_elsewhere = dict(id='other', texto='Coste legal: 800.00 USD.', fuente='Otro documento')
+    assert svc._scenario_support(
+        ['Escenario base de 800.00 USD'], [same_number_elsewhere], [*facts, same_number_elsewhere],
+    ) == 'escenario_no_citado'
+    without_currency = dict(base, texto=base['texto'].replace('USD', '(divisa no declarada por la valoracion)'))
+    assert svc._scenario_support(['Escenario base de 800.00'], [without_currency], [without_currency]) is None
+    assert svc._scenario_support(
+        ['Escenario base de 800.00 USD'], [without_currency], [without_currency],
+    ) == 'escenario_divisa_no_anclada'
+    assert svc._scenario_support(['Base case: $800.00'], [without_currency], [without_currency]) is None
