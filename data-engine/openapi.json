@@ -11287,6 +11287,17 @@
             ],
             "title": "Eps Surprise Percent"
           },
+          "fiscal_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Period"
+          },
           "period": {
             "title": "Period",
             "type": "string"
@@ -11301,6 +11312,17 @@
               }
             ],
             "title": "Quarter"
+          },
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
           },
           "revenue_actual": {
             "anyOf": [
