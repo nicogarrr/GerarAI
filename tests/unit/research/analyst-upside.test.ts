@@ -73,8 +73,9 @@ describe('analystUpside', () => {
         expect(analystUpside(undefined, 10, { price: 31.29, basis: 'header' })).toBeNull();
         expect(analystUpside(Number.NaN, 10, { price: 31.29, basis: 'header' })).toBeNull();
     });
-    it('con precio de referencia o sin precio usa el potencial del backend tal cual', () => {
+    it('con precio de referencia recalcula igual (la media del consenso no trae potencial) y sin precio usa el del backend', () => {
         expect(analystUpside(40, 29.8, { price: 30.82, basis: 'reference' })).toBe(29.8);
+        expect(analystUpside(40, null, { price: 30.82, basis: 'reference' })).toBe(29.8);
         expect(analystUpside(40, 29.8, null)).toBe(29.8);
         expect(analystUpside(40, null, null)).toBeNull();
         expect(analystUpside(40, Number.NaN, null)).toBeNull();
