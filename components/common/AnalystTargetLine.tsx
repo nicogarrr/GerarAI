@@ -45,6 +45,9 @@ type AnalystTargetLineProps = {
     quoteSymbol?: string | null;
     currency: string | null;
     referencePrice: number | null;
+    /** Hora/fecha y fuente del precio base («12 dic 2026 · Yahoo Finance»):
+        sin ella el «vs precio» no dice de cuando ni de donde sale la base. */
+    referencePriceProvenance?: string | null;
     /** Tipos de la cartera (divisa base por unidad de divisa) para convertir el objetivo. */
     fxRates?: readonly TargetFxRate[] | null;
     baseCurrency?: string | null;
@@ -60,7 +63,7 @@ export default function AnalystTargetLine(props: AnalystTargetLineProps) {
 }
 
 function AnalystTargetReading({
-    symbol, currency, referencePrice, fxRates, baseCurrency, discreetEmpty, listingKey,
+    symbol, currency, referencePrice, referencePriceProvenance, fxRates, baseCurrency, discreetEmpty, listingKey,
 }: AnalystTargetLineProps & { listingKey: string }) {
     const t = useT();
     const locale = useLocale();
@@ -249,7 +252,7 @@ function AnalystTargetReading({
                         el mismo objetivo daba +132,9 % aqui y +131,8 % en la ficha
                         (post-cierre) y parecia dos cifras distintas. */}
                     {referencePrice !== null && rowCurrency ? (
-                        <span className="text-gray-500"> vs {formatPrice(referencePrice, rowCurrency)}</span>
+                        <span className="text-gray-500"> vs {formatPrice(referencePrice, rowCurrency)}{referencePriceProvenance ? ` · ${referencePriceProvenance}` : ''}</span>
                     ) : null}
                 </span>
             ) : null}
