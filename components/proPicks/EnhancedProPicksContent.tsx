@@ -19,7 +19,7 @@ import { metricLabel } from '@/lib/research/metric-labels';
 import { etiquetaSector } from '@/lib/labels';
 import { companyDisplayName } from '@/lib/company-display';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
-import { toast } from 'sonner';
+import { lazyToast as toast } from '@/lib/lazy-toast';
 
 const SORT_LABEL_KEYS = {
     score: 'propicks.content.sort.score',

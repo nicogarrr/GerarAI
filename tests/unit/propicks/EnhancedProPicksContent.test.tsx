@@ -14,7 +14,7 @@ const { generateEnhancedProPicksWithRun, generateFunnelRunNow, addToWatchlist, r
 vi.mock('@/lib/actions/proPicks.actions', () => ({ generateEnhancedProPicksWithRun }));
 vi.mock('@/lib/actions/propicks-funnel.actions', () => ({ generateFunnelRunNow }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({ addToWatchlist, removeFromWatchlist }));
-vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }));
+vi.mock('@/lib/lazy-toast', () => ({ lazyToast: { success: toastSuccess, error: toastError } }));
 
 import EnhancedProPicksContent from '@/components/proPicks/EnhancedProPicksContent';
 
