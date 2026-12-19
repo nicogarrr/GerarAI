@@ -113,3 +113,49 @@ def test_prewarm_and_first_request_share_same_refresh(monkeypatch):
     finally:
         release.set()
         _wait(cache)
+
+
+def _candles():
+    return {"s": "ok", "t": [1_700_000_000], "c": [100.0]}
+
+
+def test_retry_pass_only_refetches_missing_symbols():
+    calls = []
+    attempts = {"B": 0, "C": 0}
+    def fetch(symbol):
+        calls.append(symbol)
+        if symbol in attempts:
+            attempts[symbol] += 1
+            if attempts[symbol] == 1:
+                return None if symbol == "B" else {"s": "no_data"}
+        return _candles()
+    out = mt.fetch_all_with_retry(["A", "B", "C"], fetch, workers=3,
+                                  deadline_seconds=5, retry_deadline_seconds=5)
+    assert all(out[s] == _candles() for s in "ABC")
+    # A no se repite; B y C (ausentes) se reintentan una vez.
+    assert calls.count("A") == 1
+    assert calls.count("B") == 2 and calls.count("C") == 2
+
+
+def test_retry_pass_keeps_first_pass_when_retry_fails():
+    def fetch(symbol):
+        return _candles() if symbol == "A" else None
+    out = mt.fetch_all_with_retry(["A", "B"], fetch, workers=2,
+                                  deadline_seconds=5, retry_deadline_seconds=5)
+    assert out["A"] == _candles() and out["B"] is None
+
+
+def test_worse_partial_does_not_replace_better_cached_value():
+    clock = {"now": 0.0}
+    cache = mt.ThemesCache(clock=lambda: clock["now"])
+    good = dict(symbols_with_data=170, themes=[1], status="parcial", as_of="2026-12-18")
+    cache.get_background(lambda: good)
+    _wait(cache)
+    clock["now"] += mt.PARTIAL_TTL_SECONDS + 1
+    worse = dict(symbols_with_data=90, themes=[2], status="parcial", as_of="2026-12-18")
+    cache.get_background(lambda: worse)
+    _wait(cache)
+    # Se sirve el LKG con más cobertura y no se reintenta al instante.
+    served = cache.get_background(lambda: worse)
+    assert served["themes"] == [1] and served["refreshing"] is False
+    assert mt.PARTIAL_TTL_SECONDS <= 60.0
