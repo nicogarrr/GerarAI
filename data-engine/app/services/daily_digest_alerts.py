@@ -61,13 +61,16 @@ def _fmt_pct(value: object, en: bool = False) -> str | None:
 _COVERAGE_EN = {"parcial": "partial", "completa": "complete", "complete": "complete", "partial": "partial"}
 
 
-def _summary_en(items, disponibles, lineas, total_var, omitidas, sin_datos_shown, omitidas_sd, huecos, as_of) -> str:
+def _summary_en(items, covered_count, lineas, total_var, omitidas, sin_datos_shown, omitidas_sd, huecos, as_of) -> str:
     """Mismo resumen que el espanol, en ingles (usuario con ingles guardado en Ajustes)."""
     if not items:
         text = "There were no open positions to summarise."
-    elif not disponibles:
+    elif not covered_count:
         text = (f"{len(items)} position{'s' if len(items) != 1 else ''} tracked, no closing data for "
                 f"{readable_date(as_of, 'en')} (no data, not 0).")
+    elif not total_var:
+        noun = "positions" if len(items) != 1 else "position"
+        text = f"No change: closing data for {covered_count} of {len(items)} {noun}."
     else:
         noun = "positions" if len(items) != 1 else "position"
         text = f"{total_var} of {len(items)} {noun} moved: " + ", ".join(lineas) + "."
@@ -117,7 +120,8 @@ def emit_digest_alert(db: Session, digest: PortfolioMoveDigest, as_of: date) -> 
         return None
     items = digest.items or []
     # "disponible" sin variacion finita NO cuenta como dato: pasa a Sin datos.
-    disponibles = []
+    covered_count = 0
+    movers = []
     sin_datos = set()
     # Hueco de sesion: hay cierre del dia, pero falta una sesion entre el y el
     # anterior; no hay variacion de UN dia que mostrar. Se nombra aparte, con
@@ -128,27 +132,32 @@ def emit_digest_alert(db: Session, digest: PortfolioMoveDigest, as_of: date) -> 
     for item in items:
         pct = _fmt_pct(item.get("price_change_pct"), en)
         if item.get("status") == "disponible" and pct is not None:
-            disponibles.append((abs(float(item["price_change_pct"])),
-                                f"{item['ticker']} {pct}"))
+            covered_count += 1
+            change = float(item["price_change_pct"])
+            if change != 0:
+                movers.append((abs(change), f"{item['ticker']} {pct}"))
         elif item.get("status") == "hueco de sesión" and item.get("ticker"):
             huecos[item["ticker"]] = [str(day) for day in item.get("missing_sessions") or []]
         elif item.get("ticker"):
             sin_datos.add(item["ticker"])
-    disponibles.sort(reverse=True)
-    total_var = len(disponibles)
-    lineas = [txt for _, txt in disponibles[:_MAX_LINEAS]]
+    movers.sort(reverse=True)
+    total_var = len(movers)
+    lineas = [txt for _, txt in movers[:_MAX_LINEAS]]
     omitidas = total_var - len(lineas)
     sin_datos_all = sorted(sin_datos)
     sin_datos_shown = sin_datos_all[:_MAX_LINEAS]
     omitidas_sd = len(sin_datos_all) - len(sin_datos_shown)
     if en:
-        resumen = _summary_en(items, disponibles, lineas, total_var, omitidas,
+        resumen = _summary_en(items, covered_count, lineas, total_var, omitidas,
                               sin_datos_shown, omitidas_sd, huecos, as_of)
     elif not items:
         resumen = "No había posiciones abiertas que resumir."
-    elif not disponibles:
+    elif not covered_count:
         resumen = (f"{len(items)} posici{'ones seguidas' if len(items) != 1 else 'ón seguida'}, sin datos de cierre para el "
                    f"{readable_date(as_of)} (sin datos, no 0).")
+    elif not total_var:
+        noun = "posiciones" if len(items) != 1 else "posición"
+        resumen = f"Sin variación: cierre comprobado en {covered_count} de {len(items)} {noun}."
     else:
         resumen = (f"{total_var} de {len(items)} posici{'ones' if len(items) != 1 else 'ón'} con variación: "
                    + ", ".join(lineas) + ".")
@@ -175,7 +184,7 @@ def emit_digest_alert(db: Session, digest: PortfolioMoveDigest, as_of: date) -> 
     # variaciones no finitas u omitio filas, el resumen es parcial aunque el
     # digest dijera "complete".
     cobertura_resumen = digest.coverage
-    if items and (sin_datos or huecos or omitidas or total_var < len(items)):
+    if items and (sin_datos or huecos or omitidas or covered_count < len(items)):
         cobertura_resumen = "parcial"
     sampled = digest.generated_at
     if sampled.tzinfo is None:
