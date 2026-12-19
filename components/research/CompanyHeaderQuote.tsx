@@ -165,9 +165,9 @@ export function CompanyHeaderQuote({
             // headless browser) must not stay on N/D forever. Only the polling
             // pauses while hidden.
             if (!requestTicker || (!initial && document.visibilityState !== 'visible') || inFlight) return;
-            // 55 s: la caché del backend es de 60 s; sondear cada 5 min dejaba
-            // la hora de premercado antigua en pantalla (ASTS/BRK.B).
-            if (!initial && Date.now() - lastRead < 55_000) return;
+            // 15 s: la caché compartida del backend es de 12 s; sondear
+            // más rápido solo devolvería la misma foto.
+            if (!initial && Date.now() - lastRead < 15_000) return;
             lastRead = Date.now();
             inFlight = true;
             try {
@@ -195,17 +195,19 @@ export function CompanyHeaderQuote({
             } finally { inFlight = false; }
         };
         // Sin semilla se lee ya; con semilla vieja (fetched_at de hace más
-        // de 55 s, p. ej. HTML cacheado) también, sin esperar al intervalo.
-        if (!seeded || Date.now() - lastRead >= 55_000) void refresh(true);
+        // de 15 s, p. ej. HTML cacheado) también, sin esperar al intervalo.
+        if (!seeded || Date.now() - lastRead >= 15_000) void refresh(true);
         // Closed sessions need a low-frequency recovery read: no exchange
         // calendar is supplied by the API, so never guess opening hours or
         // freeze a tab forever after a weekend/error. El intervalo es de
-        // 60 s para que en sesión activa (pre/regular/post/overnight) la hora pintada
-        // nunca pase de ~1 min sin refrescar; en cerrado, refresh() solo
-        // sale cada 30 min por la guarda de lastRead de abajo.
+        // 20 s en sesión activa (pre/regular/post/overnight) con la
+        // pestaña visible: la hora pintada nunca pasa de ~20 s sin
+        // refrescar y la caché compartida (12 s) evita multiplicar
+        // llamadas entre usuarios. En cerrado solo sale la lectura de
+        // recuperación cada 30 min; oculta, refresh() no sale.
         const interval = window.setInterval(() => {
             if (activeSession || Date.now() - lastRead >= 1_800_000) void refresh();
-        }, 60_000);
+        }, 20_000);
         const onVisibility = () => { if (document.visibilityState === 'visible') void refresh(); };
         document.addEventListener('visibilitychange', onVisibility);
         return () => {
