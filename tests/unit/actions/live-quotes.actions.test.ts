@@ -59,14 +59,14 @@ describe('getLiveMarketGroup', () => {
         expect(parseYahooQuote).toHaveBeenCalledWith(expect.objectContaining({ symbol: '^GSPC' }), null, expect.anything(), expect.any(Number));
     });
 
-    it('usa la caché selectiva por grupo con TTL 55 (bajo el poll de 60 s)', async () => {
+    it('usa la caché selectiva por grupo con TTL 25 (bajo el poll de 30 s)', async () => {
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ chart: { result: [{ meta: {} }] } }) } as unknown as Response);
         parseYahooQuote.mockReturnValue({ price: 6000 });
         await getLiveMarketGroup('indices' as never);
         await getLiveMarketGroup('divisas' as never);
         expect(cacheArgs[0][0]).toBe('live-markets:v4:indices');
         expect(cacheArgs[1][0]).toBe('live-markets:v4:divisas');
-        expect(cacheArgs[0][2]).toBe(55);
+        expect(cacheArgs[0][2]).toBe(25);
         expect(cacheArgs[0][3]).toEqual({ staleSeconds: 600, refreshAheadRatio: 0.8 });
     });
 
