@@ -29,7 +29,12 @@ export function CompanyTechnicalWorkspace(props: ChartProps) {
         return () => { mounted = false; clearTimeout(timer); };
     }, []);
     if (state.kind === 'ready') return <state.Chart {...props} />;
-    const frame = 'h-[400px] rounded-xl border border-gray-800 bg-surface-1';
+    // Reserva con la geometría final del gráfico, no una caja genérica:
+    // lienzo 340/440/520px + cabecera de precio + conmutador línea/velas
+    // + lectura OHLC + fila de rangos (dos filas en móvil) suman
+    // ~640/704/784px. Con 400px todo lo de debajo saltaba >200px al
+    // llegar el chunk en la primera visita (CLS en la ficha).
+    const frame = 'h-[40rem] rounded-xl border border-gray-800 bg-surface-1 sm:h-[44rem] xl:h-[49rem]';
     if (state.kind === 'failed') return <div className={frame}><ChartLoadRecovery /></div>;
     return (
         <div className={`${frame} flex flex-col justify-end gap-3 p-4`} role="status" aria-label={t('research.chart.loadingAria')}>
