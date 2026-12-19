@@ -48,26 +48,47 @@ export function findPublicCompany(ticker: string): PublicCompany | null {
     return PUBLIC_COMPANIES.find((company) => company.ticker === normalized) ?? null;
 }
 
+const PUBLIC_COMPANY_PATH = /^\/empresa\/([^/]+)$/;
+
+// La reescritura a la página de error vuelve a pasar por middleware:
+// se reconoce el contexto en la ruta interna, no por una cabecera previa.
+export const PUBLIC_COMPANY_NOT_FOUND_PATH = '/404';
+export const PUBLIC_COMPANY_NOT_FOUND_CONTEXT = 'empresa';
+
+export function isPublicCompanyNotFound(requestedPath: string): boolean {
+    const [path, search] = requestedPath.split('?');
+    return path === PUBLIC_COMPANY_NOT_FOUND_PATH
+        && new URLSearchParams(search).get('context') === PUBLIC_COMPANY_NOT_FOUND_CONTEXT;
+}
+
+function companyOnPath(match: RegExpExecArray): PublicCompany | null {
+    try {
+        return findPublicCompany(decodeURIComponent(match[1]));
+    } catch {
+        return null;
+    }
+}
+
+/** Solo rutas de ficha pública individual que no corresponden a una empresa curada. */
+export function isUnlistedPublicCompanyPath(pathname: string): boolean {
+    const match = PUBLIC_COMPANY_PATH.exec(pathname);
+    return match !== null && companyOnPath(match) === null;
+}
+
 /**
  * Redirección canónica de una ficha pública, o null si no toca.
  *
  * `/empresa/msft` servía la misma ficha que `/empresa/MSFT` con 200
  * (duplicado indexable; el canónico de la metadata ayudaba, pero la URL
  * pedida seguía viva). El middleware responde 308 a la forma canónica
- * antes de renderizar. Un ticker no curado devuelve null: su 404 real lo
- * decide la página con `notFound()` (sin frontera de carga pública que
- * lo degrade a soft-404, ver tests/unit/layout/public-status-codes).
+ * antes de renderizar. Los tickers no curados no se redirigen: el
+ * middleware sirve el límite raíz en la misma URL para que el 404
+ * contenga HTML visible aun antes de hidratar (Next 16.4.6).
  */
 export function publicCompanyCanonicalRedirect(pathname: string): string | null {
-    const match = /^\/empresa\/([^/]+)$/.exec(pathname);
+    const match = PUBLIC_COMPANY_PATH.exec(pathname);
     if (!match) return null;
-    let ticker: string;
-    try {
-        ticker = decodeURIComponent(match[1]);
-    } catch {
-        return null;
-    }
-    const company = findPublicCompany(ticker);
+    const company = companyOnPath(match);
     if (!company) return null;
     const canonical = publicCompanyPath(company.ticker);
     return pathname === canonical ? null : canonical;

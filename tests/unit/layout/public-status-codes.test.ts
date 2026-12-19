@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { publicCompanyCanonicalRedirect } from '@/lib/public/public-companies';
+import { isPublicCompanyNotFound, isUnlistedPublicCompanyPath, publicCompanyCanonicalRedirect } from '@/lib/public/public-companies';
 
 // Retest cualitativo sin sesión (2026-12-15, producción 492d60f6):
 // /empresa/NOEXISTE123 y /t/<token-malo> respondían 200 con la página de
@@ -48,10 +48,19 @@ describe('públicas: códigos de estado reales, sin soft-404', () => {
         expect(precios).toContain('BetaPricingPage');
     });
 
-    it('un ticker no curado no redirige: su 404 lo decide la página', () => {
+    it('solo una ficha no curada pasa al 404 público, sin redirección canónica', () => {
         expect(publicCompanyCanonicalRedirect('/empresa/NOEXISTE123')).toBeNull();
         expect(publicCompanyCanonicalRedirect('/empresa')).toBeNull();
         expect(publicCompanyCanonicalRedirect('/empresa/MSFT/extra')).toBeNull();
         expect(publicCompanyCanonicalRedirect('/research/msft')).toBeNull();
+        expect(isUnlistedPublicCompanyPath('/empresa/NOEXISTE123')).toBe(true);
+        expect(isUnlistedPublicCompanyPath('/empresa/MSFT')).toBe(false);
+        expect(isUnlistedPublicCompanyPath('/empresa/msft')).toBe(false);
+        expect(isUnlistedPublicCompanyPath('/empresa')).toBe(false);
+        expect(isUnlistedPublicCompanyPath('/empresa/MSFT/extra')).toBe(false);
+        expect(isUnlistedPublicCompanyPath('/research/NOEXISTE123')).toBe(false);
+        expect(isPublicCompanyNotFound('/404?context=empresa&lang=en')).toBe(true);
+        expect(isPublicCompanyNotFound('/404?lang=en')).toBe(false);
+        expect(isPublicCompanyNotFound('/research/NOEXISTE123?context=empresa')).toBe(false);
     });
 });

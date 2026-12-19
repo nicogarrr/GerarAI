@@ -2,6 +2,8 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import AuthenticatedLayout from './(root)/layout';
 import { headers } from 'next/headers';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
+import { isPublicCompanyNotFound } from '@/lib/public/public-companies';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { readSessionWhenCookies } from '@/lib/anonymous-session';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
@@ -23,11 +25,15 @@ export async function generateMetadata(): Promise<Metadata> {
  * usuario sintético sin cookie.
  */
 async function resolveNotFoundAuthenticated(): Promise<boolean> {
+  const requestHeaders = await headers();
+  const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
+  // Una ficha inexistente sigue siendo pública, también con sesión iniciada.
+  if (isPublicCompanyNotFound(requestedPath)) return false;
   const browserTestBypass =
     process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production' && process.env.APP_ENV === 'test';
   const readUser = () => requireAuthenticatedUser().then(() => true, () => false /* Public 404 stays public. */);
   if (browserTestBypass) return readUser();
-  return (await readSessionWhenCookies(await headers(), readUser)) ?? false;
+  return (await readSessionWhenCookies(requestHeaders, readUser)) ?? false;
 }
 
 export default async function NotFound() {
