@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
     summary: vi.fn(), history: vi.fn(), scores: vi.fn(),
     tearsheet: vi.fn(), forecast: vi.fn(), dividends: vi.fn(), moves: vi.fn(),
-    requireUser: vi.fn(), xray: vi.fn(async () => null),
+    requireUser: vi.fn(), xray: vi.fn(async () => null), wealth: vi.fn(async () => null),
 }));
 vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioSummary: m.summary,
@@ -19,7 +19,7 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({
     getPortfolioDividendProjection: m.dividends,
     getPortfolioMoves: m.moves,
     getPortfolioXray: m.xray,
-    getPortfolioWealth: vi.fn(async () => null),
+    getPortfolioWealth: m.wealth,
 }));
 vi.mock('@/lib/actions/portfolio-history.actions', () => ({ getPortfolioHistory: m.history }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: m.requireUser }));
@@ -30,7 +30,7 @@ vi.mock('@/lib/i18n/server', () => ({
 vi.mock('@/components/portfolio/PortfolioTabs', () => ({ default: function PortfolioTabs() { return null; } }));
 const signInRedirect = vi.hoisted(() => vi.fn(() => 'REDIRECT_TO_SIGNIN'));
 vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: signInRedirect }));
-vi.mock('@/components/research/ValuationSummaryGrid', () => ({ default: () => null }));
+vi.mock('@/components/portfolio/PortfolioValuationSummaryGrid', () => ({ default: function PortfolioValuationSummaryGrid() { return null; } }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: function BackendOffline() { return null; } }));
 
 type El = { type?: { name?: string } | string; props?: Record<string, unknown> };
@@ -97,6 +97,41 @@ describe('portfolio: la latencia de los módulos no es la latencia del documento
         expect(tabs[0].props?.summary).toEqual(summaryValue);
         history.resolve(historyValue);
         await expect(tabs[0].props?.history).resolves.toEqual({ value: historyValue, error: null });
+    });
+
+    it('las lecturas de pestañas inactivas esperan al resumen; las de Resumen salen ya', async () => {
+        // Prioridad primera pantalla: resumen + factores/gráfico + tearsheet
+        // no compiten con historial/previsión/dividendos/movimientos/
+        // patrimonio, que solo se piden al resolver el resumen.
+        vi.clearAllMocks();
+        const summary = Promise.withResolvers<typeof summaryValue>();
+        m.summary.mockReturnValue(summary.promise);
+        mockTolerant(false);
+        const page = PortfolioPage({ searchParams: Promise.resolve({}) });
+        await vi.waitFor(() => expect(m.scores).toHaveBeenCalled());
+        expect(m.tearsheet).toHaveBeenCalled();
+        for (const fn of [m.history, m.forecast, m.dividends, m.moves, m.wealth]) {
+            expect(fn).not.toHaveBeenCalled();
+        }
+        summary.resolve(summaryValue);
+        const result = await page;
+        for (const fn of [m.history, m.forecast, m.dividends, m.moves, m.wealth]) {
+            expect(fn).toHaveBeenCalled();
+        }
+        // Las valoraciones van tras el wrapper lazy (chunk + lectura al
+        // acercarse al viewport), no en el bundle inicial.
+        expect(find(result, 'PortfolioValuationSummaryGrid')).toHaveLength(1);
+    });
+
+    it('si el resumen falla no se lanzan las lecturas de pestañas inactivas', async () => {
+        vi.clearAllMocks();
+        m.summary.mockRejectedValue(new Error('backend 500'));
+        mockTolerant(false);
+        const result = await PortfolioPage({ searchParams: Promise.resolve({}) });
+        expect(find(result, 'BackendOffline').length).toBe(1);
+        for (const fn of [m.history, m.forecast, m.dividends, m.moves, m.wealth]) {
+            expect(fn).not.toHaveBeenCalled();
+        }
     });
 
     it('un fallo de resumen degrada al aviso con Reintentar, nunca a un 500', async () => {
