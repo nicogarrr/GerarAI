@@ -109,12 +109,12 @@ def test_split_con_serie_ajustada_escala_el_valor_razonable():
 
 
 def test_mejor_horizonte_exige_muestras_y_prefiere_acierto():
-    s = {"6M": {"samples": 5, "hit_rate": 0.6, "median_abs_error": 0.2},
-         "12M": {"samples": 4, "hit_rate": 0.75, "median_abs_error": 0.3}}
+    s = {"6M": {"samples": 5, "direction_samples": 5, "hit_rate": 0.6, "median_abs_error": 0.2},
+         "12M": {"samples": 4, "direction_samples": 4, "hit_rate": 0.75, "median_abs_error": 0.3}}
     assert svc.best_horizon(s) == ("12M", "hit_rate")
-    s["12M"]["samples"] = 2
+    s["12M"]["direction_samples"] = 2
     assert svc.best_horizon(s) == ("6M", "hit_rate")
-    s["6M"]["samples"] = 1
+    s["6M"]["direction_samples"] = 1
     assert svc.best_horizon(s) == (None, "insufficient_samples")
 
 
@@ -513,3 +513,11 @@ def test_summary_exposes_exact_denominator_of_direction_hit_rate_through_respons
     empty = TrackRecordHorizonOut.model_validate(svc._summary([{"direction_hit": None}])).model_dump()
     assert empty["direction_samples"] == 0
     assert empty["hit_rate"] is None
+
+def test_mejor_horizonte_no_cuenta_maduras_sin_direccion_evaluable():
+    unscored = [{"direction_hit": True}, {"direction_hit": None}, {}]
+    scored = [{"direction_hit": True}, {"direction_hit": False}, {"direction_hit": True}]
+    s = svc._summary(unscored)
+    assert (s["samples"], s["direction_samples"], s["hit_rate"]) == (3, 1, 1.0)
+    assert svc.best_horizon({"6M": s}) == (None, "insufficient_samples")
+    assert svc.best_horizon({"6M": s, "12M": svc._summary(scored)}) == ("12M", "hit_rate")

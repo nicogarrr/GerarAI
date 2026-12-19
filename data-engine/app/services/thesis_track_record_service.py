@@ -665,7 +665,7 @@ def calibration_buckets(samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def best_horizon(summaries: dict[str, dict[str, Any]]) -> tuple[str | None, str]:
     ranked = [
         (label, s) for label, s in summaries.items()
-        if s["samples"] >= MIN_SAMPLES_BEST_HORIZON and s["hit_rate"] is not None
+        if s["direction_samples"] >= MIN_SAMPLES_BEST_HORIZON and s["hit_rate"] is not None
     ]
     if not ranked:
         return None, "insufficient_samples"
