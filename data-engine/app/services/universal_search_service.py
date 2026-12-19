@@ -134,26 +134,82 @@ def _parent_document_key(item: SearchCandidate) -> str | None:
     return f"{item.entity_type}:{parent}" if parent else None
 
 
+def _shingles(text: str) -> frozenset[tuple[str, ...]]:
+    """Shingles de 5 palabras sin cifras puras.
+
+    Las cifras se retiran porque la copia reingerida del mismo bloque
+    (instancia XBRL actualizada, filing con otra fecha/página) difiere
+    justo en los números: con ellos el duplicado parecía texto nuevo.
+    """
+    words = [
+        word for word in re.sub(r"\W+", " ", text.lower()).split()
+        if not word.isdigit()
+    ]
+    if len(words) < 12:
+        return frozenset()
+    return frozenset(tuple(words[i:i + 5]) for i in range(len(words) - 4))
+
+
+def _near_duplicate(
+    shingles: frozenset[tuple[str, ...]],
+    kept: list[frozenset[tuple[str, ...]]],
+) -> bool:
+    """Casi-duplicado de un fragmento ya conservado (re-test 304d5179).
+
+    El duplicado exacto ya se retiraba, pero la misma evidencia con
+    cabecera/pie de página, truncada o con las cifras actualizadas
+    salía dos y tres veces en la primera página. Contención >=0,8
+    (copia truncada dentro de la completa) o Jaccard >=0,75 es la
+    misma evidencia para el lector; fragmentos cortos (<12 palabras,
+    sin shingles) solo se deduplican exactos para no borrar claims
+    breves parecidos pero distintos.
+    """
+    if not shingles:
+        return False
+    for other in kept:
+        if not other:
+            continue
+        # Filtro de tamaño: sin solape posible no se intersecta.
+        if min(len(shingles), len(other)) < 0.6 * max(len(shingles), len(other)):
+            continue
+        overlap = len(shingles & other)
+        if not overlap:
+            continue
+        if overlap / min(len(shingles), len(other)) >= 0.8:
+            return True
+        if overlap / len(shingles | other) >= 0.75:
+            return True
+    return False
+
+
 def _diversify_ranked(
     ranked: list[tuple[float, SearchCandidate]],
 ) -> list[tuple[float, SearchCandidate]]:
-    """Sin duplicados exactos y sin que un documento cope la primera página.
+    """Sin duplicados exactos ni casi-duplicados, sin copar la página.
 
     El mismo fragmento reingerido (instancia XBRL + filing, o dos copias
-    del documento) salía repetido fila a fila: se conserva la mejor copia.
-    Del mismo documento se conservan todos los fragmentos (el total y la
-    paginación siguen siendo honestos), pero a partir del tercero —la
-    vista previa agrupada— cada fragmento extra se penaliza para que la
-    primera página mezcle documentos en vez de ser un solo filing.
+    del documento) salía repetido fila a fila: se conserva la mejor copia,
+    también cuando la copia trae cabecera/pie, viene truncada o solo
+    cambian las cifras. Del mismo documento se conservan todos los
+    fragmentos (el total y la paginación siguen siendo honestos), pero a
+    partir del tercero —la vista previa agrupada— cada fragmento extra se
+    penaliza para que la primera página mezcle documentos en vez de ser
+    un solo filing.
     """
     seen_texts: set[str] = set()
+    kept_shingles: list[frozenset[tuple[str, ...]]] = []
     unique: list[tuple[float, SearchCandidate]] = []
     for score, item in ranked:
         fingerprint = re.sub(r"\W+", " ", item.text.lower()).strip()
         if fingerprint and fingerprint in seen_texts:
             continue
+        shingles = _shingles(item.text)
+        if _near_duplicate(shingles, kept_shingles):
+            continue
         if fingerprint:
             seen_texts.add(fingerprint)
+        if shingles:
+            kept_shingles.append(shingles)
         unique.append((score, item))
     occurrences: dict[str, int] = {}
     adjusted: list[tuple[float, SearchCandidate]] = []
