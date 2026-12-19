@@ -1014,7 +1014,7 @@ describe('PersonalizedOverview', () => {
         expect(links[1].textContent).toMatch(/^MSFT: /);
         // Área táctil de 44 px en móvil: antes eran enlaces de ~24 px (py-0.5).
         for (const l of links) expect(l).toHaveClass('min-h-11');
-        expect(screen.getByText('4 reglas activas · sin avisos visibles en la muestra reciente; el total de eventos abiertos está en la bandeja de Alertas.')).toBeInTheDocument();
+        expect(screen.getByText('4 reglas activas · sin avisos recientes; las filas son reglas activas, no eventos.')).toBeInTheDocument();
     });
 
     it('muestra el operador guardado y marca el umbral redondeado', async () => {
@@ -1036,8 +1036,20 @@ describe('PersonalizedOverview', () => {
         setup({ alerts: [rule('1')] });
         await renderHome();
         expect(within(cardWithHeading('Alertas')).getByText(
-            '1 regla activa · sin avisos visibles en la muestra reciente; el total de eventos abiertos está en la bandeja de Alertas.',
+            '1 regla activa · sin avisos recientes; las filas son reglas activas, no eventos.',
         )).toBeVisible();
+    });
+
+    it('regla de invalidación: se pinta como regla con su severidad, no como aviso reciente', async () => {
+        setup({ alerts: [rule('1', { symbol: 'ASTS', type: 'thesis_invalidation', name: 'ASTS: invalidación si cae el margen', severity: 'critical' }),
+            rule('2', { symbol: 'MSFT', severity: 'medium' })] });
+        await renderHome();
+        const alertsCard = cardWithHeading('Alertas');
+        expect(within(alertsCard).getByText(/invalidación si cae el margen/)).toBeVisible();
+        expect(within(alertsCard).getByTestId('home-alert-rule-severity')).toHaveTextContent('crítica');
+        // La media (defecto) no añade ruido; y el pie no llama avisos a las reglas.
+        expect(within(alertsCard).queryByText('media')).toBeNull();
+        expect(within(alertsCard).getByText(/las filas son reglas activas, no eventos/)).toBeVisible();
     });
 
     it('sin reglas invita a crear la primera alerta', async () => {
@@ -1057,16 +1069,16 @@ describe('PersonalizedOverview', () => {
         const alertsCard = cardWithHeading('Alertas');
         expect(within(alertsCard).queryByRole('link', { name: 'Crear la primera alerta' })).toBeNull();
         expect(within(alertsCard).queryByText(/No tienes alertas configuradas/)).toBeNull();
-        expect(within(alertsCard).getByText(/el total de eventos abiertos está en la bandeja de Alertas/)).toBeVisible();
+        expect(within(alertsCard).getByText(/los eventos abiertos están en la bandeja de Alertas/)).toBeVisible();
     });
 
     it('con reglas y resumen de bandeja no leído no dice «sin avisos»', async () => {
         setup({ alerts: [rule('1')], openCount: null });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
-        expect(within(alertsCard).queryByText(/sin avisos visibles/)).toBeNull();
+        expect(within(alertsCard).queryByText(/sin avisos recientes/)).toBeNull();
         expect(within(alertsCard).getByText(
-            '1 regla activa · muestra de avisos recientes; el total de eventos abiertos está en la bandeja de Alertas.',
+            '1 regla activa · las reglas activas no son avisos recientes ni eventos; los eventos abiertos están en la bandeja de Alertas.',
         )).toBeVisible();
     });
 

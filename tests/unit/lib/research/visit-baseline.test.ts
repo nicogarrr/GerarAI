@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveVisitBaseline, visitedTickers, type StorageLike } from '@/lib/research/visit-baseline';
+import { recentVisitBaseline, resolveVisitBaseline, visitedTickers, type StorageLike } from '@/lib/research/visit-baseline';
 
 const store = (init: Record<string, string> = {}): StorageLike & { data: Record<string, string> } => {
     const data = { ...init };
@@ -34,6 +34,15 @@ describe('resolveVisitBaseline', () => {
     it('fecha guardada corrupta se ignora', () => {
         const local = store({ 'cavaai:last-visit:AAPL': 'basura' });
         expect(resolveVisitBaseline(local, store(), 'AAPL', t1)).toBeNull();
+    });
+    it('referencia antigua se recorta a la ventana reciente de 30 días', () => {
+        const local = store({ 'cavaai:last-visit:AAPL': '2026-01-01T10:00:00.000Z' });
+        expect(resolveVisitBaseline(local, store(), 'AAPL', t2)).toBe('2026-09-02T10:00:00.000Z');
+    });
+    it('referencia futura no inventa un diff', () => {
+        expect(recentVisitBaseline('2027-01-01T00:00:00.000Z', t2)).toBeNull();
+        expect(recentVisitBaseline('basura', t2)).toBeNull();
+        expect(recentVisitBaseline(null, t2)).toBeNull();
     });
     it('tickers distintos no se mezclan; mayúsculas no importan', () => {
         const local = store({ 'cavaai:last-visit:AAPL': t1.toISOString() });

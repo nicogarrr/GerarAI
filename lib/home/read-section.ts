@@ -52,7 +52,7 @@ export const isPortfolioSection = (value: unknown): value is PortfolioSummary =>
 
 // AlertRuleOut.rule_type is an open string. It includes thesis rules and legacy
 // rows; only the renderer decides whether a price-specific label makes sense.
-export type HomeAlertRule = { _id: string; symbol: string; type: string; name?: string | null; condition: { operator?: unknown; value?: unknown } };
+export type HomeAlertRule = { _id: string; symbol: string; type: string; name?: string | null; severity?: string | null; condition: { operator?: unknown; value?: unknown } };
 export type HomeAlerts = {
     rules: HomeAlertRule[];
     total?: number;
@@ -82,7 +82,7 @@ export const isAlertsSection = (value: unknown): value is HomeAlerts => record(v
     && isChannels(value.channels) && isOpenCount(value.openCount)
     && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))
     && value.rules.every((rule: unknown) => record(rule) && symbol(rule._id) && text(rule.symbol) && symbol(rule.type)
-        && optionalText(rule.name) && record(rule.condition))
+        && optionalText(rule.name) && optionalText(rule.severity) && record(rule.condition))
     && Array.isArray(value.triggered) && value.triggered.every((item: unknown) => record(item)
         && count(item.id) && [item.title, item.message, item.severity, item.alert_type, item.createdAt].every(text)
         && [item.ticker, item.companyName, item.eventDate, item.eventDateSource, item.eventForm, item.eventHeadline].every(optionalText) && (item.sourceUrl == null || httpUrl(item.sourceUrl)));
