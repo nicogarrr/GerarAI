@@ -51,8 +51,12 @@ export function CompanyEventsPanel({ data, locale = 'es', ticker, refreshSplitsA
       <h3 className="text-sm font-medium text-gray-200">{t('research.companyEvents.historyTitle')}</h3>
       {events === null || events.history.length === 0
         ? <p className="mt-1 text-sm text-gray-400">{events?.eps_history_status === 'unavailable' || events === null ? t('research.companyEvents.historyUnavailable') : events.eps_history_status === 'ok' && events.calendar_status === 'ok' ? t('research.companyEvents.historyNone') : t('research.companyEvents.historyPartial')}</p>
-        : <ul className="mt-1 space-y-1 text-sm text-gray-300">{events.history.map((h) => <li key={`${h.period}-${h.source}`}>
-            {h.period}{' · '}{t('research.companyEvents.epsLine', { actual: num(h.eps_actual, locale) ?? na, estimate: num(h.eps_estimate, locale) ?? na })}
+        : <ul className="mt-1 space-y-1 text-sm text-gray-300">{events.history.map((h) => <li key={`${h.period}-${h.year}-${h.quarter}-${h.source}`}>
+            {h.release_date ? `${t('research.companyEvents.historyReleaseDate')}: ${h.release_date}` : null}
+            {h.release_date && h.fiscal_period ? ' · ' : null}
+            {h.fiscal_period ? `${t('research.companyEvents.historyFiscalPeriod')}: ${h.fiscal_period}` : null}
+            {!h.release_date && !h.fiscal_period ? `${t('research.companyEvents.historyUnclassifiedDate')}: ${h.period}` : null}
+            {' · '}{t('research.companyEvents.epsLine', { actual: num(h.eps_actual, locale) ?? na, estimate: num(h.eps_estimate, locale) ?? na })}
             {num(h.eps_surprise_percent, locale, 1) ? ` · ${t('research.companyEvents.surprise', { pct: num(h.eps_surprise_percent, locale, 1) ?? na })}` : ''}
             <span className="ml-2 text-xs text-gray-500">{sourceDisplay(h.source, t)}</span>
           </li>)}</ul>}
