@@ -142,6 +142,38 @@ def _best_entry(key):
     return max(candidates, key=lambda entry: (entry[2], entry[0]))
 
 
+def _salvaged_items(key, wanted) -> tuple[dict, float | None]:
+    """Items ya calculados para estos tickers en OTROS lotes del tenant.
+
+    La clave es el conjunto exacto: añadir una empresa a la watchlist
+    enfriaba el lote entero (pending sin filas) aunque 59 de 60 ya
+    estuvieran calculadas en el lote anterior. Se rescatan por ticker
+    de entradas locales del mismo tenant/idioma (completa manda, luego
+    la más reciente), con la misma edad máxima que la copia compartida
+    completa; el fondo calcula solo los que faltan.
+    """
+    bind, tenant_id, language, _wanted_key = key
+    cutoff = time.time() - _SHARED_COMPLETE_TTL_S
+    with _batch_guard:
+        candidates = [
+            entry for other_key, entry in _batch_cache.items()
+            if other_key != key and other_key[0] == bind
+            and other_key[1] == tenant_id and other_key[2] == language
+            and entry[0] >= cutoff
+        ]
+    candidates.sort(key=lambda entry: (entry[2], entry[0]), reverse=True)
+    items: dict = {}
+    oldest: float | None = None
+    for computed_at, cached_items, _complete in candidates:
+        for ticker in wanted:
+            if ticker not in items and ticker in cached_items:
+                items[ticker] = cached_items[ticker]
+                oldest = computed_at if oldest is None else min(oldest, computed_at)
+        if len(items) == len(wanted):
+            break
+    return items, oldest
+
+
 def _shared_claim(key) -> bool | None:
     """True si este proceso reclama el cálculo, False si otro worker ya
     calcula, None sin Redis (se calcula como antes, solo local)."""
@@ -211,7 +243,7 @@ def _store_batch(key, items, *, complete: bool = True) -> float:
     return computed_at
 
 
-def _compute_batch_background(key, tenant_id, wanted, language, event, *, publish_partial: bool) -> None:
+def _compute_batch_background(key, tenant_id, wanted, language, event, *, publish_partial: bool, seed_items=None) -> None:
     """Calcula el lote en fondo publicando parciales si se le pide.
 
     ``publish_partial`` solo en frío (o reanudando un parcial): refrescar
@@ -222,7 +254,11 @@ def _compute_batch_background(key, tenant_id, wanted, language, event, *, publis
     started = time.monotonic()
     try:
         entry = _best_entry(key)
-        items = dict(entry[1]) if publish_partial and entry is not None and not entry[2] else {}
+        # Semilla rescatada de lotes anteriores + parcial propio (manda):
+        # solo se calcula lo que falta de verdad.
+        items = {t: seed_items[t] for t in wanted if seed_items and t in seed_items}
+        if publish_partial and entry is not None and not entry[2]:
+            items.update(entry[1])
         remaining = [ticker for ticker in wanted if ticker not in items]
         with _batch_session() as session:
             session.info["tenant_id"] = tenant_id
@@ -264,7 +300,7 @@ def _batch_response(items, computed_at_ts, wanted, *, stale: bool, pending: bool
     }
 
 
-def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool) -> bool:
+def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool, seed_items=None) -> bool:
     """Arranca el cálculo de fondo si no hay uno; False si no se pudo."""
     with _batch_guard:
         if key in _batch_inflight:
@@ -283,7 +319,7 @@ def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool) -> 
     try:
         _batch_spawn(lambda: _compute_batch_background(
             key, tenant_id, wanted, language, event,
-            publish_partial=publish_partial,
+            publish_partial=publish_partial, seed_items=seed_items,
         ))
     except BaseException:
         _shared_release(key)
@@ -314,19 +350,21 @@ def _recommendations_batch(db, wanted, language) -> dict:
         # Copia completa vencida: fechada al instante + refresco en fondo.
         _spawn_batch(key, tenant_id, wanted, language, publish_partial=False)
         return _batch_response(entry[1], entry[0], wanted, stale=True)
-    # Frío o parcial: nunca bloquear la primera pasada. Si no hay cálculo
-    # en marcha se arranca (o se reanuda el parcial) y se responde ya.
+    # Frío o parcial: nunca bloquear la primera pasada. Se rescata lo ya
+    # calculado para estos tickers en lotes anteriores del tenant y el
+    # fondo calcula solo los que faltan; se responde ya con el parcial
+    # fechado por su item más antiguo.
+    salvaged, salvaged_at = _salvaged_items(key, wanted)
+    merged = {**salvaged, **(entry[1] if entry is not None else {})}
     started = inflight or _spawn_batch(
         key, tenant_id, wanted, language, publish_partial=True,
+        seed_items=merged,
     )
-    if entry is not None:
-        return _batch_response(
-            entry[1], entry[0], wanted, stale=True, pending=started,
-            unavailable=not started,
-        )
+    stamps = [ts for ts in (entry[0] if entry is not None else None, salvaged_at)
+              if ts is not None]
     return _batch_response(
-        {}, time.time(), wanted, stale=True, pending=started,
-        unavailable=not started,
+        merged, min(stamps) if stamps else time.time(), wanted,
+        stale=True, pending=started, unavailable=not started and not merged,
     )
 
 
