@@ -75,7 +75,7 @@ function NewsPager({label,lane,page,hasMore,ticker,inFicha,t}:{label:string;lane
           ) : (
             <span aria-disabled="true" className={PAGER_OFF}>{t('research.flow.previous')}</span>
           )}
-          <span className="text-sm font-medium text-gray-400">{t('research.flow.pageN', { page })}</span>
+          <span aria-current="page" className="text-sm font-medium text-gray-400">{t('research.flow.pageN', { page })}</span>
           {hasMore ? (
             <Link className={PAGER_LINK} href={href(page + 1)} rel="next">{t('research.flow.next')}<span className="pointer-events-none absolute inset-y-0 right-2 flex w-2 items-center justify-center [&>span]:ml-0"><LinkPendingIndicator /></span></Link>
           ) : (
@@ -530,6 +530,25 @@ export async function NewsEventsFlow({
               {!events.length ? (
                 <tr className="block md:@2xl:table-row">
                   <td className="block p-0 md:@2xl:table-cell" colSpan={5}>
+                    {page > 1 ? (
+                      // Página fuera de rango (enlace viejo, histórico que
+                      // encogió tras agrupar, ?pagina editado a mano): no es
+                      // «este carril no tiene noticias» — las hay, pero no
+                      // en esta página. Se dice eso y se enlaza a la
+                      // primera conservando carril/ticker (o la ficha),
+                      // en vez de dejar al lector retrocediendo de una en
+                      // una o creyendo que el feed se quedó vacío.
+                      <EmptyState
+                        action={(
+                          <EmptyLink href={inFicha && ticker ? fichaNewsPageHref(ticker, 1) : newsPageHref(lane, 1, ticker)}>
+                            {t('research.flow.emptyPageAction')}
+                          </EmptyLink>
+                        )}
+                        className="rounded-lg border border-gray-800 p-4 md:@2xl:rounded-none md:@2xl:border-0 md:@2xl:p-6"
+                        description={t('research.flow.emptyPageDescription', { page })}
+                        title={t('research.flow.emptyPageTitle')}
+                      />
+                    ) : (
                     <EmptyState
                       action={<EmptyLink href="/knowledge?tab=subir">{t('research.flow.emptyAction')}</EmptyLink>}
                       className="rounded-lg border border-gray-800 p-4 md:@2xl:rounded-none md:@2xl:border-0 md:@2xl:p-6"
@@ -542,6 +561,7 @@ export async function NewsEventsFlow({
                             : t('research.flow.emptyTitle')
                       }
                     />
+                    )}
                   </td>
                 </tr>
               ) : null}
