@@ -530,6 +530,14 @@ def company_is_central(
     head = _strip_place_mentions(_strip(headline or ""), terms)
     if head and _count_mentions(terms, head) > 0:
         return True
+    # Titular-topónimo: que el cuerpo repita el nombre desnudo de la
+    # ciudad («Brookfield officials… Brookfield crews…») no convierte
+    # la noticia local en central para la cotizada; solo rescata una
+    # mención corporativa inequívoca en el cuerpo.
+    if headline_place_only(ticker, name, headline) and not _has_corporate_mention(
+        ticker, distinctive_terms(ticker, name), text,
+    ):
+        return False
     if _count_mentions(terms, _strip_place_mentions(_strip(text), terms)) < min_mentions:
         return False
     return not headline_sibling_class_only(ticker, name, text)
@@ -648,7 +656,18 @@ _PLACE_SUFFIX = (
     r"academy|library|libraries|public schools|school board|township|"
     r"village board|town board|suburb|weather|forecast|elections?|"
     r"mayoral|property taxes|home prices|housing market|"
-    r"biblioteca|colegio|instituto|elecciones)"
+    r"biblioteca|colegio|instituto|elecciones|"
+    # Re-test 304d5179 (7,8): institución/tema local que aún escapaba:
+    # «Brookfield Memorial Hospital», «Brookfield officials/roads/
+    # traffic/crime/real estate/events», «Brookfield family/native»,
+    # deporte escolar («Brookfield East football»). Ninguna es forma
+    # societaria: «Brookfield Corporation/Asset Management» sigue
+    # citando y un verbo de la empresa («Brookfield anuncia…») no casa.
+    r"hospital|church|park|station|airport|officials|roads?|traffic|"
+    r"crime|real estate|homes|apartments|restaurants|events|"
+    r"family|native|football|basketball|baseball|soccer|athletics|"
+    r"taxes|budget|zoning|parque|iglesia|hospital|tr[aá]fico|"
+    r"delincuencia|inmobiliaria|eventos|familia)"
 )
 
 
@@ -720,6 +739,34 @@ def _strip_place_mentions(text: str, terms: list[str]) -> str:
             rf"(?:crash|fire|flood|shooting|accident|incendio|accidente|"
             rf"injures?|kills?|dies|road|traffic)\b",
             " ", out, flags=re.IGNORECASE)
+        # Dateline en mayúsculas y estado sin coma (re-test 304d5179):
+        # «BROOKFIELD — City council approves…», «Brookfield WI
+        # approves new library». La dateline exige el término en
+        # mayúsculas (forma AP del lugar); el estado sin coma solo
+        # abreviaturas que no son palabra inglesa («IN/OR/ME» fuera,
+        # «Brookfield in talks…» no se toca) y sin continuación
+        # financiera («Brookfield WI shares…» no es forma de lugar).
+        out = re.sub(
+            rf"^\s*{re.escape(term.upper())}\s*(?:—|–|--)\s*", " ", out)
+        out = re.sub(
+            rf"\b{t}\s+(?-i:WI|IL|CT|MA|VT|NH|RI|DE|MD|VA|WV|NC|SC|GA|FL|"
+            rf"AL|MS|TN|KY|OH|MI|MN|IA|MO|AR|LA|TX|KS|NE|SD|ND|MT|WY|CO|"
+            rf"NM|AZ|UT|NV|CA|WA|ID|AK|PA|NJ|DC)\b"
+            rf"(?!\s+(?i:shares?|stock|earnings|dividend|revenue)\b)",
+            " ", out)
+        # Lugar con preposición y continuación temporal/local en mitad
+        # de frase: «Festival in Brookfield this weekend», «Restaurant
+        # opens in Brookfield on Friday», «...en Santander este sábado».
+        # La continuación financiera («shares in Brookfield rose») no
+        # está en la lista y sigue citando.
+        out = re.sub(
+            rf"\b(?:in|near|at|outside)\s+{t}\s+(?:on|this|next|after|"
+            rf"before|during|for\s+the|draws|hosts|welcomes|celebrates)\b",
+            " ", out, flags=re.IGNORECASE)
+        out = re.sub(
+            rf"\b(?:en|cerca\s+de)\s+{t}\s+(?:este|esta|el\s+pr[oó]ximo|"
+            rf"la\s+pr[oó]xima|tras|durante|con\s+motivo)\b",
+            " ", out, flags=re.IGNORECASE)
         # Posesivo local: «Brookfield's mayor announces road repairs».
         out = re.sub(rf"\b{t}(?:-area|(?:'s|’s)?\s+{_PLACE_SUFFIX})\b", " ", out, flags=re.IGNORECASE)
         # Lugar al cierre: «New restaurant opens in Brookfield» (con
@@ -747,6 +794,54 @@ def headline_place_only(
     if not terms or _count_mentions(terms, text) == 0:
         return False
     return _count_mentions(terms, _strip_place_mentions(text, terms)) == 0
+
+
+# Rescate corporativo de un titular-topónimo: la frase completa
+# («Brookfield Corporation», «Banco Santander»), el token con forma
+# societaria («Brookfield Asset Management») o el token en una frase
+# con contexto de mercado estrecho («Brookfield shares rose…»).
+# «Revenue»/«resultados» no rescatan: el presupuesto local también
+# habla de ingresos («Brookfield officials said revenue from property
+# taxes rose»).
+_CORPORATE_SUFFIX = (
+    r"(?:corporation|corp|inc|company|asset management|wealth management|"
+    r"renewables?|infrastructure|properties|partners|capital|energy|"
+    r"financial|consumer finance|bank|banco)"
+)
+_MARKET_SENTENCE = re.compile(
+    r"\b(?:shares?|stock|dividend|earnings|guidance|analysts?|price target|"
+    r"buyback|NYSE|NASDAQ|acciones|bolsa|dividendo|precio objetivo|"
+    r"recompra)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_corporate_mention(
+    ticker: str | None, terms: list[str], text: str | None,
+) -> bool:
+    """Mención inequívoca de la empresa (no del topónimo) en `text`."""
+    body = _strip_place_mentions(text or "", terms)
+    if not body.strip():
+        return False
+    tk = (ticker or "").strip().upper()
+    if tk and re.search(
+        rf"(?:\$|\b(?:NYSE|NASDAQ|AMEX|BME|LSE|EPA|ETR|MCE)\s*:\s*)"
+        rf"{re.escape(tk)}\b",
+        body, flags=re.IGNORECASE,
+    ):
+        return True
+    for term in terms:
+        if " " in term and _count_mentions([term], body) > 0:
+            return True
+        if re.search(
+            rf"(?<!\w){re.escape(term)}\s+{_CORPORATE_SUFFIX}\b",
+            body, flags=re.IGNORECASE,
+        ):
+            return True
+    for sentence in re.split(r"(?<=[.!?])\s+", body):
+        if _count_mentions(terms, sentence) > 0 and _MARKET_SENTENCE.search(sentence):
+            return True
+    return False
 
 
 # --- Clase de acción hermana: otra cotización del mismo emisor ---
@@ -1151,6 +1246,16 @@ def company_is_relevant(
         return True
     terms = distinctive_terms(ticker, name, aliases)
     if not terms:
+        return False
+    # Titular-topónimo (re-test 304d5179): el resumen de la noticia
+    # local repite el nombre desnudo de la ciudad y pasaba como
+    # protagonista (>=3 menciones con lead), aunque el titular solo
+    # nombraba el lugar. Sin mención corporativa inequívoca en el
+    # resumen no es noticia de la empresa, la llame el llamante que
+    # la llame (ficha, novedades o narrativa de tesis).
+    if headline_place_only(
+        ticker, name, headline, aliases,
+    ) and not _has_corporate_mention(ticker, terms, summary):
         return False
     tk = re.escape((ticker or "").upper())
     body = summary or ""
