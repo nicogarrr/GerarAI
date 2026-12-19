@@ -63,8 +63,9 @@ export async function generateMetadata(): Promise<Metadata> {
  * A18: el cristal se carga diferido (LandingGlass); la primera carga pinta
  * ese CSS plano y el motor WebGL (66,3 KB gzip) ya no viaja en la portada.
  */
-export default async function PublicLanding() {
+export default async function PublicLanding({ requestedPath = '' }: { requestedPath?: string } = {}) {
     const [t, locale] = await Promise.all([getT(), getLocale()]);
+    const methodologyHref = publicNavHref('/metodologia', locale, requestedPath);
     // La demo en el idioma de la portada: en español, /ejemplo; /demo es
     // la versión inglesa de idioma fijo y no debe recibir al visitante es.
     const demoPath = publicDemoPath(locale);
@@ -138,7 +139,7 @@ export default async function PublicLanding() {
                 </div>
                 <PublicReadingPrefs initialMode={initialMode} initialTextSize={initialTextSize} className="mx-auto mt-4 max-w-3xl" />
                 <div className="mt-5 flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
-                    <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
+                    <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href={methodologyHref}>{t('landing.hero.ctaMethodology')}</Link>
                 </div>
                 <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.hero.accessNote')}</p>
                 {/* En el primer pantallazo, no solo en el pie: qué NO es esto
@@ -233,7 +234,7 @@ export default async function PublicLanding() {
                         <p className="text-base font-semibold text-teal-300">{t('landing.product.transparency.kicker')}</p>
                         <h2 className="mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.transparency.title')}</h2>
                         <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.transparency.body')}</p>
-                        <Link className="mt-6 inline-flex min-h-11 items-center gap-2 text-base font-medium text-teal-300 hover:text-teal-200" href="/metodologia">
+                        <Link className="mt-6 inline-flex min-h-11 items-center gap-2 text-base font-medium text-teal-300 hover:text-teal-200" href={methodologyHref}>
                             {t('landing.product.transparency.cta')} <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </Link>
                     </div>
@@ -256,7 +257,7 @@ export default async function PublicLanding() {
                         <LandingGlassButton asChild className="bg-primary text-primary-foreground hover:bg-primary/90" icon={<ArrowRight aria-hidden="true" />} material="tinted" size="lg">
                             <Link href="/sign-up">{ctaLabel}</Link>
                         </LandingGlassButton>
-                        <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.product.access.methodology')}</Link>
+                        <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href={methodologyHref}>{t('landing.product.access.methodology')}</Link>
                     </div>
                     {/* La nota de alta manual ya va junto al CTA del hero: repetirla aquí era el mismo aviso dos veces. */}
                 </div>

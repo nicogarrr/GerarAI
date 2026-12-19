@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
 
 import PublicLanding, { generateMetadata as landingGenerateMetadata } from '@/components/landing/PublicLanding';
 import { getPublicSession } from '@/lib/auth/public-session';
@@ -42,7 +44,7 @@ export default async function LandingPage() {
     // i18n: en serie, la validación contra la DB esperaba al diccionario
     // y al revés, sumando al TTFB en frío. Con E2E_AUTH_BYPASS la sesión
     // resuelve null y la landing sigue alcanzable en los tests.
-    const [session, t, locale] = await Promise.all([getPublicSession(), getT(), getLocale()]);
+    const [session, t, locale, requestHeaders] = await Promise.all([getPublicSession(), getT(), getLocale(), headers()]);
     const target = landingTargetForSession(Boolean(session?.user));
     if (target) redirect(target);
     const structuredData = serializeStructuredData(buildLandingStructuredData({
@@ -55,7 +57,7 @@ export default async function LandingPage() {
         <>
             {/* nosemgrep: semgrep.gerarai-dangerously-set-inner-html -- JSON-LD: bloque de datos application/ld+json que no se ejecuta; el contenido sale de buildLandingStructuredData (constantes + descripcion i18n) serializado con `<` escapado, sin datos de usuario ni de terceros. */}
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData }} />
-            <PublicLanding />
+            <PublicLanding requestedPath={requestHeaders.get(REQUESTED_PATH_HEADER) ?? ''} />
         </>
     );
 }
