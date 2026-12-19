@@ -19,9 +19,6 @@
 export const EMAIL_PATTERN =
     /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 
-export const EMAIL_INVALID_MESSAGE = 'Introduce un email válido';
-export const EMAIL_REQUIRED_MESSAGE = 'El email es obligatorio';
-
 /** Quita los espacios de los extremos (autocompletado móvil, copiar y pegar). */
 export function normalizeEmailInput(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';
@@ -36,11 +33,10 @@ export function isValidEmail(value: unknown): boolean {
  * `setValueAs` recorta antes de validar y antes de enviar, así que la
  * acción de servidor recibe ya el email limpio.
  */
-export const emailFieldValidation = {
-    required: EMAIL_REQUIRED_MESSAGE,
-    setValueAs: normalizeEmailInput,
-    pattern: {
-        value: EMAIL_PATTERN,
-        message: EMAIL_INVALID_MESSAGE,
-    },
-};
+export function emailFieldValidation(messages: { required: string; invalid: string }) {
+    return {
+        required: messages.required,
+        setValueAs: normalizeEmailInput,
+        pattern: { value: EMAIL_PATTERN, message: messages.invalid },
+    };
+}

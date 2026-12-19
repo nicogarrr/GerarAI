@@ -244,7 +244,10 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                     placeholder={t('auth.signIn.emailPlaceholder')}
                     register={register}
                     error={errors.email}
-                    validation={emailFieldValidation}
+                    validation={emailFieldValidation({
+                        required: t('auth.fields.emailRequired'),
+                        invalid: t('auth.fields.emailInvalid'),
+                    })}
                 />
 
                 <InputField

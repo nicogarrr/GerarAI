@@ -35,8 +35,11 @@ describe('isValidEmail', () => {
     });
 
     it('las opciones de register recortan y validan con el mismo patrón', () => {
-        assert.equal(emailFieldValidation.setValueAs(' a@b.co '), 'a@b.co');
-        assert.equal(emailFieldValidation.pattern.value, EMAIL_PATTERN);
+        const rules = emailFieldValidation({ required: 'required fixture', invalid: 'invalid fixture' });
+        assert.equal(rules.setValueAs(' a@b.co '), 'a@b.co');
+        assert.equal(rules.pattern.value, EMAIL_PATTERN);
+        assert.equal(rules.required, 'required fixture');
+        assert.equal(rules.pattern.message, 'invalid fixture');
     });
 });
 
