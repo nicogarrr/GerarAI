@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import PortfolioXray from '@/components/portfolio/PortfolioXray';
-import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
+import PortfolioValuationSummaryGrid from '@/components/portfolio/PortfolioValuationSummaryGrid';
 import type { Metadata } from 'next';
 import type { Locale } from '@/lib/i18n/locale';
 import { headers } from 'next/headers';
@@ -91,7 +91,17 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     // 17-nov-2026: TTFB 0,3 s pero primer contenido a los 9,6 s cuando la
     // página esperaba a todas a la vez).
     const summaryPromise = getPortfolioSummary(userId).then((value) => ({ value, error: null as string | null, cause: null as unknown })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadSummaryFailed'), cause: error as unknown }));
-    const historyPromise = getPortfolioHistory(userId, historyKind, offset, HISTORY_PAGE_SIZE).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: { items: [], total: 0, hasMore: false, nextOffset: null, kind: historyKind, offset, limit: HISTORY_PAGE_SIZE } as Awaited<ReturnType<typeof getPortfolioHistory>>, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadTransactionsFailed') }));
+    // Prioridad de la primera pantalla: resumen + lecturas de la pestaña
+    // Resumen (factores/gráfico, tearsheet, rayos X) salen ya; las de las
+    // pestañas inactivas (historial, previsión, dividendos, movimientos,
+    // patrimonio) esperan a que el resumen resuelva en vez de competir con
+    // él y con el gráfico por el backend (9 lecturas a la vez). El documento
+    // ya espera solo al resumen, así que al devolverlo esas lecturas acaban
+    // de salir y cada panel sigue desenvoviendo la suya en su <Suspense>.
+    // Si el resumen falla, la página degrada al aviso y no se lanzan.
+    const afterSummary = <T,>(load: () => Promise<{ value: T; error: string | null }>, skipped: T) =>
+      summaryPromise.then((result) => (result.value ? load() : { value: skipped, error: null as string | null }));
+    const historyPromise = afterSummary(() => getPortfolioHistory(userId, historyKind, offset, HISTORY_PAGE_SIZE).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: { items: [], total: 0, hasMore: false, nextOffset: null, kind: historyKind, offset, limit: HISTORY_PAGE_SIZE } as Awaited<ReturnType<typeof getPortfolioHistory>>, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadTransactionsFailed') })), { items: [], total: 0, hasMore: false, nextOffset: null, kind: historyKind, offset, limit: HISTORY_PAGE_SIZE } as Awaited<ReturnType<typeof getPortfolioHistory>>);
     // Un fallo al pedir los factores no son cinco ceros: son cinco fatores
     // desconocidos, y la UI los pinta como "no disponible" en vez de
     // "0,00", que es lo que se veia cuando el backend no respondia.
@@ -100,15 +110,15 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
     // el «sin historial» es una respuesta 200 con métricas null, no un throw.
     const tearsheetPromise = getPortfolioTearsheetStrict(userId).then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadTearsheetFailed') }));
     // La previsión es lectura tolerante: un fallo deja la pestaña con aviso, nunca rompe la página.
-    const forecastPromise = getPortfolioForecast().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadForecastFailed') }));
+    const forecastPromise = afterSummary(() => getPortfolioForecast().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadForecastFailed') }), null);
     // La proyección de dividendos también es lectura tolerante: un fallo
     // deja la pestaña con aviso, nunca rompe la página.
-    const dividendsPromise = getPortfolioDividendProjection().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadDividendsFailed') }));
+    const dividendsPromise = afterSummary(() => getPortfolioDividendProjection().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.page.loadDividendsFailed') }), null);
     // El digest de movimientos es lectura tolerante: un fallo deja su bloque
     // con aviso, nunca rompe la página ni el historial.
-    const movesPromise = getPortfolioMoves().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: ti('portfolio.page.loadMovesFailed') }));
+    const movesPromise = afterSummary(() => getPortfolioMoves().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: ti('portfolio.page.loadMovesFailed') }), null);
     const xrayPromise = getPortfolioXray().then((value) => ({ value, error: null as string | null })).catch(() => ({ value: null, error: null as string | null }));
-    const wealthPromise = getPortfolioWealth().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.wealth.loadError') }));
+    const wealthPromise = afterSummary(() => getPortfolioWealth().then((value) => ({ value, error: null as string | null })).catch((error) => ({ value: null, error: error instanceof Error ? backendMessage(error.message, locale) : ti('portfolio.wealth.loadError') }), null);
     // El aviso de lectura parcial también se calcula sin bloquear: aparece
     // solo cuando alguna lectura tolerante ha fallado.
     const partialMessagePromise = Promise.all([historyPromise, scoresPromise, tearsheetPromise]).then(([historyResult, scoresResult, tearsheetResult]) => {
@@ -165,7 +175,7 @@ async function PortfolioPageContent({ searchParams }: PortfolioPageProps, ssr: S
       partialMessage={tolerant.partialMessage}
       hubIndex={<HubChildren hubHref="/portfolio" compact />}
     />
-    <ValuationSummaryGrid quotes={summary.holdings.map(h => ({ symbol: h.symbol, price: h.currentPrice, currency: h.nativeCurrency, quantity: h.quantity, priceAsOf: h.asOf ?? null }))} />
+    <PortfolioValuationSummaryGrid quotes={summary.holdings.map(h => ({ symbol: h.symbol, price: h.currentPrice, currency: h.nativeCurrency, quantity: h.quantity, priceAsOf: h.asOf ?? null }))} />
     </>
   );
 }
