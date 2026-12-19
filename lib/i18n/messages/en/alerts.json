@@ -228,7 +228,8 @@
     "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "groupSeverityInfo": "Info",
     "openSummary": "In this list, {count} not closed: {summary}",
-    "severityInfo": "Active rules are your configuration; this inbox holds events that already happened and are still not closed, including from previous days. The bell and “To review” count only open critical or high-priority events, not rules. Home shows the priority alerts or, if there are none, your active rules (which are not alerts or events) and their number, not this accumulated total. Critical means adverse risk to review today only: material positive news is at most high, neutral news at most medium, and a favourable resolution that closes the risk is medium. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. The order is by severity (critical first); within a level, your holdings come first and, inside each group, the most recent. The full history also includes events that are already closed."
+    "severityInfo": "Active rules are your configuration; this inbox holds events that already happened and are still not closed, including from previous days. The bell and “To review” count only open critical or high-priority events, not rules. Home shows the priority alerts or, if there are none, your active rules (which are not alerts or events) and their number, not this accumulated total. Critical means adverse risk to review today only: material positive news is at most high, neutral news at most medium, and a favourable resolution that closes the risk is medium. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. The order is by severity (critical first); within a level, your holdings come first and, inside each group, the most recent. The full history also includes events that are already closed.",
+    "updating": "Updating… showing the last confirmed inbox; if the read fails, the notice with retry will stay."
   },
   "confirm": {
     "title": "Delete alert",
@@ -445,7 +446,8 @@
     "bulkSnooze": "Pause selected",
     "bulkDelete": "Delete selected",
     "clearSelection": "Clear selection",
-    "bulkProgress": "Processing {done} of {total}…"
+    "bulkProgress": "Processing {done} of {total}…",
+    "filterActionable": "Actionable"
   },
   "retryAll": "Retry everything",
   "compound": {
