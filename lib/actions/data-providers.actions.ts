@@ -9,8 +9,11 @@ export type DataProviderView = {
     name: string;
     auth_location: string;
     license_note: string | null;
+    requires_secret?: boolean;
     api_key_configured: boolean;
     api_key_last4: string | null;
+    api_secret_configured?: boolean;
+    api_secret_last4?: string | null;
     categories?: string[];
 };
 
@@ -29,11 +32,18 @@ export async function getDataProviders(): Promise<DataProvidersList> {
 export async function saveDataProviderKey(
     providerId: string,
     apiKey: string,
+    apiSecret?: string,
 ): Promise<DataProviderView> {
     await requireAuthenticatedUser();
     return researchRequest<DataProviderView>(
         `/api/settings/providers/${encodeURIComponent(providerId)}`,
-        { method: 'PUT', body: JSON.stringify({ api_key: apiKey }) },
+        {
+            method: 'PUT',
+            body: JSON.stringify({
+                api_key: apiKey,
+                ...(apiSecret ? { api_secret: apiSecret } : {}),
+            }),
+        },
     );
 }
 
