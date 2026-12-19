@@ -9,20 +9,20 @@ paridad inventada, historial único con filtros/paginación/ISIN, privacidad
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import Session
 
 import main
 from app.core import auth as auth_module
 from app.core.database import Base, SessionLocal, init_db
 from app.core.local_date import local_today
-from app.models import Company, Tenant, Transaction
+from app.models import Company, Portfolio, Tenant, Transaction
 from app.services.investment_plan_service import InvestmentPlanService
 from app.services.personal_finance_service import PersonalFinanceService
 from app.services.portfolio_history_service import PortfolioHistoryService
@@ -455,6 +455,66 @@ def test_history_pagination_is_stable_and_tenant_scoped(engine):
     empty = service.history(db_b, kind="all", limit=50, offset=0)
     assert empty == {"items": [], "total": 0, "has_more": False, "next_offset": None}
     db_b.close()
+
+
+@pytest.mark.parametrize("kind", ["buy", "sell"])
+def test_history_trade_filters_limit_keys_in_sql_with_stable_tenant_order(engine, kind):
+    db, _ = _tenant_session(engine, "history-page-owner")
+    other_db, _ = _tenant_session(engine, "history-page-other")
+    day = date(2026, 2, 12)
+    early = datetime(2026, 2, 12, 8)
+    late = datetime(2026, 2, 12, 10)
+
+    def add_trade(session, portfolio_id, action, created_at, trade_date=day):
+        row = Transaction(
+            portfolio_id=portfolio_id, trade_date=trade_date, created_at=created_at,
+            action=action, quantity=Decimal("1"), price=Decimal("50"), currency="EUR",
+        )
+        session.add(row)
+        session.flush()
+        return row.id
+
+    with db, other_db:
+        first = Portfolio(name="Primera", base_currency="EUR")
+        second = Portfolio(name="Segunda", base_currency="EUR")
+        db.add_all([first, second])
+        db.flush()
+        old = add_trade(db, first.id, kind, late, date(2026, 2, 11))
+        earlier = add_trade(db, second.id, kind, early)
+        lower_id = add_trade(db, first.id, kind, late)
+        higher_id = add_trade(db, second.id, kind, late)
+        add_trade(db, second.id, "sell" if kind == "buy" else "buy", late)
+        db.commit()
+        foreign = Portfolio(name="Ajena", base_currency="EUR")
+        other_db.add(foreign)
+        other_db.flush()
+        add_trade(other_db, foreign.id, kind, late)
+        other_db.commit()
+
+        key_queries = []
+
+        def capture_keys(_connection, _cursor, statement, parameters, _context, _executemany):
+            sql = " ".join(statement.lower().split())
+            if sql.startswith("select transactions.id, transactions.trade_date, transactions.created_at from transactions"):
+                key_queries.append((sql, parameters))
+
+        event.listen(engine, "before_cursor_execute", capture_keys)
+        try:
+            service = PortfolioHistoryService()
+            head = service.history(db, kind=kind, limit=2, offset=0)
+            tail = service.history(db, kind=kind, limit=2, offset=2)
+            end = service.history(db, kind=kind, limit=2, offset=4)
+        finally:
+            event.remove(engine, "before_cursor_execute", capture_keys)
+
+        assert [item["id"] for item in head["items"]] == [higher_id, lower_id]
+        assert [item["id"] for item in tail["items"]] == [earlier, old]
+        assert (head["total"], head["has_more"], head["next_offset"]) == (4, True, 2)
+        assert (tail["total"], tail["has_more"], tail["next_offset"]) == (4, False, None)
+        assert end == {"items": [], "total": 4, "has_more": False, "next_offset": None}
+        assert len(key_queries) == 3
+        assert all("limit ? offset ?" in sql for sql, _parameters in key_queries)
+        assert [parameters[-2:] for _, parameters in key_queries] == [(2, 0), (2, 2), (2, 4)]
 
 
 def test_privacy_export_includes_personal_finance_own_tenant_only(engine, monkeypatch):
