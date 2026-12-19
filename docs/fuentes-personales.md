@@ -1,7 +1,8 @@
 # Fuentes personales (claves propias de datos)
 
 Ajustes → Conexiones → **Fuentes personales**: cada espacio puede guardar
-su propia clave de nueve fuentes de datos. La clave se guarda cifrada
+su propia clave de catorce fuentes de datos (Alpaca pide par clave+secreto,
+cada uno cifrado en su columna). La clave se guarda cifrada
 (Fernet/MultiFernet, misma política que las claves LLM), solo la ve el
 propietario del espacio y ninguna respuesta la devuelve: la vista pública
 es `configured + last4`. Sustituir es pegar otra: la revisión avisa de que la anterior **sigue
@@ -24,13 +25,14 @@ de GerarAI, **no revoca la clave en el proveedor** (eso se hace en su web).
   namespace `t<tenant>:k<hash(clave)>` y nunca se sirven a otro espacio.
   La identidad viaja firmada (cabeceras de `researchRequest`); la clave
   viaja en el cuerpo de la petición, nunca en una URL.
-- Importación pegando: solo líneas `NOMBRE=clave` de las nueve fuentes en
+- Importación pegando: solo líneas `NOMBRE=clave` de las catorce fuentes en
   un campo vacío. Cualquier otra línea (un `.env` completo, secretos
-  ajenos) se rechaza y su valor no se conserva.
+  ajenos, el secreto de Alpaca) se rechaza y su valor no se conserva:
+  el secreto de Alpaca se pega en su propio campo.
 
 ## Tabla por fuente
 
-Clasificación verificada contra el código el 2026-12-16 (consumidores de
+Clasificación verificada contra el código el 2026-12-19 (consumidores de
 `resolve_provider_key` / `client_for_tenant`).
 
 | Fuente | Alta oficial | Con clave del espacio | Sin clave |
@@ -42,12 +44,21 @@ Clasificación verificada contra el código el 2026-12-16 (consumidores de
 | FMP | site.financialmodelingprep.com/register | Activa: refresco FMP de ficha (`client_for_tenant`) | Sin contraste personal (fallback global si hay) |
 | Finnhub | finnhub.io/register | Activa: backfill de perfiles del espacio | Sin cuota personal (fallback global si hay) |
 | Tiingo | tiingo.com/account/api/token | Manual: actor `ingest_benchmark_etfs` sin cron | Se mantiene la serie pública DTB3; ETF de referencia sin ingerir |
-| Twelve Data | twelvedata.com/register | Manual: actor `ingest_twelvedata_fx` sin cron | Se omite la ingesta |
+| Twelve Data | twelvedata.com/register | Activa: precio de ficha EE. UU. (`/quote`, 1 crédito por consulta) en la sesión del dueño + ingesta FX manual sin cron | Precio con Yahoo; se omite la ingesta |
+| Alpaca | app.alpaca.markets (API Keys) | Activa: precio de ficha EE. UU. con clave+secreto; IEX gratis (una bolsa) o SIP consolidado si el plan lo incluye, solo en la sesión del dueño y sin caché compartida | Precio con Yahoo |
 | Alpha Vantage | alphavantage.co/support/#api-key | **Solo se guarda**: `client_for_tenant` existe sin consumidor (solo cuota en salud) | Sin cuota personal |
 
 Licencias de planes gratis: FMP, Finnhub, Tiingo y Twelve Data limitan el
 uso a personal/interno; la UI muestra la nota antes de guardar y los datos
-traídos con la clave de un espacio no se sirven a otros.
+traídos con la clave de un espacio no se sirven a otros. Alpaca gratis da
+tiempo real solo de IEX; el SIP consolidado es de pago en Alpaca y la
+ficha declara el feed que respondió («Alpaca IEX, una bolsa (tu clave)»
+o «Alpaca SIP consolidado (tu clave)») junto a la hora del dato. El
+precio BYOK nunca entra en la caché compartida ni en BD: solo una copia
+privada en memoria por espacio durante 10 s. Twelve Basic: 8
+créditos/min y 800/día; con la ficha abierta sondeando cada 20 s se
+gasta 1 crédito por sondeo si no hay Alpaca (unas 4,4 h de ficha al día
+antes de agotar el cupo diario gratis).
 
 ## Limitaciones conocidas
 
@@ -58,8 +69,10 @@ traídos con la clave de un espacio no se sirven a otros.
   una, comprobar la cobertura sin ella en un entorno de prueba. Revisar WACC y series
   macro para FRED, flujos de energía para EIA, contraste financiero para FMP y perfiles,
   noticias y cotizaciones para Finnhub. NewsAPI y Marketaux aún no admiten claves por espacio.
-- OpenFIGI, Tiingo y Twelve Data dependen de lanzamientos manuales; no hay
-  cron que los alimente por guardar la clave.
+- OpenFIGI y Tiingo dependen de lanzamientos manuales; no hay cron que
+  los alimente por guardar la clave. El precio BYOK (Alpaca/Twelve) solo
+  cubre listados EE. UU. pelados en la ficha; cartera/watchlist siguen
+  con Yahoo.
 - No hay sonda de validez al guardar: una clave errónea se descubre en el
   primer consumo (429/401 del proveedor), no en Ajustes.
 
