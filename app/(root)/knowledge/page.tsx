@@ -229,13 +229,19 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   }
   const { collections, documents, principles, jobs } = library;
   // Una sola búsqueda: el mismo ?q= busca por título/autor/ticker (arriba,
-  // getKnowledgeLibrary) Y dentro del texto (motor universal, /search). Si el
-  // motor de texto falla, la lista por título sigue pintando: nunca un crash
-  // de página por la segunda búsqueda. Los filtros valen para ambos bloques.
+  // getKnowledgeLibrary) Y dentro del texto de la Biblioteca. El motor es
+  // el universal, pero acotado a fragmentos de Biblioteca listos: sin el
+  // acotado traía filings SEC y demás corpus de empresas a esta pantalla,
+  // que no es «buscar en todo» (eso vive en /search). Si el motor de
+  // texto falla, la lista por título sigue pintando: nunca un crash de
+  // página por la segunda búsqueda. Los filtros valen para ambos bloques.
   let textSearch: Awaited<ReturnType<typeof searchResearchLibrary>> | null = null;
   if (searchQuery) {
     try {
-      textSearch = await searchResearchLibrary({ query: searchQuery, docType, docLang });
+      textSearch = await searchResearchLibrary({
+        query: searchQuery, docType, docLang,
+        entityTypes: 'knowledge_chunk', statuses: 'ready',
+      });
     } catch (error) {
       console.error('[knowledge] text search failed, title search still shown', error);
     }
