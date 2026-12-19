@@ -212,15 +212,16 @@ def test_value_per_share_faltante_no_diluye():
     assert result.dilution is None
 
 
-def test_precio_muy_bajo_acota_el_precio_de_emision_al_suelo():
-    """issuance_price = max(precio*0.85, 0.1): con precio ~0 no se divide por cero."""
+def test_precio_muy_bajo_conserva_el_descuento_proporcional_de_emision():
+    """El precio de emisión no debe superar la cotización por un suelo fijo."""
     result = estimate_funding_gap(
         _snapshot_completo(cash_and_equivalents=0.0),
         current_price=0.01,
         value_per_share=0.01,
     )
     assert result.dilution is not None
-    assert result.dilution["new_shares"] == pytest.approx(result.funding_gap / 0.1)
+    assert result.issuance_price == pytest.approx(0.0085)
+    assert result.dilution["new_shares"] == pytest.approx(result.funding_gap / 0.0085)
 
 
 def test_caja_negativa_amplia_el_hueco():
