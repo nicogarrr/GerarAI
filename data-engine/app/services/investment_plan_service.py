@@ -645,6 +645,7 @@ class InvestmentPlanService:
         # dos meses: rebalancear a ciegas fiscalmente.
         fiscal_positions: dict[str, dict] = {}
         positions_total = Decimal("0")
+        gross_exposure = Decimal("0")
         for position, company in positions:
             # Cifra unica (r19/r20): el mismo helper que Inicio/Cartera.
             # Antes solo valia ``market_value_base`` tal cual: una posicion
@@ -654,7 +655,17 @@ class InvestmentPlanService:
             # divisa se sumaba rotulado en la base, y un corto (valor
             # negativo) se saltaba en silencio inflando el total y todos
             # los pesos frente a Inicio.
+            # Fila cerrada (cantidad 0) con valor rancio: no es una posicion
+            # (misma regla canonica que Cartera/Inicio); incluirla inflaba el
+            # denominador neto y el bruto frente a esas pantallas.
+            quantity = Decimal(str(position.quantity or 0))
+            if quantity == 0:
+                continue
             value = position_base_value(position, portfolio.base_currency)
+            if value is not None and (value == 0 or (value < 0) != (quantity < 0)):
+                # Largo con valor <= 0 o corto con valor > 0: dato imposible,
+                # no un corto real. Fuera de pesos y total, sin fingir FX.
+                continue
             if value is None:
                 # F368: una posicion sin valor en divisa base no se descarta en
                 # silencio: se registra y la cobertura pasa a parcial.
@@ -669,6 +680,7 @@ class InvestmentPlanService:
                 )
                 continue
             positions_total += value
+            gross_exposure += abs(value)
             sector = company.sector or "Unknown"
             if sector not in by_label:
                 sector_order.append(sector)
@@ -716,10 +728,24 @@ class InvestmentPlanService:
                 f"ticker:{ticker}" for ticker in tickers_by_sector[sector] if f"ticker:{ticker}" in by_label
             )
         ordered_labels.extend(label for label in by_label if label.startswith("asset_class:"))
+        # Dos denominadores, rotulados, nunca mezclados: el neto
+        # (posiciones firmadas + caja/deuda) es la base de los objetivos del
+        # plan --incluida la clase Caja-- y de desviaciones/sugerencias; el
+        # bruto (suma de |posicion|, sin caja) es la base del reparto de
+        # Cartera/Inicio/Riesgo. Sin declarar la base, el mismo ticker
+        # pesaba distinto en Plan y en Cartera sin explicacion. Con
+        # cobertura parcial el bruto seria una suma incompleta: no se
+        # publica (misma regla que gross_weight_pct).
         current_weights = {
             label: float((by_label[label] / total * 100).quantize(Decimal("0.01")))
             for label in ordered_labels
             if total > 0
+        }
+        gross_complete = gross_exposure > 0 and not any(m.get("kind") == "position" for m in missing_fx)
+        current_weights_gross = {
+            label: float((by_label[label] / gross_exposure * 100).quantize(Decimal("0.01")))
+            for label in ordered_labels
+            if gross_complete and not label.startswith("asset_class:")
         }
 
         targets = (plan.target_allocations or []) if plan is not None else []
@@ -877,6 +903,12 @@ class InvestmentPlanService:
             "cash_base": float(cash_total.quantize(Decimal("0.01"))),
             "missing_fx": missing_fx,
             "current_weights": current_weights,
+            "weights_basis": "net_portfolio_value",
+            "current_weights_gross": current_weights_gross,
+            "gross_weights_basis": "gross_positions_excluding_cash",
+            "gross_exposure_base": (
+                float(gross_exposure.quantize(Decimal("0.01"))) if gross_complete else None
+            ),
             "deviations": deviations,
             "suggestions": suggestions,
             "underweight_gaps": underweight_gaps,
