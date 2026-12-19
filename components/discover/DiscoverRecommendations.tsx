@@ -103,13 +103,27 @@ export default async function DiscoverRecommendations() {
                             : null;
                         return (
                             <li key={pick.symbol} className="py-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_96px]">
-                                <Link href={`/research/${encodeURIComponent(pick.symbol)}`} className="group flex items-start justify-between gap-3">
-                                    <span className="flex min-w-0 items-start gap-2">
-                                        <span className="min-w-0">
-                                            <span className="block text-base font-semibold text-teal-300 group-hover:text-teal-200">{pick.symbol}</span>
-                                            <span className="block truncate text-sm text-gray-400" title={companyDisplayName(pick.company, pick.symbol, locale)}>{companyDisplayName(pick.company, pick.symbol, locale)}</span>
+                                <Link href={`/research/${encodeURIComponent(pick.symbol)}`} className="group grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1">
+                                    <span className="min-w-0">
+                                        <span className="block wrap-anywhere text-base font-semibold text-teal-300 group-hover:text-teal-200">{pick.symbol}</span>
+                                        {/* Nombre entero en movil (retest 19-dic: truncado
+                                            junto a la puntuacion): envuelve en vez de
+                                            cortarse con puntos suspensivos. */}
+                                        <span className="block wrap-anywhere text-sm text-gray-400" title={companyDisplayName(pick.company, pick.symbol, locale)}>{companyDisplayName(pick.company, pick.symbol, locale)}</span>
+                                    </span>
+                                    <span className="shrink-0 rounded-lg border border-teal-500/20 bg-teal-500/10 px-2.5 py-1 text-right">
+                                        <span className="block text-2xl font-bold tabular-nums text-teal-300">{Number.isFinite(pick.score) && pick.score >= 0 && pick.score <= 100 ? fmt.formatNumber(pick.score, { maximumFractionDigits: 1 }) : fmt.na}</span>
+                                        <span className="block text-sm text-gray-400">{t('discover.recommendations.scoreLabel')} · {pick.grade}</span>
+                                    </span>
+                                    {/* Motivo y confianza a ancho completo bajo
+                                        nombre+puntuacion en movil: en la columna
+                                        estrecha junto a la nota el texto quedaba
+                                        en ~55% del ancho (retest 19-dic). Desde sm
+                                        vuelve a la columna del nombre, como antes. */}
+                                    {why || confidence !== null ? (
+                                        <span className="col-span-2 min-w-0 sm:col-span-1">
                                             {why ? (
-                                                <span className="mt-0.5 block whitespace-normal wrap-anywhere text-sm leading-relaxed text-gray-300">{reasonDisplayText(why.text, locale)}</span>
+                                                <span className="block whitespace-normal wrap-anywhere text-sm leading-relaxed text-gray-300">{reasonDisplayText(why.text, locale)}</span>
                                             ) : null}
                                             {confidence !== null ? (
                                                 <span className="mt-1 block text-sm text-gray-400">
@@ -117,11 +131,7 @@ export default async function DiscoverRecommendations() {
                                                 </span>
                                             ) : null}
                                         </span>
-                                    </span>
-                                    <span className="shrink-0 rounded-lg border border-teal-500/20 bg-teal-500/10 px-2.5 py-1 text-right">
-                                        <span className="block text-2xl font-bold tabular-nums text-teal-300">{Number.isFinite(pick.score) && pick.score >= 0 && pick.score <= 100 ? fmt.formatNumber(pick.score, { maximumFractionDigits: 1 }) : fmt.na}</span>
-                                        <span className="block text-sm text-gray-400">{t('discover.recommendations.scoreLabel')} · {pick.grade}</span>
-                                    </span>
+                                    ) : null}
                                 </Link>
                             </li>
                         );
