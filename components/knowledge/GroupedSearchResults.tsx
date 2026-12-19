@@ -71,13 +71,28 @@ export function GroupedSearchResults({
             <Badge>{entityTypeDisplay(group.results[0]?.entity_type ?? '', t)}</Badge>
             {group.ticker ? <Badge variant="outline">{group.ticker}</Badge> : null}
             {group.collection ? <Badge variant="outline">{group.collection}</Badge> : null}
+            {group.results[0]?.author ? <Badge variant="outline">{group.results[0].author}</Badge> : null}
           </div>
           <GroupHeading group={group} query={query} />
           <div className="mt-2 grid gap-3">
             {group.results.slice(0, preview).map((result) => (
               <div className="min-w-0" key={`${result.entity_type}-${result.entity_id}`}>
                 <p className="line-clamp-5 whitespace-pre-wrap text-sm leading-6 text-gray-300">{result.text}</p>
-                <p className="mt-1 text-sm text-gray-400">{sourceTierDisplay(result.source_tier, t)}</p>
+                {/* Fuente visible y estado de índice coherentes: el
+                    fragmento se encontró por texto; si aún no está en el
+                    índice que responde preguntas se dice, en vez de
+                    contradecir la insignia del documento. */}
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400">
+                  <span>{sourceTierDisplay(result.source_tier, t)}</span>
+                  {result.semantic_indexed === false ? (
+                    <span>{t('knowledge.search.fragmentIndexPending')}</span>
+                  ) : null}
+                  {result.source_url && /^https?:\/\//i.test(result.source_url) ? (
+                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href={result.source_url} rel="noreferrer" target="_blank">
+                      {t('knowledge.search.sourceLink')}
+                    </a>
+                  ) : null}
+                </p>
               </div>
             ))}
           </div>
