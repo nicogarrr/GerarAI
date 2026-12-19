@@ -273,6 +273,7 @@
     "testHelp": "Esta prueba comprueba tu clave API propia, no el proveedor de GerarAI.",
     "testHelpReady": " Consulta la conexión sin generar texto ni consumir tokens.",
     "testHelpNoKey": " Introduce una clave para habilitarla. No necesitas una clave propia para usar la IA de GerarAI.",
+    "saveNeedsKey": "Introduce tu clave API para guardar esta configuración: sin ella, guardar apagaría la IA de tu cuenta en vez de seguir con la de GerarAI.",
     "saving": "Guardando...",
     "testing": "Probando...",
     "test": "Probar conexión",

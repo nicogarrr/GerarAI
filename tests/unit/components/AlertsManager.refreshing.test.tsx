@@ -135,6 +135,31 @@ it('un refresco de fondo conserva la bandeja exacta y sus contadores hasta que l
     expect(screen.queryByRole('heading', { name: /^MSFT\b/ })).not.toBeInTheDocument();
 });
 
+// Regresión: tras un error de carga sin página exacta (motor caído), el
+// tick de 60 s / evento online de la campana se descartaba por la guarda
+// !loadError y la bandeja quedaba bloqueada hasta recargar a mano, aunque
+// el motor ya hubiera vuelto.
+it('el refresco de la campana recupera la bandeja tras un error de carga', async () => {
+    mocks.overview.mockClear();
+    mocks.inbox.mockClear();
+    mocks.channels.mockResolvedValue({ telegramSubs: null, emailStatus: null, pushStatus: null });
+    mocks.overview
+        .mockResolvedValueOnce({ result: { ok: false, cause: 'offline' }, telegramStatus: null, recent: [] })
+        .mockResolvedValueOnce({
+            result: { ok: true, alerts: [rule] }, telegramStatus: null, recent: exact, page: pageMeta(1, 1),
+        });
+    render(<AlertsManager userId="test-user-refresh-recovery" deliveryChannels={<button>Canales</button>} />);
+    expect(await screen.findByRole('button', { name: 'Reintentar todo' })).toBeVisible();
+    expect(screen.queryByTestId('triggered-severity-summary')).not.toBeInTheDocument();
+
+    await act(async () => {
+        window.dispatchEvent(new Event('gerarai:alert-inbox-refresh'));
+    });
+    expect(await screen.findByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
+    expect(mocks.overview).toHaveBeenCalledTimes(2);
+    expect(mocks.inbox).not.toHaveBeenCalled();
+});
+
 // Mientras el total se calcula, Reconocer/Descartar no quedan en gris:
 // actúan sobre la muestra y la bandeja exacta se relee ya triada.
 it('con el total calculando, descartar sobre la muestra funciona y relee la exacta', async () => {

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LlmSettings } from '@/lib/actions/llm-settings.actions';
 vi.mock('@/lib/actions/llm-settings.actions', () => ({
@@ -7,6 +7,7 @@ vi.mock('@/lib/actions/llm-settings.actions', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import LlmSettingsForm from '@/components/settings/LlmSettingsForm';
+import { saveLlmSettings } from '@/lib/actions/llm-settings.actions';
 
 const base: LlmSettings = {
     source: 'platform', status: 'platform', provider: 'opencode-go', model: 'model',
@@ -35,5 +36,41 @@ describe('aviso «tu IA, tu clave»', () => {
     it('con clave propia guardada el aviso desaparece', () => {
         render(<LlmSettingsForm initial={{ ...base, source: 'tenant', status: 'tenant', api_key_configured: true, billing_scope: 'tenant' }} />);
         expect(screen.queryByText(/Tu IA, tu clave/)).not.toBeInTheDocument();
+    });
+});
+
+// Guardar crea la fila del tenant y con fila la plataforma ya no pone su
+// clave: guardar desde plataforma sin clave dejaba la IA apagada en
+// missing_key sin camino de vuelta, aunque se desmarcara «usar esta
+// configuración».
+describe('guardar sin clave no apaga la IA de la cuenta', () => {
+    it('desde plataforma, Guardar exige clave y teclearla lo habilita', () => {
+        const { container } = render(<LlmSettingsForm initial={base} />);
+        const save = screen.getByRole('button', { name: 'Guardar' });
+        expect(save).toBeDisabled();
+        expect(screen.getByText(/Introduce tu clave API para guardar/)).toBeVisible();
+        fireEvent.submit(container.querySelector('form')!);
+        expect(saveLlmSettings).not.toHaveBeenCalled();
+        // Desmarcar «usar esta configuración» no salva: la fila se crearía
+        // igual y la plataforma dejaría de poner su clave.
+        fireEvent.click(screen.getByRole('checkbox', { name: /Usar esta configuración/ }));
+        expect(save).toBeDisabled();
+        fireEvent.change(container.querySelector('#llm-api-key')!, { target: { value: 'sk-propia' } });
+        expect(save).toBeEnabled();
+        expect(screen.queryByText(/Introduce tu clave API para guardar/)).not.toBeInTheDocument();
+    });
+
+    it('borrar la clave guardada desactiva la IA propia y una clave nueva la reactiva', () => {
+        const { container } = render(
+            <LlmSettingsForm initial={{ ...base, source: 'tenant', status: 'tenant', api_key_configured: true, api_key_last4: '1234', billing_scope: 'tenant' }} />,
+        );
+        const useOwn = screen.getByRole('checkbox', { name: /Usar esta configuración/ });
+        expect(useOwn).toBeChecked();
+        fireEvent.click(screen.getByRole('checkbox', { name: /Borrar la clave guardada/ }));
+        expect(useOwn).not.toBeChecked();
+        expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled();
+        fireEvent.change(container.querySelector('#llm-api-key')!, { target: { value: 'sk-nueva' } });
+        expect(useOwn).toBeChecked();
+        expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled();
     });
 });

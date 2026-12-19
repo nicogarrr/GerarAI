@@ -276,6 +276,19 @@ export default function RadarDcaView() {
         ? result.coverage.invalid + result.coverage.stale + implausibleCount + pennyCount
         : 0;
     const qualityExcluded = qualityClear ? result?.excluded?.quality : null;
+    // El vacío solo es «por calidad» si ese paso dejó la lista a cero.
+    // filter_counts es la cadena real (buscador -> sector -> calidad ->
+    // fuera de cartera -> nivel): si calidad dejó filas y vació el nivel
+    // o «fuera de cartera», culpar a calidad mandaba a quitar el filtro
+    // equivocado. Sin filter_counts (servidor antiguo) manda quality_base;
+    // sin ninguno de los dos se conserva la lectura anterior.
+    const qualityEmptied = qualityClear && (result?.excluded?.quality ?? 0) > 0 && (
+        result?.filter_counts
+            ? result.filter_counts.after_quality === 0
+            : result?.excluded?.quality_base != null
+                ? (result.excluded.quality ?? 0) >= result.excluded.quality_base
+                : true
+    );
     const loading = active === null;
     const error = active?.kind === 'error'
         ? t('propicks.radarDca.unavailable')
@@ -532,7 +545,7 @@ export default function RadarDcaView() {
                                     stale: result.coverage.stale,
                                     implausible: result.excluded?.implausible ?? result.coverage.implausible ?? 0,
                                 })
-                                : qualityClear && (result.excluded?.quality ?? 0) > 0
+                                : qualityEmptied
                                     // El filtro de calidad dejó la lista a
                                     // cero: decir cuántos cayeron por
                                     // calidad/liquidez. Con otros filtros

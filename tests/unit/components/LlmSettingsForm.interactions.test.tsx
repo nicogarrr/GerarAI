@@ -50,6 +50,12 @@ beforeEach(() => {
     for (const fn of Object.values(mocks)) fn.mockReset();
 });
 
+// Desde plataforma, guardar exige clave propia: sin ella la fila del
+// tenant apagaría la IA de la cuenta (ver LlmSettingsForm.byok.test.tsx).
+const typeOwnKey = (container: HTMLElement) => {
+    fireEvent.change(container.querySelector('#llm-api-key')!, { target: { value: 'sk-propia' } });
+};
+
 describe('statusMessage', () => {
     it('plataforma desactivada, tenant sin clave y estado no reconocido', () => {
         expect(statusMessage({ ...base, status: 'disabled' })).not.toBe(statusMessage(base));
@@ -66,6 +72,7 @@ describe('interacciones del formulario LLM', () => {
         const { container } = render(<LlmSettingsForm initial={base} />);
         const form = container.querySelector('form');
         expect(form).toBeTruthy();
+        typeOwnKey(container);
         fireEvent.submit(form!);
         await waitFor(() => expect(mocks.saveLlmSettings).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
@@ -75,6 +82,7 @@ describe('interacciones del formulario LLM', () => {
     it('guardar con error lo muestra sin cambiar el estado', async () => {
         mocks.saveLlmSettings.mockRejectedValueOnce(new Error('fallo'));
         const { container } = render(<LlmSettingsForm initial={base} />);
+        typeOwnKey(container);
         fireEvent.submit(container.querySelector('form')!);
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent('fallo');
@@ -85,8 +93,10 @@ describe('interacciones del formulario LLM', () => {
     it('el aviso de fallo al guardar se limpia al reintentar con éxito', async () => {
         mocks.saveLlmSettings.mockRejectedValueOnce(new Error('fallo')).mockResolvedValueOnce({ ...base, source: 'tenant', status: 'tenant' });
         const { container } = render(<LlmSettingsForm initial={base} />);
+        typeOwnKey(container);
         fireEvent.submit(container.querySelector('form')!);
         await screen.findByRole('alert');
+        typeOwnKey(container);
         fireEvent.submit(container.querySelector('form')!);
         await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
         expect(screen.queryByRole('alert')).toBeNull();
@@ -99,6 +109,7 @@ describe('interacciones del formulario LLM', () => {
         try {
             mocks.saveLlmSettings.mockRejectedValueOnce(new Error('Failed to find Server Action'));
             const { container } = render(<LlmSettingsForm initial={base} />);
+            typeOwnKey(container);
             fireEvent.submit(container.querySelector('form')!);
             await screen.findByRole('alert');
             fireEvent.click(screen.getByRole('button', { name: createTranslator('es')('errors.friendly.reload') }));
@@ -111,6 +122,7 @@ describe('interacciones del formulario LLM', () => {
     it('un fallo que no es de cliente desfasado no ofrece Recargar', async () => {
         mocks.saveLlmSettings.mockRejectedValueOnce(new Error('fallo'));
         const { container } = render(<LlmSettingsForm initial={base} />);
+        typeOwnKey(container);
         fireEvent.submit(container.querySelector('form')!);
         await screen.findByRole('alert');
         expect(screen.queryByRole('button', { name: createTranslator('es')('errors.friendly.reload') })).toBeNull();
@@ -119,6 +131,7 @@ describe('interacciones del formulario LLM', () => {
     it('en inglés el aviso de fallo está en inglés', async () => {
         mocks.saveLlmSettings.mockRejectedValueOnce(new TypeError('Failed to fetch'));
         const { container } = render(<LocaleProvider locale="en"><LlmSettingsForm initial={base} /></LocaleProvider>);
+        typeOwnKey(container);
         fireEvent.submit(container.querySelector('form')!);
         const alert = await screen.findByRole('alert');
         expect(alert).toHaveTextContent(createTranslator('en')('errors.friendly.offline'));
@@ -128,6 +141,7 @@ describe('interacciones del formulario LLM', () => {
     it('un fallo de red se explica con el mensaje de conexión, no con el texto técnico', async () => {
         mocks.saveLlmSettings.mockRejectedValueOnce(new TypeError('Failed to fetch'));
         const { container } = render(<LlmSettingsForm initial={base} />);
+        typeOwnKey(container);
         fireEvent.submit(container.querySelector('form')!);
         const alert = await screen.findByRole('alert');
         expect(alert).not.toHaveTextContent('Failed to fetch');
