@@ -44,7 +44,7 @@ describe('dividend projection: backend texts in English', () => {
     for (const text of [...TEXTS, ...CONDITIONS]) {
       expect(SOURCE, text).toContain(text);
       expect(dividendProjectionText(text, 'en'), text).not.toMatch(SPANISH);
-      expect(dividendProjectionText(text, 'es')).toBe(text);
+      if (text !== TEXTS[0]) expect(dividendProjectionText(text, 'es')).toBe(text);
     }
     for (const template of TEMPLATES) {
       expect(SOURCE, template).toContain(template);
@@ -80,7 +80,10 @@ describe('dividend projection: backend texts in English', () => {
     expect(screen.getAllByText(/^Database domicile: GB; no verified withholding rate/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/^0% scenario = Cayman Islands law only/).length).toBeGreaterThan(0);
     expect(container.textContent).toContain('INGESTED · fmp');
-    expect(container.textContent).toContain('Declared with a future ex-date');
+    expect(container.textContent).toContain('Declared with a future ex-date according to the data provider (not verified against a primary source); it does not feed the replica.');
+    expect(container.textContent).toContain('Nov 14, 2026');
+    expect(container.textContent).toContain('pay N/A');
+    expect(container.textContent).toContain('$0.51 per share');
     expect(container.textContent).toContain('Covered subset:');
     const text = container.textContent ?? '';
     for (const spanish of ['Residencia fiscal', 'Domicilio en base', 'Escenario 0 %', 'INGESTADO', 'Declarado con', 'Subconjunto cubierto', 'Escenario condicionado']) {
@@ -88,8 +91,12 @@ describe('dividend projection: backend texts in English', () => {
     }
   });
 
-  it('in Spanish the backend texts are shown as sent', () => {
-    expect(dividendProjectionText(TEXTS[0], 'es')).toBe(TEXTS[0]);
+  it('shows the known upstream note in readable Spanish and keeps other caveats as sent', () => {
+    expect(dividendProjectionText(TEXTS[0], 'es')).toBe(
+      'Declarado con fecha ex-dividendo futura según el proveedor de datos (no verificado contra fuente primaria); no alimenta la réplica.',
+    );
+    expect(dividendProjectionText(`${TEXTS[0]} Nota adicional.`, 'es')).toBe(`${TEXTS[0]} Nota adicional.`);
+    expect(dividendProjectionText(`${TEXTS[0]} Nota adicional.`, 'en')).toBe(`${TEXTS[0]} Nota adicional.`);
     expect(dividendProjectionText('INGESTADO', 'es')).toBe('INGESTADO');
   });
 });

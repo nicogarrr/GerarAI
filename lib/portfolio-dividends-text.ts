@@ -69,6 +69,9 @@ const DIVIDEND_PROJECTION_EN: Record<string, string> = {
   [ES.ingested]: EN.ingested,
 };
 
+// Compatibilidad con el literal de la API: en la interfaz tampoco es un campo técnico en ES.
+const DECLARED_FUTURE_SOURCE = 'Declarado con ex_date futura según el proveedor de datos (no verificado contra fuente primaria); no alimenta la réplica.';
+
 const SUBSET_PREFIX = ES.subsetPrefix;
 const SUBSET_PREFIX_EN = EN.subsetPrefix;
 
@@ -85,6 +88,7 @@ const DB_DOMICILE = templateToRegex(ES.dbDomicileTemplate);
 const renderTemplate = (tpl: string, value: string) => tpl.replace(TEMPLATE_VAR, value);
 
 export function dividendProjectionText<T extends string | null | undefined>(text: T, locale: Locale): T | string {
+  if (text === DECLARED_FUTURE_SOURCE) return locale === 'en' ? EN.declaredFutureExDate : ES.declaredFutureExDate;
   if (locale !== 'en' || !text) return text;
   if (Object.hasOwn(DIVIDEND_PROJECTION_EN, text)) return DIVIDEND_PROJECTION_EN[text];
   if (text.startsWith(SUBSET_PREFIX)) {
