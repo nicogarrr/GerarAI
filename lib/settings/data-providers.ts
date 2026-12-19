@@ -22,8 +22,7 @@
  * - openfigi: solo el script manual `sync_instruments --enrich-openfigi`;
  *   sin clave funciona anónimo con límite menor.
  * - tiingo / twelvedata: actores de ingesta sin cron; solo si se encolan.
- * - fred: el conector usa la clave global o el CSV público
- *   `fredgraph.csv`; la clave del espacio aún no se consume.
+ * - fred: WACC usa la clave del espacio para la tasa libre de riesgo.
  * - alpha_vantage: `client_for_tenant` existe sin consumidor (solo cuota
  *   en la ruta de salud); la clave del espacio aún no se consume.
  */
@@ -43,7 +42,7 @@ export const DATA_PROVIDER_META: readonly DataProviderMeta[] = [
     {
         id: 'fred',
         signupUrl: 'https://fred.stlouisfed.org/docs/api/api_key.html',
-        usage: 'stored-only',
+        usage: 'active',
         envNames: ['FRED_API_KEY', 'FRED_KEY'],
     },
     {
