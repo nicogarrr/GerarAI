@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -302,8 +302,11 @@ describe('silenciar y reactivar', () => {
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Alerta reactivada'));
     });
 
-    it('fallo de red al silenciar: el Reintentar del toast usa la fecha actual', async () => {
-        api.setAlertSnooze.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue(baseAlert({ snoozedUntil: '2099-02-02T22:59:59.000Z' }));
+    it.each(['same', 'date', 'rule'] as const)('Reintentar solo repite el silencio original (%s)', async (change) => {
+        api.getUserAlertsResult.mockResolvedValue({
+            ok: true, alerts: [baseAlert(), baseAlert({ _id: '43', symbol: 'MSFT' })],
+        });
+        api.setAlertSnooze.mockRejectedValueOnce(new Error('Failed to fetch'));
         await load();
         fireEvent.click(await menuItem('Silenciar'));
         const dialog = await screen.findByRole('dialog');
@@ -312,18 +315,29 @@ describe('silenciar y reactivar', () => {
         });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Silenciar' }));
         await waitFor(() => expect(showErrorToast).toHaveBeenCalledTimes(1));
-        fireEvent.change(within(dialog).getByLabelText('Silenciar hasta'), {
-            target: { value: '2099-02-02' },
-        });
-        const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry as () => Promise<void>;
-        await retry();
+        const retry = vi.mocked(showErrorToast).mock.calls[0][1]?.onRetry;
+        expect(retry).toBeTypeOf('function');
 
-        await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(2));
-        const [, until] = api.setAlertSnooze.mock.calls[1] as [string, string];
-        const parsed = new Date(until);
-        expect(parsed.getMonth()).toBe(1);
-        expect(parsed.getDate()).toBe(2);
-        await waitFor(() => expect(toast.success).toHaveBeenCalled());
+        if (change === 'date') {
+            fireEvent.change(within(dialog).getByLabelText('Silenciar hasta'), {
+                target: { value: '2099-02-02' },
+            });
+        }
+        if (change === 'rule') {
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+            const rows = await loadedRows();
+            expect(rows).toHaveLength(2);
+            fireEvent.click(rows[1]);
+            fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Silenciar' }));
+            fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Silenciar hasta'), {
+                target: { value: '2099-01-31' },
+            });
+        }
+        await act(async () => { retry?.(); });
+        expect(api.setAlertSnooze).toHaveBeenCalledTimes(change === 'same' ? 2 : 1);
+        if (change === 'same') {
+            expect(api.setAlertSnooze.mock.calls[1]).toEqual(api.setAlertSnooze.mock.calls[0]);
+        }
     });
 
     it('Reintentar con un silencio en curso no duplica el PATCH', async () => {
