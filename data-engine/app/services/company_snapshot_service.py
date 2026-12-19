@@ -749,9 +749,10 @@ class CompanySnapshotService:
         # puede convivir con sector sin dato ni con una tesis sin publicar.
         # La clasificacion no es una capa de research, pero sin ella la
         # ficha no esta completa; y un borrador no es una tesis publicada.
-        classification_missing = not (company.sector or "").strip() and not (
-            company.industry or ""
-        ).strip()
+        classification_missing = all(
+            (value or "").strip().casefold() in {"", "unknown"}
+            for value in (company.sector, company.industry)
+        )
         thesis_unpublished = thesis is not None and thesis.status != "published"
         if classification_missing or thesis_unpublished:
             score = min(score, 89)
