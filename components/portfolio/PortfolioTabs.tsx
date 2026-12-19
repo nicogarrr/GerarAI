@@ -12,6 +12,7 @@ import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
 import PortfolioAtAGlance, { PortfolioNetWorth } from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
 import { InfoTip } from '@/components/ui/info-tip';
+import { portfolioAsOfWithQuality } from '@/lib/portfolio/cartera-canonical';
 import { availableNavPeriods, breakNavGaps, downsampleNav, effectiveNavPeriod, extendNavToValuation, isNavCalendarDate, NAV_PERIODS, navFlowJumps, navGaps, navUnseparatedJumps, preserveNavPoints, windowNav, type NavValuation } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
@@ -208,6 +209,18 @@ function navValuationOf(summary: PortfolioSummaryType): NavValuation {
     };
 }
 
+// Texto junto al gráfico vacío, independiente de la serie NAV. Un neto
+// negativo solo es «actual» si el titular confirma una única fecha válida.
+function currentValueWithoutNavHistory(summary: PortfolioSummaryType): number | null {
+    const current = summary.totalValue;
+    if (!Number.isFinite(current) || current === 0) return null;
+    if (current > 0) return current;
+    if (summary.status !== 'ok') return null;
+    const freshness = summary.quality ? cashFreshness(summary.quality) : null;
+    const asOf = portfolioAsOfWithQuality(summary, freshness);
+    return asOf.kind === 'single' && isNavCalendarDate(asOf.date) ? current : null;
+}
+
 // Reserva de la botonera de periodos: los 7 botones posibles, inertes e
 // invisibles, para que la franja ocupe lo mismo con y sin datos (a 390px la
 // botonera completa ocupa dos filas; reservar una sola franja desplazaba el
@@ -262,7 +275,7 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod, valuation }: {
 
 // Cuerpo del gráfico NAV + aviso de reconstrucción TWR: la caja h-[200px] se
 // reserva entera en el fallback, así el pintado en dos tiempos no mueve nada.
-function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuation }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number; valuation: NavValuation }) {
+function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuation }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number | null; valuation: NavValuation }) {
     const ti = useT();
     const f = useFormat();
     const { value: scores, error: scoresError } = use(promise);
@@ -313,10 +326,8 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
                     {/* Fallo de lectura ≠ historial insuficiente: si la API
                         no respondió se dice, no se finge que no hay serie. */}
                     <p>{scoresError ? ti('portfolio.tabs.chartLoadError') : ti('portfolio.tabs.noChartShort')}</p>
-                    {/* El valor actual sí existe (es el del resumen): se ancla
-                        aquí para que el hueco no se lea como «sin cartera» ni
-                        haga falta un N/D. No se dibuja ningún punto inventado. */}
-                    {currentValue > 0 ? (
+                    {/* Texto del resumen; no añade puntos al historial. */}
+                    {currentValue !== null ? (
                         <p className="text-base font-semibold tabular-nums text-gray-200">
                             {ti('portfolio.tabs.noChartCurrent', { value: f.formatMoney(currentValue, baseCurrency) })}
                         </p>
@@ -646,7 +657,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
 
                             {/* Gráfico de área + aviso de reconstrucción */}
                             <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
-                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} valuation={navValuationOf(summary)} />
+                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={currentValueWithoutNavHistory(summary)} valuation={navValuationOf(summary)} />
                             </Suspense>
                         </div>
 

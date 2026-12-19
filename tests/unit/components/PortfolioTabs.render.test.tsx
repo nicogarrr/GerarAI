@@ -65,6 +65,27 @@ describe('Resumen: cambiar el periodo del gráfico', () => {
         expect(screen.queryByTestId('portfolio-cash-positions-as-of')).not.toBeInTheDocument();
     });
 
+    it.each([
+        { value: -50, status: 'ok', positionsAsOf: '2026-12-15', cashAsOf: '2026-12-15', expected: true },
+        { value: -50, status: 'ok', positionsAsOf: '2026-12-15', cashAsOf: undefined, expected: false },
+        { value: -50, status: 'ok', positionsAsOf: '2026-12-15', cashAsOf: '2026-12-12', expected: false },
+        { value: -50, status: 'ok', positionsAsOf: '2026-02-31', cashAsOf: '2026-02-31', expected: false },
+        { value: -50, status: 'incomplete_fx', positionsAsOf: '2026-12-15', cashAsOf: '2026-12-15', expected: false },
+        { value: 0, status: 'ok', positionsAsOf: '2026-12-15', cashAsOf: '2026-12-15', expected: false },
+    ])('sin historial suficiente solo muestra el neto negativo con un corte común válido: %j', async ({ value, status, positionsAsOf, cashAsOf, expected }) => {
+        const withoutHistory = stream({ ...scores, history: undefined });
+        await act(async () => { render(<PortfolioTabs {...base} scores={withoutHistory} summary={{
+            ...summary, status, totalValue: value, equityValue: 50, cash: value - 50, positionsAsOf, cashAsOf,
+        }} userId="u" />); });
+        expect(screen.getByText(/Aún no hay dos valoraciones verificables/)).toBeInTheDocument();
+        const current = screen.queryByText(/^Valor actual:/);
+        if (expected) expect(current).toHaveTextContent(/[-−]50,00\s*€/);
+        else expect(current).not.toBeInTheDocument();
+        if (!cashAsOf) expect(screen.getByRole('heading', { name: 'Patrimonio neto sin fecha común verificada' })).toBeInTheDocument();
+        if (cashAsOf === '2026-12-12') expect(screen.getByRole('heading', { name: 'Patrimonio neto de fechas distintas' })).toBeInTheDocument();
+        expect(screen.queryByTestId('nav-chart')).not.toBeInTheDocument();
+    });
+
     it('solo repinta el gráfico, no las métricas ni el donut', async () => {
         await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
         expect(counts()).toEqual([1, 1, 1, 0]);
