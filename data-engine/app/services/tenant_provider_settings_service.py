@@ -107,6 +107,7 @@ def provider_view(db: Session, tenant_id: int, provider_id: str) -> dict:
         "name": spec.name,
         "auth_location": spec.auth_location,
         "license_note": spec.license_note,
+        "categories": list(spec.categories),
         "api_key_configured": configured,
         "api_key_last4": row.api_key_last4 if configured else None,
     }

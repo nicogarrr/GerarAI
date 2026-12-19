@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 
 import {
     deleteDataProviderKey,
+    probeDataProviderKey,
     saveDataProviderKey,
     type DataProviderView,
 } from '@/lib/actions/data-providers.actions';
@@ -11,7 +12,9 @@ import { useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator } from '@/lib/i18n/translate';
 import {
+    DATA_PROVIDER_CATEGORIES,
     dataProviderMeta,
+    filterDataProviders,
     keyFitsProvider,
     looksLikeProviderKeyImport,
     parseProviderKeyImport,
@@ -67,6 +70,10 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [query, setQuery] = useState('');
+    const [category, setCategory] = useState<string | null>(null);
+    const [probeStatus, setProbeStatus] = useState<Record<string, string>>({});
+    const [probingId, setProbingId] = useState<string | null>(null);
     const inputRefs = useRef(new Map<string, HTMLInputElement>());
 
     const pending = providers.filter((provider) => (drafts[provider.provider_id] ?? '').trim());
@@ -179,8 +186,30 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
         }
     }
 
+    async function probe(providerId: string) {
+        setProbingId(providerId);
+        try {
+            const result = await probeDataProviderKey(providerId);
+            setProbeStatus((current) => ({ ...current, [providerId]: result.status }));
+        } catch {
+            setProbeStatus((current) => ({ ...current, [providerId]: 'unreachable' }));
+        } finally { setProbingId(null); }
+    }
+    const visible = filterDataProviders(providers, query, category);
+
     return (
         <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+                <label htmlFor="data-provider-search" className="text-base font-medium text-ink-heading">{t('settings.dataProviders.searchLabel')}</label>
+                <input id="data-provider-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('settings.dataProviders.searchPlaceholder')} className="min-h-11 w-full rounded-lg border border-theme-separator bg-surface-1 px-3 text-base text-ink-heading" />
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t('settings.dataProviders.searchLabel')}>
+                    <button type="button" onClick={() => setCategory(null)} className="min-h-11 rounded-lg border border-theme-separator px-3 text-base">{t('settings.dataProviders.categoryAll')}</button>
+                    {DATA_PROVIDER_CATEGORIES.map((cat) => (
+                        <button key={cat} type="button" aria-pressed={category === cat} onClick={() => setCategory(category === cat ? null : cat)} className="min-h-11 rounded-lg border border-theme-separator px-3 text-base capitalize">{cat}</button>
+                    ))}
+                </div>
+                {visible.length === 0 ? <p role="status" className="text-base text-ink-secondary">{t('settings.dataProviders.searchEmpty')}</p> : null}
+            </div>
             {notice ? (
                 <p role="status" className="rounded-lg border border-accent-border/40 bg-nav-active/10 p-3 text-base text-ink-heading">
                     {notice}
@@ -188,7 +217,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
             ) : null}
 
             <ul className="flex flex-col gap-3">
-                {providers.map((provider) => {
+                {visible.map((provider) => {
                     const meta = dataProviderMeta(provider.provider_id);
                     const draft = drafts[provider.provider_id] ?? '';
                     const withoutKey = WITHOUT_KEY_KEYS[provider.provider_id];
@@ -256,6 +285,11 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                     </a>
                                 ) : null}
                                 {provider.api_key_configured ? (
+                                    <button type="button" disabled={probingId === provider.provider_id} onClick={() => void probe(provider.provider_id)} className="min-h-11 rounded-lg border border-theme-separator px-3 text-base font-medium text-ink-heading disabled:opacity-50">
+                                        {probingId === provider.provider_id ? t('settings.dataProviders.probing') : t('settings.dataProviders.probe')}
+                                    </button>
+                                ) : null}
+                                {provider.api_key_configured ? (
                                     confirmDeleteId === provider.provider_id ? (
                                         <>
                                             <button
@@ -291,6 +325,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                     {t('settings.dataProviders.deleteNote')}
                                 </p>
                             ) : null}
+                            {probeStatus[provider.provider_id] ? (<p role="status" className="mt-2 text-base text-ink-secondary">{t(`settings.dataProviders.probeStatus.${probeStatus[provider.provider_id]}` as TranslationKey)}</p>) : null}
                             {errors[provider.provider_id] ? (
                                 <p role="alert" className="mt-2 text-base text-feedback-error-detail">
                                     {errors[provider.provider_id]}

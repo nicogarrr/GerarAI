@@ -36,6 +36,8 @@ export type DataProviderMeta = {
     usage: DataProviderUsage;
     /** Nombres de variable aceptados al importar líneas `NOMBRE=clave`. */
     envNames: readonly string[];
+    categories: readonly string[];
+    keywords: string;
 };
 
 export const DATA_PROVIDER_META: readonly DataProviderMeta[] = [
@@ -44,56 +46,94 @@ export const DATA_PROVIDER_META: readonly DataProviderMeta[] = [
         signupUrl: 'https://fred.stlouisfed.org/docs/api/api_key.html',
         usage: 'active',
         envNames: ['FRED_API_KEY', 'FRED_KEY'],
+        categories: ['macro','tipos'],
+        keywords: 'fred',
     },
     {
         id: 'eia',
         signupUrl: 'https://www.eia.gov/opendata/register.php',
         usage: 'active',
         envNames: ['EIA_API_KEY', 'EIA_KEY'],
+        categories: ['energia','macro'],
+        keywords: 'eia',
     },
     {
         id: 'companies_house',
         signupUrl: 'https://developer.company-information.service.gov.uk/get-started',
         usage: 'active',
         envNames: ['COMPANIES_HOUSE_API_KEY', 'COMPANIESHOUSE_API_KEY'],
+        categories: ['empresas','filings'],
+        keywords: 'companies house',
     },
     {
         id: 'openfigi',
         signupUrl: 'https://www.openfigi.com/user/signup',
         usage: 'manual',
         envNames: ['OPENFIGI_API_KEY'],
+        categories: ['identificadores'],
+        keywords: 'openfigi',
     },
     {
         id: 'fmp',
         signupUrl: 'https://site.financialmodelingprep.com/register',
         usage: 'active',
         envNames: ['FMP_API_KEY'],
+        categories: ['precios','fundamentales','noticias'],
+        keywords: 'fmp',
     },
     {
         id: 'finnhub',
         signupUrl: 'https://finnhub.io/register',
         usage: 'active',
         envNames: ['FINNHUB_API_KEY', 'FINNHUB_TOKEN'],
+        categories: ['precios','fundamentales','noticias'],
+        keywords: 'finnhub',
     },
     {
         id: 'tiingo',
         signupUrl: 'https://www.tiingo.com/account/api/token',
         usage: 'manual',
         envNames: ['TIINGO_API_KEY', 'TIINGO_API_TOKEN', 'TIINGO_TOKEN'],
+        categories: ['precios','noticias'],
+        keywords: 'tiingo',
     },
     {
         id: 'twelvedata',
         signupUrl: 'https://twelvedata.com/register',
         usage: 'manual',
         envNames: ['TWELVEDATA_API_KEY', 'TWELVE_DATA_API_KEY', 'TWELVEDATA_TOKEN'],
+        categories: ['precios','fundamentales','forex'],
+        keywords: 'twelvedata',
     },
     {
         id: 'alpha_vantage',
         signupUrl: 'https://www.alphavantage.co/support/#api-key',
         usage: 'stored-only',
         envNames: ['ALPHA_VANTAGE_API_KEY', 'ALPHAVANTAGE_API_KEY', 'ALPHA_VANTAGE_KEY'],
+        categories: ['precios','fundamentales','noticias','macro'],
+        keywords: 'alpha vantage',
     },
+    { id: 'massive', signupUrl: 'https://massive.com/dashboard/signup', usage: 'stored-only', envNames: ['MASSIVE_API_KEY', 'POLYGON_API_KEY'], categories: ['precios','noticias','opciones'], keywords: 'massive polygon intradia opciones tiempo real' },
+    { id: 'eodhd', signupUrl: 'https://eodhd.com/register', usage: 'stored-only', envNames: ['EODHD_API_KEY', 'EODHD_API_TOKEN'], categories: ['precios','fundamentales','noticias'], keywords: 'eodhd global europa espana fundamentales' },
+    { id: 'marketaux', signupUrl: 'https://www.marketaux.com/register', usage: 'stored-only', envNames: ['MARKETAUX_API_KEY', 'MARKETAUX_API_TOKEN'], categories: ['noticias'], keywords: 'marketaux noticias sentimiento ticker' },
+    { id: 'intrinio', signupUrl: 'https://intrinio.com/signup', usage: 'stored-only', envNames: ['INTRINIO_API_KEY'], categories: ['precios','fundamentales'], keywords: 'intrinio fundamentales xbrl profesional' },
 ];
+
+export const DATA_PROVIDER_CATEGORIES = ['precios','fundamentales','noticias','macro','energia','empresas','forex','opciones','identificadores','filings','tipos'] as const;
+
+/** Filtro buscable del catalogo: nombre, id, variables, categorias y keywords. */
+export function filterDataProviders<T extends { provider_id: string; name: string }>(
+    providers: readonly T[], query: string, category: string | null,
+): T[] {
+    const q = query.trim().toLowerCase();
+    return providers.filter((provider) => {
+        const meta = dataProviderMeta(provider.provider_id);
+        if (category && !(meta?.categories ?? []).includes(category)) return false;
+        if (!q) return true;
+        const haystack = [provider.name, provider.provider_id, meta?.keywords ?? '', ...(meta?.categories ?? []), ...(meta?.envNames ?? [])].join(' ').toLowerCase();
+        return q.split(/\s+/).every((word) => haystack.includes(word));
+    });
+}
 
 export function dataProviderMeta(id: string): DataProviderMeta | undefined {
     return DATA_PROVIDER_META.find((meta) => meta.id === id);

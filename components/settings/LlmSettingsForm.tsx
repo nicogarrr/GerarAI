@@ -22,6 +22,7 @@ import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
 import { LLM_PROVIDER_KEY_URLS, detectLlmProviderFromKey } from '@/lib/settings/llm-key-detect';
+import { LLM_PROVIDER_CATEGORIES, filterLlmProviders } from '@/lib/settings/llm-provider-catalog';
 
 /** Español por defecto (tests y llamadas sin hook). */
 const esT: TranslateFn = createTranslator('es');
@@ -126,6 +127,8 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
     const [testResult, setTestResult] = useState<LlmTestResult | null>(null);
     // Un fallo al guardar se queda en pantalla: un toast desaparece antes de poder leerlo y reintentar.
     const [saveError, setSaveError] = useState<{ message: string; stale: boolean } | null>(null);
+    const [providerQuery, setProviderQuery] = useState('');
+    const [providerCategory, setProviderCategory] = useState<string | null>(null);
 
     const spec = status.providers.find((entry) => entry.id === provider);
     const isCustom = spec?.requires_custom_url === true;
@@ -291,6 +294,18 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2 md:col-span-2">
+                    <label className="space-y-1 text-base text-chrome-ink" htmlFor="llm-provider-search">
+                        <span>{t('settings.llm.providerSearchLabel')}</span>
+                        <Input className="h-11" id="llm-provider-search" type="search" value={providerQuery} onChange={(event) => setProviderQuery(event.target.value)} placeholder={t('settings.llm.providerSearchPlaceholder')} />
+                    </label>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label={t('settings.llm.providerSearchLabel')}>
+                        <button type="button" onClick={() => setProviderCategory(null)} className="min-h-11 rounded-lg border border-theme-separator px-3 text-base">{t('settings.llm.providerCategoryAll')}</button>
+                        {LLM_PROVIDER_CATEGORIES.map((cat) => (
+                            <button key={cat} type="button" aria-pressed={providerCategory === cat} onClick={() => setProviderCategory(providerCategory === cat ? null : cat)} className="min-h-11 rounded-lg border border-theme-separator px-3 text-base">{t(`settings.llm.providerCategory.${cat}` as TranslationKey)}</button>
+                        ))}
+                    </div>
+                </div>
                 <label className="space-y-1 text-base text-chrome-ink" htmlFor="llm-provider">
                     <span>{t('settings.llm.provider')}</span>
                     <Select disabled={busy} onValueChange={changeProvider} value={provider}>
@@ -298,7 +313,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                             <SelectValue placeholder={t('settings.llm.providerPlaceholder')} />
                         </SelectTrigger>
                         <SelectContent>
-                            {status.providers.map((entry) => (
+                            {filterLlmProviders(status.providers, providerQuery, providerCategory, provider).map((entry) => (
                                 <SelectItem key={entry.id} value={entry.id}>
                                     {providerLabel(entry, t)}
                                 </SelectItem>

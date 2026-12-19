@@ -308,7 +308,17 @@
     "storedOnly": "Configuración guardada, no activa. El chat usa solo Gemini de la plataforma, no tu clave.",
     "useWhenAvailable": "Usar esta configuración si se vuelve a permitir una clave propia",
     "chatModelManage": "Configurar proveedor y modelo",
-    "chatModelManageUnavailable": "La configuración de proveedor y modelo no está disponible ahora mismo: no se pudo cargar la sección de IA."
+    "chatModelManageUnavailable": "La configuración de proveedor y modelo no está disponible ahora mismo: no se pudo cargar la sección de IA.",
+    "providerSearchLabel": "Buscar API de IA",
+    "providerSearchPlaceholder": "Claude, GPT, Gemini, barato, rápido…",
+    "providerCategoryAll": "Todas",
+    "providerCategory": {
+      "razonamiento": "Razonamiento",
+      "rapido": "Rápido",
+      "barato": "Barato",
+      "multimodelo": "Multimodelo",
+      "compatible-openai": "Compatible OpenAI"
+    }
   },
   "tax": {
     "title": "Datos fiscales del declarante",
@@ -421,8 +431,8 @@
     "uncheckedNote": "Algunas fuentes solo se consultan cuando preguntas al Cerebro (por ejemplo, el Bank of England y el Bundesbank): hasta entonces figuran sin comprobar, no sanas."
   },
   "dataProviders": {
-    "title": "Fuentes personales",
-    "description": "Tu clave propia de cada fuente de datos, guardada cifrada solo en tu espacio. Puedes omitir cualquiera: sin clave se mantiene lo que ya funciona hoy. Guardar no comprueba la clave contra el proveedor, no programa tareas y no activa todas las pantallas de golpe; cada fuente dice abajo si tu clave ya se usa, si solo corre a mano o si de momento solo se guarda.",
+    "title": "Tus fuentes de datos",
+    "description": "Elige una fuente profesional, pega tu clave y comprueba la conexión. Se guarda cifrada solo en tu espacio; los datos de tu clave nunca se sirven a otros usuarios. Cada fuente dice si ya nutre consultas, si corre a mano o si de momento solo se guarda y se comprueba.",
     "importHint": "Para traer varias de una vez, pega en un campo vacío solo las líneas de estas fuentes, por ejemplo FMP_API_KEY=… y FINNHUB_API_KEY=…. Cualquier otra línea se rechaza: nunca pegues un archivo de configuración completo.",
     "savedUnverified": "Guardada sin verificar ····{last4}",
     "notSaved": "Sin clave propia",
@@ -469,7 +479,21 @@
     "importAccepted": "{accepted} clave(s) colocada(s en su campo. Revísalas antes de guardar.",
     "importRejected": "{accepted} clave(s) colocada(s); {rejected} línea(s) rechazada(s) por no ser de estas fuentes ({names}). Sus valores no se han conservado.",
     "deleteCancel": "Cancelar",
-    "replaceNote": "La clave anterior seguirá viva en el proveedor hasta que la revoques en su web; sustituirla aquí solo cambia la copia guardada en GerarAI."
+    "replaceNote": "La clave anterior seguirá viva en el proveedor hasta que la revoques en su web; sustituirla aquí solo cambia la copia guardada en GerarAI.",
+    "searchLabel": "Buscar fuente",
+    "searchPlaceholder": "Precios, fundamentales, noticias, Polygon…",
+    "categoryAll": "Todas",
+    "searchEmpty": "Ninguna fuente coincide con esa búsqueda.",
+    "probe": "Comprobar conexión",
+    "probing": "Comprobando…",
+    "probeStatus": {
+      "ok": "Conexión correcta: tu clave responde.",
+      "invalid": "Clave no válida para este proveedor.",
+      "quota": "Clave válida pero sin cuota ahora mismo.",
+      "plan": "Tu plan no incluye esta consulta.",
+      "unreachable": "No se pudo contactar con el proveedor.",
+      "not_configured": "Guarda una clave antes de comprobarla."
+    }
   },
   "textSize": {
     "title": "Tamaño de letra",

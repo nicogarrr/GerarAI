@@ -62,3 +62,20 @@ traídos con la clave de un espacio no se sirven a otros.
   cron que los alimente por guardar la clave.
 - No hay sonda de validez al guardar: una clave errónea se descubre en el
   primer consumo (429/401 del proveedor), no en Ajustes.
+
+## Tus fuentes de datos (catálogo buscable y sonda)
+
+Ajustes → Conexiones → **Tus fuentes de datos** permite buscar por nombre,
+categoría (precios, fundamentales, noticias, macro…) o palabra clave, escoger
+la fuente, pegar la clave y pulsar **Comprobar conexión**. La sonda usa solo
+la clave guardada de tu espacio —nunca la de la plataforma—, hace una llamada
+mínima, no escribe caché ni datos y clasifica el resultado (correcta, no
+válida, sin cuota, fuera de plan o inalcanzable) sin mostrar la clave.
+
+Catálogo ampliado con Massive (antes Polygon.io), EODHD, Marketaux e
+Intrinio. Hoy esas cuatro se guardan cifradas y se comprueban; todavía no
+nutren pantallas, y la propia tarjeta lo declara como «solo se guarda». Las
+que ya nutren consultas son las marcadas activas en la tabla (FRED/WACC, EIA,
+Companies House, FMP fundamentales y Finnhub perfiles), siempre con
+namespace por espacio y clave: ningún dato pagado con tu cuota se sirve a
+otro espacio ni entra en caché compartida.
