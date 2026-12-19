@@ -11,7 +11,7 @@ cierres de ese periodo, como contexto. Puro: sin DB ni red.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -285,4 +285,39 @@ def build_watch_card(
         "risk": _risk(last, pre_revenue=pre_revenue, stale=stale),
         "why": _why(last, params),
         "live": live,
+    }
+
+
+def watch_card_in_quote_units(
+    card: dict, *, factor: float, raw_closes: Mapping[date, float]
+) -> dict:
+    """Expresa cifras técnicas en la escala de la cotización, sin recalcular la señal."""
+    if not card.get("available"):
+        return card
+
+    def scaled(value: float | None) -> float | None:
+        if value is None or not math.isfinite(value) or not math.isfinite(factor) or factor <= 0:
+            return None
+        return value * factor
+
+    current = card["current"]
+    why = card["why"]
+    change = card["last_change"]
+    if change is not None:
+        # El factor reciente no reconstruye un cierre histórico tras un split.
+        # El rendimiento sigue usando la serie comparable del motor.
+        raw = raw_closes.get(date.fromisoformat(change["signal_date"]))
+        change = {
+            **change,
+            "close": raw if raw is not None and math.isfinite(raw) and raw > 0 else None,
+        }
+    return {
+        **card,
+        "current": {**current, "close": scaled(current["close"])},
+        "why": {
+            **why,
+            **{key: scaled(why[key]) for key in ("close", "high", "sma")},
+            "level_prices": {key: scaled(value) for key, value in why["level_prices"].items()},
+        },
+        "last_change": change,
     }

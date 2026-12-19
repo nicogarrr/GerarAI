@@ -140,7 +140,8 @@ def test_too_short_history_says_so():
     assert [tf["available"] for tf in card["timeframes"]] == [True, False, False, False]
 
 
-def test_route_uses_the_daily_signal_series(monkeypatch):
+@pytest.mark.parametrize("price_factor", [1, 2])
+def test_route_uses_the_daily_signal_series(monkeypatch, price_factor):
     import asyncio
 
     from sqlalchemy import create_engine
@@ -153,7 +154,7 @@ def test_route_uses_the_daily_signal_series(monkeypatch):
     from app.services.extended_quote_service import ExtendedQuote, extended_quote_service
 
     bars = _bars(RISE_THEN_CRASH, start=date(2020, 1, 6))
-    rows = [PriceRow(day=b.day, close=b.close, adj_close=b.close) for b in bars]
+    rows = [PriceRow(day=b.day, close=b.close * price_factor, adj_close=b.close) for b in bars]
     monkeypatch.setattr(svc, "fetch_yahoo_history_cached", lambda symbol: SimpleNamespace(rows=rows, currency="USD"))
 
     async def _sin_precio_actual(ticker):
@@ -170,3 +171,36 @@ def test_route_uses_the_daily_signal_series(monkeypatch):
     # Sin precio actual: la tarjeta sigue con cierres y lo declara, sin vetar.
     assert out["live"] == {"used": False, "reason": "unavailable"}
     assert out["current"]["close_kind"] == "close"
+    assert out["current"]["close"] == pytest.approx(bars[-1].close * price_factor)
+    assert out["why"]["sma"] == pytest.approx(
+        build_watch_card(bars, today=date.today())["why"]["sma"] * price_factor
+    )
+
+def test_watch_card_reports_quote_units_without_changing_signal_or_return():
+    from app.services.dca_watch_card import watch_card_in_quote_units
+
+    bars = _bars(RISE_THEN_CRASH)
+    live = {"used": True, "price": 400.0}
+    card = build_watch_card(bars, today=date(2015, 8, 24), current_price=200, live=live)
+    date_changed = date.fromisoformat(card["last_change"]["signal_date"])
+    shown = watch_card_in_quote_units(card, factor=2, raw_closes={date_changed: 611.25})
+
+    assert shown["live"] == live
+    assert shown["current"]["level"] == card["current"]["level"]
+    assert shown["current"]["close"] == pytest.approx(400)
+    assert shown["last_change"]["close"] == pytest.approx(611.25)
+    assert shown["last_change"]["change"] == card["last_change"]["change"]
+    for field in ("high", "sma", "close"):
+        assert shown["why"][field] == pytest.approx(card["why"][field] * 2)
+    for level, current in card["why"]["level_prices"].items():
+        assert shown["why"]["level_prices"][level] == (pytest.approx(current * 2) if current is not None else None)
+
+
+def test_watch_card_does_not_invent_raw_close_when_exact_day_is_missing():
+    from app.services.dca_watch_card import watch_card_in_quote_units
+
+    card = build_watch_card(_bars(RISE_THEN_CRASH), today=date(2015, 8, 1))
+    date_changed = date.fromisoformat(card["last_change"]["signal_date"])
+    shown = watch_card_in_quote_units(card, factor=2, raw_closes={date_changed - timedelta(days=1): 611.25})
+    assert shown["last_change"]["close"] is None
+    assert shown["last_change"]["change"] == card["last_change"]["change"]

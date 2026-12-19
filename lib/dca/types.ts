@@ -227,7 +227,7 @@ export interface DcaWatchCardData {
         status: string;
         period: string;
         signal_date: string;
-        close: number;
+        close: number | null;
         /** "live": el cierre mostrado es un precio actual etiquetado (premercado/sesión/post), nunca un cierre. */
         close_kind?: 'close' | 'live';
         months_in_zone: number;
@@ -238,12 +238,12 @@ export interface DcaWatchCardData {
         | { used: false; reason: 'unavailable' | 'closed' | 'no_price' | 'stale' | 'currency_mismatch' | 'out_of_band' | string }
         | null;
     timeframes: DcaWatchTimeframe[];
-    last_change?: { from: DcaWatchZone; to: DcaWatchZone; period: string; signal_date: string; close: number; change: number | null } | null;
+    last_change?: { from: DcaWatchZone; to: DcaWatchZone; period: string; signal_date: string; close: number | null; change: number | null } | null;
     risk?: { key: 'low' | 'medium' | 'high'; label: string; reasons: Array<{ key: string; value: number | null }> };
     why?: {
         signal: string | null;
         binding: string | null;
-        close: number;
+        close: number | null;
         drawdown: number | null;
         high: number | null;
         high_lookback_months: number;
