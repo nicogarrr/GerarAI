@@ -362,14 +362,23 @@ class CompanyEventsService:
         eps_rows: list[dict[str, Any]] | None,
         today: date,
     ) -> list[dict[str, Any]]:
-        by_period: dict[str, dict[str, Any]] = {}
+        by_period: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+
+        def event_key(period: str, row: dict[str, Any], feed: str) -> tuple[str, str, str, str]:
+            quarter = str(row.get("quarter", ""))
+            year = str(row.get("year", ""))
+            known = quarter in {"1", "2", "3", "4"} and len(year) == 4 and year.isascii() and year.isdigit()
+            return period, quarter, year, "" if known else feed
+
         for row in calendar_rows:
             day = self._parse_day(row.get("date"))
             if day is None or day >= today:
                 continue
             period = day.isoformat()
-            by_period[period] = {
+            by_period[event_key(period, row, "calendar")] = {
                 "period": period,
+                "release_date": period,
+                "fiscal_period": None,
                 "quarter": row.get("quarter"),
                 "year": row.get("year"),
                 "eps_estimate": _event_number(row.get("epsEstimate")),
@@ -385,9 +394,11 @@ class CompanyEventsService:
                 continue
             period = day.isoformat()
             entry = by_period.setdefault(
-                period,
+                event_key(period, row, "stock"),
                 {
                     "period": period,
+                    "release_date": None,
+                    "fiscal_period": period,
                     "quarter": row.get("quarter"),
                     "year": row.get("year"),
                     "eps_estimate": None,
@@ -398,6 +409,7 @@ class CompanyEventsService:
                     "source": "Finnhub /stock/earnings",
                 },
             )
+            entry["fiscal_period"] = period
             contributed = False
             for field, provider_key in (("eps_estimate", "estimate"), ("eps_actual", "actual")):
                 if entry[field] is None and (value := _event_number(row.get(provider_key))) is not None:
@@ -969,4 +981,3 @@ def stored_timeline_events(db: Session, company: Company, desde: date, hasta: da
             "source_url": None,
         })
     return events.result()
-

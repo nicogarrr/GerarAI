@@ -223,3 +223,35 @@ def test_events_attributes_bpa_supplied_by_stock_earnings(db):
     assert result[0]["eps_actual"] == 1.91
     assert result[0]["source"] == "Finnhub /calendar/earnings + Finnhub /stock/earnings"
 
+
+@pytest.mark.parametrize("release_day,calendar_q,stock_q", [
+    ("2026-10-28", 3, 3),
+    ("2026-09-30", 3, 2),
+    ("2026-09-30", None, None),
+])
+def test_history_preserves_independent_earnings_dates(release_day, calendar_q, stock_q, db):
+    from datetime import date
+
+    rows = CompanyEventsService(db)._history(
+        [{"date": release_day, "quarter": calendar_q, "year": 2026, "epsEstimate": 2.5}],
+        [{"period": "2026-09-30", "quarter": stock_q, "year": 2026, "actual": 2.8}],
+        date(2026, 12, 19),
+    )
+    assert len(rows) == 2
+    assert {row["eps_surprise_percent"] for row in rows} == {None}
+    assert [(row["release_date"], row["fiscal_period"]) for row in rows] == [
+        (release_day, None),
+        (None, "2026-09-30"),
+    ]
+
+
+def test_history_dates_survive_api_response_model():
+    from app.api.routes.company_events import EventHistoryItemOut
+
+    row = EventHistoryItemOut(
+        period="2026-10-28", release_date="2026-10-28",
+        fiscal_period="2026-09-30", source="Finnhub",
+    )
+    dumped = row.model_dump()
+    assert dumped["release_date"] == "2026-10-28"
+    assert dumped["fiscal_period"] == "2026-09-30"
