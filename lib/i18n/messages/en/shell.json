@@ -38,8 +38,7 @@
     "aiModel": "AI model",
     "settings": "Settings",
     "security": "Security",
-    "signOut": "Sign out",
-    "privacyMode": "Privacy mode: hide amounts"
+    "signOut": "Sign out"
   },
   "error": {
     "title": "Something went wrong",
