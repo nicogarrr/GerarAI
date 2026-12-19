@@ -15003,10 +15003,14 @@ export interface components {
             eps_estimate?: number | null;
             /** Eps Surprise Percent */
             eps_surprise_percent?: number | null;
+            /** Fiscal Period */
+            fiscal_period?: string | null;
             /** Period */
             period: string;
             /** Quarter */
             quarter?: number | null;
+            /** Release Date */
+            release_date?: string | null;
             /** Revenue Actual */
             revenue_actual?: number | null;
             /** Revenue Estimate */
