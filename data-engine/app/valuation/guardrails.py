@@ -45,7 +45,14 @@ los motores (``apply_publication_blockers``):
    rango, memo y cartera. Fuera de la banda de plausibilidad 0,2x–5x
    también bloquea aquí: antes un publicable a 100x solo llevaba el
    aviso y cada superficie decidía por su cuenta.
-6. Escenarios que no cuadran entre sí (auditoría 2026-12-16): el
+6. Margen de seguridad que no sale del valor esperado publicado: el
+   margen viajaba calculado por cada motor y nadie lo contrastaba en
+   el punto común; un esperado retenido o de otra corrida convivía con
+   un margen positivo de la corrida anterior y la tesis enseñaba
+   «margen» junto a un esperado que no lo produce. Aquí se recalcula
+   ``(esperado - precio) / esperado`` en la misma base comparable y,
+   sin esperado publicable, no hay margen.
+7. Escenarios que no cuadran entre sí (auditoría 2026-12-16): el
    reparto sumaba 1 pero Σ p·valor no reproducía el esperado
    publicado (probabilidades de otro modelo junto a valores de este,
    el caso UBER 144,16 frente a 160,54 que la tesis ya omitía al
@@ -852,6 +859,31 @@ def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
         # (los dorados de motor quedan intactos) y el diagnóstico viaja
         # con las cifras que no cuadran, no como un None más.
         guard["scenario_integrity_issue"] = integrity_issue
+    # Margen contra el esperado de ESTA tabla: si el almacenado no sale
+    # de (esperado-precio)/esperado (o hay margen sin esperado), viaja el
+    # recalculado y apply lo sustituye declarando el aviso.
+    stored_margin = _finite(result.get("margin_of_safety"))
+    if expected is not None and expected > 0 and price is not None and price > 0:
+        from app.valuation.margin_convention import guarded_margin_of_safety
+
+        recomputed_margin, _margin_reason = guarded_margin_of_safety(expected, price)
+        if stored_margin is not None and (
+            recomputed_margin is None
+            or abs(stored_margin - recomputed_margin) > 0.005
+        ):
+            guard["margin_of_safety_issue"] = {
+                "stored": stored_margin,
+                "recomputed": recomputed_margin,
+                "expected_value": expected,
+                "price_basis_value": price,
+            }
+    elif stored_margin is not None and _finite(result.get("expected_value")) is None:
+        guard["margin_of_safety_issue"] = {
+            "stored": stored_margin,
+            "recomputed": None,
+            "expected_value": None,
+            "price_basis_value": price,
+        }
     if review_figures:
         # Solo cuando dispara, por la misma razón de forma/dorados. La
         # banda y los ratios viajan en el diagnóstico para que diario,
@@ -895,6 +927,7 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
         and guard["explicit_growth_above_wacc"] is None
         and not guard.get("scenario_integrity_issue")
         and not guard.get("plausibility_review")
+        and not guard.get("margin_of_safety_issue")
     ):
         return result
     result["guardrails"] = guard
@@ -996,6 +1029,33 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
             )
             block("scenario_probabilities_do_not_foot")
 
+    margin_issue = guard.get("margin_of_safety_issue")
+    if margin_issue:
+        result["margin_of_safety"] = margin_issue["recomputed"]
+        if isinstance(trace, dict):
+            trace["margin_of_safety"] = margin_issue["recomputed"]
+        stored = margin_issue["stored"]
+        recomputed = margin_issue["recomputed"]
+        if margin_issue["expected_value"] is None:
+            warn(
+                "margin_without_expected_value",
+                "Había un margen de seguridad sin valor esperado "
+                "publicable que lo produzca: se retira, porque un margen "
+                "junto a un esperado N/D se lee como señal de compra que "
+                "la tabla no sostiene.",
+            )
+        else:
+            warn(
+                "margin_of_safety_recomputed",
+                "El margen de seguridad almacenado "
+                + (f"({_pct_es(stored)}) " if stored is not None else "")
+                + "no salía del valor esperado publicado "
+                f"({margin_issue['expected_value']:.2f}) y el precio "
+                f"comparable ({margin_issue['price_basis_value']:.2f}): se "
+                "recalcula como (esperado - precio) / esperado"
+                + (f" = {_pct_es(recomputed)}" if recomputed is not None else " y queda N/D fuera de la banda 0,2x-5x")
+                + ", la misma cifra en tesis, ficha y cartera.",
+            )
     if guard["expected_withheld_non_positive"] is not None:
         raw = guard["expected_withheld_non_positive"]
         warn(
