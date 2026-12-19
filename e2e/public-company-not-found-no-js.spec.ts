@@ -10,7 +10,8 @@ test.describe('El 404 de una ficha pública no depende de la hidratación', () =
       expect(response?.status()).toBe(404);
       await expect(page).toHaveURL(new RegExp(`/empresa/NOEXISTE123\\?lang=${lang}$`));
       await expect(page.getByRole('heading', { name: heading })).toBeVisible();
-      await expect(page.getByRole('main').getByRole('link')).toHaveCount(3);
+      expect(await page.getByRole('main').getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))))
+        .toEqual([`/?lang=${lang}`, `/metodologia?lang=${lang}`, `/help?lang=${lang}`]);
       await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
     });
   }
