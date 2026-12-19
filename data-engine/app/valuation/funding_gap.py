@@ -32,6 +32,10 @@ class FundingGapResult:
     # Unidad y base del colchón: "meses de salida de caja" (por defecto) o
     # "explicito" (importe pasado por quien llama, en la unidad de los hechos).
     min_cash_buffer_basis: str | None = None
+    # Precio de emisión supuesto (descuento sobre el precio actual): viaja
+    # fuera del dict de dilución para que cada escenario aplique el mismo
+    # crédito por capital captado sin re-derivarlo del precio de hoy.
+    issuance_price: float | None = None
 
 
 def estimate_funding_gap(
@@ -105,6 +109,7 @@ def estimate_funding_gap(
     funding_gap = max(capex_need + burn_proxy + buffer - available, 0.0)
 
     dilution = None
+    issuance_price = None
     shares = snapshot.value("shares_diluted")
     if (
         funding_gap > 0
@@ -114,11 +119,15 @@ def estimate_funding_gap(
         and current_price > 0
         and value_per_share is not None
     ):
+        # Sin suelo absoluto de 0,1: en un valor de 0,05 el suelo emitía
+        # por encima del precio de mercado y la dilución salía acretiva
+        # por artefacto, no por economía. El descuento es proporcional.
+        issuance_price = current_price * 0.85
         dilution = run_dilution(
             DilutionInput(
                 current_shares=shares,
                 new_capital_needed=funding_gap,
-                issuance_price=max(current_price * 0.85, 0.1),
+                issuance_price=issuance_price,
                 current_value_per_share=value_per_share,
             )
         )
@@ -134,4 +143,5 @@ def estimate_funding_gap(
         dilution=dilution,
         burn_proxy_source=burn_proxy_source,
         min_cash_buffer_basis=buffer_basis,
+        issuance_price=issuance_price,
     )
