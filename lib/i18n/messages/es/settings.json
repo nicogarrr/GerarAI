@@ -447,16 +447,22 @@
       "fmp": "Sin clave no hay contraste personal con FMP.",
       "finnhub": "Sin clave no hay cuota personal de Finnhub.",
       "tiingo": "Sin clave se mantiene la serie pública DTB3; los ETF de referencia no se ingieren.",
-      "twelvedata": "Sin clave se omite la ingesta de Twelve Data.",
+      "twelvedata": "Sin clave, el precio de la ficha sigue con Yahoo y se omite la ingesta de Twelve Data.",
+      "alpaca": "Sin clave y secreto, el precio de la ficha sigue con Yahoo.",
       "alphaVantage": "Sin clave no hay cuota personal de Alpha Vantage."
     },
     "license": {
       "fmp": "El plan gratis de FMP es solo para uso personal: los datos que traiga tu clave se usan solo en tu espacio y nunca se sirven a otros usuarios.",
       "finnhub": "El plan gratis de Finnhub es solo para uso personal: los datos que traiga tu clave se usan solo en tu espacio y nunca se sirven a otros usuarios.",
       "tiingo": "El plan Starter gratis de Tiingo es solo para uso personal o interno: los datos que traiga tu clave se usan solo en tu espacio y nunca se sirven a otros usuarios.",
-      "twelvedata": "El plan Basic gratis de Twelve Data es solo para uso personal o interno (8 créditos/min, 800/día): los datos se usan solo en tu espacio, no se sirven a otros usuarios y hay que borrarlos tras cancelar la cuenta."
+      "twelvedata": "El plan Basic gratis de Twelve Data es solo para uso personal o interno (8 créditos/min, 800/día; cada precio de ficha gasta 1 crédito): los datos se usan solo en tu espacio, no se sirven a otros usuarios y hay que borrarlos tras cancelar la cuenta.",
+      "alpaca": "Alpaca gratis da tiempo real solo del mercado IEX (una bolsa); el consolidado SIP exige plan de pago de Alpaca. Los precios que traiga tu clave se usan solo en tu sesión, sin caché compartida ni redistribución a otros usuarios."
     },
     "keyLabel": "Clave de {name}",
+    "secretLabel": "Secreto de {name}",
+    "secretPlaceholderNew": "Pega tu secreto",
+    "secretPlaceholderReplace": "Pega un secreto nuevo para reemplazarlo",
+    "savedSecret": "secreto ····{last4}",
     "keyPlaceholderNew": "Pega tu clave",
     "keyPlaceholderReplace": "Pega una clave nueva para sustituirla",
     "getKey": "Crear mi clave",

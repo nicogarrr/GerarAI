@@ -34,7 +34,7 @@ import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
-const POLL_MS = 60_000;
+const POLL_MS = 30_000;
 
 const TABS = [
     { key: 'indice', label: 'markets.live.tabs.indice', note: 'markets.live.notes.indice' },

@@ -84,7 +84,7 @@ describe('ExtendedHoursLine: deduplicación de lecturas por símbolo', () => {
 
 
 describe('ExtendedHoursLine: sondeo al ritmo de la cabecera', () => {
-    it('refresca la foto extendida cada 60 s con la pestaña visible', async () => {
+    it('refresca la foto extendida cada 30 s con la pestaña visible', async () => {
         vi.useFakeTimers();
         // Reloj fijado en el instante de la foto (timestamp de POST_QUOTE):
         // el TTL de requestCache y el sondeo cuentan desde ahí, no desde la
@@ -103,11 +103,11 @@ describe('ExtendedHoursLine: sondeo al ritmo de la cabecera', () => {
             expect(screen.getByText(/101,50/)).toBeInTheDocument();
             expect(mocked).toHaveBeenCalledTimes(1);
             price = 102.5;
-            // Un ms antes de los 60 s del sondeo no hay segunda lectura.
-            await act(async () => { await vi.advanceTimersByTimeAsync(59_939); });
+            // Un ms antes de los 30 s del sondeo no hay segunda lectura.
+            await act(async () => { await vi.advanceTimersByTimeAsync(29_939); });
             expect(mocked).toHaveBeenCalledTimes(1);
             expect(screen.getByText(/101,50/)).toBeInTheDocument();
-            // Sondeo a los 60 s + ventana de lote de 60 ms: segunda foto.
+            // Sondeo a los 30 s + ventana de lote de 60 ms: segunda foto.
             await act(async () => { await vi.advanceTimersByTimeAsync(61); });
             expect(mocked).toHaveBeenCalledTimes(2);
             expect(screen.getByText(/102,50/)).toBeInTheDocument();

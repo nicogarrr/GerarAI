@@ -122,6 +122,9 @@ def test_owner_guarda_y_la_clave_nunca_sale(client: TestClient) -> None:
         "categories",
         "api_key_configured",
         "api_key_last4",
+        "requires_secret",
+        "api_secret_configured",
+        "api_secret_last4",
     }
     assert body["api_key_configured"] is True
     assert body["api_key_last4"] == "0001"
@@ -131,7 +134,7 @@ def test_owner_guarda_y_la_clave_nunca_sale(client: TestClient) -> None:
     listing = signed_request(client, SECRET, tenant, "owner-user", "GET", "/api/settings/providers")
     assert listing.status_code == 200
     providers = listing.json()["providers"]
-    assert len(providers) == 13  # catalogo cerrado completo (+massive, +eodhd, +marketaux, +intrinio)
+    assert len(providers) == 14  # catalogo cerrado completo (+alpaca)
     fmp = next(p for p in providers if p["provider_id"] == "fmp")
     assert set(fmp) == {
         "provider_id",
@@ -141,6 +144,9 @@ def test_owner_guarda_y_la_clave_nunca_sale(client: TestClient) -> None:
         "categories",
         "api_key_configured",
         "api_key_last4",
+        "requires_secret",
+        "api_secret_configured",
+        "api_secret_last4",
     }
     assert fmp["api_key_configured"] is True
     assert fmp["api_key_last4"] == "0001"
@@ -511,3 +517,48 @@ def test_dos_espacios_solo_ven_su_configuracion(client: TestClient) -> None:
     fmp_a = next(p for p in listing_a.json()["providers"] if p["provider_id"] == "fmp")
     assert fmp_a["api_key_configured"] is True
     assert fmp_a["api_key_last4"] == "0001"
+
+
+def test_alpaca_exige_par_clave_secreto_y_ninguno_sale(client: TestClient) -> None:
+    tenant = f"pg-alpaca-{uuid4().hex[:8]}"
+    sin_secreto = signed_request(
+        client, SECRET, tenant, "owner-user", "PUT",
+        "/api/settings/providers/alpaca", json_body={"api_key": "PKALPACA12340001"},
+    )
+    assert sin_secreto.status_code == 422
+    con_secreto = signed_request(
+        client, SECRET, tenant, "owner-user", "PUT",
+        "/api/settings/providers/alpaca",
+        json_body={"api_key": "PKALPACA12340001", "api_secret": "secreto-alpaca-0002"},
+    )
+    assert con_secreto.status_code == 200, con_secreto.text
+    body = con_secreto.json()
+    assert body["requires_secret"] is True
+    assert body["api_key_configured"] is True and body["api_key_last4"] == "0001"
+    assert body["api_secret_configured"] is True and body["api_secret_last4"] == "0002"
+    assert "PKALPACA12340001" not in con_secreto.text
+    assert "secreto-alpaca-0002" not in con_secreto.text
+    # En BD solo sobres cifrados, nunca el par en claro.
+    row = _tenant_row(tenant)
+    with SessionLocal() as db:
+        stored = db.execute(
+            select(TenantProviderSettings).where(
+                TenantProviderSettings.tenant_id == row.id,
+                TenantProviderSettings.provider_id == "alpaca",
+            )
+        ).scalar_one()
+        assert stored.api_key_ciphertext and "PKALPACA" not in stored.api_key_ciphertext
+        assert stored.api_secret_ciphertext and "secreto-alpaca" not in stored.api_secret_ciphertext
+        # El conector si recupera el par exacto de ESTE tenant.
+        assert provider_svc.stored_api_key(db, row.id, "alpaca") == "PKALPACA12340001"
+        assert provider_svc.stored_api_secret(db, row.id, "alpaca") == "secreto-alpaca-0002"
+    events = _audit_rows(row.id, "settings.provider.update")
+    blob = json.dumps([e.after_state for e in events])
+    assert "secreto-alpaca" not in blob and "PKALPACA" not in blob
+    # Un secreto en una fuente de clave unica se rechaza, no se guarda.
+    sobra = signed_request(
+        client, SECRET, tenant, "owner-user", "PUT",
+        "/api/settings/providers/fmp",
+        json_body={"api_key": API_KEY, "api_secret": "secreto-que-sobra"},
+    )
+    assert sobra.status_code == 422

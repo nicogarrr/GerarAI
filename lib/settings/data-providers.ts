@@ -21,7 +21,11 @@
  * - finnhub: backfill de perfiles del espacio (`backfill_finnhub_profiles`).
  * - openfigi: solo el script manual `sync_instruments --enrich-openfigi`;
  *   sin clave funciona anónimo con límite menor.
- * - tiingo / twelvedata: actores de ingesta sin cron; solo si se encolan.
+ * - tiingo: actor de ingesta sin cron; solo si se encola.
+ * - twelvedata: precio de ficha BYOK (/quote, 1 crédito) + ingesta FX
+ *   manual; el precio solo corre en la sesión del dueño de la clave.
+ * - alpaca: precio de ficha BYOK clave+secreto (IEX gratis, SIP si el
+ *   plan lo incluye), solo en la sesión del dueño, sin caché compartida.
  * - fred: WACC usa la clave del espacio para la tasa libre de riesgo.
  * - alpha_vantage: `client_for_tenant` existe sin consumidor (solo cuota
  *   en la ruta de salud); la clave del espacio aún no se consume.
@@ -31,6 +35,8 @@ export type DataProviderUsage = 'active' | 'manual' | 'stored-only';
 
 export type DataProviderMeta = {
     id: string;
+    /** Par clave+secreto (Alpaca): el formulario pide los dos campos. */
+    requiresSecret?: boolean;
     /** Alta oficial / página de la clave en la web del proveedor. */
     signupUrl: string;
     usage: DataProviderUsage;
@@ -100,10 +106,21 @@ export const DATA_PROVIDER_META: readonly DataProviderMeta[] = [
     {
         id: 'twelvedata',
         signupUrl: 'https://twelvedata.com/register',
-        usage: 'manual',
+        usage: 'active',
         envNames: ['TWELVEDATA_API_KEY', 'TWELVE_DATA_API_KEY', 'TWELVEDATA_TOKEN'],
         categories: ['precios','fundamentales','forex'],
         keywords: 'twelvedata',
+    },
+    {
+        id: 'alpaca',
+        signupUrl: 'https://app.alpaca.markets/paper/dashboard/overview',
+        usage: 'active',
+        requiresSecret: true,
+        // Solo la clave entra por importación de líneas; el secreto se
+        // pega en su campo (una línea APCA_API_SECRET_KEY se rechaza).
+        envNames: ['APCA_API_KEY_ID', 'ALPACA_API_KEY_ID', 'ALPACA_API_KEY'],
+        categories: ['precios'],
+        keywords: 'alpaca iex sip tiempo real precios eeuu',
     },
     {
         id: 'alpha_vantage',

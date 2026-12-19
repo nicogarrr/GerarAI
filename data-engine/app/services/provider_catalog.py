@@ -27,6 +27,10 @@ class DataProviderSpec:
     #: Aviso de licencia que la UI muestra ANTES de guardar la clave.
     #: None = sin restriccion conocida mas alla de los ToS estandar.
     license_note: str | None = None
+    #: La fuente autentica con par clave+secreto (Alpaca: APCA-API-KEY-ID
+    #: + APCA-API-SECRET-KEY). El secreto se guarda cifrado en su propia
+    #: columna (migracion 0198), nunca junto a la clave ni en claro.
+    requires_secret: bool = False
     categories: tuple[str, ...] = ()
     probe_path: str = ""
     probe_params: tuple[tuple[str, str], ...] = ()
@@ -103,16 +107,30 @@ DATA_PROVIDER_CATALOG: dict[str, DataProviderSpec] = {
     ),
     "twelvedata": DataProviderSpec(
         "twelvedata",
-        "Twelve Data (forex y metales intradia)",
+        "Twelve Data (precios, forex y metales intradia)",
         "https://api.twelvedata.com",
         "Authorization",  # "Authorization: apikey <clave>" (twelvedata.com/auth.md): fuera de la URL
         "header",
         license_note=(
             "El plan Basic gratis de Twelve Data es solo para uso personal o"
-            " interno (8 creditos/min, 800/dia): los datos se usan solo en tu"
-            " espacio, no se sirven a otros usuarios y hay que borrarlos tras"
-            " cancelar la cuenta."
+            " interno (8 creditos/min, 800/dia; cada precio de ficha gasta 1"
+            " credito): los datos se usan solo en tu espacio, no se sirven a"
+            " otros usuarios y hay que borrarlos tras cancelar la cuenta."
         ),
+    ),
+    "alpaca": DataProviderSpec(
+        "alpaca",
+        "Alpaca (precios EE. UU. IEX/SIP)",
+        "https://data.alpaca.markets",
+        "APCA-API-KEY-ID",  # + APCA-API-SECRET-KEY: par clave+secreto
+        "header",
+        license_note=(
+            "Alpaca gratis da tiempo real solo del mercado IEX (una bolsa);"
+            " el consolidado SIP exige plan de pago de Alpaca. Los precios"
+            " que traiga tu clave se usan solo en tu sesion, sin cache"
+            " compartida ni redistribucion a otros usuarios."
+        ),
+        requires_secret=True,
     ),
     "alpha_vantage": DataProviderSpec(
         "alpha_vantage",
@@ -154,6 +172,7 @@ _PROVIDER_META: dict[str, tuple[tuple[str, ...], str, tuple[tuple[str, str], ...
     "finnhub": (("precios", "fundamentales", "noticias"), "/quote", (("symbol", "AAPL"),)),
     "tiingo": (("precios", "noticias"), "/tiingo/daily/AAPL", ()),
     "twelvedata": (("precios", "fundamentales", "forex"), "/price", (("symbol", "AAPL"),)),
+    "alpaca": (("precios",), "/v2/stocks/AAPL/snapshot", (("feed", "iex"),)),
     "alpha_vantage": (("precios", "fundamentales", "noticias", "macro"), "/query", (("function", "GLOBAL_QUOTE"), ("symbol", "IBM"))),
     "massive": (("precios", "noticias", "opciones"), "/v2/aggs/ticker/AAPL/prev", ()),
     "eodhd": (("precios", "fundamentales", "noticias"), "/api/user", (("fmt", "json"),)),

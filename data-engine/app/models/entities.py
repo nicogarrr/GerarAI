@@ -3913,6 +3913,10 @@ class TenantProviderSettings(TenantOwnedMixin, Base, TimestampMixin):
     provider_id: Mapped[str] = mapped_column(String(40), nullable=False)
     api_key_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     api_key_last4: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Par clave+secreto (Alpaca): el secreto va cifrado en su propia
+    # columna con la misma Fernet; null en las fuentes de clave unica.
+    api_secret_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
+    api_secret_last4: Mapped[str | None] = mapped_column(String(8), nullable=True)
     key_version: Mapped[int] = mapped_column(Integer, default=1)
 
 class PrivacyAuditEvent(Base):

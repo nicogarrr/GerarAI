@@ -15,11 +15,15 @@ from app.services import tenant_provider_settings_service as settings_service
 from app.services.provider_catalog import get_provider_spec
 
 
-def _auth(spec, api_key: str) -> tuple[dict, dict, httpx.BasicAuth | None]:
+def _auth(spec, api_key: str, api_secret: str | None = None) -> tuple[dict, dict, httpx.BasicAuth | None]:
     headers: dict[str, str] = {}
     params: dict[str, str] = {}
     auth = None
-    if spec.provider_id == "companies_house":
+    if spec.provider_id == "alpaca":
+        headers["APCA-API-KEY-ID"] = api_key
+        if api_secret:
+            headers["APCA-API-SECRET-KEY"] = api_secret
+    elif spec.provider_id == "companies_house":
         auth = httpx.BasicAuth(api_key, "")
     elif spec.provider_id == "twelvedata":
         headers["Authorization"] = f"apikey {api_key}"
@@ -43,7 +47,11 @@ def probe_provider_key(db: Session, tenant_id: int, provider_id: str, *, client=
     api_key = settings_service.stored_api_key(db, tenant_id, provider_id)
     if not api_key:
         return {"provider_id": provider_id, "status": "not_configured"}
-    headers, params, auth = _auth(spec, api_key)
+    secret = (
+        settings_service.stored_api_secret(db, tenant_id, provider_id)
+        if spec.requires_secret else None
+    )
+    headers, params, auth = _auth(spec, api_key, secret)
     params.update(dict(spec.probe_params))
     url = f"{spec.base_url}{spec.probe_path}"
     try:

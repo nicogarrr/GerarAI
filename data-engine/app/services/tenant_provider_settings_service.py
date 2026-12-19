@@ -43,18 +43,28 @@ def save_key(
     provider_id: str,
     api_key: str,
     settings: Settings | None = None,
+    api_secret: str | None = None,
 ) -> TenantProviderSettings:
     """Guarda (cifrada) la clave de una fuente para el tenant.
 
     Rechaza fuentes fuera del catalogo y claves vacias; la excepcion de
     cifrado la traduce la ruta (503). Una clave nueva reemplaza a la anterior
-    (misma politica que LLM: PREVIOUS solo sirve para re-cifrar).
+    (misma politica que LLM: PREVIOUS solo sirve para re-cifrar). Las
+    fuentes de par clave+secreto (Alpaca) exigen el secreto y lo guardan
+    cifrado en su columna; en el resto un secreto enviado se rechaza, no
+    se guarda un dato que ningun conector va a usar.
     """
-    if get_provider_spec(provider_id) is None:
+    spec = get_provider_spec(provider_id)
+    if spec is None:
         raise ValueError(f"proveedor_desconocido: {provider_id!r} no esta en el catalogo")
     plaintext = api_key.strip()
     if not plaintext:
         raise ValueError("clave_vacia: la clave no puede estar vacia")
+    secret = (api_secret or "").strip()
+    if spec.requires_secret and not secret:
+        raise ValueError("secreto_vacio: esta fuente exige clave y secreto")
+    if secret and not spec.requires_secret:
+        raise ValueError("secreto_no_aplica: esta fuente solo usa clave")
     resolved = settings or get_settings()
     row = read_row(db, tenant_id, provider_id)
     if row is None:
@@ -71,16 +81,22 @@ def save_key(
             row = read_row(db, tenant_id, provider_id)
             if row is None:
                 raise
-            row.api_key_ciphertext = encrypt_api_key(plaintext, resolved)
-            row.api_key_last4 = last4(plaintext)
-            row.key_version = (row.key_version or 0) + 1
+            _apply_credentials(row, plaintext, secret, resolved)
             db.flush()
             return row
-    row.api_key_ciphertext = encrypt_api_key(plaintext, resolved)
-    row.api_key_last4 = last4(plaintext)
-    row.key_version = (row.key_version or 0) + 1
+    _apply_credentials(row, plaintext, secret, resolved)
     db.flush()
     return row
+
+
+def _apply_credentials(
+    row: TenantProviderSettings, plaintext: str, secret: str, resolved: Settings
+) -> None:
+    row.api_key_ciphertext = encrypt_api_key(plaintext, resolved)
+    row.api_key_last4 = last4(plaintext)
+    row.api_secret_ciphertext = encrypt_api_key(secret, resolved) if secret else None
+    row.api_secret_last4 = last4(secret) if secret else None
+    row.key_version = (row.key_version or 0) + 1
 
 
 def delete_key(db: Session, tenant_id: int, provider_id: str) -> bool:
@@ -102,14 +118,18 @@ def provider_view(db: Session, tenant_id: int, provider_id: str) -> dict:
         raise ValueError(f"proveedor_desconocido: {provider_id!r} no esta en el catalogo")
     row = read_row(db, tenant_id, provider_id)
     configured = bool(row and row.api_key_ciphertext)
+    secret_configured = bool(row and row.api_secret_ciphertext)
     return {
         "provider_id": spec.provider_id,
         "name": spec.name,
         "auth_location": spec.auth_location,
         "license_note": spec.license_note,
+        "requires_secret": spec.requires_secret,
         "categories": list(spec.categories),
         "api_key_configured": configured,
         "api_key_last4": row.api_key_last4 if configured else None,
+        "api_secret_configured": secret_configured,
+        "api_secret_last4": row.api_secret_last4 if secret_configured else None,
     }
 
 
@@ -133,6 +153,21 @@ def stored_api_key(
     plaintext = decrypt_api_key(row.api_key_ciphertext, resolved)
     if needs_reencryption(row.api_key_ciphertext, resolved):
         row.api_key_ciphertext = encrypt_api_key(plaintext, resolved)
+        db.flush()
+    return plaintext
+
+
+def stored_api_secret(
+    db: Session, tenant_id: int, provider_id: str, settings: Settings | None = None
+) -> str | None:
+    """Secreto en claro para el CONECTOR (nunca para exponerlo), o None."""
+    row = read_row(db, tenant_id, provider_id)
+    if row is None or not row.api_secret_ciphertext:
+        return None
+    resolved = settings or get_settings()
+    plaintext = decrypt_api_key(row.api_secret_ciphertext, resolved)
+    if needs_reencryption(row.api_secret_ciphertext, resolved):
+        row.api_secret_ciphertext = encrypt_api_key(plaintext, resolved)
         db.flush()
     return plaintext
 
@@ -183,5 +218,6 @@ __all__ = [
     "resolve_provider_key",
     "save_key",
     "stored_api_key",
+    "stored_api_secret",
     "tenant_key_namespace",
 ]

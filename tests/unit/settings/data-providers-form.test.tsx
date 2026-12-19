@@ -75,8 +75,8 @@ describe('DataProvidersForm', () => {
         expect(actions.save).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Guardar estas claves' }));
         await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(2));
-        expect(actions.save).toHaveBeenCalledWith('fred', 'clave-fred-123456');
-        expect(actions.save).toHaveBeenCalledWith('fmp', 'clave-fmp-123456');
+        expect(actions.save).toHaveBeenCalledWith('fred', 'clave-fred-123456', undefined);
+        expect(actions.save).toHaveBeenCalledWith('fmp', 'clave-fmp-123456', undefined);
         expect(await screen.findByText(/2 clave\(s\) guardada\(s\) sin verificar/)).toBeInTheDocument();
     });
 
@@ -145,5 +145,36 @@ describe('DataProvidersForm', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
         fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
         await waitFor(() => expect(actions.remove).toHaveBeenCalledWith('finnhub'));
+    });
+
+    it('Alpaca pide clave y secreto: con solo la clave no se puede guardar', async () => {
+        actions.save.mockResolvedValue({
+            ...view('alpaca', 'Alpaca (precios EE. UU. IEX/SIP)', true),
+            requires_secret: true,
+            api_secret_configured: true,
+            api_secret_last4: 'sxyz',
+        });
+        render(
+            <LocaleProvider locale="es">
+                <DataProvidersForm
+                    initial={[{ ...view('alpaca', 'Alpaca (precios EE. UU. IEX/SIP)'), requires_secret: true }]}
+                />
+            </LocaleProvider>,
+        );
+        fireEvent.change(screen.getByLabelText('Clave de Alpaca (precios EE. UU. IEX/SIP)'), {
+            target: { value: 'PKALPACA123456' },
+        });
+        expect(screen.queryByRole('button', { name: /Revisar y guardar/ })).not.toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Secreto de Alpaca (precios EE. UU. IEX/SIP)'), {
+            target: { value: 'secreto-alpaca-123456' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /Revisar y guardar \(1\)/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar estas claves' }));
+        await waitFor(() =>
+            expect(actions.save).toHaveBeenCalledWith(
+                'alpaca', 'PKALPACA123456', 'secreto-alpaca-123456',
+            ),
+        );
+        expect(await screen.findByText(/secreto ····sxyz/)).toBeInTheDocument();
     });
 });

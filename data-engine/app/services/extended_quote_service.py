@@ -17,15 +17,18 @@ from app.services.connectors.yahoo import YahooFinanceClient, yahoo_chart_symbol
 
 SessionName = Literal["pre", "regular", "post", "cerrado", "overnight"]
 SOURCE = "Yahoo Finance (no oficial), retraso posible"
-# Frescura de la cotización extendida: 60 s, sin servir copias más viejas.
-CACHE_TTL_SECONDS = 60
+# Frescura de la cotización extendida: 12 s compartidos (memoria+Redis,
+# singleflight por simbolo), sin servir copias mas viejas. La ficha
+# sondea cada 20 s en sesion: cada sondeo ve dato nuevo sin que N
+# usuarios multipliquen las llamadas a Yahoo (1 por simbolo y ventana).
+CACHE_TTL_SECONDS = 12
 # La copia se comparte por Redis con el MISMO TTL (precedente A23 de
 # analyst_targets): la caché en memoria es por proceso y hay dos workers
 # uvicorn, así que la cotización calentada por uno no existía para el otro
 # y cada despliegue dejaba todas las filas en frío (medido en prod
 # 2026-12-16: /api/market/extended-quotes mediana 2,59 s, p95 7,18 s en
 # 24 h de Caddy; en frío un lote de 12 tarda 1,34 s en paralelo). Compartir
-# no alarga la frescura: fetched_at viaja con la copia y pasados 60 s se
+# no alarga la frescura: fetched_at viaja con la copia y pasada la ventana se
 # vuelve a Yahoo, igual que antes. Fail-open: sin Redis, solo memoria.
 _redis_state: dict[str, Any] = {"client": None, "down_until": 0.0}
 
@@ -492,7 +495,7 @@ class ExtendedQuoteService:
     def __init__(self) -> None:
         self.client = YahooFinanceClient()
         self.cache: dict[str, tuple[float, dict[str, Any], int, dict[str, Any] | None]] = {}
-        # Singleflight por ticker: la caché de 60 s no evita la estampida en
+        # Singleflight por ticker: la caché corta no evita la estampida en
         # el miss — cabecera de ficha (sondeo), lote de Cartera/Watchlist y
         # cotización de alertas pedían el mismo símbolo a la vez y CADA
         # petición lanzaba sus dos llamadas a Yahoo (intradía + diario),
@@ -506,7 +509,7 @@ class ExtendedQuoteService:
         ] = {}
 
     def _shared_read(self, ticker: str) -> tuple[dict[str, Any], dict[str, Any] | None, int] | None:
-        """Copia de otro worker si sigue dentro de los 60 s; si no, None."""
+        """Copia de otro worker si sigue dentro de la ventana; si no, None."""
         client = _redis()
         if client is None:
             return None
@@ -572,7 +575,7 @@ class ExtendedQuoteService:
                 if task is None and (shared := self._shared_read(ticker)) is not None:
                     node, daily, fetched_at = shared
                     # La edad real manda: la copia local caduca cuando caduca
-                    # la compartida, no 60 s después de adoptarla.
+                    # la compartida, no una ventana después de adoptarla.
                     age = max(0.0, time.time() - fetched_at)
                     self.cache[ticker] = (time.monotonic() - age, node, fetched_at, daily)
                 else:

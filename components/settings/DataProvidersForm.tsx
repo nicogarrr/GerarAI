@@ -26,6 +26,7 @@ const LICENSE_KEYS = [
     'settings.dataProviders.license.finnhub',
     'settings.dataProviders.license.tiingo',
     'settings.dataProviders.license.twelvedata',
+    'settings.dataProviders.license.alpaca',
 ] as const;
 const translateSpanish = createTranslator('es');
 
@@ -51,6 +52,7 @@ const WITHOUT_KEY_KEYS: Record<string, TranslationKey> = {
     tiingo: 'settings.dataProviders.withoutKey.tiingo',
     twelvedata: 'settings.dataProviders.withoutKey.twelvedata',
     alpha_vantage: 'settings.dataProviders.withoutKey.alphaVantage',
+    alpaca: 'settings.dataProviders.withoutKey.alpaca',
 };
 
 /**
@@ -64,6 +66,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
     const t = useT();
     const [providers, setProviders] = useState(initial);
     const [drafts, setDrafts] = useState<Record<string, string>>({});
+    const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
     const [reviewing, setReviewing] = useState(false);
     const [busy, setBusy] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -76,7 +79,13 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
     const [probingId, setProbingId] = useState<string | null>(null);
     const inputRefs = useRef(new Map<string, HTMLInputElement>());
 
-    const pending = providers.filter((provider) => (drafts[provider.provider_id] ?? '').trim());
+    // Alpaca exige par clave+secreto: con solo uno de los dos no hay
+    // nada que guardar (el backend lo rechazaría igual).
+    const pending = providers.filter((provider) => {
+        if (!(drafts[provider.provider_id] ?? '').trim()) return false;
+        const needsSecret = provider.requires_secret ?? dataProviderMeta(provider.provider_id)?.requiresSecret;
+        return !needsSecret || Boolean((secretDrafts[provider.provider_id] ?? '').trim());
+    });
 
     function setDraft(providerId: string, value: string) {
         setDrafts((current) => ({ ...current, [providerId]: value }));
@@ -144,6 +153,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                 const view = await saveDataProviderKey(
                     provider.provider_id,
                     (drafts[provider.provider_id] ?? '').trim(),
+                    (secretDrafts[provider.provider_id] ?? '').trim() || undefined,
                 );
                 saved += 1;
                 setProviders((current) =>
@@ -152,6 +162,7 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                     ),
                 );
                 setDrafts((current) => ({ ...current, [provider.provider_id]: '' }));
+                setSecretDrafts((current) => ({ ...current, [provider.provider_id]: '' }));
             } catch {
                 nextErrors[provider.provider_id] = t('settings.dataProviders.saveError');
             }
@@ -229,7 +240,10 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                     {provider.api_key_configured
                                         ? t('settings.dataProviders.savedUnverified', {
                                               last4: provider.api_key_last4 ?? '····',
-                                          })
+                                          }) +
+                                          (provider.api_secret_configured
+                                              ? ` · ${t('settings.dataProviders.savedSecret', { last4: provider.api_secret_last4 ?? '····' })}`
+                                              : '')
                                         : t('settings.dataProviders.notSaved')}
                                 </span>
                             </div>
@@ -274,6 +288,39 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                         className="mt-1 min-h-11 w-full rounded-lg border border-theme-separator appearance-light:border-input bg-surface-1 px-3 text-base text-ink-heading focus-visible:outline-2 focus-visible:outline-accent-ink"
                                     />
                                 </div>
+                                {(provider.requires_secret ?? meta?.requiresSecret) ? (
+                                    <div className="min-w-56 flex-1">
+                                        <label
+                                            htmlFor={`data-provider-secret-${provider.provider_id}`}
+                                            className="text-base font-medium text-ink-heading"
+                                        >
+                                            {t('settings.dataProviders.secretLabel', { name: provider.name })}
+                                        </label>
+                                        <input
+                                            id={`data-provider-secret-${provider.provider_id}`}
+                                            type="password"
+                                            autoComplete="off"
+                                            autoCapitalize="off"
+                                            autoCorrect="off"
+                                            spellCheck={false}
+                                            value={secretDrafts[provider.provider_id] ?? ''}
+                                            onChange={(event) => {
+                                                setSecretDrafts((current) => ({
+                                                    ...current,
+                                                    [provider.provider_id]: event.target.value,
+                                                }));
+                                                setReviewing(false);
+                                            }}
+                                            placeholder={
+                                                provider.api_secret_configured
+                                                    ? t('settings.dataProviders.secretPlaceholderReplace')
+                                                    : t('settings.dataProviders.secretPlaceholderNew')
+                                            }
+                                            aria-invalid={Boolean(errors[provider.provider_id])}
+                                            className="mt-1 min-h-11 w-full rounded-lg border border-theme-separator appearance-light:border-input bg-surface-1 px-3 text-base text-ink-heading focus-visible:outline-2 focus-visible:outline-accent-ink"
+                                        />
+                                    </div>
+                                ) : null}
                                 {meta ? (
                                     <a
                                         href={meta.signupUrl}
@@ -368,6 +415,14 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                         ? t('settings.dataProviders.reviewReplace')
                                         : t('settings.dataProviders.reviewNew')}{' '}
                                     <code className="text-base text-chrome-ink">····{draft.slice(-4)}</code>
+                                    {(secretDrafts[provider.provider_id] ?? '').trim() ? (
+                                        <>
+                                            {' · '}
+                                            <code className="text-base text-chrome-ink">
+                                                ····{(secretDrafts[provider.provider_id] ?? '').trim().slice(-4)}
+                                            </code>
+                                        </>
+                                    ) : null}
                                     {provider.api_key_configured ? (
                                         <span className="block text-base leading-relaxed text-ink-secondary">
                                             {t('settings.dataProviders.replaceNote')}

@@ -145,7 +145,7 @@ it('unmount aborts a pending read and does not publish its late response', async
     expect(screen.queryByTestId('company-header-quote')).not.toBeInTheDocument();
 });
 
-it('polls only while visible at 60 seconds, preserves a dated quote after HTTP failure, and clears it on explicit unavailable', async () => {
+it('polls only while visible at 20 seconds, preserves a dated quote after HTTP failure, and clears it on explicit unavailable', async () => {
     vi.useFakeTimers();
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     try {
@@ -154,7 +154,7 @@ it('polls only while visible at 60 seconds, preserves a dated quote after HTTP f
         const price = screen.getByTestId('company-header-price-block');
         const datedPrice = price.textContent;
         expect(datedPrice).toContain('336,56');
-        await act(async () => { vi.advanceTimersByTime(59_999); });
+        await act(async () => { vi.advanceTimersByTime(19_999); });
         expect(fetchMock).toHaveBeenCalledTimes(1);
         await act(async () => { vi.advanceTimersByTime(1); });
         expect(fetchMock).toHaveBeenCalledTimes(2);

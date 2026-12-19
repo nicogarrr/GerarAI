@@ -20,8 +20,8 @@ import { fetchEcbEurUsdReference } from '@/lib/free-sources/ecb-eurusd';
 
 const PER_SYMBOL_TIMEOUT_MS = 8_000;
 const CONCURRENCY = 6;
-/** Bajo el segundo de cache del panel (60s) para que un poll no reciba lo mismo. */
-const CACHE_TTL_SECONDS = 55;
+/** Bajo el sondeo del panel (30 s) para que un poll no reciba lo mismo. */
+const CACHE_TTL_SECONDS = 25;
 
 async function fetchOne(spec: LiveQuoteSpec): Promise<LiveQuote | null> {
     try {
@@ -92,7 +92,7 @@ export async function getLiveMarketGroup(kind: LiveQuoteKind): Promise<LiveMarke
     const group = LIVE_QUOTE_GROUPS.find((g) => g.key === kind);
     if (!group) throw new Error('live_quotes_unknown_group');
     // Caché selectiva por grupo + stale-while-revalidate: cada pestaña
-    // visitada tiene su entrada; el poll del panel (60 s) ya no paga la
+    // visitada tiene su entrada; el poll del panel (30 s) ya no paga la
     // ronda a Yahoo tras caducar, se sirve la última foto buena al instante
     // (su fetchedAt declara la antigüedad en la UI) mientras se recalcula
     // en segundo plano. Si Yahoo cae, la foto anterior se conserva hasta
