@@ -59,7 +59,7 @@ describe('DCA card with partial backend information', () => {
 });
 
 describe('DCA badge settled versus current data', () => {
-    const item = (extra: Record<string, unknown> = {}): DcaSignalItem => ({ symbol: 'INTC', company_name: null, sources: [], in_watchlist: true, in_portfolio: false, min_level_override: null, effective_min_level: 2, alerts_on: true, state: { ...base.current!, previous_level: null, currency: 'USD', currency_label: null, metrics: {}, level_prices: {}, params_version: 'test', data_source: 'fixture', evaluated_at: '', last_alerted_level: null, last_alerted_period: null, ...extra } });
+    const item = (extra: Record<string, unknown> = {}): DcaSignalItem => ({ symbol: 'INTC', company_name: null, sources: [], in_watchlist: true, in_portfolio: false, min_level_override: null, effective_min_level: 2, alerts_on: true, state: { ...base.current!, close: base.current!.close ?? 0, previous_level: null, currency: 'USD', currency_label: null, metrics: {}, level_prices: {}, params_version: 'test', data_source: 'fixture', evaluated_at: '', last_alerted_level: null, last_alerted_period: null, ...extra } });
     const badge = (value: DcaSignalItem | undefined) => <LocaleProvider locale="en"><TooltipProvider><DcaLevelBadge item={value} signalMonths={null} /></TooltipProvider></LocaleProvider>;
     it('shows no evaluated level for a missing company record', () => { render(badge(undefined)); expect(screen.getByTestId('dca-missing-badge')).toBeInTheDocument(); expect(screen.queryByRole('button')).not.toBeInTheDocument(); });
     it('does not label settled data as live or stale and omits missing prices', () => {
