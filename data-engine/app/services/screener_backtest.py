@@ -141,6 +141,13 @@ def _metrics(curve: list[tuple[date, float]], initial_capital: float) -> dict | 
     }
 
 
+class _UnverifiedClose(Exception):
+    def __init__(self, day: date, tickers: list[str], *, final: bool = False):
+        self.day = day
+        self.tickers = tickers
+        self.final = final
+
+
 def _simulate(
     calendar: list[date],
     series: Mapping[str, _Series],
@@ -168,6 +175,11 @@ def _simulate(
         if day < first_exec:
             continue
         if day in exec_map:
+            missing = sorted(ticker for ticker in shares if day not in series[ticker].by_date)
+            if missing:
+                # El último cierre no es un precio ejecutable para vender ni
+                # un valor que permita calcular el tamaño del nuevo rebalanceo.
+                raise _UnverifiedClose(day, missing)
             before = portfolio_value(day)
             value_at_exec.append(before)
             selected = exec_map[day]
@@ -196,6 +208,10 @@ def _simulate(
                 qty * series[t].by_date[day] for t, qty in shares.items()
             )
         curve.append((day, portfolio_value(day)))
+    last_day = calendar[-1]
+    missing = sorted(ticker for ticker in shares if last_day not in series[ticker].by_date)
+    if missing:
+        raise _UnverifiedClose(last_day, missing, final=True)
     return {
         "curve": curve,
         "periods": periods,
@@ -362,8 +378,21 @@ def run_screener_backtest(
         )
 
     rate = (commission_bps + slippage_bps) / 10_000.0
-    net = _simulate(calendar, series, executions, rate)
-    gross = _simulate(calendar, series, executions, 0.0)
+    try:
+        net = _simulate(calendar, series, executions, rate)
+        gross = _simulate(calendar, series, executions, 0.0)
+    except _UnverifiedClose as gap:
+        day = gap.day.isoformat()
+        tickers = ", ".join(gap.tickers)
+        if gap.final:
+            reason = f"Rentabilidad no verificable: falta cierre final de {tickers} el {day}."
+            completed_audit = audit
+        else:
+            reason = (f"Rentabilidad no verificable: falta un precio de esa sesión para {tickers} el {day}; "
+                      "el rebalanceo no se ejecutó.")
+            completed_audit = [row for row in audit if row["ejecucion"] <= day]
+            completed_audit[-1].update(ejecutado=False, sin_cierre_de_ejecucion=gap.tickers)
+        return _insuficiente(supuestos, avisos, reason, audit=completed_audit)
     for row, period in zip(audit, net["periods"], strict=True):
         row["rotacion"] = period["rotacion"]
         row["coste"] = period["coste"]
