@@ -480,6 +480,61 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
       sourceUrl: url, impactDirection: 'negative',
     }))).toBe('critical');
   });
+  it.each([
+    'Rocket Lab stock is priced for perfection',
+    'Rocket Lab shares are overpriced after the run',
+    'Rocket Lab valuation is stretched, upside is limited',
+    'The case against owning Rocket Lab stock',
+    'Rocket Lab risk/reward is unattractive here',
+  ])('opinión de valoración no pinta crítica/alta en la vista (espejo #10635): %s', (eventHeadline) => {
+    const item = news({ eventHeadline, sourceUrl: 'https://example.com/noticia', impactDirection: 'negative' });
+    expect(displaySeverity(item)).toBe('low');
+    expect(displaySeverity({ ...item, severity: 'high' })).toBe('low');
+    expect(countActionableTriggered([{ ...item, status: 'open' }])).toBe(0);
+  });
+  it('plataforma de opinión sin hecho duro es baja; con hecho, manda el hecho', () => {
+    const url = 'https://example.com/noticia';
+    // La procedencia es parte del género (news_relevance): sin veredicto
+    // explícito ni hecho duro, Seeking Alpha no encabeza como crítica.
+    expect(displaySeverity(news({
+      eventHeadline: 'Rocket Lab momentum faces valuation questions',
+      sourceUrl: url, sourceName: 'Seeking Alpha', impactDirection: 'negative',
+    }))).toBe('low');
+    // El cierre confirmado de adquisición es alta (positivo), por encima
+    // de la opinión baja: hecho material > veredicto.
+    expect(displaySeverity(news({
+      severity: 'high', eventHeadline: 'Rocket Lab completes acquisition of Geost',
+      sourceUrl: url, sourceName: 'Seeking Alpha', impactDirection: 'positive',
+    }))).toBe('high');
+  });
+  it('crítica solo con hecho material confirmado en el titular o filing', () => {
+    const url = 'https://example.com/noticia';
+    // Sin hecho declarado ni filing: como mucho alta, aunque el productor
+    // guardara crítica con dirección negativa (puerta de alert_triage).
+    expect(displaySeverity(news({
+      eventHeadline: 'Rocket Lab faces questions over its valuation',
+      sourceUrl: url, impactDirection: 'negative',
+    }))).toBe('high');
+    expect(displaySeverity(news({
+      eventHeadline: 'Analysts warn Rocket Lab momentum is fading',
+      sourceUrl: url, impactDirection: 'negative',
+    }))).toBe('high');
+    // Hecho material adverso confirmado: crítica (también los términos
+    // que #10635 añadió a _MATERIAL_EVENT: fraude/cargos SEC).
+    for (const eventHeadline of [
+      'Rocket Lab cuts guidance and warns on profit',
+      'Rocket Lab files for bankruptcy protection',
+      'SEC charges Rocket Lab with fraud',
+    ]) {
+      expect(displaySeverity(news({
+        eventHeadline, sourceUrl: url, impactDirection: 'negative',
+      }))).toBe('critical');
+    }
+    // Filing enlazado corrobora aunque el titular sea genérico.
+    expect(displaySeverity(news({
+      eventHeadline: 'Rocket Lab update', sourceUrl: url, eventForm: '8-K',
+    }))).toBe('critical');
+  });
   it('no degrada alertas que no son de noticia ni severidades bajas', () => {
     expect(displaySeverity(alert(2, 'critical', 'NVDA', 'price'))).toBe('critical');
     expect(displaySeverity(news({ severity: 'low' }))).toBe('low');
@@ -833,10 +888,14 @@ describe('severidad significativa y estado que se sustituye', () => {
     expect(displaySeverity(
       news('Nvidia anuncia un acuerdo estratégico con un cliente'), now,
     )).toBe('high');
+    // Dirección negativa declarada sin hecho material en el titular:
+    // alta, no crítica (puerta de hecho confirmado de #10635, espejo
+    // de alert_triage; antes la vista lo pintaba crítica y la campana
+    // ya lo contaba alta).
     expect(displaySeverity(
       news('Nvidia anuncia un acuerdo estratégico con un cliente',
         { impactDirection: 'negative' }), now,
-    )).toBe('critical');
+    )).toBe('high');
   });
 
   it('el estado del sistema nunca encabeza como alta', () => {
@@ -970,7 +1029,10 @@ describe('dedupeTriggeredAlerts: historia reescrita e impacto del clúster', () 
     ]);
     expect(result).toHaveLength(1);
     expect(result[0].impactDirection).toBe('negative');
-    expect(displaySeverity(result[0], now)).toBe('critical');
+    // El hecho absorbido no declara hecho material en el titular
+    // (expansión de cobertura): alta como en la campana (#10635), no
+    // crítica por la dirección negativa de una copia.
+    expect(displaySeverity(result[0], now)).toBe('high');
   });
 });
 
