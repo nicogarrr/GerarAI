@@ -6,6 +6,7 @@ import Link from 'next/link';
 
 import { useLocale, useT } from '@/lib/i18n/client';
 import type { BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
+import { isStatusImpact, type StatusImpact } from '@/lib/system/status-impact';
 import {
     classifyProbeResponse,
     parseProbeSince,
@@ -31,6 +32,7 @@ type ProbeResponseBody = {
     components?: unknown;
     freshness?: unknown;
     providerIssues?: unknown;
+    impact?: unknown;
     since?: unknown;
 };
 
@@ -190,8 +192,11 @@ export default function ServiceStatus({
     initialHistory,
     initialProviderIssues,
     initialSince,
+    initialImpact,
 }: {
     initialStatus?: BackendStatus;
+    /** Impacto de la sonda del SSR: proveedor externo, servicio o caída. */
+    initialImpact?: StatusImpact;
     initialComponents?: ServiceComponents;
     initialFreshness?: ComponentFreshness;
     initialHistory?: BackendStatusHistorySnapshot;
@@ -216,6 +221,7 @@ export default function ServiceStatus({
     );
     const [freshness, setFreshness] = useState<ComponentFreshness>(initialFreshness ?? {});
     const [providerIssues, setProviderIssues] = useState<ProviderIssue[]>(initialProviderIssues ?? []);
+    const [impact, setImpact] = useState<StatusImpact>(initialImpact ?? 'service');
     const [since, setSince] = useState<string | null>(
         initialStatus === 'degraded' || initialStatus === 'down'
             ? parseProbeSince({ since: initialSince ?? null })
@@ -260,6 +266,9 @@ export default function ServiceStatus({
                 setComponents(parseComponents(body.components));
                 setFreshness(parseFreshness(body.freshness));
                 setProviderIssues(parseProviderIssues(body.providerIssues));
+                // Sin impacto declarado (sonda anterior) no se afirma
+                // proveedor: consta servicio hasta que la sonda lo separe.
+                setImpact(isStatusImpact(body.impact) ? body.impact : 'service');
                 // La hora sale del `since` de esta misma sonda, como en
                 // la banda global: antes /estado usaba la transición
                 // confirmada del historial (regla más lenta) y ambas
@@ -276,6 +285,7 @@ export default function ServiceStatus({
             setComponents(null);
             setFreshness({});
             setProviderIssues([]);
+            setImpact('service');
             setSince(null);
         };
         void load();
@@ -337,18 +347,19 @@ export default function ServiceStatus({
     // Con detalle de proveedor ya hay causa real nombrada abajo: el
     // «esta comprobación no distingue la causa» solo queda para la IA o
     // para proveedores degradados sin detalle (sonda anterior).
-    const causeUnknown = components !== null && (
+    // Con impacto de proveedor la causa ya consta (cuota/límites) y se
+    // explica como tal; el «no distingue la causa» queda para el
+    // degradado del servicio sin detalle de proveedor.
+    const providerOnly = effectiveStatus === 'degraded' && impact === 'provider';
+    const causeUnknown = components !== null && !providerOnly && (
         components.llm === 'degraded' || components.llm === 'down'
         || ((components.providers === 'degraded' || components.providers === 'down')
             && providerIssues.length === 0)
     );
-    const percent = (value: number) => new Intl.NumberFormat(intlLocale, {
-        style: 'percent', maximumFractionDigits: 1,
-    }).format(value);
     // Historial sin ruido: una línea de resumen y desde cuándo está el
     // estado actual confirmado. La lista de transiciones repetía
-    // degradado/caído/degradado por parpadeos de la sonda; el porcentaje
-    // sigue contando cada comprobación, incluidas las caídas breves.
+    // degradado/caído/degradado por parpadeos de la sonda; el recuento
+    // solo suma comprobaciones confirmadas (la caída, al instante).
     const latestTransition = initialHistory?.transitions[0] ?? null;
     // Manda el `since` de la sonda (el de la banda global); la
     // transición del historial solo respalda cuando la sonda no trae
@@ -356,9 +367,6 @@ export default function ServiceStatus({
     const currentSince = since && (effectiveStatus === 'degraded' || effectiveStatus === 'down')
         ? { status: effectiveStatus, at: since }
         : latestTransition?.status === effectiveStatus ? latestTransition : null;
-    // Mínimo de comprobaciones en la ventana para pintar un porcentaje:
-    // con menos, una sola caída sería «50 % caído» y no diría nada.
-    const minWindowChecks = 20;
     const windowChecks = initialHistory?.windowChecks ?? 0;
 
     return (
@@ -376,6 +384,9 @@ export default function ServiceStatus({
                         })}`
                         : t('help.status.affectedSummary', { list: affectedList })}
                 </p>
+            ) : null}
+            {providerOnly ? (
+                <p className="mt-1 text-sm leading-6 text-ink-secondary">{t('help.status.providerImpact')}</p>
             ) : null}
             {causeUnknown ? (
                 <p className="mt-1 text-sm leading-6 text-ink-secondary">{t('help.status.causeUnknown')}</p>
@@ -470,7 +481,7 @@ export default function ServiceStatus({
                     <h2 className="text-base font-semibold text-ink-emphasis">{t('help.status.historyTitle')}</h2>
                     {/* Visible, no tras la (i): si el registro se reinicia
                         en cada despliegue o se guarda entre ellos cambia
-                        cómo se lee cualquier porcentaje de abajo, y con
+                        cómo se lee el recuento de abajo, y con
                         la nota escondida la página parecía prometer un
                         historial de 30 días que quizá acababa de nacer. */}
                     <p className="mt-2 text-sm leading-6 text-ink-secondary">
@@ -478,33 +489,39 @@ export default function ServiceStatus({
                     </p>
                     {initialHistory.checks > 0 ? (
                         <p className="mt-2 text-sm leading-6 text-ink-secondary">
-                            {windowChecks >= minWindowChecks
-                                // Tres cuotas excluyentes sobre el MISMO
-                                // denominador: las comprobaciones de la
-                                // ventana móvil (windowDays), no el total
-                                // acumulado desde `since`, que crecía sin
-                                // límite y diluía cualquier incidente.
+                            {windowChecks > 0
+                                // Recuento, no porcentaje: la cadencia de
+                                // la sonda depende de visitas y un
+                                // «68,7 % operativas» se leía como
+                                // disponibilidad aunque buena parte del
+                                // resto fuera cuota de terceros. El
+                                // degradado va separado en proveedor
+                                // externo y servicio.
                                 ? t('help.status.historySummary', {
                                     days: initialHistory.windowDays,
                                     checks: windowChecks,
-                                    ok: percent(initialHistory.windowOkChecks / windowChecks),
                                     okChecks: initialHistory.windowOkChecks,
-                                    degraded: percent(initialHistory.windowDegradedChecks / windowChecks),
-                                    degradedChecks: initialHistory.windowDegradedChecks,
-                                    down: percent(initialHistory.windowDownChecks / windowChecks),
+                                    providerChecks: initialHistory.windowProviderChecks,
+                                    serviceChecks: initialHistory.windowServiceDegradedChecks,
                                     downChecks: initialHistory.windowDownChecks,
                                 })
                                 : t('help.status.historyNoSplit', {
                                     days: initialHistory.windowDays,
-                                    checks: windowChecks,
-                                    min: minWindowChecks,
+                                    checks: initialHistory.checks,
                                 })}
                         </p>
                     ) : null}
-                    {/* Contexto visible (QA 2026-12-16): los porcentajes solos
-                        no decían qué cuenta una comprobación ni qué significa
-                        «con limitaciones»; la explicación estaba escondida
-                        tras la (i). Los datos no cambian, se explican. */}
+                    {initialHistory.windowUnclassifiedDegradedChecks > 0 ? (
+                        <p className="mt-1 text-sm leading-6 text-ink-secondary">
+                            {t('help.status.historyUnclassified', {
+                                unclassifiedChecks: initialHistory.windowUnclassifiedDegradedChecks,
+                            })}
+                        </p>
+                    ) : null}
+                    {/* Contexto visible (QA 2026-12-16): el recuento solo
+                        no decía qué cuenta una comprobación ni qué separa
+                        proveedor de servicio; la explicación va visible,
+                        no tras la (i). */}
                     {initialHistory.checks > 0 ? (
                         <>
                             <p className="mt-2 text-sm leading-6 text-ink-muted">
