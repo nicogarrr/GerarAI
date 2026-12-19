@@ -14,7 +14,7 @@ const t = ((key: string, vars?: Record<string, unknown>) => {
     case 'knowledge.freshnessIngested':
       return `Añadido el ${vars?.date}`;
     case 'knowledge.freshnessRagIndexed':
-      return `${vars?.indexed} de ${vars?.total} fragmentos buscables`;
+      return `${vars?.indexed} de ${vars?.total} fragmentos en el índice de preguntas`;
     case 'knowledge.freshnessRagUnknown':
       return 'Buscabilidad: sin datos';
     case 'knowledge.freshnessStale':
@@ -39,11 +39,11 @@ const base = {
 };
 
 describe('DocumentFreshness', () => {
-  it('muestra ingesta, fragmentos y fragmentos buscables en lenguaje humano', () => {
+  it('muestra ingesta, fragmentos y fragmentos en el índice de preguntas en lenguaje humano', () => {
     render(<DocumentFreshness {...base} />);
     expect(screen.getByText(/Añadido el 5 mar 2024/)).toBeInTheDocument();
     expect(screen.getByText('3 fragmentos')).toBeInTheDocument();
-    expect(screen.getByText('2 de 3 fragmentos buscables')).toBeInTheDocument();
+    expect(screen.getByText('2 de 3 fragmentos en el índice de preguntas')).toBeInTheDocument();
     expect(screen.queryByText('Desactualizado')).not.toBeInTheDocument();
   });
 
@@ -78,7 +78,7 @@ describe('Biblioteca: las claves de frescura sustituyen sus variables', () => {
     expect(t('knowledge.freshnessChunks.other', { count: '998' })).toBe('998 fragmentos');
     expect(t('knowledge.freshnessChunks.one', { count: '1' })).toBe('1 fragmento');
     expect(t('knowledge.freshnessRagIndexed', { indexed: '0', total: '998' })).toBe(
-      '0 de 998 fragmentos buscables',
+      '0 de 998 fragmentos en el índice de preguntas',
     );
     expect(t('knowledge.freshnessStaleReason', { date: '9 dic 2026' })).toBe(
       'Contenido del 9 dic 2026: más de 5 años',
@@ -89,7 +89,7 @@ describe('Biblioteca: las claves de frescura sustituyen sus variables', () => {
     const t = createTranslator('en');
     expect(t('knowledge.freshnessIngested', { date: 'Dec 9, 2026' })).toBe('Added on Dec 9, 2026');
     expect(t('knowledge.freshnessRagIndexed', { indexed: '0', total: '998' })).toBe(
-      '0 of 998 searchable chunks',
+      '0 of 998 chunks in the question index',
     );
     expect(t('knowledge.freshnessStaleReason', { date: 'Dec 9, 2026' })).toBe(
       'Content from Dec 9, 2026: over 5 years old',
