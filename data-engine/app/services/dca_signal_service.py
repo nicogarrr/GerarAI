@@ -70,6 +70,7 @@ from app.services.dca_signal_engine import (
     DailyBar,
     DcaParams,
     MonthlyVerdict,
+    cap_verdict_by_margin,
     current_verdict,
     evaluate_series,
     hit_rates,
@@ -623,6 +624,21 @@ def evaluate_watchlist(
     # no es fiable, el ticker sigue con cierres y el motivo queda declarado.
     yahoo_by_symbol = {symbol: _yahoo_symbol_for(item) for symbol, item in tracked.items()}
     live_quotes = fetch_live_quotes(sorted({y for y in yahoo_by_symbol.values() if y}))
+    # Valor justo canónico por empresa (una pasada por lotes, lo persistido):
+    # el nivel DCA se techa por el margen de seguridad para que un 4X
+    # técnico no salga «compra extrema» con el precio sobre el valor
+    # esperado. Sin lectura comparable no hay techo (índices, sin tesis) y
+    # un fallo de lectura no frena las señales técnicas: queda en summary.
+    fair_values: dict[int, dict] = {}
+    companies = [item.company for item in tracked.values() if item.company is not None]
+    if companies:
+        try:
+            from app.services.fair_value_service import resolve_fair_values
+
+            fair_values = resolve_fair_values(db, companies, today=today)
+        except Exception as exc:  # noqa: BLE001 - techo opcional, señal técnica sigue
+            logger.warning("DCA: valor justo canónico no disponible (%s)", type(exc).__name__)
+            summary["valuation_cap_unavailable"] = type(exc).__name__
     live_used: list[str] = []
     live_missing: dict[str, str] = {}
     for symbol, item in tracked.items():
@@ -704,6 +720,42 @@ def evaluate_watchlist(
             summary["skipped"].append({"symbol": symbol, "reason": reason, "daily_bars": len(bars)})
             continue
         last_row = max(rows, key=lambda r: r.day)
+        reading = fair_values.get(int(item.company.id)) if item.company is not None else None
+        if reading and not reading.get("stale") and not reading.get("quarantined"):
+            fair_value = reading.get("value")
+            reading_currency = str(reading.get("currency") or "").strip()
+            # Misma divisa y base: GBp (peniques) contra GBP se convierte;
+            # cualquier otra mezcla no techa nada, no se inventa el margen.
+            comparable_close = None
+            if currency and reading_currency == currency:
+                comparable_close = last_row.close
+            elif currency == "GBp" and reading_currency == "GBP":
+                comparable_close = last_row.close / 100.0
+            if (
+                isinstance(fair_value, (int, float))
+                and not isinstance(fair_value, bool)
+                and math.isfinite(float(fair_value))
+                and float(fair_value) > 0
+                and comparable_close is not None
+                and comparable_close > 0
+            ):
+                margin = (float(fair_value) - comparable_close) / float(fair_value)
+                capped = cap_verdict_by_margin(
+                    verdict,
+                    margin,
+                    source=str(reading.get("source") or "") or None,
+                    publishable=bool(reading.get("publishable")),
+                )
+                if capped.level != verdict.level:
+                    summary.setdefault("valuation_capped", []).append(
+                        {
+                            "symbol": symbol,
+                            "technical_level": verdict.level,
+                            "level": capped.level,
+                            "margin": round(margin, 6),
+                        }
+                    )
+                verdict = capped
         level_prices = {key: _scaled(value, factor) for key, value in verdict.level_prices.items()}
         state = states.get(symbol)
         previous_level = state.level if state is not None else None
