@@ -8,6 +8,7 @@ export type CompanyNextEvent = {
 };
 export type CompanyEventHistory = {
   period: string; quarter: number | null; year: number | null;
+  release_date?: string | null; fiscal_period?: string | null;
   eps_estimate: number | null; eps_actual: number | null;
   revenue_estimate: number | null; revenue_actual: number | null;
   eps_surprise_percent: number | null; source: string;
