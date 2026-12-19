@@ -2,7 +2,7 @@
 // NOTA: las funciones de nivel DCA (mapDcaSignals, dcaLevelText) pertenecen a la
 // zona congelada DCA y no se ejercitan aquí a propósito.
 import { describe, expect, it } from 'vitest';
-import { fairValueCoverage, fairValueGapAbsenceReason, fairValueGapPercent, fairValueLabelText, mapFairValues, type HoldingFairValue } from '@/lib/portfolio/holding-signals';
+import { fairValueCoverage, fairValueGapAbsenceReason, fairValueGapPercent, fairValueLabelText, mapFairValueAbsences, mapFairValues, type HoldingFairValue } from '@/lib/portfolio/holding-signals';
 
 describe('mapFairValues', () => {
     it('mapea lecturas válidas a mayúsculas con su procedencia', () => {
@@ -37,6 +37,43 @@ describe('mapFairValues', () => {
     it('una respuesta sin items devuelve mapa vacío', () => {
         expect(mapFairValues(null)).toEqual({});
         expect(mapFairValues({ items: 'no' })).toEqual({});
+    });
+});
+
+describe('mapFairValueAbsences', () => {
+    it('conserva el motivo de la ausencia para cualquier perfil sin cifra', () => {
+        const out = mapFairValueAbsences({
+            items: {
+                // Holding canadiense/OTC sin tesis ni corrida utilizable.
+                NORTE: { value: null, source: null, label: 'Sin valor justo', reason: 'No hay tesis publicada y no hay ninguna valoración del motor guardada para esta empresa.', missing_inputs: [], as_of: null },
+                // Extremo no publicable en cuarentena: sin cifra, con motivo.
+                EXTREMA: { value: null, source: null, label: 'Sin valor justo', reason: 'Valoración en cuarentena: cifra no publicable fuera de la banda de plausibilidad 0,2x–5x frente al precio.', quarantined: true },
+                // Inputs que faltan hoy.
+                HUECO: { value: null, label: 'Sin valor justo', reason: 'Faltan estados financieros recientes.', missing_inputs: ['financial_statements', 42, ''] },
+            },
+        });
+        expect(out.NORTE.reason).toContain('No hay tesis publicada');
+        expect(out.EXTREMA.quarantined).toBe(true);
+        expect(out.HUECO.missingInputs).toEqual(['financial_statements']);
+    });
+
+    it('una cifra presente nunca es ausencia y sin motivo no se inventa texto', () => {
+        const out = mapFairValueAbsences({
+            items: {
+                CONVALOR: { value: 50, source: 'motor_orientativo', label: 'Motor de valoración (orientativo)', reason: null },
+                MUDA: { value: null },
+                ROTA: 'no es un objeto',
+            },
+        });
+        expect(out).toEqual({});
+    });
+
+    it('la ausencia no suma como orientativa en la cobertura', () => {
+        const coverage = fairValueCoverage(
+            [{ symbol: 'NORTE', quantity: 10 }, { symbol: 'CONVALOR', quantity: 5 }],
+            { CONVALOR: { value: 50, source: 'motor_orientativo', label: 'Motor', asOf: null, currency: 'USD', publishable: false } },
+        );
+        expect(coverage).toEqual({ withFairValue: 0, total: 2, missing: ['CONVALOR', 'NORTE'], indicative: ['CONVALOR'] });
     });
 });
 
