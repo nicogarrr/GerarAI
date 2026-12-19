@@ -47,6 +47,11 @@ PRIVATE_FACT_SOURCE_TYPES: frozenset[str] = frozenset(
         "inferred",
         "user",
         "chat",
+        # BYOK: hechos pagados con la clave de un espacio (planes personales)
+        # nunca se donan a otro tenant; sin procedencia por fila, FMP/Finnhub
+        # quedan fuera de la capa compartida hasta registrar key_origin.
+        "fmp",
+        "finnhub",
     }
 )
 
@@ -65,6 +70,8 @@ PRIVATE_DOCUMENT_SOURCE_TYPES: frozenset[str] = frozenset(
         "inferred",
         "user",
         "chat",
+        "fmp",
+        "finnhub",
     }
 )
 
