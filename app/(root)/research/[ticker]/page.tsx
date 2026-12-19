@@ -217,7 +217,7 @@ import { blockerLabel, canonicalBannerNeeded, dcfReconciliationView, isUnassigne
 import { impliedGrowthText, sbcAdjustmentText, trackRecordText, valuationMethodView } from '@/lib/research/valuation-method';
 import { scenarioNoteText } from '@/lib/research/scenario-notes-text';
 import { NewsEventsFlow } from '@/components/research/NewsEventsFlow';
-import { NEWS_PAGE_SIZE } from '@/lib/news-paging';
+import { NEWS_PAGE_SIZE, parseNewsPageParam } from '@/lib/news-paging';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { SourceAuditDetail } from '@/components/research/SourceAuditDetail';
 import { excludeShownGuideNews, orderedDedupedNewsEvents } from '@/lib/news-display';
@@ -260,7 +260,7 @@ const readLibraryReadings = cache((ticker: string) => getKnowledgeDocumentsForTi
 
 type PageProps = {
   params: Promise<{ ticker: string }>;
-  searchParams: Promise<{ view?: string; docPage?: string; docTitle?: string; chat?: string; pagina?: string; ia_status?: string; ia_page?: string; metrics?: string; years?: string; periodicity?: string; sotp?: string }>;
+  searchParams: Promise<{ view?: string; docPage?: string; docTitle?: string; chat?: string; pagina?: string | string[]; ia_status?: string; ia_page?: string; metrics?: string; years?: string; periodicity?: string; sotp?: string }>;
 };
 
 
@@ -937,10 +937,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // Noticias de la ficha (sección #noticias de Fuentes): mismo lote con
   // presupuesto que el resto (guard D2a). Su fallo degrada a aviso en la
   // vista, nunca rompe la página.
-  const fichaNewsPageNumber = (() => {
-    const parsed = Number.parseInt(query.pagina ?? '1', 10);
-    return Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), 1000) : 1;
-  })();
+  const fichaNewsPageNumber = parseNewsPageParam(query.pagina);
   const fichaNewsPromise = activeView === 'documents'
     ? settleResearchBatch(
         [{ key: 'ficha-news', promise: getResearchNews(null, (fichaNewsPageNumber - 1) * NEWS_PAGE_SIZE, NEWS_PAGE_SIZE + 1, ticker, [], true) }],
