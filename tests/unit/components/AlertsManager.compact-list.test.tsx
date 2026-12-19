@@ -183,6 +183,9 @@ describe('reglas de invalidación de tesis', () => {
     it('el título es el nombre de la regla, no el fallback «Alerta»', async () => {
         api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [thesis] });
         await load();
+        // Automática de severidad media: el defecto «accionables» la
+        // pliega; se ve en «Todas» (o en su chip de tipo).
+        fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
         const row = screen.getByTestId('alert-row');
         expect(row).toHaveTextContent('BKNG: invalidación de tesis · margen operativo < 20 %');
         expect(row).not.toHaveTextContent(/BKNG: Alerta/);
@@ -191,6 +194,7 @@ describe('reglas de invalidación de tesis', () => {
     it('al expandir muestra el umbral de invalidación y no «Precio actual: N/D»', async () => {
         api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [thesis] });
         await load();
+        fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
         fireEvent.click(screen.getByRole('button', { name: /^Ver detalle de / }));
         const row = screen.getByTestId('alert-row');
         expect(row).toHaveTextContent('Umbral de invalidación: < 20');
