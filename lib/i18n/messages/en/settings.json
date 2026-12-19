@@ -447,16 +447,22 @@
       "fmp": "Without a key there is no personal FMP cross-check.",
       "finnhub": "Without a key there is no personal Finnhub quota.",
       "tiingo": "Without a key the public DTB3 series stays; the benchmark ETFs are not ingested.",
-      "twelvedata": "Without a key the Twelve Data ingest is skipped.",
+      "twelvedata": "Without a key, the company-page price stays on Yahoo and the Twelve Data ingest is skipped.",
+      "alpaca": "Without a key and secret, the company-page price stays on Yahoo.",
       "alphaVantage": "Without a key there is no personal Alpha Vantage quota."
     },
     "license": {
       "fmp": "FMP's free plan is for personal use only: data fetched with your key is used only in your workspace and never served to other users.",
       "finnhub": "Finnhub's free plan is for personal use only: data fetched with your key is used only in your workspace and never served to other users.",
       "tiingo": "Tiingo's free Starter plan is for personal or internal use only: data fetched with your key is used only in your workspace and never served to other users.",
-      "twelvedata": "Twelve Data's free Basic plan is for personal or internal use only (8 credits/min, 800/day): data is used only in your workspace, is not served to other users, and must be deleted after cancelling the account."
+      "twelvedata": "Twelve Data's free Basic plan is for personal or internal use only (8 credits/min, 800/day; each company-page price spends 1 credit): data is used only in your workspace, is not served to other users, and must be deleted after cancelling the account.",
+      "alpaca": "Free Alpaca gives real time only from the IEX exchange (one venue); the consolidated SIP feed requires a paid Alpaca plan. Prices fetched with your key are used only in your session, with no shared cache or redistribution to other users."
     },
     "keyLabel": "{name} key",
+    "secretLabel": "{name} secret",
+    "secretPlaceholderNew": "Paste your secret",
+    "secretPlaceholderReplace": "Paste a new secret to replace it",
+    "savedSecret": "secret ····{last4}",
     "keyPlaceholderNew": "Paste your key",
     "keyPlaceholderReplace": "Paste a new key to replace it",
     "getKey": "Create my key",
