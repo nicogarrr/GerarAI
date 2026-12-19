@@ -65,6 +65,7 @@ import {
     parseResearchIndexScope,
     parseResearchIndexSort,
     researchIndexHref,
+    researchIndexShowsControls,
     sortResearchIndex,
     type ResearchIndexScope,
     type ResearchIndexSort,
@@ -949,6 +950,10 @@ async function ResearchIndexSection({
         );
     })();
 
+    // Ámbito vacío sin búsqueda (0 en «Mis empresas»/«Valorables»): fuera
+    // buscador, orden y «mostrando»; quedan pestañas y estado vacío con salida.
+    const showControls = researchIndexShowsControls(scoped.length, query);
+
     // Este componente va dentro de <Suspense> (hace streaming tras el primer byte).
     const ssrLine = ssr.line('/research-contenido', null);
     if (ssrLine) console.info(ssrLine);
@@ -1011,6 +1016,8 @@ async function ResearchIndexSection({
                             <ValuableCount classificationPromise={classificationPromise} fmt={fmt} mode="note" retryHref={scopeRetryHref} t={t} thesisCompanies={thesisCompanies} />
                         </Suspense>
                     ) : null}
+                    {showControls ? (
+                    <>
                     <form action="/research" className="mb-2 flex flex-wrap items-center gap-2" method="get" role="search" aria-label={t('research.filterLabel')}>
                         <label className="sr-only" htmlFor="research-index-q">
                             {t('research.filterLabel')}
@@ -1069,6 +1076,8 @@ async function ResearchIndexSection({
                         </p>
                     ) : null}
                     </div>
+                    </>
+                    ) : null}
                     {visible.unreadable.size > 0 ? (
                         <p className="mb-3 text-xs text-gray-400">{t(visiblePressure ? 'research.visibleSnapshotsBusy' : 'research.visibleSnapshotsPartial')}</p>
                     ) : null}
