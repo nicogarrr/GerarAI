@@ -79,11 +79,11 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     expect(ROUTE_AREAS['/']).toContain('landing');
   });
 
-  it('solo /inicio precarga home y solo /, /ejemplo y las páginas de ajustes precargan settings, no el alias DCA ni el 404', () => {
+  it('solo /inicio precarga home y solo /ejemplo y las páginas de ajustes precargan settings, no el alias DCA ni el 404', () => {
     expect([...SCRIPT_LAZY].sort()).toEqual(['home', 'settings']);
     for (const [route, areas] of Object.entries(ROUTE_AREAS)) {
       expect(areas.includes('home'), route).toBe(route === '/inicio');
-      const needsSettings = route === '/' || route === '/ejemplo' || route === '/settings'
+      const needsSettings = route === '/ejemplo' || route === '/settings'
         || (route.startsWith('/settings/') && route !== '/settings/dca');
       expect(areas.includes('settings'), route).toBe(needsSettings);
     }
