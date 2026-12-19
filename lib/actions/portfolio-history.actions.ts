@@ -19,7 +19,10 @@ export type PortfolioHistoryKind = 'all' | 'buy' | 'sell' | 'contribution' | 'wi
 export type PortfolioHistoryItemKind = Exclude<PortfolioHistoryKind, 'all'>;
 
 export type PortfolioHistoryItem = {
+    /** Clave visual por fuente, no se envía a endpoints de transacciones. */
     id: string;
+    /** ID canónico de una compra/venta editable. Ningún flujo de caja lo tiene. */
+    transactionId: string | null;
     /** Procedencia: operación, registro manual del plan o extracto. */
     source: 'transaction' | 'plan' | 'broker';
     kind: PortfolioHistoryItemKind;
@@ -87,6 +90,15 @@ function textOrNull(value: string | null | undefined): string | null {
     return text ? text : null;
 }
 
+function historyTransactionId(item: RawHistoryItem): string | null {
+    if ((item.kind !== 'buy' && item.kind !== 'sell')
+        || (item.source != null && item.source !== 'transaction')) return null;
+    const id = String(item.id);
+    // El backend espera un entero. No se trata una clave visual ni una
+    // cadena con prefijo, sufijo o decimales como si fuera un ID parcial.
+    return /^[1-9][0-9]*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null;
+}
+
 export async function getPortfolioHistory(
     userId: string,
     kind: PortfolioHistoryKind = 'all',
@@ -112,6 +124,7 @@ export async function getPortfolioHistory(
             // El id solo es único dentro de su fuente: una aportación
             // manual y un depósito del extracto pueden compartirlo.
             id: `${item.source ?? 'transaction'}-${item.id}`,
+            transactionId: historyTransactionId(item),
             source: item.source === 'plan' || item.source === 'broker'
                 ? item.source
                 : 'transaction',
