@@ -98,7 +98,13 @@ function HomeFairValueHint({ holding, signals, failed = false }: { holding: Port
     // negaba un dato que Cartera sí tenía.
     if (failed) return <span className="text-sm text-gray-500" title={t('portfolio.holdingSignals.signalsUnavailableTitle')}>{t('portfolio.holdingSignals.signalsUnavailable')}</span>;
     const fair = signals.fairValues[holding.symbol.toUpperCase()];
-    if (!fair) return <span className="text-sm text-gray-500">{t('home.fair.none')}</span>;
+    if (!fair) {
+        // Ausencia con motivo del backend, igual que en Cartera: «sin
+        // valor justo» a secas no dice si falta tesis, inputs o si la
+        // cifra está en cuarentena.
+        const absence = signals.fairValueAbsences?.[holding.symbol.toUpperCase()];
+        return <span className="text-sm text-gray-500" title={absence?.reason ?? undefined}>{t('home.fair.none')}{absence?.reason ? <span className="block text-xs leading-snug">{absence.reason}</span> : null}</span>;
+    }
     const gap = fairValueGapPercent(holding.currentPrice, holding.nativeCurrency, fair);
     // Extremo/no publicable/antiguo: la cifra se enseña etiquetada
     // orientativa también en Inicio; antes una tesis fuera de banda
