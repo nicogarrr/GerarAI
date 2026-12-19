@@ -7,12 +7,16 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-import time
 import unittest
 
 SCRIPT = Path(__file__).resolve().parent / 'ops' / 'check-backup-freshness.sh'
 
 HORA = 3600
+NOW = 1800000000
+FIXED_DATE = """#!/bin/sh
+[ "$#" -eq 1 ] && [ "$1" = +%s ] || exit 2
+printf '%s\\n' "$BACKUP_TEST_NOW"
+"""
 
 
 class FreshnessTests(unittest.TestCase):
@@ -25,14 +29,18 @@ class FreshnessTests(unittest.TestCase):
         self.garage = self.root / 'garage'
         self.qdrant = self.root / 'qdrant'
         self.drills = self.root / 'drills'
-        for d in (self.pg, self.mongo, self.garage, self.qdrant, self.drills):
+        self.bin = self.root / 'bin'
+        for d in (self.pg, self.mongo, self.garage, self.qdrant, self.drills, self.bin):
             d.mkdir()
+        date = self.bin / 'date'
+        date.write_text(FIXED_DATE)
+        date.chmod(0o755)
 
     def _touch(self, path: Path, age_hours: float):
         # La marca .verified de pg lleva strict_restore=ok; el resto, relleno.
         path.write_bytes(b'strict_restore=ok\n' if path.name.endswith('.verified')
                          else b'artefacto')
-        viejo = time.time() - age_hours * HORA
+        viejo = NOW - age_hours * HORA
         os.utime(path, (viejo, viejo))
 
     def run_case(self, **env_over):
@@ -41,6 +49,7 @@ class FreshnessTests(unittest.TestCase):
                    GARAGE_DIR=str(self.garage), QDRANT_DIR=str(self.qdrant),
                    RESTORE_DRILL_DIR=str(self.drills))
         env.update(env_over)
+        env.update(PATH=f'{self.bin}:{os.environ["PATH"]}', BACKUP_TEST_NOW=str(NOW))
         return subprocess.run(['bash', str(SCRIPT)], env=env,
                               capture_output=True, text=True)
 
@@ -186,7 +195,7 @@ class FreshnessTests(unittest.TestCase):
         self._fresh_set()
         dump = self.pg / 'pg-daily-20261118T020000-1.sql.gz'
         dump.write_bytes(b'')
-        viejo = time.time() - 5 * HORA
+        viejo = NOW - 5 * HORA
         os.utime(dump, (viejo, viejo))
         r = self.run_case()
         self.assertEqual(r.returncode, 1)
@@ -234,6 +243,47 @@ class FreshnessTests(unittest.TestCase):
         r = self.run_case(RESTORE_DRILL_CHECK='off')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('RESTORE_DRILL_CHECK=off', r.stdout)
+
+    def test_futuro_no_tapa_ultima_restauracion_estricta_valida(self):
+        self._fresh_set()
+        self._touch_pg('pg-daily-20261119T020000-1.sql.gz.verified', -2)
+        r = self.run_case()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('OK postgres: 5 h ', r.stdout)
+        self.assertIn('OK postgres-full: 5 h ', r.stdout)
+
+    def test_estricta_futura_no_tapa_estricta_caducada_ni_pasa_sola(self):
+        self._fresh_set()
+        self._touch_pg('pg-daily-20261118T020000-1.sql.gz.verified', 216)
+        self._touch_pg('pg-daily-20261119T020000-1.sql.gz.verified', -2)
+        self._touch_pg('pg-daily-20261125T020000-1.sql.gz.verified-light', 5)
+        r = self.run_case()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('OK postgres: 5 h ', r.stdout)
+        self.assertIn('ALERTA postgres-full:', r.stdout)
+        self.assertIn('216 h', r.stdout)
+        (self.pg / 'pg-daily-20261118T020000-1.sql.gz.verified').unlink()
+        r = self.run_case()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('ALERTA postgres-full:', r.stdout)
+        self.assertIn('futuro', r.stdout)
+
+    def test_drill_futuro_se_omite_y_respeta_la_tolerancia(self):
+        self._fresh_set()
+        newer = self.drills / 'mongo-restore-future.verified'
+        self._touch(newer, -2)
+        r = self.run_case()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('OK restore-mongo: 24 h ', r.stdout)
+        (self.drills / 'mongo-restore-20261118.verified').unlink()
+        for shift, expected in ((60, 0), (61, 1)):
+            with self.subTest(shift=shift):
+                os.utime(newer, (NOW + shift, NOW + shift))
+                r = self.run_case()
+                self.assertEqual(r.returncode, expected, r.stdout + r.stderr)
+                self.assertIn('OK restore-mongo:' if expected == 0 else 'ALERTA restore-mongo:', r.stdout)
+                if expected:
+                    self.assertIn('futuro', r.stdout)
 
 
 if __name__ == '__main__':

@@ -76,13 +76,16 @@ for var in PG_MAX_AGE_H PG_FULL_MAX_AGE_H MONGO_MAX_AGE_H GARAGE_MAX_AGE_H QDRAN
   es_entero "${valor}" || { echo "[backup-freshness] ${var} debe ser un entero de horas (p. ej. 26)"; exit 2; }
 done
 
+# Un mtime mas de 60 s por delante del reloj no es evidencia de frescura.
+# Se ignora y se busca el siguiente candidato util, sin ocultar que faltan backups.
+readonly MAX_FUTURE_SKEW_S=60
 fail=0
 
 check_pillar() {
   # $5 opcional: 'pg-marker' exige ademas que el dump de la marca exista y
   # no este vacio; sin $5 basta artefacto no vacio.
   local nombre="$1" dir="$2" patron="$3" max_h="$4" tipo="${5:-artefacto}"
-  local ahora corte linea candidata ts edad_h reciente dump invalidos=0
+  local ahora corte linea candidata ts edad_h reciente dump invalidos=0 futuros=0
   ahora=$(date +%s)
   corte=$(( ahora - max_h * 3600 ))
   if [ ! -d "${dir}" ]; then
@@ -92,6 +95,10 @@ check_pillar() {
   linea=""
   while IFS= read -r candidata; do
     [ -n "${candidata}" ] || continue
+    ts="${candidata%% *}"; ts="${ts%.*}"
+    if (( ts > ahora + MAX_FUTURE_SKEW_S )); then
+      futuros=$((futuros + 1)); continue
+    fi
     reciente="${candidata#* }"
     if [ ! -s "${reciente}" ]; then
       invalidos=$((invalidos + 1)); continue
@@ -106,7 +113,9 @@ check_pillar() {
     break
   done < <(find "${dir}" -maxdepth 1 -type f -name "${patron}" -printf '%T@ %p\n' 2>/dev/null | sort -rn)
   if [ -z "${linea}" ]; then
-    if [ "${invalidos}" -gt 0 ]; then
+    if [ "${futuros}" -gt 0 ]; then
+      echo "[backup-freshness] ALERTA ${nombre}: ningun candidato valido; ${futuros} con mtime en el futuro (tolerancia ${MAX_FUTURE_SKEW_S}s)"
+    elif [ "${invalidos}" -gt 0 ]; then
       echo "[backup-freshness] ALERTA ${nombre}: ${invalidos} candidato(s) '${patron}' en ${dir} pero ninguno valido (artefacto vacio o marcador huerfano sin dump)"
     else
       echo "[backup-freshness] ALERTA ${nombre}: ningun artefacto '${patron}' en ${dir}"
@@ -127,15 +136,29 @@ check_pillar() {
 check_pillar postgres "${PG_DIR}" 'pg-daily-*.sql.gz.verified*' "${PG_MAX_AGE_H}" pg-marker || fail=1
 # Ultima restauracion estricta: marca .verified (no -light) con strict_restore=ok.
 check_postgres_full() {
-  local ahora corte linea ts edad_h reciente
+  local ahora corte linea candidata ts edad_h reciente p futuros=0
   ahora=$(date +%s)
   corte=$(( ahora - PG_FULL_MAX_AGE_H * 3600 ))
-  linea=$(find "${PG_DIR}" -maxdepth 1 -type f -name 'pg-daily-*.sql.gz.verified' -printf '%T@ %p\n' 2>/dev/null | sort -rn | while read -r t p; do
+  linea=""
+  while IFS= read -r candidata; do
+    [ -n "${candidata}" ] || continue
+    p="${candidata#* }"
     # Marcador huerfano (dump borrado o vacio) no prueba restauracion alguna.
-    if [ -s "${p%.verified}" ] && grep -q '^strict_restore=ok' "$p" 2>/dev/null; then echo "$t $p"; break; fi
-  done)
+    if [ -s "${p%.verified}" ] && grep -q '^strict_restore=ok' "$p" 2>/dev/null; then
+      ts="${candidata%% *}"; ts="${ts%.*}"
+      if (( ts > ahora + MAX_FUTURE_SKEW_S )); then
+        futuros=$((futuros + 1)); continue
+      fi
+      linea="${candidata}"
+      break
+    fi
+  done < <(find "${PG_DIR}" -maxdepth 1 -type f -name 'pg-daily-*.sql.gz.verified' -printf '%T@ %p\n' 2>/dev/null | sort -rn)
   if [ -z "${linea}" ]; then
-    echo "[backup-freshness] ALERTA postgres-full: ninguna restauracion estricta verificada con dump presente en ${PG_DIR}"
+    if [ "${futuros}" -gt 0 ]; then
+      echo "[backup-freshness] ALERTA postgres-full: ninguna restauracion estricta valida; ${futuros} marca(s) con mtime en el futuro (tolerancia ${MAX_FUTURE_SKEW_S}s)"
+    else
+      echo "[backup-freshness] ALERTA postgres-full: ninguna restauracion estricta verificada con dump presente en ${PG_DIR}"
+    fi
     return 1
   fi
   ts="${linea%% *}"; ts="${ts%.*}"
