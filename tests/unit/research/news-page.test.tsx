@@ -63,7 +63,7 @@ describe('/research/news: parsing de searchParams', () => {
         expect(sectionProps.ticker).toBeNull();
     });
 
-    it('página: no numérica o menor que 1 cae a 1; por encima de 1000 se acota', async () => {
+    it('página: no numérica, con sufijo o menor que 1 cae a 1; por encima de 1000 se acota', async () => {
         await show({ pagina: 'abc' });
         expect(sectionProps.page).toBe(1);
         await show({ pagina: '0' });
@@ -74,6 +74,11 @@ describe('/research/news: parsing de searchParams', () => {
         expect(sectionProps.page).toBe(1000);
         await show({ pagina: '2' });
         expect(sectionProps.page).toBe(2);
+        // parseInt aceptaba «2abc»/«2.9» como página 2 en silencio.
+        await show({ pagina: '2abc' });
+        expect(sectionProps.page).toBe(1);
+        await show({ pagina: '2.9' });
+        expect(sectionProps.page).toBe(1);
     });
 
     it('con ticker vuelve a su ficha; sin ticker vuelve a /research', async () => {

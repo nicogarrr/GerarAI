@@ -181,3 +181,60 @@ def test_noticia_con_fecha_futura_no_encabeza_el_feed():
     assert body and all(r["title"] != "futura" for r in body)
     macro = client.get("/api/news", params={"lane": "macro", "limit": 10}).json()
     assert macro and all(r["title"] != "futura" for r in macro)
+
+
+def test_quote_landing_no_consume_hueco_de_pagina():
+    """Una landing de cotización de Yahoo entre las filas recientes no
+    ocupa hueco de página ni se come el evento extra (limit+1) con el
+    que el cliente decide si hay página siguiente: antes la barrera del
+    frontend la filtraba tras paginar y la página salía corta o el
+    «Siguiente» se apagaba con histórico aún sin ver."""
+    client, db = _client_with_db()
+    company = Company(ticker="HYMC", name="Hycroft Mining", exchange="NASDAQ",
+                      currency="USD", company_type="holding",
+                      valuation_model="unassigned")
+    db.add(company)
+    db.flush()
+    # Landing por URL /quote/, la más reciente de todas.
+    db.add(NewsEvent(tenant_id=1, company_id=company.id,
+                     title="Hycroft Mining Holding Corporation (HYMC) Stock Price, News, Quote & History",
+                     source="Yahoo Finance",
+                     url="https://finance.yahoo.com/quote/HYMC/",
+                     date=NOW - timedelta(minutes=1),
+                     metadata_={"date_source": "source"}))
+    # Landing por plantilla de titular, sin URL de cotización.
+    db.add(NewsEvent(tenant_id=1, company_id=company.id,
+                     title="Hycroft Mining Holding Corporation (HYMC) Stock Price, News, Quote and History",
+                     source="rss", url="https://p.example/landing",
+                     date=NOW - timedelta(minutes=2),
+                     metadata_={"date_source": "source"}))
+    # Artículo real de Yahoo (/news/): NO es landing y sí entra.
+    db.add(NewsEvent(tenant_id=1, company_id=company.id,
+                     title="Hycroft Mining anuncia resultados de perforación",
+                     source="Yahoo Finance",
+                     url="https://finance.yahoo.com/news/hycroft-results-123.html",
+                     date=NOW - timedelta(minutes=3),
+                     metadata_={"date_source": "source"}))
+    db.commit()
+
+    # limit=2 (página de 1 + extra): las dos landings no cuentan; llegan
+    # el artículo real y una macro del fixture, sin huecos.
+    body = client.get("/api/news", params={"limit": 2, "offset": 0}).json()
+    assert len(body) == 2
+    # Orden cronológico: macro del fixture (ahora) y el artículo real (-3 min);
+    # sin el descarte en el barrido, las landings (-1/-2 min) ocuparían la ventana.
+    assert "https://finance.yahoo.com/news/hycroft-results-123.html" in [r["url"] for r in body]
+    assert all("/quote/" not in (r["url"] or "") for r in body)
+    assert all("Stock Price, News, Quote" not in r["title"] for r in body)
+
+    # Paginando de 2 en 2 se cubre todo lo visible sin solape: 1 artículo
+    # real + 3 macro del fixture; las landings nunca aparecen.
+    seen, off = [], 0
+    while True:
+        page = client.get("/api/news", params={"limit": 2, "offset": off}).json()
+        if not page:
+            break
+        seen += [r["id"] for r in page]
+        off += 2
+        assert off <= 20
+    assert len(seen) == len(set(seen)) == 4

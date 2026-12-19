@@ -14,6 +14,7 @@ import { NewsLoadingSkeleton } from '@/components/LoadingState';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageTitle } from '@/lib/i18n/metadata';
 import { firstSearchParam } from '@/lib/research/index-filter';
+import { parseNewsPageParam } from '@/lib/news-paging';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -51,8 +52,7 @@ export default async function ResearchNewsPage({ searchParams }: PageProps) {
     : laneParam === 'todas' || ticker
       ? null
       : 'para-ti';
-  const parsed = Number.parseInt(firstSearchParam(query.pagina) || '1', 10);
-  const page = Number.isFinite(parsed) ? Math.min(Math.max(1, parsed), 1000) : 1;
+  const page = parseNewsPageParam(query.pagina);
   // Se pide uno de más para saber si hay página siguiente sin contar toda la tabla.
   const tickerContextPromise = getTickerContext();
 
