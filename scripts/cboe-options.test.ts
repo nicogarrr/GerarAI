@@ -218,3 +218,15 @@ test('fetcher por defecto valida la forma del subyacente antes de salir a red', 
     assert.equal(r.chain, null);
     assert.equal(r.fetchFailed, true);
 });
+
+{
+const row=(time: string | null, price: number | null)=>({option:'AAPL261218C00100000',last_trade_time:time,last_trade_price:price});
+const open=row('2026-12-17T10:01:00',3), newest=row('2026-12-17T12:06:00',5);
+const read=(...options: ReturnType<typeof row>[])=>sanitizeCboeChain({data:{options}})!.get('AAPL|2026-12-18|call|100000')!;
+test('older duplicates do not beat most recent, regardless of order',()=>{assert.equal(read(open,newest).lastTradePrice,5);assert.equal(read(newest,open).lastTradePrice,5)});
+test('incomplete duplicate cannot erase valid same-minute trade',()=>{assert.equal(read(newest,row('2026-12-17T12:06',null)).lastTradePrice,5)});
+test('if newer trade lacks price, never pair with older price',()=>{assert.equal(read(open,row('2026-12-17T12:06:00',null)).lastTradePrice,null)});
+test('untimed duplicate cannot replace dated trade',()=>{assert.equal(read(newest,row(null,9)).lastTradePrice,5)});
+test('zero priced latest row stays zero at parser boundary',()=>{assert.equal(read(open,row('2026-12-17T12:06:00',0)).lastTradePrice,0)});
+
+}

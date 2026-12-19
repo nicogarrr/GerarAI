@@ -10,7 +10,7 @@
  * de red), los desalojos LRU de la caché (entradas y marcas de fallo) y los
  * valores por defecto de las opciones.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, test, vi } from 'vitest';
 
 import {
     cboeContractKey,
@@ -416,3 +416,16 @@ describe('createCboeChainCache', () => {
         expect(fetches).toBe(2);
     });
 });
+
+import a from 'node:assert/strict';
+{
+const row=(time: string | null, price: number | null)=>({option:'AAPL261218C00100000',last_trade_time:time,last_trade_price:price});
+const open=row('2026-12-17T10:01:00',3), newest=row('2026-12-17T12:06:00',5);
+const read=(...options: ReturnType<typeof row>[])=>sanitizeCboeChain({data:{options}})!.get('AAPL|2026-12-18|call|100000')!;
+test('older duplicates do not beat most recent, regardless of order',()=>{a.equal(read(open,newest).lastTradePrice,5);a.equal(read(newest,open).lastTradePrice,5)});
+test('incomplete duplicate cannot erase valid same-minute trade',()=>{a.equal(read(newest,row('2026-12-17T12:06',null)).lastTradePrice,5)});
+test('if newer trade lacks price, never pair with older price',()=>{a.equal(read(open,row('2026-12-17T12:06:00',null)).lastTradePrice,null)});
+test('untimed duplicate cannot replace dated trade',()=>{a.equal(read(newest,row(null,9)).lastTradePrice,5)});
+test('zero priced latest row stays zero at parser boundary',()=>{a.equal(read(open,row('2026-12-17T12:06:00',0)).lastTradePrice,0)});
+
+}

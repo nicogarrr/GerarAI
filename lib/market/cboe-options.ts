@@ -124,10 +124,18 @@ export function sanitizeCboeChain(payload: unknown): Map<string, CboeOptionPremi
         const parsed = parseOccSymbol((row as { option?: unknown })?.option);
         if (!parsed) continue;
         const lastTradeTime = validTradeTime((row as { last_trade_time?: unknown })?.last_trade_time);
-        map.set(cboeContractKey(parsed.underlying, parsed.expiry, parsed.callPut, parsed.strike), {
-            lastTradePrice: finiteOrNull((row as { last_trade_price?: unknown })?.last_trade_price, PRICE_MAX),
-            lastTradeTime,
-        });
+        const key = cboeContractKey(parsed.underlying, parsed.expiry, parsed.callPut, parsed.strike);
+        const lastTradePrice = finiteOrNull((row as { last_trade_price?: unknown })?.last_trade_price, PRICE_MAX);
+        const previous = map.get(key);
+        if (previous?.lastTradeTime) {
+            if (!lastTradeTime) continue;
+            // Minuto sin segundos y minuto con :00 representan el mismo instante.
+            const previousTime = previous.lastTradeTime.padEnd(19, ':00');
+            const candidateTime = lastTradeTime.padEnd(19, ':00');
+            if (candidateTime < previousTime) continue;
+            if (candidateTime === previousTime && previous.lastTradePrice !== null && lastTradePrice === null) continue;
+        }
+        map.set(key, { lastTradePrice, lastTradeTime });
     }
     return map;
 }
