@@ -1097,7 +1097,7 @@ def _compute_themes_payload() -> dict:
     from_ts = int(datetime(now.year - 1, 12, 10, tzinfo=UTC).timestamp())
     to_ts = int(now.timestamp())
     with httpx.Client(headers=dict(_HEADERS)) as client:
-        candles = market_themes.fetch_all(
+        candles = market_themes.fetch_all_with_retry(
             market_themes.all_symbols(),
             lambda symbol: _fetch_yahoo_candles(client, symbol, from_ts, to_ts, "1d"),
         )
