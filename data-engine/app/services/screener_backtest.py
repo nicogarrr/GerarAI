@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import mean, pstdev
 
+INITIAL_CAPITAL = 100.0
 MAX_STALE_DAYS = 550  # ~18 meses: un anual sin republicar ya no describe hoy
 _COMPARATORS = {
     ">": operator.gt,
@@ -106,11 +107,13 @@ def _decision_dates(calendar: list[date], rebalance: str) -> list[date]:
     return sorted(last.values())
 
 
-def _metrics(curve: list[tuple[date, float]]) -> dict | None:
+def _metrics(curve: list[tuple[date, float]], initial_capital: float) -> dict | None:
     if len(curve) < 2 or curve[0][1] <= 0:
         return None
     days = (curve[-1][0] - curve[0][0]).days
-    total = curve[-1][1] / curve[0][1] - 1.0
+    # La primera observación ya descuenta el coste de entrada. El retorno
+    # total y anualizado se miden desde el capital anterior a la compra.
+    total = curve[-1][1] / initial_capital - 1.0
     cagr = (1.0 + total) ** (365.25 / days) - 1.0 if days > 0 and total > -1 else None
     returns = [
         curve[i][1] / curve[i - 1][1] - 1.0
@@ -123,7 +126,7 @@ def _metrics(curve: list[tuple[date, float]]) -> dict | None:
         if len(returns) > 1 and pstdev(returns) > 0
         else None
     )
-    peak, max_dd = curve[0][1], 0.0
+    peak, max_dd = initial_capital, 0.0
     for _, value in curve:
         peak = max(peak, value)
         if peak > 0:
@@ -145,7 +148,7 @@ def _simulate(
     rate: float,
 ) -> dict:
     """Equiponderado entre ejecuciones; coste sobre todo lo negociado."""
-    cash, shares = 100.0, {}
+    cash, shares = INITIAL_CAPITAL, {}
     curve: list[tuple[date, float]] = []
     periods: list[dict] = []
     total_cost, total_turnover = 0.0, 0.0
@@ -369,7 +372,7 @@ def run_screener_backtest(
     bench_curve: list[tuple[date, float]] = []
     bench_entry = bench.last_on_or_before(first_exec)
     if bench_entry:
-        qty = 100.0 * (1.0 - rate) / bench_entry
+        qty = INITIAL_CAPITAL * (1.0 - rate) / bench_entry
         bench_curve = [
             (day, qty * price)
             for day, price in zip(bench.dates, bench.prices, strict=True)
@@ -382,9 +385,9 @@ def run_screener_backtest(
         )
 
     net_m, gross_m, bench_m = (
-        _metrics(net["curve"]),
-        _metrics(gross["curve"]),
-        _metrics(bench_curve),
+        _metrics(net["curve"], INITIAL_CAPITAL),
+        _metrics(gross["curve"], INITIAL_CAPITAL),
+        _metrics(bench_curve, INITIAL_CAPITAL),
     )
     years = max((calendar[-1] - first_exec).days / 365.25, 1e-9)
     # Periodos entre ejecuciones: ¿cuántas veces ganó al benchmark?

@@ -113,3 +113,38 @@ def test_invalid_inputs_raise():
             prices={},
             benchmark=_bench(),
         )
+
+
+def test_flat_prices_count_entry_cost_against_starting_capital():
+    result = _run(
+        [_obs("AAA", 0.20, date(year, 1, 1)) for year in (2019, 2020, 2021, 2022)],
+        prices=_prices({"AAA": 0.0}),
+        benchmark=_bench(0.0),
+        commission_bps=100,
+        slippage_bps=0,
+    )
+    assert result["estado"] == "ok"
+    assert result["neto"]["valor_final"] == pytest.approx(99)
+    for metrics in (result["neto"], result["benchmark"]):
+        assert metrics["retorno_total"] == pytest.approx(-0.01)
+        assert metrics["max_drawdown"] == pytest.approx(-0.01)
+        assert metrics["cagr"] < 0
+    assert result["bruto"]["retorno_total"] == pytest.approx(0)
+    assert result["exceso_cagr"] == pytest.approx(0)
+    assert len({point["fecha"] for point in result["curva"]}) == len(result["curva"])
+    assert result["curva"][0]["neto"] == pytest.approx(99)
+    assert result["costes_totales"] == pytest.approx(1)
+
+
+def test_flat_prices_without_fees_still_return_zero():
+    result = _run(
+        [_obs("AAA", 0.20, date(year, 1, 1)) for year in (2019, 2020, 2021, 2022)],
+        prices=_prices({"AAA": 0.0}),
+        benchmark=_bench(0.0),
+        commission_bps=0,
+        slippage_bps=0,
+    )
+    for metrics in (result["neto"], result["bruto"], result["benchmark"]):
+        assert metrics["retorno_total"] == pytest.approx(0)
+        assert metrics["cagr"] == pytest.approx(0)
+        assert metrics["max_drawdown"] == pytest.approx(0)
