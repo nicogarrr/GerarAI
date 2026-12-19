@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { headers } from 'next/headers';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
 import { ArrowRight } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +11,7 @@ import { getAuth } from '@/lib/better-auth/auth';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { getCommunityPublicSummary } from '@/lib/public/community-summary';
-import { publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
+import { publicNavHref, publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -36,8 +37,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PublicCommunityPage() {
-  const [t, fmt, summary] = await Promise.all([
-    getT(), getFormat(), getCommunityPublicSummary(),
+  const [t, fmt, locale, summary, requestHeaders] = await Promise.all([
+    getT(), getFormat(), getLocale(), getCommunityPublicSummary(), headers(),
   ]);
   // Misma detección que el resto de públicas: con sesión el CTA lleva a
   // la comunidad, no a pedir la cuenta que ya existe. Sin cookie no se
@@ -47,7 +48,6 @@ export default async function PublicCommunityPage() {
     process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production';
   let signedIn = false;
   if (!browserTestBypass) {
-    const requestHeaders = await headers();
     const session = await readSessionWhenCookies(requestHeaders, async () => {
       const auth = await getAuth().catch(() => null);
       return auth ? auth.api.getSession({ headers: requestHeaders }).catch(() => null) : null;
@@ -55,6 +55,8 @@ export default async function PublicCommunityPage() {
     signedIn = Boolean(session?.user);
   }
   const cta = resolvePublicCta({ signedIn, signUpOpen: isPublicSignUpOpen() });
+  const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
+  const navHref = (href: string) => publicNavHref(href, locale, requestedPath);
 
   const counts = summary ? [
     { value: summary.public_theses, label: t('landing.communityPage.countsTheses') },
@@ -160,14 +162,14 @@ export default async function PublicCommunityPage() {
                 <ArrowRight aria-hidden className="ml-2 size-4" />
               </Link>
             ) : (
-              <Link className={cn(buttonVariants({ size: 'sm' }), 'min-h-11 font-medium')} href={cta.href}>
+              <Link className={cn(buttonVariants({ size: 'sm' }), 'min-h-11 font-medium')} href={navHref(cta.href)}>
                 {t(cta.labelKey)}
                 <ArrowRight aria-hidden className="ml-2 size-4" />
               </Link>
             )}
             <Link
               className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11 font-medium')}
-              href="/metodologia"
+              href={navHref('/metodologia')}
             >
               {t('landing.nav.methodology')}
             </Link>
