@@ -58,39 +58,43 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
     const missingReason = headlineReturnReasonText(ti, performance?.reason, performance?.days);
     const performanceRow = (
         <div className="mt-3" data-testid="tearsheet-performance">
+            {/* 360-390 px: dos celdas por fila y la tercera a ancho
+                completo; en 3 columnas cada etiqueta envolvia y las
+                celdas quedaban desiguales con hueco. Valor primero. */}
             {performanceCells.length ? (
-                <div className={`grid gap-2 sm:gap-4 ${performanceCells.length === 1 ? 'grid-cols-1 sm:max-w-xs' : performanceCells.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                    {performanceCells.map((item) => (
-                        <div key={item.label} className="text-center p-2 sm:p-3 bg-gray-900/50 rounded-lg">
+                <div className={`grid gap-2 sm:gap-4 ${performanceCells.length === 1 ? 'grid-cols-1 sm:max-w-xs' : performanceCells.length === 2 ? 'grid-cols-2' : 'grid-cols-2 min-[420px]:grid-cols-3'}`}>
+                    {performanceCells.map((item, index) => (
+                        <div key={item.label} className={`text-center p-2 sm:p-3 bg-gray-900/50 rounded-lg min-w-0 ${performanceCells.length === 3 && index === 2 ? 'col-span-2 min-[420px]:col-span-1' : ''}`}>
                             <div className="text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100">{item.value}</div>
-                            <div className="text-xs text-gray-400">{item.label}</div>
+                            <div className="text-sm text-gray-400">{item.label}</div>
                         </div>
                     ))}
                 </div>
             ) : null}
-            {performance?.start_date && performance.end_date && performance.days !== null ? (
-                <p className="mt-2 text-sm text-gray-400" data-testid="tearsheet-performance-period">
-                    {ti('portfolio.tearsheetExtra.performancePeriod', { start: f.formatDate(performance.start_date), end: f.formatDate(performance.end_date), days: performance.days })}
-                </p>
-            ) : null}
-            {missingLabels.length ? (
-                <p className="mt-2 text-sm text-gray-300" data-testid="tearsheet-performance-missing">
-                    {ti('portfolio.tearsheetExtra.performanceMissing', { labels: missingLabels.join(' · '), reason: missingReason })}
-                </p>
-            ) : null}
-            {!performance ? (
-                <p className="mt-2 text-sm text-gray-300" data-testid="tearsheet-performance-missing">
-                    {ti('portfolio.tearsheetExtra.performanceMissing', {
-                        labels: `${ti('portfolio.tearsheetExtra.twrrLabel')} · ${ti('portfolio.tearsheetExtra.mwrrLabel')}`,
-                        reason: headlineReturnReasonText(ti, null, null),
-                    })}
-                </p>
-            ) : null}
-            <p className="mt-2 flex items-start gap-1 text-xs text-gray-500">
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-400">
+                {performance?.start_date && performance.end_date && performance.days !== null ? (
+                    <span className="break-words" data-testid="tearsheet-performance-period">
+                        {ti('portfolio.tearsheetExtra.performancePeriod', { start: f.formatDate(performance.start_date), end: f.formatDate(performance.end_date), days: performance.days })}
+                    </span>
+                ) : null}
+                {missingLabels.length ? (
+                    <span className="break-words text-gray-300" data-testid="tearsheet-performance-missing">
+                        {ti('portfolio.tearsheetExtra.performanceMissing', { labels: missingLabels.join(' · '), reason: missingReason })}
+                    </span>
+                ) : null}
+                {!performance ? (
+                    <span className="break-words text-gray-300" data-testid="tearsheet-performance-missing">
+                        {ti('portfolio.tearsheetExtra.performanceMissing', {
+                            labels: `${ti('portfolio.tearsheetExtra.twrrLabel')} · ${ti('portfolio.tearsheetExtra.mwrrLabel')}`,
+                            reason: headlineReturnReasonText(ti, null, null),
+                        })}
+                    </span>
+                ) : null}
+                {/* Explicacion del metodo tras la (i), junto al periodo. */}
                 <InfoTip label={ti('portfolio.tearsheetExtra.twrrLabel')}>
                     <span className="block max-w-xs text-sm">{ti('portfolio.tearsheetExtra.performanceMethod')}</span>
                 </InfoTip>
-            </p>
+            </div>
         </div>
     );
 
@@ -151,7 +155,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
         ? ti('portfolio.tearsheetExtra.gapPeriod', { start: f.formatDate(qualification.start_date), end: f.formatDate(end) })
         : ti('portfolio.tearsheetExtra.returnsAsOf', { date: f.formatDate(end) });
     const summary = (
-        <p className={enoughHistory ? 'mt-3 break-words text-xs text-gray-500' : 'mb-3 break-words text-sm text-gray-300'}>
+        <p className={enoughHistory ? 'mt-3 break-words text-sm text-gray-500' : 'mb-3 break-words text-sm text-gray-300'}>
             {/* Con la fila TWRR/MWRR presente, el acumulado ya va ahí:
                 repetirlo en el resumen era el mismo número dos veces. */}
             {performanceCells.length ? ti('portfolio.tearsheetExtra.summaryLineShort', {
