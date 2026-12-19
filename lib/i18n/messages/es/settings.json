@@ -430,7 +430,7 @@
     "usageManual": "Tu clave se usa solo cuando esa ingesta se lanza a mano; guardarla no programa ninguna tarea.",
     "usageStoredOnly": "Hoy ninguna consulta usa todavía la clave de tu espacio en esta fuente: queda guardada cifrada para cuando se conecte.",
     "withoutKey": {
-      "fred": "Sin clave, las series compatibles se leen del CSV público de FRED.",
+      "fred": "El cálculo del coste de capital (WACC) usa tu clave para consultar el tipo libre de riesgo. Sin clave, las series compatibles se leen del CSV público de FRED.",
       "eia": "Sin clave no hay acceso autenticado a EIA desde tu espacio.",
       "companiesHouse": "Sin clave no hay acceso autenticado a Companies House desde tu espacio.",
       "openfigi": "Sin clave, OpenFIGI funciona anónimo con un límite menor.",
