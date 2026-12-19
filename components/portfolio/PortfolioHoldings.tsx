@@ -587,6 +587,20 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   // pinta fracción alguna; si la lectura falló se dice, no se pinta 0.
   const coverage = signals.signals ? fairValueCoverage(openHoldings, signals.signals.fairValues) : null;
   const sortedHoldings = sortHoldings(openHoldings, sort, locale);
+  // Clave estable por posición (símbolo + ocurrencia en el orden de
+  // entrada, antes de ordenar): con el índice de la lista ordenada,
+  // reordenar cambiaba la key de cada fila y React remontaba las 24
+  // tarjetas/filas pese al memo (gate 10580-10582).
+  const holdingKeys = (() => {
+    const seen = new Map<string, number>();
+    const keys = new Map<PortfolioHolding, string>();
+    for (const holding of openHoldings) {
+      const occurrence = seen.get(holding.symbol) ?? 0;
+      seen.set(holding.symbol, occurrence + 1);
+      keys.set(holding, `${holding.symbol}-${occurrence}`);
+    }
+    return keys;
+  })();
 
   // Aviso de coste global: el mismo mensaje en cada fila
   // inflaba la tabla a ~120 px por fila. Cada mensaje distinto se muestra
@@ -810,9 +824,9 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
             ) : null}
             {/* Móvil: cards sin scroll horizontal */}
             <div className="space-y-3 xl:hidden">
-              {mainHoldings.map((holding, index) => (
+              {mainHoldings.map((holding) => (
                   <HoldingCard
-                    key={`${holding.symbol}-${index}`}
+                    key={holdingKeys.get(holding)}
                     holding={holding}
                     weightLabel={weight(holding)}
                     signals={signals}
@@ -834,9 +848,9 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   {smallToggleLabel}
                 </button>
               ) : null}
-              {groupSmall && showSmall ? smallHoldings.map((holding, index) => (
+              {groupSmall && showSmall ? smallHoldings.map((holding) => (
                   <HoldingCard
-                    key={`${holding.symbol}-${index}`}
+                    key={holdingKeys.get(holding)}
                     holding={holding}
                     weightLabel={weight(holding)}
                     signals={signals}
@@ -883,9 +897,9 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {mainHoldings.map((holding, index) => (
+                {mainHoldings.map((holding) => (
                     <HoldingRow
-                      key={`${holding.symbol}-${index}`}
+                      key={holdingKeys.get(holding)}
                       holding={holding}
                       weightLabel={weight(holding)}
                       signals={signals}
@@ -911,9 +925,9 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     </TableCell>
                   </TableRow>
                 ) : null}
-                {groupSmall && showSmall ? smallHoldings.map((holding, index) => (
+                {groupSmall && showSmall ? smallHoldings.map((holding) => (
                     <HoldingRow
-                      key={`${holding.symbol}-${index}`}
+                      key={holdingKeys.get(holding)}
                       holding={holding}
                       weightLabel={weight(holding)}
                       signals={signals}
