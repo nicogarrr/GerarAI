@@ -1415,7 +1415,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             la cifra no cuadraba con las posiciones. */}
                         {/* Por ancho de la tarjeta y tamaño de letra: una fila por cifra
                             cuando ya no caben dos columnas legibles. */}
-                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-end gap-x-3 gap-y-2">
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-start gap-x-3 gap-y-2">
                             <span className="min-w-0">
                                 <span className="block text-sm text-gray-400">{t('portfolio.summary.totalValue')}{portfolioSummary.status === 'incomplete_fx' ? t('portfolio.breakdown.partialSuffix') : ''}</span>
                                 <span data-private-amount className="block wrap-anywhere text-xl font-bold tabular-nums text-gray-50 sm:text-2xl">{formatMoney(portfolioSummary.totalValue, portfolioSummary.baseCurrency)}</span>
@@ -1439,15 +1439,29 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                         ? '—'
                                         : formatPercent(portfolioSummary.headlineReturn.xirr, { fromRatio: true, digits: 2, signDisplay: 'always' })}
                                 </span>
+                            </span>
+                        </div>
+                        {/* Periodo y ganancia sobre coste a ancho
+                            completo bajo los valores: dentro de la
+                            columna derecha (media tarjeta en 360-390
+                            px) la explicacion larga envolvia en
+                            muchas lineas y el valor total, alineado
+                            abajo, dejaba un hueco enorme a la
+                            izquierda. Valor primero; la explicacion
+                            del metodo ya vive tras la (i). */}
+                        {portfolioSummary.headlineReturn?.xirr == null
+                            || (portfolioSummary.headlineReturn?.startDate && portfolioSummary.headlineReturn?.endDate)
+                            || insight.kind === 'movement' ? (
+                            <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-500" data-testid="home-headline-return-detail">
                                 {portfolioSummary.headlineReturn?.xirr == null ? (
-                                    <span className="block break-words text-sm text-gray-500" data-testid="home-headline-return-unavailable">
+                                    <span className="break-words" data-testid="home-headline-return-unavailable">
                                         {headlineReturnUnavailableText(t, portfolioSummary.headlineReturn?.reason, portfolioSummary.headlineReturn?.days)}
                                     </span>
                                 ) : null}
                                 {portfolioSummary.headlineReturn?.xirr != null
                                     && portfolioSummary.headlineReturn.startDate
                                     && portfolioSummary.headlineReturn.endDate ? (
-                                    <span className="block text-sm text-gray-500" data-testid="home-headline-return-period">
+                                    <span className="break-words" data-testid="home-headline-return-period">
                                         {t('portfolio.summary.headlineReturnPeriod', {
                                             start: formatDate(portfolioSummary.headlineReturn.startDate),
                                             end: formatDate(portfolioSummary.headlineReturn.endDate),
@@ -1456,15 +1470,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                     </span>
                                 ) : null}
                                 {insight.kind === 'movement' ? (
-                                    <span data-private-amount className="block break-words text-sm text-gray-500" data-testid="home-gain-on-cost">
+                                    <span data-private-amount className="break-words" data-testid="home-gain-on-cost">
                                         {t('portfolio.summary.gainOnCostLine', {
                                             amount: formatMoney(insight.totalGain, portfolioSummary.baseCurrency),
                                             pct: formatPercent(insight.totalPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
                                         })}
                                     </span>
                                 ) : null}
-                            </span>
-                        </div>
+                            </p>
+                        ) : null}
                         {unquotedCount > 0 ? (
                             <p className="text-sm text-gray-300" data-testid="home-portfolio-no-quote">
                                 {allUnquoted

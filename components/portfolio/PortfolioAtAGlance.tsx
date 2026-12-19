@@ -46,9 +46,20 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
         return (
             <>
                 <p className="text-xl font-bold text-gray-500 sm:text-2xl">{'—'}</p>
-                <p className="mt-1 text-sm text-gray-500">{error ? ti('portfolio.glance.riskUnavailable') : !metrics ? ti('portfolio.glance.riskInsufficient') : snapshotCount === null
-                    ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
-                    : ti('portfolio.tearsheetExtra.insufficientNote', { n: snapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}</p>
+                {/* Motivo corto junto al valor; el conteo largo de
+                    sesiones/observaciones vive tras la (i): en media
+                    tarjeta (360-390 px) envolvía en 6 líneas y dejaba
+                    un hueco enorme bajo la tarjeta vecina. */}
+                <p className="mt-1 flex flex-wrap items-center gap-1 text-sm text-gray-500">
+                    {error ? ti('portfolio.glance.riskUnavailable') : ti('portfolio.glance.riskInsufficient')}
+                    {!error && metrics ? (
+                        <InfoTip label={ti('portfolio.glance.risk')}>
+                            <p className="max-w-xs text-sm">{snapshotCount === null
+                                ? ti('portfolio.tearsheetExtra.snapshotCountUnavailable', { min: MIN_SESSIONS_FOR_RISK_STATS })
+                                : ti('portfolio.tearsheetExtra.insufficientNote', { n: snapshotCount, returns: metrics.n_observations, min: MIN_SESSIONS_FOR_RISK_STATS })}</p>
+                        </InfoTip>
+                    ) : null}
+                </p>
             </>
         );
     }
@@ -96,7 +107,7 @@ function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryTyp
                 {xirr === null ? '—' : f.formatPercent(xirr, { fromRatio: true, digits: 2, signDisplay: 'always' })}
             </p>
             {xirr !== null && performance?.start_date && performance?.end_date ? (
-                <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-headline-return-period">
+                <p className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-headline-return-period">
                     {ti('portfolio.summary.headlineReturnPeriod', {
                         start: f.formatDate(performance.start_date),
                         end: f.formatDate(performance.end_date),
@@ -104,7 +115,7 @@ function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryTyp
                     })}
                 </p>
             ) : !isEmpty ? (
-                <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-headline-return-unavailable">
+                <p className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-headline-return-unavailable">
                     {error ? ti('portfolio.tearsheetExtra.loadError') : headlineReturnUnavailableText(ti, performance?.reason, performance?.days)}
                 </p>
             ) : null}
@@ -125,7 +136,7 @@ function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryTyp
 }
 
 /** Único titular de patrimonio del resumen. Sin un corte común no se presenta como foto actual. */
-export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }) {
+export function PortfolioNetWorth({ summary, className = '' }: { summary: PortfolioSummaryType; className?: string }) {
     const ti = useT();
     const f = useFormat();
     const nothingYet = isBlankPortfolio(summary);
@@ -151,7 +162,7 @@ export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }
         ? f.formatMoney(value, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : '—';
     return (
-        <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
+        <div className={`surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3 ${className}`}>
             <h2 className="mb-1 text-sm font-semibold text-gray-200">
                 {ti(nothingYet || asOf.kind === 'single' ? 'portfolio.summary.totalValue'
                     : asOf.kind === 'mixed' ? 'portfolio.summary.totalValueMixedDates' : 'portfolio.summary.totalValueUnverifiedDate')}
@@ -225,10 +236,18 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
 
     return (
         <>
-        <section aria-label={ti('portfolio.glance.title')} className={`mb-4 grid min-w-0 grid-cols-2 gap-2 ${hideNetWorth ? 'sm:grid-cols-3' : 'lg:grid-cols-4'}`}>
-            {!hideNetWorth ? <PortfolioNetWorth summary={summary} /> : null}
+        {/* Movil 360-390 px: la rentabilidad va a ancho completo
+            (valor primero; periodo y ganancia sobre coste debajo en
+            1-2 lineas, no en media columna envolviendo en 6) y mayor
+            peso + riesgo comparten la fila siguiente. Antes eran 3
+            tarjetas en 2 columnas: la tercera dejaba media fila
+            vacia y la vecina corta se estiraba con un hueco enorme.
+            items-start: ninguna tarjeta se estira a la altura de
+            otra. La explicacion larga ya vive tras la (i). */}
+        <section aria-label={ti('portfolio.glance.title')} className={`mb-4 grid min-w-0 grid-cols-2 items-start gap-2 ${hideNetWorth ? 'sm:grid-cols-3' : 'lg:grid-cols-4'}`}>
+            {!hideNetWorth ? <PortfolioNetWorth summary={summary} className="col-span-2 min-w-0 lg:col-span-1" /> : null}
 
-            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
+            <div className={`surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3 col-span-2 min-w-0 ${hideNetWorth ? 'sm:col-span-1' : 'lg:col-span-1'}`}>
                 <p className="mb-1 flex items-center gap-1 text-sm font-medium text-gray-400">
                     {ti('portfolio.summary.headlineReturnTitle')}
                     <InfoTip label={ti('portfolio.summary.headlineReturnTitle')}>
@@ -240,11 +259,11 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
                 </Suspense>
             </div>
 
-            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
+            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3 min-w-0">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.glance.largestWeight')}</p>
                 {largest ? (
                     <>
-                        <p className="text-xl font-bold text-gray-100 sm:text-2xl">
+                        <p className="break-words text-xl font-bold tabular-nums text-gray-100 sm:text-2xl">
                             {largest.symbol} · {f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 })}
                         </p>
                         <p data-private-amount className="mt-1 text-sm text-gray-500">{format(largest.value)}</p>
@@ -254,7 +273,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
                 )}
             </div>
 
-            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
+            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3 min-w-0">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.glance.risk')}</p>
                 <Suspense fallback={<GlanceLoading label={ti('common.states.loading')} />}>
                     <RiskCell promise={tearsheet} />
