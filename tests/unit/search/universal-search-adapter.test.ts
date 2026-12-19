@@ -17,6 +17,19 @@ describe('toUniversalSearchResponse: formas conformes', () => {
         expect(out.retrieval).toEqual({});
     });
 
+    it('conserva autor, URL de fuente e indexado; lo que no consta queda null', () => {
+        const base = { entity_type: 'knowledge_chunk', entity_id: 9, title: 'Carta', text: 'Texto' };
+        const out = toUniversalSearchResponse({ items: [
+            { ...base, author: 'Ada', source_url: 'https://example.org', semantic_indexed: false },
+            { ...base, entity_id: 10, text: 'Otro texto', author: 42, source_url: null, semantic_indexed: 'sí' },
+        ] });
+        expect(out.results[0].author).toBe('Ada');
+        expect(out.results[0].source_url).toBe('https://example.org');
+        expect(out.results[0].semantic_indexed).toBe(false);
+        expect(out.results[1].author).toBeNull();
+        expect(out.results[1].semantic_indexed).toBeNull();
+    });
+
     it('lista vacía legítima: cero resultados SIN error', () => {
         const out = toUniversalSearchResponse({ query: 'test', items: [], page_info: { total_items: 0 } });
         expect(out).toEqual({ query: 'test', retrieval: {}, total: 0, results: [] });
