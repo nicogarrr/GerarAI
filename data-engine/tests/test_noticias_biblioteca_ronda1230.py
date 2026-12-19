@@ -80,9 +80,11 @@ def test_backfill_ordena_por_criterio_no_por_id():
         ("document", 3, 80, 5),
         ("knowledge", 4, 50, 50),
     ]
+    # Biblioteca antes que filings y cero-indexados primero: el libro
+    # 0/998 no queda al final de la cola (antes lo adelantaba todo).
     assert order_backfill_candidates(candidates) == [
-        ("document", 3, 80),
-        ("knowledge", 2, 120),
-        ("knowledge", 4, 50),
         ("knowledge", 1, 998),
+        ("knowledge", 4, 50),
+        ("knowledge", 2, 120),
+        ("document", 3, 80),
     ]
