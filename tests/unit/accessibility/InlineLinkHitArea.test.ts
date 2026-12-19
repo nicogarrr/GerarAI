@@ -62,7 +62,9 @@ describe('zona táctil de enlaces inline', () => {
         // bloque lo compone, sin cambiar el patrón táctil).
         for (const path of ['components/discover/MoverName.tsx', 'components/discover/DiscoverIdeasBlock.tsx', 'components/discover/DiscoverWeekBlock.tsx']) {
             const s = src(path);
-            expect(s, path).toMatch(/relative text-(?:sm|base) font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3\.5 before:content-\[''\]/);
+            // wrap-anywhere (nombres enteros en móvil, #10632) puede ir
+            // entre relative y el tamaño: el contrato es el pseudo -inset-3.5.
+            expect(s, path).toMatch(/relative (?:wrap-anywhere )?text-(?:sm|base) font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3\.5 before:content-\[''\]/);
             expect(s, path).not.toMatch(/<Link className="text-(?:sm|base) font-semibold text-teal-300 hover:text-teal-200"/);
         }
     });
@@ -150,7 +152,9 @@ describe('zona táctil de enlaces inline', () => {
         // líneas (43,63x14 y 81,69x14) y el ::before -inset-4 solo cubría
         // el primer fragmento. Caja inline-flex min-h-11 atómica, sin pseudo.
         const s = src('components/settings/LlmSettingsForm.tsx');
-        expect(s).toContain("className=\"inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200\" href=\"/privacidad\"");
+        // El color pasó a tokens del tema (text-accent-ink); el contrato
+        // táctil es la caja atómica inline-flex min-h-11 sin pseudo.
+        expect(s).toMatch(/className="inline-flex min-h-11 items-center [^"]*underline underline-offset-4[^"]*" href="\/privacidad"/);
     });
 
     it('los tickers de las vistas de movers del screener amplían su zona con el pseudo-elemento -inset-3.5 (16 px medidos en prod, 3-dic-2026)', () => {
@@ -190,8 +194,10 @@ describe('zona táctil de enlaces inline', () => {
         // formulario de «Pedir acceso» se quedó sin él al divergir los dos
         // bloques de consentimiento.
         const s = src('components/forms/AccessRequestForm.tsx');
-        expect(s).toContain('className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href="/terminos"');
-        expect(s).toContain('className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href="/privacidad"');
+        // El destino va por authHref (retorno tras auth) y abre en pestaña
+        // nueva; el contrato táctil es la caja atómica de 44 px.
+        expect(s).toContain('className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href={authHref(\'/terminos\')}');
+        expect(s).toContain('className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href={authHref(\'/privacidad\')}');
     });
 
     it('el enlace «Ver resultados simulados de la IA» de paper-trading es una caja atómica de 44 px, sin pseudo', () => {

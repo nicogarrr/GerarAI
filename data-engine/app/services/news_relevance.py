@@ -1441,10 +1441,13 @@ def company_is_relevant(
     # Filial cotizada / otro valor del grupo: solo entra si el resumen
     # nombra a la matriz como tal (nombre completo o ticker propio);
     # repetir la marca de la filial no la convierte en noticia suya.
-    if headline_other_listed_entity_only(
-        ticker, name, headline, aliases,
-    ) and not _has_parent_mention(ticker, name, summary, aliases):
-        return False
+    # Y si el resumen sí nombra a la matriz como actor, eso basta: el
+    # titular ya es un hecho de un valor del grupo, así que no se le
+    # exige además el mínimo de menciones de protagonista (la matriz
+    # puede salir dos veces —«X Corporation said… X Corporation shares
+    # rose»— y seguir siendo noticia suya).
+    if headline_other_listed_entity_only(ticker, name, headline, aliases):
+        return _has_parent_mention(ticker, name, summary, aliases)
     # Marca filial tangencial: la cita es solo el prefijo de otra entidad
     # («Berkshire Hathaway HomeServices…») sin señal material; ni el
     # titular ni un resumen que repite la marca la hacen noticia suya.

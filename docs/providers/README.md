@@ -39,6 +39,8 @@ sin tocar el registro**: la tabla se genera a partir de él.
 | `oecd` | Paro armonizado (ES/DE/FR/UK/MX) | sin clave, sin límite publicado | periódica oficial; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `worldbank` | PIB, población, inflación, comercio | sin clave, sin límite publicado | anual; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `bis` | Tipos oficiales EE. UU./Reino Unido/zona euro (WS_CBPOL) | sin clave, sin límite publicado | diaria; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
+| `boe` | Bank Rate oficial del Reino Unido (IADB, IUDBEDR) | sin clave, sin límite publicado; OGL v3.0 citando la fuente | diaria (día hábil); en vivo, caché 6 h | ninguno (el BIS republica el tipo UK con retraso, no automático) | no | sin cifra, `no_disponible` con aviso |
+| `bundesbank` | Rendimiento del Bund a 10 años (API SDMX, BBSIS) | sin clave, sin límite publicado; reuso ESCB citando la fuente | diaria (día hábil); en vivo, caché 6 h | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `dbnomics` | Deuda pública % PIB ESP/DEU, último año cerrado (FMI WEO) | sin clave, sin límite publicado | WEO semestral; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `fred` | Series FRED | clave según plan; verificar en fred.stlouisfed.org | por serie; en vivo | ninguno | no | sin cifra, `no_disponible` con aviso |
 | `fomc_calendar` | Calendario de reuniones FOMC | sin clave, sin límite publicado | por reunión | ninguno | no | sin calendario, con aviso |
@@ -56,6 +58,7 @@ cuando cambia un esquema, una URL o una serie (pendiente, ver abajo).
 | Proveedor | Qué da | Cuota/límite | TTL/cadencia | Fallback | Automático | Si cae |
 |---|---|---|---|---|---|---|
 | `yahoo_finance` | Cotizaciones, fundamentales, radar | sin API oficial; términos prohíben scraping sin permiso | en vivo bajo demanda | `alpha_vantage` (declarado, sin consumidores) | no | vacío o sin cifra; FMP/yahoo_intraday paradas semanas en oct-2026 sin aviso (hoy las cubre el watchdog de frescura) |
+| `yahoo_quotesummary` | Insiders de Canadá y datos quoteSummary con crumb (no oficial; SEDI es la verdad manual) | sin API oficial; términos prohíben scraping sin permiso | ingesta programada de insiders CA; bajo demanda | ninguno | no | circuito propio: un 429 de crumb no degrada precios ni bloquea el chart |
 | `twelvedata` | FX para ingesta | según plan contratado; verificar en twelvedata.com/pricing | ingesta FX periódica | ninguno | no | sin tipos nuevos; fallo registrado, no se inventa el último |
 | `finnhub` | Perfiles y backfill | clave según plan; verificar en finnhub.io | backfill diario 04:50 | ninguno | no | backfill sin filas nuevas, fallo registrado |
 | `fmp` | Cotizaciones y fundamentales | clave según plan; verificar en financialmodelingprep.com | en vivo; backfills periódicos | ninguno | no | vacío o sin cifra; parada semanas en oct-2026 sin aviso (hoy la cubre el watchdog de frescura) |
@@ -83,6 +86,7 @@ cuando cambia un esquema, una URL o una serie (pendiente, ver abajo).
 | `esma_firds` | Identidad ISIN/MIC/venue/LEI UE (testigo, tras flag) | sin clave, sin límite publicado; atribución a ESMA | full semanal + delta diario a caché local; apagado por defecto | ninguno | no | flag apagado o sin testigo, error explícito; discrepancias «en revisión» |
 | `fr_inpi` | Cuentas consolidadas públicas francesas por SIREN | sin clave; 50.000/día observadas, no garantizadas | solo CLI, apagado; caché local 6 h, vacíos 15 min | ninguno | no | distingue falta de datos, cuota, caída y contrato inválido |
 | `fca_nsm` | Documentos regulados (UK) | sin clave, sin límite publicado | periódica | ninguno | no | sin documentos nuevos, fallo registrado |
+| `gleif` | Identidad LEI/nombre legal por ISIN o nombre (testigo ESEF) | sin clave, 60 req/min por usuario; datos CC0 1.0 | en vivo bajo demanda en la resolución de emisor ESEF; sin circuito de salud propio aún | ninguno | no | sin testigo LEI, error explícito (fail-closed); no se inventa identidad |
 | `companies_house` | Filings de empresas británicas | clave según plan; verificar | periódica | ninguno | no | sin filings nuevos, fallo registrado |
 | `house_ptr` | Operaciones de congresistas (US) | sin clave, sin límite publicado | cada 6 h | ninguno | no | sin disclosures nuevas, fallo registrado |
 | `form13f_dataset` | Posiciones 13F en bloque | sin clave (dataset público) | trimestral | ninguno | no | sin dataset nuevo, fallo registrado |
