@@ -70,7 +70,9 @@ describe('AlertsList (lote 47)', () => {
             mk('a3', 'NVDA', { source: 'thesis' }),
             mk('a4', 'ASTS', { source: 'thesis' }),
         ]);
-        // Sin filtrar: el desglose suma el total (1 tuya + 3 automaticas = 4).
+        // El defecto «accionables» pliega las automáticas; en «Todas» el
+        // desglose suma el total (1 tuya + 3 automaticas = 4).
+        fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
         expect(screen.getByTestId('alerts-summary').textContent)
             .toBe('4 reglas en 3 valores · 0 han disparado alguna vez · 1 tuya · 3 automáticas');
         // Buscando SAN quedan 2: el desglose baja con el filtro en vez de
@@ -89,6 +91,7 @@ describe('AlertsList (lote 47)', () => {
             mk('a3', 'ASTS'),
             mk('a4', 'MSFT'),
         ]);
+        fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
         // 1 tuya + 1 automática + 2 sin origen = 4, el total de cabecera.
         expect(screen.getByTestId('alerts-summary').textContent)
             .toBe('4 reglas · 0 han disparado alguna vez · 1 tuya · 1 automática · 2 sin origen');
@@ -259,6 +262,9 @@ describe('AlertsList: menu de fila con teclado (patron APG)', () => {
         // la URL: al quitar la búsqueda no debe reaparecer desplegado.
         expect(window.location.search).not.toContain('groups=');
         fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
+        // «Todas» ya no es el defecto: viaja explícito en la URL.
+        expect(window.location.search).toContain('filter=all');
+        fireEvent.click(screen.getByRole('button', { name: 'Accionables' }));
         expect(window.location.search).not.toContain('filter=');
     });
 });
