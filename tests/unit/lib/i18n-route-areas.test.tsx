@@ -79,15 +79,23 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     expect(ROUTE_AREAS['/']).toContain('landing');
   });
 
-  it('solo /inicio precarga home y solo /, /ejemplo y /settings* precargan settings, nunca el layout compartido ni el 404', () => {
+  it('solo /inicio precarga home y solo /, /ejemplo y las páginas de ajustes precargan settings, no el alias DCA ni el 404', () => {
     expect([...SCRIPT_LAZY].sort()).toEqual(['home', 'settings']);
     for (const [route, areas] of Object.entries(ROUTE_AREAS)) {
       expect(areas.includes('home'), route).toBe(route === '/inicio');
-      const needsSettings = route === '/' || route === '/ejemplo' || route === '/settings' || route.startsWith('/settings/');
+      const needsSettings = route === '/' || route === '/ejemplo' || route === '/settings'
+        || (route.startsWith('/settings/') && route !== '/settings/dca');
       expect(areas.includes('settings'), route).toBe(needsSettings);
     }
     expect(NOT_FOUND_AREAS).not.toContain('home');
     expect(NOT_FOUND_AREAS).not.toContain('settings');
+  });
+
+  it('el alias /settings/dca solo redirige y su destino carga el área settings', () => {
+    const alias = readFileSync(path.join(root, 'app/(root)/settings/dca/page.tsx'), 'utf8');
+    expect(alias).toMatch(/redirect\('\/settings\/dca-alertas'\)/);
+    expect(ROUTE_AREAS['/settings/dca']).not.toContain('settings');
+    expect(ROUTE_AREAS['/settings/dca-alertas']).toContain('settings');
   });
 
   it('las etiquetas del catálogo de navegación usan solo áreas básicas (si no, toda ruta descarga esa área)', () => {
