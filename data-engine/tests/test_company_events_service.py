@@ -207,3 +207,19 @@ def test_filings_efts_fallback_is_reported_as_partial_not_ok(db):
     assert out["source"] == "SEC EDGAR full-text search (efts.sec.gov), cobertura parcial"
     assert "parcial" in out["note"].lower()
     assert out["filings"][0]["source"] == "SEC EDGAR (efts.sec.gov)"
+
+
+def test_events_attributes_bpa_supplied_by_stock_earnings(db):
+    company = _company(db)
+    row = _past_row()
+    row["epsActual"] = None
+    service = CompanyEventsService(
+        db,
+        calendar_fetcher=lambda f, t: asyncio.sleep(0, _calendar_payload([row])),
+        eps_history_fetcher=lambda s: asyncio.sleep(0, _eps_history()),
+    )
+    result = _run(service.get_events(company))["history"]
+    assert len(result) == 1
+    assert result[0]["eps_actual"] == 1.91
+    assert result[0]["source"] == "Finnhub /calendar/earnings + Finnhub /stock/earnings"
+
