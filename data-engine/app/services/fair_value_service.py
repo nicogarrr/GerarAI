@@ -48,6 +48,17 @@ justo, 2026-10-30):
   lectura: si el valor no es el esperado o base/esperado caen fuera
   del rango, la lectura sale no publicable con el motivo, no firme
   con el rango borrado en silencio.
+* Sin tesis publicada pero con una versión sin publicar (borrador/final
+  pendiente de aprobación), la cifra del motor NO se sirve como
+  publicable: sale orientativa con el bloqueo ``thesis_not_published``
+  y la etiqueta lo dice («sin tesis publicada, vN sin publicar»). Antes
+  la ficha enseñaba «valor justo publicable + margen» junto a «tesis
+  v78 sin publicar, ninguna publicada» y las dos frases se contradecían;
+  Cartera/Watchlist heredan la misma degradación porque leen esta
+  lectura (publishable=False => sin margen decisorio en ninguna).
+* Un esperado ponderado guardado no positivo (p. ej. -3,81) consta
+  retenido aunque no haya nota de escenario ni bruto: el base NO lo
+  sustituye como valor justo.
 """
 
 from __future__ import annotations
@@ -371,6 +382,7 @@ def choose(
     max_age_days: int = THESIS_MAX_AGE_DAYS,
     engine_block: EngineBlock | None = None,
     absence: str | None = None,
+    unpublished_thesis_version: int | None = None,
 ) -> dict:
     """Aplica la precedencia. Función pura: la usan todos los consumidores.
 
@@ -381,6 +393,19 @@ def choose(
     y su razon acompaña al «Sin valor justo».
     """
     today = today or date.today()
+    # Sin tesis publicada candidata pero con versión sin publicar: la
+    # cifra del motor es la valoración de esa tesis pendiente, no un
+    # valor justo publicable. Se degrada a orientativa (sin caducar como
+    # borrador: era una corrida final) con bloqueo y motivo únicos.
+    thesis_unpublished = thesis is None and unpublished_thesis_version is not None
+    if thesis_unpublished and engine is not None and engine.publishable:
+        blockers = engine.publication_blockers
+        if "thesis_not_published" not in blockers:
+            blockers = (*blockers, "thesis_not_published")
+        engine = replace(
+            engine, publishable=False, review_downgraded=True,
+            publication_blockers=blockers,
+        )
     # Banda de revisión explícita antes que la precedencia: un motor
     # fuera de ⅓x–3x sin revisión no compite como publicable contra la
     # tesis ni se sirve firme si no hay tesis.
@@ -434,7 +459,34 @@ def choose(
     if engine is not None and (engine_orientative_fresh or engine.review_downgraded):
         if _extreme_nonpublishable(engine):
             return _quarantine_reading(engine)
-        return _reading("motor_orientativo", engine, stale=False, rule="motor_orientativo")
+        reading = _reading("motor_orientativo", engine, stale=False, rule="motor_orientativo")
+        if thesis_unpublished:
+            version = int(unpublished_thesis_version)  # type: ignore[arg-type]
+            if current_language() == "en":
+                reading["label"] += f" · no published thesis (v{version} unpublished)"
+                reading["reason"] = (
+                    f"No thesis is published (latest v{version} is unpublished): "
+                    "this engine figure is indicative, not a published-thesis "
+                    "fair value, and carries no decision margin until the "
+                    "thesis is approved and published."
+                )
+            else:
+                reading["label"] += f" · sin tesis publicada (v{version} sin publicar)"
+                reading["reason"] = (
+                    f"No hay ninguna tesis publicada (la última, v{version}, "
+                    "está sin publicar): esta cifra del motor es orientativa, "
+                    "no el valor justo de una tesis publicada, y no lleva "
+                    "margen decisorio hasta aprobar y publicar la tesis."
+                )
+            reading["thesis_state"] = {
+                "published_version": None,
+                "unpublished_version": version,
+            }
+            if "thesis_not_published" not in reading["publication_blockers"]:
+                reading["publication_blockers"] = [
+                    *reading["publication_blockers"], "thesis_not_published",
+                ]
+        return reading
     if engine_block is not None:
         reason = engine_block.reason
         missing_inputs = list(engine_block.missing_inputs)
@@ -905,6 +957,37 @@ def thesis_candidates(
     return out
 
 
+def latest_unpublished_thesis_versions(
+    db: Session, company_ids: Iterable[int]
+) -> dict[int, int]:
+    """Última versión de tesis SIN publicar por empresa (tenant propio).
+
+    Solo alimenta el estado único de la lectura: con una versión sin
+    publicar y ninguna publicada candidata, el motor sale orientativo
+    (ver ``choose``). Una tesis compartida ajena publicada ya entra como
+    candidata y no necesita este dato.
+    """
+    ids = list(company_ids)
+    if not ids:
+        return {}
+    ranked = select(
+        ThesisVersion.company_id,
+        ThesisVersion.version,
+        func.row_number().over(
+            partition_by=ThesisVersion.company_id,
+            order_by=ThesisVersion.version.desc(),
+        ).label("rank"),
+    ).where(
+        ThesisVersion.company_id.in_(ids),
+        ThesisVersion.status != "published",
+        *tenant_filters(db, ThesisVersion),
+    ).subquery()
+    rows = db.execute(
+        select(ranked.c.company_id, ranked.c.version).where(ranked.c.rank == 1)
+    ).all()
+    return {int(company_id): int(version) for company_id, version in rows}
+
+
 def _candidate_units(payload: dict) -> dict:
     listed = payload.get('listed_share_values')
     basis = payload.get('value_per_share_basis')
@@ -964,6 +1047,21 @@ def _expected_withheld(source: dict, fallback: dict | None) -> bool:
     for payload in (source, fallback):
         if not isinstance(payload, dict):
             continue
+        # El esperado YA guardado no positivo (columna/payload) es la
+        # misma constancia: sin nota ni bruto, el base sustituía a un
+        # esperado de -3,81 y salía como valor justo.
+        stored = payload.get("expected_value")
+        if isinstance(stored, (int, float)) and not isinstance(stored, bool) and stored <= 0:
+            return True
+        listed = payload.get("listed_share_values")
+        if isinstance(listed, dict):
+            listed_expected = listed.get("expected")
+            if (
+                isinstance(listed_expected, (int, float))
+                and not isinstance(listed_expected, bool)
+                and listed_expected <= 0
+            ):
+                return True
         notes = payload.get("scenario_notes")
         if isinstance(notes, dict) and notes.get("expected"):
             return True
@@ -1606,7 +1704,7 @@ def resolve_fair_values(
         client = _redis_client()
         if client is not None:
             for company in companies:
-                raw = client.get(_live_cache_key(db, company) + ":canonical-v4")
+                raw = client.get(_live_cache_key(db, company) + ":canonical-v5")
                 if raw is not None:
                     cached_live[int(company.id)] = _json.loads(raw)
     except Exception:  # noqa: BLE001 - cache best-effort, fail-open
@@ -1615,6 +1713,7 @@ def resolve_fair_values(
     thesis_gaps: dict[int, str] = {}
     engine_gaps: dict[int, EngineGap] = {}
     theses = thesis_candidates(db, ids, gaps=thesis_gaps)
+    unpublished = latest_unpublished_thesis_versions(db, ids)
     engines, blocks = persisted_engine_readings(db, ids, gaps=engine_gaps)
     out: dict[int, dict] = {}
     for company in companies:
@@ -1627,6 +1726,7 @@ def resolve_fair_values(
             absence=_no_candidate_reason(
                 thesis_gaps.get(company_id), engine_gaps.get(company_id, EngineGap(kind=ENGINE_GAP_NO_RUN))
             ),
+            unpublished_thesis_version=unpublished.get(company_id),
         )
         reading["ticker"] = str(company.ticker).upper()
         out[company_id] = cached_live.get(company_id) or _canonical_projection(
@@ -1708,7 +1808,7 @@ def resolve_fair_value_cached(
     try:
         client = _redis_client()
         if client is not None:
-            key = _live_cache_key(db, company) + ":canonical-v4"
+            key = _live_cache_key(db, company) + ":canonical-v5"
             raw = client.get(key)
             if raw is not None:
                 return _json.loads(raw)
@@ -1756,6 +1856,9 @@ def resolve_fair_value(
     today = today or date.today()
     thesis_gaps: dict[int, str] = {}
     thesis = thesis_candidates(db, [int(company.id)], gaps=thesis_gaps).get(int(company.id))
+    unpublished_version = latest_unpublished_thesis_versions(
+        db, [int(company.id)]
+    ).get(int(company.id))
     engine: Candidate | None = None
     block: EngineBlock | None = None
     engine_gap: EngineGap = EngineGap(kind=ENGINE_GAP_NO_RUN)
@@ -1795,6 +1898,7 @@ def resolve_fair_value(
                 thesis_gaps.get(int(company.id)),
                 persisted_gaps.get(int(company.id), EngineGap(kind=ENGINE_GAP_NO_RUN)),
             ),
+            unpublished_thesis_version=unpublished_version,
         )
         if persisted_reading.get("value") is not None and persisted_reading.get("publishable") and not persisted_reading.get("stale"):
             persisted_reading["ticker"] = str(company.ticker).upper()
@@ -1864,6 +1968,7 @@ def resolve_fair_value(
         today=today,
         engine_block=block,
         absence=_no_candidate_reason(thesis_gaps.get(int(company.id)), engine_gap),
+        unpublished_thesis_version=unpublished_version,
     )
     if reading.get("value") is None and persisted_engine is not None:
         # El recálculo no dio cifra utilizable: no se esconde la lectura
@@ -1871,6 +1976,7 @@ def resolve_fair_value(
         fallback = choose(
             thesis, persisted_engine, today=today, engine_block=persisted_block,
             absence=_no_candidate_reason(thesis_gaps.get(int(company.id)), engine_gap),
+            unpublished_thesis_version=unpublished_version,
         )
         if fallback.get("value") is not None:
             reading = fallback
