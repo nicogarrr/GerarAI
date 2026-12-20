@@ -114,6 +114,7 @@ export interface RadarDcaResult {
     coverage: RadarDcaCoverage;
     excluded?: RadarDcaExcluded;
     filter_counts?: RadarDcaFilterCounts;
+    auto_relaxed_quality_count?: number;
 }
 
 export interface RadarDcaQuery {
@@ -123,6 +124,7 @@ export interface RadarDcaQuery {
     outsideTracked?: boolean;
     /** Solo oportunidades con calidad clara (quality-v1). */
     qualityClear?: boolean;
+    autoRelaxQuality?: boolean;
     /** Buscador por ticker o nombre sobre las vigentes. */
     q?: string | null;
 }
@@ -135,6 +137,7 @@ export async function getRadarDcaOpportunities(query: RadarDcaQuery = {}): Promi
     if (query.sector) params.set('sector', query.sector);
     if (query.outsideTracked) params.set('outside_tracked', 'true');
     if (query.qualityClear) params.set('quality', 'clear');
+    if (query.qualityClear && query.autoRelaxQuality) params.set('auto_relax_quality', 'true');
     if (query.q?.trim()) params.set('q', query.q.trim());
     return researchRequest<RadarDcaResult>(`/api/propicks/radar/opportunities?${params.toString()}`);
 }

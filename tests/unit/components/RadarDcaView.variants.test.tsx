@@ -101,11 +101,11 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
         await waitFor(() => expect(screen.getByText('BASE')).toBeInTheDocument());
         fireEvent.change(screen.getByRole('combobox', { name: 'Sector' }), { target: { value: 'Technology' } });
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: null, sector: 'Technology', outsideTracked: false, qualityClear: true },
+            { page: 1, level: null, sector: 'Technology', outsideTracked: false, qualityClear: true, autoRelaxQuality: true },
         ));
         fireEvent.click(screen.getByRole('checkbox', { name: 'Fuera de cartera y watchlist' }));
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: null, sector: 'Technology', outsideTracked: true, qualityClear: true },
+            { page: 1, level: null, sector: 'Technology', outsideTracked: true, qualityClear: true, autoRelaxQuality: true },
         ));
     });
 
@@ -125,7 +125,7 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
         expect(await screen.findByText('LAST')).toBeInTheDocument();
         expect(screen.queryByText('FIRST0')).not.toBeInTheDocument();
         expect(screen.getByText('Página 2 · 20 por página · 21 en total')).toBeInTheDocument();
-        expect(mockGet).toHaveBeenLastCalledWith({ page: 2, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(mockGet).toHaveBeenLastCalledWith({ page: 2, level: null, sector: null, outsideTracked: false, qualityClear: true, autoRelaxQuality: true });
         expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
         const previous = screen.getByRole('button', { name: 'Anterior' });
         expect(previous).toBeEnabled();
@@ -134,6 +134,6 @@ describe('RadarDcaView: variantes de tarjeta y filtros', () => {
         expect(screen.queryByText('LAST')).not.toBeInTheDocument();
         expect(screen.getByText('Página 1 · 20 por página · 21 en total')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
-        expect(mockGet).toHaveBeenLastCalledWith({ page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(mockGet).toHaveBeenLastCalledWith({ page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true, autoRelaxQuality: true });
     });
 });

@@ -256,6 +256,7 @@ export default function RadarDcaView() {
     const [settled, setSettled] = useState<{
         key: string;
     } & ({ kind: 'result'; data: RadarDcaResult } | { kind: 'error' } | { kind: 'timeout' }) | null>(null);
+    const resolvedByAutoRelax = useRef<string | null>(null);
     const active = settled?.key === queryKey ? settled : null;
     const result = active?.kind === 'result' ? active.data : null;
     const sectorOptions = sector && !knownSectors.includes(sector) ? [...knownSectors, sector] : knownSectors;
@@ -361,13 +362,30 @@ export default function RadarDcaView() {
     }, [active]);
 
     useEffect(() => {
+        if (resolvedByAutoRelax.current === queryKey) {
+            resolvedByAutoRelax.current = null;
+            return;
+        }
         let cancelled = false;
         setSettled(null);
-        withTimeout(getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear, ...(q ? { q } : {}) }), RADAR_DCA_LOAD_TIMEOUT_MS)
+        withTimeout(getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear,
+            ...(qualityClear && !qualityManual ? { autoRelaxQuality: true } : {}), ...(q ? { q } : {}) }), RADAR_DCA_LOAD_TIMEOUT_MS)
             .then((data) => {
                 if (cancelled) return;
                 if (data === null) {
                     setSettled({ key: queryKey, kind: 'timeout' });
+                    return;
+                }
+                const autoRelaxedCount = data.auto_relaxed_quality_count;
+                if (qualityClear && !qualityManual && typeof autoRelaxedCount === 'number' && autoRelaxedCount > 0) {
+                    const relaxedKey = JSON.stringify([page, level, sector, q, outsideTracked, false, false, retryCycle]);
+                    resolvedByAutoRelax.current = relaxedKey;
+                    setKnownSectors(data.sectors);
+                    setAutoRelaxedQualityCount(autoRelaxedCount);
+                    setSettled({ key: relaxedKey, kind: 'result', data });
+                    setFilters((prev) => (prev.qualityClear && !prev.qualityManual
+                        ? { ...prev, qualityClear: false }
+                        : prev));
                     return;
                 }
                 // Un servidor antiguo puede devolver la lista sin filtrar.
@@ -406,7 +424,7 @@ export default function RadarDcaView() {
             })
             .catch(() => { if (!cancelled) setSettled({ key: queryKey, kind: 'error' }); });
         return () => { cancelled = true; };
-    }, [page, level, sector, q, outsideTracked, qualityClear, qualityManual, queryKey]);
+    }, [page, level, sector, q, outsideTracked, qualityClear, qualityManual, retryCycle, queryKey]);
 
     useEffect(() => {
         const applied = searchText.trim().slice(0, 80);

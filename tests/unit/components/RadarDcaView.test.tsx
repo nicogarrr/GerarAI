@@ -143,7 +143,7 @@ describe('RadarDcaView', () => {
         await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
         fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }));
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 2, level: null, sector: null, outsideTracked: false, qualityClear: true },
+            { page: 2, level: null, sector: null, outsideTracked: false, qualityClear: true, autoRelaxQuality: true },
         ));
     });
 
@@ -152,7 +152,7 @@ describe('RadarDcaView', () => {
         await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
         fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
         await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
-            { page: 1, level: 4, sector: null, outsideTracked: false, qualityClear: true },
+            { page: 1, level: 4, sector: null, outsideTracked: false, qualityClear: true, autoRelaxQuality: true },
         ));
     });
 
@@ -162,7 +162,7 @@ describe('RadarDcaView', () => {
         // Por defecto se pide solo calidad/liquidez clara: sin filtro
         // encabezaban valores caídos 99-100% con ajuste dudoso.
         expect(mockGet).toHaveBeenCalledWith(
-            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true },
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true, autoRelaxQuality: true },
         );
         expect(screen.getByRole('checkbox', { name: 'Solo calidad clara' })).toBeChecked();
         fireEvent.click(screen.getByRole('checkbox', { name: 'Solo calidad clara' }));
@@ -229,7 +229,7 @@ describe('RadarDcaView', () => {
         await screen.findByText('T04');
         expect(screen.queryByTestId('radar-dca-empty')).not.toBeInTheDocument();
         expect(mockGet).toHaveBeenNthCalledWith(1,
-            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true, autoRelaxQuality: true });
         expect(mockGet).toHaveBeenNthCalledWith(2,
             { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: false });
         // Etiqueta clara y conteos coherentes: 785 fuera por calidad en el
@@ -254,6 +254,15 @@ describe('RadarDcaView', () => {
         expect(mockGet).toHaveBeenLastCalledWith(
             { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
         expect(screen.queryByTestId('radar-dca-quality-fallback')).not.toBeInTheDocument();
+    });
+
+    it('reutiliza la página relajada del servidor sin segunda lectura', async () => {
+        mockGet.mockResolvedValueOnce({ ...RESULT, auto_relaxed_quality_count: 25 });
+        render(<RadarDcaView />);
+        await screen.findByText('T04');
+        expect(screen.getByTestId('radar-dca-quality-fallback')).toHaveTextContent(/25 fuera/);
+        expect(screen.getByRole('checkbox', { name: 'Solo calidad clara' })).not.toBeChecked();
+        expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
     it('calidad clara manual en la URL (dcaQuality=1) se respeta aunque excluya a todas', async () => {
