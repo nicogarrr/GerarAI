@@ -33,11 +33,11 @@ describe('AnalystTargetLine: el title no pinta el proveedor', () => {
         });
         const title = container.querySelector('span[title]')!.getAttribute('title')!;
         expect(title).not.toContain('Yahoo');
-        expect(title).toContain('Fuente no oficial');
+        expect(title).toContain('Media del consenso · fuente no oficial');
         expect(title).toContain('20 firmas');
         // A18: no oficial + fecha de lectura visibles, no solo en el title.
         const visible = container.querySelector('[data-testid="analyst-target-fetched"]');
-        expect(visible?.textContent).toContain('Fuente no oficial');
+        expect(visible?.textContent).toContain('Media del consenso · fuente no oficial');
         expect(visible?.textContent).toContain('obtenido');
     });
 });
