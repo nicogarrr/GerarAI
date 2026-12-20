@@ -53,7 +53,7 @@ def run_screener_backtest_from_db(
     if not 1 <= years <= 15:
         raise ValueError("years debe estar entre 1 y 15")
     metrics = sorted({c.metric for c in criteria} | {ranking_metric})
-    since = date.today() - timedelta(days=365 * years + 550)
+    since = date.today() - timedelta(days=365 * years)
 
     companies = {
         row.id: row.ticker
