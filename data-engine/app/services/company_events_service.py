@@ -789,7 +789,7 @@ def stored_timeline_events(db: Session, company: Company, desde: date, hasta: da
             func.upper(EarningsDate.ticker) == ticker,
             EarningsDate.event_date >= desde,
             EarningsDate.event_date <= hasta,
-        ).execution_options(yield_per=128)
+        ).order_by(func.coalesce(EarningsDate.confirmed, False).desc()).execution_options(yield_per=128)
     ):
         source = row.source_label or row.source
         if not source:
@@ -858,7 +858,7 @@ def stored_timeline_events(db: Session, company: Company, desde: date, hasta: da
             NewsEvent.date >= start_dt,
             NewsEvent.date < end_dt,
             *tenant_filters(db, NewsEvent),
-        ).execution_options(yield_per=128)
+        ).order_by(NewsEvent.materiality_score.desc().nullslast()).execution_options(yield_per=128)
     ):
         is_filing = bool(row.sec_filing_identity) or row.event_type in TIMELINE_FILING_TYPES
         if not is_filing and (row.materiality_score or 0) < TIMELINE_NEWS_MIN_MATERIALITY:
