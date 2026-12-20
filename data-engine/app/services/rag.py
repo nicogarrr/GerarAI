@@ -70,9 +70,12 @@ def select_backfill_batch(
 ) -> list[tuple[str, int, int]]:
     """Lote seguro de backfill: acota documentos Y fragmentos a re-embeber.
 
-    ``candidates`` es ``(tipo, id, fragmentos_totales)`` en orden de
-    prioridad. Re-ingerir un documento re-embebe TODOS sus fragmentos, no
-    solo los que faltan, asi que el presupuesto se mide en totales. El
+    ``candidates`` es ``(tipo, id, fragmentos_a_embeber)`` en orden de
+    prioridad: en el backfill son los que faltan (``only_missing``), no
+    el total del documento. Antes se re-embebia el documento entero y
+    un parcial grande (p. ej. 900 de 998 ya indexados) consumia el lote
+    entero re-haciendo trabajo hecho, hasta agotar el presupuesto del
+    cliente y dejar el drenaje parado tras el candado. El
     primer candidato entra siempre aunque supere el tope de fragmentos:
     sin eso, un documento grande (998 fragmentos) bloquearia el lote para
     siempre y el boton no haria progreso nunca. Con el primero dentro, el
@@ -102,7 +105,9 @@ def order_backfill_candidates(
 ) -> list[tuple[str, int, int]]:
     """Orden del backfill con criterio, no por id a ciegas.
 
-    Entrada ``(tipo, id, fragmentos_totales, fragmentos_pendientes)``.
+    Entrada ``(tipo, id, fragmentos_totales, fragmentos_pendientes)``;
+    salida ``(tipo, id, fragmentos_pendientes)``: el presupuesto del
+    lote se gasta en lo que falta por embeber, no en el total.
 
     1. Biblioteca (``knowledge``) antes que filings de empresa
        (``document``): el botón de Biblioteca drena este lote y el
@@ -132,7 +137,7 @@ def order_backfill_candidates(
         )
 
     ordered = sorted(candidates, key=key)
-    return [(kind, doc_id, total) for kind, doc_id, total, _missing in ordered]
+    return [(kind, doc_id, missing) for kind, doc_id, _total, missing in ordered]
 
 
 class RAGIndex:
@@ -432,7 +437,7 @@ class RAGIndex:
             )
         )
 
-    def ingest_document(self, db, document) -> dict:
+    def ingest_document(self, db, document, *, only_missing: bool = False, max_chunks: int | None = None) -> dict:
         from qdrant_client.models import PointStruct
         from sqlalchemy import select
 
@@ -448,6 +453,18 @@ class RAGIndex:
             .order_by(DocumentChunk.chunk_index)
         ).all())
 
+        if only_missing:
+            # Backfill: lo ya indexado no se re-embebe (su punto y su id
+            # ya constan); re-hacerlo era el coste dominante del drenaje.
+            # La ingesta normal (only_missing=False) sigue re-escribiendo
+            # todo: es la via de reparacion si un punto desaparecio.
+            chunks = [c for c in chunks if not c.qdrant_point_id]
+        if max_chunks is not None:
+            # Un documento mayor que el lote entra por partes: cada
+            # llamada embebe como mucho max_chunks y el resto sigue
+            # pendiente para el siguiente lote, en vez de una peticion
+            # sincrona que agota el presupuesto del cliente.
+            chunks = chunks[: max(int(max_chunks), 0)]
         if not chunks:
             return {"chunks_indexed": 0, "collection": self._collection()}
 
@@ -537,7 +554,7 @@ class RAGIndex:
             result["sparse_skipped"] = True
         return result
 
-    def ingest_knowledge_document(self, db, document) -> dict:
+    def ingest_knowledge_document(self, db, document, *, only_missing: bool = False, max_chunks: int | None = None) -> dict:
         from qdrant_client.models import PointStruct
         from sqlalchemy import select
 
@@ -553,6 +570,10 @@ class RAGIndex:
                 .order_by(KnowledgeChunk.chunk_index)
             ).all()
         )
+        if only_missing:
+            chunks = [c for c in chunks if not c.qdrant_point_id]
+        if max_chunks is not None:
+            chunks = chunks[: max(int(max_chunks), 0)]
         if not chunks:
             return {"chunks_indexed": 0, "collection": self._collection()}
         vectors = self._dense_vectors([chunk.content for chunk in chunks])
@@ -738,9 +759,9 @@ class RAGIndex:
             raise ValueError("limit_chunks must be >= 1")
 
         def _missing() -> tuple[list[tuple[str, int, int]], int, int]:
-            # (tipo, id, fragmentos totales a re-embeber) + pendientes.
-            # El total manda en el presupuesto: re-ingerir re-embebe todo
-            # el documento, no solo los fragmentos sin punto.
+            # (tipo, id, fragmentos sin punto a embeber) + pendientes.
+            # El presupuesto se mide en faltantes: el backfill ya no
+            # re-embebe lo indexado (only_missing).
             knowledge_rows = db.execute(
                 select(
                     KnowledgeChunk.knowledge_document_id,
@@ -847,19 +868,31 @@ class RAGIndex:
                 limit_chunks=limit_chunks,
             )
             result["batch_documents"] = len(batch)
-            result["batch_chunks"] = sum(total for _, _, total in batch)
-            for kind, document_id, _total in batch:
+            result["batch_chunks"] = sum(missing for _, _, missing in batch)
+            # Presupuesto de fragmentos del lote repartido entre sus
+            # documentos: el primero puede ser mayor que el tope (entra
+            # por partes, ver select_backfill_batch) y sin este reparto
+            # una sola llamada embebia miles de fragmentos en sincrono.
+            chunk_budget = limit_chunks
+            for kind, document_id, missing in batch:
+                per_document_cap = (
+                    max(chunk_budget, 0) if chunk_budget is not None else None
+                )
                 if kind == "knowledge":
                     document = db.get(KnowledgeDocument, document_id)
                     if document is None:
                         continue
-                    outcome = self.ingest_knowledge_document(db, document)
+                    outcome = self.ingest_knowledge_document(
+                        db, document, only_missing=True, max_chunks=per_document_cap,
+                    )
                     error_key = "knowledge_document_id"
                 else:
                     document = db.get(Document, document_id)
                     if document is None:
                         continue
-                    outcome = self.ingest_document(db, document)
+                    outcome = self.ingest_document(
+                        db, document, only_missing=True, max_chunks=per_document_cap,
+                    )
                     error_key = "document_id"
                 if outcome.get("error"):
                     result["errors"].append(
@@ -868,6 +901,8 @@ class RAGIndex:
                 else:
                     result["documents_indexed"] += 1
                     result["chunks_indexed"] += int(outcome.get("chunks_indexed", 0))
+                if chunk_budget is not None:
+                    chunk_budget -= int(outcome.get("chunks_indexed", 0))
             _candidates, missing_after, knowledge_missing_after = _missing()
             result["chunks_missing_after"] = missing_after
             result["knowledge_chunks_missing_after"] = knowledge_missing_after
