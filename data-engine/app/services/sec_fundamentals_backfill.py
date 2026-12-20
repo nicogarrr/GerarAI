@@ -189,11 +189,13 @@ def _candidate_ids(db: Session, *, now: datetime, limit: int) -> list[int]:
     never: list[int] = []
     for company in eligible:
         refreshed = freshness.get(company.id)
-        if refreshed is not None and now - refreshed < FRESH_FOR:
+        if refreshed is not None and refreshed <= now and now - refreshed < FRESH_FOR:
             continue
         state = attempts.get(company.id)
         attempted = utc(state.last_started_at) if state is not None else None
-        if attempted is not None:
+        # Un intento con reloj adelantado tampoco debe quedar al final
+        # de la rotación por una fecha que aún no ha sucedido.
+        if attempted is not None and attempted <= now:
             if now - attempted < RETRY_ATTEMPT_AFTER:
                 continue
             rows.append((attempted, company.id))

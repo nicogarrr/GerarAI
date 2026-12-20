@@ -7,8 +7,10 @@ completo del tenant.
 """
 
 import asyncio
+import sys
 from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -103,6 +105,84 @@ def test_yahoo_provider_fetcher_failure_is_one_honest_error(db):
     observations, errors = asyncio.run(provider.fetch([asts], as_of=date(2026, 9, 25)))
     assert observations == {}
     assert errors == [{"provider": "yahoo", "reason": "RuntimeError:yahoo caido"}]
+
+
+def test_intraday_preserves_batches_before_and_after_failure(monkeypatch):
+    symbols = [f"T{i}" for i in range(201)]
+    calls = []
+
+    def download(names, **kwargs):
+        symbol = names.split()[0]
+        calls.append(symbol)
+        if symbol == "T100":
+            raise TimeoutError("timeout")
+        return pd.DataFrame(
+            {(symbol, "Close"): [10.0]}, index=pd.to_datetime(["2025-01-03T15:00:00Z"])
+        )
+
+    monkeypatch.setattr("app.services.connectors.yahoo_gate.pace_sync", lambda _: None)
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(download=download))
+    result = fetch_intraday_yahoo(symbols, dict.fromkeys(symbols, "USD"))
+    assert calls == ["T0", "T100", "T200"]
+    assert set(result) == {"T0", "T200"}
+    with pytest.raises(TimeoutError):
+        fetch_intraday_yahoo(["T100"] * 101)
+
+
+def test_intraday_stops_remaining_batches_on_yahoo_busy_preserving_prior(monkeypatch):
+    from app.services.connectors.yahoo_gate import YahooBusy
+
+    symbols = [f"T{i}" for i in range(201)]
+    pace_calls = 0
+    download_calls: list[str] = []
+
+    def pace(_max_wait):
+        nonlocal pace_calls
+        pace_calls += 1
+        if pace_calls == 2:
+            raise YahooBusy("cooldown")
+
+    def download(names, **kwargs):
+        symbol = names.split()[0]
+        download_calls.append(symbol)
+        return pd.DataFrame(
+            {(symbol, "Close"): [10.0]}, index=pd.to_datetime(["2025-01-03T15:00:00Z"])
+        )
+
+    monkeypatch.setattr("app.services.connectors.yahoo_gate.pace_sync", pace)
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(download=download))
+    result = fetch_intraday_yahoo(symbols, dict.fromkeys(symbols, "USD"))
+    assert pace_calls == 2
+    assert download_calls == ["T0"]
+    assert set(result) == {"T0"}
+
+    # Si el primer lote ya encuentra cooldown activo, no reintenta y propaga YahooBusy.
+    first_busy_calls = 0
+
+    def always_busy(_max_wait):
+        nonlocal first_busy_calls
+        first_busy_calls += 1
+        raise YahooBusy("cooldown")
+
+    monkeypatch.setattr("app.services.connectors.yahoo_gate.pace_sync", always_busy)
+    with pytest.raises(YahooBusy):
+        fetch_intraday_yahoo(symbols, dict.fromkeys(symbols, "USD"))
+    assert first_busy_calls == 1
+
+
+def test_intraday_ignores_future_out_of_order_and_malformed_prices(monkeypatch):
+    idx = pd.to_datetime(["2099-01-03 15:00", "2025-01-03 15:00", "2025-01-03 14:45"], utc=True)
+    frame = pd.DataFrame({
+        ("OK", "Close"): [900.0, 15.0, 14.0],
+        ("BAD", "Close"): ["?", "?", "?"],
+        ("INF", "Close"): [1.0, float("inf"), 1.0],
+    }, index=idx)
+    monkeypatch.setattr("app.services.connectors.yahoo_gate.pace_sync", lambda _: None)
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(download=lambda *a, **kw: frame))
+    result = fetch_intraday_yahoo(["BAD", "INF", "OK"], {"OK": "USD"})
+    assert result == {"OK": (Decimal("15"), date(2025, 1, 3), "USD")}
+    frame = pd.DataFrame({"Close": [10.0]}, index=idx[1:2])
+    assert fetch_intraday_yahoo(["A", "B"], {"A": "USD", "B": "USD"}) == {}
 
 
 def test_fetch_intraday_yahoo_parses_last_close(monkeypatch):

@@ -2954,10 +2954,11 @@ def sync_portfolio_dividends(tenant_id: int | None = None, user_id: str | None =
 
 
 @dramatiq.actor(max_retries=2, min_backoff=30_000, queue_name="prices")
-@_coalesce_on_success("refresh_portfolio_prices_intraday", 12 * 60, ("tenant_id",))
+@_coalesce_on_success("refresh_portfolio_prices_intraday", 12 * 60, ("tenant_id", "european_morning"))
 def refresh_portfolio_prices_intraday(
     tenant_id: int | None = None,
     user_id: str | None = None,
+    european_morning: bool = False,
 ) -> dict[str, Any]:
     """Refresco intradia (15 min, Yahoo): cartera + watchlist + alertas.
 
@@ -3001,6 +3002,29 @@ def refresh_portfolio_prices_intraday(
         }
     try:
         companies = _price_tracked_companies(db)
+        if european_morning:
+            from app.services.market_calendar import exchange_for_ticker, session_bounds
+            from app.services.propicks_price_service import yahoo_symbol
+
+            now = datetime.now(UTC)
+            # Un mensaje retrasado no debe duplicar el barrido de las 13 UTC.
+            if now.hour >= 13:
+                return {
+                    "status": "skipped",
+                    "actor": "refresh_portfolio_prices_intraday",
+                    "reason": "outside_morning_window",
+                }
+            open_markets = {
+                market for market in ("XMAD", "XLON")
+                if (bounds := session_bounds(market, now.date())) and bounds[0] <= now < bounds[1]
+            }
+            companies = [c for c in companies if exchange_for_ticker(yahoo_symbol(c)) in open_markets]
+            if not companies:
+                return {
+                    "status": "skipped",
+                    "actor": "refresh_portfolio_prices_intraday",
+                    "reason": "no_open_european_listings",
+                }
         if not companies:
             return {
                 "actor": "refresh_portfolio_prices_intraday",

@@ -2,6 +2,7 @@
 import asyncio
 from copy import deepcopy
 from datetime import UTC
+from threading import get_ident
 from unittest.mock import AsyncMock
 
 import httpx
@@ -729,6 +730,52 @@ class _FakeRedis:
 
     def setex(self, key, _ttl, value):
         self.store[key] = value
+
+
+def test_redis_io_off_loop_and_singleflight(monkeypatch):
+    main_thread = get_ident()
+    calls = []
+
+    class Redis(_FakeRedis):
+        def get(self, key):
+            calls.append(("get", get_ident()))
+            return super().get(key)
+
+        def setex(self, key, ttl, value):
+            calls.append(("setex", get_ident()))
+            super().setex(key, ttl, value)
+
+    fake = Redis()
+    monkeypatch.setattr(ext_svc, "_redis", lambda: fake)
+    monkeypatch.setattr(ext_svc.time, "time", lambda: START + 60)
+    service = ExtendedQuoteService()
+    service.client.extended_chart = AsyncMock(return_value=chart())
+    service.client.recent_daily_chart = AsyncMock(return_value={})
+
+    async def run():
+        return await asyncio.gather(service.get("MSFT"), service.get("msft"))
+
+    assert all(quote.price is not None for quote in asyncio.run(run()))
+    assert [op for op, _ in calls] == ["get", "setex"]
+    assert all(thread != main_thread for _, thread in calls)
+
+
+def test_daily_latency_does_not_refresh_intraday_timestamp(monkeypatch):
+    clock = {"wall": START + 60}
+    monkeypatch.setattr(ext_svc, "_redis", lambda: None)
+    monkeypatch.setattr(ext_svc.time, "time", lambda: clock["wall"])
+    service = ExtendedQuoteService()
+    service.client.extended_chart = AsyncMock(return_value=chart())
+
+    async def daily(_ticker):
+        await asyncio.sleep(0)
+        clock["wall"] += 2
+        return {}
+
+    service.client.recent_daily_chart = daily
+    result = asyncio.run(service.get("MSFT"))
+    assert result.price is not None
+    assert result.fetched_at == START + 60
 
 
 def test_shared_cache_serves_other_worker_within_12_seconds(monkeypatch):

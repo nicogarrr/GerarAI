@@ -538,9 +538,9 @@ class ExtendedQuoteService:
             fetched_at = int(payload["fetched_at"])
             node = payload["node"]
             daily = payload.get("daily")
-            if not isinstance(node, dict) or time.time() - fetched_at >= CACHE_TTL_SECONDS:
+            if not isinstance(node, dict) or not 0 <= time.time() - fetched_at < CACHE_TTL_SECONDS:
                 return None
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             return None
         return node, daily if isinstance(daily, dict) else None, fetched_at
 
@@ -558,21 +558,38 @@ class ExtendedQuoteService:
         except Exception:  # noqa: BLE001 - caché compartida fail-open
             redis_down(_redis_state)
 
+    def _prune_cache(self, now: float) -> None:
+        self.cache = {k: v for k, v in self.cache.items() if now - v[0] < CACHE_TTL_SECONDS}
+
     async def _load(self, ticker: str) -> tuple[dict[str, Any], dict[str, Any] | None, int]:
-        """Única descarga a Yahoo por ticker en vuelo; cachea al llegar."""
+        """Redis y Yahoo comparten vuelo. El cliente Redis síncrono no bloquea el loop."""
+        shared = await asyncio.to_thread(self._shared_read, ticker)
+        if shared is not None:
+            node, daily, fetched_at = shared
+            age = time.time() - fetched_at
+            if 0 <= age < CACHE_TTL_SECONDS:
+                now = time.monotonic()
+                self._prune_cache(now)
+                self.cache[ticker] = (now - age, node, fetched_at, daily)
+                return shared
+
+        async def read_intraday():
+            # El diario es auxiliar. Su latencia no rejuvenece la cotización.
+            node = await self.client.extended_chart(ticker)
+            return node, int(time.time()), time.monotonic()
+
         intraday, daily_result = await asyncio.gather(
-            self.client.extended_chart(ticker),
+            read_intraday(),
             asyncio.wait_for(self.client.recent_daily_chart(ticker), timeout=3),
             return_exceptions=True,
         )
         if isinstance(intraday, BaseException):
             raise intraday
-        node = intraday
+        node, fetched_at, received = intraday
         daily = daily_result if isinstance(daily_result, dict) else None
-        fetched_at = int(time.time())
-        self.cache = {k: v for k, v in self.cache.items() if time.monotonic() - v[0] < CACHE_TTL_SECONDS}
-        self.cache[ticker] = (time.monotonic(), node, fetched_at, daily)
-        self._shared_store(ticker, node, daily, fetched_at)
+        self._prune_cache(time.monotonic())
+        self.cache[ticker] = (received, node, fetched_at, daily)
+        await asyncio.to_thread(self._shared_store, ticker, node, daily, fetched_at)
         return node, daily, fetched_at
 
     async def get(self, ticker: str) -> ExtendedQuote:
@@ -581,40 +598,28 @@ class ExtendedQuoteService:
         try:
             cached = self.cache.get(ticker)
             if cached and time.monotonic() - cached[0] < CACHE_TTL_SECONDS:
-                node, daily = cached[1], cached[3]
+                _, node, fetched_at, daily = cached
             else:
                 flight_key = (asyncio.get_running_loop(), ticker)
                 task = self._inflight.get(flight_key)
-                if task is None and (shared := self._shared_read(ticker)) is not None:
-                    node, daily, fetched_at = shared
-                    # La edad real manda: la copia local caduca cuando caduca
-                    # la compartida, no una ventana después de adoptarla.
-                    age = max(0.0, time.time() - fetched_at)
-                    self.cache[ticker] = (time.monotonic() - age, node, fetched_at, daily)
-                else:
-                    if task is None:
-                        async def fetch():
-                            try:
-                                return await self._load(ticker)
-                            finally:
-                                self._inflight.pop(flight_key, None)
+                if task is None:
+                    async def fetch():
+                        try:
+                            return await self._load(ticker)
+                        finally:
+                            self._inflight.pop(flight_key, None)
 
-                        task = asyncio.create_task(fetch())
-                        self._inflight[flight_key] = task
-                        # Si todos los esperantes se desconectan y el vuelo
-                        # falla, nadie recoge la excepción: sin esto asyncio
-                        # loguea «exception was never retrieved» por un
-                        # fallo ya declarado como unavailable a quien esperaba.
-                        task.add_done_callback(
-                            lambda done: None if done.cancelled() else done.exception()
-                        )
-                    # Shield: que un esperante agote su plazo o se desconecte
-                    # no cancela la descarga compartida que llenará la caché
-                    # para el resto (y para el siguiente sondeo).
-                    node, daily, _fetched_at = await asyncio.shield(task)
+                    task = asyncio.create_task(fetch())
+                    self._inflight[flight_key] = task
+                    # Recoger el fallo incluso si se desconectaron todos los esperantes.
+                    task.add_done_callback(
+                        lambda done: None if done.cancelled() else done.exception()
+                    )
+                # El timeout de un consumidor no cancela la descarga de los demás.
+                node, daily, fetched_at = await asyncio.shield(task)
             # Reclassify each read: cached candles can cross sessions/stale limit.
             return parse_extended_chart(ticker, node, int(time.time()), daily).model_copy(
-                update={"fetched_at": self.cache[ticker][2]}
+                update={"fetched_at": fetched_at}
             )
         except Exception:
             self.cache.pop(ticker, None)

@@ -1010,6 +1010,18 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         _register(
             scheduler, run_error_events_retention, "cron", job_id="error_events_retention", hour=4, minute=50, jitter=600
         )
+    # Madrid y Londres abren a las 07/08 UTC según horario de verano.
+    # Solo se descargan listados de esas plazas con sesión en curso.
+    _register(
+        scheduler,
+        partial(enqueue_for_all_tenants, refresh_portfolio_prices_intraday, european_morning=True),
+        "cron",
+        job_id="portfolio_prices_intraday_europe",
+        day_of_week="mon-fri",
+        hour="7-12",
+        minute="*/15",
+        jitter=60,
+    )
     # F17: precios intradia de la cartera (Yahoo, retardo ~15 min declarado
     # en la UI) durante la sesion US. Ventana 13-21 UTC cubre EDT y EST.
     _register(
