@@ -9,7 +9,7 @@ respuesta en stdout. Sin dependencias: funciona con cualquier Python 3.10+.
 Uso:
     GERARAI_MCP_TOKEN=<clave> python3 mcp_stdio.py
     GERARAI_MCP_URL=https://gerarai.es/api/mcp (por defecto)
-    python3 mcp_stdio.py --check   # ping + tools/list, lista herramientas
+    python3 mcp_stdio.py --check   # ping + tools/list, cuenta herramientas
 
 La clave nunca se imprime. Los errores de transporte se devuelven como
 error JSON-RPC claro, sin tumbar el puente.
@@ -106,17 +106,45 @@ def forward(url: str, token: str, message: object, opener=None) -> dict | None:
         return _error(message_id, "GerarAI MCP: respuesta del servidor no es JSON valido")
 
 
+def _check_result(message: object, expected_id: int) -> dict | None:
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or "error" in message:
+        return None
+    response_id = message.get("id")
+    if type(response_id) is not int or response_id != expected_id:
+        return None
+    result = message.get("result")
+    return result if isinstance(result, dict) else None
+
+
+def _diagnostic_probe(url: str, token: str, method: str, request_id: int, opener=None) -> dict | None:
+    # La frontera de --check no copia ni rastros de excepciones del transporte
+    # (p. ej. InvalidURL), ni datos de una respuesta inesperada. No cambia
+    # forward para stdio normal ni intercepta interrupciones del proceso.
+    try:
+        response = forward(url, token, {"jsonrpc": "2.0", "id": request_id, "method": method}, opener=opener)
+        return _check_result(response, request_id)
+    except Exception:
+        return None
+
+
 def check(url: str, token: str, opener=None) -> int:
-    ping = forward(url, token, {"jsonrpc": "2.0", "id": 1, "method": "ping"}, opener=opener)
-    if not ping or "error" in ping:
-        print(f"Sin conexion MCP con {url}: {ping}", file=sys.stderr)
+    if _diagnostic_probe(url, token, "ping", 1, opener) is None:
+        print("No se pudo verificar el ping MCP. Revisa la URL, la clave y el estado del servicio.", file=sys.stderr)
         return 1
-    listing = forward(
-        url, token, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, opener=opener)
-    tools = ((listing or {}).get("result") or {}).get("tools") or []
-    print(f"GerarAI MCP en {url}: {len(tools)} herramientas")
-    for tool in tools:
-        print(f"- {tool.get('name')}: {tool.get('description', '')}")
+    result = _diagnostic_probe(url, token, "tools/list", 2, opener)
+    tools = result.get("tools") if result is not None else None
+    if not isinstance(tools, list) or not tools or any(
+        not isinstance(tool, dict) or not isinstance(tool.get("name"), str) or not tool["name"].strip()
+        or not isinstance(tool.get("inputSchema"), dict) or tool["inputSchema"].get("type") != "object"
+        for tool in tools
+    ):
+        # Un 202, error RPC o lista vacía no acreditan que este cliente
+        # pueda usar herramientas de GerarAI con sus permisos actuales.
+        print("El ping MCP respondió, pero tools/list no devolvió herramientas utilizables. "
+              "Revisa la clave y el estado del servicio; reintenta cuando esté disponible.", file=sys.stderr)
+        return 1
+    # No volcar la URL local ni texto del remoto: el diagnóstico solo da el conteo.
+    print(f"GerarAI MCP responde. Herramientas disponibles: {len(tools)}")
     return 0
 
 

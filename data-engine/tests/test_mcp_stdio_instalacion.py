@@ -1,9 +1,13 @@
 """Puente stdio e instalacion en 1 clic del MCP (sin red)."""
 import base64
+import http.client
 import importlib.util
 import json
 import pathlib
+import urllib.error
 import urllib.parse
+
+import pytest
 
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "scripts"
 
@@ -54,8 +58,6 @@ def test_stdio_reenvia_con_bearer_y_devuelve_respuesta():
 
 
 def test_stdio_error_http_es_claro_y_notificacion_no_responde():
-    import urllib.error
-
     def opener(request, timeout):
         raise urllib.error.HTTPError(request.full_url, 401, "no", {}, None)
 
@@ -71,6 +73,97 @@ def test_stdio_error_http_es_claro_y_notificacion_no_responde():
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
         opener=opener,
     ) is None
+
+
+def test_stdio_check_cuenta_sin_imprimir_metadatos_ni_clave(capsys):
+    requests = []
+    url = "https://fixture.invalid/mcp?etiqueta=fixture-parametro"
+    token = "fixture-token-solo-para-test"
+
+    def opener(request, timeout):
+        message = json.loads(request.data)
+        requests.append(message["method"])
+        assert request.full_url == url
+        assert request.headers["Authorization"] == f"Bearer {token}"
+        result = {} if message["method"] == "ping" else {"tools": [
+            {"name": "fixture_nombre", "description": "Texto sintético de la fixture",
+             "inputSchema": {"type": "object"}},
+        ]}
+        return FakeResponse({"jsonrpc": "2.0", "id": message["id"], "result": result})
+
+    assert stdio.check(url, token, opener=opener) == 0
+    assert requests == ["ping", "tools/list"]
+    captured = capsys.readouterr()
+    assert captured.out == "GerarAI MCP responde. Herramientas disponibles: 1\n"
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize("listing", [
+    503,
+    {"jsonrpc": "2.0", "id": 2, "error": {"code": -32603, "message": "echo-clave-sintetica"}},
+    {"jsonrpc": "2.0", "id": 2, "result": {"tools": []}},
+    {"jsonrpc": "2.0", "id": 2, "result": {"tools": ["not a tool"]}},
+    {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "sin_esquema"}]}},
+    {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "sin_tipo", "inputSchema": {}}]}},
+    {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "tipo_incorrecto", "inputSchema": {"type": "string"}}]}},
+    {"jsonrpc": "2.0", "id": 999, "result": {"tools": [{"name": "consultar_empresas", "inputSchema": {"type": "object"}}]}},
+    {"tools": [{"name": "consultar_empresas", "inputSchema": {"type": "object"}}]},
+])
+def test_stdio_check_falla_si_ping_ok_pero_listado_no_utilizable(listing, capsys):
+    def opener(request, timeout):
+        message = json.loads(request.data)
+        if message["method"] == "ping":
+            return FakeResponse({"jsonrpc": "2.0", "id": 1, "result": {}})
+        if listing == 503:
+            raise urllib.error.HTTPError(request.full_url, 503, "failure", {}, None)
+        return FakeResponse(listing)
+
+    assert stdio.check("https://gerarai.es/api/mcp", "clave-sintetica", opener=opener) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "tools/list" in captured.err
+    assert "clave-sintetica" not in captured.err
+
+
+def test_stdio_check_rechaza_ping_sin_envelope_y_no_intenta_listado(capsys):
+    def opener(request, timeout):
+        assert json.loads(request.data)["method"] == "ping"
+        return FakeResponse({"ok": True})
+
+    assert stdio.check("https://gerarai.es/api/mcp", "fixture", opener=opener) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "ping MCP" in captured.err
+
+
+@pytest.mark.parametrize(("method", "expected_diagnostic"), [
+    ("ping", "No se pudo verificar el ping MCP."),
+    ("tools/list", "El ping MCP respondió, pero tools/list no devolvió herramientas utilizables."),
+])
+@pytest.mark.parametrize("failure", [http.client.InvalidURL, http.client.IncompleteRead, RuntimeError])
+def test_stdio_check_controla_excepcion_de_sonda(method, expected_diagnostic, failure, capsys):
+    calls = []
+
+    def opener(request, timeout):
+        message = json.loads(request.data)
+        calls.append(message["method"])
+        if message["method"] == method:
+            raise failure(b"fixture innocua")
+        return FakeResponse({"jsonrpc": "2.0", "id": 1, "result": {}})
+
+    assert stdio.check("https://fixture.invalid/mcp", "fixture", opener=opener) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith(expected_diagnostic)
+    assert "innocua" not in captured.err and "Traceback" not in captured.err
+    assert calls == (["ping"] if method == "ping" else ["ping", "tools/list"])
+
+
+def test_stdio_check_no_intercepta_interrupciones():
+    def opener(request, timeout):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        stdio.check("https://fixture.invalid/mcp", "fixture", opener=opener)
 
 
 def test_deep_links_cursor_y_vscode_llevan_la_config():

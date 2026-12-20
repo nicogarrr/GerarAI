@@ -982,6 +982,91 @@ _OUTPUT_SCHEMA = {
 }
 
 
+# Contrato de la herramienta de último cierre. No normaliza el payload:
+# cuando no existe una fila, currency y registered_at siguen ausentes.
+_LATEST_CLOSE_OUTPUT_SCHEMA = {
+    "type": "object",
+    "description": "Último cierre registrado, no una cotización en tiempo real.",
+    "properties": {
+        "ticker": {"type": "string", "description": "Ticker del maestro de empresas."},
+        "price": {
+            "type": ["number", "null"],
+            "description": "Precio de cierre en la unidad de currency. Null si no hay cierre registrado; no es cero ni un error.",
+        },
+        "currency": {
+            "type": "string",
+            "description": "Unidad de cotización (p. ej. GBp no equivale a GBP). Si falta en la fila, se usa la divisa de la ficha. Ausente sin cierre.",
+        },
+        "date": {
+            "type": ["string", "null"], "format": "date",
+            "description": "Fecha de mercado (AAAA-MM-DD) del cierre, no la hora de registro ni la de consulta. Null sin cierre.",
+        },
+        "source": {
+            "type": ["string", "null"],
+            "description": "Etiqueta de la fuente registrada. 'Fuente registrada' no identifica un proveedor. Null sin cierre.",
+        },
+        "registered_at": {
+            "type": ["string", "null"],
+            "description": "Fecha y hora ISO 8601 de actualización de la fila, si consta. No mide la vigencia del precio. Ausente sin cierre.",
+        },
+    },
+    "required": ["ticker", "price", "date", "source"],
+    "additionalProperties": False,
+    "if": {"properties": {"price": {"type": "null"}}, "required": ["price"]},
+    "then": {"properties": {"date": {"type": "null"}, "source": {"type": "null"},
+                             "currency": False, "registered_at": False}},
+    "else": {"properties": {"date": {"type": "string"}, "source": {"type": "string"}},
+             "required": ["currency", "registered_at"]},
+}
+
+
+_WATCHLIST_OUTPUT_SCHEMA = {
+    "type": "object",
+    "description": "Una página de la watchlist de la cuenta autorizada, ordenada por símbolo.",
+    "properties": {
+        "watchlist": {
+            "type": "array", "maxItems": _WATCHLIST_PAGE_LIMIT,
+            "description": "Filas de esta página. Una lista vacía significa que no hay filas en el tramo solicitado.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "ticker": {"type": "string", "description": "Símbolo guardado en la watchlist."},
+                    "company": {
+                        "type": ["string", "null"],
+                        "description": "Nombre de empresa registrado; null si no consta.",
+                    },
+                    "since": {
+                        "type": ["string", "null"],
+                        "description": "Fecha y hora ISO 8601 de alta de la fila, si consta. No es fecha de mercado.",
+                    },
+                },
+                "required": ["ticker", "company", "since"],
+                "additionalProperties": False,
+            },
+        },
+        "count": {
+            "type": "integer", "minimum": 0, "maximum": _WATCHLIST_PAGE_LIMIT,
+            "description": "Número de filas de esta página, no total de la cuenta.",
+        },
+        "limit": {
+            "type": "integer", "minimum": 1, "maximum": _WATCHLIST_PAGE_LIMIT,
+            "description": "Tamaño máximo solicitado o aplicado por defecto.",
+        },
+        "offset": {"type": "integer", "minimum": 0, "description": "Desplazamiento aplicado a esta página."},
+        "has_more": {"type": "boolean", "description": "Indica si queda otra página."},
+        "next_offset": {
+            "type": ["integer", "null"], "minimum": 1,
+            "description": "Valor que se envía como offset para seguir. Null en la última página, también si está vacía.",
+        },
+    },
+    "required": ["watchlist", "count", "limit", "offset", "has_more", "next_offset"],
+    "additionalProperties": False,
+    "if": {"properties": {"has_more": {"const": True}}, "required": ["has_more"]},
+    "then": {"properties": {"next_offset": {"type": "integer"}}, "required": ["next_offset"]},
+    "else": {"properties": {"next_offset": {"type": "null"}}, "required": ["next_offset"]},
+}
+
+
 # Scope de clave de usuario que exige cada herramienta (autoservicio MCP:
 # la clave se crea en Ajustes con los scopes de la API pública v1 y solo
 # ve datos del tenant dueño de la clave). Lo no listado es research:read.
@@ -1023,12 +1108,12 @@ def build_registry(
     """
     registro = RegistroMCP()
 
-    def add(name, description, handler, schema):
+    def add(name, description, handler, schema, *, output_schema=None):
         if scopes is not None and TOOL_SCOPES.get(name, "research:read") not in scopes:
             return
         registro.registrar(Herramienta(
             name, description, handler, esquema=schema,
-            esquema_salida=OUTPUT_SCHEMAS.get(name, ACCOUNT_OUTPUT_SCHEMAS.get(name, _OUTPUT_SCHEMA))))
+            esquema_salida=output_schema or OUTPUT_SCHEMAS.get(name, ACCOUNT_OUTPUT_SCHEMAS.get(name, _OUTPUT_SCHEMA))))
 
     add("consultar_empresas",
         "Busca empresas del maestro por ticker o por parte del nombre. "
@@ -1052,7 +1137,8 @@ def build_registry(
         "source. Es el cierre registrado, no cotización en tiempo real; "
         "cita siempre su fecha. price null = sin cierres registrados. "
         "Solo lectura.",
-        lambda args: get_latest_close(db, args), _TICKER_SCHEMA)
+        lambda args: get_latest_close(db, args), _TICKER_SCHEMA,
+        output_schema=_LATEST_CLOSE_OUTPUT_SCHEMA)
     add("consultar_historico_precios",
         "Cierres recientes de una empresa, del más nuevo al más viejo, "
         "cada uno con fecha, divisa y fuente (closes[]). Solo lectura.",
@@ -1201,7 +1287,8 @@ def build_registry(
             lambda args: get_watchlist(db, tenant, args),
             _schema({"limit": _limit_prop(_WATCHLIST_PAGE_LIMIT,
                                           _WATCHLIST_PAGE_LIMIT),
-                     "offset": _offset_prop()}, []))
+                     "offset": _offset_prop()}, []),
+            output_schema=_WATCHLIST_OUTPUT_SCHEMA)
         add("consultar_alertas",
             "Alertas de investigación de tu cuenta por estado (alerts[]: "
             "ticker, severidad, tipo, título, mensaje y fechas), de la más "

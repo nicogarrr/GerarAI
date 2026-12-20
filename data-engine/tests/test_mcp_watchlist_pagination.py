@@ -3,8 +3,7 @@ import pytest
 from sqlalchemy import event
 
 from app.models import WatchItem
-from tests.test_mcp_readonly import TOKEN, _user_key, call, client
-from tests.test_outbound_alerts import db  # noqa: F401
+from tests.test_mcp_readonly import _user_key, call, client, db, tool  # noqa: F401
 
 
 @pytest.fixture
@@ -28,18 +27,24 @@ def watchlist_rows(db):
 
 
 def _watchlist(conn, token, arguments=None):
-    return call(
-        conn, "tools/call", {"name": "consultar_watchlist", "arguments": arguments or {}},
-        token=token,
-    ).json()
+    return call(conn, "tools/call", {"name": "consultar_watchlist", "arguments": arguments or {}}, token=token).json()
 
 
 def test_watchlist_mcp_lists_full_stable_pages_without_an_extra_count(db, monkeypatch, watchlist_rows):
-    conn = client(db, monkeypatch)
     token = _user_key(db, ["watchlist:read"])
-    reg = next(t for t in call(conn, "tools/list", token=token).json()["result"]["tools"] if t["name"] == "consultar_watchlist")
+    conn = client(db, monkeypatch)
+    reg = next(t for t in call(conn, "tools/list", token=token).json()["result"]["tools"]
+               if t["name"] == "consultar_watchlist")
     assert reg["inputSchema"]["properties"]["limit"]["maximum"] == 200
     assert reg["inputSchema"]["properties"]["offset"]["minimum"] == 0
+    output = reg["outputSchema"]
+    assert output["additionalProperties"] is False
+    assert set(output["required"]) == {"watchlist", "count", "limit", "offset", "has_more", "next_offset"}
+    assert "no total" in output["properties"]["count"]["description"]
+    item = output["properties"]["watchlist"]["items"]
+    assert set(item["required"]) == {"ticker", "company", "since"}
+    assert item["properties"]["company"]["type"] == ["string", "null"]
+    assert "No es fecha de mercado" in item["properties"]["since"]["description"]
     first = _watchlist(conn, token)["result"]["structuredContent"]
     assert (first["count"], first["has_more"], first["next_offset"]) == (200, True, 200)
     last = _watchlist(conn, token, {"offset": first["next_offset"]})["result"]["structuredContent"]
@@ -51,10 +56,12 @@ def test_watchlist_mcp_lists_full_stable_pages_without_an_extra_count(db, monkey
 
 
 def test_watchlist_mcp_pagination_keeps_account_gate_and_validation(db, monkeypatch, watchlist_rows):
-    conn = client(db, monkeypatch)
-    research_token = _user_key(db, ["research:read"])
-    for restricted_token in (TOKEN, research_token):
-        assert _watchlist(conn, restricted_token, {"offset": 200})["error"]["code"] == -32602
+    conn = client(db, monkeypatch, mcp_solo_lectura_cuenta_enabled=True, mcp_solo_lectura_cuenta_tenant_id=1)
+    assert tool(conn, "consultar_watchlist", {"offset": 200}).json()["error"]["code"] == -32602
+    no_scope = _user_key(db, ["research:read"])
+    listed = call(conn, "tools/list", token=no_scope).json()["result"]["tools"]
+    assert "consultar_watchlist" not in {entry["name"] for entry in listed}
+    assert _watchlist(conn, no_scope, {"offset": 200})["error"]["code"] == -32602
     token = _user_key(db, ["watchlist:read"])
     for args in ({"limit": 201}, {"limit": True}, {"limit": 0}, {"offset": -1}, {"offset": True}, {"tenant_id": 99}):
         assert _watchlist(conn, token, args)["error"]["code"] == -32602
