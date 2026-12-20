@@ -239,3 +239,27 @@ it.each([
         vi.unstubAllGlobals();
     }
 });
+
+it.each([
+    ['es', 'Ver historial', 'Reglas de alerta', 'Ninguna regla de alerta coincide con el filtro.'],
+    ['en', 'View history', 'Alert rules', 'No alert rule matches the filter.'],
+] as const)('distinguishes inbox history from the empty rules list (%s)', async (locale, history, rules, empty) => {
+    mocks.channels.mockResolvedValue({ telegramSubs: null, emailStatus: null, pushStatus: null });
+    mocks.overview.mockResolvedValueOnce({
+        result: { ok: true, alerts: [rule] }, telegramStatus: null, recent: exact, page: pageMeta(1, 1),
+    });
+    mocks.inbox.mockImplementation(async (_offset, priorityOnly, _signal, query = '') => ({
+        recent: query ? [exact[1]] : exact,
+        page: { ...pageMeta(1, 1), total: 199, priorityOnly, query, filteredTotal: query ? 1 : null },
+    }));
+    render(<LocaleProvider locale={locale}><AlertsManager userId={`fixture-history-${locale}`} /></LocaleProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: history }));
+    await waitFor(() => expect(mocks.inbox).toHaveBeenCalledWith(0, false, undefined, ''));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'NVDA' } });
+    await waitFor(() => expect(mocks.inbox).toHaveBeenCalledWith(0, false, undefined, 'NVDA'));
+    expect(await screen.findByRole('heading', { name: /^NVDA\b/ })).toBeVisible();
+    expect(await screen.findByText(locale === 'es'
+        ? 'Filtro «NVDA» en toda la bandeja: 1.'
+        : 'Filter “NVDA” across the whole inbox: 1.', { exact: true })).toBeVisible();
+    expect(screen.getByRole('region', { name: rules })).toContainElement(screen.getByText(empty, { exact: true }));
+});
