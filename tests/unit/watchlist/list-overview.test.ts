@@ -16,7 +16,7 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
             rated('infravalorada'),
             rated('infravalorada'),
             // No publicable: segmento orientativo propio, no sobre/infravalorado.
-            { fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada' },
+            { fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada', fair_value_ratio: 0.9 },
             // Publicable sin lado comparable: hay cifra (cobertura), pero
             // no entra en sobre/infravalorados ni como «sin valoración».
             { fair_value: 90, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: null },
@@ -62,7 +62,7 @@ describe('valuationBreakdown cobertura', () => {
     it('segmentos y cobertura suman el total (26 sin valoración de 55)', () => {
         const monitors = [
             ...Array.from({ length: 20 }, () => rated('infravalorada')),
-            ...Array.from({ length: 9 }, () => ({ fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo' as const, fair_value_label: 'INFERIDO', valuation_side: null })),
+            ...Array.from({ length: 9 }, () => ({ fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo' as const, fair_value_label: 'INFERIDO', valuation_side: null, fair_value_ratio: 0.9 })),
             ...Array.from({ length: 26 }, () => null),
         ];
         const breakdown = valuationBreakdown(monitors);
@@ -222,6 +222,42 @@ describe('fairValueReading (valor justo por fila)', () => {
         ]);
         expect(breakdown).toMatchObject({ total: 2, unrated: 1, indicative: 0, covered: 1, extreme: 1, undervalued: 1 });
         expect(breakdown.unratedReasons[0].reason).toMatch(/cuarentena/);
+    });
+    it('no publicable sin ratio comparable: se retiene con motivo, no se pinta orientativo', () => {
+        // Precio en otra divisa y sin ratio del backend: no se puede
+        // demostrar que la cifra esté dentro de 0,2x-5x (re-test 20-dic:
+        // extremos 0,1x / 12,7x visibles en Watchlist pese a la cuarentena
+        // de Explorar/Inicio). Misma puerta que el comparador.
+        for (const [price, currency] of [[100, 'EUR'], [null, null]] as const) {
+            const r = fairValueReading(
+                { ...base, fair_value: 1270, fair_value_publishable: false, fair_value_source: 'motor_orientativo' },
+                price, currency,
+            );
+            expect(r).toMatchObject({ kind: 'none', value: null, ratio: null, margin: null, quarantined: true, extreme: false });
+            expect(r.reason).toMatch(/precio comparable/);
+        }
+        // Con ratio del backend dentro de banda sí se enseña orientativo,
+        // con el motivo de no publicable visible por defecto.
+        const inside = fairValueReading(
+            { ...base, fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_ratio: 0.9 },
+            null, null,
+        );
+        expect(inside).toMatchObject({ kind: 'indicative', value: 90, quarantined: false });
+        expect(inside.reason).toMatch(/no es publicable/);
+        // La publicable revisada sin ratio comparable se sigue enseñando
+        // (sin margen): retenerla escondería una cifra firme por un hueco
+        // de precio, no por un extremo.
+        const firm = fairValueReading(
+            { ...base, fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor' },
+            100, 'EUR',
+        );
+        expect(firm).toMatchObject({ kind: 'publishable', value: 125, margin: null, ratio: null, quarantined: false });
+        // Cabecera: retenida = sin valoración con su motivo, no cubierta.
+        const breakdown = valuationBreakdown([
+            { fair_value: 1270, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: null },
+        ]);
+        expect(breakdown).toMatchObject({ total: 1, unrated: 1, indicative: 0, covered: 0, extreme: 0 });
+        expect(breakdown.unratedReasons[0].reason).toMatch(/precio comparable/);
     });
     it('extremo se capa por lado: 12,5x y 0,08x no van como titular preciso', () => {
         expect(extremeRatioSide(12.5)).toBe('above');
