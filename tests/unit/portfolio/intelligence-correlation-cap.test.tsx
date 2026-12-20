@@ -7,7 +7,7 @@ vi.mock('next/headers', () => ({
     cookies: async () => ({ get: () => undefined }),
     headers: async () => new Headers({ 'accept-language': 'es-ES' }),
 }));
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => null }));
@@ -18,6 +18,7 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
   getPortfolioRiskMatrix: (...a: unknown[]) => getPortfolioRiskMatrix(...a),
 }));
 
+import { AppError } from '@/lib/types/errors';
 import PortfolioIntelligencePage from '@/app/(root)/portfolio/intelligence/page';
 
 /** Valor asimétrico por celda ORIGINAL (i,j), visible con 2 decimales. */
@@ -78,7 +79,8 @@ async function renderPage(n: number, weightOf?: (i: number) => number | null) {
   const { data, riskMatrix } = build(n, weightOf);
   getPortfolioIntelligence.mockResolvedValue(data);
   getPortfolioRiskMatrix.mockResolvedValue(riskMatrix);
-  render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) }));
+  const page = await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) });
+  await act(async () => { render(page); });
 }
 
 const tables = () => screen.getAllByRole('table');
@@ -93,6 +95,40 @@ beforeEach(() => {
 });
 
 describe('/portfolio/intelligence: tope de las matrices de correlación', () => {
+  it('pinta el retorno confirmado sin esperar a la matriz y la incorpora una sola vez', async () => {
+    const { data, riskMatrix } = build(3);
+    getPortfolioIntelligence.mockResolvedValue(data);
+    let resolveRisk!: (value: typeof riskMatrix) => void;
+    getPortfolioRiskMatrix.mockReturnValue(new Promise((resolve) => { resolveRisk = resolve; }));
+    const pending = PortfolioIntelligencePage({ searchParams: Promise.resolve({}) });
+    try {
+      const rendered = await Promise.race([
+        pending,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 150)),
+      ]);
+      expect(rendered).not.toBeNull();
+      await act(async () => { render(rendered); });
+      expect(screen.getAllByText('10,0 %').length).toBeGreaterThan(0);
+      expect(matrixTables()).toHaveLength(1);
+      await act(async () => { resolveRisk(riskMatrix); });
+      expect(matrixTables()).toHaveLength(2);
+      expect(getPortfolioRiskMatrix).toHaveBeenCalledTimes(1);
+    } finally {
+      resolveRisk?.(riskMatrix);
+    }
+  });
+
+  it('conserva los retornos y ofrece reintento de la matriz si solo falla esa lectura', async () => {
+    const { data } = build(3);
+    getPortfolioIntelligence.mockResolvedValue(data);
+    getPortfolioRiskMatrix.mockRejectedValue(new AppError('sin datos de riesgo', 'RESEARCH_API_ERROR', 503));
+    const page = await PortfolioIntelligencePage({ searchParams: Promise.resolve({ years: '3' }) });
+    await act(async () => { render(page); });
+    expect(screen.getAllByText('10,0 %').length).toBeGreaterThan(0);
+    expect(matrixTables()).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/portfolio/intelligence?years=3&benchmark=sp500');
+  });
+
   it('con 40 posiciones pinta las 25 de mayor peso (las últimas del filing) en filas Y columnas de ambas matrices, con nota', async () => {
     await renderPage(40);
     const ms = matrixTables();
@@ -149,7 +185,8 @@ describe('/portfolio/intelligence: tope de las matrices de correlación', () => 
     getPortfolioRiskMatrix.mockResolvedValue({
       ...riskMatrix, as_of: '2026-12-10', correlation: { ...riskMatrix.correlation, source },
     });
-    render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) }));
+    const page = await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) });
+  await act(async () => { render(page); });
     const heading = screen.getByRole('heading', { name: 'Matriz de riesgo' });
     const section = within(heading.closest('section')!);
     expect(section.getByText(badge)).toBeInTheDocument();
@@ -174,7 +211,8 @@ describe('/portfolio/intelligence: tope de las matrices de correlación', () => 
     riskMatrix.correlation.matrix[2][1] = -0.54;
     getPortfolioIntelligence.mockResolvedValue(data);
     getPortfolioRiskMatrix.mockResolvedValue(riskMatrix);
-    render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) }));
+    const page = await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) });
+  await act(async () => { render(page); });
     const [daily, risk] = matrixTables();
     const cells = (table: HTMLElement) => within(within(table).getByRole('rowheader', { name: 'T003' }).closest('tr')!).getAllByRole('cell');
     expect(cells(daily)[0]).toHaveTextContent('0,00');

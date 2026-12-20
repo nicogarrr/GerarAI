@@ -1,3 +1,4 @@
+import { Suspense, use } from 'react';
 import { benchmarkComponentLabel } from '@/lib/portfolio/benchmark-component-label';
 import { contributionShareToShow, isPartialContribution, missingReasonCounts } from '@/lib/portfolio/contribution-display';
 import { benchmarkComparison, benchmarkContext } from '@/lib/portfolio/benchmark-context';
@@ -307,12 +308,17 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
   // subía al ErrorBoundary global y el usuario se quedaba con una pantalla de
   // "se produjo un error inesperado" sin saber que era algo temporal.
   let data: PortfolioIntelligence;
-  let riskMatrix: PortfolioRiskMatrix;
+  const retryHref = `${baseHref}${contributionExpanded}${attributionExpanded}`;
+  // Start concurrently, but don't make the returns wait for the lower risk panel.
+  const riskResult = getPortfolioRiskMatrix().then(
+    (matrix) => ({ matrix } as const),
+    (error: unknown) => ({ error } as const),
+  );
   try {
-    [data, riskMatrix] = await Promise.all([getPortfolioIntelligence(years, benchmarkSpec), getPortfolioRiskMatrix()]);
+    data = await getPortfolioIntelligence(years, benchmarkSpec);
   } catch (error) {
     if (isBackendUnavailableError(error)) {
-      return <BackendOffline feature={ti('portfolio.intelligence.featureName')} retryHref={`${baseHref}${contributionExpanded}${attributionExpanded}`} />;
+      return <BackendOffline feature={ti('portfolio.intelligence.featureName')} retryHref={retryHref} />;
     }
     throw error;
   }
@@ -321,22 +327,10 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
   const contribution = capRowsByMagnitude(data.ledger_contribution.positions, (row) => row.contribution_pnl, query.contribucion === 'todas');
   const attributionRows = capRowsByMagnitude(data.attribution.positions, (row) => row.weight, query.atribucion === 'todas');
   const tickers = topWeightIndices(allTickers.map((ticker) => attributionWeight.get(ticker))).map((i) => allTickers[i]);
-  const rmCorrelation = riskMatrix.correlation;
-  const rmShrunk = rmCorrelation?.source === 'shrunk_covariance';
-  const rmMethod = rmShrunk ? ti('portfolio.intelligence.rmBadgeShrunk')
-    : rmCorrelation?.source === 'pearson_pairwise_min_20' ? ti('portfolio.intelligence.rmBadgePairwise')
-    : na;
-  const rmLabel = rmShrunk ? ti('portfolio.intelligence.rmAria') : `${ti('portfolio.intelligence.rmTitle')} · ${rmMethod}`;
   // Cada respuesta lleva su propia fecha de corte. Nunca usar la de la otra matriz.
   const matrixDate = (date: string) => date ? (
     <time className="text-sm text-gray-400 tabular-nums" dateTime={date}>{f.formatMarketDate(date)}</time>
   ) : null;
-  const rmWeight = new Map(riskMatrix.positions.map((row) => [row.ticker, row.weight]));
-  const rmKept = rmCorrelation ? topWeightIndices(rmCorrelation.tickers.map((ticker) => rmWeight.get(ticker))) : [];
-  const rmTickers = rmCorrelation ? rmKept.map((i) => rmCorrelation.tickers[i]) : [];
-  const rmIncluded = riskMatrix.positions.filter((position) => position.included);
-  const rmCorrSummary = rmCorrelation ? correlationSummary(rmCorrelation.tickers, rmCorrelation.matrix, rmCorrelation.tickers.map((ticker) => rmWeight.get(ticker))) : null;
-  const rmExcluded = riskMatrix.positions.filter((position) => !position.included);
   // Perfil y divisa de la comparativa: el horizonte y la referencia guardada
   // salen de la sesión ya cargada; la divisa base, de la respuesta. Si la
   // sesión no resuelve, se pinta sin adaptar, nunca con un perfil supuesto.
@@ -656,7 +650,50 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         <p className="mt-3 text-xs text-gray-400">{ti('portfolio.intelligence.correlationsCapNote', { shown: tickers.length, total: allTickers.length })}</p>
       ) : null}
     </section>
-    <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+    <Suspense fallback={<section className="rounded-xl border border-gray-800 bg-surface-1 p-5" aria-busy="true">
+      <h2 className="text-xl font-semibold text-gray-100">{ti('portfolio.intelligence.rmTitle')}</h2>
+      <div className="mt-4 h-20 animate-pulse rounded-lg bg-gray-800" />
+    </section>}>
+      <RiskMatrixSection result={riskResult} ti={ti} f={f} retryHref={retryHref} />
+    </Suspense>
+  </main>;
+}
+
+type RiskMatrixResult = { matrix: PortfolioRiskMatrix } | { error: unknown };
+
+function RiskMatrixSection({ result, ti, f, retryHref }: {
+  result: Promise<RiskMatrixResult>; ti: TFunction; f: Formatters; retryHref: string;
+}) {
+  const resolved = use(result);
+  if ('error' in resolved) {
+    if (!isBackendUnavailableError(resolved.error)) throw resolved.error;
+    return <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
+      <h2 className="text-xl font-semibold text-gray-100">{ti('portfolio.intelligence.rmTitle')}</h2>
+      <p className="mt-2 text-sm text-gray-400">{ti('ui.system.unavailable', { feature: ti('portfolio.intelligence.rmTitle') })}</p>
+      <a className="mt-3 inline-flex min-h-11 items-center text-teal-300 underline" href={retryHref}>{ti('common.actions.retry')}</a>
+    </section>;
+  }
+  const riskMatrix = resolved.matrix;
+  const na = ti('common.na');
+  const pct = (value: number | null) => f.formatPercent(value, { digits: 1 });
+  const ratio = (value: number | null) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rmCorrelation = riskMatrix.correlation;
+  const rmShrunk = rmCorrelation?.source === 'shrunk_covariance';
+  const rmMethod = rmShrunk ? ti('portfolio.intelligence.rmBadgeShrunk')
+    : rmCorrelation?.source === 'pearson_pairwise_min_20' ? ti('portfolio.intelligence.rmBadgePairwise')
+    : na;
+  const rmLabel = rmShrunk ? ti('portfolio.intelligence.rmAria') : `${ti('portfolio.intelligence.rmTitle')} · ${rmMethod}`;
+  // Cada respuesta lleva su propia fecha de corte. Nunca usar la de la otra matriz.
+  const matrixDate = (date: string) => date ? (
+    <time className="text-sm text-gray-400 tabular-nums" dateTime={date}>{f.formatMarketDate(date)}</time>
+  ) : null;
+  const rmWeight = new Map(riskMatrix.positions.map((row) => [row.ticker, row.weight]));
+  const rmKept = rmCorrelation ? topWeightIndices(rmCorrelation.tickers.map((ticker) => rmWeight.get(ticker))) : [];
+  const rmTickers = rmCorrelation ? rmKept.map((i) => rmCorrelation.tickers[i]) : [];
+  const rmIncluded = riskMatrix.positions.filter((position) => position.included);
+  const rmCorrSummary = rmCorrelation ? correlationSummary(rmCorrelation.tickers, rmCorrelation.matrix, rmCorrelation.tickers.map((ticker) => rmWeight.get(ticker))) : null;
+  const rmExcluded = riskMatrix.positions.filter((position) => !position.included);
+  return <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-semibold text-gray-100">{ti('portfolio.intelligence.rmTitle')}</h2>
         {rmCorrelation ? <Badge variant="outline">{rmMethod}</Badge> : null}
@@ -768,6 +805,5 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
           </ul>
         </div>
       ) : null}
-    </section>
-  </main>;
+    </section>;
 }
