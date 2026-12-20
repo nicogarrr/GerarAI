@@ -16,7 +16,10 @@ from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.services.connectors.yahoo import YahooFinanceClient, yahoo_chart_symbol
 
 SessionName = Literal["pre", "regular", "post", "cerrado", "overnight"]
-SOURCE = "Yahoo Finance (no oficial), retraso posible"
+# Yahoo free es uso personal, sin licencia de display en tiempo real:
+# el precio se declara orientativo siempre, y con el retraso que la
+# propia bolsa declara (exchangeDataDelayedBy) cuando el meta lo trae.
+SOURCE = "Yahoo Finance (no oficial), retraso posible, orientativo"
 # Frescura de la cotización extendida: 12 s compartidos (memoria+Redis,
 # singleflight por simbolo), sin servir copias mas viejas. La ficha
 # sondea cada 20 s en sesion: cada sondeo ve dato nuevo sin que N
@@ -259,6 +262,16 @@ def parse_extended_chart(
     # minutos de pre y 5,1 % de post saldrian retrasados por edad con el feed al dia; TECH 46 %
     # del pre) y Yahoo no distingue ambos casos: no se marca por edad, la hora real del dato
     # va siempre en `timestamp` y la etiqueta lo fecha.
+    if exchange_delay_seconds > 0:
+        delay_minutes = exchange_delay_seconds / 60
+        delay_label = (
+            f"{delay_minutes:.0f}" if delay_minutes == int(delay_minutes)
+            else f"{delay_minutes:.1f}"
+        )
+        result.source = (
+            f"Yahoo Finance (no oficial), retraso declarado "
+            f"{delay_label} min, orientativo"
+        )
     result.status = (
         "retrasado"
         if session != "cerrado"
