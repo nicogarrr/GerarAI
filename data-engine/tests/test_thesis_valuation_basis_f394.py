@@ -72,9 +72,15 @@ def test_margin_convention_survives_without_share_basis():
 
 
 def test_model_version_alone_does_not_establish_margin_convention():
-    assert ThesisService._valuation_basis({
+    from app.valuation.margin_convention import margin_convention_known
+
+    basis = ThesisService._valuation_basis({
         "trace": {"model_version": "valuation-engines-v2"},
-    }) is None
+    })
+    assert basis["engine_version"] == "valuation-engines-v2"
+    assert basis["value_per_share_basis"] is None
+    assert "margin_of_safety_convention" not in basis
+    assert not margin_convention_known(basis)
 
 
 def test_price_as_of_is_persisted_with_the_version():
