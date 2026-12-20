@@ -47,12 +47,13 @@ def test_valuation_basis_sin_model_version_omite_la_clave():
     assert engine_stale(basis) is None
 
 
-def test_engine_version_sola_no_crea_basis():
-    """Contrato F394 vigente: una valoracion sin evidencia (sin base, inputs,
-    convencion ni fecha de precio) no crea valuation_basis solo por la version
-    del motor; esas tesis quedan con engine_stale=None (desconocido)."""
-    valuation = {"trace": {"model_version": MODEL_VERSION}}
-    assert ThesisService._valuation_basis(valuation) is None
+def test_engine_version_sola_permite_detectar_cambios_sin_base_por_accion():
+    """Una valoración retenida conoce su motor aunque no tenga base por acción."""
+    for version, stale in ((MODEL_VERSION, False), ("motor-anterior", True)):
+        basis = ThesisService._valuation_basis({"trace": {"model_version": version}})
+        assert basis is not None
+        assert basis["value_per_share_basis"] is None
+        assert engine_stale(basis) is stale
 
 
 def test_memo_avisa_cuando_el_motor_cambio():
