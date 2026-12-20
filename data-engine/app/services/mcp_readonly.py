@@ -1018,6 +1018,53 @@ _LATEST_CLOSE_OUTPUT_SCHEMA = {
 }
 
 
+_WATCHLIST_OUTPUT_SCHEMA = {
+    "type": "object",
+    "description": "Una página de la watchlist de la cuenta autorizada, ordenada por símbolo.",
+    "properties": {
+        "watchlist": {
+            "type": "array", "maxItems": _WATCHLIST_PAGE_LIMIT,
+            "description": "Filas de esta página. Una lista vacía significa que no hay filas en el tramo solicitado.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "ticker": {"type": "string", "description": "Símbolo guardado en la watchlist."},
+                    "company": {
+                        "type": ["string", "null"],
+                        "description": "Nombre de empresa registrado; null si no consta.",
+                    },
+                    "since": {
+                        "type": ["string", "null"],
+                        "description": "Fecha y hora ISO 8601 de alta de la fila, si consta. No es fecha de mercado.",
+                    },
+                },
+                "required": ["ticker", "company", "since"],
+                "additionalProperties": False,
+            },
+        },
+        "count": {
+            "type": "integer", "minimum": 0, "maximum": _WATCHLIST_PAGE_LIMIT,
+            "description": "Número de filas de esta página, no total de la cuenta.",
+        },
+        "limit": {
+            "type": "integer", "minimum": 1, "maximum": _WATCHLIST_PAGE_LIMIT,
+            "description": "Tamaño máximo solicitado o aplicado por defecto.",
+        },
+        "offset": {"type": "integer", "minimum": 0, "description": "Desplazamiento aplicado a esta página."},
+        "has_more": {"type": "boolean", "description": "Indica si queda otra página."},
+        "next_offset": {
+            "type": ["integer", "null"], "minimum": 1,
+            "description": "Valor que se envía como offset para seguir. Null en la última página, también si está vacía.",
+        },
+    },
+    "required": ["watchlist", "count", "limit", "offset", "has_more", "next_offset"],
+    "additionalProperties": False,
+    "if": {"properties": {"has_more": {"const": True}}, "required": ["has_more"]},
+    "then": {"properties": {"next_offset": {"type": "integer"}}, "required": ["next_offset"]},
+    "else": {"properties": {"next_offset": {"type": "null"}}, "required": ["next_offset"]},
+}
+
+
 # Scope de clave de usuario que exige cada herramienta (autoservicio MCP:
 # la clave se crea en Ajustes con los scopes de la API pública v1 y solo
 # ve datos del tenant dueño de la clave). Lo no listado es research:read.
@@ -1238,7 +1285,8 @@ def build_registry(
             lambda args: get_watchlist(db, tenant, args),
             _schema({"limit": _limit_prop(_WATCHLIST_PAGE_LIMIT,
                                           _WATCHLIST_PAGE_LIMIT),
-                     "offset": _offset_prop()}, []))
+                     "offset": _offset_prop()}, []),
+            output_schema=_WATCHLIST_OUTPUT_SCHEMA)
         add("consultar_alertas",
             "Alertas de investigación de tu cuenta por estado (alerts[]: "
             "ticker, severidad, tipo, título, mensaje y fechas), de la más "

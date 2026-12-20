@@ -37,6 +37,14 @@ def test_watchlist_mcp_lists_full_stable_pages_without_an_extra_count(db, monkey
                if t["name"] == "consultar_watchlist")
     assert reg["inputSchema"]["properties"]["limit"]["maximum"] == 200
     assert reg["inputSchema"]["properties"]["offset"]["minimum"] == 0
+    output = reg["outputSchema"]
+    assert output["additionalProperties"] is False
+    assert set(output["required"]) == {"watchlist", "count", "limit", "offset", "has_more", "next_offset"}
+    assert "no total" in output["properties"]["count"]["description"]
+    item = output["properties"]["watchlist"]["items"]
+    assert set(item["required"]) == {"ticker", "company", "since"}
+    assert item["properties"]["company"]["type"] == ["string", "null"]
+    assert "No es fecha de mercado" in item["properties"]["since"]["description"]
     first = _watchlist(conn, token)["result"]["structuredContent"]
     assert (first["count"], first["has_more"], first["next_offset"]) == (200, True, 200)
     last = _watchlist(conn, token, {"offset": first["next_offset"]})["result"]["structuredContent"]
