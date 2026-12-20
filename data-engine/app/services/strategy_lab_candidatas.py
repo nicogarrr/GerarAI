@@ -10,7 +10,9 @@ variantes (86, 213) es sesgo de seleccion previo que NO entra en nuestro contado
 """
 from __future__ import annotations
 
+import hashlib
 import math
+from array import array
 from collections.abc import Callable, Mapping, Sequence
 
 from app.services.strategy_lab_engine import TRADING_DAYS
@@ -78,6 +80,29 @@ def _tbill_dia(tipos: Mapping[str, Sequence[float]] | None, t: int) -> float:
     return 0.0 if tipos is None or "TBILL" not in tipos else tipos["TBILL"][t] / TRADING_DAYS
 
 
+# Pesos ERC ya calculados, por huella exacta de la ventana que los determina.
+# La prueba de causalidad del lote re-simula cada candidata en ~63 cortes y
+# cada simulacion recalculaba los mismos pesos mensuales desde cero: el lote
+# completo pasaba de 60 s y la corrida manual moria en su timeout de 55 s sin
+# guardar veredicto. La huella cubre todos los precios y tipos que entran en
+# el calculo (cov 252, filtro 12m, vol 6m), asi que un acierto devuelve
+# exactamente los mismos pesos; datos corregidos cambian la huella. Acotado:
+# al llenarse se vacia (solo cuesta recalcular).
+_CACHE_PESOS_ERC: dict[tuple, list[float]] = {}
+_CACHE_PESOS_ERC_MAX = 2048
+
+
+def _huella_ventana_erc(precios: Mapping[str, Sequence[float]], tipos,
+                        universo: Sequence[str], m: int) -> bytes:
+    h = hashlib.blake2b(digest_size=16)
+    for s in universo:
+        h.update(array("d", precios[s][m - N_COV:m + 1]).tobytes())
+    tbill = tipos.get("TBILL") if tipos else None
+    if tbill is not None:
+        h.update(array("d", tbill[m - N_FILTRO + 1:m + 1]).tobytes())
+    return h.digest()
+
+
 def _pesos_erc_filtro(precios: Mapping[str, Sequence[float]], tipos, universo: Sequence[str], m: int,
                       vol_objetivo: float | None, apalancamiento_max: float) -> list[float]:
     """Pesos objetivo con senal al cierre del dia ``m`` (ejecutables desde m+1).
@@ -86,6 +111,11 @@ def _pesos_erc_filtro(precios: Mapping[str, Sequence[float]], tipos, universo: S
     porcion en caja (no se reparte). Con ``vol_objetivo``, escala todo por k = objetivo / vol_6m del
     portafolio filtrado, con tope ``apalancamiento_max``.
     """
+    clave = (tuple(universo), vol_objetivo, apalancamiento_max,
+             _huella_ventana_erc(precios, tipos, universo, m))
+    cacheados = _CACHE_PESOS_ERC.get(clave)
+    if cacheados is not None:
+        return list(cacheados)
     cov = _cov_diaria([_retornos(precios[s], m - N_COV + 1, m + 1) for s in universo])
     w = _erc(cov)
     r_tb_12m = sum(_tbill_dia(tipos, s) for s in range(m - N_FILTRO + 1, m + 1))
@@ -98,6 +128,9 @@ def _pesos_erc_filtro(precios: Mapping[str, Sequence[float]], tipos, universo: S
         sigma = math.sqrt(var * TRADING_DAYS)
         k = min(apalancamiento_max, vol_objetivo / sigma) if sigma > 1e-12 else 1.0
         w = [k * x for x in w]
+    if len(_CACHE_PESOS_ERC) >= _CACHE_PESOS_ERC_MAX:
+        _CACHE_PESOS_ERC.clear()
+    _CACHE_PESOS_ERC[clave] = list(w)
     return w
 
 
