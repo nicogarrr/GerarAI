@@ -98,6 +98,13 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/decision-ledger?limit=50', 'GET')).toBe(RESEARCH_TIMEOUTS.THESIS_TRACK_RECORD_MS);
         expect(researchTimeoutFor('/api/otra', 'POST', { fast: true })).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
+    it('veredictos de Estrategia: 30 s en GET aunque pida fast; la corrida y vecinas no', () => {
+        expect(RESEARCH_TIMEOUTS.STRATEGY_LAB_VERDICTS_MS).toBe(30_000);
+        expect(researchTimeoutFor('/api/strategy-lab/verdicts?limit=20', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.STRATEGY_LAB_VERDICTS_MS);
+        expect(researchTimeoutFor('/api/strategy-lab/verdicts', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/strategy-lab/verdicts-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/strategy-lab/runs', 'GET')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+    });
     it('riesgo y nota de calidad: 30 s en GET aunque pida fast; rutas vecinas no', () => {
         expect(RESEARCH_TIMEOUTS.RISK_DASHBOARD_MS).toBe(30_000);
         expect(RESEARCH_TIMEOUTS.CALCULATED_METRICS_MS).toBe(30_000);
