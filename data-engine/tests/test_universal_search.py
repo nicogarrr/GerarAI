@@ -195,6 +195,9 @@ def test_vector_only_hit_is_hydrated_when_fts_returns_no_candidate(monkeypatch):
         db.add(chunk)
         db.commit()
 
+        # El buscador vectorial corre en un hilo con deadline: el mock no
+        # puede tocar el objeto ORM (sesión de otro hilo), captura el id.
+        chunk_id = chunk.id
         service = UniversalSearchService()
         monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "1")
         monkeypatch.setattr(service, "_candidates", lambda *args, **kwargs: [])
@@ -207,7 +210,7 @@ def test_vector_only_hit_is_hydrated_when_fts_returns_no_candidate(monkeypatch):
             lambda *args, **kwargs: [
                 {
                     "entity_type": "document_chunk",
-                    "entity_id": chunk.id,
+                    "entity_id": chunk_id,
                     "score": 0.91,
                 }
             ],
@@ -220,7 +223,7 @@ def test_vector_only_hit_is_hydrated_when_fts_returns_no_candidate(monkeypatch):
         )
 
         assert response["total"] == 1
-        assert response["results"][0]["entity_id"] == chunk.id
+        assert response["results"][0]["entity_id"] == chunk_id
         assert response["results"][0]["scores"]["lexical"] == 0
         assert response["results"][0]["scores"]["vector"] == 0.91
 

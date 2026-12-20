@@ -144,8 +144,8 @@ describe('getListingAnalystTargetsBatch', () => {
         expect(out['AAA:']).toMatchObject({ status: 'available', mean: 53.32 });
         expect(out['BBB:']).toMatchObject({ status: 'available', mean: 53.32 });
         const paths = researchRequest.mock.calls.map((call) => String(call[0]));
-        expect(paths).toContain('/api/companies/AAA/analyst-targets');
-        expect(paths).toContain('/api/companies/BBB.MC/analyst-targets');
+        expect(paths).toContain('/api/companies/AAA/analyst-targets?budget_ms=5500');
+        expect(paths).toContain('/api/companies/BBB.MC/analyst-targets?budget_ms=5500');
     });
 
     it('agregado presente pero símbolo sin listado verificado -> null sin consultar consenso; las demás filas entregan', async () => {
