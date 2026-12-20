@@ -1,4 +1,5 @@
 import { renderToReadableStream } from 'react-dom/server';
+import { prerender } from 'react-dom/static';
 import { t } from '@/lib/i18n/t';
 import { getT } from '@/lib/i18n/server';
 import { AppError } from '@/lib/types/errors';
@@ -58,10 +59,19 @@ import MacroCalendarPage from '@/app/(root)/macro-calendar/page';
 
 // Render real de servidor: los indicadores son componentes asíncronos.
 async function renderPage(query: Record<string, string> = {}) {
-    const stream = await renderToReadableStream(await MacroCalendarPage({ searchParams: Promise.resolve(query) }));
-    await stream.allReady;
+    const { prelude: stream } = await prerender(await MacroCalendarPage({ searchParams: Promise.resolve(query) }));
     const view = render(<div />);
-    view.container.firstElementChild!.innerHTML = await new Response(stream).text();
+    const root = view.container.firstElementChild!;
+    root.innerHTML = await new Response(stream).text();
+    // innerHTML no ejecuta las instrucciones de streaming de React. Los
+    // segmentos tardíos viven en contenedores ocultos; colocarlos donde irían
+    // en el navegador permite probar sus roles y contenido final.
+    for (const boundary of root.querySelectorAll('template[id^="B:"]')) {
+        const segment = root.querySelector(`[hidden][id="S:${boundary.id.slice(2)}"]`);
+        if (!segment) continue;
+        boundary.replaceWith(...segment.childNodes);
+        segment.remove();
+    }
     return view;
 }
 
@@ -115,6 +125,14 @@ beforeEach(() => {
     getEightKDigest.mockResolvedValue(digestOk());
 });
 
+function primaryRetryLinks() {
+    return ['macro-title', 'k8-title'].flatMap((id) => {
+        const heading = document.getElementById(id);
+        const section = heading?.closest('section');
+        return section ? within(section).queryAllByRole('link', { name: 'Reintentar' }) : [];
+    });
+}
+
 describe('página de calendario macro y 8-K', () => {
     it('la agenda y los 8-K se leen antes de que responda cualquiera de los indicadores', async () => {
         const optional = [
@@ -164,6 +182,37 @@ describe('página de calendario macro y 8-K', () => {
             await delivery;
         }
         expect(html).toContain('id="ecb-title"');
+    });
+
+    it('transmite un indicador ya disponible mientras los 8-K siguen pendientes', async () => {
+        let finish!: (data: ReturnType<typeof digestOk>) => void;
+        getEightKDigest.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+        getEcbIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'bono_aaa_10a', nombre: 'x', unidad: '%', fuente: 'BCE', fuente_url: 'https://data.ecb.europa.eu/x',
+                tipo: 'diaria', valor: 3.27, periodo: '2026-12-04', estado: 'ok', aviso: null,
+            }],
+        });
+        let html = '';
+        const delivery = (async () => {
+            const stream = await renderToReadableStream(await MacroCalendarPage({ searchParams: Promise.resolve({}) }));
+            const reader = stream.getReader();
+            const decoder = new TextDecoder();
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                html += decoder.decode(value, { stream: true });
+            }
+        })();
+        try {
+            await vi.waitFor(() => expect(html).toContain('3,27 %'), { timeout: 500 });
+            expect(html).not.toContain('id="k8-title"');
+        } finally {
+            finish(digestOk());
+            await delivery;
+        }
+        expect(html).toContain('id="k8-title"');
     });
 
     it('declara las fuentes caídas y las parciales, con su nombre', async () => {
@@ -336,7 +385,7 @@ describe('página de calendario macro y 8-K', () => {
         await renderPage();
         expect(screen.getByRole('region', { name: 'Próximos eventos macro' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Reintentar en 140 s/ })).toBeDisabled();
-        expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
+        expect(primaryRetryLinks()).toHaveLength(0);
     });
 
     it('el vacío del feed sano no ofrece otro reintento antes de terminar la espera', async () => {
@@ -344,7 +393,7 @@ describe('página de calendario macro y 8-K', () => {
         await renderPage();
         expect(screen.getByText(/Sin eventos oficiales/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Reintentar en 60 s/ })).toBeDisabled();
-        expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
+        expect(primaryRetryLinks()).toHaveLength(0);
     });
 
     it.each([
@@ -355,7 +404,11 @@ describe('página de calendario macro y 8-K', () => {
     ])('no oculta errores ajenos a la disponibilidad: %s', async (unexpected) => {
         getMacroEvents.mockRejectedValue(unexpected);
         getEightKDigest.mockRejectedValue(new AppError('limited', 'RESEARCH_API_ERROR', 429));
-        await expect(MacroCalendarPage({ searchParams: Promise.resolve({}) })).rejects.toBe(unexpected);
+        const onError = vi.fn();
+        const page = await MacroCalendarPage({ searchParams: Promise.resolve({}) });
+        const stream = await renderToReadableStream(page, { onError });
+        await new Response(stream).text();
+        expect(onError.mock.calls.map(([error]) => error)).toContain(unexpected);
     });
 
     it('parámetros de página basura o fuera de rango caen a 1', async () => {
@@ -526,7 +579,8 @@ describe('página de calendario macro y 8-K', () => {
         expect(within(agenda).getByRole('status')).toBeVisible();
         expect(within(filings).getByRole('status')).toBeVisible();
         expect(screen.queryByText(/Sin eventos oficiales|Sin 8-K relevantes/)).not.toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar?macro=2&k8=3');
+        expect(primaryRetryLinks()).toHaveLength(1);
+        expect(primaryRetryLinks()[0]).toHaveAttribute('href', '/macro-calendar?macro=2&k8=3');
     });
 
     it('ambos feeds y un indicador caídos: avisa por bloque sin duplicar el reintento', async () => {
@@ -539,7 +593,8 @@ describe('página de calendario macro y 8-K', () => {
         const filings = screen.getByRole('region', { name: '8-K de tus compañías' });
         expect(within(agenda).getByRole('status')).toBeVisible();
         expect(within(filings).getByRole('status')).toBeVisible();
-        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar');
+        expect(primaryRetryLinks()).toHaveLength(1);
+        expect(primaryRetryLinks()[0]).toHaveAttribute('href', '/macro-calendar');
         expect(screen.queryByText('ECONNREFUSED')).not.toBeInTheDocument();
     });
 
