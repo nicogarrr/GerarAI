@@ -113,6 +113,7 @@
     "no": "No",
     "statusOk": "Complete",
     "statusIncompleteFx": "Missing exchange rates",
+    "statusNonpositiveEquity": "Zero or negative equity: net weights cannot be calculated",
     "statusEmptyPortfolio": "Empty portfolio: nothing to rebalance yet",
     "buy": "Buy",
     "sell": "Sell",

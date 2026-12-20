@@ -174,3 +174,9 @@ def test_drift_net_vs_gross_denominators_are_labelled_and_reconcile(db):
     assert drift["portfolio_value_base"] == 0.0
     assert drift["current_weights"] == {}
     assert drift["current_weights_gross"]["ticker:LONG"] == 75.0
+    assert drift["status"] == "nonpositive_equity"
+    assert drift["suggestions_blocked"] is True
+    assert drift["suggestions"] == []
+    cash.balance = Decimal("-110")
+    db.commit()
+    assert service.drift_analysis(db)["status"] == "nonpositive_equity"

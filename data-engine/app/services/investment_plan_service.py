@@ -839,8 +839,14 @@ class InvestmentPlanService:
                     )
                 suggestions.append(suggestion)
 
-        empty_portfolio = total <= 0 and not missing_fx
-        if empty_portfolio:
+        net_weights_unavailable = total <= 0
+        has_balance = any(row.balance != 0 for row in cash_rows)
+        has_positions = any(position.quantity for position, _company in positions)
+        empty_portfolio = not (has_balance or has_positions)
+        nonpositive_equity = net_weights_unavailable and not empty_portfolio
+        if nonpositive_equity:
+            deviations = []
+        if net_weights_unavailable:
             # Cartera vacia: no hay nada que reequilibrar y cada sugerencia
             # saldria con importe 0. El reparto de la cuota del mes lo da
             # /api/plan/contribution-split. El hueco bruto tambien se vacia:
@@ -882,7 +888,7 @@ class InvestmentPlanService:
             plan is not None
             and ticker_items
             and not missing_fx
-            and not empty_portfolio
+            and not net_weights_unavailable
             and not next_blocked
             and registered_currency in (None, portfolio.base_currency.upper())
         ):
@@ -896,8 +902,8 @@ class InvestmentPlanService:
             )
         return {
             "plan_exists": plan is not None,
-            "status": "incomplete_fx" if missing_fx else "empty_portfolio" if empty_portfolio else "ok" if plan is not None else "sin_plan",
-            "suggestions_blocked": bool(missing_fx),
+            "status": "incomplete_fx" if missing_fx else "empty_portfolio" if empty_portfolio else "nonpositive_equity" if nonpositive_equity else "ok" if plan is not None else "sin_plan",
+            "suggestions_blocked": bool(missing_fx) or nonpositive_equity,
             "base_currency": portfolio.base_currency,
             "portfolio_value_base": float(total.quantize(Decimal("0.01"))),
             "cash_base": float(cash_total.quantize(Decimal("0.01"))),
