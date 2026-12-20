@@ -133,3 +133,20 @@ def test_team_mark_mode_keeps_flagged_claims_out_of_sources():
     assert [c.text for c in report.claims] == ["valor base 450", "objetivo 600"]
     assert report.claims[1].reason == MARK_PREFIX + "number_not_in_evidence"
     assert report.dropped == []
+
+
+def test_malformed_number_cannot_masquerade_as_sourced_amount():
+    ledger = EvidenceLedger()
+    evidence = ledger.add(
+        expert="valuation", tool="valuation_engine", source={},
+        data={"base_value": 12345},
+    )
+    validate = citation_validator()
+    for written in ("12,34,5", "123,45", "123.45"):
+        assert validate(
+            Claim(text=f"Valor base: {written} USD", citations=(evidence.id,)), ledger, SPEC,
+        ) == "number_not_in_evidence"
+    for written in ("12.345", "12,345", "12345"):
+        assert validate(
+            Claim(text=f"Valor base: {written} USD", citations=(evidence.id,)), ledger, SPEC,
+        ) == ""
