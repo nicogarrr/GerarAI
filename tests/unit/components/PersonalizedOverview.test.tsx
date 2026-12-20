@@ -98,7 +98,7 @@ const summary = (holdings: unknown[], over: Record<string, unknown> = {}) => ({
 });
 
 const triggered = (over: Record<string, unknown> = {}) => ({
-    id: 1, title: 'Alerta ASTS', message: 'msg', severity: 'high', status: 'sent', alert_type: 'filing', channels: [],
+    id: 1, title: 'Alerta ASTS', message: 'msg', severity: 'high', status: 'open', alert_type: 'filing', channels: [],
     deliveries: {}, ticker: 'ASTS', triggeredAt: null, sourceUrl: 'https://sec.gov/doc', companyName: 'AST SpaceMobile',
     eventDate: null, eventDateSource: null, eventForm: '8-K', createdAt: '2026-10-27T10:00:00Z', ...over,
 });
@@ -995,7 +995,7 @@ describe('PersonalizedOverview', () => {
         setup({ alerts: [rule('1'), rule('2'), rule('3', { symbol: 'MSFT' })] });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
-        const links = within(alertsCard).getAllByRole('link').filter((l) => l.getAttribute('href') === '/alerts' && /:/.test(l.textContent ?? ''));
+        const links = within(alertsCard).getAllByRole('link').filter((l) => (l.getAttribute('href') ?? '').startsWith('/alerts?q=') && /:/.test(l.textContent ?? ''));
         expect(links).toHaveLength(2);
     });
 
@@ -1008,9 +1008,11 @@ describe('PersonalizedOverview', () => {
         });
         await renderHome();
         const alertsCard = cardWithHeading('Alertas');
-        const links = within(alertsCard).getAllByRole('link').filter((l) => l.getAttribute('href') === '/alerts' && /:/.test(l.textContent ?? ''));
+        const links = within(alertsCard).getAllByRole('link').filter((l) => (l.getAttribute('href') ?? '').startsWith('/alerts?q=') && /:/.test(l.textContent ?? ''));
         expect(links).toHaveLength(3);
         expect(links[0]).toHaveTextContent(/^AAPL: .*200$/);
+        // Deep-link a la fila exacta de la regla, no /alerts a secas.
+        expect(links[0].getAttribute('href')).toBe('/alerts?q=AAPL&filter=all&open=1&groups=group%3AAAPL#reglas');
         expect(links[1].textContent).toMatch(/^MSFT: /);
         // Área táctil de 44 px en móvil: antes eran enlaces de ~24 px (py-0.5).
         for (const l of links) expect(l).toHaveClass('min-h-11');
