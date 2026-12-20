@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
     WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS,
     WATCHLIST_MONITOR_TIMEOUT_MS,
+    WATCHLIST_ROW_BUDGET_MS,
+    WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS,
     watchlistMonitorBudgetMs,
 } from '@/lib/watchlist/read-budget';
 
@@ -64,5 +66,16 @@ describe('tabla Watchlist sin corte horizontal en xl', () => {
     it('el slot del monitor espera el presupuesto por tamaño, no el fijo', () => {
         expect(page).toContain('watchlistMonitorBudgetMs(symbolCount) + 500');
         expect(page).toContain('symbolCount={watchlistItems.length}');
+    });
+});
+
+// Cobertura de tesis: sin tope propio caía en el global de
+// researchRequest (15 s + reintento) pero el slot cortaba a los 3 s de
+// fila y declaraba «no disponible» una respuesta que llegaba después.
+describe('cobertura de tesis con presupuesto propio', () => {
+    it('el tope supera el de fila y el slot lo espera con margen de entrega', () => {
+        expect(WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS).toBeGreaterThan(WATCHLIST_ROW_BUDGET_MS);
+        const page = readFileSync('app/(root)/watchlist/page.tsx', 'utf8');
+        expect(page).toContain('boundedSlot(promise, WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS + 500)');
     });
 });
