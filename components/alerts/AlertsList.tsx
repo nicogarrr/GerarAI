@@ -75,7 +75,7 @@ const CHIP_OFF = 'border-gray-700 text-gray-300 hover:border-gray-500';
 const PAGE_SIZES = [DEFAULT_PAGE_SIZE, 25, 50] as const;
 
 const LIST_FILTERS: readonly AlertListFilter[] = [
-    'all', 'mine', 'automatic', 'fired', 'never_fired', 'snoozed',
+    'actionable', 'all', 'mine', 'automatic', 'fired', 'never_fired', 'snoozed',
     'price_above', 'price_below', 'price_change', 'news', 'earnings',
     'thesis_invalidation', 'ma_cross', 'combined',
 ];
@@ -94,12 +94,12 @@ const LIST_FILTERS: readonly AlertListFilter[] = [
 function readListUrlState(): {
     query: string; filter: AlertListFilter; openRows: Set<string>; openGroups: Set<string>;
 } {
-    const empty = { query: '', filter: 'all' as AlertListFilter, openRows: new Set<string>(), openGroups: new Set<string>() };
+    const empty = { query: '', filter: 'actionable' as AlertListFilter, openRows: new Set<string>(), openGroups: new Set<string>() };
     if (typeof window === 'undefined' || !window.location.pathname.endsWith('/alerts')) return empty;
     const parsed = parseAlertListUrlState(window.location.search);
     return {
         query: parsed.query,
-        filter: LIST_FILTERS.includes(parsed.filter as AlertListFilter) ? parsed.filter as AlertListFilter : 'all',
+        filter: LIST_FILTERS.includes(parsed.filter as AlertListFilter) ? parsed.filter as AlertListFilter : 'actionable',
         openRows: parsed.openRows,
         openGroups: parsed.openGroups,
     };
@@ -416,6 +416,9 @@ export function AlertsList(props: Props) {
     // filtrar solo decide si los chips de origen existen.
     const visibleOrigins = useMemo(() => alertOriginCounts(visible), [visible]);
     const slice = useMemo(() => paginateItems(entries, page, pageSize), [entries, page, pageSize]);
+    // «Accionables» también es un filtro: la cabecera declara cuántas
+    // automáticas quedan plegadas («X de 726 reglas») en vez de fingir
+    // que el total es el subconjunto visible.
     const filtered = filter !== 'all' || query.trim() !== '';
 
     // Solo Anterior/Siguiente mueven el foco. La búsqueda y el selector de
@@ -534,6 +537,7 @@ export function AlertsList(props: Props) {
             </p>
             {props.channelsNotice}
             <div role="group" aria-label={ti('alerts.view.filterAria')} className="flex flex-wrap gap-2">
+                {chip('actionable', ti('alerts.view.filterActionable'))}
                 {chip('all', ti('alerts.view.filterAll'))}
                 {origins.mine > 0 ? chip('mine', ti('alerts.view.filterMine')) : null}
                 {origins.automatic > 0 ? chip('automatic', ti('alerts.view.filterAutomatic')) : null}

@@ -1,7 +1,7 @@
 import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
 
 /** Filtro de la lista de reglas: todas, por origen, disparadas, sin disparar nunca, silenciadas o un tipo. */
-export type AlertListFilter = 'all' | 'mine' | 'automatic' | 'fired' | 'never_fired' | 'snoozed' | AlertListKind;
+export type AlertListFilter = 'actionable' | 'all' | 'mine' | 'automatic' | 'fired' | 'never_fired' | 'snoozed' | AlertListKind;
 
 const SIMPLE_TYPES: readonly AlertType[] = ['price_above', 'price_below', 'price_change', 'news', 'earnings'];
 const LIST_KINDS = [...SIMPLE_TYPES, 'thesis_invalidation', 'ma_cross', 'combined'] as const;
@@ -256,6 +256,21 @@ export function sortFiredFirst(
  * Aplica filtro y búsqueda por ticker (subcadena, sin distinguir mayúsculas).
  * `isSnoozed` lo decide quien llama porque depende del reloj.
  */
+/**
+ * Regla accionable para la vista por defecto: las propias y las
+ * heredadas sin origen siempre; de las automáticas (726 en vivo) solo
+ * las disparadas en la última evaluación y las de severidad crítica o
+ * alta. El defecto anterior («todas») enterraba lo accionable entre
+ * cientos de reglas automáticas nunca disparadas; plegar también las
+ * críticas automáticas sería esconder justo lo que hay que revisar,
+ * así que crítica/alta se enseña aunque esté pausada o silenciada.
+ */
+export function isActionableRule(alert: Alert): boolean {
+    if (alertOrigin(alert) !== 'automatic') return true;
+    if (alert.severity === 'critical' || alert.severity === 'high') return true;
+    return isCurrentlyTriggeredAlert(alert);
+}
+
 export function filterAlerts(
     alerts: Alert[],
     filter: AlertListFilter,
@@ -265,6 +280,7 @@ export function filterAlerts(
     return alerts.filter((alert) => {
         if (!matchesTickerQuery(alert.symbol, query)) return false;
         if (filter === 'all') return true;
+        if (filter === 'actionable') return isActionableRule(alert);
         if (filter === 'mine' || filter === 'automatic') return alertOrigin(alert) === filter;
         if (filter === 'fired') return hasFiredEver(alert);
         if (filter === 'never_fired') return !hasFiredEver(alert);

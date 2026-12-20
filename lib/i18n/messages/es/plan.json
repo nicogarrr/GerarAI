@@ -52,11 +52,11 @@
   },
   "driftKeys": {
     "plan_exists": "Plan configurado",
-    "portfolio_value_base": "Valor neto de la cartera (posiciones + caja)",
-    "cash_base": "Caja",
+    "portfolio_value_base": "Valor neto de la cartera (posiciones + caja/deuda)",
+    "cash_base": "Caja/deuda",
     "missing_fx": "Sin tipo de cambio para",
     "suggestions_blocked": "Sugerencias bloqueadas (cobertura parcial)",
-    "current_weights": "Pesos actuales (neto: posiciones + caja)",
+    "current_weights": "Pesos actuales (neto: posiciones + caja/deuda)",
     "weights_basis": "Base de los pesos del plan",
     "current_weights_gross": "Pesos brutos (sin caja, base de Cartera)",
     "gross_weights_basis": "Base de los pesos brutos",
@@ -89,7 +89,7 @@
     "direction": "Operación",
     "detail": "Detalle",
     "within_band": "Dentro de la banda",
-    "current_pct": "Peso actual",
+    "current_pct": "Peso actual (neto)",
     "deviation_pct": "Desviación",
     "action": "Acción",
     "amount_base": "Reequilibrio sugerido",
@@ -372,5 +372,6 @@
     },
     "linkFromPortfolio": "Ver gastos y ahorro en Plan",
     "linkToPortfolio": "Ver el historial de movimientos de tu cartera"
-  }
+  },
+  "weightsSum": "Suma de pesos netos (posiciones + caja/deuda): {sum}"
 }

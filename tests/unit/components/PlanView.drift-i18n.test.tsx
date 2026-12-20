@@ -62,3 +62,15 @@ describe('PlanView: missing_fx y Cash en es-ES', () => {
         expect(text).not.toContain('asset_class');
     });
 });
+
+describe('PlanView: suma neta de Desviaciones visible', () => {
+    it('posiciones más caja/deuda suman el 100 % neto y se declara', () => {
+        const text = render({
+            ...drift,
+            status: 'ok',
+            current_weights: { 'ticker:AAPL': 70, 'ticker:MSFT': 40, 'asset_class:Cash': -10 },
+        });
+        expect(text).toContain('Suma de pesos netos (posiciones + caja/deuda)');
+        expect(text).toContain('Peso actual (neto)');
+    });
+});

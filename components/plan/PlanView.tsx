@@ -540,6 +540,25 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 </CardContent>
             </Card>
 
+            {(() => {
+                // Reconciliación visible de Desviaciones: los pesos por
+                // ticker (netos) más caja/deuda suman el 100 % del
+                // patrimonio neto. Sin la suma, «Peso actual (neto)» no
+                // cuadraba a ojo con Cartera (base bruta sin caja) y la
+                // caja/deuda quedaba escondida en el detalle genérico.
+                const weights = initialDrift?.current_weights;
+                if (!weights || typeof weights !== 'object' || Array.isArray(weights)) return null;
+                const entries = Object.entries(weights as Record<string, unknown>)
+                    .filter(([key, value]) => (key.startsWith('ticker:') || key === 'asset_class:Cash')
+                        && typeof value === 'number' && Number.isFinite(value));
+                if (entries.length === 0) return null;
+                const sum = entries.reduce((total, [, value]) => total + (value as number), 0);
+                return (
+                    <p className="text-sm tabular-nums text-gray-300" data-testid="plan-weights-sum">
+                        {t('plan.weightsSum', { sum: f.formatPercent(sum / 100) })}
+                    </p>
+                );
+            })()}
             <RecordDetail
                 title={t('plan.sections.driftTitle')}
                 titleAs="h2"

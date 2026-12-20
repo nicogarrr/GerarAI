@@ -44,10 +44,15 @@ describe('estado de la lista de reglas en la URL', () => {
         assert.deepEqual([...parsed.openGroups], ['%2']);
     });
 
-    it('sin estado no deja parámetros vacíos y el filtro «all» se omite', () => {
+    it('sin estado no deja parámetros vacíos y el defecto «actionable» se omite', () => {
         assert.equal(serializeAlertListUrlState('?q=x&open=a', {
-            query: ' ', filter: 'all', openRows: new Set(), openGroups: new Set(),
+            query: ' ', filter: 'actionable', openRows: new Set(), openGroups: new Set(),
         }), '');
+        // «Todas» ya no es el defecto: viaja explícito o al recargar
+        // volvería a «accionables» perdiendo la vista pedida.
+        assert.equal(serializeAlertListUrlState('', {
+            query: '', filter: 'all', openRows: new Set(), openGroups: new Set(),
+        }), '?filter=all');
     });
 });
 

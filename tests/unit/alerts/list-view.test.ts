@@ -269,3 +269,20 @@ describe('reglas 729: dedupe, prioridad y contadores honestos', () => {
         );
     });
 });
+
+describe('filtro accionables por defecto (726 automáticas)', () => {
+    it('pliega automáticas nunca disparadas sin ocultar críticas ni propias', () => {
+        const list = [
+            make('mine', 'A', { source: 'user' }),
+            make('unknown', 'B'),
+            make('auto-noise', 'C', { source: 'thesis', severity: 'medium' }),
+            make('auto-critical', 'D', { source: 'thesis', severity: 'critical', isActive: false }),
+            make('auto-high', 'E', { source: 'screener', severity: 'high' }),
+            make('auto-fired', 'F', { source: 'thesis', severity: 'low', lastResultStatus: 'triggered' }),
+            make('auto-old', 'G', { source: 'thesis', severity: 'low', lastTriggered: '2026-01-01T00:00:00Z' }),
+        ];
+        expect(filterAlerts(list, 'actionable', '', never).map((a) => a._id))
+            .toEqual(['mine', 'unknown', 'auto-critical', 'auto-high', 'auto-fired']);
+        expect(filterAlerts(list, 'all', '', never)).toHaveLength(7);
+    });
+});
