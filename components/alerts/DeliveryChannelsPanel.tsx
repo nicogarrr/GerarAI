@@ -16,7 +16,7 @@ import {
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { deliveryChannelsAllServerOff, privateTelegramChatId } from '@/lib/alerts/channel-status';
+import { deliveryChannelsAllServerOff, instanceSetupSteps, privateTelegramChatId } from '@/lib/alerts/channel-status';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 import { ownKey } from '@/lib/i18n/own-key';
@@ -29,6 +29,16 @@ const ESSENTIAL_TYPES: readonly PushEventType[] = ['price_alert', 'thesis_broken
 function essentialsEnabled(preferences: { event_type: string; enabled: boolean }[] | null) {
     return ESSENTIAL_TYPES.every(type => preferences?.some(item => item.event_type === type && item.enabled));
 }
+
+/** Guías oficiales de cada canal (documentación del proveedor, no una
+ *  ruta inventada): crear el bot, contraseña de aplicación para SMTP y
+ *  Web Push/VAPID. Solo se enlazan desde Ajustes, dentro del desplegable
+ *  de configuración de la instancia. */
+const INSTANCE_SETUP_GUIDES: Record<'telegram' | 'email' | 'push', string> = {
+    telegram: 'https://core.telegram.org/bots#how-do-i-create-a-bot',
+    email: 'https://support.google.com/accounts/answer/185833',
+    push: 'https://developer.mozilla.org/en-US/docs/Web/API/Push_API',
+};
 
 export default function DeliveryChannelsPanel() {
     const ti = useT();
@@ -143,6 +153,36 @@ export default function DeliveryChannelsPanel() {
     // desde la cuenta no hay nada que activar; el siguiente paso es del
     // administrador de la instancia, no del usuario.
     const allServerOff = deliveryChannelsAllServerOff(telegramConfigured, channelsData);
+    // Qué falta en el servidor, solo aquí en Ajustes y tras un desplegable
+    // cerrado: accionable para quien administra la instancia sin convertir
+    // cada canal apagado en una línea de ruido para el resto de cuentas.
+    const setupSteps = instanceSetupSteps(telegramConfigured, channelsData);
+    const instanceSetup = setupSteps.length > 0 ? (
+        <details data-testid="channels-instance-setup" className="rounded-lg border border-gray-700/60 bg-surface-2/40 px-3 py-2">
+            <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-medium text-gray-200">
+                {ti('alerts.deliveryChannels.setupSummary')}
+            </summary>
+            <ul className="space-y-2 pb-2">
+                {setupSteps.map((step) => (
+                    <li key={step.channel} className="flex flex-wrap items-baseline gap-x-2 text-sm text-gray-300">
+                        <span>
+                            <span className="font-medium text-gray-100">{ti(`alerts.deliveryLabels.channel.${step.channel}` as const)}:</span>{' '}
+                            {ti(step.missingKey)}
+                        </span>
+                        <a
+                            href={INSTANCE_SETUP_GUIDES[step.channel]}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[44px] items-center text-teal-300 hover:underline"
+                        >
+                            {ti('alerts.deliveryChannels.setupGuide')}
+                        </a>
+                    </li>
+                ))}
+            </ul>
+            <p className="pb-2 text-sm text-gray-400">{ti('alerts.deliveryChannels.setupTestHint')}</p>
+        </details>
+    ) : null;
     const presetDisabled = presetBusy || !telegramLoaded || telegramLoadError || telegramReading || telegramBusy
         || (channelsData !== null && !anyChannelReady);
     // Canales que el servidor sí puede enviar: solo esos se enseñan
@@ -253,6 +293,7 @@ export default function DeliveryChannelsPanel() {
                     </span>
                 </div>
                 <p role="status" className="text-sm text-gray-300">{ti('alerts.deliveryChannels.inAppOnly')}</p>
+                {instanceSetup}
             </section>
         );
     }
@@ -381,6 +422,8 @@ export default function DeliveryChannelsPanel() {
                         ) : null}
                     </div>
                     ) : null}
+
+                    {instanceSetup}
 
                     <div className="grid gap-3 lg:grid-cols-3">
                         <PushNotifications refreshSignal={refreshSignal} />
