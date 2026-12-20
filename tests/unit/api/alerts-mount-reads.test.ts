@@ -136,7 +136,7 @@ describe('GET /api/alerts/inbox', () => {
         const res = await read('offset=15&priority_only=false');
         expect(res.status).toBe(200);
         expect(res.headers.get('Cache-Control')).toBe('no-store');
-        expect(h.getAlertInbox).toHaveBeenCalledWith(15, false);
+        expect(h.getAlertInbox).toHaveBeenCalledWith(15, false, '');
         expect(h.getUserAlertsResult).not.toHaveBeenCalled();
         expect(h.getTelegramStatus).not.toHaveBeenCalled();
         expect(await res.json()).toEqual({ data: { recent, page }, error: null });
