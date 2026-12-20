@@ -72,14 +72,17 @@ describe('GET /api/alerts/overview', () => {
         expect(h.getRecentTriggeredAlerts).not.toHaveBeenCalled();
     });
 
-    it('devuelve alertas, Telegram y disparadas recientes en una respuesta', async () => {
+    it('devuelve reglas y Telegram sin pedir muestra de disparadas', async () => {
+        // La muestra lanzaba una segunda proyección en el motor que
+        // competía con la bandeja exacta (/inbox, en paralelo) y
+        // retrasaba los contadores; filas y total salen solo de /inbox.
         const res = await overviewGET();
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({
-            data: { result, telegramStatus, recent },
+            data: { result, telegramStatus, recent: [] },
             error: null,
         });
-        expect(h.getRecentTriggeredAlerts).toHaveBeenCalledWith(3);
+        expect(h.getRecentTriggeredAlerts).not.toHaveBeenCalled();
         expect(h.getAlertInbox).not.toHaveBeenCalled();
         expect(res.headers.get('Cache-Control')).toBe('no-store');
         const timing = res.headers.get('Server-Timing') ?? '';
@@ -87,7 +90,7 @@ describe('GET /api/alerts/overview', () => {
         expect(timing).toContain('data;dur=');
     });
 
-    it('las tres lecturas arrancan a la vez (Promise.all, no en serie)', async () => {
+    it('las dos lecturas arrancan a la vez (Promise.all, no en serie)', async () => {
         const order: string[] = [];
         h.getUserAlertsResult.mockImplementation(() => {
             order.push('alerts-start');
@@ -97,17 +100,13 @@ describe('GET /api/alerts/overview', () => {
             order.push('telegram-start');
             return new Promise((resolve) => setTimeout(() => resolve(telegramStatus), 20));
         });
-        h.getRecentTriggeredAlerts.mockImplementation(() => {
-            order.push('recent-start');
-            return Promise.resolve(recent);
-        });
         await overviewGET();
-        expect(order).toEqual(['alerts-start', 'telegram-start', 'recent-start']);
+        expect(order).toEqual(['alerts-start', 'telegram-start']);
+        expect(h.getRecentTriggeredAlerts).not.toHaveBeenCalled();
     });
 
-    it('Telegram caído degrada a null y disparadas caídas a [] sin tumbar las alertas', async () => {
+    it('Telegram caído degrada a null sin tumbar las reglas', async () => {
         h.getTelegramStatus.mockRejectedValue(new Error('backend 502'));
-        h.getRecentTriggeredAlerts.mockRejectedValue(new Error('backend 502'));
         const res = await overviewGET();
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ data: { result, telegramStatus: null, recent: [] }, error: null });
@@ -126,7 +125,7 @@ describe('GET /api/alerts/overview', () => {
         const denied = { ok: false, cause: 'forbidden' };
         h.getUserAlertsResult.mockResolvedValue(denied);
         const res = await overviewGET();
-        expect(await res.json()).toEqual({ data: { result: denied, telegramStatus, recent }, error: null });
+        expect(await res.json()).toEqual({ data: { result: denied, telegramStatus, recent: [] }, error: null });
     });
 });
 

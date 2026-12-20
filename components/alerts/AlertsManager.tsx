@@ -20,7 +20,7 @@ import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, ALERTS_
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { inactiveChannelReasons, ruleChannelSummaries, summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { ruleChannelSummaries, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
@@ -600,9 +600,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     }));
     const showScopeDividers = displayedScopes.includes(0) && displayedScopes.includes(1);
     /** Estado real de los canales (correo, push, Telegram) para el resumen del
-     *  formulario y para el aviso de canales de la lista. Se carga al montar
-     *  compartiendo la GET en vuelo del panel de abajo (fetchDeliveryChannels
-     *  deduplica) y se relee en cada apertura de diálogo: el aviso decía
+     *  formulario y para el aviso de canales activos de la lista. Se carga
+     *  al montar (fetchDeliveryChannels deduplica la GET en vuelo) y se
+     *  relee en cada apertura de diálogo: el aviso decía
      *  siempre «Canales: En la app» aunque hubiera correo/push activos, y no
      *  decía nada cuando no había ningún canal externo (2026-12-14). */
     const [channelCheck, setChannelCheck] = useState(0);
@@ -1751,22 +1751,23 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         );
     };
 
-    /** Cierra el diálogo y baja al panel «Canales de entrega» de esta página. */
+    /** Cierra el diálogo y va al panel «Canales de entrega» de Ajustes. */
     const goToChannels = () => {
         setOpen(false);
         setEditing(null);
         setEditData(null);
-        window.location.hash = 'canales-entrega';
+        window.location.href = '/settings/conexiones#canales-entrega';
     };
 
-    // Un aviso por lista. Los permisos de precio y tesis son independientes;
-    // un fallo parcial tampoco desactiva los canales que sí se comprobaron.
+    // Un aviso por lista, solo con canales ACTIVOS. Los permisos de
+    // precio y tesis son independientes; un fallo parcial tampoco
+    // desactiva los canales que sí se comprobaron. Sin ningún canal
+    // externo conectado no se anuncia nada en la bandeja: correo/
+    // Telegram sin conectar era una línea de ruido permanente sobre lo
+    // por revisar, y su detalle (vincular/activar) vive en Ajustes >
+    // Conexiones, enlazado desde la cabecera y desde el formulario.
     const outbound = ['telegram', 'email', 'push'] as const;
     const showChannels = channelProfiles.some(({ summary }) => summary.hasActiveOutbound);
-    // Sin salida confirmada y con una lectura incompleta no insinuar que
-    // el usuario debe activar nada. El panel gestiona el reintento.
-    const inactiveReasons = channelProfiles[0] && channelProfiles.every(({ summary }) => summary.allKnown)
-        ? inactiveChannelReasons(channelProfiles[0].summary) : [];
     const channelsNotice = showChannels ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
             {channelProfiles.map(({ event, scoped, summary }) => {
@@ -1783,28 +1784,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     </span>
                 );
             })}
-            <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+            <Link href="/settings/conexiones#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
                 {ti('alerts.form.goToChannels')}
             </Link>
         </p>
-    ) : inactiveReasons.length > 0 ? (
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
-                {channelProfiles[0].scoped && (
-                    <span>{channelProfiles.map(({ event }) => event === 'thesis_broken'
-                        ? ti('alerts.view.filterThesis') : ti('alerts.triggered.groupFamily.price')).join(' · ')}:</span>
-                )}
-                {inactiveReasons.map((entry, index) => (
-                    <span key={entry.channel} className="inline-flex flex-wrap items-center gap-x-2 text-gray-400">
-                        <span>{ti(entry.labelKey)}</span>
-                        {entry.step && inactiveReasons.findIndex(row => row.step?.labelKey === entry.step?.labelKey) === index ? (
-                            <Link href={entry.step.href} className="inline-flex min-h-[44px] items-center text-teal-400 underline underline-offset-2 hover:underline sm:min-h-0">
-                                {ti(entry.step.labelKey)}
-                            </Link>
-                        ) : null}
-                    </span>
-                ))}
-            </p>
-        ) : null;
+    ) : null;
     return (
         <>
         <Card className="p-3 sm:p-6">

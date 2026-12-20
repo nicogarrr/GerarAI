@@ -248,14 +248,12 @@ describe('canales de la lista según las reglas existentes', () => {
             : 'Thesis invalidation: In the app · Telegram · Email · Notification');
     });
 
-    it('una preferencia solo de precio no habilita ninguna entrega de tesis', async () => {
+    it('una preferencia solo de precio no habilita tesis y no anuncia canales sin conectar', async () => {
+        // Sin canal externo activo para la tesis no hay línea de ruido
+        // sobre la bandeja: el detalle vive en Ajustes > Conexiones.
         await list([thesis], channels(prices));
-        const notice = screen.getByTestId('alerts-channels-once');
-        expect(notice).not.toHaveTextContent('En la app · Telegram');
-        expect(notice).toHaveTextContent('Invalidación de tesis');
-        expect(notice).toHaveTextContent('Telegram conectado, pero apagado');
-        expect(within(notice).getByRole('link', { name: 'Activar en Canales de entrega' }))
-            .toHaveAttribute('href', '#canales-entrega');
+        expect(screen.queryByTestId('alerts-channels-once')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Telegram conectado, pero apagado/)).not.toBeInTheDocument();
     });
 
     it('separa en un único aviso las preferencias de una lista mixta', async () => {

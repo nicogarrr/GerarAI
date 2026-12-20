@@ -38,12 +38,20 @@ void test('el aviso de canales se define una vez y las tarjetas no repiten el en
     const manager = source('components/alerts/AlertsManager.tsx');
     assert.ok(!manager.includes('alerts.triggered.noChannels'),
         'cada fila sin canales repetía «sin canales» enlazando al panel');
-    // El map lleva indice para deduplicar el enlace de paso: si dos canales
-    // comparten el mismo paso (p. ej. vincular Telegram), el enlace se pinta
-    // una sola vez, en la primera entrada que lo trae.
-    assert.match(manager, /inactiveReasons\.map\(\(entry, index\) =>/);
-    assert.match(manager, /inactiveReasons\.findIndex\(row => row\.step\?\.labelKey === entry\.step\?\.labelKey\) === index/);
-    assert.match(manager, /entry\.step\.href/);
+    // Sin canal externo conectado no se anuncia nada en la bandeja: el
+    // detalle (vincular/activar) vive en Ajustes > Conexiones, no como
+    // línea de ruido sobre lo por revisar ni como bloque en /alerts.
+    assert.ok(!manager.includes('inactiveChannelReasons'),
+        'la bandeja volvió a anunciar canales sin conectar');
+    const alertsPage = source('app/(root)/alerts/page.tsx');
+    assert.ok(!alertsPage.includes('DeliveryChannelsPanel'),
+        'el panel de canales volvió a /alerts como bloque');
+    assert.ok(!alertsPage.includes('SessionBriefingsToggle'),
+        'el control de resúmenes volvió a /alerts');
+    const settingsPage = source('app/(root)/settings/conexiones/page.tsx');
+    assert.match(settingsPage, /DeliveryChannelsPanel/);
+    assert.match(settingsPage, /SessionBriefingsToggle/);
+    assert.match(manager, /\/settings\/conexiones#canales-entrega/);
     // Canal por tarjeta solo si la entrega falló (con motivo visible): el
     // estado general ya va una vez arriba; repetir «En la app» por fila era
     // la fila de ruido que la ronda r61 quita.
@@ -56,7 +64,7 @@ void test('los pasos solo apuntan a vinculación/panel ya existentes', () => {
     const hrefs = [...status.matchAll(/href: '([^']+)'/g)].map((match) => match[1]);
     assert.ok(hrefs.length > 0);
     for (const href of hrefs) {
-        assert.ok(href === '/settings/conexiones' || href === '#canales-entrega', href);
+        assert.ok(href === '/settings/conexiones' || href === '/settings/conexiones#canales-entrega', href);
     }
     const summary = source('components/alerts/AlertChannelSummary.tsx');
     assert.ok(!summary.includes('/settings#telegram'),

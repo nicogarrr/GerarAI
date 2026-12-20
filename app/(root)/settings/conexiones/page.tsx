@@ -10,6 +10,8 @@ import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { Panel } from '@/components/ui/panel';
 import IBKRConnectionForm from '@/components/settings/IBKRConnectionForm';
 import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
+import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
+import SessionBriefingsToggle from '@/components/alerts/SessionBriefingsToggle';
 import DataSourcesHealthPanel from '@/components/settings/DataSourcesHealthPanel';
 import ApiKeysForm from '@/components/settings/ApiKeysForm';
 import DataProvidersForm from '@/components/settings/DataProvidersForm';
@@ -70,6 +72,13 @@ export default async function SettingsConnectionsPage() {
       <Panel id="telegram" tabIndex={-1} aria-label={t('settings.telegram.title')} title={t('settings.telegram.title')} className={targetClass}>
         <TelegramLinkPanel />
       </Panel>
+      {/* Canales de entrega de alertas (correo/Telegram/push) y resúmenes
+          de sesión: detalle y controles aquí, en Ajustes; /alerts solo
+          enlaza a esta sección y no anuncia canales sin conectar. */}
+      <div className="flex flex-col gap-5">
+        <SessionBriefingsToggle />
+        <DeliveryChannelsPanel />
+      </div>
       <Panel id="api" tabIndex={-1} aria-label={t('settings.apiKeys.title')} title={t('settings.apiKeys.title')} className={targetClass}>
         <ApiKeysForm />
       </Panel>

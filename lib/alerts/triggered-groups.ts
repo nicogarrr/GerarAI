@@ -613,13 +613,14 @@ function documentKey(item: TriggeredDedupable): string | null {
     }
     query.sort();
     // Nunca plegar dos condiciones de precio o una valoración por
-    // compartir ficha. Solo estos productores se refieren al mismo hecho:
-    // familia noticia completa (también direccionales e invalidación de
-    // tesis, que antes quedaban fuera y duplicaban el mismo documento),
-    // insider y filing; el resto conserva su tipo.
+    // compartir ficha. Un mismo documento (empresa + URL canónica)
+    // disparado como noticia, insider, filing o invalidación de tesis
+    // es UN hecho también entre familias (espejo de alert_triage):
+    // partir la identidad por familia contaba el mismo Form 4/8-K dos
+    // o tres veces. El resto conserva su tipo.
     const family = triggeredFamily(item.alert_type);
     const documentFamily = family === 'news' || family === 'insider' || family === 'filing'
-      ? family : item.alert_type.toLowerCase();
+      ? 'document' : item.alert_type.toLowerCase();
     // Espejo de alert_triage._canonical_url: www y la edición /amp del
     // mismo artículo no son otro hecho, y la identidad documental no se
     // parte por eventForm/eventDate (una copia con fecha y otra sin ella
