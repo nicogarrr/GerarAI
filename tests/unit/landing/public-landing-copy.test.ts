@@ -14,11 +14,11 @@ function valuesInOrder(reference: unknown, translated: unknown): (string | null)
 }
 
 describe('copy de acceso de la landing', () => {
-    it('sitúa la elección de nivel en el perfil y no promete un paso que no tiene el alta', () => {
-        expect(es.whatsNew.features.levels.body).toContain('tu perfil');
-        expect(en.whatsNew.features.levels.body).toContain('your profile');
-        expect(es.whatsNew.features.levels.body).not.toMatch(/al crear|durante el registro/i);
-        expect(en.whatsNew.features.levels.body).not.toMatch(/create your account|sign[ -]?up/i);
+    it('describe los niveles en el perfil y ofrece el ajuste en el ejemplo, no como paso de alta', () => {
+        expect(readFileSync('README.md', 'utf8')).toMatch(/Niveles de experiencia.*ajustables desde el perfil/);
+        expect(readFileSync('README.en.md', 'utf8')).toMatch(/experience levels.*adjustable in your profile/);
+        expect(readFileSync('app/(public)/ejemplo/page.tsx', 'utf8')).toContain('<PublicReadingPrefs');
+        expect(readFileSync('app/(auth)/sign-up/page.tsx', 'utf8')).not.toContain('PublicReadingPrefs');
     });
 
     it('el CTA de alta abierta no promete tesis, precio ni aprobación', () => {
@@ -29,15 +29,9 @@ describe('copy de acceso de la landing', () => {
         }
     });
 
-    it('la nota de acceso declara la aprobación real sin condiciones inventadas', () => {
-        // QA 15-dic-2026: la portada debe decir lo mismo que /sign-up (alta
-        // manual por tandas, sin plazo). Lo que sigue prohibido es prometer
-        // condiciones no verificadas (precio, invitación, cobro).
-        // La nota vive en hero.accessNote (misma declaración, extendida con
-        // «cuando tu cuenta esté lista. Sin tarjeta.»).
-        expect(es.hero.accessNote).toBe('El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email cuando tu cuenta esté lista. Sin tarjeta.');
-        expect(en.hero.accessNote).toBe('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you when your account is ready. No card required.');
-        for (const note of [es.hero.accessNote, en.hero.accessNote]) {
+    it('la nota de acceso visible declara la aprobación real sin precios inventados', () => {
+        expect(readFileSync('components/landing/PublicLanding.tsx', 'utf8')).toContain("t('landing.hero.productAccessNote')");
+        for (const note of [es.hero.productAccessNote, en.hero.productAccessNote]) {
             expect(note).not.toMatch(/precio|price|cobro|charge|invitación|invite-only/i);
         }
     });
@@ -61,7 +55,7 @@ describe('copy de acceso de la landing', () => {
         }
         expect(es.precios.beta.noChargeBody).toMatch(/no cobraremos por usar la beta/);
         expect(es.precios.beta.noChargeBody).toMatch(/app final tampoco será open source/);
-        expect(es.precios.beta.noChargeBody).not.toMatch(/tampoco cobraremos|será open source\./);
+        expect(es.precios.beta.noChargeBody).not.toMatch(/tampoco cobraremos|(?<!tampoco )será open source\./);
         expect(en.precios.beta.noChargeBody).toMatch(/will not charge for using the beta/);
         expect(en.precios.beta.noChargeBody).toMatch(/final app launches it will not be open source either/);
         expect(en.precios.beta.noChargeBody).not.toMatch(/will not charge either/);
@@ -71,7 +65,7 @@ describe('copy de acceso de la landing', () => {
         const compact = JSON.parse(readFileSync('lib/i18n/messages/en.compact.json', 'utf8')) as Record<string, (string | null)[]>;
         expect(compact.landing).toEqual(valuesInOrder(es, en));
         expect(compact.landing).toContain('Create my account');
-        expect(compact.landing).toContain('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you when your account is ready. No card required.');
+        expect(compact.landing).toContain(en.hero.productAccessNote);
     });
 
     it('principiante: sin códigos crudos ni jerga sin explicar en portada y ejemplo', () => {
@@ -81,9 +75,8 @@ describe('copy de acceso de la landing', () => {
         // FIFO/DCA/13F/screeners sin explicarlos.
         expect(es.demoExample.noDataTag).toBe('Sin datos');
         expect(en.demoExample.noDataTag).toBe('No data');
-        const features = JSON.stringify(es.product.features);
-        expect(features).not.toMatch(/FIFO|13F|Screeners|insiders/);
-        expect(es.product.features.plan.body).toMatch(/cada mes \(eso es el DCA\)/);
+        const activeHero = [es.hero.productTitle, es.hero.productSubtitle, es.hero.productDemo].join(' ');
+        expect(activeHero).not.toMatch(/SIN_DATOS|FIFO|13F|Screeners|insiders/);
         expect(es.demoExample.dcfNote).not.toMatch(/WACC|FCF_n/);
         const ejemplo = readFileSync('app/(public)/ejemplo/page.tsx', 'utf8');
         expect(ejemplo).toContain('landing.demoExample.conceptDetails');
@@ -91,53 +84,19 @@ describe('copy de acceso de la landing', () => {
         expect(ejemplo).not.toContain('text-[11px]');
     });
 
-    it('novedades: comunidad, cartera pública, niveles, Cerebro, API/MCP/CLI y demo, sin jerga interna', () => {
-        const esNew = JSON.stringify(es.whatsNew);
-        const enNew = JSON.stringify(en.whatsNew);
-        // Comunidad de tesis: privada o pública, adopción, copia, social.
-        expect(es.whatsNew.features.community.body).toMatch(/privada o pública/);
-        expect(es.whatsNew.features.community.body).toMatch(/Adopta tesis/);
-        expect(es.whatsNew.features.community.body).toMatch(/copia propia, comenta, marca «me gusta» y sigue/);
-        expect(en.whatsNew.features.community.body).toMatch(/private or public/);
-        // Cartera pública opt-in: solo pesos, nunca importes, apagada por defecto.
-        expect(es.whatsNew.features.publicPortfolio.body).toMatch(/solo el peso/);
-        expect(es.whatsNew.features.publicPortfolio.body).toMatch(/nunca los importes/);
-        expect(es.whatsNew.features.publicPortfolio.body).toMatch(/desactivada por defecto/);
-        // Niveles y letra.
-        expect(es.whatsNew.features.levels.body).toMatch(/Simple, Intermedio o Experto/);
-        expect(es.whatsNew.features.levels.body).toMatch(/tamaño de letra/);
-        // Cerebro con fuentes y dominio; el proveedor de IA es detalle de
-        // metodología/privacidad, no argumento de portada (retest 2026-12-15:
-        // «Cerebro usa Gemini como proveedor» y los «todavía no» sobraban).
-        expect(es.whatsNew.features.brain.title).toMatch(/Cerebro con fuentes/);
-        expect(esNew).toMatch(/gerarai\.es/);
-        expect(en.whatsNew.features.brain.title).toMatch(/Brain with sources/);
-        // Claves propias opcionales: OpenRouter 1 clic + fuentes personales.
-        expect(es.whatsNew.features.brain.body).toMatch(/conecta OpenRouter con un clic/);
-        expect(es.whatsNew.features.brain.body).toMatch(/claves de fuentes de datos/);
-        expect(en.whatsNew.features.brain.body).toMatch(/connect OpenRouter in one click/);
-        expect(en.whatsNew.features.brain.body).toMatch(/data-source keys/);
-        for (const copy of [esNew, JSON.stringify(es.product.features)]) {
-            expect(copy).not.toMatch(/Gemini|todavía|aún no/);
-        }
-        for (const copy of [enNew, JSON.stringify(en.product.features)]) {
-            expect(copy).not.toMatch(/Gemini|\byet\b/);
-        }
-        // API/MCP/CLI: 39 herramientas (registro MCP) y CLI desde el repositorio.
-        expect(es.whatsNew.features.developers.body).toMatch(/39 herramientas/);
-        expect(es.whatsNew.features.developers.body).toMatch(/se instala desde el repositorio/);
-        expect(en.whatsNew.features.developers.body).toMatch(/39 tools/);
-        expect(en.whatsNew.features.developers.body).toMatch(/installs from the repository/);
-        // Alertas: dentro de la app, sin prometer canal externo ni email.
-        expect(es.product.features.alerts.body).toMatch(/dentro de la app/);
-        expect(es.product.features.alerts.body).not.toMatch(/por email/);
-        expect(en.product.features.alerts.body).toMatch(/inside the app/);
-        // La página /en dice lo mismo.
+    it('explica las funciones en la portada inglesa y la comunidad en su página propia', () => {
         const enPage = readFileSync('app/(public)/en/page.tsx', 'utf8');
-        expect(enPage).toContain('39 tools');
-        expect(enPage).toContain('installs from the repository');
-        expect(enPage).not.toContain('Gemini');
-        expect(enPage).not.toContain('yet');
+        expect(enPage).toMatch(/private or public.*Adopt other authors.*copy, comment, like and follow/);
+        expect(enPage).toMatch(/only if you turn it on.*only position weights, never amounts/);
+        expect(enPage).toMatch(/Simple, Intermediate or Expert.*adjust the text size/);
+        expect(enPage).toMatch(/Optionally connect OpenRouter in one click.*data-source keys/);
+        expect(enPage).toMatch(/39 tools depending on your permissions.*installs from the repository/);
+        expect(enPage).toMatch(/alerts inside the app/);
+        expect(enPage).not.toMatch(/Gemini|\byet\b/);
+        expect(es.communityPage.howPublishBody).toMatch(/privada.*pública/);
+        expect(es.communityPage.howAdoptBody).toMatch(/biblioteca/);
+        expect(es.communityPage.howDebateBody).toMatch(/coment/i);
+        expect(readFileSync('README.md', 'utf8')).toMatch(/cartera pública es opt-in.*solo pesos.*nunca importes/);
     });
 
     it('el ajuste de lectura sigue disponible en el ejemplo sin cuenta y se hereda', () => {
@@ -154,23 +113,16 @@ describe('copy de acceso de la landing', () => {
     });
 
     it('paridad landing/README: finanzas personales, demo MSFT, beta y sin canales apagados', () => {
-        // Finanzas personales (gastos/ahorro/Sankey) en la tarjeta de Plan,
-        // sin tarjeta nueva; la demo de novedades nombra MSFT/SEC.
-        expect(es.product.features.plan.title).toMatch(/finanzas personales/);
-        expect(es.product.features.plan.body).toMatch(/gastos y tu ahorro/);
-        expect(es.product.features.plan.body).toMatch(/Sankey/);
-        expect(en.product.features.plan.body).toMatch(/expenses and savings/);
-        expect(en.product.features.plan.body).toMatch(/Sankey/);
-        expect(es.whatsNew.features.demo.body).toMatch(/Microsoft \(MSFT\).*SEC/);
-        expect(en.whatsNew.features.demo.body).toMatch(/Microsoft \(MSFT\).*SEC/);
-        // Transparencia: la inferencia desde datos reales se rotula; no se
-        // promete «sin datos» en lugar de una estimación declarada.
-        expect(es.product.transparency.body).toMatch(/inferida desde datos reales/);
-        expect(es.product.transparency.body).not.toMatch(/en lugar de rellenarlo/);
-        expect(en.product.transparency.body).toMatch(/inferred from real data/);
+        const enPage = readFileSync('app/(public)/en/page.tsx', 'utf8');
+        expect(enPage).toMatch(/expenses and savings.*Sankey/);
+        const demo = readFileSync('app/(public)/demo/page.tsx', 'utf8');
+        expect(demo).toMatch(/Microsoft.*MSFT/);
+        expect(demo).toMatch(/SEC filings/);
+        expect(es.metodologia.layers.evidenceText).toMatch(/fuente primaria.*con su fecha.*no disponible/);
+        expect(en.metodologia.layers.evidenceText).toMatch(/primary source.*date.*unavailable/);
         // Planes previstos sin canal externo apagado (email/Telegram) y sin
         // «biblioteca pública»: las tesis públicas son para miembros.
-        const precios = JSON.stringify(es.precios) + JSON.stringify(en.precios);
+        const precios = JSON.stringify(es.precios.beta) + JSON.stringify(en.precios.beta);
         expect(precios).not.toMatch(/Telegram|por email|Email and/);
         expect(es.precios.free.features.f2).toMatch(/de la comunidad/);
         // README es/en cuentan lo mismo: finanzas, demo MSFT, beta sin

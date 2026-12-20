@@ -18,8 +18,8 @@
  *  2. `lib/research/openapi.generated.ts` anuncia los mismos paths que el
  *     JSON (si se regenera uno y no el otro, rojo).
  *  3. Herramientas MCP del registro == cifra anunciada en README (es/en),
- *     docs/MCP_SOLO_LECTURA.md (título y suma de niveles), landing (es/en),
- *     ajustes/developers (es/en) y agent-tools.md; y la doc lista cada
+ *     docs/MCP_SOLO_LECTURA.md (título y suma de niveles), portada inglesa,
+ *     ajustes/developers (es/en), llms-full.txt y agent-tools.md; y la doc lista cada
  *     herramienta por nombre.
  *  4. API pública v1: rutas == documento OpenAPI público == lista de
  *     /developers == tabla de docs/api-publica.md.
@@ -221,8 +221,8 @@ describe('paridad MCP', () => {
             ['README.md', /\*\*(\d+) herramientas\*\*/],
             ['README.en.md', /\*\*(\d+) tools\*\*/],
             ['docs/MCP_SOLO_LECTURA.md', /solo lectura \((\d+) herramientas\)/],
-            ['lib/i18n/messages/es/landing.json', /MCP de solo lectura con (\d+) herramientas/],
-            ['lib/i18n/messages/en/landing.json', /MCP server with (\d+) tools/],
+            ['public/llms-full.txt', /(?:^|\n)- (\d+) read-only tools/],
+            // Copy bilingüe de /developers, enlazada desde la navegación pública.
             ['lib/i18n/messages/es/settings.json', /\((\d+) con todos los bloques/],
             ['lib/i18n/messages/en/settings.json', /\((\d+) with every block/],
             ['public/agent-tools.md', /MCP server \((\d+) read-only tools/],
@@ -230,6 +230,8 @@ describe('paridad MCP', () => {
             // esta superficie se quedó en 37 con el registro ya en 39.
             ['app/(public)/en/page.tsx', /MCP server with (\d+) tools/],
         ];
+        assert.ok(read('app/(public)/developers/page.tsx').includes("t('settings.developers.mcpText')"),
+            '/developers ha dejado de mostrar el contrato MCP localizado');
         for (const [surface, pattern] of surfaces) {
             assert.equal(
                 announcedCount(surface, pattern), count,
@@ -478,7 +480,7 @@ describe('contrato desarrollador verificable', () => {
 // --- 7. Funcionalidades actuales anunciadas (Fuentes / OpenRouter) ----------
 
 describe('paridad de funcionalidades anunciadas', () => {
-    it('README y landing cuentan Fuentes personales y OpenRouter 1 clic', () => {
+    it('README y portada inglesa describen Fuentes personales y OpenRouter, disponibles en Ajustes', () => {
         // Fuentes personales (Ajustes -> Conexiones, nueve fuentes) y
         // «Conectar OpenRouter» entraron en main sin que README ni
         // landing los contaran: la superficie pública se quedó atrás
@@ -497,12 +499,20 @@ describe('paridad de funcionalidades anunciadas', () => {
             'README.md debe declarar las fuentes que solo se guardan');
         assert.ok(readmeEn.includes('store-only'),
             'README.en.md debe declarar las fuentes store-only');
-        const landingEs = read('lib/i18n/messages/es/landing.json');
-        const landingEn = read('lib/i18n/messages/en/landing.json');
-        assert.ok(landingEs.includes('conecta OpenRouter con un clic'),
-            'landing es no cuenta OpenRouter 1 clic');
-        assert.ok(landingEn.includes('connect OpenRouter in one click'),
-            'landing en no cuenta OpenRouter 1 clic');
+        // La portada ES es deliberadamente compacta. El detalle se
+        // anuncia en el README ES y se consume desde Ajustes en ambas lenguas.
+        assert.match(readmeEs, /Conectar OpenRouter[^\n]*con un clic/);
+        assert.match(readmeEn, /one-click "Connect OpenRouter"/);
+        const landingEn = read('app/(public)/en/page.tsx');
+        assert.match(landingEn, /Optionally connect OpenRouter in one click or store your own data-source keys/);
+        assert.ok(read('components/settings/LlmSettingsForm.tsx').includes("t('settings.llm.connectOpenrouter')"),
+            'Ajustes → IA debe mostrar el botón de OpenRouter');
+        assert.ok(read('app/(root)/settings/conexiones/page.tsx').includes("t('settings.dataProviders.title')"),
+            'Ajustes → Conexiones debe mostrar Fuentes personales');
+        for (const [locale, connect] of [['es', 'Conectar OpenRouter'], ['en', 'Connect OpenRouter']]) {
+            const messages = JSON.parse(read(`lib/i18n/messages/${locale}/settings.json`));
+            assert.equal(messages.llm.connectOpenrouter, connect);
+        }
         // La doc enlazada existe y nombra las nueve fuentes.
         const doc = read('docs/fuentes-personales.md');
         for (const source of ['FRED', 'EIA', 'Companies House', 'OpenFIGI', 'FMP',

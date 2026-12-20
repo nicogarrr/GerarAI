@@ -173,9 +173,6 @@ export function newsImpactDirection(
 
 const SOURCE_PLACEHOLDERS = new Set([
     '', 'unknown', 'desconocida', 'desconocido', 'n/a', 'n/d', 'none', 'null', '-',
-    // Etiquetas que el propio frontend inventaba cuando el proveedor no
-    // daba fuente: no son un medio y no cuentan como fuente distinta.
-    'noticia de la empresa', 'noticia de mercado',
 ]);
 
 function sourceKey(source: string | null | undefined): string | null {
@@ -185,7 +182,8 @@ function sourceKey(source: string | null | undefined): string | null {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, ' ')
         .trim();
-    return SOURCE_PLACEHOLDERS.has(key) ? null : key;
+    // Etiquetas históricas de procedencia ausente, no nombres de medios.
+    return SOURCE_PLACEHOLDERS.has(key) || /^noticia de (?:la empresa|mercado)$/.test(key) ? null : key;
 }
 
 /**

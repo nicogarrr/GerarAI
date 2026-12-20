@@ -31,11 +31,6 @@
     "metaDescription": "GerarAI, at gerarai.es, turns company research into traceable, versioned theses, with a thesis community, a public API and a no-account demo.",
     "ogTitle": "GerarAI: company research with traceable sources and versioned theses",
     "ogDescription": "Every claim keeps its source, every thesis has a version and every outcome checks your forecast. Public methodology.",
-    "kicker": "Understand a company before you invest in it",
-    "titlePre": "Only invest in companies you ",
-    "titleHighlight": "understand",
-    "titlePost": "",
-    "subtitle": "GerarAI gathers each company’s official accounts and helps you write your thesis: your idea of why a company may do well or badly, with the source and date of every figure. You can start without an account, with a guided example.",
     "ctaStart": "Create my account",
     "ctaAccess": "Request access",
     "ctaMethodology": "See the methodology",
@@ -43,25 +38,11 @@
     "shotDesktopAlt": "GerarAI company page: price with its source, change and evolution chart",
     "shotTabletAlt": "GerarAI on tablet: the same company page adapted to a medium screen",
     "shotMobileAlt": "GerarAI on mobile: price and chart from the company page",
-    "caption": "Real screenshots of the application with sample data. The interface declares where every figure it shows comes from, or that no source is available.",
     "demoBadge": "Sample data",
     "deviceAria": "Choose the preview device",
     "devicePc": "View on desktop",
     "deviceTablet": "View on tablet",
     "deviceMobile": "View on phone",
-    "notBroker": "Not a broker and not financial advice: it places no orders; it organises and checks your decisions against sources; it does not promise returns.",
-    "accessNote": "Accounts are approved manually, in batches and with no guaranteed timeframe: we email you when your account is ready. No card required.",
-    "paths": {
-      "beginner": {
-        "title": "I have never invested",
-        "body": "Start with a guided example and no account: what to look at in a company and what each figure means, step by step.",
-        "cta": "See the guided example"
-      },
-      "investor": {
-        "title": "I already invest",
-        "body": "Create your account and follow your companies and your portfolio with the source of every figure, at your level of detail."
-      }
-    },
     "prefs": {
       "title": "Read your way, no account needed",
       "body": "Choose how much detail you want to see and the text size. It is saved in this browser and, if you create an account, your account inherits it."
@@ -73,89 +54,6 @@
     "productCaption": "Microsoft · Sample data",
     "productDisclaimer": "GerarAI is not a broker, places no orders, and provides no financial advice or promise of returns.",
     "productAccessNote": "No account needed for the demo. Accounts are approved manually, with no guaranteed timeframe. No card required."
-  },
-  "product": {
-    "kicker": "The full investment loop",
-    "title": "From evidence to decision, without jumping across ten sites",
-    "subtitle": "Analysis, portfolio, plan, alerts and discovery share the same source and the same date. Anything missing is stated clearly.",
-    "features": {
-      "research": {
-        "title": "Analysis with sources",
-        "body": "Every claim keeps its document and date. Theses are versioned, approved and downloadable as PDF."
-      },
-      "portfolio": {
-        "title": "Your real portfolio",
-        "body": "Your positions, the tax on each sale, cash in each currency, risk and dividends in one view."
-      },
-      "plan": {
-        "title": "Plan and personal finances",
-        "body": "Contributing the same amount every month (that is DCA): how much to contribute, how to split it and how far you drift from your target. Plus your expenses and savings, with cash flow in a Sankey diagram. No automatic purchases."
-      },
-      "alerts": {
-        "title": "Alerts you understand",
-        "body": "Alerts for price moves, earnings, official filings and directors buying or selling, inside the app and next to the evidence that triggered them."
-      },
-      "discovery": {
-        "title": "Opportunity discovery",
-        "body": "Company finders, large fund portfolios and ranked ideas, with their data and limits in plain sight."
-      },
-      "library": {
-        "title": "Library and Brain",
-        "body": "Upload books, letters or notes and ask the Brain: it answers with the sources behind each answer. Your documents are kept separate from company data."
-      }
-    },
-    "transparency": {
-      "kicker": "Transparency",
-      "title": "Provenance for every figure",
-      "body": "Every figure states its origin: official, calculated or inferred from real data, labelled as such where it drives a decision. With no verifiable data, the field is declared unavailable.",
-      "tagOfficial": "Official",
-      "tagEstimated": "Estimated",
-      "tagMissing": "No data",
-      "cta": "See methodology and sources",
-      "official": "Data reported by a primary source or an identified provider, with a date.",
-      "inferred": "A calculation, scenario or replay declared as such; it is not a reported fact.",
-      "missing": "Without verifiable data, the field is shown as unavailable."
-    },
-    "access": {
-      "kicker": "Access",
-      "title": "Whatever your horizon, this is for you",
-      "body": "Intraday, short, medium or long term: GerarAI adapts to your profile with candles and alerts for the day to day, theses and valuation for the long run, and the same sourced evidence for everyone. Market data may be delayed depending on the source; the app shows the timestamp and delay of every price.",
-      "methodology": "See what is inside"
-    }
-  },
-  "whatsNew": {
-    "kicker": "What's new",
-    "title": "New in GerarAI",
-    "subtitle": "Thesis community, optional public portfolio, personal finances, detail levels and developer access, over the same sourced evidence.",
-    "features": {
-      "community": {
-        "title": "Thesis community",
-        "body": "Upload your thesis and choose whether it is private or public; you decide who sees it. Adopt other authors' theses into your Brain, create your own copy, comment, like and follow the authors you care about.",
-        "cta": "How the community works"
-      },
-      "publicPortfolio": {
-        "title": "Public portfolio, only if you choose",
-        "body": "Turn it on explicitly and it shows only each position's weight, never amounts. It is off by default."
-      },
-      "levels": {
-        "title": "Your level, your text size",
-        "body": "Choose Simple, Intermediate or Expert on the home page, without an account, or in your profile: the same data at a different density. Text size can be adjusted there too and stays saved."
-      },
-      "brain": {
-        "title": "Brain with sources",
-        "body": "Ask about your portfolio, your theses and your library and get the answer with the sources behind it, ready to open and check. If you like, connect OpenRouter in one click or store your own data-source keys under Settings → Connections; it is optional and without them the platform setup is used."
-      },
-      "developers": {
-        "title": "API, MCP and CLI",
-        "body": "A public API at gerarai.es/api/v1, a read-only MCP server with 39 tools depending on your permissions, and a CLI for your terminal that installs from the repository.",
-        "cta": "Read the developer documentation"
-      },
-      "demo": {
-        "title": "Public demo at gerarai.es",
-        "body": "Open the Microsoft (MSFT) example page with public SEC data, no account needed, and decide afterwards whether to request access.",
-        "cta": "Open the demo"
-      }
-    }
   },
   "communityPage": {
     "metaTitle": "Thesis community",
@@ -188,31 +86,6 @@
     "ruleReport": "If something breaks the rules, any member can report it and moderation reviews it; removed content stops being visible and repeat accounts can be paused from publishing.",
     "ctaBody": "Access to GerarAI is by approved account. Inside you will find the community, your portfolio and sourced research.",
     "ctaCommunity": "Go to the community"
-  },
-  "journey": {
-    "kicker": "The journey",
-    "title": "From a result to your decision, evidence first",
-    "subtitle": "GerarAI does not leave you another summary to read: it takes you from the new data to the decision on your position, step by step with the source open.",
-    "steps": {
-      "s1": {
-        "title": "1 · You publish your thesis",
-        "body": "Your assumption, its version and what would have to happen for it to change. Stored exactly as you approved it."
-      },
-      "s2": {
-        "title": "2 · Results arrive",
-        "body": "The exact quote from the company report, linked to its document and date. No paraphrase hiding the nuance."
-      },
-      "s3": {
-        "title": "3 · You see what changes",
-        "body": "Which assumption moves, what your position is worth and its weight in your portfolio. If the data is not enough to conclude, GerarAI says so."
-      },
-      "s4": {
-        "title": "4 · You decide",
-        "body": "Hold, adjust or close the position and the decision is stored with its evidence. The same evidence does not reopen the alert: only new evidence does."
-      }
-    },
-    "portfolioTitle": "And your portfolio reconciles",
-    "portfolioBody": "Import your broker statement and GerarAI reconciles positions and cash against it. Differences are shown, not hidden, and re-importing the same statement does not duplicate trades."
   },
   "help": {
     "metaTitle": "Help center",

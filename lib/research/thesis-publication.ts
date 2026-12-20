@@ -33,13 +33,7 @@ const APPROVABLE_STATUSES = new Set(['draft', 'final', 'changes_requested', 'que
 /** Mínimo de caracteres con contenido real; mismo criterio que el backend. */
 const MIN_MEANINGFUL_CHARS = 20;
 
-const PLACEHOLDER_PARAGRAPHS = new Set([
-    'sin datos',
-    'no data',
-    'n/d',
-    'sin resumen',
-    'no summary',
-]);
+const PLACEHOLDER_PARAGRAPHS = /^(?:sin (?:datos|resumen)|no (?:data|summary)|n\/d)$/;
 
 function meaningfulChars(text: string | null | undefined): number {
     if (!text) return 0;
@@ -69,7 +63,7 @@ function meaningfulChars(text: string | null | undefined): number {
         // El aviso de tesis archivada sustituye al contenido retenido: no es
         // una tesis publicable aunque el texto del aviso sea largo.
         if (/^(tesis archivada|archived thesis)\b/i.test(unit)) return total;
-        if (PLACEHOLDER_PARAGRAPHS.has(unit.toLowerCase().replace(/[.\s]+$/, ''))) return total;
+        if (PLACEHOLDER_PARAGRAPHS.test(unit.toLowerCase().replace(/[.\s]+$/, ''))) return total;
         if (isPlaceholderThesisText(unit)) return total;
         return total + unit.length;
     }, 0);
