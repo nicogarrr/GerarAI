@@ -1934,6 +1934,15 @@ class ChatSynthesisService:
             r"|\bofficial\s+(?:documents?|filings?|reports?|releases?)\b",
             question or "", re.I,
         ))
+        # Para «el último» la recuperación por relevancia no acredita orden
+        # de publicación ni cobertura, tampoco si trae otros datos verificados.
+        latest_official_request = official_request and bool(re.search(
+            r"\b(?:[uú]ltim[oa]s?|m[aá]s recientes?)\s+(?:documentos?|informes?|comunicados?|presentaci[oó]n(?:es)?)\b"
+            r"|\b(?:documentos?|informes?|comunicados?|presentaci[oó]n(?:es)?)"
+            r"\s+(?:oficial(?:es)?\s+)?m[aá]s recientes?\b"
+            r"|\b(?:latest|most recent|newest)\s+(?:official\s+)?(?:documents?|filings?|reports?|releases?)\b",
+            question or "", re.I,
+        ))
         if not data_sources and rag_sources and not official_request and not _casual_social(question or ""):
             fragments = []
             for source in rag_sources:
@@ -1962,7 +1971,7 @@ class ChatSynthesisService:
                 confidence=0,
                 llm_trace={**trace, "rag_fragments": len(rag_sources)},
             )
-        if data_sources and (baseline.answer or "").strip():
+        if data_sources and not latest_official_request and (baseline.answer or "").strip():
             return ChatResponse(
                 answer=f"{baseline.answer.strip()}\n\n{nd}",
                 sources=data_sources,
