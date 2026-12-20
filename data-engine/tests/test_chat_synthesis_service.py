@@ -422,3 +422,30 @@ def test_official_document_request_does_not_use_generic_library_fallback(reason)
     )
     assert generic.sources == baseline.sources
     assert "Unrelated excerpt" in generic.answer
+
+
+@pytest.mark.parametrize("question", [
+    "Para MSFT: ¿cuál es el último documento oficial que tienes indexado? Cita el enlace y su fecha.",
+    "What is the latest official filing you indexed for MSFT? Cite its URL and date.",
+    "¿Cuál es el informe oficial más reciente de MSFT?",
+])
+def test_latest_official_document_request_does_not_relabel_baseline_data(question):
+    baseline = ChatResponse(answer="Unrelated verified market price.", sources=[{
+        "type": "market_price", "id": 42, "ticker": "MSFT", "value": 500,
+    }])
+    result = ChatSynthesisService._general_fallback(baseline, reason="ungrounded", question=question)
+    assert result.sources == []
+    assert "Unrelated verified market price" not in result.answer
+    assert "N/D" in result.answer
+    control = ChatSynthesisService._general_fallback(
+        baseline, reason="ungrounded", question="¿Cuál es el precio de Microsoft?",
+    )
+    assert control.sources == baseline.sources
+
+
+def test_latest_quarter_is_not_latest_official_document():
+    baseline = ChatResponse(answer="Verified context.", sources=[{"type": "market_price", "id": 42}])
+    result = ChatSynthesisService._general_fallback(
+        baseline, reason="ungrounded", question="Sobre el último trimestre, cita un documento oficial.",
+    )
+    assert result.sources == baseline.sources
