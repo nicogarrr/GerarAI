@@ -50,6 +50,10 @@ prices are never presented as real-time without a licence for it.
 
 ## For agents and directories
 
+- [llms-full.txt](https://gerarai.es/llms-full.txt): this index expanded
+  with the complete public API, MCP and CLI reference in one file.
+- [API catalog](https://gerarai.es/.well-known/api-catalog): RFC 9727
+  linkset to the OpenAPI description, MCP discovery and documentation.
 - [agent-tools.md](https://gerarai.es/agent-tools.md): plain-language tool
   description for agents and listings.
 - [agent-tools.json](https://gerarai.es/agent-tools.json): the same
