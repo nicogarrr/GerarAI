@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { InfoTip } from '@/components/ui/info-tip';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { safeHttpsUrl } from '@/lib/research/thesis-arguments';
-import type { PortfolioMovesDigest, PortfolioMoveItem } from '@/lib/actions/portfolio.actions';
+import type { PortfolioDigestThesisReview, PortfolioMovesDigest, PortfolioMoveItem } from '@/lib/actions/portfolio.actions';
 
 function positiveClose(value: string | null | undefined): number | null {
     if (!value?.trim()) return null;
@@ -85,6 +85,78 @@ function MoveRow({ item }: { item: PortfolioMoveItem }) {
     );
 }
 
+type ThesisReviewRow = PortfolioDigestThesisReview['items'][number];
+
+function thesisComparison(row: ThesisReviewRow, f: ReturnType<typeof useFormat>): [string, string] | null {
+    const { observed, threshold, operator, unit } = row;
+    const matches = {
+        '<': observed < threshold, '<=': observed <= threshold, '>': observed > threshold,
+        '>=': observed >= threshold, '==': observed === threshold, '!=': observed !== threshold,
+    }[operator];
+    if (!Number.isFinite(observed) || !Number.isFinite(threshold) || !matches) return null;
+    const ratio = row.metric === 'roic' && (unit === 'ratio' || unit === 'decimal');
+    const nbspPercent = (text: string) => text.replace(/ +%$/, '\u00a0%');
+    const withUnit = (text: string) => ratio ? nbspPercent(text) : [text, unit].filter(Boolean).join('\u00a0');
+    const normal = (value: number) => withUnit(ratio
+        ? f.formatPercent(value, { fromRatio: true, digits: 2 })
+        : f.formatNumber(value, { maximumSignificantDigits: 7 }));
+    const pair: [string, string] = [normal(observed), normal(threshold)];
+    // Both operands use the same rounding. Increase precision together if
+    // it collapsed distinct values. Avoid a long string of zeroes on mobile.
+    const distinguishable = ([left, right]: [string, string]) => observed === threshold || left !== right;
+    const short = ([left, right]: [string, string]) => Math.max(left.length, right.length) <= 26;
+    if (distinguishable(pair) && short(pair)) return pair;
+    for (const notation of ['standard', 'scientific'] as const) {
+        for (const digits of [7, 10, 13, 17]) {
+            const precise = (value: number) => withUnit(f.formatNumber(value, {
+                style: ratio ? 'percent' : 'decimal', notation, maximumSignificantDigits: digits,
+            }));
+            const candidate: [string, string] = [precise(observed), precise(threshold)];
+            if (distinguishable(candidate) && short(candidate)) return candidate;
+        }
+    }
+    return null;
+}
+
+function ThesisReview({ review }: { review: PortfolioDigestThesisReview }) {
+    const t = useT();
+    const f = useFormat();
+    const atUtc = (date: string) => f.formatDateTime(date, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+    return (
+        <section aria-labelledby="portfolio-thesis-review-title" className="mt-4 min-w-0 rounded-xl border border-gray-800 p-4">
+            <h3 id="portfolio-thesis-review-title" className="text-base font-semibold text-gray-100">{t('portfolio.moves.thesisReview.title')}</h3>
+            <p className="mt-1 text-xs text-gray-400">{t('portfolio.moves.thesisReview.window', { days: review.window_days, end: atUtc(review.window_end) })}</p>
+            {review.items.length === 0 ? (
+                <p className="mt-2 text-sm text-gray-300">{t(review.scan_limited ? 'portfolio.moves.thesisReview.partialEmpty' : 'portfolio.moves.thesisReview.empty')}</p>
+            ) : (
+                <ul className="mt-2 divide-y divide-gray-800">
+                    {review.items.map((row) => {
+                        const href = safeHttpsUrl(row.source.url);
+                        const pair = thesisComparison(row, f);
+                        const metric = row.metric === 'roic' ? 'ROIC' : row.metric.replaceAll('_', ' ');
+                        return (
+                            <li key={row.alert_id} className="min-w-0 space-y-1 py-3 [overflow-wrap:anywhere]">
+                                <p className="font-semibold text-gray-100">{row.ticker}</p>
+                                <p className="text-sm text-gray-200">{pair ? t('portfolio.moves.thesisReview.crossing', {
+                                    metric, observed: pair[0], operator: row.operator, threshold: pair[1],
+                                }) : t('portfolio.moves.thesisReview.precisionUnavailable', { metric })}</p>
+                                <p className="text-xs text-gray-400">{t('portfolio.moves.thesisReview.detected', { date: atUtc(row.triggered_at) })}</p>
+                                {row.source.published_at ? <p className="text-xs text-gray-400">{t('portfolio.moves.thesisReview.published', { date: atUtc(row.source.published_at) })}</p> : null}
+                                {href ? (
+                                    <a className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:underline focus-visible:outline-2 focus-visible:outline-teal-300"
+                                        href={href} target="_blank" rel="noopener noreferrer">{t('portfolio.moves.thesisReview.source', { ticker: row.ticker })}</a>
+                                ) : null}
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+            {review.has_more ? <p className="mt-2 text-xs text-gray-400">{t('portfolio.moves.thesisReview.limited')}</p> : null}
+            {review.scan_limited && review.items.length > 0 ? <p className="mt-2 text-xs text-gray-400">{t('portfolio.moves.thesisReview.partial')}</p> : null}
+        </section>
+    );
+}
+
 /** A persisted snapshot of positive holdings, never a live P&L or causal attribution. */
 export default function PortfolioMoves({ digest, error }: { digest: PortfolioMovesDigest | null; error: string | null }) {
     const t = useT();
@@ -101,10 +173,11 @@ export default function PortfolioMoves({ digest, error }: { digest: PortfolioMov
             {error ? <p role="status" className="mt-1 text-sm text-gray-400">{error}</p> : <>
                 {digest?.date ? <p className="mt-1 text-xs text-gray-400">{t('portfolio.moves.asOf', { date: f.formatMarketDate(digest.date) })}</p> : null}
                 {digest?.status === 'obsoleto' ? <p role="status" className="mt-1 text-sm text-gray-400">{t('portfolio.moves.statusStale')}</p> : null}
+                {digest?.thesis_review ? <ThesisReview review={digest.thesis_review} /> : null}
                 {sorted.length === 0 ? (
                     <p className="mt-1 text-sm text-gray-400">{t(digest?.coverage === NO_LONG_POSITIONS ? 'portfolio.moves.emptyPositions' : 'portfolio.moves.emptyDigest')}</p>
                 ) : <>
-                    <p className="mt-1 text-xs text-gray-400">{t(digest?.coverage === 'completa' ? 'portfolio.moves.coverageComplete' : digest?.coverage === 'parcial' ? 'portfolio.moves.coveragePartial' : 'portfolio.moves.coverageUnknown')}</p>
+                    <p className="mt-3 text-xs text-gray-400">{t(digest?.coverage === 'completa' ? 'portfolio.moves.coverageComplete' : digest?.coverage === 'parcial' ? 'portfolio.moves.coveragePartial' : 'portfolio.moves.coverageUnknown')}</p>
                     <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
                         {sorted.map((item) => <MoveRow key={item.ticker} item={item} />)}
                     </ul>
