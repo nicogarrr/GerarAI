@@ -10,10 +10,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import String, cast, exists, func, or_, select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import String, case, cast, exists, false, func, literal_column, or_, select, union_all
+from sqlalchemy.dialects.postgresql import JSONB, TSQUERY
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import tenant_filters
 from app.models import (
     CalculatedMetric,
     Claim,
@@ -70,6 +71,7 @@ class SearchCandidate:
     status: str | None = None
     as_of: date | datetime | None = None
     metadata: dict[str, Any] | None = None
+    identity_terms: tuple[str | None, ...] = ()
 
 
 def _tokens(value: str) -> list[str]:
@@ -109,8 +111,7 @@ def _lexical_score(query: str, candidate: SearchCandidate) -> float:
         str(metadata.get(key) or "")
         for key in ("author", "document_type", "filename")
     )
-    if candidate.collection:
-        identity = f"{identity} {candidate.collection}"
+    identity = " ".join(filter(None, (identity, candidate.collection, *candidate.identity_terms)))
     text = f"{candidate.title} {identity} {candidate.text}".lower()
     title = candidate.title.lower()
     hits = {token: _token_hits(token, text) for token in set(query_tokens)}
@@ -670,6 +671,65 @@ class UniversalSearchService:
         return statement
 
     @staticmethod
+    def _fts_url_identity(column, db: Session):
+        # PostgreSQL puede tokenizar la URL entera y su ruta como lexemas
+        # indivisibles. Añade los segmentos sin perder URL/host completos.
+        if db.bind and db.bind.dialect.name == "postgresql":
+            return [column, func.regexp_replace(column, r"[:/?#&=]+", " ", "g")]
+        return [column]
+
+    @staticmethod
+    def _indexed_fts_with_identity(statement, body, identity, query: str, db: Session, *, row_id):
+        """Candidatos en carriles separados para conservar el GIN del fragmento.
+
+        El índice de 0012 solo cubre la expresión exacta de `body`, no una
+        concatenación cruzando tablas. El carril de identidad primero hace
+        match sobre campos cortos y solo ahí verifica las búsquedas mixtas.
+        Cada carril ordena y limita sus IDs antes de recuperar los textos.
+        """
+        cap = 300
+        if not db.bind or db.bind.dialect.name != "postgresql":
+            return UniversalSearchService._fts_columns(
+                statement, [body, *identity], query, db, order_by=row_id,
+            ).limit(cap)
+        simple = literal_column("'simple'")
+        empty = literal_column("''")
+        tsquery = func.websearch_to_tsquery(simple, query)
+        body_vector = func.to_tsvector(simple, func.coalesce(body, empty))
+        identity_vector = func.to_tsvector(
+            simple, func.concat_ws(" ", *[func.coalesce(cast(col, String), empty) for col in identity]),
+        )
+        body_match = body_vector.bool_op("@@")(tsquery)
+        identity_match = identity_vector.bool_op("@@")(tsquery)
+        mixed_match = body_vector.op("||")(identity_vector).bool_op("@@")(tsquery)
+        tokens = sorted(set(_tokens(query)))
+        any_identity = or_(*(identity_vector.bool_op("@@")(func.plainto_tsquery(simple, token)) for token in tokens)) if tokens else false()
+        # websearch_to_tsquery interpreta el guion como negación cuando va
+        # delante de una palabra o frase. Si hay guiones, no se deja que
+        # un carril haga entrar una coincidencia que el otro campo excluye.
+        # querytree conserva el componente que el GIN puede preseleccionar
+        # (p. ej. «capital» de «capital -borrador»); T es no indexable.
+        if "-" in query:
+            positive = cast(func.nullif(func.nullif(func.querytree(tsquery), "T"), ""), TSQUERY)
+            body_match = body_vector.bool_op("@@")(positive) & mixed_match
+            identity_match = case((positive.is_(None) | any_identity, mixed_match), else_=false())
+        elif len(tokens) > 1:
+            identity_match = case((any_identity, mixed_match), else_=false())
+
+        def lane(vector, condition):
+            rank = func.ts_rank(vector, tsquery).label("fts_rank")
+            return (
+                statement.with_only_columns(row_id.label("fts_id"), rank, maintain_column_froms=True)
+                .where(condition).order_by(rank.desc(), row_id).limit(cap).subquery()
+            )
+
+        body_hits = lane(body_vector, body_match)
+        identity_hits = lane(identity_vector, identity_match)
+        candidates = union_all(select(body_hits), select(identity_hits)).subquery()
+        best = select(candidates.c.fts_id, func.max(candidates.c.fts_rank).label("fts_rank")).group_by(candidates.c.fts_id).subquery()
+        return statement.join(best, best.c.fts_id == row_id).order_by(best.c.fts_rank.desc(), row_id)
+
+    @staticmethod
     def _allowed(entity_type: str, entity_types: set[str] | None) -> bool:
         return not entity_types or entity_type in entity_types
 
@@ -747,6 +807,7 @@ class UniversalSearchService:
                         company_id=document.company_id,
                         ticker=row_company.ticker if row_company else None,
                         source_type=document.source_type,
+                        identity_terms=(document.source_type, row_company.name if row_company else None),
                         source_url=document.source_url,
                         status="active",
                         as_of=document.published_at or document.created_at,
@@ -796,6 +857,8 @@ class UniversalSearchService:
                         source_url=document.source_url,
                         collection_id=document.collection_id,
                         collection=collection.name if collection else None,
+                        identity_terms=(chunk.section_title, document.language, document.source_url,
+                                        (document.metadata_ or {}).get("filename")),
                         status=document.status,
                         as_of=document.publication_date or document.created_at,
                         metadata={
@@ -823,17 +886,15 @@ class UniversalSearchService:
                 select(DocumentChunk, Document, Company)
                 .join(Document, DocumentChunk.document_id == Document.id)
                 .outerjoin(Company, Document.company_id == Company.id)
+                .where(*tenant_filters(db, DocumentChunk, Document))
             )
             if company_id is not None:
                 statement = statement.where(Document.company_id == company_id)
-            statement = self._fts_columns(
-                statement,
-                [DocumentChunk.text, Document.title, Document.source_type,
-                 Company.ticker, Company.name],
-                query,
-                db,
-                order_by=DocumentChunk.id,
-            ).limit(300)
+            statement = self._indexed_fts_with_identity(
+                statement, DocumentChunk.text,
+                [Document.title, Document.source_type, Company.ticker, Company.name],
+                query, db, row_id=DocumentChunk.id,
+            )
             for chunk, document, company in _rows(db, statement):
                 result.append(
                     SearchCandidate(
@@ -845,6 +906,7 @@ class UniversalSearchService:
                         company_id=document.company_id,
                         ticker=company.ticker if company else None,
                         source_type=document.source_type,
+                        identity_terms=(document.source_type, company.name if company else None),
                         source_url=document.source_url,
                         status="active",
                         as_of=document.published_at or document.created_at,
@@ -1070,6 +1132,7 @@ class UniversalSearchService:
             # La lista de documentos de Biblioteca sí lo sigue mostrando
             # para gestionarlo; el buscador de fragmentos no.
             statement = statement.where(
+                *tenant_filters(db, KnowledgeChunk, KnowledgeDocument),
                 KnowledgeDocument.status == "ready",
                 # La versión sustituida (is_latest=false) no es buscable:
                 # sus fragmentos son la copia vieja del documento vigente
@@ -1087,24 +1150,17 @@ class UniversalSearchService:
                 # sin empresa asociada (KnowledgeDocument.ticker se guarda
                 # normalizado en mayúsculas).
                 statement = statement.where(KnowledgeDocument.ticker == company_ticker)
-            statement = self._fts_columns(
-                statement,
+            statement = self._indexed_fts_with_identity(
+                statement, KnowledgeChunk.content,
                 [
-                    KnowledgeChunk.content,
-                    KnowledgeChunk.section_title,
-                    KnowledgeDocument.title,
-                    KnowledgeDocument.author,
-                    KnowledgeDocument.ticker,
-                    KnowledgeDocument.document_type,
-                    KnowledgeDocument.language,
-                    KnowledgeDocument.source_url,
+                    KnowledgeChunk.section_title, KnowledgeDocument.title, KnowledgeDocument.author,
+                    KnowledgeDocument.ticker, KnowledgeDocument.document_type, KnowledgeDocument.language,
+                    *self._fts_url_identity(KnowledgeDocument.source_url, db),
                     KnowledgeDocument.metadata_["filename"].as_string(),
                     KnowledgeCollection.name,
                 ],
-                query,
-                db,
-                order_by=KnowledgeChunk.id,
-            ).limit(300)
+                query, db, row_id=KnowledgeChunk.id,
+            )
             for chunk, document, collection in _rows(db, statement):
                 result.append(
                     SearchCandidate(
@@ -1118,6 +1174,7 @@ class UniversalSearchService:
                         source_url=document.source_url,
                         collection_id=document.collection_id,
                         collection=collection.name if collection else None,
+                        identity_terms=(chunk.section_title, document.language, document.source_url),
                         status=document.status,
                         as_of=document.publication_date or document.created_at,
                         metadata={
@@ -1167,6 +1224,7 @@ class UniversalSearchService:
         # sustituidos no son evidencia y contaminaban la búsqueda como si
         # ya estuvieran curados. Su sitio es la pestaña de principios.
         statement = statement.where(
+            *tenant_filters(db, InvestmentPrinciple, KnowledgeDocument),
             InvestmentPrinciple.status == "approved",
             KnowledgeDocument.status == "ready",
             KnowledgeDocument.metadata_["upload"]["is_latest"]
@@ -1185,21 +1243,12 @@ class UniversalSearchService:
                     db.bind.dialect.name if db.bind else None,
                 )
             )
-        statement = self._fts_columns(
-            statement,
-            [
-                InvestmentPrinciple.principle,
-                InvestmentPrinciple.exact_fragment,
-                InvestmentPrinciple.author,
-                InvestmentPrinciple.category,
-                KnowledgeDocument.title,
-                KnowledgeDocument.author,
-                KnowledgeDocument.ticker,
-            ],
-            query,
-            db,
-            order_by=InvestmentPrinciple.id,
-        ).limit(300)
+        statement = self._indexed_fts_with_identity(
+            statement, InvestmentPrinciple.principle,
+            [InvestmentPrinciple.exact_fragment, InvestmentPrinciple.author, InvestmentPrinciple.category,
+             KnowledgeDocument.title, KnowledgeDocument.author, KnowledgeDocument.ticker],
+            query, db, row_id=InvestmentPrinciple.id,
+        )
         result = []
         for row, document, collection in _rows(db, statement):
             result.append(
@@ -1208,6 +1257,7 @@ class UniversalSearchService:
                     entity_type="investment_principle",
                     entity_id=row.id,
                     title=f"Principle: {row.category}",
+                    identity_terms=(document.title, document.author),
                     text=" ".join(
                         (
                             row.principle,
