@@ -24,6 +24,15 @@ def test_history_avoids_unused_triage_but_preserves_scoped_pages(monkeypatch):
 
         monkeypatch.setattr(alert_triage, name, counted)
 
+    group_sizes = []
+    original_cluster_impact = alert_triage._cluster_impact
+
+    def counted_impact(group):
+        group_sizes.append(len(group))
+        return original_cluster_impact(group)
+
+    monkeypatch.setattr(alert_triage, "_cluster_impact", counted_impact)
+
     with Session(engine) as db:
         owner = Tenant(external_id="history-owner", name="Owner")
         other = Tenant(external_id="history-other", name="Other")
@@ -69,6 +78,9 @@ def test_history_avoids_unused_triage_but_preserves_scoped_pages(monkeypatch):
         assert [row.title for row in later.items] == [f"Price condition {n}" for n in range(4, -1, -1)]
         assert later.offset == 20
         assert all(row.fingerprint != "history-102" for row in (*first.items, *later.items))
+    # Each projection evaluates its two-copy story, not the 24 distinct
+    # non-news alerts on either page.
+    assert group_sizes == [2, 2]
     assert observed[("_story_signature", "tracked_news")] == 4
     for name in ("_story_signature", "_direction_cap", "_genre_cap", "_evidence"):
         assert not observed[(name, "price_above")], observed
