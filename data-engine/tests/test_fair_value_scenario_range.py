@@ -155,3 +155,21 @@ def test_non_positive_base_expected_are_none_not_zero():
     out = choose(thesis, None, today=TODAY)
     assert out["base_value"] is None
     assert out["expected_value"] is None
+
+
+def test_stored_negative_expected_is_not_dressed_as_base():
+    # Esperado ponderado guardado -3,81 sin nota ni bruto: el base
+    # (15,63) NO sustituye al esperado como valor justo.
+    from app.services.fair_value_service import _base_expected, listed_value
+
+    payload = {"expected_value": -3.81, "base_value": 15.63}
+    assert listed_value(payload, fallback=payload) is None
+    assert listed_value({}, fallback=payload) is None
+    assert _base_expected(payload, 15.63, -3.81) == {
+        "base_value": 15.63, "expected_value": None,
+    }
+    # listed_share_values con esperado no positivo: tampoco cae al base.
+    listed = {"listed_share_values": {"expected": -3.81, "base": 15.63}}
+    assert listed_value(listed, fallback={"expected_value": 15.63}) is None
+    # Sin esperado (ausente, no retenido) el base histórico sigue valiendo.
+    assert listed_value({}, fallback={"base_value": 15.63}) == 15.63
