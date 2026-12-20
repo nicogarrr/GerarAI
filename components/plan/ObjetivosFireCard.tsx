@@ -80,6 +80,28 @@ export function ObjetivosFireCard({
     );
     const filas = useMemo(() => filasRebalanceo(deviations, patrimonio), [deviations, patrimonio]);
     const pct = (value: number) => f.formatPercent(value, { fromRatio: false, digits: 1 });
+    const horizonteNum = Number(horizonte);
+    // Años más allá del horizonte elegido no son una fecha útil («91 años»
+    // con 0 €/mes y horizonte de 20): se leen como «más de {horizonte}» y la
+    // conclusión accionable es la aportación necesaria en ese plazo.
+    const anosTexto = (anos: number | null) =>
+        anos === null || anos > horizonteNum
+            ? ti('plan.objetivos.beyondHorizon', { years: horizonte })
+            : String(anos);
+    const llegaEnHorizonte = resultado !== null && !resultado.alcanzado
+        && resultado.anosHastaObjetivo !== null
+        && resultado.anosHastaObjetivo <= horizonteNum;
+    // Supuestos editables tras la conclusión: en móvil la primera pantalla
+    // es el resultado accionable, no cinco campos.
+    const supuestos = (
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Campo label={ti('plan.objetivos.annualSpend', { currency })} value={gastoAnual} onChange={setGastoAnual} step="500" />
+            <Campo label={ti('plan.objetivos.withdrawalRate')} value={tasaRetirada} onChange={setTasaRetirada} step="0.25" />
+            <Campo label={ti('plan.objetivos.monthlyContribution', { currency })} value={aportacion} onChange={setAportacion} step="50" />
+            <Campo label={ti('plan.objetivos.expectedReturn')} value={rentabilidad} onChange={setRentabilidad} step="0.5" />
+            <Campo label={ti('plan.objetivos.horizonYears')} value={horizonte} onChange={setHorizonte} step="1" />
+        </div>
+    );
 
     return (
         <section
@@ -101,16 +123,23 @@ export function ObjetivosFireCard({
                 </details>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-                <Campo label={ti('plan.objetivos.annualSpend', { currency })} value={gastoAnual} onChange={setGastoAnual} step="500" />
-                <Campo label={ti('plan.objetivos.withdrawalRate')} value={tasaRetirada} onChange={setTasaRetirada} step="0.25" />
-                <Campo label={ti('plan.objetivos.monthlyContribution', { currency })} value={aportacion} onChange={setAportacion} step="50" />
-                <Campo label={ti('plan.objetivos.expectedReturn')} value={rentabilidad} onChange={setRentabilidad} step="0.5" />
-                <Campo label={ti('plan.objetivos.horizonYears')} value={horizonte} onChange={setHorizonte} step="1" />
-            </div>
-
             {resultado ? (
                 <>
+                    {!resultado.alcanzado ? (
+                        <p data-testid="objetivos-resumen" className="mt-3 text-sm text-gray-200">
+                            {llegaEnHorizonte
+                                ? ti('plan.objetivos.onTrack', {
+                                    monthly: f.formatMoney(Number(aportacion), currency),
+                                    years: String(resultado.anosHastaObjetivo),
+                                    horizon: horizonte,
+                                })
+                                : ti('plan.objetivos.shortfall', {
+                                    monthly: f.formatMoney(Number(aportacion), currency),
+                                    years: horizonte,
+                                    required: f.formatMoney(resultado.aportacionNecesariaMensual, currency),
+                                })}
+                        </p>
+                    ) : null}
                     <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <Stat size="sm" label={ti('plan.objetivos.target')} value={f.formatMoney(resultado.objetivo, currency)} />
                         <Stat
@@ -127,15 +156,12 @@ export function ObjetivosFireCard({
                         <Stat
                             size="sm"
                             label={ti('plan.objetivos.yearsToTarget')}
-                            value={
-                                resultado.anosHastaObjetivo === null
-                                    ? ti('plan.objetivos.beyondHorizon')
-                                    : String(resultado.anosHastaObjetivo)
-                            }
+                            value={anosTexto(resultado.anosHastaObjetivo)}
                         />
                     </div>
-                    <div className="mt-4 overflow-x-auto">
-                        <table className="w-full min-w-[480px] text-left text-sm">
+                    {supuestos}
+                    <div className="mt-4">
+                        <table className="w-full text-left text-[13px] sm:text-sm">
                             <thead>
                                 <tr className="text-gray-400">
                                     <th scope="col" className="py-2 pr-3 font-medium">{ti('plan.objetivos.scenario')}</th>
@@ -148,11 +174,7 @@ export function ObjetivosFireCard({
                                     <tr key={escenario.rentabilidadAnualPct} className="border-t border-gray-800">
                                         <td className="py-2 pr-3">{pct(escenario.rentabilidadAnualPct)}</td>
                                         <td className="py-2 pr-3">{f.formatMoney(escenario.patrimonioProyectado, currency)}</td>
-                                        <td className="py-2">
-                                            {escenario.anosHastaObjetivo === null
-                                                ? ti('plan.objetivos.beyondHorizon')
-                                                : escenario.anosHastaObjetivo}
-                                        </td>
+                                        <td className="py-2">{anosTexto(escenario.anosHastaObjetivo)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -160,14 +182,17 @@ export function ObjetivosFireCard({
                     </div>
                 </>
             ) : (
-                <p className="mt-4 text-sm text-gray-400">{ti('plan.objetivos.invalidInputs')}</p>
+                <>
+                    {supuestos}
+                    <p className="mt-4 text-sm text-gray-400">{ti('plan.objetivos.invalidInputs')}</p>
+                </>
             )}
 
             {filas.length > 0 ? (
                 <div className="mt-6">
                     <h3 className="text-sm font-semibold text-gray-100">{ti('plan.objetivos.rebalanceTitle')}</h3>
-                    <div className="mt-2 overflow-x-auto">
-                        <table className="w-full min-w-[560px] text-left text-sm">
+                    <div className="mt-2">
+                        <table className="w-full text-left text-[13px] sm:text-sm">
                             <thead>
                                 <tr className="text-gray-400">
                                     <th scope="col" className="py-2 pr-3 font-medium">{ti('plan.objetivos.asset')}</th>
