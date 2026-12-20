@@ -426,9 +426,19 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
         explain={dilutedPct !== null
           ? t('research.glance.sharesDilutedExplain', { pct: formatPercent(dilutedPct, { digits: 1, signDisplay: 'always' }) })
           : undefined}
-        note={keyStats.shares_diluted_as_of
-          ? t('research.glance.sharesDilutedNote', { date: formatMarketDate(keyStats.shares_diluted_as_of) })
-          : undefined}
+        note={[
+          keyStats.shares_diluted_as_of
+            ? t('research.glance.sharesDilutedNote', { date: formatMarketDate(keyStats.shares_diluted_as_of) })
+            : null,
+          // Media diluida MENOR que las en circulación de hoy: es la
+          // media de un ejercicio anterior al recuento de portada (p.
+          // ej. tras una ampliación), no el mismo recuento ni un error
+          // de signo. Sin decirlo, 300 M «diluidas» frente a 390 M en
+          // circulación se leía como contradicción.
+          dilutedPct !== null && dilutedPct < 0
+            ? t('research.glance.sharesDilutedBelowNote')
+            : null,
+        ].filter(Boolean).join(' · ') || undefined}
         value={formatCompact(keyStats.shares_diluted, { maximumFractionDigits: 1 })}
       />,
     );
