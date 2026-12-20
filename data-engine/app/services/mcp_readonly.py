@@ -55,11 +55,13 @@ from app.models.entities import (
 from app.services.mcp_account_output import ACCOUNT_OUTPUT_SCHEMAS
 from app.services.mcp_output_schemas import OUTPUT_SCHEMAS
 from app.services.mcp_solo_lectura import ErrorHerramienta, Herramienta, RegistroMCP
+from app.services.price_units import listing_price
 from app.services.screener_lenguaje_natural import (
     NaturalScreen,
     parse_natural_screen,
     run_natural_screen,
 )
+from app.valuation.currency import is_currency_code
 
 _TICKER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-^=]{0,19}$")
 _METRIC_RE = re.compile(r"^[a-z][a-z0-9_]{1,119}$")
@@ -250,13 +252,20 @@ def get_price_change(db: Session, arguments: dict) -> dict:
             "latest": _close_payload(company, latest),
             "note": f"Sin cierre registrado hace {days} dias o antes para comparar",
         }
-    change = (float(latest.close) / float(reference.close) - 1.0) * 100.0
-    return {
+    latest_price = listing_price(latest.close, quote_currency=latest.quote_currency, company=company)
+    reference_price = listing_price(reference.close, quote_currency=reference.quote_currency, company=company)
+    payload = {
         "ticker": company.ticker, "days_requested": days,
-        "change_percent": round(change, 2),
         "latest": _close_payload(company, latest),
         "reference": _close_payload(company, reference),
     }
+    if (latest_price is None or reference_price is None
+            or latest_price[1] != reference_price[1]
+            or not is_currency_code(latest_price[1], allow_subunits=False)):
+        return {**payload, "change_percent": None,
+                "note": "Cierres no comparables: moneda distinta o unidad no confirmada"}
+    change = (latest_price[0] / reference_price[0] - 1) * 100
+    return {**payload, "change_percent": float(round(change, 2))}
 
 
 def compare_companies(db: Session, arguments: dict) -> dict:
@@ -1145,8 +1154,10 @@ def build_registry(
         lambda args: get_price_history(db, args), _ticker_limit_schema(30, 60))
     add("consultar_variacion_precio",
         "Variación porcentual del cierre en los últimos N días naturales "
-        "(change_percent, con los cierres latest y reference usados). "
-        "change_percent null = no hay cierre de referencia registrado. "
+        "(change_percent: 10 = 10 %, con los cierres latest y reference usados). "
+        "Si la moneda se hereda de la ficha, no confirma la unidad del cierre. "
+        "Normaliza subunidades de la misma moneda sin aplicar FX. "
+        "change_percent null = faltan cierres o no son comparables. "
         "Solo lectura.",
         lambda args: get_price_change(db, args),
         _schema({"ticker": _TICKER_PROP,
