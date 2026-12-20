@@ -23,6 +23,7 @@ type Props = {
      *  cada fila declara también su peso sobre el neto y la tarjeta los
      *  escenarios −20 %/−40 % sobre el neto (lib/portfolio/net-risk). */
     netValue?: number | null;
+    valuationComplete?: boolean;
     equityValue?: number | null;
     /** Σ|posición| del motor: el bruto no se deriva del equity firmado. */
     grossExposureValue?: number | null;
@@ -37,7 +38,7 @@ type Props = {
  * posiciones con valor conocido sobre el bruto Σ|posición| (un corto
  * pesa en negativo y las magnitudes suman ~100 %); la caja va aparte.
  */
-export default function PortfolioAllocation({ holdings, cash, baseCurrency, netValue, equityValue, grossExposureValue, marginDebt }: Props) {
+export default function PortfolioAllocation({ holdings, cash, baseCurrency, netValue, equityValue, grossExposureValue, marginDebt, valuationComplete = true }: Props) {
     const chartColors = useChartColors();
     const ti = useT();
     const f = useFormat();
@@ -72,12 +73,13 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
     const slices = buildAllocationSlices(knownHoldings);
     const topSlice = slices[0] ?? null;
     // Las barras se normalizan sobre lo conocido, no sobre toda la cartera.
-    const concentrationSlice = missingCount === 0 && topSlice && topSlice.symbol !== CASH_SLICE_SYMBOL
+    const fullNet = valuationComplete && missingCount === 0;
+    const concentrationSlice = fullNet && topSlice && topSlice.symbol !== CASH_SLICE_SYMBOL
         && Math.abs(topSlice.percentage) >= 50 ? topSlice : null;
     // Riesgo sobre el neto: solo se pinta cuando hay deuda (sin deuda el
     // peso entre posiciones y el peso sobre el neto casi coinciden y la
     // segunda columna sería ruido) y el neto es positivo.
-    const risk = netRisk({ equityValue, grossExposureValue, cash, marginDebt, totalValue: netValue });
+    const risk = fullNet ? netRisk({ equityValue, grossExposureValue, cash, marginDebt, totalValue: netValue }) : null;
     const showNetRisk = risk !== null && risk.leveraged && risk.grossExposurePctNet !== null;
     const topWeightNet = concentrationSlice ? weightOnNet(concentrationSlice.value, netValue) : null;
 
@@ -138,6 +140,10 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                         })
                         : ti('portfolio.allocation.concentration', { symbol: concentrationSlice.symbol, pct: f.formatPercent(Math.abs(concentrationSlice.percentage), { fromRatio: false, digits: 1 }) })}
                 </p>
+            ) : null}
+
+            {!fullNet && (typeof marginDebt === 'number' ? marginDebt > 0 : typeof cash === 'number' && cash < 0) ? (
+                <p className="mt-3 text-sm text-gray-400">{ti('portfolio.allocation.netRiskIncomplete')}</p>
             ) : null}
 
             {showNetRisk && risk ? (

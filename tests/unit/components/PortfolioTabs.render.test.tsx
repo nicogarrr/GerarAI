@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 // periodo y no deben volver a pintarse (antes se repintaba todo «Resumen»
 // en cada clic: 11–14 ms frente a 4–5 ms en el banco, 60 posiciones). El
 // tearsheet vive en la pestaña Historial y no se monta en Resumen.
-const h = vi.hoisted(() => ({ summary: vi.fn(), notice: vi.fn(), allocation: vi.fn(), tearsheet: vi.fn(), chart: vi.fn() }));
+const h = vi.hoisted(() => ({ summary: vi.fn(), notice: vi.fn(), allocation: vi.fn(), tearsheet: vi.fn(), chart: vi.fn(), realAllocation: false }));
 vi.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(), usePathname: () => '/portfolio', useRouter: () => ({ refresh: vi.fn() }),
 }));
@@ -24,7 +24,13 @@ vi.mock('@/components/portfolio/PortfolioDataNotice', async (importOriginal) => 
     default: () => { h.notice(); return null; },
 }));
 vi.mock('@/components/portfolio/PortfolioSummary', () => ({ default: () => { h.summary(); return <div>summary</div>; } }));
-vi.mock('@/components/portfolio/PortfolioAllocation', () => ({ default: () => { h.allocation(); return null; } }));
+vi.mock('@/components/portfolio/PortfolioAllocation', async (importOriginal) => {
+    const { default: RealAllocation } = await importOriginal<typeof import('@/components/portfolio/PortfolioAllocation')>();
+    return { default: (props: React.ComponentProps<typeof RealAllocation>) => {
+        h.allocation();
+        return h.realAllocation ? <RealAllocation {...props} /> : null;
+    } };
+});
 vi.mock('@/components/portfolio/PortfolioTearsheet', () => ({ default: () => { h.tearsheet(); return null; } }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/RefreshPortfolioButton', () => ({ default: () => null }));
@@ -48,7 +54,7 @@ const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ 
 const base = { history: stream({ items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all' as const, offset: 0, limit: 50 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null), moves: stream(null), wealth: stream(null) };
 
 describe('Resumen: cambiar el periodo del gráfico', () => {
-    beforeEach(() => vi.clearAllMocks());
+    beforeEach(() => { vi.clearAllMocks(); h.realAllocation = false; });
     it('muestra un único patrimonio fechado antes de la navegación y recoge herramientas en Más', async () => {
         await act(async () => { render(<PortfolioTabs summary={{
             ...summary, equityValue: 9800, cash: 200, cashAsOf: '2026-09-25', positionsAsOf: '2026-12-15',
@@ -95,6 +101,27 @@ describe('Resumen: cambiar el periodo del gráfico', () => {
         expect(screen.getByTestId('portfolio-net-worth-breakdown')).not.toHaveTextContent('= patrimonio');
         expect(screen.getByText(/Aún no hay dos valoraciones verificables/)).toBeInTheDocument();
         expect(screen.queryByText(/^Valor actual:/)).not.toBeInTheDocument();
+    });
+
+    it.each(['ok', 'incomplete_fx'] as const)('asignación y margen respetan la cobertura del neto (%s)', async (status) => {
+        h.realAllocation = true;
+        await act(async () => { render(<PortfolioTabs {...base} scores={stream({ ...scores, history: undefined })} summary={{
+            ...summary, status, totalValue: 600, equityValue: 1000, cash: -400, marginDebt: 400,
+            grossExposureValue: 1000, holdings: [{ ...summary.holdings[0], symbol: 'TSTEU', value: 1000, quantity: 50 }],
+            positionsAsOf: '2026-12-18', cashAsOf: '2026-12-18', missingFx: [], valuationHold: [],
+        }} userId="u" />); });
+        expect(document.getElementById('portfolio-allocation-legend')).toHaveTextContent(/TSTEU.*100,0\s?%/);
+        const risk = screen.queryByTestId('allocation-net-risk');
+        const netWeight = screen.queryByTestId('allocation-net-weight-TSTEU');
+        if (status === 'ok') {
+            expect(risk).toHaveTextContent(/Exposición bruta: 167\s?%/);
+            expect(risk).toHaveTextContent(/caen 20\s?%/);
+            expect(netWeight).toHaveTextContent(/166,7\s?%/);
+        } else {
+            expect(risk).not.toBeInTheDocument();
+            expect(netWeight).not.toBeInTheDocument();
+            expect(screen.getByText(/No se muestra el riesgo sobre el patrimonio neto/)).toBeInTheDocument();
+        }
     });
 
     it('solo repinta el gráfico, no las métricas ni el donut', async () => {

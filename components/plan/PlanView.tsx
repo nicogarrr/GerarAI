@@ -358,9 +358,11 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
         portfolio_value_base: (value: unknown, record: DataRecord) => record.status === 'incomplete_fx'
             ? t('plan.partialPortfolio', { value: planMoney(value, record) })
             : planMoney(value, record),
-        current_weights: (value: unknown, record: DataRecord) => record.status === 'incomplete_fx'
-            ? t('plan.partialWeights')
-            : DETAIL_FORMAT.current_weights(value, record),
+        ...Object.fromEntries(['current_weights', 'current_weights_gross', 'deviations'].map(key => [
+            key, (value: unknown, record: DataRecord) => record.status === 'incomplete_fx'
+                ? t('plan.partialWeights')
+                : DETAIL_FORMAT[key](value, record),
+        ])),
     };
 
     const tickers = extractPlanTickers(initialDrift, initialPlan);

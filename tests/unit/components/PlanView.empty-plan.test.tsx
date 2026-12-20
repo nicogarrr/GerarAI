@@ -77,14 +77,27 @@ describe('PlanView sin plan configurado', () => {
         expect(out).not.toContain('Vista previa con tu cartera de hoy');
     });
 
-    it('con plan y sin FX identifica el subtotal y no publica los pesos parciales como pesos netos', () => {
-        const plan = { plan_exists: true, base_currency: 'EUR', monthly_contribution: 250, start_date: '2026-12-17' };
-        const drift = { plan_exists: true, status: 'incomplete_fx', base_currency: 'EUR',
-            portfolio_value_base: 3124, current_weights: { 'ticker:TSTEU': 33.61, 'asset_class:Cash': 66.39 } };
+    it.each(['incomplete_fx', 'ok'] as const)('Plan con objetivo y cobertura %s no confunde estimaciones parciales con desviación real', (status) => {
+        const target = { kind: 'ticker', label: 'TSTEU', target_pct: 25 };
+        const plan = { plan_exists: true, base_currency: 'EUR', monthly_contribution: 250, start_date: '2026-12-17', target_allocations: [target] };
+        const drift = { plan_exists: true, status, base_currency: 'EUR',
+            portfolio_value_base: 3124, current_weights: { 'ticker:TSTEU': 33.61, 'asset_class:Cash': 66.39 },
+            deviations: [{ ...target, current_pct: 33.61, deviation_pct: 8.61, within_band: false }] };
         const out = text(renderToStaticMarkup(<PlanView initialPlan={plan} initialContributions={[]} initialDrift={drift} />));
-        expect(out).toContain('Subtotal valorado');
-        expect(out).toContain('No disponible: faltan tipos de cambio.');
-        expect(out).not.toContain('33,6 %');
+        expect(out).toContain('TSTEU');
+        expect(out).toContain('25,00 %');
+        if (status === 'incomplete_fx') {
+            expect(out).toContain('Subtotal valorado');
+            expect(out).toContain('No disponible: faltan tipos de cambio.');
+            expect(out).not.toContain('33,61 %');
+            expect(out).not.toContain('8,61 %');
+            expect(out).not.toContain('Dentro de la banda');
+        } else {
+            expect(out).not.toContain('Subtotal valorado');
+            expect(out).toContain('33,61 %');
+            expect(out).toContain('8,61 %');
+            expect(out).toContain('Dentro de la banda');
+        }
     });
 
     it('con plan existente sigue pintando todas las secciones', () => {

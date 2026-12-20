@@ -521,6 +521,7 @@
     "positionOne": "position",
     "positionMany": "positions",
     "weightsNoteNet": "Weight across valued positions · in bold, weight on your net worth",
+    "netRiskIncomplete": "Risk relative to net worth is not shown because valuation is incomplete.",
     "netWeightTitle": "Weight on your net worth (debt deducted)",
     "concentrationNet": "{symbol} is {pct} of your positions and {netPct} of your net worth: more than your whole net worth rides on one company.",
     "netExposure": "Gross exposure: {grossPct} of your net worth · margin debt {debt} ({debtPct} of net).",
