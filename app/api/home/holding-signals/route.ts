@@ -9,7 +9,7 @@ import type { NextRequest } from 'next/server';
 // Mismo tope que la action: la URL es pública al cliente y no debe amplificar
 // una petición con cientos de símbolos.
 const MAX_SYMBOLS = 60;
-const FALLBACK: HoldingSignalsWithFailures = { fairValues: {}, fairValueAbsences: {}, fairValuesFailed: true, dca: null, dcaFailed: true };
+const FALLBACK: HoldingSignalsWithFailures = { fairValues: {}, fairValueAbsences: {}, fairValuesFailed: true, dca: null, dcaAbsences: {}, dcaFailed: true };
 
 /** Señales de posiciones del inicio (valor justo + nivel DCA): GET propio
  *  para correr EN PARALELO con las demás secciones (las server actions de un

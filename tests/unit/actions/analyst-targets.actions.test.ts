@@ -29,16 +29,18 @@ describe('getListingAnalystTargets', () => {
         expect(researchRequest).not.toHaveBeenCalled();
     });
 
-    it('quoteSymbol null explícito -> no se consulta nada (ticker desnudo = otro emisor)', async () => {
-        expect(await getListingAnalystTargets('ALM.MC', null)).toBeNull();
+    it('quoteSymbol null explícito -> terminal no_listing sin consultar (ticker desnudo = otro emisor)', async () => {
+        // Terminal con motivo, no null transitorio: reintentar no crea un
+        // listado verificado y la celda no debe ofrecer reintento.
+        expect(await getListingAnalystTargets('ALM.MC', null)).toMatchObject({ status: 'empty', mean: null, noteCode: 'no_listing' });
         expect(getResearchCompanyBasics).not.toHaveBeenCalled();
         expect(researchRequest).not.toHaveBeenCalled();
     });
 
-    it('omitido -> resuelve el listado via master; sin correspondencia -> null', async () => {
+    it('omitido -> resuelve el listado via master; sin correspondencia -> terminal no_listing', async () => {
         getResearchCompanyBasics.mockResolvedValue(null);
         quoteSymbolFor.mockReturnValue(null);
-        expect(await getListingAnalystTargets('ALM.MC')).toBeNull();
+        expect(await getListingAnalystTargets('ALM.MC')).toMatchObject({ status: 'empty', mean: null, noteCode: 'no_listing' });
         expect(researchRequest).not.toHaveBeenCalled();
     });
 
@@ -156,7 +158,7 @@ describe('getListingAnalystTargetsBatch', () => {
         expect(paths).toContain('/api/companies/BBB.MC/analyst-targets?budget_ms=5500');
     });
 
-    it('agregado presente pero símbolo sin listado verificado -> null sin consultar consenso; las demás filas entregan', async () => {
+    it('agregado presente pero símbolo sin listado verificado -> no_listing sin consultar consenso; las demás filas entregan', async () => {
         getResearchCompaniesBasics.mockResolvedValue({ AAA: { exchange: 'NASDAQ', currency: 'USD' } });
         quoteSymbolFor.mockImplementation((basics: unknown, ticker: string) => (basics ? ticker : null));
         researchRequest.mockResolvedValue({
@@ -164,7 +166,7 @@ describe('getListingAnalystTargetsBatch', () => {
         });
         const out = await getListingAnalystTargetsBatch([{ symbol: 'AAA' }, { symbol: 'NOPE' }]);
         expect(out['AAA:']).toMatchObject({ status: 'available', mean: 10 });
-        expect(out['NOPE:']).toBeNull();
+        expect(out['NOPE:']).toMatchObject({ status: 'empty', mean: null, noteCode: 'no_listing' });
         expect(researchRequest).toHaveBeenCalledTimes(1);
     });
 

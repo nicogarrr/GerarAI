@@ -31,7 +31,7 @@ export type ListingAnalystTargets = {
     source: string;
     note: string | null;
     /** Código estable de la nota (el front la traduce; `note` va en castellano). */
-    noteCode?: 'fetch_failed' | 'not_equity' | 'consensus_only' | 'no_targets' | 'with_press' | null;
+    noteCode?: 'fetch_failed' | 'not_equity' | 'consensus_only' | 'no_targets' | 'with_press' | 'no_listing' | null;
     /** Tipo de instrumento declarado por Yahoo cuando no es una acción. */
     instrumentType?: string | null;
 };
@@ -68,7 +68,11 @@ export async function getListingAnalystTargets(
     } else {
         listing = quoteSymbol;
     }
-    if (!listing) return null;
+    // Sin listado verificado no se consulta nada (un ticker desnudo puede
+    // ser otro emisor) y reintentar no lo arregla: estado terminal con
+    // motivo (`no_listing`), no el null transitorio que la celda pintaba
+    // como «no se pudo consultar» con botón de reintento inútil.
+    if (!listing) return noListingTargets();
     // Presupuesto TOTAL de la fila: resolver el listado (basics, hasta 4 s)
     // más la petición (6 s) sumaba ~10 s, por encima del aborto del lote
     // en cliente (8 s): la fila caía a timeout aunque el consenso llegara
@@ -122,6 +126,22 @@ async function fetchTargetsForListing(
     } catch {
         return null;
     }
+}
+
+/** Sin listado verificado: terminal honesto sin reintento (el consenso no
+ *  se consulta para no mezclar emisores; no es un fallo del proveedor). */
+function noListingTargets(): ListingAnalystTargets {
+    return {
+        status: 'empty',
+        mean: null,
+        currency: null,
+        firms: 0,
+        fetchedAt: null,
+        source: 'Yahoo Finance (no oficial), agregado de analistas',
+        note: null,
+        noteCode: 'no_listing',
+        instrumentType: null,
+    };
 }
 
 /** Parcial honesto de una fila sin consenso a tiempo (error + reintento
@@ -189,7 +209,7 @@ export async function getListingAnalystTargetsBatch(
         all.filter(([, item]) => item.quoteSymbol !== undefined).map(async ([key, item]) => [
             key,
             await withinItemBudget(
-                item.quoteSymbol ? fetchTargetsBounded(item.quoteSymbol, remainingMs) : Promise.resolve(null),
+                item.quoteSymbol ? fetchTargetsBounded(item.quoteSymbol, remainingMs) : Promise.resolve(noListingTargets()),
                 remainingMs(),
             ),
         ] as const),
@@ -220,7 +240,7 @@ export async function getListingAnalystTargetsBatch(
             const listing = quoteSymbolFor(basicsBySymbol[item.symbol] ?? null, item.symbol);
             return [key, listing
                 ? await withinItemBudget(fetchTargetsBounded(listing, remainingMs), remainingMs())
-                : null] as const;
+                : noListingTargets()] as const;
         }));
     })();
     const entries = [...await resolved, ...await unresolved];

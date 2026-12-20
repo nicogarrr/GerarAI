@@ -781,7 +781,11 @@
     "noMarginStale": "No margin vs price: stale thesis.",
     "noMarginOutOfBand": "No margin vs price: outside the sanity band (0.2×–5×).",
     "noMarginCurrency": "No margin vs price: currency differs from the price.",
-    "noMarginNoPrice": "No margin vs price: no comparable price."
+    "noMarginNoPrice": "No margin vs price: no comparable price.",
+    "dcaSlow": "DCA level taking a while; still computing",
+    "dcaSlowTitle": "The read is still running; if it does not arrive, it will be declared unavailable.",
+    "dcaNotTracked": "Not tracked for DCA",
+    "dcaNotTrackedTitle": "This security is not on the list the DCA engine evaluates."
   },
   "scoresExtra": {
     "cumulativeReturn": "Cumulative return",

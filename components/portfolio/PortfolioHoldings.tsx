@@ -385,7 +385,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
           </div>
           <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colSince')}</dt><dd className="text-gray-200">{f.formatDate(holding.firstBuyDate)}</dd></div>
           {showSignals ? (<>
-          <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} /></dd></div>
+          <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} slow={signals.slow} /></dd></div>
           <div className="flex items-start justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colFairValue')}</dt><dd><FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.fairValuesFailed} /></dd></div>
           <div className="flex items-center justify-between gap-2"><dt className="text-gray-500" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</dt><dd><AnalystTargetLine symbol={holding.symbol} currency={holding.nativeCurrency} referencePrice={holding.currentPrice !== null && holding.currentPrice > 0 ? holding.currentPrice : null} fxRates={fxRates} baseCurrency={holding.baseCurrency} /></dd></div>
           {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
@@ -488,7 +488,11 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
             en su «Detalle»: allí la etiqueta distingue cada línea.)
           */}
           {signals.signals === null ? (
-            <span className="text-sm text-gray-500">…</span>
+            signals.slow ? (
+              <span role="status" data-testid="dca-slow" className="text-sm text-gray-500" title={ti('portfolio.holdingSignals.dcaSlowTitle')}>{ti('portfolio.holdingSignals.dcaSlow')}</span>
+            ) : (
+              <span className="text-sm text-gray-500">…</span>
+            )
           ) : signals.dcaFailed && signals.fairValuesFailed ? (
             <span className="text-sm text-gray-500" title={ti('portfolio.holdingSignals.signalsUnavailableTitle')}>{ti('portfolio.holdingSignals.signalsUnavailable')}</span>
           ) : (

@@ -43,6 +43,26 @@ export type HoldingDcaLevel = {
     signalDate: string | null;
     color: string | null;
     fg: string | null;
+    /** El cierre usado supera la edad máxima del motor: el nivel no es actual. */
+    stale?: boolean;
+    /** Días desde el último cierre usado; null si el motor no lo declara. */
+    dataAgeDays?: number | null;
+};
+
+/** Por qué una posición no tiene nivel DCA, tal y como lo declara el motor
+ *  (`evaluation_status`/`evaluation_reason` de /api/watchlist/dca-signals).
+ *  Antes el mapeo lo descartaba y Cartera/Inicio pintaban «Sin nivel» para
+ *  todo: sin evaluar, omitido por historia insuficiente y evaluación fallida
+ *  se leían igual, y el motivo que la Watchlist sí enseña se perdía.
+ *  `not_tracked` lo añade la action: el símbolo ni figura en la lista que
+ *  evalúa el motor. */
+export type HoldingDcaAbsenceStatus =
+    | 'never_run' | 'job_failed' | 'skipped' | 'running' | 'pending' | 'unknown' | 'not_tracked';
+
+export type HoldingDcaAbsence = {
+    status: HoldingDcaAbsenceStatus;
+    /** Motivo del motor en crudo (código tipo `sin_datos` o texto); null si no lo da. */
+    reason: string | null;
 };
 
 /** Ausencia declarada de valor justo: el backend responde value=null con
@@ -61,6 +81,8 @@ export type HoldingSignals = {
     fairValues: Record<string, HoldingFairValue>;
     /** Ausencias con motivo por ticker (opcional: lecturas viejas sin él). */
     fairValueAbsences?: Record<string, HoldingFairValueAbsence>;
+    /** Ausencias DCA con motivo por ticker (opcional: lecturas viejas sin él). */
+    dcaAbsences?: Record<string, HoldingDcaAbsence>;
     /** null = motor DCA no disponible (endpoint ausente o caído): «sin nivel». */
     dca: Record<string, HoldingDcaLevel> | null;
 };
@@ -169,6 +191,38 @@ export function mapDcaSignals(raw: unknown): Record<string, HoldingDcaLevel> | n
             signalDate: typeof state.signal_date === 'string' ? state.signal_date : null,
             color: typeof state.color === 'string' ? state.color : null,
             fg: typeof state.fg === 'string' ? state.fg : null,
+            ...(state.stale === true ? { stale: true } : {}),
+            dataAgeDays: typeof state.data_age_days === 'number' && Number.isFinite(state.data_age_days)
+                ? state.data_age_days : null,
+        };
+    }
+    return out;
+}
+
+const DCA_ABSENCE_STATUSES: readonly HoldingDcaAbsenceStatus[] =
+    ['never_run', 'job_failed', 'skipped', 'running', 'pending', 'unknown'];
+
+/**
+ * Respuesta de /api/watchlist/dca-signals → ausencias con motivo por ticker:
+ * solo filas SIN nivel válido (una fila con nivel nunca es ausencia). El
+ * estado desconocido o ausente degrada a `never_run` si el motor no declara
+ * ninguno (backends antiguos) y a `unknown` si declara uno no reconocido o
+ * un `evaluated` sin nivel utilizable: nunca se inventa un motivo.
+ */
+export function mapDcaAbsences(raw: unknown): Record<string, HoldingDcaAbsence> {
+    const out: Record<string, HoldingDcaAbsence> = {};
+    if (!isRecord(raw) || !Array.isArray(raw.items)) return out;
+    for (const item of raw.items) {
+        if (!isRecord(item) || typeof item.symbol !== 'string') continue;
+        const state = isRecord(item.state) ? item.state : null;
+        if (state && typeof state.level === 'number' && typeof state.label === 'string') continue;
+        const declared = typeof item.evaluation_status === 'string' ? item.evaluation_status : null;
+        const status = DCA_ABSENCE_STATUSES.find((s) => s === declared)
+            ?? (declared === null ? 'never_run' : 'unknown');
+        out[item.symbol.toUpperCase()] = {
+            status,
+            reason: typeof item.evaluation_reason === 'string' && item.evaluation_reason.trim()
+                ? item.evaluation_reason.trim() : null,
         };
     }
     return out;

@@ -781,7 +781,11 @@
     "noMarginStale": "Sin margen vs precio: tesis antigua.",
     "noMarginOutOfBand": "Sin margen vs precio: fuera de la banda de cordura (0,2×–5×).",
     "noMarginCurrency": "Sin margen vs precio: divisa distinta a la del precio.",
-    "noMarginNoPrice": "Sin margen vs precio: sin precio comparable."
+    "noMarginNoPrice": "Sin margen vs precio: sin precio comparable.",
+    "dcaSlow": "Nivel DCA tardando; sigue calculándose",
+    "dcaSlowTitle": "La lectura sigue en curso; si no llega, se declarará no disponible.",
+    "dcaNotTracked": "Sin seguimiento DCA",
+    "dcaNotTrackedTitle": "Este valor no figura en la lista que evalúa el motor DCA."
   },
   "scoresExtra": {
     "cumulativeReturn": "Retorno acumulado",
