@@ -11,7 +11,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.source_urls import linkable_source_url
@@ -28,6 +28,14 @@ MAX_ITEMS = 8
 # (visit-baseline) y que el decaimiento de alertas (>30 dias no es
 # accionable).
 RECENT_WINDOW = timedelta(days=30)
+
+# Un hecho de un periodo terminado hace mas de dos anios que aparece por
+# primera vez es relleno historico (backfill), no una novedad desde la
+# ultima visita: ingerir hoy FY2019/FY2020 no lo convierte en dato nuevo.
+# Excepciones: su filing se publico despues de ``since`` (reexpresion que el
+# mercado conoce ahora, eje ``filed``) o ya existia ese metric+periodo antes
+# y esto es una revision de una cifra conocida.
+HISTORICAL_FACT_WINDOW = timedelta(days=730)
 
 _PERIOD_FY = re.compile(r"^FY\s*(\d{4})$", re.IGNORECASE)
 _PERIOD_Q = re.compile(r"^Q([1-4])\s*(\d{4})$", re.IGNORECASE)
@@ -101,6 +109,46 @@ def _previous_comparable(new_period: str, history: list[Any]) -> Any | None:
     return best
 
 
+def _period_end(period: str | None) -> date | None:
+    """Fecha fin del periodo de un hecho, en los formatos reales de ingesta."""
+    text = (period or "").strip()
+    if ":" in text:
+        end, _, _fp = text.rpartition(":")
+        try:
+            return date.fromisoformat(end.strip())
+        except ValueError:
+            return None
+    if m := _PERIOD_FY.match(text):
+        return date(int(m.group(1)), 12, 31)
+    if m := _PERIOD_Q.match(text):
+        quarter, year = int(m.group(1)), int(m.group(2))
+        month = quarter * 3
+        last_day = (31, 30, 30, 31)[quarter - 1]
+        return date(year, month, last_day)
+    return None
+
+
+def _fact_is_new(
+    metric: str,
+    period: str | None,
+    filed: date | datetime | None,
+    since: datetime,
+    existing_periods: set[tuple[str, str | None]],
+) -> bool:
+    """Novedad real desde ``since``, no relleno historico ingerido ahora."""
+    if filed is not None:
+        filed_day = filed.date() if isinstance(filed, datetime) else filed
+        return filed_day > since.date()
+    end = _period_end(period)
+    if end is None or end >= since.date() - HISTORICAL_FACT_WINDOW:
+        return True
+    return (metric, period) in existing_periods
+
+
+def _normalized(value: str | None) -> str:
+    return " ".join(re.findall(r"\w+", (value or "").casefold()))
+
+
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
@@ -112,62 +160,98 @@ def changes_since(
     now = _aware(now) if now is not None else datetime.now(UTC)
     # Solo recientes: ni referencia futura ni anterior a la ventana.
     since = min(max(since, now - RECENT_WINDOW), now)
-    docs = (
+    doc_rows = (
         db.execute(
             select(Document)
             .where(
                 Document.company_id == company_id,
                 Document.created_at > since,
                 or_(Document.published_at.is_(None), Document.published_at > since),
+                *tenant_filters(db, Document),
             )
-            .order_by(Document.created_at.desc())
-            .limit(MAX_ITEMS)
+            .order_by(Document.created_at.desc(), Document.id.desc())
         )
         .scalars()
         .all()
     )
-    docs_total = (
-        db.scalar(
-            select(func.count())
-            .select_from(Document)
-            .where(
-                Document.company_id == company_id,
-                Document.created_at > since,
-                or_(Document.published_at.is_(None), Document.published_at > since),
-                *tenant_filters(db, Document),
-            )
+    # El mismo documento ingerido dos veces (misma huella, URL o titular y
+    # fecha) es un documento nuevo, no dos: el total cuenta lo que se pinta.
+    docs: list[Document] = []
+    seen_docs: set[str] = set()
+    for doc in doc_rows:
+        key = (
+            f"checksum:{doc.checksum}"
+            if doc.checksum
+            else f"url:{doc.source_url.strip().casefold()}"
+            if doc.source_url and doc.source_url.strip()
+            else f"title:{_normalized(doc.title)}|{doc.published_at.date().isoformat() if doc.published_at else ''}"
         )
-        or 0
-    )
-    fact_rows = db.execute(
-        select(FinancialFact.metric, func.count())
+        if key in seen_docs:
+            continue
+        seen_docs.add(key)
+        docs.append(doc)
+    docs_total = len(docs)
+    raw_facts = db.execute(
+        select(
+            FinancialFact.metric,
+            FinancialFact.period,
+            FinancialFact.value,
+            FinancialFact.filed,
+        )
         .where(
             FinancialFact.company_id == company_id,
             FinancialFact.created_at > since,
             *tenant_filters(db, FinancialFact),
         )
-        .group_by(FinancialFact.metric)
-        .order_by(func.count().desc(), FinancialFact.metric)
-        .limit(MAX_ITEMS)
+        .order_by(FinancialFact.created_at.desc(), FinancialFact.id.desc())
     ).all()
-    facts_total = (
-        db.scalar(
-            select(func.count())
-            .select_from(FinancialFact)
-            .where(
-                FinancialFact.company_id == company_id,
-                FinancialFact.created_at > since,
-                *tenant_filters(db, FinancialFact),
-            )
-        )
-        or 0
-    )
+    # Solo hace falta saber que periodos ya existian si algun candidato es
+    # historico sin fecha de filing (revision frente a relleno).
+    existing_periods: set[tuple[str, str | None]] = set()
+    if any(
+        row.filed is None
+        and (_period_end(row.period) or since.date())
+        < since.date() - HISTORICAL_FACT_WINDOW
+        for row in raw_facts
+    ):
+        existing_periods = {
+            (metric, period)
+            for metric, period in db.execute(
+                select(FinancialFact.metric, FinancialFact.period)
+                .where(
+                    FinancialFact.company_id == company_id,
+                    FinancialFact.created_at <= since,
+                    FinancialFact.metric.in_({row.metric for row in raw_facts}),
+                    *tenant_filters(db, FinancialFact),
+                )
+                .distinct()
+            ).all()
+        }
+    # Dedupe por cifra exacta: la misma metrica+periodo+valor llegada por
+    # dos fuentes es un dato nuevo, no dos.
+    seen_facts: set[tuple[str, str | None, str]] = set()
+    counts: dict[str, int] = {}
+    for row in raw_facts:
+        if not _fact_is_new(row.metric, row.period, row.filed, since, existing_periods):
+            continue
+        key = (row.metric, row.period, str(row.value))
+        if key in seen_facts:
+            continue
+        seen_facts.add(key)
+        counts[row.metric] = counts.get(row.metric, 0) + 1
+    facts_total = sum(counts.values())
+    fact_rows = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:MAX_ITEMS]
     changes = (
         db.execute(
             select(ThesisChange)
-            .where(ThesisChange.company_id == company_id, ThesisChange.created_at > since)
-            .order_by(ThesisChange.created_at.desc())
-            .limit(MAX_ITEMS)
+            .where(
+                ThesisChange.company_id == company_id,
+                ThesisChange.created_at > since,
+                *tenant_filters(db, ThesisChange),
+            )
+            .order_by(ThesisChange.created_at.desc(), ThesisChange.id.desc())
+            # Margen para dedupe/agrupacion: el corte visible va despues.
+            .limit(MAX_ITEMS * 4)
         )
         .scalars()
         .all()
@@ -183,7 +267,7 @@ def changes_since(
                     "url": linkable_source_url(d.source_url),
                     "fecha": d.published_at.date().isoformat() if d.published_at else None,
                 }
-                for d in docs
+                for d in docs[:MAX_ITEMS]
             ],
         },
         "hechos": {
@@ -228,6 +312,7 @@ def _metric_changes(
             FinancialFact.created_at,
             FinancialFact.source_type,
             FinancialFact.accession_number,
+            FinancialFact.filed,
         )
         .where(
             FinancialFact.company_id == company_id,
@@ -237,10 +322,10 @@ def _metric_changes(
         )
         .order_by(FinancialFact.metric, *order)
     ).all()
-    new_by_metric: dict[str, Any] = {}
+    candidates: dict[str, list[Any]] = {}
     for row in new_rows:
-        new_by_metric.setdefault(row.metric, row)  # primera = top-1 de su metrica
-    if not new_by_metric:
+        candidates.setdefault(row.metric, []).append(row)
+    if not candidates:
         return []
     old_rows = db.execute(
         select(
@@ -252,7 +337,7 @@ def _metric_changes(
         )
         .where(
             FinancialFact.company_id == company_id,
-            FinancialFact.metric.in_(list(new_by_metric)),
+            FinancialFact.metric.in_(list(candidates)),
             FinancialFact.created_at <= since,
             *tenant_filters(db, FinancialFact),
         )
@@ -261,12 +346,24 @@ def _metric_changes(
     history: dict[str, list[Any]] = {}
     for row in old_rows:
         history.setdefault(row.metric, []).append(row)
+    existing_periods = {
+        (row.metric, row.period) for row in old_rows
+    }
     out: list[dict[str, Any]] = []
     for metric in metrics:
-        new = new_by_metric.get(metric)
+        hist = history.get(metric, [])
+        # Top-1 entre las novedades reales: un relleno historico ingerido
+        # despues no tapa el dato reciente de la misma metrica.
+        new = next(
+            (
+                row
+                for row in candidates.get(metric, [])
+                if _fact_is_new(metric, row.period, row.filed, since, existing_periods)
+            ),
+            None,
+        )
         if new is None:
             continue
-        hist = history.get(metric, [])
         # Revision del mismo periodo si existe (primera en el orden); si no, el
         # periodo inmediatamente anterior y comparable, nunca uno lejano.
         old = next((r for r in hist if r.period == new.period), None) or _previous_comparable(
@@ -317,7 +414,18 @@ def _project_changes(
         else {}
     )
     items: list[ChangeItem] = []
+    seen_changes: set[tuple[str, str, str]] = set()
     for orden, change in enumerate(changes):
+        # Fila exacta repetida (misma fecha, direccion y resumen): una vez,
+        # aunque no tenga puente a un evento que la agrupe.
+        exact_key = (
+            _aware(change.created_at).date().isoformat(),
+            change.impact_direction or "",
+            _normalized(change.summary),
+        )
+        if exact_key in seen_changes:
+            continue
+        seen_changes.add(exact_key)
         event = events.get(event_id_by_change.get(change.id))
         # Hecho antiguo ingerido ahora (relleno): no es un cambio reciente.
         if event is not None and _aware(event.date) <= since:
@@ -351,5 +459,5 @@ def _project_changes(
             "fuente_nombre": item.fuente_nombre,
             "tambien_en": item.tambien_en or None,
         }
-        for item in group_change_items(items)
+        for item in group_change_items(items)[:MAX_ITEMS]
     ]
