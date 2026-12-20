@@ -289,5 +289,14 @@ describe('filtro accionables por defecto (730 automáticas)', () => {
             .toEqual(['mine', 'unknown', 'auto-fired', 'auto-high-fired']);
         expect(filterAlerts(list, 'automatic', '', never)).toHaveLength(6);
         expect(filterAlerts(list, 'all', '', never)).toHaveLength(8);
+        // Conteos que cuadran (re-test 2026-12-20: 732 reglas): ninguna
+        // automática sin disparar ahora reaparece en Accionables, y
+        // accionables + automáticas plegadas = todas.
+        const actionable = filterAlerts(list, 'actionable', '', never);
+        const foldedAutomatic = filterAlerts(list, 'automatic', '', never)
+            .filter((a) => !actionable.some((b) => b._id === a._id));
+        expect(actionable.length + foldedAutomatic.length).toBe(list.length);
+        expect(foldedAutomatic.map((a) => a._id).sort())
+            .toEqual(['auto-critical', 'auto-high', 'auto-noise', 'auto-old']);
     });
 });

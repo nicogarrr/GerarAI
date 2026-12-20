@@ -918,26 +918,86 @@ def retry_failed_thesis_sync(job_id: int, db: Session = Depends(get_db)) -> dict
 @router.get("/principles/page")
 def principles_page(
     status: str | None = Query(default=None),
+    collection_id: int | None = Query(default=None, ge=1),
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
 ) -> dict:
-    statement = select(InvestmentPrinciple)
-    count = select(func.count()).select_from(InvestmentPrinciple).where(
-        *tenant_filters(db, InvestmentPrinciple)
-    )
+    """Cola de revisión de principios, con resumen accionable.
+
+    Re-test 2026-12-20: 3.194 pendientes en 64 páginas sin forma de saber
+    cuántos son duplicados semánticos ya marcados ni de revisar por
+    colección/fuente; cada duplicado ocupaba su tarjeta como si fuera un
+    principio nuevo. El resumen cuenta sobre TODA la cola filtrada por
+    estado (no solo la página): duplicados marcados, grupos canónicos
+    distintos y recuento por colección. Nada se auto-aprueba ni se oculta:
+    ``total`` sigue contando cada principio y el filtro por colección
+    solo acota la página. En ``proposed`` el orden agrupa por identidad
+    canónica (``canonical_principle_id``/``semantic_duplicate_of_id``)
+    para que los duplicados caigan contiguos y la UI pueda plegarlos
+    bajo un desplegable contable; el resto de estados conserva recencia.
+    """
+    tenant = tenant_filters(db, InvestmentPrinciple)
+    statement = select(InvestmentPrinciple).where(*tenant)
+    count = select(func.count()).select_from(InvestmentPrinciple).where(*tenant)
+    # Resumen y chips por colección: mismo estado, sin el filtro de
+    # colección (si lo llevara, elegir una colección borraría las demás
+    # opciones y sus conteos dejarían de cuadrar con la cola entera).
+    summary_filters = list(tenant)
     if status:
         statement = statement.where(InvestmentPrinciple.status == status)
         count = count.where(InvestmentPrinciple.status == status)
+        summary_filters.append(InvestmentPrinciple.status == status)
+    if collection_id is not None:
+        statement = statement.where(InvestmentPrinciple.collection_id == collection_id)
+        count = count.where(InvestmentPrinciple.collection_id == collection_id)
+    group_key = func.coalesce(
+        InvestmentPrinciple.canonical_principle_id,
+        InvestmentPrinciple.semantic_duplicate_of_id,
+    )
+    if status == "proposed":
+        statement = statement.order_by(
+            desc(func.coalesce(group_key, InvestmentPrinciple.id)),
+            desc(InvestmentPrinciple.created_at),
+            desc(InvestmentPrinciple.id),
+        )
+    else:
+        statement = statement.order_by(
+            desc(InvestmentPrinciple.created_at), desc(InvestmentPrinciple.id)
+        )
+    collection_counts = db.execute(
+        select(InvestmentPrinciple.collection_id, func.count())
+        .where(*summary_filters)
+        .group_by(InvestmentPrinciple.collection_id)
+    ).all()
     return {
         "items": [_principle(item) for item in db.scalars(
-            statement.order_by(desc(InvestmentPrinciple.created_at), desc(InvestmentPrinciple.id))
-            .limit(limit).offset(offset)
+            statement.limit(limit).offset(offset)
         ).all()],
         "total": db.scalar(count) or 0,
         "proposed_total": db.scalar(select(func.count()).select_from(InvestmentPrinciple)
                                     .where(InvestmentPrinciple.status == "proposed",
-                                           *tenant_filters(db, InvestmentPrinciple))) or 0,
+                                           *tenant)) or 0,
+        "queue_summary": {
+            "semantic_duplicate_total": db.scalar(
+                select(func.count()).select_from(InvestmentPrinciple).where(
+                    *summary_filters,
+                    InvestmentPrinciple.semantic_duplicate_of_id.is_not(None),
+                )
+            ) or 0,
+            "duplicate_group_total": db.scalar(
+                select(func.count(func.distinct(group_key)))
+                .select_from(InvestmentPrinciple)
+                .where(*summary_filters, group_key.is_not(None))
+            ) or 0,
+            "collection_counts": {
+                str(key): int(value)
+                for key, value in collection_counts if key is not None
+            },
+            "without_collection_total": sum(
+                int(value) for key, value in collection_counts if key is None
+            ),
+        },
     }
 
 
