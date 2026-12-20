@@ -485,14 +485,12 @@ def enqueue_strategy_lab() -> dict:
 
 
 def enqueue_benchmark_etfs_daily() -> dict:
-    """ETFs del panel de Estrategia a diario, solo con clave Tiingo.
+    """ETFs del panel de Estrategia a diario.
 
-    SPY (Yahoo) y DTB3 (FRED) ya entraban a diario sin clave, pero los
-    7 ETF de Tiingo solo si alguien encolaba el actor a mano: el panel
-    se quedo 13 dias atras (hasta el 7 dic) y la auditoria, manual o
-    semanal, solo podia juzgar datos viejos. Se encola una vez por
-    tenant CON clave BYOK guardada; sin clave no se llama a Tiingo ni
-    se inventa una de plataforma, y la pagina declara ese motivo.
+    Con clave Tiingo BYOK se encola por tenant con clave (Tiingo manda).
+    Sin ningun tenant con clave se encola UNA vez: la ingesta cae a Yahoo
+    sin clave, la misma fuente que ya alimenta SPY en la misma tabla, y
+    los 7 ETF dejan de quedar bloqueados envejeciendo (panel a 7 dic).
     """
     from app.core.database import SessionLocal
     from app.services.benchmark_etf_ingest import tenants_con_clave_tiingo
@@ -500,10 +498,11 @@ def enqueue_benchmark_etfs_daily() -> dict:
     with SessionLocal() as db:
         con_clave = set(tenants_con_clave_tiingo(db))
     contexts = tenant_contexts()
+    # Sin clave en ningun tenant: un solo encolado global (la tabla es
+    # global) para el respaldo Yahoo; con clave, solo los de la clave.
+    objetivos = [(t, u) for t, u in contexts if t in con_clave] or contexts[:1]
     queued = []
-    for tenant_id, user_id in contexts:
-        if tenant_id not in con_clave:
-            continue
+    for tenant_id, user_id in objetivos:
         message = coalesced_send(ingest_benchmark_etfs, tenant_id, user_id)
         entry = {"tenant_id": tenant_id, "user_id": user_id}
         if message is None:
