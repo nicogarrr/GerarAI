@@ -77,6 +77,16 @@ describe('Biblioteca: buscador', () => {
     expect(screen.queryByTestId('knowledge-fragment-search-error')).toBeNull();
   });
 
+  it('lanza fragmentos en paralelo con la lista, sin sumar esperas en serie', async () => {
+    let resolveLibrary: (value: unknown) => void = () => {};
+    library.mockReturnValue(new Promise((resolve) => { resolveLibrary = resolve; }));
+    const pending = Knowledge({ searchParams: Promise.resolve({ q: 'buffett' }) });
+    await vi.waitFor(() => expect(textSearch).toHaveBeenCalledTimes(1));
+    resolveLibrary({ ...base, documents: [doc(1, 'Carta 2019')], documentSearch: { query: 'buffett', total: 1 } });
+    render(await pending);
+    expect(screen.getAllByRole('link', { name: 'Carta 2019' }).length).toBeGreaterThan(0);
+  });
+
   it.each([
     ['es', 'No se pudieron cargar los fragmentos coincidentes', 'Reintentar'],
     ['en', 'Could not load matching passages', 'Retry'],
