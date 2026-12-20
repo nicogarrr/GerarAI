@@ -753,7 +753,7 @@ export async function reviseKnowledgePrincipleResult(principleId: number, formDa
 }
 
 export type LibraryIndexBackfillResult =
-  | { ok: true; documentsIndexed: number; chunksIndexed: number; chunksMissingAfter: number; errors: number; failedIds: string[] }
+  | { ok: true; documentsIndexed: number; chunksIndexed: number; chunksMissingAfter: number; errors: number; failedIds: string[]; alreadyRunning?: boolean }
   | { ok: false };
 
 /**
@@ -773,7 +773,7 @@ export async function backfillLibraryIndex(excludeIds: string[] = []): Promise<L
     const result = await researchRequest<{
       documents_indexed: number; chunks_indexed: number;
       chunks_missing_after: number; knowledge_chunks_missing_after?: number;
-      errors: number; error_document_ids?: string[];
+      errors: number; error_document_ids?: string[]; already_running?: boolean;
     }>(`/api/knowledge/index/backfill-missing${query}`, { method: 'POST', timeoutMs: 50_000 });
     revalidatePath('/knowledge');
     return {
@@ -787,6 +787,11 @@ export async function backfillLibraryIndex(excludeIds: string[] = []): Promise<L
       chunksMissingAfter: result.knowledge_chunks_missing_after ?? result.chunks_missing_after,
       errors: result.errors,
       failedIds: result.error_document_ids ?? [],
+      // Otro lote del mismo tenant sigue en el motor (p. ej. el de una
+      // pulsación cuyo cliente agotó los 50 s: el backend no lo cancela).
+      // Sin propagarlo, el bucle lo leía como «lote sin progreso» y paraba
+      // el drenaje con miles de pendientes aunque el lote vivo avanzara.
+      alreadyRunning: result.already_running === true,
     };
   } catch (error) {
     console.error('backfillLibraryIndex error:', error);
@@ -855,14 +860,21 @@ export async function searchResearchLibrary(input: {
   // híbrida pide al motor FTS + vector (con page_size 50 el vector
   // recuperaba 150 candidatos a hidratar) y un único timeout de 12 s
   // convertía cualquier saturación en «sin fragmentos». Ahora la
-  // híbrida va acotada (30 resultados, 6 s: el doble del presupuesto
-  // de latencia de /api/search) y, solo si agota ese presupuesto o el
-  // motor responde 504, se reintenta UNA vez en modo léxico/FTS sin
-  // vector (20 resultados, 4 s): las coincidencias exactas de texto,
-  // título y autor no dependen del índice semántico. Peor caso
-  // 10 s, por debajo de los 12 s anteriores, y nunca se apila una
-  // segunda híbrida sobre la primera, que el motor no cancela. Otros
-  // errores (filtros, contrato, 4xx/503) no se enmascaran degradando.
+  // híbrida va acotada (30 resultados, 5 s) y, si agota ese
+  // presupuesto o el motor responde un transitorio de saturación
+  // (502/503/504: admisión, pool o pasarela, con la cola de
+  // indexado compitiendo por la misma CPU), se reintenta UNA vez en
+  // modo léxico/FTS sin vector (20 resultados, 8 s, tras esperar el
+  // Retry-After acotado si lo hay): las coincidencias exactas de
+  // texto, título y autor no dependen del índice semántico y el FTS
+  // bajo saturación necesita más que los 4 s anteriores, que
+  // competían además con la híbrida abandonada que el motor no
+  // cancela. Peor caso ~15 s dentro del presupuesto de página de
+  // 60 s, en paralelo a la lista de documentos, y nunca se apila una
+  // segunda híbrida. Errores de contrato/filtros (400/401/403/404/
+  // 409/422), el 429 (reintentar dentro de su ventana alarga el
+  // bloqueo: las rechazadas también cuentan) y los fallos de red no
+  // se enmascaran degradando.
   const attempt = async (
     includeVector: boolean,
     pageSize: number,
@@ -894,15 +906,30 @@ export async function searchResearchLibrary(input: {
     result = await attempt(false, 30, 8_000);
   } else {
     try {
-      result = await attempt(true, 30, 6_000);
+      result = await attempt(true, 30, 5_000);
     } catch (error) {
       const timedOut = error instanceof ExternalAPIError
         && error.originalError instanceof DOMException
         && error.originalError.name === 'TimeoutError';
-      const gatewayTimeout = error instanceof AppError
-        && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 504;
-      if (!timedOut && !gatewayTimeout) throw error;
-      const lexical = await attempt(false, 20, 4_000);
+      const transientBusy = error instanceof AppError
+        && error.code === 'RESEARCH_API_ERROR'
+        && [502, 503, 504].includes(error.statusCode);
+      if (!timedOut && !transientBusy) throw error;
+      // Retry-After corto de admisión/pool (1-2 s): esperarlo evita
+      // lanzar el FTS contra la misma saturación que acaba de
+      // rechazar la híbrida. Acotado a 2 s: un Retry-After largo es
+      // una cola caída, no una espera, y el FTS puede responder ya.
+      const retryAfterSeconds = error instanceof AppError
+        && error.cause && typeof error.cause === 'object'
+        && 'retryAfterSeconds' in error.cause
+        ? Number((error.cause as { retryAfterSeconds?: unknown }).retryAfterSeconds)
+        : NaN;
+      if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+        await new Promise((resolve) => setTimeout(
+          resolve, Math.min(retryAfterSeconds, 2) * 1_000,
+        ));
+      }
+      const lexical = await attempt(false, 20, 8_000);
       result = {
         ...lexical,
         retrieval: {
