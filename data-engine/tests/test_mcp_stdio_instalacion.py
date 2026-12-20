@@ -1,5 +1,6 @@
 """Puente stdio e instalacion en 1 clic del MCP (sin red)."""
 import base64
+import http.client
 import importlib.util
 import json
 import pathlib
@@ -132,6 +133,37 @@ def test_stdio_check_rechaza_ping_sin_envelope_y_no_intenta_listado(capsys):
     assert stdio.check("https://gerarai.es/api/mcp", "fixture", opener=opener) == 1
     captured = capsys.readouterr()
     assert captured.out == "" and "ping MCP" in captured.err
+
+
+@pytest.mark.parametrize(("method", "expected_diagnostic"), [
+    ("ping", "No se pudo verificar el ping MCP."),
+    ("tools/list", "El ping MCP respondió, pero tools/list no devolvió herramientas utilizables."),
+])
+@pytest.mark.parametrize("failure", [http.client.InvalidURL, http.client.IncompleteRead, RuntimeError])
+def test_stdio_check_controla_excepcion_de_sonda(method, expected_diagnostic, failure, capsys):
+    calls = []
+
+    def opener(request, timeout):
+        message = json.loads(request.data)
+        calls.append(message["method"])
+        if message["method"] == method:
+            raise failure(b"fixture innocua")
+        return FakeResponse({"jsonrpc": "2.0", "id": 1, "result": {}})
+
+    assert stdio.check("https://fixture.invalid/mcp", "fixture", opener=opener) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith(expected_diagnostic)
+    assert "innocua" not in captured.err and "Traceback" not in captured.err
+    assert calls == (["ping"] if method == "ping" else ["ping", "tools/list"])
+
+
+def test_stdio_check_no_intercepta_interrupciones():
+    def opener(request, timeout):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        stdio.check("https://fixture.invalid/mcp", "fixture", opener=opener)
 
 
 def test_deep_links_cursor_y_vscode_llevan_la_config():

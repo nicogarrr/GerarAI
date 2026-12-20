@@ -116,14 +116,22 @@ def _check_result(message: object, expected_id: int) -> dict | None:
     return result if isinstance(result, dict) else None
 
 
+def _diagnostic_probe(url: str, token: str, method: str, request_id: int, opener=None) -> dict | None:
+    # La frontera de --check no copia ni rastros de excepciones del transporte
+    # (p. ej. InvalidURL), ni datos de una respuesta inesperada. No cambia
+    # forward para stdio normal ni intercepta interrupciones del proceso.
+    try:
+        response = forward(url, token, {"jsonrpc": "2.0", "id": request_id, "method": method}, opener=opener)
+        return _check_result(response, request_id)
+    except Exception:
+        return None
+
+
 def check(url: str, token: str, opener=None) -> int:
-    ping = forward(url, token, {"jsonrpc": "2.0", "id": 1, "method": "ping"}, opener=opener)
-    if _check_result(ping, 1) is None:
+    if _diagnostic_probe(url, token, "ping", 1, opener) is None:
         print("No se pudo verificar el ping MCP. Revisa la URL, la clave y el estado del servicio.", file=sys.stderr)
         return 1
-    listing = forward(
-        url, token, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, opener=opener)
-    result = _check_result(listing, 2)
+    result = _diagnostic_probe(url, token, "tools/list", 2, opener)
     tools = result.get("tools") if result is not None else None
     if not isinstance(tools, list) or not tools or any(
         not isinstance(tool, dict) or not isinstance(tool.get("name"), str) or not tool["name"].strip()
