@@ -278,3 +278,22 @@ def test_benchmark_fx_before_first_comparable_return_is_not_required(db):
     assert result["currency_converted"] is False
     assert result["observations"] == len(portfolio)
     assert result["alpha_annualized"] is None
+
+
+@pytest.mark.parametrize(("listing_unit", "close_unit"), [("USD", "EUR"), ("EUR", None)])
+def test_stored_benchmark_unverified_currency_cannot_generate_alpha(db, listing_unit, close_unit):
+    company = _spy(db)
+    company.currency = listing_unit
+    _flat_prices(db, company, 62, 0.001)
+    start = date(2026, 1, 1)
+    _fx_usd_eur(db, start=start, days=62)
+    row = db.query(MarketPrice).filter_by(company_id=company.id, date=start + timedelta(days=30)).one()
+    row.quote_currency = close_unit
+    db.commit()
+
+    portfolio = {start + timedelta(days=i): 0.002 for i in range(1, 62)}
+    result = PortfolioIntelligenceService()._benchmark_comparison(db, portfolio, start)
+
+    assert result["status"] == "missing_benchmark"
+    assert result["currency_converted"] is False
+    assert result["alpha_annualized"] is None

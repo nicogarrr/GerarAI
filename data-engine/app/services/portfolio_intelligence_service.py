@@ -211,17 +211,29 @@ def _benchmark_prices(db: Session, cutoff: date, symbol: str = "SPY") -> list[An
     """Serie de un componente: la del master si existe con precios; si no, Yahoo."""
     benchmark = db.scalar(select(Company).where(Company.ticker == symbol))
     if benchmark is not None:
-        # Solo date/adj_close (como el SimpleNamespace del camino live):
+        # Columnas de cierre y su unidad, sin hidratar entidades:
         # hidratar MarketPrice entero costaba ~1250 entidades por llamada y
         # _beta y _benchmark_comparison llaman cada una (medido 2026-10-31).
         stored = list(
             db.execute(
-                select(MarketPrice.date, MarketPrice.adj_close)
+                select(MarketPrice.date, MarketPrice.adj_close, MarketPrice.quote_currency)
                 .where(MarketPrice.company_id == benchmark.id, MarketPrice.date >= cutoff)
                 .order_by(MarketPrice.date)
             ).all()
         )
         if stored:
+            expected_unit = (COMPONENTS[symbol].currency, 1)
+            # La ficha solo acredita filas antiguas sin unidad declarada.
+            # Un cierre explícitamente en otra moneda (o subunidad) invalida
+            # la serie; no se le aplica el FX del catálogo por su ticker.
+            if any(
+                normalize_currency(
+                    benchmark.currency if row.quote_currency is None else row.quote_currency
+                ) != expected_unit
+                for row in stored
+                if row.adj_close and row.adj_close > 0
+            ):
+                return []
             return stored
     # SPY se pide con un solo argumento: los tests históricos inyectan
     # ``_live_benchmark_prices`` con esa firma (conftest) y la comparativa
