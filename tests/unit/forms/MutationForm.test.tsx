@@ -102,6 +102,64 @@ describe('MutationForm con resultado tipado (carril B)', () => {
         expect(action).toHaveBeenCalledTimes(2);
     });
 
+    it('retries the failed diary submission once without replaying a successful save', async () => {
+        const action = vi.fn(async (_data: FormData) => ({ ok: true }))
+            .mockRejectedValueOnce(new Error('fetch failed'));
+        render(
+            <MutationForm action={action} preserveInputsOnError resetOnSuccess successMessage="Guardado">
+                <label>Motivo<textarea name="rationale" defaultValue="Mi borrador" /></label>
+                <button type="submit">Guardar</button>
+            </MutationForm>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+        await screen.findByRole('alert');
+        expect(m.showError.mock.calls[0][1].successMessage).toBeUndefined();
+        const retry: () => Promise<void> = m.showError.mock.calls[0][1].onRetry;
+        await act(retry);
+        await waitFor(() => expect(m.success).toHaveBeenCalledOnce());
+        expect(action.mock.calls[1][0].get('rationale')).toBe('Mi borrador');
+        await act(retry);
+        expect(action).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not send a newer diary draft from an obsolete retry notice', async () => {
+        const action = vi.fn(async (_data: FormData) => ({ ok: true }))
+            .mockRejectedValueOnce(new Error('fetch failed'));
+        render(
+            <MutationForm action={action} preserveInputsOnError resetOnSuccess successMessage="Guardado">
+                <label>Motivo<textarea name="rationale" defaultValue="Anterior" /></label>
+                <button type="submit">Guardar</button>
+            </MutationForm>,
+        );
+        const button = screen.getByRole('button', { name: 'Guardar' });
+        fireEvent.click(button);
+        await screen.findByRole('alert');
+        const retry: () => Promise<void> = m.showError.mock.calls[0][1].onRetry;
+        fireEvent.change(screen.getByRole('textbox', { name: 'Motivo' }), { target: { value: 'Nuevo' } });
+        fireEvent.click(button);
+        await waitFor(() => expect(m.success).toHaveBeenCalledOnce());
+        expect(action.mock.calls[1][0].get('rationale')).toBe('Nuevo');
+        await act(retry);
+        expect(action).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not retry after leaving the form', async () => {
+        const action = vi.fn(async (_data: FormData) => ({ ok: true }))
+            .mockRejectedValueOnce(new Error('fetch failed'));
+        const { unmount } = render(
+            <MutationForm action={action} preserveInputsOnError>
+                <input name="rationale" defaultValue="Mi borrador" />
+                <button type="submit">Guardar</button>
+            </MutationForm>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+        await screen.findByRole('alert');
+        const retry: () => Promise<void> = m.showError.mock.calls[0][1].onRetry;
+        unmount();
+        await act(retry);
+        expect(action).toHaveBeenCalledOnce();
+    });
+
     it('un throw sigue yendo al error inline clasificado', async () => {
         renderForm(async () => { throw new Error('fetch failed'); });
         fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));

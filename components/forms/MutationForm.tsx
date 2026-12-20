@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { startTransition, useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
@@ -28,18 +28,21 @@ export function MutationForm({
   const locale = useLocale();
   const resolvedSuccessMessage = successMessage ?? t('auth.fields.defaultSuccess');
   const formRef = useRef<HTMLFormElement>(null);
-  const lastFormData = useRef<FormData | null>(null);
+  const lastAttempt = useRef<symbol | null>(null);
   const submissionInFlight = useRef(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+
+  useEffect(() => () => { lastAttempt.current = null; }, []);
 
   async function submit(formData: FormData) {
     if (isPending || (preserveInputsOnError && submissionInFlight.current)) return;
     // On the opt-in path a second submit can arrive before React commits
     // the pending render. Claim the operation synchronously, including retries.
     if (preserveInputsOnError) submissionInFlight.current = true;
-    lastFormData.current = formData;
+    const attempt = Symbol();
+    lastAttempt.current = attempt;
     setError(null);
     setSuccess(null);
     setIsPending(true);
@@ -72,12 +75,12 @@ export function MutationForm({
       // mensaje inline sin añadir nada.
       const cause = classifyError(err);
       if (cause === 'offline' || cause === 'rate_limited' || cause === 'stale' || cause === 'duplicate') {
+        // submit validates the result and owns the success toast.
         showErrorToast(err, {
           onRetry: async () => {
-            const payload = lastFormData.current;
-            if (payload) await submit(payload);
+            // A retry belongs to its failed attempt, not the latest draft.
+            if (lastAttempt.current === attempt) await submit(formData);
           },
-          successMessage: resolvedSuccessMessage,
         });
       }
     } finally {
