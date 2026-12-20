@@ -590,3 +590,70 @@ def test_public_valuation_uses_stored_quote_and_value_provenance(db, monkeypatch
     db.commit()
     model_only = asyncio.run(request()).json()["data"]
     assert "thesis" not in model_only and model_only["currency"] == "EUR"
+
+
+def test_public_agent_contract_examples_and_empty_semantics_over_http(db, monkeypatch):
+    import asyncio
+    from contextlib import nullcontext
+
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from app.api.routes import public_api as routes
+    from app.core import rate_limit
+    from app.schemas.public_v1 import PublicScreenMatchesResponse, PublicThesisResponse
+
+    _, key = _key(db, scopes=["screener:read", "thesis:read", "valuation:read"])
+    db.add_all([
+        SavedScreen(id=1, tenant_id=1, name="No matches", criteria=[], active=True),
+        SavedScreen(id=2, tenant_id=2, name="Private", criteria=[], active=True),
+        ThesisVersion(tenant_id=1, company_id=1, status="published", version=1, thesis_markdown="# Publicada", executive_summary="Publicada"),
+        ThesisVersion(tenant_id=1, company_id=1, status="draft", version=2, thesis_markdown="# Borrador", executive_summary="Borrador"),
+    ])
+    db.flush()
+    model = ValuationModel(tenant_id=1, company_id=1, model_type="standard_dcf")
+    db.add(model)
+    db.flush()
+    db.add(ValuationOutput(tenant_id=1, valuation_model_id=model.id, scenario="base", value_per_share=42))
+    db.commit()
+
+    async def record(*_args, **_kwargs):
+        return 1, 12, False
+
+    monkeypatch.setattr(routes, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    app = FastAPI()
+    app.include_router(routes.public_router)
+
+    async def requests():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            client.headers["Authorization"] = f"Bearer {key}"
+            return [await client.get(path) for path in (
+                "/api/v1/openapi.json?format=raw",
+                "/api/v1/screener/screens/1/matches",
+                "/api/v1/screener/screens/2/matches",
+                "/api/v1/companies/ACME/thesis",
+                "/api/v1/companies/ACME/thesis?include_markdown=true",
+                "/api/v1/companies/ACME/valuation",
+            )]
+
+    spec, empty, hidden, thesis, markdown, valuation = asyncio.run(requests())
+    assert [r.status_code for r in (spec, empty, hidden, thesis, markdown, valuation)] == [200, 200, 404, 200, 200, 200]
+    schemas = spec.json()["components"]["schemas"]
+    example = schemas["PublicScreenMatchesResponse"]["example"]["data"]
+    assert example["returned"] == min(example["limit"], example["total"] - example["offset"])
+    assert example["next_offset"] == example["offset"] + example["returned"]
+    scenarios = schemas["PublicValuationResponse"]["example"]["data"]["thesis"]
+    expected = sum(scenarios[f"{s}_value"] * p for s, p in scenarios["scenario_probabilities"].items())
+    assert scenarios["expected_value"] == pytest.approx(expected)
+
+    page = PublicScreenMatchesResponse.model_validate(empty.json()).data
+    assert (page.matches, page.total, page.returned, page.has_more, page.next_offset) == ([], 0, 0, False, None)
+    assert hidden.json()["error"]["code"] == "not_found"
+    assert PublicThesisResponse.model_validate(thesis.json()).data.version == 1
+    assert "markdown" not in thesis.json()["data"]
+    assert markdown.json()["data"]["markdown"] == "# Publicada"
+    value = valuation.json()["data"]
+    assert value["currency"] is None
+    assert value["model_outputs"][0]["value_currency"] is None
+    assert value["thesis"]["current_price"] is None

@@ -153,18 +153,18 @@ class PublicCompaniesResponse(_Envelope):
 class PublicThesisValuation(BaseModel):
     version: int
     rating: str | None
-    current_price: float | None
+    current_price: float | None = Field(description="Precio guardado en la tesis; no es una cotización en directo. null si no consta.")
     price_currency: str | None = Field(description="Moneda registrada de la cotización usada; null si se desconoce.")
     price_as_of: str | None = Field(description="Fecha de esa cotización (AAAA-MM-DD); no es la fecha de edición.")
     value_currency: str | None = Field(description="Moneda registrada de los escenarios por acción de la tesis.")
     bear_value: float | None
     base_value: float | None
     bull_value: float | None
-    expected_value: float | None
+    expected_value: float | None = Field(description="Valor esperado almacenado, no recalculado por la API; null si no consta.")
     margin_of_safety: float | None = Field(
         description="Fracción (0.25 = 25 %), no porcentaje.")
     scenario_probabilities: JsonValue = Field(
-        description="Probabilidades por escenario tal como las guarda la tesis.")
+        description="Probabilidades guardadas; pueden faltar o no cuadrar. No se validan ni se renormalizan en este endpoint.")
     updated_at: str | None
 
 
@@ -173,7 +173,7 @@ class PublicModelOutput(BaseModel):
     model_type: str | None
     value_per_share: float | None
     value_currency: str | None = Field(description="Moneda registrada de value_per_share para este resultado.")
-    equity_value: float | None
+    equity_value: float | None = Field(description="Valor del patrimonio del modelo, no valor por acción.")
     margin_of_safety: float | None
     updated_at: str | None
 
@@ -204,7 +204,7 @@ class PublicValuationResponse(_Envelope):
                 "version": 3, "rating": "buy", "current_price": 500.0,
                 "price_currency": "USD", "price_as_of": "2026-12-14", "value_currency": "USD",
                 "bear_value": 380.0, "base_value": 560.0, "bull_value": 680.0,
-                "expected_value": 552.0, "margin_of_safety": 0.094,
+                "expected_value": 554.0, "margin_of_safety": 0.09747,
                 "scenario_probabilities": {"bear": 0.2, "base": 0.55, "bull": 0.25},
                 "updated_at": "2026-12-15T08:00:00+00:00",
             },
@@ -225,7 +225,7 @@ class PublicThesis(BaseModel):
     name: str | None
     version: int
     status: str
-    rating: str | None
+    rating: str | None = Field(description="Veredicto guardado de esa versión publicada, no una recomendación actual.")
     executive_summary: str | None
     hypothesis: str | None
     catalysts: JsonValue
@@ -433,9 +433,9 @@ class PublicScreen(BaseModel):
     ranking_formula: str | None
     ranking_direction: str | None
     active: bool
-    last_run_at: str | None
+    last_run_at: str | None = Field(description="Fecha de la última ejecución; null si no consta.")
     matches_count: int = Field(ge=0)
-    matches_api_path: str
+    matches_api_path: str = Field(description="Ruta de la API v1 para consultar las coincidencias activas de este screener.")
 
 
 class PublicScreensPage(BaseModel):
@@ -470,13 +470,13 @@ class PublicScreenSummary(BaseModel):
     name: str
     active: bool
     criteria: JsonValue
-    last_run_at: str | None
+    last_run_at: str | None = Field(description="Fecha de la última ejecución; null si no consta.")
 
 
 class PublicScreenMatch(BaseModel):
     ticker: str
     name: str | None
-    result: JsonValue
+    result: JsonValue = Field(description="Resultado guardado en la ejecución del screener, no una medición en directo.")
     first_matched_at: str | None
     last_matched_at: str | None
     api_path: str
@@ -484,13 +484,13 @@ class PublicScreenMatch(BaseModel):
 
 class PublicScreenMatchesPage(BaseModel):
     screen: PublicScreenSummary
-    matches: list[PublicScreenMatch]
+    matches: list[PublicScreenMatch] = Field(description="Coincidencias activas en esta página, por ticker; [] si no hay filas.")
     total: int = Field(ge=0, description="Coincidencias activas totales.")
-    returned: int = Field(ge=0)
+    returned: int = Field(ge=0, description="Número de filas de esta página, no el total.")
     limit: int = Field(ge=1, le=500)
     offset: int = Field(ge=0)
     has_more: bool
-    next_offset: int | None
+    next_offset: int | None = Field(description="Offset siguiente solo si has_more es verdadero. null si no queda otra página.")
     source: Literal["GerarAI"]
     api_path: str
 
@@ -512,7 +512,7 @@ class PublicScreenMatchesResponse(_Envelope):
                 "last_matched_at": "2026-12-15T08:00:00+00:00",
                 "api_path": "/api/v1/companies/MSFT",
             }],
-            "total": 12, "returned": 1, "limit": 100, "offset": 0,
+            "total": 12, "returned": 1, "limit": 1, "offset": 0,
             "has_more": True, "next_offset": 1, "source": "GerarAI",
             "api_path": "/api/v1/screener/screens/5/matches",
         },
