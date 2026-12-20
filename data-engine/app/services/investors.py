@@ -11,13 +11,12 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -28,7 +27,6 @@ from app.services.manager_holding_ingestion_service import (
     REVIEWED_MANAGERS,
     SOURCE,
     ManagerHoldingIngestionService,
-    _latest_accession,
     public_coverage,
     verification_status,
 )
@@ -163,31 +161,43 @@ def _latest_summaries(
     by_id = {m.id: m for m in managers if m.last_report_date is not None}
     if not by_id:
         return {}
-    grouped: dict[int, list[Any]] = defaultdict(list)
-    for row in db.execute(
+    # Group positions per filing in SQL, then keep the winning filing for
+    # each manager. Python receives one summary per manager, not all rows.
+    filings = (
         select(
-            ManagerHolding.manager_id,
-            ManagerHolding.report_date,
-            ManagerHolding.accession_number,
-            ManagerHolding.filing_date,
-            ManagerHolding.value_usd_thousands,
+            ManagerHolding.manager_id.label("manager_id"),
+            ManagerHolding.accession_number.label("accession"),
+            func.max(ManagerHolding.filing_date).label("filed_at"),
+            func.count().label("positions"),
+            func.count(ManagerHolding.value_usd_thousands).label("priced_positions"),
+            func.sum(ManagerHolding.value_usd_thousands).label("value"),
         ).where(
             ManagerHolding.manager_id.in_(list(by_id)),
             *tenant_filters(db, ManagerHolding),
         )
         .join(FundManager, FundManager.id == ManagerHolding.manager_id)
         .where(ManagerHolding.report_date == FundManager.last_report_date)
-    ):
-        grouped[row.manager_id].append(row)
-    summaries: dict[int, tuple[int, float | None]] = {}
-    for manager_id, rows in grouped.items():
-        accession = _latest_accession(rows)
-        view = [r for r in rows if r.accession_number == accession]
-        values = [r.value_usd_thousands for r in view if r.value_usd_thousands is not None]
-        summaries[manager_id] = (
-            len(view), float(sum(values, Decimal(0))) if values and len(values) == len(view) else None,
+        .group_by(ManagerHolding.manager_id, ManagerHolding.accession_number)
+        .subquery()
+    )
+    ranked = select(
+        filings,
+        func.row_number().over(
+            partition_by=filings.c.manager_id,
+            # MAX ignores NULL; NULLS LAST matches Python's date.min fallback.
+            order_by=(filings.c.filed_at.desc().nulls_last(), filings.c.accession.desc()),
+        ).label("rank"),
+    ).subquery()
+    return {
+        row.manager_id: (
+            row.positions,
+            float(row.value) if row.priced_positions == row.positions else None,
         )
-    return summaries
+        for row in db.execute(
+            select(ranked.c.manager_id, ranked.c.positions, ranked.c.priced_positions, ranked.c.value)
+            .where(ranked.c.rank == 1)
+        )
+    }
 
 
 def list_investors(db: Session) -> dict[str, Any]:
