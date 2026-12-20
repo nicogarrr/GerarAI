@@ -23,7 +23,20 @@ describe('sondeo de mercados en directo', () => {
         setVisibility('visible');
     });
 
-    it('sondea cada minuto con la pestaña visible', async () => {
+    it('al recuperar la conexión solo actualiza la pestaña visible y no duplica peticiones', async () => {
+        setVisibility('hidden');
+        render(<LocaleProvider locale="es"><LiveMarketsPanel initial={null} /></LocaleProvider>);
+        await act(async () => { window.dispatchEvent(new Event('online')); });
+        expect(mocks.getLiveMarketGroup).not.toHaveBeenCalled();
+        setVisibility('visible');
+        await act(async () => {
+            window.dispatchEvent(new Event('online'));
+            window.dispatchEvent(new Event('online'));
+        });
+        expect(mocks.getLiveMarketGroup.mock.calls).toEqual([['indice', true]]);
+    });
+
+    it('sondea cada 30 segundos con la pestaña visible', async () => {
         render(<LocaleProvider locale="es"><LiveMarketsPanel initial={null} /></LocaleProvider>);
         // Dos minutos en dos pasos con las microtareas drenadas: en una sola
         // llamada síncrona el segundo tick llega con la primera lectura aún
@@ -33,7 +46,7 @@ describe('sondeo de mercados en directo', () => {
         await act(async () => { vi.advanceTimersByTime(60_000); });
         expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(2);
         // Solo el grupo visible: las demás pestañas no se sondean.
-        expect(mocks.getLiveMarketGroup.mock.calls).toEqual([['indice'], ['indice']]);
+        expect(mocks.getLiveMarketGroup.mock.calls).toEqual([['indice', true], ['indice', true]]);
     });
 
     it('una petición pendiente no se duplica en el siguiente minuto', async () => {

@@ -15,7 +15,7 @@ import { cache } from 'react';
 import { cachedFetch } from '@/lib/cache/memoryTTL';
 import { createNegativeCache } from '@/lib/cache/negative-cache';
 import { isTransientHttpStatus, isTransientUpstreamError } from '@/lib/market/upstream-transient';
-import { mapBackendYahooQuote, sanitizeFinnhubQuote, type ProviderQuotePayload, type SanitizedQuote } from '@/lib/market/quote-freshness';
+import { classifyQuoteKind, mapBackendYahooQuote, sanitizeFinnhubQuote, type ProviderQuotePayload, type SanitizedQuote } from '@/lib/market/quote-freshness';
 
 import { env } from '@/lib/env';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -717,6 +717,12 @@ export async function getStockQuote(symbol: string): Promise<StockQuote | null> 
         },
         45,
     );
+    // Los 45 s de caché pueden cruzar la apertura, el cierre o el límite intradía.
+    if (quote?.t != null) {
+        const kind = classifyQuoteKind(quote.t);
+        if (kind === 'stale') return null;
+        if (kind !== quote.kind) return { ...quote, kind };
+    }
     return quote ?? null;
 }
 

@@ -67,7 +67,7 @@ describe('getLiveMarketGroup', () => {
         expect(cacheArgs[0][0]).toBe('live-markets:v4:indices');
         expect(cacheArgs[1][0]).toBe('live-markets:v4:divisas');
         expect(cacheArgs[0][2]).toBe(25);
-        expect(cacheArgs[0][3]).toEqual({ staleSeconds: 600, refreshAheadRatio: 0.8 });
+        expect(cacheArgs[0][3]).toEqual({ staleSeconds: 600, waitForRefresh: false, refreshAheadRatio: 0.8 });
     });
 
     it('EUR/USD en Divisas es la referencia BCE (Frankfurter), nunca el intradía de Yahoo', async () => {

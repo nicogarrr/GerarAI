@@ -259,7 +259,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
         loadingRef.current.add(kind);
         setLoadingGroups(new Set(loadingRef.current));
         try {
-            const next = await getLiveMarketGroup(kind);
+            const next = await getLiveMarketGroup(kind, true);
             // Also guard old cached/all-null responses during a rolling update.
             if (!hasLiveQuotes(next)) throw new Error('live_quotes_unavailable');
             cacheRef.current = mergeLiveGroupsCache(cacheRef.current, next);
@@ -321,9 +321,11 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
             if (document.visibilityState === 'visible') void loadGroup(active);
         };
         document.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('online', onVisible);
         return () => {
             clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('online', onVisible);
         };
     }, [active, loadGroup]);
 
@@ -337,7 +339,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
             <div className="flex items-center justify-between gap-2 text-sm text-gray-500">
                 <span role="status" aria-live="polite">
                     {!activeEntry
-                        ? (refreshing ? t('common.states.loading') : t('markets.live.providerUnavailable'))
+                        ? (refreshing ? t('common.states.loading') : hasAnyData ? '' : t('markets.live.providerUnavailable'))
                         : fetchedAt
                             ? t('markets.live.updatedAt', { time: timeFormatter.format(fetchedAt) })
                             : t('markets.live.noTime')}

@@ -12,8 +12,8 @@
  * Semantica de mercado cerrado: una cotizacion vieja no es "actual", es el
  * ULTIMO CIERRE FECHADO - dato legitimo si se etiqueta como cierre.
  *
- * - 'live':   mercado abierto y `t` dentro de la sesion regular de hoy.
- * - 'close':  `t` cae DENTRO de la sesion regular de la ultima sesion
+ * - 'live':   sesión regular en curso, con un máximo de 20 min de antigüedad.
+ * - 'close':  `t` corresponde al último minuto o subasta de la última sesión
  *             completada (noche, finde, pre-market). Dato correcto, pero
  *             es un cierre, no "ahora".
  * - 'stale':  mas viejo que la ultima sesion (p.ej. cache de ayer servida
@@ -113,6 +113,8 @@ function lastCompletedSessionWindowMs(now: EtParts): { openMs: number; closeMs: 
 
 /** Gracia tras el cierre para el print de la subasta (backend: 5 min). */
 const CLOSE_GRACE_MS = 5 * 60 * 1000;
+// Mismo umbral de retraso intradía que extended_quote_service.py.
+const MAX_LIVE_AGE_MS = 20 * 60_000;
 
 function inRegularWindow(tMs: number, openMs: number, closeMs: number): boolean {
     return tMs >= openMs && tMs <= closeMs + CLOSE_GRACE_MS;
@@ -151,7 +153,7 @@ export function isLatestSessionClose(priceDate: string | null | undefined, nowMs
 }
 
 export function classifyQuoteKind(tSeconds: number, nowMs: number = Date.now()): QuoteKind {
-    if (!Number.isFinite(tSeconds) || tSeconds <= 0) return 'stale';
+    if (!Number.isFinite(tSeconds) || tSeconds <= 0 || !Number.isFinite(nowMs)) return 'stale';
     const tMs = tSeconds * 1000;
     // Owner policy: no weekend exception to the strict 24-hour ceiling.
     if (nowMs - tMs > 24 * 60 * 60 * 1000) return 'stale';
@@ -165,19 +167,19 @@ export function classifyQuoteKind(tSeconds: number, nowMs: number = Date.now()):
         if (nowMs >= openMs && nowMs < closeMs) {
             // Sesion en curso: solo vale un print regular de ESTA sesion
             // (un premercado de hoy o un post de ayer no son «ahora»).
-            return inRegularWindow(tMs, openMs, closeMs) ? 'live' : 'stale';
+            return nowMs - tMs <= MAX_LIVE_AGE_MS && inRegularWindow(tMs, openMs, closeMs) ? 'live' : 'stale';
         }
         if (nowMs >= closeMs) {
             // Tras el cierre: solo el print regular de hoy es el cierre
             // fechado; el post-cierre es sesion extendida, no cierre.
-            return inRegularWindow(tMs, openMs, closeMs) ? 'close' : 'stale';
+            return inRegularWindow(tMs, closeMs - 60_000, closeMs) ? 'close' : 'stale';
         }
     }
     // Pre-market, overnight o fin de semana: referencia = ventana regular
     // de la ultima sesion completada. Un print extendido de hoy (o el
     // post de ayer) queda fuera y el cierre oficial datado ocupa la celda.
     const last = lastCompletedSessionWindowMs(now);
-    return inRegularWindow(tMs, last.openMs, last.closeMs) ? 'close' : 'stale';
+    return inRegularWindow(tMs, last.closeMs - 60_000, last.closeMs) ? 'close' : 'stale';
 }
 
 /** Fecha de sesion ET (YYYY-MM-DD) de una cotizacion, para etiquetar el cierre. */

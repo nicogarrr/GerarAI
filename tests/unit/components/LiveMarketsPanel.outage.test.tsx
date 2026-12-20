@@ -45,7 +45,7 @@ describe('LiveMarketsPanel total outage', () => {
         render(<LiveMarketsPanel initial={initial} />);
         expect(screen.getAllByText(/Proveedor de cotizaciones no disponible/).length).toBeGreaterThan(0);
         expect(screen.queryByText(/Actualizado a las/)).not.toBeInTheDocument();
-        expect(screen.queryByText('No hay datos disponibles ahora. Se reintenta cada minuto.')).not.toBeInTheDocument();
+        expect(screen.queryByText('No hay datos disponibles ahora. Se reintenta cada 30 segundos.')).not.toBeInTheDocument();
     });
 
     it('accepts partial success with N/D rows and clears the warning on recovery', async () => {

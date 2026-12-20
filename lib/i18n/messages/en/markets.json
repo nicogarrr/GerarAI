@@ -29,20 +29,20 @@
         "changeBase": "vs {date} close",
         "undatedPrice": "No provider date: not shown as a current price",
         "updatedAt": "Updated at {time} (Madrid time) · Yahoo Finance",
-        "lastFailed": " · the last update failed; retrying every minute",
+        "lastFailed": " · the last update failed; retrying every 30 seconds",
         "refresh": "Refresh now",
-        "groupEmpty": "Data is not available right now. Retrying every minute.",
+        "groupEmpty": "Data is not available right now. Retrying every 30 seconds.",
         "searchLabel": "Search this markets list",
         "searchPlaceholder": "Search by name or symbol…",
         "searchEmpty": "No results for “{query}” in this list.",
-        "footer": "Yahoo Finance, except EUR/USD: ECB daily reference (Frankfurter · ECB rates). Provider timestamps are shown in Madrid time. Older quotes may reflect a market close or a feed delay. The panel refreshes every minute. This is not official market data and is not meant for trading with guarantees.",
+        "footer": "Yahoo Finance, except EUR/USD: ECB daily reference (Frankfurter · ECB rates). Provider timestamps are shown in Madrid time. Older quotes may reflect a market close or a feed delay. The visible tab checks every 30 seconds. Provider updates may be less frequent. This is not official market data and is not meant for trading with guarantees.",
         "tableCaption": "Quotes: {group}",
         "columns": {
             "instrument": "Instrument",
             "price": "Price",
             "change": "Change"
         },
-        "providerUnavailable": "Quote provider unavailable. Retrying every minute.",
+        "providerUnavailable": "Quote provider unavailable. Retrying every 30 seconds.",
         "instruments": {
             "000001ss": "Shanghai Composite",
             "399001sz": "Shenzhen Component",
@@ -260,7 +260,7 @@
     },
     "metaTitle": "Markets",
     "metaDescription": "Indices, futures, IBEX 35 stocks, commodities and currencies with the source-reported time and age of each quote.",
-    "pageDescription": "Indices, futures, stocks, commodities and currencies, updated every minute.",
+    "pageDescription": "Indices, futures, stocks, commodities and currencies, updated every 30 seconds.",
     "quote": {
         "pre": "Pre-market",
         "post": "After hours",

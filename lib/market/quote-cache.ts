@@ -214,7 +214,7 @@ export function createQuoteCache(options: QuoteCacheOptions = {}): QuoteCache {
     /** Registra el resultado UNA vez (solo quien hizo el fetch real o su timeout). */
     const settle = (key: string, rawAttempt: QuoteFetchAttempt, at: number): CachedQuote => {
         const attempt = sanitizeAttempt(rawAttempt);
-        if (!attempt.fetchFailed && attempt.quote && classifyQuoteKind(attempt.quote.t ?? 0, at) !== 'stale') {
+        if (!attempt.fetchFailed && attempt.quote && attempt.quote.t !== null && classifyQuoteKind(attempt.quote.t, at) === attempt.quote.kind) {
             entries.set(key, { quote: attempt.quote, fetchedAt: at });
             failureMarks.delete(key);
             evictEntryOverflow();
@@ -244,7 +244,7 @@ export function createQuoteCache(options: QuoteCacheOptions = {}): QuoteCache {
             const t0 = now();
             const hit = entries.get(key);
             // Revalidación con el reloj ACTUAL: TTL y frescura de sesión.
-            if (hit && t0 - hit.fetchedAt <= ttlMs && hit.quote.t !== null && classifyQuoteKind(hit.quote.t, t0) !== 'stale') {
+            if (hit && t0 - hit.fetchedAt <= ttlMs && hit.quote.t !== null && classifyQuoteKind(hit.quote.t, t0) === hit.quote.kind) {
                 return Promise.resolve({ quote: hit.quote, fetchFailed: false, retryAfterSeconds: null, fetchedAt: hit.fetchedAt, saturated: false });
             }
             if (hit) entries.delete(key);

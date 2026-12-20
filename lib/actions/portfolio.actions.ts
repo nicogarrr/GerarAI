@@ -20,6 +20,7 @@ import { partitionSettledRefreshes } from '@/lib/portfolio/refresh-settled';
 import { importRejection, type ImportRejection } from '@/lib/portfolio/import-rejection';
 import { transactionCurrencyCode } from '@/lib/portfolio/transaction-currency';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
+import { sanitizeFinnhubQuote, sessionDateEt } from '@/lib/market/quote-freshness';
 import { ledgerRejection } from '@/lib/portfolio/ledger-rejection';
 import { aggregatedUnitCost, unverifiedCostBasis, type UnverifiedCostBasis } from '@/lib/portfolio/cartera-canonical';
 import { allocationWeightBySymbol } from '@/lib/portfolio-allocation';
@@ -43,7 +44,7 @@ function invalidatePortfolioReads(userId: string): void {
     }
 }
 
-async function getQuote(symbol: string): Promise<{ c: number } | null> {
+async function getQuote(symbol: string) {
     try {
         if (!FINNHUB_API_KEY) return null;
         // Timeout por carrera y NO por signal: pasar `signal` al fetch
@@ -60,11 +61,13 @@ async function getQuote(symbol: string): Promise<{ c: number } | null> {
             ),
         ]);
         if (!response.ok) return null;
-        return await response.json();
+        const quote = sanitizeFinnhubQuote(await response.json());
+        if (!quote?.t || quote.c == null || quote.c <= 0) return null;
+        return { c: quote.c, asOf: sessionDateEt(quote.t) };
     } catch (error) {
         // El simbolo llega del cliente: se pasa como argumento separado, nunca
         // dentro de la cadena de formato (CodeQL js/format-string).
-        console.error('Error fetching quote for', symbol, error);
+        console.error('Error fetching quote for', symbol, error instanceof Error ? error.name : 'Error');
         return null;
     }
 }
@@ -972,7 +975,7 @@ export type PortfolioPriceRefreshResult =
  */
 export async function refreshPortfolioHoldings(holdings: PortfolioHolding[]): Promise<PortfolioPriceRefreshResult> {
     const user = await requireAuthenticatedUser();
-    const symbols = holdings.map((holding) => holding.symbol);
+    const symbols = [...new Set(holdings.map((holding) => holding.symbol))];
     if (symbols.length === 0) {
         // Cartera vacía: no es un error. Antes se lanzaba ValidationError y en
         // producción Next oculta el mensaje de los errores de server action,
@@ -990,7 +993,7 @@ export async function refreshPortfolioHoldings(holdings: PortfolioHolding[]): Pr
             if (!quote?.c) return { symbol, written: false };
             await researchRequest('/api/portfolio/prices', {
                 method: 'PATCH',
-                body: jsonBody({ ticker: symbol, price: quote.c }),
+                body: jsonBody({ ticker: symbol, price: quote.c, as_of: quote.asOf }),
             });
             return { symbol, written: true };
         }),
