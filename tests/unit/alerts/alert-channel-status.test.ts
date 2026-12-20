@@ -302,8 +302,8 @@ describe('inactiveChannelReasons: solo motivos accionables por el usuario', () =
         expect(inactiveChannelReasons(summary).map((entry) => entry.channel)).toEqual(['email', 'push']);
         expect(inactiveChannelReasons(summary).map((entry) => entry.reason)).toEqual(['disabled', 'devices']);
         expect(inactiveChannelReasons(summary).map((entry) => entry.step)).toEqual([
-            { labelKey: 'alerts.form.channelStepEnable', href: '#canales-entrega' },
-            { labelKey: 'alerts.push.enable', href: '#canales-entrega' },
+            { labelKey: 'alerts.form.channelStepEnable', href: '/settings/conexiones#canales-entrega' },
+            { labelKey: 'alerts.push.enable', href: '/settings/conexiones#canales-entrega' },
         ]);
     });
 
