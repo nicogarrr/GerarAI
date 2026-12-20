@@ -137,7 +137,16 @@ OUTPUT_SCHEMAS = {
     "consultar_tesis": {
         "type": "object",
         "oneOf": [
-            _object({**_THESIS, "hypothesis": _OPT_TEXT, "invalidation_criteria": {"type": ["array", "null"]}}),
+            _object({
+                **_THESIS, "hypothesis": _OPT_TEXT, "invalidation_criteria": {"type": ["array", "null"]},
+                "official_evidence": _object({
+                    "baseline": {"enum": ["recorded", "not_recorded"],
+                                 "description": "Foto de hechos oficiales al generar esta versión, no datos de hoy."},
+                    "sources": _array(_object({
+                        "source_type": _TEXT, "fact_count": _INT, "latest_filed": {**_OPT_TEXT, "format": "date"},
+                    })),
+                }),
+            }),
             _object({"ticker": _TEXT, "thesis": {"type": "null"}, "note": _TEXT}),
         ],
     },
