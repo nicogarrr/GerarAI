@@ -69,6 +69,36 @@ describe('drainLibraryBackfill', () => {
         expect(result.batches).toBe(3);
     });
 
+    it('un lote vivo ajeno se espera sondeando, no para el drenaje', async () => {
+        // El backend no cancela el lote de una pulsación que agotó su
+        // presupuesto en el cliente: la siguiente pulsación recibía
+        // alreadyRunning y el bucle lo leía como «sin progreso».
+        const run = batches([
+            { ok: true, chunksIndexed: 0, chunksMissingAfter: 900, alreadyRunning: true },
+            { ok: true, chunksIndexed: 0, chunksMissingAfter: 600, alreadyRunning: true },
+            { ok: true, chunksIndexed: 300, chunksMissingAfter: 300 },
+            { ok: true, chunksIndexed: 300, chunksMissingAfter: 0 },
+        ]);
+        const sleeps: number[] = [];
+        const result = await drainLibraryBackfill(
+            run, undefined, 25, async (ms) => { sleeps.push(ms); },
+        );
+        expect(run).toHaveBeenCalledTimes(4);
+        expect(sleeps).toHaveLength(2);
+        expect(result).toEqual({ ok: true, chunksIndexed: 600, chunksMissingAfter: 0, batches: 2, failedDocuments: 0 });
+    });
+
+    it('si el lote ajeno nunca termina, devuelve los pendientes sin colgarse', async () => {
+        const run = batches([
+            { ok: true, chunksIndexed: 0, chunksMissingAfter: 900, alreadyRunning: true },
+        ]);
+        const result = await drainLibraryBackfill(run, undefined, 25, async () => {});
+        expect(result.ok).toBe(true);
+        expect(result.chunksMissingAfter).toBe(900);
+        expect(result.batches).toBe(0);
+        expect(run.mock.calls.length).toBeGreaterThan(1);
+    });
+
     it('respeta el tope de lotes', async () => {
         let remaining = 10_000;
         const run = vi.fn(async (): Promise<BackfillBatchResult> => {
