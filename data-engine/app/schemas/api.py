@@ -2189,7 +2189,9 @@ class PortfolioDailyChangeOut(BaseModel):
     daily_return: float
     amount_base: float
     base_currency: str
-    pricing_coverage: float
+    # null: cobertura parcial sin un denominador verificable. Nunca es 0 % por defecto.
+    pricing_coverage: float | None
+    coverage_status: Literal["complete", "partial_unquantified"]
     net_external_flow_base: float
     is_today: bool
 

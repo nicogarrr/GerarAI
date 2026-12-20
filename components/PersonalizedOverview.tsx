@@ -743,7 +743,8 @@ function TodayPriority({
         const dc = portfolioDailyChange;
         const isToday = dc.isToday && dc.snapshotDate === todayMadrid;
         const coverage = dc.pricingCoverage;
-        const coverageNote = typeof coverage !== 'number' || !Number.isFinite(coverage) || coverage < 0 || coverage > 1
+        const coverageNote = dc.coverageStatus === 'partial_unquantified'
+            || typeof coverage !== 'number' || !Number.isFinite(coverage) || coverage < 0 || coverage > 1
             ? t('home.changes.portfolioCoverageUnavailable')
             : coverage < 1
                 ? t('home.changes.portfolioCoverage', { pct: formatPercent(coverage, { digits: 0 }) })
