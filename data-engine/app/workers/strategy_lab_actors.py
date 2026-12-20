@@ -10,7 +10,6 @@ holdout sigue sin reintentos ni programacion: una sola vez por huella.
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import dramatiq
@@ -46,14 +45,13 @@ def evaluar_holdout_lab(nombre: str, tenant_id: int | None = None, user_id: str 
 def ejecutar_lote_lab(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
     """Corre el lote de estrategias del tenant (veredictos de /propicks/estrategias).
 
-    A diferencia del POST /runs manual, el lote programado exige el flag
-    a 1 tanto al encolarse como al ejecutarse. Con datos
-    pendientes el runner devuelve ``datos_pendientes`` y tampoco escribe:
-    la pagina sigue declarando que falta, sin veredicto inventado.
+    Igual que el POST /runs manual, sin flag: exigirlo solo aqui dejaba
+    la pagina sin veredicto salvo clic, porque el flag nace a 0. Con
+    datos pendientes el runner devuelve ``datos_pendientes`` y tampoco
+    escribe: la pagina sigue declarando que falta, sin veredicto
+    inventado. El flag sigue gateando solo los prerregistros.
     """
     actor_name = "ejecutar_lote_lab"
-    if os.getenv("CAVAAI_ENABLE_STRATEGY_LAB") != "1":
-        return {"estado": "desactivada", "actor": actor_name, "tenant_id": tenant_id}
     from app.services.strategy_lab_runner import ejecutar_lote
 
     try:
