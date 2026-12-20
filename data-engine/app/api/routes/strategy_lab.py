@@ -24,10 +24,10 @@ from app.core.tenancy import tenant_filters
 from app.core.ui_errors import ui_error
 from app.models.strategy_lab_preregistration import StrategyLabPreregistration
 from app.models.strategy_lab_verdict import StrategyLabVerdict
+from app.services.benchmark_etf_ingest import tenant_tiene_clave_tiingo
 from app.services.strategy_lab_comparison import compare_verdicts
 from app.services.strategy_lab_data_quality import ticker_report, universe_report
 from app.services.strategy_lab_prereg import registrar
-from app.services.benchmark_etf_ingest import tenant_tiene_clave_tiingo
 from app.services.strategy_lab_runner import VERSION, cargar_panel, ejecutar_lote, panel_resumen
 from app.services.strategy_lab_universe import point_in_time_universe
 

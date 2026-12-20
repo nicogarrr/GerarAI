@@ -74,7 +74,9 @@ def test_proyeccion_abierta_no_carga_caducados_seguros_pero_historial_si():
     from sqlalchemy.orm import Session
 
     from app.api.routes.alerts import (
-        _visible_alerts, alert_inbox, open_alerts_count,
+        _visible_alerts,
+        alert_inbox,
+        open_alerts_count,
     )
     from app.models.entities import Base, ResearchAlert
 
