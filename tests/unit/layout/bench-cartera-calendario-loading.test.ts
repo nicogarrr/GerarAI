@@ -36,9 +36,11 @@ describe('esqueletos propios de calendario y acciones corporativas', () => {
 
     it('las valoraciones de cartera se cargan lazy al acercarse al viewport', () => {
         const wrapper = readFileSync('components/portfolio/PortfolioValuationSummaryGrid.tsx', 'utf8');
-        expect(wrapper).toContain("dynamic(\n  () => import('@/components/research/ValuationSummaryGrid')");
-        expect(wrapper).toContain('ssr: false');
-        expect(wrapper).toContain('<LazyMount rootMargin="400px"');
+        expect(wrapper).toContain("from '@/components/research/LazyValuationSummaryGrid'");
+        const lazy = readFileSync('components/research/LazyValuationSummaryGrid.tsx', 'utf8');
+        expect(lazy).toContain("dynamic(\n  () => import('@/components/research/ValuationSummaryGrid')");
+        expect(lazy).toContain('ssr: false');
+        expect(lazy).toContain('<LazyMount rootMargin="400px"');
         const page = readFileSync('app/(root)/portfolio/page.tsx', 'utf8');
         expect(page).toContain("from '@/components/portfolio/PortfolioValuationSummaryGrid'");
         expect(page).not.toContain("from '@/components/research/ValuationSummaryGrid'");
