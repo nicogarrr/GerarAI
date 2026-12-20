@@ -731,19 +731,19 @@ describe('displaySeverity: dirección manda sobre materialidad', () => {
   });
 });
 
-describe('orden determinista: ámbito de cartera, severidad, peso, fecha', () => {
-  it('fuera de cartera va agrupado después de tus posiciones, sin perder severidad', () => {
+describe('orden determinista: severidad, ámbito de cartera, peso, fecha', () => {
+  it('la crítica fuera de cartera va delante de las altas de tus posiciones', () => {
     const groups = groupTriggeredAlerts([
       { ...alert(1, 'critical', 'FUERA'), portfolioWeightPct: undefined },
       { ...alert(2, 'high', 'GRANDE'), portfolioWeightPct: 40 },
       { ...alert(3, 'high', 'CHICA'), portfolioWeightPct: 5 },
     ]);
-    // Ámbito primero: la crítica ajena no desplaza a las altas propias,
-    // pero sigue siendo crítica en su grupo (cuenta igual en campana).
-    expect(groups.map((g) => g.ticker)).toEqual(['GRANDE', 'CHICA', 'FUERA']);
-    expect(groups[0].portfolioWeightPct).toBe(40);
-    expect(groups[2].portfolioWeightPct).toBe(0);
-    expect(groups[2].severity).toBe('critical');
+    // Severidad primero: ninguna alta propia encabeza sobre una
+    // crítica, aunque la crítica sea de un valor que no tienes.
+    expect(groups.map((g) => g.ticker)).toEqual(['FUERA', 'GRANDE', 'CHICA']);
+    expect(groups[0].portfolioWeightPct).toBe(0);
+    expect(groups[0].severity).toBe('critical');
+    expect(groups[1].portfolioWeightPct).toBe(40);
   });
 
   it('sin posiciones, el orden entre valores ajenos sigue siendo severidad y fecha', () => {
@@ -774,8 +774,9 @@ describe('orden determinista: ámbito de cartera, severidad, peso, fecha', () =>
       { ...alert(2, 'high', 'GRANDE'), status: 'open', portfolioWeightPct: 40 },
       { ...alert(3, 'critical', 'CHICA'), status: 'open', portfolioWeightPct: 5 },
     ], true);
-    // Ámbito primero (cartera separada de fuera); dentro, severidad.
-    expect(view.visible.map((i) => i.id)).toEqual([3, 2, 1]);
+    // Severidad primero: las dos críticas delante del alta propia;
+    // entre críticas, la de tu posición antes que la ajena.
+    expect(view.visible.map((i) => i.id)).toEqual([3, 1, 2]);
   });
 
   it('peso corrupto o cero no prioriza', () => {
@@ -840,14 +841,15 @@ describe('ruido/severidad: positivo sin dirección, dedup por sufijo y peso', ()
     expect(result[0].portfolioWeightPct).toBe(35);
   });
 
-  it('lo de hoy encabeza por ámbito de cartera y severidad pintada, dentro del conjunto contado', () => {
+  it('lo de hoy encabeza por severidad pintada, dentro del conjunto contado', () => {
     const now = Date.parse('2026-12-14T12:00:00Z');
     const picked = pickTodayTriggeredAlert([
       { ...alert(1, 'critical', 'FUERA', 'price', '2026-12-14T11:30:00Z'), status: 'open' },
       { ...alert(2, 'high', 'GRANDE', 'price', '2026-12-14T08:00:00Z'), status: 'open', portfolioWeightPct: 40 },
     ], now);
-    // El titular es de tu cartera y pertenece al conjunto de 24 h contado.
-    expect(picked.item?.id).toBe(2);
+    // El titular es la crítica (aunque sea ajena) y pertenece al
+    // conjunto de 24 h contado: ninguna alta encabeza sobre ella.
+    expect(picked.item?.id).toBe(1);
     expect(picked.recentCount).toBe(2);
     // Positivo guardado «crítico» no encabeza sobre crítica adversa.
     const adverse = pickTodayTriggeredAlert([
