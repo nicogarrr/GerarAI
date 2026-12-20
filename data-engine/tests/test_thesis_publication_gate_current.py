@@ -58,3 +58,20 @@ def test_published_or_final_figures_still_need_a_publishable_model():
 
 def test_current_draft_with_inferred_inputs_stays_withheld():
     assert model_withheld_reason(_thesis("draft", inferred=True), None)
+
+
+def test_draft_without_link_and_older_model_is_current_not_archived():
+    # Regresion general (sintoma v78): la huella del modelo se perdia al
+    # persistir y el borrador recien generado salia archivado/retenido
+    # (invalidacion anulada, Aprobar bloqueado) aunque el modelo vigente
+    # era anterior a la tesis y no la habia superado.
+    from datetime import UTC, datetime, timedelta
+
+    thesis = _thesis("draft", expected=Decimal("10"))
+    thesis.created_at = datetime(2026, 12, 20, tzinfo=UTC)
+    model = _model(publishable=False)
+    model.created_at = thesis.created_at - timedelta(hours=1)
+    assert model_withheld_reason(thesis, model) is None
+    # Un modelo posterior si supera al borrador sin enlace.
+    model.created_at = thesis.created_at + timedelta(hours=1)
+    assert model_withheld_reason(thesis, model)
