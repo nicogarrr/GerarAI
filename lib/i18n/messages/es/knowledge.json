@@ -122,7 +122,7 @@
   "principleGroupFoldedOne": "1 duplicado marcado plegado en este grupo",
   "principleGroupFolded": "{count} duplicados marcados plegados en este grupo",
   "extractionFailedGroupTitle": "Extracciones fallidas: {count} documento(s)",
-  "extractionFailedGroupBody": "Agrupadas aquí para que no saturen la lista de documentos. Cada documento conserva su botón «Extraer» en su fila para reintentarlo.",
+  "extractionFailedGroupBody": "Agrupadas aquí para que no saturen la lista de documentos. Puedes reintentar cada extracción desde aquí.",
   "approve": "Aprobar",
   "principleApproved": "Principio aprobado",
   "principleApproveFormAria": "Aprobar el principio: {principle}",
@@ -211,7 +211,9 @@
     "matches": {
       "one": "{count} documento coincide con «{query}».",
       "other": "{count} documentos coinciden con «{query}»."
-    }
+    },
+    "weakMatches": "{count} documento(s) solo relacionados por tema",
+    "weakMatchesHint": "No contienen los términos exactos en autor, título ni texto; se enseñan plegados para no tapar las coincidencias directas."
   },
   "jobFeedback": {
     "timeout": "La extracción tardó demasiado. Vuelve a intentarlo.",
@@ -224,7 +226,9 @@
     "partialEmpty": "La última extracción se quedó a medias y no dejó principios.",
     "completedEmpty": "La última extracción terminó sin encontrar principios.",
     "principlesFoundOne": "{count} principio encontrado.",
-    "principlesFound": "{count} principios encontrados."
+    "principlesFound": "{count} principios encontrados.",
+    "noReadableText": "No se encontró texto legible en el archivo. Sube una versión con texto o en otro formato y vuelve a extraer.",
+    "documentMissing": "El documento ya no está disponible. Vuelve a subirlo si quieres extraer sus principios."
   },
   "sharedBadge": "Compartido",
   "sharedLibraryBadge": "Biblioteca compartida",
@@ -302,5 +306,6 @@
   "communityThesesTruncated": "Se muestran {shown} de {total} tesis públicas de la Biblioteca; el resto no se muestra en esta lista.",
   "paidPrepared": "De pago: {price} €",
   "uploadOwnThesis": "Subir mi tesis",
-  "shareConfirm": "Confirmo que quiero compartirla: será visible en Comunidad con mi nombre público; si pongo precio, solo se verá el resumen y el precio (aún no se cobra nada) y no se podrá leer ni adoptar hasta que exista pago."
+  "shareConfirm": "Confirmo que quiero compartirla: será visible en Comunidad con mi nombre público; si pongo precio, solo se verá el resumen y el precio (aún no se cobra nada) y no se podrá leer ni adoptar hasta que exista pago.",
+  "retryExtraction": "Reintentar extracción"
 }

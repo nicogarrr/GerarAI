@@ -116,3 +116,70 @@ export function explainSearchMatch(
   }
   return { kind: 'ranking', terms: [] };
 }
+
+/**
+ * Orden de relevancia para pintar: identidad primero.
+ *
+ * El motor mezcla coincidencias exactas con vecinas semánticas y el
+ * orden de llegada dejaba documentos que solo se parecen en el tema
+ * entre los del autor/título buscado (re-test Biblioteca: tras los
+ * buenos, semánticos poco relevantes con el mismo peso visual).
+ * Aquí solo se reordena lo ya devuelto, sin descartar nada:
+ * 0 autor/título con todos los términos, 1 autor/título/ticker
+ * parcial, 2 texto exacto, 3 colección, 4 semántico/ranking.
+ * El nivel 4 va aparte (`weak`) para plegarlo en la UI; dentro de
+ * cada nivel se conserva el orden del motor (estable) y, dentro de
+ * cada documento, el fragmento que mejor coincide va primero para
+ * que la vista previa no enseñe el fragmento tangencial.
+ */
+function searchQueryTermCount(query: string): number {
+  return new Set(
+    query.split(/\s+/)
+      .map(normalizeMatchText)
+      .filter((term) => term.length >= 2 && !MATCH_STOPWORDS.has(term)),
+  ).size;
+}
+
+function resultMatchTier(result: UniversalSearchResult, query: string, termCount: number): { tier: number; matched: number } {
+  const match = explainSearchMatch(result, query);
+  const matched = match.terms.length;
+  if ((match.kind === 'author' || match.kind === 'title') && termCount > 0 && matched >= termCount) {
+    return { tier: 0, matched };
+  }
+  if (match.kind === 'author' || match.kind === 'title' || match.kind === 'ticker') return { tier: 1, matched };
+  if (match.kind === 'text') return { tier: 2, matched };
+  if (match.kind === 'collection') return { tier: 3, matched };
+  return { tier: 4, matched };
+}
+
+export function partitionSearchResultGroups(
+  groups: readonly SearchResultGroup[],
+  query: string,
+): { primary: SearchResultGroup[]; weak: SearchResultGroup[] } {
+  const termCount = searchQueryTermCount(query);
+  if (!termCount) return { primary: [...groups], weak: [] };
+  const ranked = groups.map((group, index) => {
+    const scored = group.results.map((result, resultIndex) => ({
+      result,
+      resultIndex,
+      ...resultMatchTier(result, query, termCount),
+    }));
+    const best = scored.reduce(
+      (acc, entry) => (entry.tier < acc.tier || (entry.tier === acc.tier && entry.matched > acc.matched) ? entry : acc),
+      scored[0] ?? { tier: 4, matched: 0 },
+    );
+    const sortedResults = [...scored]
+      .sort((a, b) => a.tier - b.tier || b.matched - a.matched || a.resultIndex - b.resultIndex)
+      .map((entry) => entry.result);
+    return { group: { ...group, results: sortedResults }, index, tier: best.tier, matched: best.matched };
+  });
+  const primary = ranked
+    .filter((entry) => entry.tier < 4)
+    .sort((a, b) => a.tier - b.tier || b.matched - a.matched || a.index - b.index)
+    .map((entry) => entry.group);
+  const weak = ranked.filter((entry) => entry.tier >= 4).map((entry) => entry.group);
+  // Si todo es débil, plegarlo todo escondería la única respuesta:
+  // se devuelve como principal y la UI lo pinta sin desplegable.
+  if (!primary.length) return { primary: weak, weak: [] };
+  return { primary, weak };
+}

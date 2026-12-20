@@ -122,7 +122,7 @@
   "principleGroupFoldedOne": "1 flagged duplicate folded into this group",
   "principleGroupFolded": "{count} flagged duplicates folded into this group",
   "extractionFailedGroupTitle": "Failed extractions: {count} document(s)",
-  "extractionFailedGroupBody": "Grouped here so they do not saturate the document list. Each document keeps its “Extract” button in its row to retry.",
+  "extractionFailedGroupBody": "Grouped here so they do not saturate the document list. You can retry each extraction from here.",
   "approve": "Approve",
   "principleApproved": "Principle approved",
   "principleApproveFormAria": "Approve principle: {principle}",
@@ -211,7 +211,9 @@
     "matches": {
       "one": "{count} document matches “{query}”.",
       "other": "{count} documents match “{query}”."
-    }
+    },
+    "weakMatches": "{count} document(s) only related by topic",
+    "weakMatchesHint": "They do not contain the exact terms in author, title or text; they are folded so they do not cover direct matches."
   },
   "jobFeedback": {
     "timeout": "The extraction took too long. Try again.",
@@ -224,7 +226,9 @@
     "partialEmpty": "The last extraction stopped halfway and left no principles.",
     "completedEmpty": "The last extraction finished without finding any principles.",
     "principlesFoundOne": "{count} principle found.",
-    "principlesFound": "{count} principles found."
+    "principlesFound": "{count} principles found.",
+    "noReadableText": "No readable text was found in the file. Upload a version with text or in another format and extract again.",
+    "documentMissing": "The document is no longer available. Upload it again if you want to extract its principles."
   },
   "sharedBadge": "Shared",
   "sharedLibraryBadge": "Shared library",
@@ -302,5 +306,6 @@
   "communityThesesTruncated": "Showing {shown} of {total} public Library theses; the rest are not shown in this list.",
   "paidPrepared": "Paid: €{price}",
   "uploadOwnThesis": "Upload my thesis",
-  "shareConfirm": "I confirm I want to share it: it will be visible in Community under my public name; if I set a price, only the summary and price will show (nothing is charged yet) and it cannot be read or adopted until payments exist."
+  "shareConfirm": "I confirm I want to share it: it will be visible in Community under my public name; if I set a price, only the summary and price will show (nothing is charged yet) and it cannot be read or adopted until payments exist.",
+  "retryExtraction": "Retry extraction"
 }

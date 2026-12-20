@@ -6,8 +6,16 @@ type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 
 /** Provider diagnostics stay in stored job errors, never in product copy. */
 export function extractionFailureText(error: string | null, ti: TiFn = esT): string {
-  if (/timeout|timed out|tiempo de espera/i.test(error ?? '')) return ti('knowledge.jobFeedback.timeout');
-  if (/quota|rate.?limit|429|credit|crédito/i.test(error ?? '')) return ti('knowledge.jobFeedback.unavailable');
+  const raw = error ?? '';
+  if (/timeout|timed out|tiempo de espera/i.test(raw)) return ti('knowledge.jobFeedback.timeout');
+  if (/quota|rate.?limit|429|credit|crédito/i.test(raw)) return ti('knowledge.jobFeedback.unavailable');
+  // Motivo accionable sin volcar diagnóstico del proveedor: si el
+  // archivo no trae texto legible, reintentar igual no arregla nada;
+  // hay que subir una versión con texto o en otro formato.
+  if (/no (extractable )?text|empty (document|content|file)|unsupported|sin texto|no se pudo leer|corrupt|encrypted|password[- ]protected|scanned|ocr/i.test(raw)) {
+    return ti('knowledge.jobFeedback.noReadableText');
+  }
+  if (/not found|404|no existe|missing document/i.test(raw)) return ti('knowledge.jobFeedback.documentMissing');
   return ti('knowledge.jobFeedback.failed');
 }
 

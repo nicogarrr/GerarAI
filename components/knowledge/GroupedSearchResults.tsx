@@ -9,6 +9,7 @@ import {
   GROUPED_RESULTS_PREVIEW,
   explainSearchMatch,
   groupSearchResultsByDocument,
+  partitionSearchResultGroups,
   type SearchResultGroup,
 } from '@/lib/knowledge/library-search';
 import type { UniversalSearchResult } from '@/lib/research/universal-search';
@@ -69,6 +70,12 @@ export function GroupedSearchResults({
 }) {
   const groups = groupSearchResultsByDocument(results);
   if (!groups.length) return null;
+  // Identidad (autor/título) y texto exacto primero; lo solo
+  // semántico/relacionado queda plegado con conteo, sin descartarse.
+  const { primary, weak } = partitionSearchResultGroups(groups, query);
+  const renderGroup = (group: SearchResultGroup) => (
+    <GroupCard group={group} key={group.key} locale={locale} preview={preview} query={query} t={t} />
+  );
   return (
     <section aria-label={t('search.resultsFor', { count: formatNumber(groups.length, { maximumFractionDigits: 0 }, undefined, locale), query })} className="grid min-w-0 grid-cols-1 gap-4" id="resultados-texto">
       <div className="text-sm font-semibold text-gray-100">
@@ -84,7 +91,34 @@ export function GroupedSearchResults({
           {t('knowledge.search.lexicalFallback')}
         </p>
       ) : null}
-      {groups.map((group: SearchResultGroup) => (
+      {primary.map(renderGroup)}
+      {weak.length ? (
+        <details className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5" data-testid="knowledge-search-weak-matches">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gray-200">
+            {t('knowledge.search.weakMatches', { count: formatNumber(weak.length, { maximumFractionDigits: 0 }, undefined, locale) })}
+          </summary>
+          <p className="mt-1 text-sm text-gray-400">{t('knowledge.search.weakMatchesHint')}</p>
+          <div className="mt-3 grid gap-4">{weak.map(renderGroup)}</div>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
+function GroupCard({
+  group,
+  query,
+  locale,
+  t,
+  preview,
+}: {
+  group: SearchResultGroup;
+  query: string;
+  locale: Locale;
+  t: TranslateFn;
+  preview: number;
+}) {
+  return (
         <article className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5" key={group.key}>
           <div className="flex flex-wrap items-center gap-2">
             <Badge>{entityTypeDisplay(group.results[0]?.entity_type ?? '', t)}</Badge>
@@ -125,7 +159,5 @@ export function GroupedSearchResults({
             </Link>
           </div>
         </article>
-      ))}
-    </section>
   );
 }
