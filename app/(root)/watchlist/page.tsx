@@ -1350,8 +1350,9 @@ export default async function WatchlistPage({
                                             const showMargin = bounded !== null && !bounded.capped;
                                             const ratioText = reading.ratio === null ? null : formatNumber(reading.ratio, { minimumFractionDigits: reading.ratio < 1 ? 2 : 1, maximumFractionDigits: reading.ratio < 1 ? 2 : 1 });
                                             // Extremo fuera de banda: titular capado (>5x / <0,2x),
-                                            // nunca el valor preciso en negrita como si fuera fiable;
-                                            // el bruto del motor va en el detalle (title + sr-only).
+                                            // nunca el valor ni el múltiplo precisos como si fueran
+                                            // fiables, tampoco en title ni en sr-only: el re-test
+                                            // los leía ahí (0,1x / 12,7x) pese a la cuarentena.
                                             const extremeSide = reading.sanity === 'extreme' ? extremeRatioSide(reading.ratio) : null;
                                             const sanityText = extremeSide ? t('watchlist.page.fairValue.extreme')
                                                 : reading.sanity === 'review' && ratioText ? t('watchlist.page.fairValue.review', { ratio: ratioText }) : null;
@@ -1360,20 +1361,18 @@ export default async function WatchlistPage({
                                                 : reading.kind === 'indicative' || reading.sanity === 'extreme'
                                                 ? t('watchlist.page.fairValue.indicative')
                                                 : reading.source === 'tesis' ? t('watchlist.page.fairValue.fromThesis') : t('watchlist.page.fairValue.fromEngine');
-                                            const extremeDetail = extremeSide && reading.value !== null && ratioText
-                                                ? `${formatPriceCell(reading.value, reading.currency)} · ${ratioText}× · ${t('watchlist.page.fairValue.extreme')}` : null;
-                                            const detail = [extremeDetail, reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;
+                                            const detail = [reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;
                                             return <TableCell data-col="fairValue" data-testid="watchlist-fair-value" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-100 max-sm:order-3 max-sm:col-span-2 xl:table-cell xl:text-right" title={detail}>
                                                 <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span>
                                                 {reading.value === null ? emptyCellPlainOnMobile(data.unavailable && !monitored.monitor ? t('watchlist.page.overview.unavailable') : reading.reason ?? t('watchlist.page.fairValue.none')) : <>
                                                     {extremeSide ? <span data-testid="watchlist-fair-value-capped" className="font-normal text-gray-400">{extremeSide === 'above' ? `>${formatNumber(5, { maximumFractionDigits: 0 })}×` : `<${formatNumber(0.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`}</span>
                                                         : <span className="font-semibold">{formatPriceCell(reading.value, reading.currency)}</span>}
-                                                    {extremeDetail ? <span className="sr-only">{extremeDetail}</span> : null}
                                                     {sanityText ? <span data-testid="watchlist-fair-value-sanity" className={`mt-0.5 block w-fit max-w-full wrap-anywhere rounded border px-1.5 py-0.5 font-sans text-sm font-medium xl:ml-auto ${reading.sanity === 'extreme' ? 'border-gray-600/60 text-gray-400' : 'border-gray-600/60 text-gray-400'}`}>{sanityText}</span> : null}
                                                     <span className="block font-sans text-sm text-gray-400">
                                                         {showMargin && bounded ? <span className={bounded.value > 0 ? 'text-good' : bounded.value < 0 ? 'text-bad' : undefined}>{formatPercent(bounded.value, { digits: 1, signDisplay: 'always' })}</span> : null}
                                                         {showMargin ? ' · ' : null}{sourceText}{reading.asOf ? ` · ${formatMarketDate(reading.asOf)}` : ''}
                                                     </span>
+                                                    {reading.kind === 'indicative' && reading.reason ? <span data-testid="watchlist-fair-value-reason" className="block max-w-full wrap-anywhere font-sans text-sm text-gray-400">{reading.reason}</span> : null}
                                                 </>}
                                             </TableCell>;
                                         }, <TableCell data-col="fairValue" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 max-sm:order-3 max-sm:col-span-2 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>)}
