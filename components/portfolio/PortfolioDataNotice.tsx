@@ -76,7 +76,7 @@ export function cashFreshness(quality: PortfolioDataQuality) {
  * desplegable administrativo con fechas y caja por divisa. No va en
  * Historial: ahí solo vive la serie.
  */
-export default function PortfolioDataNotice({ quality, mode = 'full' }: { quality?: PortfolioDataQuality | null; mode?: 'full' | 'warnings' | 'details' }) {
+export default function PortfolioDataNotice({ quality, mode = 'full', className = '' }: { quality?: PortfolioDataQuality | null; mode?: 'full' | 'warnings' | 'details'; className?: string }) {
     const ti = useT();
     const f = useFormat();
     if (!quality || quality.status === 'no_portfolio') return null;
@@ -200,7 +200,7 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
             : ti('portfolio.dataNotice.lineageMany', { n: lineageAffected })}`
         : '';
     return (
-        <div className="mb-4 text-sm text-gray-400" role="note">
+        <div className={`mb-4 text-sm text-gray-400 ${className}`} role="note">
             <p className="flex items-center gap-1" data-testid="portfolio-freshness-line">
                 <span>{line}{mixedSuffix}{lineageSuffix}</span>
                 {hasWarnings ? (
