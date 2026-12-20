@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { startTransition, useRef, useState, type ComponentPropsWithoutRef, type FormEvent } from 'react';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
@@ -10,6 +10,7 @@ type MutationFormProps = Omit<ComponentPropsWithoutRef<'form'>, 'action'> & {
   action: (formData: FormData) => Promise<unknown>;
   successMessage?: string;
   resetOnSuccess?: boolean;
+  preserveInputsOnError?: boolean;
   showSuccessInline?: boolean;
 };
 
@@ -18,7 +19,9 @@ export function MutationForm({
   children,
   successMessage,
   resetOnSuccess = false,
+  preserveInputsOnError = false,
   showSuccessInline = false,
+  onSubmit,
   ...props
 }: MutationFormProps) {
   const t = useT();
@@ -78,8 +81,21 @@ export function MutationForm({
     }
   }
 
+  function submitPreservingInputs(event: FormEvent<HTMLFormElement>) {
+    onSubmit?.(event);
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    // React form actions reset native fields when the promise resolves,
+    // including a business rejection handled inline. Draft-sensitive forms
+    // use the same action via the submit event and reset only on success.
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const data = new FormData(event.currentTarget, submitter);
+    startTransition(() => submit(data));
+  }
+
   return (
-    <form {...props} action={submit} aria-busy={isPending} ref={formRef}>
+    <form {...props} action={submit}
+      onSubmit={preserveInputsOnError ? submitPreservingInputs : onSubmit} aria-busy={isPending} ref={formRef}>
       {isPending ? (
         <span aria-live="polite" role="status" className="sr-only">
           {t('auth.fields.submitting')}
