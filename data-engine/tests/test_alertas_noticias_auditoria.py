@@ -242,3 +242,54 @@ def test_historial_denso_reutiliza_rasgos_sin_mezclar_cifras(monkeypatch):
     assert {row.id for row in result} == set(range(1, 49))
     assert comparisons > 500  # titulares cercanos, hechos con cifras distintas
     assert sorted(preparations) == list(range(1, 50))
+
+
+def test_historial_cubo_saturado_cuenta_filas_sin_fecha():
+    headlines = [
+        "Brookfield satellite infrastructure coverage responders",
+        "Satellite infrastructure coverage responders Brookfield",
+    ]
+
+    def rows(undated: int):
+        return [
+            _news(1, headlines[0]),
+            _news(2, headlines[1]),
+            *(
+                _news(i, headlines[0], event_date=None, triggered_at=None, created_at=None)
+                for i in range(3, 3 + undated)
+            ),
+        ]
+
+    allowed = triage(rows(198), NOW)
+    saturated = triage(rows(199), NOW)
+    assert len(allowed) == 199
+    assert len(saturated) == 201
+    assert sum(row.grouped_count for row in allowed) == 1
+    assert not any(row.grouped_count for row in saturated)
+
+
+def test_historial_conectividad_transitiva_en_ventanas_solapadas():
+    rows = [
+        _news(1, "Brookfield satellite infrastructure coverage responders", event_date=NOW),
+        _news(2, "Satellite infrastructure coverage responders Brookfield", event_date=NOW - timedelta(days=2)),
+        _news(3, "Infrastructure satellite coverage Brookfield responders", event_date=NOW - timedelta(days=4)),
+    ]
+    first = triage(rows, NOW)
+    second = triage(list(reversed(rows)), NOW)
+    assert [(row.id, row.grouped_count) for row in first] == [(1, 2)]
+    assert [(row.id, row.grouped_count) for row in second] == [(1, 2)]
+
+
+def test_historial_frontera_exclusiva_y_desempate_con_fecha_identica():
+    rows = [
+        _news(2, "Satellite infrastructure coverage responders Brookfield", event_date=NOW),
+        _news(1, "Brookfield satellite infrastructure coverage responders", event_date=NOW),
+        _news(
+            3,
+            "Infrastructure satellite coverage Brookfield responders",
+            event_date=NOW - timedelta(days=2, microseconds=1),
+        ),
+    ]
+    result = triage(rows, NOW)
+    assert [(row.id, row.grouped_count) for row in result if row.grouped_count] == [(1, 1)]
+    assert {row.id for row in result} == {1, 3}

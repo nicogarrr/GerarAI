@@ -146,6 +146,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -1422,47 +1423,45 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
         if _family(row.alert_type) == "news" and (company := _company_key(row)):
             signatures[index] = _story_signature(row)
             indexes_by_company.setdefault(company, []).append(index)
-    candidate_pairs: set[tuple[int, int]] = set()
     for indexes in indexes_by_company.values():
-        story_dates = {index: _story_date(rows[index]) for index in indexes}
         frequency: dict[str, int] = {}
         for index in indexes:
             for token in signatures[index]:
                 frequency[token] = frequency.get(token, 0) + 1
-        buckets: dict[str, list[int]] = {}
-        for index in indexes:
-            rarest = sorted(
-                signatures[index],
-                key=lambda token: (frequency[token], token),
-            )[:4]
-            for token in rarest:
-                buckets.setdefault(token, []).append(index)
-        for bucket in buckets.values():
-            if len(bucket) > 200:
-                continue
-            # Historial spans months: keep the original frequency/size
-            # gates, but never materialize pairs the date rule rejects.
-            dated = sorted((at, index) for index in bucket
-                           if (at := story_dates[index]) is not None)
-            for pos, (left_at, left) in enumerate(dated):
-                for right_pos in range(pos + 1, len(dated)):
-                    right_at, right = dated[right_pos]
-                    if right_at - left_at > _STORY_WINDOW:
-                        break
-                    candidate_pairs.add((min(left, right), max(left, right)))
-    # La enumeración ya garantiza empresa, familia y ventana. El resto
-    # de los rasgos de cada fila se calcula una sola vez, solo al comparar.
-    matches: dict[int, _StoryMatch] = {}
+        tokens_by_index = {
+            index: sorted(signatures[index], key=lambda token: (frequency[token], token))[:4]
+            for index in indexes
+        }
+        bucket_sizes = Counter(token for tokens in tokens_by_index.values() for token in tokens)
+        dated = sorted((at, index) for index in indexes if (at := _story_date(rows[index])) is not None)
 
-    def match(index: int) -> _StoryMatch:
-        if index not in matches:
-            matches[index] = _story_match(rows[index], signatures[index])
-        return matches[index]
+        # Conserva el mismo grafo (tokens elegidos, tamaño de cubeta y
+        # ventana), pero no almacena todos sus pares. Solo vecinas de una
+        # fila y dentro de una empresa; un vecino repetido por varios
+        # tokens se compara una vez.
+        active: dict[str, deque[tuple[datetime, int]]] = {}
+        matches: dict[int, _StoryMatch] = {}
 
-    for left, right in candidate_pairs:
-        left_root, right_root = find(left), find(right)
-        if left_root != right_root and _same_story_rewrite(match(left), match(right)):
-            parent[left_root] = right_root
+        def match(index: int) -> _StoryMatch:
+            if index not in matches:
+                matches[index] = _story_match(rows[index], signatures[index])
+            return matches[index]
+
+        for at, index in dated:
+            candidates: set[int] = set()
+            for token in tokens_by_index[index]:
+                # El límite incluye filas sin fecha, igual que antes.
+                if bucket_sizes[token] > 200:
+                    continue
+                previous = active.setdefault(token, deque())
+                while previous and at - previous[0][0] > _STORY_WINDOW:
+                    previous.popleft()
+                candidates.update(neighbor for _, neighbor in previous)
+                previous.append((at, index))
+            for neighbor in candidates:
+                root, neighbor_root = find(index), find(neighbor)
+                if root != neighbor_root and _same_story_rewrite(match(index), match(neighbor)):
+                    parent[root] = neighbor_root
 
     groups: dict[int, list[TriageRow]] = {}
     for index, row in enumerate(rows):
