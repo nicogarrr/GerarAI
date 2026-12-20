@@ -31,7 +31,7 @@ import { CHART_LOAD_LIMIT_MS, loadChartEngine } from './technical-chart-chunks';
 import { storedEventText } from '@/lib/market/price-events-text';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { convertWithPortfolioFx } from '@/lib/analyst-target-currency';
-import { valuationSummaryText } from '@/lib/research/valuation-summary';
+import { assessSafetyMargin, safetyMarginPercentDigits, valuationSummaryText } from '@/lib/research/valuation-summary';
 
 function price(value: number, currency: string | null, { formatMoney, formatNumber }: Pick<Formatters, 'formatMoney' | 'formatNumber'>) {
     return isValidCurrencyCode(currency) ? formatMoney(value, currency) : formatNumber(value);
@@ -293,21 +293,28 @@ function TickerChart({ snapshot, defaultRange = '1M', defaultChartType = 'line',
         const targetDistanceRaw = target != null ? targetDistancePercent(target, lastClose) : null;
         const targetDistance = targetDistanceRaw !== null && targetDistanceRaw >= -80 && targetDistanceRaw <= 400
             ? targetDistanceRaw : null;
-        const fairDistanceRaw = fairValue ? targetDistancePercent(fairValue.value, lastClose) : null;
-        // Fuera de la banda 0,2x-5x la línea se dibuja sin %: un +2.606 % o un
-        // -89 % junto a la etiqueta no es una señal legible (PRM/AMD). Y con
-        // valor orientativo o antiguo tampoco hay %: es la misma puerta que
-        // safetyMargin/FairValueCard/tesis; el gráfico pintaba el % que la
-        // tarjeta vecina retenía para la misma cifra.
-        const fairDistance = fairValue?.publishable && !fairValue.stale
-            && fairDistanceRaw !== null && fairDistanceRaw >= -80 && fairDistanceRaw <= 400
-            ? fairDistanceRaw : null;
+        // El % de la línea de valor justo es el MISMO margen de seguridad
+        // canónico de la cabecera/tarjeta, (V-P)/V con la misma guarda
+        // (assessSafetyMargin: publicable, vigente, banda 0,2x-5x y suelo
+        // de señal ratio >0,5x), no el potencial (V-P)/P del objetivo de
+        // analistas. Antes el gráfico pintaba el potencial sin nombrar la
+        // fórmula (-41,6 %) junto al margen de la ficha (-71,6 %) para el
+        // mismo valor y precio: dos cifras con el mismo aspecto y distinta
+        // definición (re-test AAPL 20-dic-2026). El precio es el último
+        // cierre visible, reconciliado con la cabecera en sesión regular.
+        const fairMargin = fairValue && lastClose != null
+            ? assessSafetyMargin(lastClose, visibleCurrency, {
+                value: fairValue.value, currency: visibleCurrency, label: fairValue.label,
+                as_of: null, publishable: fairValue.publishable, stale: fairValue.stale,
+            }).value
+            : null;
+        const fairDistance = fairMargin === null ? null : fairMargin * 100;
         return [
-            ...(fairValue ? [fairValuePriceLine(fairValue.value, valuationSummaryText(fairValueLabelText(fairValue.label, fmt.locale), fmt.locale), fairDistance, t, fmt)] : []),
+            ...(fairValue ? [fairValuePriceLine(fairValue.value, valuationSummaryText(fairValueLabelText(fairValue.label, fmt.locale), fmt.locale), fairDistance, t, fmt, safetyMarginPercentDigits(fairMargin))] : []),
             ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),
             ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: 'averageCost' as const, narrowLabel: '' }] : []),
         ];
-    }, [fairValue, target, visible, averageCost, t, fmt]);
+    }, [fairValue, target, visible, visibleCurrency, averageCost, t, fmt]);
 
     const rangeChange = visible.length > 1 && visible[0].close ? ((visible.at(-1)!.close - visible[0].close) / visible[0].close) * 100 : null;
     const rangeLow = visible.length ? Math.min(...visible.map((bar) => bar.low ?? bar.close)) : null;
@@ -482,12 +489,13 @@ export function targetPriceLine(target: number, distance: number | null, t: Tran
  * publicada o motor, con su etiqueta de origen tal cual la declara el
  * backend —«antigua»/«orientativo» incluidos—) sobre el mismo gráfico que
  * el objetivo de analistas, para que precio, tesis y consenso se lean
- * juntos sin confundirlos. La distancia usa la misma cuenta que el objetivo.
+ * juntos sin confundirlos. El % es el margen de seguridad canónico
+ * (V-P)/V de la ficha, no el potencial (V-P)/P del objetivo de analistas.
  */
-export function fairValuePriceLine(value: number, sourceLabel: string, distance: number | null, t: TranslateFn, fmt: Pick<Formatters, 'formatNumber'>): CanvasPriceLine {
+export function fairValuePriceLine(value: number, sourceLabel: string, distance: number | null, t: TranslateFn, fmt: Pick<Formatters, 'formatNumber'>, digits = 1): CanvasPriceLine {
     if (distance == null) return { label: t('research.chart.lineFairValue', { source: sourceLabel }), narrowLabel: '', price: value, color: 'fairValue' };
     const sign = distance > 0 ? '+' : '';
-    const pct = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}` });
+    const pct = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: digits, maximumFractionDigits: digits })}` });
     return {
         label: t('research.chart.lineFairValueDistance', { source: sourceLabel, distance: pct }),
         narrowLabel: pct,
