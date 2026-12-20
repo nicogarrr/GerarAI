@@ -14,6 +14,7 @@ from app.services.screener_backtest import Criterion
     ("adjusted", "adjusted", True), ("raw", "raw", True),
     ("adjusted", "raw", False), ("raw", "adjusted", False),
     ("adjusted", "mixed", False), ("mixed", "mixed", False),
+    ("mixed", "adjusted", False),
     ("adjusted", None, False),
 ])
 def test_excess_requires_uniform_price_basis(stock_basis, benchmark_basis, comparable):
@@ -21,8 +22,10 @@ def test_excess_requires_uniform_price_basis(stock_basis, benchmark_basis, compa
     days = [end - timedelta(days=i) for i in range(365)
             if (end - timedelta(days=i)).weekday() < 5]
 
+    missing_index = days.index(max(days))
+
     def adjusted(basis, index):
-        return 100 if basis == "adjusted" or (basis == "mixed" and index % 2) else None
+        return 50 if basis == "adjusted" or (basis == "mixed" and index != missing_index) else None
 
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
@@ -45,8 +48,16 @@ def test_excess_requires_uniform_price_basis(stock_basis, benchmark_basis, compa
             rebalance="monthly", years=1, commission_bps=0, slippage_bps=0,
         )
     assert result["estado"] == "ok"
-    assert result["neto"]["retorno_total"] == pytest.approx(0)
-    if benchmark_basis:
+    if stock_basis == "mixed":
+        assert result["neto"] is result["bruto"] is None
+        assert all(point["neto"] is point["bruto"] is None for point in result["curva"])
+    else:
+        assert result["neto"]["retorno_total"] == pytest.approx(0)
+    if benchmark_basis == "mixed":
+        assert result["benchmark"] is None
+        assert all(point["benchmark"] is None for point in result["curva"])
+        assert result["series_no_verificables"]["benchmark"] == "mixed_price_basis"
+    elif benchmark_basis:
         assert result["benchmark"]["retorno_total"] == pytest.approx(0)
     else:
         assert result["benchmark"] is None

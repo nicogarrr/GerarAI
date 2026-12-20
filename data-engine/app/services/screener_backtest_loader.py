@@ -134,6 +134,7 @@ def run_screener_backtest_from_db(
     company_ids = [cid for cid, ticker in companies.items() if ticker in tickers_with_data]
     prices: dict[str, list[tuple[date, float]]] = {}
     stock_bases: set[str] = set()
+    bases_by_ticker: dict[str, set[str]] = {}
     if company_ids:
         price_rows = db.execute(
             select(
@@ -153,10 +154,12 @@ def run_screener_backtest_from_db(
             ticker = companies[company_id]
             if adj_close is not None and float(adj_close) > 0:
                 price = float(adj_close)
-                stock_bases.add("adj_close")
+                basis = "adj_close"
             else:
                 price = float(close)
-                stock_bases.add("close")
+                basis = "close"
+            stock_bases.add(basis)
+            bases_by_ticker.setdefault(ticker, set()).add(basis)
             prices.setdefault(ticker, []).append((day, price))
 
     bench_rows = db.execute(
@@ -200,6 +203,33 @@ def run_screener_backtest_from_db(
             f"No se compara la estrategia con {benchmark_symbol}: bases de precio "
             "distintas o no uniformes (cierres ajustados y sin ajustar)."
         )
+    # Do not publish a return (or chart) that can jump solely because the
+    # input switched price basis. Unselected tickers cannot affect the curve.
+    if result["estado"] == "ok":
+        mixed_strategy = any(
+            len(bases_by_ticker.get(selection["ticker"], set())) > 1
+            for row in result["rebalanceos"]
+            for selection in row["seleccionadas"]
+        )
+        mixed_benchmark = result["benchmark"] is not None and len(benchmark_bases) > 1
+        unavailable = {}
+        if mixed_strategy:
+            unavailable["strategy"] = "mixed_price_basis"
+            for metric in ("neto", "bruto", "costes_totales", "rotacion_anual"):
+                result[metric] = None
+            for row in result["rebalanceos"]:
+                row.pop("rotacion", None)
+                row.pop("coste", None)
+        if mixed_benchmark:
+            unavailable["benchmark"] = "mixed_price_basis"
+            result["benchmark"] = None
+        if unavailable:
+            result["series_no_verificables"] = unavailable
+            for point in result["curva"]:
+                if mixed_strategy:
+                    point["neto"] = point["bruto"] = None
+                if mixed_benchmark:
+                    point["benchmark"] = None
     result["cobertura"] = {
         "metricas": metrics,
         "empresas_con_dato_fechado": len(tickers_with_data),
