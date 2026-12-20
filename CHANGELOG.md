@@ -4,6 +4,96 @@ Todos los cambios relevantes de GerarAI. Formato inspirado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado
 [SemVer](https://semver.org/lang/es/). Cada entrada enlaza a su PR.
 
+## [0.8.0] — 2026-12-20
+
+Rango: desde la etiqueta `v0.7.0` (`54a097fdd`, 3-dic-2026) hasta `origin/main`
+(`ae8a47878`, 20-dic-2026): **5.103 commits** en el rango completo
+(`git log --oneline v0.7.0..origin/main`) y **4.004 en primera línea**
+(`git log --oneline --first-parent v0.7.0..origin/main`). Por prefijo, sobre
+el rango completo: **1.199 `fix`**, **612 `test`** (más 60 `tests`),
+**438 `feat`**, **431 `merge`**, **221 `gate`**, **89 `perf`**, **67 `alertas`**,
+**60 `comunidad`**, **45 `docs`**, **42 `chore`**, **35 `tesis`**, **33 `ficha`**
+y **31 `cartera`**; el resto son títulos descriptivos sin prefijo y etiquetas
+de área. La lista completa está en `git log --oneline v0.7.0..origin/main`.
+Sustituye y absorbe el borrador `0.7.1` sin etiquetar que figura debajo.
+
+Aplicación desplegada: **[gerarai.es/inicio](https://gerarai.es/inicio)**
+(portada en [gerarai.es](https://gerarai.es), demo pública sin cuenta en
+[/demo](https://gerarai.es/demo), inglés en [/en](https://gerarai.es/en),
+desarrolladores en [/developers](https://gerarai.es/developers) y estado en
+[/estado](https://gerarai.es/estado)).
+
+### Lo más destacado
+
+- **API pública v1, MCP y CLI:** API de solo lectura (`/api/v1/*`) con claves
+  `gerar_live_…` por usuario, scopes por bloque, límite de ritmo y contrato
+  OpenAPI 3.1 importable (#9361, #9394, #9399, #9425, #9427, #9480). Descubrimiento
+  para agentes (`api-catalog` RFC 9727, `llms-full.txt`, `agent-tools.md`,
+  cabeceras `Link`) (#10730, #10733). Servidor MCP de **39 herramientas** de solo
+  lectura con contratos de salida, errores accionables, evidencia oficial fijada
+  por versión y puente stdio que no da por sana una conexión si falla `tools/list`
+  (#9360, #9426, #9436, #10732, #10735, #10737, #10738, #10740, #10742, #10747,
+  #10748, #10755). CLI `@gerarai/cli` sin dependencias con errores JSON estables,
+  parciales honestos y procedencia/versión de tesis (#9355, #9382, #9406, #10729,
+  #10734, #10736).
+- **Comunidad de tesis y perfiles públicos:** subida multi-formato de tesis,
+  adopción en el Cerebro con sincronización de versiones y chequeo de
+  correcciones citadas, lectura completa, fork editable, comentarios, me gusta,
+  colecciones, notificaciones de foro y cartera pública opt-in que muestra solo
+  pesos (#9387, #9392, #9396, #9397, #9464, #9465, #9470, #9502, #10081, #10170,
+  #10175, #10515, #10523, #10541, #10545, #10551, #10561, #10572, #10582).
+- **Finanzas personales y experiencia adaptativa:** backend de finanzas
+  personales con historial único de movimientos y vista de gastos y ahorro con
+  diagrama **Sankey** en `/plan?tab=gastos-ahorro` (#10062, #10065, #10385,
+  #10393, #10697). Niveles de experiencia Simple / Intermedio / Experto (#8717,
+  #10069), tamaño de letra ajustable y persistente (#9323), portada en inglés
+  (`/en`), demo pública sin cuenta (`/demo`) y estado unificado de servicio
+  (#9086, #9353, #9490, #10171, #10271, #10299, #10402, #10422, #10641, #10683).
+- **Fuentes personales e integraciones IA:** catálogo buscable y cifrado de
+  catorce fuentes BYOK en Ajustes → Conexiones con comprobación de conexión
+  (#10056, #10638), precios de sesión BYOK en Alpaca (IEX/SIP) y Twelve Data y
+  sonda EODHD con retraso declarado orientativo (#10640, #10758), más asistente
+  BYOK y «Conectar OpenRouter» con un clic mediante OAuth PKCE (#10047).
+- **Rigor de datos, biblioteca, tesis y alertas:**
+  - Alertas: las reglas automáticas sin disparar dejan de saturar Accionables,
+    un documento cuenta como un hecho, aceleración del histórico y guía por
+    canal en Ajustes (#10440, #10453, #10714, #10718, #10722, #10744, #10745,
+    #10757, #10762, #10776, #10780).
+  - Biblioteca: búsqueda por relevancia, validación de documento antes de pedir
+    pasaje exacto, cola de principios agrupada con filtro por colección y
+    drenaje acotado (#10639, #10645, #10713, #10721, #10726, #10763, #10777).
+  - Tesis e investigación: «Inferencia cerebro» con fuentes https y tope diario
+    (#6826), transcripciones oficiales en PDF (#6837), cita exacta por
+    afirmación y distinción entre fuente primaria y afirmación verificada en
+    EPUB (#10089, #10091, #10487, #10774), deuda neta con/sin arrendamientos,
+    márgenes anuales, partidas no recurrentes, taxonomía de foso y lectura
+    progresiva de ficha/watchlist (#10712, #10716, #10743, #10752, #10753,
+    #10754, #10756, #10760, #10764).
+  - Cuantitativo y cartera: backtest PIT sin lookahead (#9348), protección para
+    no comparar bases de precio distintas en screener y backtest (#10699, #10704,
+    #10709), diferenciación entre subtotal valorado y total (#10751), verificación
+    de importación IBKR (#10749), DCA sin «…» perpetuo ni ADR sin mercado
+    verificado (#10765, #10778), y herramientas del Cerebro para Sharpe de
+    cartera real y opciones europeas deterministas (#6742, #6744).
+  - Auth y operación: puerta de autoaprobación fail-closed apagada por defecto
+    (#6838, #6845), OAuth sin botones muertos y errores de callback claros
+    (#10759), verificación pública HTTP/2 tras publicar (#10724) y recorte de
+    cabeceras 404 en Caddy (#10711).
+
+### Alineación de versiones y migraciones
+
+- **Versión `0.8.0`:** alineada en `package.json`, `package-lock.json`,
+  `data-engine/pyproject.toml` y `data-engine/main.py`.
+- **Migraciones Alembic en el rango `v0.7.0..origin/main`:** **48 nuevas**, de
+  `0151_documents_private_idx.py` a `0198_provider_api_secret.py`. Antes de
+  desplegar en producción: backup previo de Postgres y comprobación de
+  `alembic upgrade head` sobre copia restaurada.
+- **Límites declarados:** ninguna tesis de pago genera cargos (Stripe y
+  revisión legal pendientes); OAuth social (Google, Apple, GitHub) no está
+  activo en producción por falta de credenciales; los canales externos de
+  alerta (como Telegram) siguen desactivados por defecto; la beta es gratuita
+  con acceso aprobado manualmente y no requiere tarjeta.
+
 ## Cambios sin publicar (0.7.1)
 
 **0.7.1 NO está etiquetada ni desplegada.** Rango: desde la etiqueta `v0.7.0`

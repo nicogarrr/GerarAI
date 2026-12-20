@@ -11968,7 +11968,7 @@
             "type": "string"
           },
           "source": {
-            "default": "Yahoo Finance (no oficial), retraso posible",
+            "default": "Yahoo Finance (no oficial), retraso posible, orientativo",
             "title": "Source",
             "type": "string"
           },
@@ -39001,7 +39001,7 @@
   },
   "info": {
     "title": "GerarAI Research Engine",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -65845,6 +65845,24 @@
               "default": false,
               "title": "Press",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "budget_ms",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 13000,
+                  "minimum": 250,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Budget Ms"
             }
           },
           {
@@ -104341,6 +104359,7 @@
     },
     "/api/knowledge/principles/page": {
       "get": {
+        "description": "Cola de revisi\u00f3n de principios, con resumen accionable.\n\nRe-test 2026-12-20: 3.194 pendientes en 64 p\u00e1ginas sin forma de saber\ncu\u00e1ntos son duplicados sem\u00e1nticos ya marcados ni de revisar por\ncolecci\u00f3n/fuente; cada duplicado ocupaba su tarjeta como si fuera un\nprincipio nuevo. El resumen cuenta sobre TODA la cola filtrada por\nestado (no solo la p\u00e1gina): duplicados marcados, grupos can\u00f3nicos\ndistintos y recuento por colecci\u00f3n. Nada se auto-aprueba ni se oculta:\n``total`` sigue contando cada principio y el filtro por colecci\u00f3n\nsolo acota la p\u00e1gina. En ``proposed`` el orden agrupa por identidad\ncan\u00f3nica (``canonical_principle_id``/``semantic_duplicate_of_id``)\npara que los duplicados caigan contiguos y la UI pueda plegarlos\nbajo un desplegable contable; el resto de estados conserva recencia.",
         "operationId": "principles_page_api_knowledge_principles_page_get",
         "parameters": [
           {
@@ -104357,6 +104376,23 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "collection_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Collection Id"
             }
           },
           {
