@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { BarChart3, Loader2, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -57,6 +58,7 @@ function syncPageTitle(previous: string, next: string) {
 interface ProPicksTabsProps {
     headers?: { overview: ReactNode; dca: ReactNode };
     initialTab?: ProPicksTab;
+    radarOnly?: boolean;
     initialStrategy?: string;
     strategies: Array<{ id: string; name: string; description: string }>;
     initialPicks: ProPick[];
@@ -69,7 +71,16 @@ interface ProPicksTabsProps {
     shared?: boolean;
 }
 
-export default function ProPicksTabs({ headers, strategies, initialPicks, generatedAt, passedCount = null, universeSize = null, initialTab = 'picks', initialStrategy, initialFollowedSymbols = [], shared = false }: ProPicksTabsProps) {
+export default function ProPicksTabs(props: ProPicksTabsProps) {
+    return props.radarOnly ? <RadarOnlyTabs {...props} /> : <ProPicksTabsContent {...props} />;
+}
+
+function RadarOnlyTabs(props: ProPicksTabsProps) {
+    const router = useRouter();
+    return <ProPicksTabsContent {...props} navigateFromRadar={(href) => router.push(href, { scroll: false })} />;
+}
+
+function ProPicksTabsContent({ headers, strategies, initialPicks, generatedAt, passedCount = null, universeSize = null, initialTab = 'picks', navigateFromRadar, initialStrategy, initialFollowedSymbols = [], shared = false }: ProPicksTabsProps & { navigateFromRadar?: (href: string) => void }) {
     const locale = useLocale();
     const t = useT();
     const merged = mergeStrategies(strategies).map((s) => localizeStrategy(s, locale, t));
@@ -166,6 +177,16 @@ export default function ProPicksTabs({ headers, strategies, initialPicks, genera
     };
 
     const handleTabChange = (tab: ProPicksTab) => {
+        if (navigateFromRadar && (tab === 'picks' || tab === 'estrategia')) {
+            // El radar no trae la selección ni el catálogo: obtener sus
+            // datos reales al entrar, sin pintar un vacío provisional.
+            const url = new URL(window.location.href);
+            if (tab === 'picks') url.searchParams.delete('tab');
+            else url.searchParams.set('tab', tab);
+            url.searchParams.delete('strategy');
+            navigateFromRadar(url.pathname + url.search + url.hash);
+            return;
+        }
         syncPageTitle(
             t(activeTab === 'oportunidades' ? 'propicks.tabs.dca' : 'propicks.page.title'),
             t(tab === 'oportunidades' ? 'propicks.tabs.dca' : 'propicks.page.title'),
@@ -287,8 +308,8 @@ export default function ProPicksTabs({ headers, strategies, initialPicks, genera
                 {/* Sin historial vencido junto a la recomendación, no solo
                     en la pestaña Backtest: la selección de hoy no debe
                     leerse como probada si aún no venció ningún 90 días. */}
-                <TrackRecordNotice />
-                <div hidden={activeTab !== 'picks'}><EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialUniverseSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} /></div>
+                {(!navigateFromRadar || activeTab !== 'oportunidades') && <TrackRecordNotice />}
+                {!navigateFromRadar && <div hidden={activeTab !== 'picks'}><EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialUniverseSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} /></div>}
                 {activeTab === 'joyas' && <GemsView />}
                 {activeTab === 'deepvalue' && <DeepValueView />}
                 {activeTab === 'radar' && <RadarGlobalView />}
