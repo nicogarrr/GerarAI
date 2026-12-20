@@ -299,15 +299,22 @@ function localizedFormNumber(
  *  apuntan a saturación del backend, no a un bug determinista de la
  *  consulta, y el endpoint (principios por estado + offset) no muestra
  *  un fallo evidente en lectura. */
-type PrinciplesPage = { items: InvestmentPrinciple[]; total: number; proposed_total: number };
+export type PrincipleQueueSummary = {
+  semantic_duplicate_total: number;
+  duplicate_group_total: number;
+  collection_counts: Record<string, number>;
+  without_collection_total: number;
+};
 
-async function fetchPrinciplesPage({ principleOffset, status }: { principleOffset: number; status?: string }): Promise<{ page: PrinciplesPage | null; filterFailed: boolean }> {
+type PrinciplesPage = { items: InvestmentPrinciple[]; total: number; proposed_total: number; queue_summary?: PrincipleQueueSummary | null };
+
+async function fetchPrinciplesPage({ principleOffset, status, principleCollection }: { principleOffset: number; status?: string; principleCollection?: number | null }): Promise<{ page: PrinciplesPage | null; filterFailed: boolean }> {
   const base = `/api/knowledge/principles/page?limit=50&offset=${principleOffset}`;
-  const filtered = status ? `${base}&status=${encodeURIComponent(status)}` : base;
+  const filtered = `${base}${status ? `&status=${encodeURIComponent(status)}` : ''}${principleCollection ? `&collection_id=${principleCollection}` : ''}`;
   try {
     return { page: await researchRequest<PrinciplesPage>(filtered, { retryOnTimeout: false }), filterFailed: false };
   } catch (error) {
-    if (!status) return { page: null, filterFailed: false };
+    if (!status && !principleCollection) return { page: null, filterFailed: false };
     console.error('[knowledge] principles filter failed, retrying unfiltered', error);
     try {
       return { page: await researchRequest<PrinciplesPage>(base, { retryOnTimeout: false }), filterFailed: true };
@@ -337,7 +344,7 @@ const KNOWLEDGE_TYPE_FILTERS: Record<string, string> = {
   theses: 'own_thesis,third_party_thesis',
 };
 
-export async function getKnowledgeLibrary(options: { documentOffset?: number; principleOffset?: number; status?: string; q?: string; docType?: string; docLang?: string } = {}) {
+export async function getKnowledgeLibrary(options: { documentOffset?: number; principleOffset?: number; status?: string; principleCollection?: number | null; q?: string; docType?: string; docLang?: string } = {}) {
   const documentOffset = Number.isSafeInteger(options.documentOffset) && options.documentOffset! >= 0 ? options.documentOffset! : 0;
   const principleOffset = Number.isSafeInteger(options.principleOffset) && options.principleOffset! >= 0 ? options.principleOffset! : 0;
   // Búsqueda por título/autor/ticker/texto de los fragmentos en el backend (por tenant y paginada);
@@ -365,7 +372,7 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   const [collections, documentPage, principlesResult, jobs, search, thesisSyncFailed] = await Promise.all([
     researchRequest<KnowledgeCollection[]>('/api/knowledge/collections', { retryOnTimeout: false }),
     researchRequest<{ items: KnowledgeDocument[]; total: number; library_total?: number; collection_counts: Record<string, number>; index_totals?: KnowledgeIndexTotals | null; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}${filterParams}`, { retryOnTimeout: false }),
-    fetchPrinciplesPage({ principleOffset, status: options.status }),
+    fetchPrinciplesPage({ principleOffset, status: options.status, principleCollection: options.principleCollection }),
     researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/jobs?limit=100', { timeoutMs: 5_000, retryOnTimeout: false }).catch((error) => {
       console.error('[knowledge] jobs panel failed, library still shown', error);
       return [] as KnowledgeProcessingJob[];
@@ -388,6 +395,7 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
     collectionCounts: documentPage.collection_counts, indexTotals: documentPage.index_totals ?? null,
     principles: principlePage?.items ?? [],
     principleTotal: principlePage?.total ?? 0, proposedTotal: principlePage?.proposed_total ?? null,
+    principleQueueSummary: principlePage?.queue_summary ?? null,
     principlesError: principlePage === null, principlesFilterFailed: principlesResult.filterFailed, jobs,
     thesisSyncFailed: thesisSyncFailed ?? [] };
 }
