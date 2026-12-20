@@ -17,7 +17,7 @@ import {useT} from "@/lib/i18n/client";
 import AccountStatusNotice from "@/components/auth/AccountStatusNotice";
 import {pendingStateFromSignInCode, type PendingAccountState} from "@/lib/auth/pending-account";
 import SocialSignInButtons from "@/components/auth/SocialSignInButtons";
-import type { OAuthProviderId } from "@/lib/auth/oauth-providers";
+import { oauthErrorMessageKey, type OAuthProviderId } from "@/lib/auth/oauth-providers";
 import { peekSignupIntent, signUpHrefFor, signupIntentFromParams } from "@/lib/auth/signup-intent";
 
 type Props = {
@@ -227,7 +227,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
             {oauthError ? (
                 <div role="alert" className="mb-5 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-base leading-6 text-red-200">
                     <p className="font-medium">{t('auth.social.errorTitle')}</p>
-                    <p className="mt-1">{t(oauthError === 'account_not_linked' ? 'auth.social.errorNotLinked' : oauthError === 'email_not_verified' ? 'auth.social.errorEmailNotVerified' : 'auth.social.errorGeneric')}</p>
+                    <p className="mt-1">{t(oauthErrorMessageKey(oauthError))}</p>
                 </div>
             ) : null}
 
