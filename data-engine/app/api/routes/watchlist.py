@@ -290,6 +290,10 @@ def watchlist_monitor(
     ttl=WATCHLIST_MONITOR_CACHE_TTL,
     category="market_data",
     extract_tenant=tenant_from_first_db_arg,
+    # Un payload degradado (comparables o resultados caídos, resto
+    # servido) no se fija en caché: la siguiente lectura recalcula la
+    # pieza caída en vez de servir el hueco como fresco 120 s.
+    cache_if=lambda payload: not (isinstance(payload, dict) and payload.get("_degraded")),
 )
 def _watchlist_monitor_payload(db: Session, tickers_csv: str, today_iso: str) -> dict:
     """Payload del monitor, cacheado en Redis con singleflight.
@@ -601,21 +605,32 @@ def _watchlist_monitor_payload(db: Session, tickers_csv: str, today_iso: str) ->
                 "next_earnings_confirmed": None,
             }
 
+    degraded = False
     if any(ratio is not None for ratio in target_ratios.values()):
         try:
             peers = engine_peer_ratios(db)
         except SQLAlchemyError:
-            # Un fallo transitorio al leer comparables no puede servirse como
-            # lectura fresca sin puestos: ese payload degradado quedaba
-            # cacheado 120 s y la cabecera caía (p. ej. 26/55 -> 21/55, un
-            # lote entero) entre refrescos sin cambiar ninguna cifra ni el
-            # orden. Se reintenta una vez tras rollback; si persiste, el lote
-            # falla y el front rescata la última lectura buena DECLARADA
-            # anterior (o declara el hueco), nunca un «sin puesto» fresco.
+            # Un fallo transitorio al leer comparables no puede servirse
+            # como lectura fresca sin puestos: ese payload degradado
+            # quedaba cacheado 120 s y la cabecera caía (p. ej. 26/55 ->
+            # 21/55, un lote entero) entre refrescos. Se reintenta una vez
+            # tras rollback; si persiste, degrada SOLO el puesto relativo
+            # (pieza secundaria: queda None declarado) y el lote sirve
+            # valor justo, rangos y resultados igual, marcado _degraded
+            # para que la caché no lo fije como fresco. Antes el fallo
+            # tiraba el lote entero de 12 y el front declaraba «sin
+            # respuesta del monitor» para empresas cuyo valor justo ya
+            # estaba calculado.
             db.rollback()
-            peers = engine_peer_ratios(db)
-        for ticker, rank in relative_ranks(target_ratios, peers).items():
-            items[ticker]["valuation_rank"] = rank
+            try:
+                peers = engine_peer_ratios(db)
+            except SQLAlchemyError:
+                db.rollback()
+                peers = None
+                degraded = True
+        if peers is not None:
+            for ticker, rank in relative_ranks(target_ratios, peers).items():
+                items[ticker]["valuation_rank"] = rank
 
     # Proximos resultados: SOLO la tabla refrescada por el job (Yahoo/NASDAQ/
     # manual). Sin llamada en vivo: ver el docstring. earnings_status pasa a
@@ -623,11 +638,20 @@ def _watchlist_monitor_payload(db: Session, tickers_csv: str, today_iso: str) ->
     # calendario en vivo fallaba ("unavailable"/"partial"), casos que ya no
     # existen en esta ruta (el cliente lo sigue emitiendo si la peticion falla).
     earnings_status = "stored"
-    stored = db.execute(
-        select(EarningsDate)
-        .where(EarningsDate.ticker.in_(list(items) or [""]), EarningsDate.event_date >= today)
-        .order_by(EarningsDate.event_date)
-    ).scalars().all()
+    try:
+        stored = db.execute(
+            select(EarningsDate)
+            .where(EarningsDate.ticker.in_(list(items) or [""]), EarningsDate.event_date >= today)
+            .order_by(EarningsDate.event_date)
+        ).scalars().all()
+    except SQLAlchemyError:
+        # Misma degradación por pieza: sin fechas de resultados el lote
+        # sigue sirviendo valoración y rangos, con earnings_status
+        # «unavailable» declarado y sin fijar el hueco en caché.
+        db.rollback()
+        stored = []
+        earnings_status = "unavailable"
+        degraded = True
     for row in stored:
         target = items.get(row.ticker)
         if not is_fresh(row):
