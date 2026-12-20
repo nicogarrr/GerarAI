@@ -72,7 +72,7 @@ export default async function EstrategiasPage() {
         })
         : null;
     // Qué falta y cuándo: sin veredictos no basta «datos listos». Se dice
-    // el paso que falta, que la auditoría se repite sola cada semana,
+    // el paso que falta, que la auditoría se repite sola a diario y al arrancar,
     // la última sesión común y su frescura con motivo si va rezagada.
     // Nunca se inventa un veredicto ni una fecha.
     const lastSessionAge = (() => {
@@ -140,7 +140,7 @@ export default async function EstrategiasPage() {
             {coverage ? <p className="mt-1 text-balance text-sm tabular-nums text-zinc-400">{coverage}</p> : null}
             <p className="mt-1 text-balance text-sm text-zinc-400">{emptyNext}</p>
             {staleNote}
-            <p className="mt-1 text-balance text-sm text-zinc-400">{t('propicks.audit.weeklyNote')}</p>
+            <p className="mt-1 text-balance text-sm text-zinc-400">{t('propicks.audit.autoNote')}</p>
             {runAvailability === false ? null : (
                 <p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p>
             )}

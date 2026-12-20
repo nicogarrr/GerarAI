@@ -1,10 +1,12 @@
-"""Actores del Strategy Lab: lote semanal de veredictos y holdout final.
+"""Actores del Strategy Lab: lote diario de veredictos y holdout final.
 
 Registrados con ``import app.workers.strategy_lab_actors`` al final de dramatiq_app.py.
-El lote es idempotente por huella del panel (``ejecutar_lote`` devuelve
-``ya_calculado`` sin recalcular), asi que el scheduler puede encolarlo cada
-semana y un reintento no duplica veredictos: sin esa corrida programada la
-pagina de Estrategia quedaba vacia para siempre salvo clic manual. El
+El lote es idempotente por huella del panel y, sin sesion nueva en BD,
+``ejecutar_lote`` devuelve ``ya_calculado`` sin cargar el panel, asi que
+el scheduler lo encola a diario tras las ingestas y al arrancar (catch-up
+de despliegue) sin duplicar veredictos: con la cadencia semanal anterior
+un despliegue en domingo dejaba la pagina sin veredicto hasta el martes
+aunque las series ya estuvieran en BD. El
 holdout sigue sin reintentos ni programacion: una sola vez por huella.
 """
 

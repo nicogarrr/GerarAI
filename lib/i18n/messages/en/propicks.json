@@ -80,7 +80,7 @@
     "runAvailable": "You can run the audit from this page.",
     "runUnknown": "We could not confirm whether the audit can run. No audit has been started.",
     "runError": "The audit could not be run. Try again; if it persists, the engine is not responding.",
-    "weeklyNote": "The audit reruns automatically every week on the stored data; you can also run it now.",
+    "autoNote": "The audit reruns automatically every weekday after the series ingest (and on service startup if the verdict is missing), on the stored data; you can also run it now.",
     "dataUntil": "Verdicts computed with data up to {date} ({age}).",
     "staleData": "Stale data: the latest shared session is {date}, {days} days ago. Series lagging behind: {series}.",
     "staleSeriesUnknown": "not identified",

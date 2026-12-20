@@ -471,7 +471,7 @@ def enqueue_for_all_tenants(actor, **kwargs) -> dict:
 
 
 def enqueue_strategy_lab() -> dict:
-    """Lote semanal de Estrategia, sin flag: mismo calculo que el boton.
+    """Lote diario de Estrategia, sin flag: mismo calculo que el boton.
 
     Sin esta corrida los veredictos solo existian si alguien pulsaba el
     boton de la pagina (nunca ejecutado en produccion), porque el flag
@@ -822,12 +822,20 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # Validación histórica de recomendaciones (P0): foto diaria de la señal
     # compuesta + relleno de horizontes, tras «Nuestro acierto» y con los
     # cierres de la noche ya dentro. Nunca se persiste en el GET.
-    # Estrategia (Strategy Lab): lote semanal tras las ingestas del
-    # lunes (SPY 22:40, DTB3 22:45, ETFs 22:50 UTC). Sin flag: con el
-    # flag a 0 por defecto nunca corria y /propicks/estrategias nunca
-    # tenia veredictos salvo clic manual; idempotente por huella.
-    _register(scheduler, enqueue_strategy_lab, "cron", job_id="strategy_lab_weekly",
-              day_of_week="tue", hour=8, minute=10, jitter=600)
+    # Estrategia (Strategy Lab): lote diario tras las ingestas (SPY
+    # 22:40, DTB3 22:45, ETFs 22:50 UTC), no semanal: con cadencia de
+    # martes, desplegar en domingo dejaba /propicks/estrategias sin
+    # veredicto dos dias aunque las series ya estuvieran en BD (re-test
+    # 2026-12-20, auditoria de 13 dias y comprobaciones sin datos), y
+    # cada sesion nueva tardaba hasta una semana en juzgarse. Sin flag
+    # (con el flag a 0 nunca corria) e idempotente: sin sesion nueva el
+    # runner devuelve el veredicto vigente sin cargar el panel. El
+    # next_run_time de arranque es el catch-up de despliegue: si falta
+    # el veredicto o hay sesiones sin juzgar, se calcula minutos
+    # despues de arrancar en vez de esperar al siguiente cron.
+    _register(scheduler, enqueue_strategy_lab, "cron", job_id="strategy_lab_daily",
+              day_of_week="mon-fri", hour=23, minute=15, jitter=600,
+              next_run_time=datetime.now(UTC) + timedelta(minutes=3))
     _register(
         scheduler,
         partial(enqueue_for_all_tenants, refresh_recommendation_history),

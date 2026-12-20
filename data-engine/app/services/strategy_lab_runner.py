@@ -208,9 +208,63 @@ def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any],
     return base
 
 
+def _veredicto_vigente(db: Session, tenant_id: int | None) -> dict[str, Any] | None:
+    """Veredictos ya calculados hasta la ultima sesion de los ETF, o None.
+
+    Atajo para la corrida programada (diaria y de arranque): si las tres
+    candidatas ya tienen veredicto con corte en la sesion mas reciente
+    que comparten los ETF en BD, no hay sesion nueva que juzgar y no se
+    carga el panel entero ni se recalcula el lote. Con series rezagadas
+    (sin clave Tiingo) el corte comun se queda donde estaba: el
+    veredicto existente sigue siendo el honesto sobre esos datos y la
+    pagina declara la frescura; en cuanto entre una sesion nueva, el
+    corte avanza y el atajo deja de aplicar. Si el panel comun quedara
+    por detras del minimo de los ETF (huecos al final), el atajo no
+    aplica y manda la huella de ``ejecutar_lote``.
+    """
+    filas = db.execute(
+        select(BenchmarkPrice.symbol, func.max(BenchmarkPrice.date))
+        .where(BenchmarkPrice.symbol.in_((*ETFS_8, TBILL_SYMBOL)), _fila_util())
+        .group_by(BenchmarkPrice.symbol)
+    ).all()
+    hastas = {sym: hasta for sym, hasta in filas if hasta is not None}
+    if len(hastas) != len(ETFS_8) + 1:
+        return None
+    corte = min(hastas[s] for s in ETFS_8)
+    nombres = [c.nombre for c in
+               (hmp04_erc_filtro12m(), hmp09_erc_filtro12m_vol10(), benchmark_spy_vol10())]
+    rows = db.scalars(
+        select(StrategyLabVerdict).where(
+            StrategyLabVerdict.tenant_id == tenant_id,
+            StrategyLabVerdict.strategy_key.in_(nombres),
+            StrategyLabVerdict.as_of >= datetime.combine(corte, datetime.min.time()),
+        ).order_by(StrategyLabVerdict.created_at.desc(), StrategyLabVerdict.id.desc())
+    ).all()
+    ultimas: dict[str, StrategyLabVerdict] = {}
+    for r in rows:
+        ultimas.setdefault(r.strategy_key, r)
+    if len(ultimas) != len(nombres):
+        return None
+    return {"estado": "ya_calculado",
+            "veredictos": [{"estrategia": n, "veredicto": ultimas[n].veredicto,
+                            "estado": ultimas[n].estado, "dsr": ultimas[n].dsr,
+                            "creada": False} for n in nombres],
+            "avisos": list(AVISOS)}
+
+
 def ejecutar_lote(db: Session, tenant_id: int | None, *, seed: int = 0, holdout: int = HOLDOUT_SESSIONS,
-                  as_of: datetime | None = None) -> dict[str, Any]:
-    """Corre el lote y guarda un veredicto por candidata. Sin datos suficientes no escribe."""
+                  as_of: datetime | None = None, forzar: bool = False) -> dict[str, Any]:
+    """Corre el lote y guarda un veredicto por candidata. Sin datos suficientes no escribe.
+
+    La corrida programada (configuracion por defecto, sin ``forzar``)
+    usa el atajo de veredicto vigente: sin sesion nueva en BD no
+    recalcula. El disparo manual pasa ``forzar=True`` para que una
+    correccion de cierres ya guardados tambien se re-juzgue por huella.
+    """
+    if not forzar and seed == 0 and holdout == HOLDOUT_SESSIONS and as_of is None:
+        vigente = _veredicto_vigente(db, tenant_id)
+        if vigente is not None:
+            return vigente
     panel = cargar_panel(db)
     if panel["estado"] != "ok":
         return {"estado": panel["estado"], "faltan": panel["faltan"], "veredictos": [],
