@@ -35,6 +35,26 @@ in [deployment.md](deployment.md); VM setup is in [oracle-setup.md](oracle-setup
    network with the `gerarai-frontend` alias, disconnect the candidate and
    verify HTTPS and backend health. There is no second frontend host.
 
+### Read-only release receipt (app + PUB-06)
+
+After the rollout and any Caddy reload, run from the reviewed checkout:
+
+```sh
+node scripts/ops/check-public-share-release.mjs <full-app-sha>
+```
+
+This makes six fixed unauthenticated GETs with TLS and HTTP/2, with no
+redirect-following, fallback to HTTP/1.1, JavaScript, or retries. `app` checks
+that the frontend and API report the expected build and the API and database
+are healthy. `pub06` checks all four document 404s for `/l/invalid` and
+`/t/invalid` in Spanish and English, including the heading, home link and
+Caddy response headers. A stream reset fails PUB-06 even if the app is up.
+The receipt verifies public behavior, not the bytes loaded by Caddy, the
+runtime version, backups, or the full QA suite. For the actual running Caddy
+image, record `docker exec cavaai-caddy caddy version` and the image ID from
+`docker inspect --format '{{.Image}}' cavaai-caddy` separately. Do not add the
+six-request receipt to the periodic liveness monitor.
+
 Runtime has a 1 CPU / 2 GiB ceiling, a loopback-only host port and bounded logs.
 The build has separate limits: use measured spare resources and leave unrelated
 workloads untouched. Free DNS and an existing VM do not prove zero future OCI
