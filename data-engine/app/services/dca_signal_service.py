@@ -290,10 +290,10 @@ def should_alert(
     return bool(trims_enabled)
 
 
-def _yahoo_symbol_for(item: TrackedSymbol) -> str | None:
+def resolve_dca_yahoo_symbol(symbol: str, company: Company | None) -> str | None:
+    """Misma identidad de listado para el evaluador y las lecturas DCA."""
     from app.services.propicks_price_service import yahoo_symbol
 
-    company = item.company
     if company is not None:
         # Ficha minima del alta en watchlist (exchange UNKNOWN/vacio y divisa
         # vacia): sin datos de listado, igual que sin ficha. yahoo_symbol la
@@ -301,10 +301,10 @@ def _yahoo_symbol_for(item: TrackedSymbol) -> str | None:
         # enriquezca la ficha.
         exchange = (getattr(company, "exchange", "") or "").strip().upper()
         if not (getattr(company, "currency", "") or "").strip() and exchange in ("", "UNKNOWN"):
-            return item.symbol
+            return symbol
         return yahoo_symbol(company)
     # Sin ficha: el simbolo tal y como lo escribio el usuario en la watchlist.
-    return item.symbol
+    return symbol
 
 
 def _db_history(db: Session, company: Company | None, *, through: date = date.max) -> FetchedHistory:
@@ -622,7 +622,7 @@ def evaluate_watchlist(
     # Precio actual (premercado/sesion/post) para el periodo en formacion de
     # la senal oficial: UNA pasada concurrente por simbolo Yahoo. Si falta o
     # no es fiable, el ticker sigue con cierres y el motivo queda declarado.
-    yahoo_by_symbol = {symbol: _yahoo_symbol_for(item) for symbol, item in tracked.items()}
+    yahoo_by_symbol = {symbol: resolve_dca_yahoo_symbol(symbol, item.company) for symbol, item in tracked.items()}
     live_quotes = fetch_live_quotes(sorted({y for y in yahoo_by_symbol.values() if y}))
     # Valor justo canónico por empresa (una pasada por lotes, lo persistido):
     # el nivel DCA se techa por el margen de seguridad para que un 4X

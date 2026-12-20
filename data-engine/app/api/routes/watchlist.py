@@ -1597,6 +1597,7 @@ def dca_hit_rates(symbol: str, db: Session = Depends(get_db)) -> dict:
     }
 
 
+_DCA_UNVERIFIED_LISTING = "No se puede verificar el mercado de este valor"
 _PERIOD_RE = r"^\d{4}-(0[1-9]|1[0-2])$"
 
 
@@ -1625,11 +1626,9 @@ def dca_backtest(
     if start and end and start > end:
         raise HTTPException(status_code=422, detail=ui_error(400, "start_after_end").detail)
     company = db.scalar(select(Company).where(Company.ticker == key))
-    yahoo = key
-    if company is not None:
-        from app.services.propicks_price_service import yahoo_symbol
-
-        yahoo = yahoo_symbol(company) or key
+    yahoo = svc.resolve_dca_yahoo_symbol(key, company)
+    if yahoo is None:
+        return {"symbol": key, "available": False, "reason": _DCA_UNVERIFIED_LISTING}
     try:
         fetched = svc.fetch_yahoo_history_cached(yahoo)
     except Exception as exc:  # proveedor caido o ticker desconocido: se dice, no se inventa
@@ -1710,11 +1709,9 @@ async def dca_watch_card(symbol: str, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=422, detail=ui_error(400, "ticker_invalid").detail)
 
     company = db.scalar(select(Company).where(Company.ticker == key))
-    yahoo = key
-    if company is not None:
-        from app.services.propicks_price_service import yahoo_symbol
-
-        yahoo = yahoo_symbol(company) or key
+    yahoo = svc.resolve_dca_yahoo_symbol(key, company)
+    if yahoo is None:
+        return {"symbol": key, "available": False, "reason": _DCA_UNVERIFIED_LISTING, "timeframes": []}
 
     def _load_history():
         # A17: descarga Yahoo del historico "max" en cache miss +

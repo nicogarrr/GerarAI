@@ -6,9 +6,12 @@
  */
 import type { Locale } from '@/lib/i18n/locale';
 
+export const DCA_UNVERIFIED_LISTING_REASON = 'No se puede verificar el mercado de este valor';
+
 const DCA_REASON_EN: Record<string, string> = {
   'Preparando la señal DCA: se está evaluando en segundo plano': 'Preparing the DCA signal: it is being evaluated in the background',
   'Aún sin histórico calculado: se rellena en la próxima evaluación': 'No history computed yet: it is filled in at the next evaluation',
+  [DCA_UNVERIFIED_LISTING_REASON]: 'The listing venue could not be verified',
   'Sin histórico de precios para este ticker': 'No price history for this ticker',
   'Historia insuficiente en ese rango: hacen falta al menos 2 meses con veredicto confirmado y compra.':
     'Not enough history in that range: at least 2 months with a confirmed verdict and a purchase are needed.',

@@ -15,7 +15,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.api.routes import watchlist as route
-from app.models import FinancialFact
+from app.models import Company, FinancialFact
 from app.models.entities import Base
 from app.services import dca_signal_service as svc
 
@@ -103,3 +103,34 @@ def test_staleness_missing_future_and_exact_max_age(monkeypatch):
     assert route._dca_staleness(date(2026, 1, 11), today) == (0, False)
     assert route._dca_staleness(date(2026, 1, 7), today) == (3, False)
     assert route._dca_staleness(date(2026, 1, 6), today) == (4, True)
+
+
+@pytest.mark.parametrize("kind", ["backtest", "card"])
+def test_dca_refuses_a_known_listing_with_no_safe_yahoo_symbol(db, monkeypatch, kind):
+    from app.services.extended_quote_service import ExtendedQuote, extended_quote_service
+
+    # Yahoo's bare TSM is a USD ADR, not this non-US master listing.
+    db.add(Company(ticker="TSM", name="Taiwan listing", currency="TWD", exchange="TWSE",
+                   company_type="operating", valuation_model="dcf"))
+    db.flush()
+    rows = [
+        svc.PriceRow(day=date(2018 + i // 12, 1 + i % 12, 15), close=100.0 + i, adj_close=100.0 + i)
+        for i in range(60)
+    ]
+    history = Mock(return_value=svc.FetchedHistory(rows=rows, currency="USD"))
+    quote = Mock(side_effect=lambda ticker: _no_quote(ticker))
+
+    async def _no_quote(ticker):
+        return ExtendedQuote(ticker=ticker, fetched_at=0)
+    monkeypatch.setattr(svc, "fetch_yahoo_history_cached", history)
+    monkeypatch.setattr(extended_quote_service, "get", quote)
+
+    result = (route.dca_backtest("TSM", start=None, end=None, base=100, db=db)
+              if kind == "backtest" else asyncio.run(route.dca_watch_card("TSM", db=db)))
+
+    assert result["symbol"] == "TSM" and result["available"] is False
+    history.assert_not_called()
+    quote.assert_not_called()
+    assert result["reason"] == "No se puede verificar el mercado de este valor"
+    assert "currency" not in result
+    assert "current" not in result
