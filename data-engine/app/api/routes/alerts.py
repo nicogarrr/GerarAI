@@ -749,7 +749,19 @@ def _triage_row(alert, company, event, rules=None):
     )
 
 
-def _alert_relations(db, alerts, companies=None, events=None, rules=None):
+def _alert_relations(db, alerts, companies=None, events=None, rules=None, *, projection=False):
+    # La proyección lee solo la evidencia usada en triaje. La página hidrata
+    # sus entidades completas aparte; las filas ligeras nunca llegan al DTO.
+    company_query, event_query, rule_query = select(Company), select(NewsEvent), select(AlertRule)
+    read = db.scalars
+    if projection:
+        company_query = select(Company.id, Company.ticker, Company.name)
+        event_query = select(
+            NewsEvent.id, NewsEvent.title, NewsEvent.source, NewsEvent.url,
+            NewsEvent.summary, NewsEvent.date, NewsEvent.impact_direction, NewsEvent.metadata_,
+        )
+        rule_query = select(AlertRule.id, AlertRule.rule_type, AlertRule.metadata_)
+        read = db.execute
     # Cachés acotadas y solo durante esta lectura del tenant actual.
     companies = {} if companies is None or len(companies) > 2000 else companies
     events = {} if events is None or len(events) > 2000 else events
@@ -757,7 +769,7 @@ def _alert_relations(db, alerts, companies=None, events=None, rules=None):
     company_ids = {a.company_id for a in alerts if a.company_id is not None} - companies.keys()
     if company_ids:
         companies.update(
-            (c.id, c) for c in db.scalars(select(Company).where(Company.id.in_(company_ids)))
+            (c.id, c) for c in read(company_query.where(Company.id.in_(company_ids)))
         )
     news_ids = {
         (a.metadata_ or {}).get("news_event_id") for a in alerts
@@ -765,7 +777,7 @@ def _alert_relations(db, alerts, companies=None, events=None, rules=None):
     } - events.keys()
     if news_ids:
         events.update(
-            (e.id, e) for e in db.scalars(select(NewsEvent).where(NewsEvent.id.in_(news_ids)))
+            (e.id, e) for e in read(event_query.where(NewsEvent.id.in_(news_ids)))
         )
     # Origen de la regla que disparó cada alerta (propia/automática):
     # sin él, toda alerta de regla contaba como «regla del usuario».
@@ -776,7 +788,7 @@ def _alert_relations(db, alerts, companies=None, events=None, rules=None):
     } - rules.keys()
     if rule_ids:
         rules.update(
-            (r.id, r) for r in db.scalars(select(AlertRule).where(AlertRule.id.in_(rule_ids)))
+            (r.id, r) for r in read(rule_query.where(AlertRule.id.in_(rule_ids)))
         )
     return companies, events, rules
 
@@ -1021,26 +1033,21 @@ def _compute_alert_projection(db, statement, now):
     # saturacion CPU del host (18-dic-2026: backlog/open-count 202-206 s),
     # la sesion pasaba >30 s idle-in-transaction entre consultas, Postgres
     # la mataba y el rollback de limpieza explotaba reteniendo el pool.
-    # Las relaciones se desvinculan (expunge) para que el rollback no las
-    # expire: sus columnas ya estan cargadas y el triaje solo lee esas.
     batches = [
         list(batch)
         for batch in db.execute(candidates.execution_options(yield_per=5000)).partitions()
     ]
     for batch in batches:
-        companies, events, rules = _alert_relations(db, batch, companies, events, rules)
-        for obj in (*companies.values(), *events.values(), *rules.values()):
-            try:
-                db.expunge(obj)
-            except Exception:  # noqa: BLE001 — ya desvinculado o sesion de test
-                pass
+        companies, events, rules = _alert_relations(
+            db, batch, companies, events, rules, projection=True,
+        )
         # Soltar la conexion antes del triaje CPU de este lote; la
         # siguiente vuelta la vuelve a sacar solo para las relaciones.
         _rollback_quietly(db)
         if len(relevance) > 2000:
             relevance.clear()
         rows.extend(_triage_rows(batch, companies, events, relevance, rules))
-    return triage(rows, now), companies, events
+    return triage(rows, now), {}, {}
 
 
 # --- Proyección abierta cacheada con singleflight + SWR -------------------

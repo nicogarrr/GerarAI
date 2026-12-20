@@ -209,3 +209,36 @@ def test_historial_descarta_comparaciones_fuera_de_la_ventana(monkeypatch):
     assert grouped == [(81, 1)]
     assert {row.id for row in result} == set(range(1, 84)) - {82}
     assert calls == 1
+
+
+def test_historial_denso_reutiliza_rasgos_sin_mezclar_cifras(monkeypatch):
+    preparations = []
+    comparisons = 0
+    prepare = alert_triage._story_match
+    compare = alert_triage._same_story_rewrite
+
+    def counted_prepare(row, signature):
+        preparations.append(row.id)
+        return prepare(row, signature)
+
+    def counted_compare(*args):
+        nonlocal comparisons
+        comparisons += 1
+        return compare(*args)
+
+    monkeypatch.setattr(alert_triage, "_story_match", counted_prepare)
+    monkeypatch.setattr(alert_triage, "_same_story_rewrite", counted_compare)
+    rows = [
+        _news(i, f"Brookfield launches satellite infrastructure project tranche {i}")
+        for i in range(1, 49)
+    ]
+    rows.append(
+        _news(49, "Satellite infrastructure project tranche 1 launches Brookfield")
+    )
+
+    result = triage(rows, NOW)
+
+    assert [(row.id, row.grouped_count) for row in result if row.grouped_count] == [(1, 1)]
+    assert {row.id for row in result} == set(range(1, 49))
+    assert comparisons > 500  # titulares cercanos, hechos con cifras distintas
+    assert sorted(preparations) == list(range(1, 50))

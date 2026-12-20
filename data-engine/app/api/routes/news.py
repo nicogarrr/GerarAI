@@ -216,6 +216,11 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     if (event.source or "").lower() == "manual" or metadata.get("public") is False:
         return False
     headline = original_headline(event)
+    # Si el vínculo no es pertinente, no escanear el resumen entero en
+    # los filtros editoriales. Las excepciones de fuente primaria siguen arriba;
+    # un alias verificado solo acredita identidad, no evita el filtro de ruido.
+    if company is not None and _fails_company_relevance(event, company, headline):
+        return True
     if is_data_page_headline(headline) or is_law_firm_solicitation(headline, event.summary):
         return True
     if is_promotional_noise(headline=headline, text=event.summary or "", source=event.source):
@@ -244,10 +249,10 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     # suceso de cartera encabezando «Para ti»; auditoría 2026-12-15).
     if nonfinancial_noise_reason(headline=headline, summary=event.summary):
         return True
-    # Sin empresa también fuera de «Todas»/macro: el ruido lifestyle/
-    # suceso/reseña y el clickbait no necesitan ticker para sobrar.
-    if company is None:
-        return False
+    return False
+
+
+def _fails_company_relevance(event: NewsEvent, company: Company, headline: str) -> bool:
     if fails_strict_name(company, f"{event.title or ''} {event.summary or ''}"):
         return True
     if _only_ticker_prefix_mention(company, event.title or "", event.summary or ""):
@@ -286,7 +291,7 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     # pasada en el resumen (Aston Martin etiquetada ONDS, auditoría
     # 2026-12-15), manda la relevancia normal con ese término como
     # alias: protagonista en el lead del resumen o fuera de la ficha.
-    alias_term = vinculo_alias_term(metadata)
+    alias_term = vinculo_alias_term(event.metadata_ or {})
     if alias_term and headline_cites_alias_term(headline, alias_term):
         return False
     aliases = _verified_aliases(company)
