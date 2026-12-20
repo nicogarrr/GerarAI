@@ -31,12 +31,12 @@ function AnnualSummaryLine({ series, t, locale }: { series: FinancialTerminalDat
   if (!summary || summary.years < 2) return null;
   const fmt = (n: number) => formatProvenanceValue(n, summary.unit, locale);
   const cagr = summary.cagr !== null
-    ? t('research.terminalSection.summaryCagr', { from: summary.firstYear, to: summary.lastYear, pct: pctText(summary.cagr, locale) })
+    ? t('research.terminalSection.summaryCagr', { from: String(summary.firstYear), to: String(summary.lastYear), pct: pctText(summary.cagr, locale) })
     : summary.cagrReason === 'ratio' ? t('research.terminalSection.summaryCagrRatio') : t('research.terminalSection.summaryCagrSign');
   return <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-400" data-testid="terminal-annual-summary">
     <span className="font-medium text-gray-200">{cagr}</span>
-    <span>{t('research.terminalSection.summaryStats', { years: summary.years, from: summary.firstYear, to: summary.lastYear, mean: fmt(summary.mean) })}</span>
-    <span>{t('research.terminalSection.summaryRange', { min: fmt(summary.min.value), minYear: summary.min.year, max: fmt(summary.max.value), maxYear: summary.max.year })}</span>
+    <span>{t('research.terminalSection.summaryStats', { years: summary.years, from: String(summary.firstYear), to: String(summary.lastYear), mean: fmt(summary.mean) })}</span>
+    <span>{t('research.terminalSection.summaryRange', { min: fmt(summary.min.value), minYear: String(summary.min.year), max: fmt(summary.max.value), maxYear: String(summary.max.year) })}</span>
   </p>;
 }
 

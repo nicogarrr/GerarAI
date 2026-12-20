@@ -9,6 +9,7 @@ import { RESEARCH_BPS_UNITS, RESEARCH_FRACTION_UNITS, RESEARCH_PERCENT_UNITS, ha
  */
 export interface TerminalPoint {
   period: string;
+  fiscal_year?: number | null;
   value: string | number | null;
   unit: string;
   status: string;
@@ -47,7 +48,10 @@ function isConsolidated(segment: string | null): boolean {
 export function annualSummary(series: TerminalPoint[]): AnnualSummary | null {
   const byYear = new Map<number, { value: number; unit: string; rank: number }>();
   for (const point of series) {
-    const year = fiscalYear(point.period);
+    const periodYear = fiscalYear(point.period);
+    const year = periodYear !== null && typeof point.fiscal_year === 'number' && Number.isInteger(point.fiscal_year)
+      ? point.fiscal_year
+      : periodYear;
     const value = point.value === null ? NaN : Number(point.value);
     if (year === null || !Number.isFinite(value) || !isConsolidated(point.segment)) continue;
     const rank = STATUS_RANK[point.status] ?? 3;
