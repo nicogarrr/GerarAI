@@ -1,10 +1,19 @@
+Found 1 error (1 fixed, 0 remaining).
 """Contrato de salida de cuenta, observado en MCP HTTP con SQLite."""
 import json
 from datetime import UTC, date, datetime
 
 from jsonschema import Draft202012Validator
 
-from app.models import CashBalance, DcaSignalState, InvestmentPlan, MarketPrice, NewsEvent, Position, ThesisVersion
+from app.models import (
+    CashBalance,
+    DcaSignalState,
+    InvestmentPlan,
+    MarketPrice,
+    NewsEvent,
+    Position,
+    ThesisVersion,
+)
 from tests.test_mcp_readonly import _user_key, call, client, db, seed, seed_cuenta  # noqa: F401
 
 
