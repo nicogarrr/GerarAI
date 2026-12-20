@@ -26,6 +26,32 @@ export const WATCHLIST_QUOTE_BUDGET_MS = 2000;
 /** Margen bajo el corte de la fila para que la entrada devuelta llegue antes que él. */
 export const WATCHLIST_BACKEND_DEADLINE_MS = 2800;
 /**
+ * Presupuesto de la petición de capitalización/PER en sí, distinto del de
+ * la fila: la fila abandona a los 2,8 s de arriba y pinta el parcial
+ * honesto, pero la lectura sigue en vuelo para que el backend termine el
+ * cálculo y lo deje en su caché (5 min por símbolo); la siguiente carga
+ * lo sirve al instante. Antes esta petición no declaraba tope y caía en
+ * el global de researchRequest (15 s) MÁS su reintento tras timeout
+ * (1 s + 8 s): hasta 24 s y una SEGUNDA ejecución completa por fila,
+ * compitiendo por el threadpool con los lotes del monitor justo cuando
+ * el backend ya iba lento (re-test 20-dic-2026: 50 de 56 sin respuesta
+ * del monitor y cap/PER «el servicio tardó demasiado»). El backend midió
+ * 5-9 s por ticker en frío (comentario de la ruta /metrics): un solo
+ * intento de 10 s, sin reintento, cubre ese cálculo y calienta la caché
+ * sin duplicarlo.
+ */
+export const WATCHLIST_METRICS_TIMEOUT_MS = 10_000;
+/**
+ * Lecturas de cap/PER en vuelo a la vez. La página lanza una por fila sin
+ * tope (12 en la página visible; las 56 con orden por métrica) y cada
+ * una ocupa un hilo del backend varios segundos en frío: esa ráfaga
+ * saturaba el mismo threadpool que sirve los lotes del monitor y ambos
+ * agotaban su presupuesto a la vez. Con tope, el resto espera en el
+ * front (sin ocupar backend) y sigue calentando la caché por turnos;
+ * la fila que abandona a los 2,8 s no cancela su turno.
+ */
+export const WATCHLIST_METRICS_CONCURRENCY = 4;
+/**
  * Presupuesto de la pertenencia («Seguir» en la ficha): NO es una fila de
  * la watchlist y no hereda su corte de 2,8 s. La lectura subyacente
  * (GET /api/watchlist) tiene presupuesto rápido de 8 s en
@@ -58,6 +84,13 @@ export const WATCHLIST_MONITOR_TIMEOUT_MS = 7000;
  * el backend va cargado, y rescata las mitades que sí llegan.
  */
 export const WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS = 3500;
+/**
+ * Tiempo mínimo para que merezca la pena empezar un intento de lote:
+ * con menos, el intento está condenado a abortar y solo apila en el
+ * backend un cálculo que nadie va a recoger (el backend no cancela lo
+ * abortado). El lote resuelve fallido y entra en el parcial declarado.
+ */
+export const WATCHLIST_MONITOR_MIN_ATTEMPT_MS = 250;
 
 /**
  * Presupuesto TOTAL de la lectura del monitor según el tamaño de la lista.
@@ -73,9 +106,10 @@ export const WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS = 3500;
  * declaraba vacío lo que solo iba tarde.
  *
  * Ahora el presupuesto se deriva de la planificación real: oleadas de
- * primer intento (lotes / concurrencia) más oleadas del reintento
- * partido (mitades a doble concurrencia, porque cada mitad pesa la
- * mitad: mismo caudal de símbolos). La lectura del monitor impone este
+ * primer intento (lotes / concurrencia) más las mismas oleadas de
+ * reintento (mitades a doble concurrencia tras un fallo rápido, o el
+ * mismo lote a la misma concurrencia tras un timeout: en ambos casos
+ * ceil(lotes / concurrencia) oleadas). La lectura del monitor impone este
  * plazo como deadline (ningún intento empieza sin tiempo ni se pasa de
  * él) y el slot de la página espera este presupuesto más el margen de
  * entrega: si aun así no llega, es «no disponible» de verdad, con
@@ -86,10 +120,9 @@ export function watchlistMonitorBudgetMs(symbolCount: number): number {
     const chunks = Math.ceil(Math.max(0, symbolCount) / MONITOR_CHUNK_SIZE);
     if (chunks === 0) return WATCHLIST_MONITOR_TIMEOUT_MS;
     const firstWaves = Math.ceil(chunks / MONITOR_CONCURRENCY);
-    const retryWaves = Math.ceil((chunks * 2) / (MONITOR_CONCURRENCY * 2));
     return Math.max(
         WATCHLIST_MONITOR_TIMEOUT_MS,
-        (firstWaves + retryWaves) * WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS,
+        firstWaves * 2 * WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS,
     );
 }
 

@@ -19,11 +19,12 @@ import {
     addToWatchlist,
     addToWatchlistCanonical,
     getWatchlist,
+    getWatchlistEntryData,
     getWatchlistMonitor,
     getWatchlistState,
     removeFromWatchlist,
 } from '@/lib/actions/watchlist.actions';
-import { WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_MONITOR_TIMEOUT_MS } from '@/lib/watchlist/read-budget';
+import { WATCHLIST_METRICS_CONCURRENCY, WATCHLIST_METRICS_TIMEOUT_MS, WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_MONITOR_TIMEOUT_MS } from '@/lib/watchlist/read-budget';
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -191,9 +192,10 @@ describe('getWatchlistMonitor', () => {
         });
     });
 
-    it('un lote que agota su tope se reintenta partido y rescata las dos mitades', async () => {
-        // 12 símbolos en un lote: el intento entero falla (timeout) y las
-        // mitades de 6 llegan. Antes esto era toda la lista en N/D.
+    it('un lote que falla rápido se reintenta partido y rescata las dos mitades', async () => {
+        // 12 símbolos en un lote: el intento entero falla rápido (5xx,
+        // sin cálculo en curso en el backend) y las mitades de 6 llegan.
+        // Antes esto era toda la lista en N/D.
         const symbols = Array.from({ length: 12 }, (_, i) => `SP${String(i).padStart(2, '0')}`);
         m.researchRequest
             .mockRejectedValueOnce(new AppError('timeout', 'RESEARCH_API_ERROR', 504))
@@ -243,7 +245,7 @@ describe('getWatchlistMonitor', () => {
         // en la primera carga y al recargar aparecían. Con el reintento
         // partido dentro del worker, la segunda oleada de lotes ni empezaba
         // antes del corte fijo del slot (7,5 s). Ahora la fase A da su
-        // primer intento a los 5 lotes y la fase B parte los fallidos:
+        // primer intento a los 5 lotes y la fase B parte los fallidos rápido:
         // ninguna mitad (6) se pide antes que el último lote entero (12).
         const symbols = Array.from({ length: 56 }, (_, i) => `FV${String(i).padStart(2, '0')}`);
         const sizes: number[] = [];
@@ -266,5 +268,101 @@ describe('getWatchlistMonitor', () => {
             unavailable: false, stale: false, staleAsOf: null, missing: [],
         });
         expect(m.researchRequest).not.toHaveBeenCalled();
+    });
+
+    it('un lote que agota su presupuesto se relee entero (misma clave de caché), no partido', async () => {
+        // Re-test 20-dic-2026: 50 de 56 sin respuesta. Tras un timeout el
+        // backend sigue calculando el lote y lo deja en caché por su
+        // clave; partirlo creaba claves nuevas que recalculaban en
+        // paralelo con el cálculo original y amplificaban la saturación.
+        vi.useFakeTimers();
+        try {
+            const symbols = Array.from({ length: 12 }, (_, i) => `ZZ${String(i).padStart(2, '0')}`);
+            const urls: string[] = [];
+            m.researchRequest
+                .mockImplementationOnce((url: string) => {
+                    urls.push(url);
+                    return new Promise((_, reject) => setTimeout(
+                        () => reject(new AppError('timeout', 'RESEARCH_API_ERROR', 504)),
+                        WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS,
+                    ));
+                })
+                .mockImplementation(async (url: string) => {
+                    urls.push(url);
+                    const tickers = decodeURIComponent(url.split('tickers=')[1]).split(',');
+                    return { items: Object.fromEntries(tickers.map((t) => [t, { fair_value: 10 }])), earnings_status: 'stored' };
+                });
+            const pending = getWatchlistMonitor(symbols);
+            await vi.advanceTimersByTimeAsync(WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS);
+            const out = await pending;
+            expect(urls).toHaveLength(2);
+            expect(urls[1]).toBe(urls[0]);
+            expect(Object.keys(out.items)).toHaveLength(12);
+            expect(out.unavailable).toBe(false);
+            expect(out.missing).toEqual([]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('al vencer el deadline devuelve el parcial ya llegado, no descarta los lotes buenos', async () => {
+        vi.useFakeTimers();
+        try {
+            const symbols = Array.from({ length: 24 }, (_, i) => `ZP${String(i).padStart(2, '0')}`);
+            m.researchRequest.mockImplementation((url: string) => {
+                const tickers = decodeURIComponent(url.split('tickers=')[1]).split(',');
+                if (tickers[0] === 'ZP00') {
+                    return Promise.resolve({
+                        items: Object.fromEntries(tickers.map((t) => [t, { fair_value: 10 }])),
+                        earnings_status: 'stored',
+                    });
+                }
+                return new Promise(() => {}); // lote colgado: ni el tope del cliente lo resuelve
+            });
+            const pending = getWatchlistMonitor(symbols);
+            await vi.advanceTimersByTimeAsync(WATCHLIST_MONITOR_TIMEOUT_MS);
+            const out = await pending;
+            expect(Object.keys(out.items)).toHaveLength(12);
+            expect(out.missing).toEqual(symbols.slice(12));
+            expect(out.unavailable).toBe(true);
+            expect(out.earningsStatus).toBe('partial');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe('capitalización/PER del backend (presupuesto y concurrencia)', () => {
+    it('la petición declara un solo intento acotado, sin caer en el global con reintento', async () => {
+        // Antes: sin timeoutMs propio caía en 15 s + reintento (1+8 s) por
+        // fila abandonada, compitiendo con el monitor. Ahora un intento
+        // de WATCHLIST_METRICS_TIMEOUT_MS que calienta la caché y no se
+        // duplica; la fila sigue abandonando a su presupuesto corto.
+        m.getResearchCompanyBasics.mockResolvedValue(null);
+        m.researchRequest.mockResolvedValue({ market_cap: 1, per: 2, currency: 'USD', sources: [] });
+        await getWatchlistEntryData('ZZM1');
+        expect(m.researchRequest).toHaveBeenCalledWith('/api/watchlist/metrics/ZZM1', {
+            timeoutMs: WATCHLIST_METRICS_TIMEOUT_MS,
+            retryOnTimeout: false,
+        });
+        expect(WATCHLIST_METRICS_TIMEOUT_MS).toBeLessThan(15_000);
+    });
+
+    it('la ráfaga por fila no supera el tope de lecturas en vuelo', async () => {
+        m.getResearchCompanyBasics.mockResolvedValue(null);
+        const resolvers: Array<() => void> = [];
+        m.researchRequest.mockImplementation(() => new Promise((resolve) => {
+            resolvers.push(() => resolve({ market_cap: 1, per: 2, currency: 'USD', sources: [] }));
+        }));
+        const symbols = Array.from({ length: 8 }, (_, i) => `ZZC${i}`);
+        const pending = symbols.map((symbol) => getWatchlistEntryData(symbol));
+        // Solo el tope entra al backend; el resto espera en el front.
+        expect(m.researchRequest).toHaveBeenCalledTimes(WATCHLIST_METRICS_CONCURRENCY);
+        while (resolvers.length > 0) {
+            resolvers.splice(0).forEach((resolve) => resolve());
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        await Promise.all(pending);
+        expect(m.researchRequest).toHaveBeenCalledTimes(8);
     });
 });

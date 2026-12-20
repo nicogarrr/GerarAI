@@ -456,8 +456,9 @@ def cached(
                     logger.debug(f"Result not cacheable for {func.__name__}: {exc}")
                     return result
 
-                # Guardar en cache
-                if client is not None:
+                # Guardar en cache (salvo payload degradado declarado:
+                # servirlo sí, fijarlo como fresco durante el TTL no)
+                if client is not None and (cache_if is None or cache_if(result)):
                     try:
                         # redis-py depreco setex (DeprecationWarning desde 2.6.12): set con ex=ttl
                         client.set(cache_key, serialized, ex=ttl)

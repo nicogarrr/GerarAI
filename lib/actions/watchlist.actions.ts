@@ -17,8 +17,8 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { hasPriorClose } from '@/lib/market/session-change';
 import { sessionDateEt } from '@/lib/market/quote-freshness';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
-import { EXTENDED_QUOTE_TIMEOUT_MS, EXTENDED_QUOTES_CONCURRENCY, EXTENDED_QUOTES_DEADLINE_MS, WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_QUOTE_BUDGET_MS, watchlistMonitorBudgetMs, withinBudget } from '@/lib/watchlist/read-budget';
-import { chunkSymbols, LastGoodStore, mapWithConcurrency, MONITOR_CONCURRENCY, Singleflight } from '@/lib/watchlist/monitor-read';
+import { EXTENDED_QUOTE_TIMEOUT_MS, EXTENDED_QUOTES_CONCURRENCY, EXTENDED_QUOTES_DEADLINE_MS, WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_METRICS_CONCURRENCY, WATCHLIST_METRICS_TIMEOUT_MS, WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_MONITOR_MIN_ATTEMPT_MS, WATCHLIST_QUOTE_BUDGET_MS, watchlistMonitorBudgetMs, withinBudget } from '@/lib/watchlist/read-budget';
+import { chunkSymbols, ConcurrencyLimiter, LastGoodStore, mapWithConcurrency, MONITOR_CONCURRENCY, Singleflight } from '@/lib/watchlist/monitor-read';
 
 // Helper para obtener userId (researchRequest añade la identidad firmada
 // vía researchIdentityHeaders usando el usuario autenticado).
@@ -271,11 +271,25 @@ type BackendMetricsRead = { data: BackendWatchlistMetrics | null; failed: boolea
 /** Respaldo propio del backend. Un fallo (timeout, 5xx, red) se distingue de
  *  una respuesta sin dato: antes ambos eran null y la leyenda decía «la fuente
  *  no facilita…» cuando solo no se había podido leer. */
+// Tope de lecturas de cap/PER en vuelo (read-budget): la ráfaga por fila
+// sin tope saturaba el threadpool que también sirve el monitor.
+const metricsLimiter = new ConcurrencyLimiter(WATCHLIST_METRICS_CONCURRENCY);
+
 function fetchBackendMetrics(symbol: string, budgetMs: number = WATCHLIST_BACKEND_DEADLINE_MS): Promise<BackendMetricsRead> {
-    // Tope propio (r5-valor3): pasado el presupuesto la lectura cuenta como
-    // fallida («no se pudo leer a tiempo»), nunca como «la fuente no lo da».
+    // Tope propio (r5-valor3): pasado el presupuesto de la FILA la lectura
+    // cuenta como fallida («no se pudo leer a tiempo»), nunca como «la
+    // fuente no lo da». La petición en sí declara su propio presupuesto
+    // (WATCHLIST_METRICS_TIMEOUT_MS, un solo intento sin reintento tras
+    // timeout): antes caía en el global de researchRequest (15 s + 1 s +
+    // 8 s de reintento) y cada fila abandonada dejaba una segunda
+    // ejecución completa compitiendo con el monitor. Con el tope
+    // explícito la lectura abandonada por la fila termina una vez,
+    // calienta la caché del backend y no se duplica.
     return withinBudget(
-        researchRequest<BackendWatchlistMetrics>(`/api/watchlist/metrics/${encodeURIComponent(symbol)}`),
+        metricsLimiter.run(() => researchRequest<BackendWatchlistMetrics>(
+            `/api/watchlist/metrics/${encodeURIComponent(symbol)}`,
+            { timeoutMs: WATCHLIST_METRICS_TIMEOUT_MS, retryOnTimeout: false },
+        )),
         budgetMs,
     ).then(
         (read) => (read.timedOut ? { data: null, failed: true } : { data: read.value ?? null, failed: false }),
@@ -528,20 +542,34 @@ type MonitorChunkResult = {
     items: Record<string, WatchlistMonitorItem>;
     earningsStatus: string;
     failed: boolean;
+    /**
+     * true = el intento consumió (casi) todo su presupuesto: el backend
+     * sigue calculando ese lote y lo dejará en su caché (clave por lote
+     * ordenado, singleflight). El reintento útil es releer el MISMO lote
+     * (misma clave: se une al cálculo en curso o acierta la caché), no
+     * partirlo: las mitades son claves nuevas que recalculan desde cero
+     * en paralelo con el cálculo original, justo la amplificación que
+     * dejaba 50 de 56 sin respuesta con el backend cargado. Un fallo
+     * RÁPIDO (5xx, símbolo que envenena el lote) sí se parte en mitades
+     * para aislarlo: ahí no hay cálculo en curso que rescatar.
+     */
+    timedOut: boolean;
 };
 
 /**
  * Un intento de lote del monitor con tope propio y sin reintento tras
- * timeout del cliente HTTP (ver read-budget): el reintento útil es el
- * partido de `readWatchlistMonitor`, no repetir la misma lectura entera.
+ * timeout del cliente HTTP (ver read-budget): el reintento útil es el de
+ * `readWatchlistMonitor` (mismo lote o partido, según el fallo), no
+ * repetir la misma lectura entera dentro del cliente.
  * `timeoutMs` viene ya recortado al deadline total de la lectura; sin
  * tiempo restante el lote resuelve fallido sin llamar al backend (un
  * intento condenado a abortar solo apila trabajo que no se cancela).
  */
 async function fetchMonitorChunk(chunk: string[], timeoutMs: number): Promise<MonitorChunkResult> {
     if (timeoutMs <= 0) {
-        return { chunk, items: {} as Record<string, WatchlistMonitorItem>, earningsStatus: 'unavailable', failed: true };
+        return { chunk, items: {} as Record<string, WatchlistMonitorItem>, earningsStatus: 'unavailable', failed: true, timedOut: true };
     }
+    const startedAt = Date.now();
     try {
         const data = await researchRequest<{
             items: Record<string, WatchlistMonitorItem>;
@@ -553,9 +581,14 @@ async function fetchMonitorChunk(chunk: string[], timeoutMs: number): Promise<Mo
         if (!data || typeof data.items !== 'object' || data.items === null || Array.isArray(data.items)) {
             throw new Error('watchlist monitor malformed');
         }
-        return { chunk, items: data.items, earningsStatus: data.earnings_status ?? 'unavailable', failed: false };
+        return { chunk, items: data.items, earningsStatus: data.earnings_status ?? 'unavailable', failed: false, timedOut: false };
     } catch {
-        return { chunk, items: {} as Record<string, WatchlistMonitorItem>, earningsStatus: 'unavailable', failed: true };
+        // Consumir el presupuesto entero = timeout (el backend sigue con
+        // el lote); fallar mucho antes = error rápido del lote. El 90 %
+        // absorbe el redondeo del temporizador sin clasificar un 5xx
+        // tardío pero respondido como cálculo en curso.
+        const timedOut = Date.now() - startedAt >= timeoutMs * 0.9;
+        return { chunk, items: {} as Record<string, WatchlistMonitorItem>, earningsStatus: 'unavailable', failed: true, timedOut };
     }
 }
 
@@ -570,48 +603,17 @@ export async function getWatchlistMonitor(
     return monitorSingleflight.run(wanted.join(','), () => readWatchlistMonitor(wanted));
 }
 
-async function readWatchlistMonitor(wanted: string[]): Promise<WatchlistMonitorResult> {
-    const chunks = chunkSymbols(wanted);
-    // Deadline total según el tamaño de la lista (read-budget): ningún
-    // intento se pasa de él, así la lectura siempre resuelve —entera o
-    // parcial declarada— dentro del presupuesto que espera el slot de la
-    // página. Antes el slot cortaba a los 7,5 s fijos con la segunda
-    // oleada de lotes aún sin empezar y la primera carga salía vacía.
-    const deadline = Date.now() + watchlistMonitorBudgetMs(wanted.length);
-    const attemptTimeout = () => Math.min(WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, deadline - Date.now());
-    // Fase A: primer intento de TODOS los lotes, concurrencia acotada
-    // (todos a la vez saturaban el threadpool del backend y arrastraban
-    // capitalización/PER, mismos hilos, a «sin respuesta a tiempo»).
-    // Antes el reintento partido iba DENTRO del worker: un lote lento
-    // retenía su hueco otros 3,5 s y los lotes en cola ni empezaban
-    // antes del corte del slot. Ahora ningún reintento consume hueco
-    // hasta que cada lote ha tenido su primer intento.
-    const firstPass = await mapWithConcurrency(chunks, MONITOR_CONCURRENCY, (chunk) => fetchMonitorChunk(chunk, attemptTimeout()));
-    // Fase B: los lotes fallidos se reintentan partidos en dos mitades
-    // (degradación parcial por mitad, nunca la tabla entera), a doble
-    // concurrencia porque cada mitad pesa la mitad. El intento entero
-    // abortado no se cancela en el backend y calienta su caché, así que
-    // las mitades suelen llegar en esta misma carga, sin recargar.
-    const halves = firstPass
-        .filter((result) => result.failed && result.chunk.length > 1)
-        .flatMap((result) => {
-            const mid = Math.ceil(result.chunk.length / 2);
-            return [result.chunk.slice(0, mid), result.chunk.slice(mid)];
-        });
-    const retryPass = halves.length > 0
-        ? await mapWithConcurrency(halves, MONITOR_CONCURRENCY * 2, (half) => fetchMonitorChunk(half, attemptTimeout()))
-        : [];
-    // Un lote rescatado por sus mitades deja de contar como fallido; el
-    // que no se pudo partir (un símbolo) conserva su fallo.
-    const retried = new Set(firstPass.filter((result) => result.failed && result.chunk.length > 1).map((result) => result.chunk.join(',')));
-    const results = [
-        ...firstPass.filter((result) => !retried.has(result.chunk.join(','))),
-        ...retryPass,
-    ];
+/** Compone el resultado desde los lotes terminados: parcial honesto. */
+function buildMonitorResult(
+    results: MonitorChunkResult[],
+    wanted: string[],
+    incomplete: boolean,
+): WatchlistMonitorResult {
     const items: Record<string, WatchlistMonitorItem> = {};
-    let unavailable = false;
-    let stale = false;
-    let staleAt: number | null = null;
+    let unavailable = incomplete;
+    // Símbolos servidos desde el último bueno; un éxito posterior del
+    // mismo símbolo lo retira (ya es lectura vigente, no anterior).
+    const rescued = new Map<string, number>();
     // Rescate declarado y FECHADO: último bueno por símbolo antes que un
     // 0/total que parece que la lista perdió su valoración. También cuando
     // el lote responde pero OMITE un símbolo: antes ese hueco contaba como
@@ -622,18 +624,22 @@ async function readWatchlistMonitor(wanted: string[]): Promise<WatchlistMonitorR
         const last = monitorLastGood.getEntry(symbol);
         if (!last) return;
         items[symbol] = last.value;
-        stale = true;
-        staleAt = staleAt === null ? last.at : Math.min(staleAt, last.at);
+        rescued.set(symbol, last.at);
     };
     for (const result of results) {
         if (result.failed) {
             unavailable = true;
-            for (const symbol of result.chunk) rescue(symbol);
+            for (const symbol of result.chunk) {
+                // Un éxito posterior del mismo símbolo (reintento) manda:
+                // no rescatar encima de una lectura vigente ya compuesta.
+                if (!(symbol in items)) rescue(symbol);
+            }
             continue;
         }
         for (const [symbol, item] of Object.entries(result.items)) {
             const key = symbol.trim().toUpperCase();
             items[key] = item;
+            rescued.delete(key);
             monitorLastGood.set(key, item);
         }
         for (const symbol of result.chunk) {
@@ -641,10 +647,102 @@ async function readWatchlistMonitor(wanted: string[]): Promise<WatchlistMonitorR
         }
     }
     const missing = wanted.filter((symbol) => !(symbol in items));
-    const earningsStatus = results.every((r) => r.failed)
+    if (missing.length > 0) unavailable = true;
+    const earningsStatus = results.length === 0 || results.every((r) => r.failed)
         ? 'unavailable'
-        : results.some((r) => r.failed) ? 'partial' : results[0].earningsStatus;
-    return { items, earningsStatus, unavailable, stale, staleAsOf: staleAt === null ? null : new Date(staleAt).toISOString(), missing };
+        : incomplete || results.some((r) => r.failed) ? 'partial' : results[0].earningsStatus;
+    const staleAt = rescued.size > 0 ? Math.min(...rescued.values()) : null;
+    return { items, earningsStatus, unavailable, stale: rescued.size > 0, staleAsOf: staleAt === null ? null : new Date(staleAt).toISOString(), missing };
+}
+
+async function readWatchlistMonitor(wanted: string[]): Promise<WatchlistMonitorResult> {
+    const chunks = chunkSymbols(wanted);
+    // Deadline total según el tamaño de la lista (read-budget): ningún
+    // intento se pasa de él, así la lectura siempre resuelve —entera o
+    // parcial declarada— dentro del presupuesto que espera el slot de la
+    // página. Antes el slot cortaba a los 7,5 s fijos con la segunda
+    // oleada de lotes aún sin empezar y la primera carga salía vacía.
+    const budgetMs = watchlistMonitorBudgetMs(wanted.length);
+    const deadline = Date.now() + budgetMs;
+    const attemptTimeout = () => {
+        const remaining = deadline - Date.now();
+        return remaining < WATCHLIST_MONITOR_MIN_ATTEMPT_MS
+            ? 0
+            : Math.min(WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, remaining);
+    };
+    // Lotes terminados, en orden de llegada: si el deadline vence con
+    // fases aún en vuelo (cabeceras, parseo o cola del cliente HTTP por
+    // encima del tope de cada intento), se devuelve el parcial ya
+    // llegado en vez de que el slot descarte TODO —también los lotes
+    // buenos— y pinte la lista entera sin respuesta.
+    const completed: MonitorChunkResult[] = [];
+    const tracked = async (chunk: string[]): Promise<MonitorChunkResult> => {
+        const result = await fetchMonitorChunk(chunk, attemptTimeout());
+        completed.push(result);
+        return result;
+    };
+    const phases = (async (): Promise<WatchlistMonitorResult> => {
+        // Fase A: primer intento de TODOS los lotes, concurrencia acotada
+        // (todos a la vez saturaban el threadpool del backend y arrastraban
+        // capitalización/PER, mismos hilos, a «sin respuesta a tiempo»).
+        // Antes el reintento partido iba DENTRO del worker: un lote lento
+        // retenía su hueco otros 3,5 s y los lotes en cola ni empezaban
+        // antes del corte del slot. Ahora ningún reintento consume hueco
+        // hasta que cada lote ha tenido su primer intento.
+        const firstPass = await mapWithConcurrency(chunks, MONITOR_CONCURRENCY, tracked);
+        // Fase B, según el tipo de fallo (ver MonitorChunkResult.timedOut):
+        // - timeout: releer el MISMO lote a la misma concurrencia. El
+        //   cálculo abortado sigue en el backend y deja el lote en caché
+        //   (o el singleflight une la relectura al cálculo en curso);
+        //   partirlo creaba claves nuevas y recalculaba en paralelo.
+        // - fallo rápido: partir en dos mitades a doble concurrencia
+        //   (cada mitad pesa la mitad) para aislar el símbolo que
+        //   envenena el lote; degradación parcial por mitad.
+        // Primero las relecturas (suelen ser acierto de caché) y después
+        // las mitades, con el tiempo que quede de deadline.
+        const sameKeyRetries = firstPass.filter((result) => result.failed && result.timedOut);
+        const halves = firstPass
+            .filter((result) => result.failed && !result.timedOut && result.chunk.length > 1)
+            .flatMap((result) => {
+                const mid = Math.ceil(result.chunk.length / 2);
+                return [result.chunk.slice(0, mid), result.chunk.slice(mid)];
+            });
+        const retryPass = [
+            ...(sameKeyRetries.length > 0
+                ? await mapWithConcurrency(sameKeyRetries.map((r) => r.chunk), MONITOR_CONCURRENCY, tracked)
+                : []),
+            ...(halves.length > 0
+                ? await mapWithConcurrency(halves, MONITOR_CONCURRENCY * 2, tracked)
+                : []),
+        ];
+        // Un lote rescatado por su reintento deja de contar como fallido;
+        // el que no se pudo reintentar (fallo rápido de un símbolo)
+        // conserva su fallo.
+        const retried = new Set(
+            firstPass
+                .filter((result) => result.failed && (result.timedOut || result.chunk.length > 1))
+                .map((result) => result.chunk.join(',')),
+        );
+        const results = [
+            ...firstPass.filter((result) => !retried.has(result.chunk.join(','))),
+            ...retryPass,
+        ];
+        return buildMonitorResult(results, wanted, false);
+    })();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            phases,
+            new Promise<WatchlistMonitorResult>((resolve) => {
+                timer = setTimeout(
+                    () => resolve(buildMonitorResult(completed, wanted, true)),
+                    budgetMs,
+                );
+            }),
+        ]);
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
 }
 
 // Pre/post-mercado (Yahoo via backend propio, cache 60s por ticker).

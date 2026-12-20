@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunkSymbols, LastGoodStore, mapWithConcurrency, MONITOR_CHUNK_SIZE, Singleflight } from '@/lib/watchlist/monitor-read';
+import { chunkSymbols, ConcurrencyLimiter, LastGoodStore, mapWithConcurrency, MONITOR_CHUNK_SIZE, Singleflight } from '@/lib/watchlist/monitor-read';
 
 describe('chunkSymbols (lotes pequeños del monitor)', () => {
     it('trocea sin perder símbolos ni duplicar: 47 -> 12+12+12+11, nunca todo-o-nada', () => {
@@ -76,5 +76,27 @@ describe('LastGoodStore (refresco que no borra la lista)', () => {
         store.delete('b');
         expect(store.get('b', 0)).toBeNull();
         expect(store.get('c', 0)).toBe(3);
+    });
+});
+
+describe('ConcurrencyLimiter (ráfaga por fila sin saturar el backend)', () => {
+    it('nunca supera el tope en vuelo, la cola avanza FIFO y un rechazo libera su hueco', async () => {
+        const limiter = new ConcurrencyLimiter(2);
+        let inFlight = 0;
+        let maxInFlight = 0;
+        const started: number[] = [];
+        const job = (n: number) => limiter.run(async () => {
+            started.push(n);
+            inFlight += 1;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            inFlight -= 1;
+            if (n === 1) throw new Error('down');
+            return n;
+        });
+        const settled = await Promise.allSettled([job(0), job(1), job(2), job(3), job(4)]);
+        expect(maxInFlight).toBe(2);
+        expect(started).toEqual([0, 1, 2, 3, 4]);
+        expect(settled.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'fulfilled']);
     });
 });
