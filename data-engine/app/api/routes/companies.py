@@ -163,7 +163,10 @@ ROUTE_BUDGET_SECONDS = 13.0
 
 @router.get("/{ticker}/analyst-targets", response_model=AnalystTargets)
 async def company_analyst_targets(
-    ticker: str, press: bool = False, db: Session = Depends(get_db)
+    ticker: str,
+    press: bool = False,
+    budget_ms: int | None = Query(default=None, ge=250, le=13_000),
+    db: Session = Depends(get_db),
 ) -> AnalystTargets:
     """Per-firm analyst price targets (Yahoo Finance via yfinance, free and
     unofficial). Every row carries its source and date; a failed or empty
@@ -177,7 +180,15 @@ async def company_analyst_targets(
     so the endpoint always answers before the frontend's 14 s cutoff."""
     import time as _time
 
-    deadline = _time.monotonic() + ROUTE_BUDGET_SECONDS
+    # Las listas (watchlist/cartera) abandonan la fila a los 6 s: su
+    # presupuesto viaja en budget_ms y manda sobre el de la ficha
+    # (13 s con prensa), para no retener conexión ni concurrencia de
+    # Yahoo por una respuesta que ya nadie espera. Sin budget_ms, el
+    # comportamiento de siempre.
+    budget_seconds = ROUTE_BUDGET_SECONDS if budget_ms is None else min(
+        ROUTE_BUDGET_SECONDS, budget_ms / 1000
+    )
+    deadline = _time.monotonic() + budget_seconds
     # Yahoo resuelve el ticker pelado en la linea US (IBG, BME, devolvia el
     # homonimo americano): se consulta el simbolo del LISTADO REAL de la
     # empresa guardada. Sin simbolo seguro, sin consenso; ticker desconocido
