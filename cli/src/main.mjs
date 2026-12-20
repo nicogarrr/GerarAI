@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { CliError, createClient } from './client.mjs';
+import { CliError, createClient, describeCliError } from './client.mjs';
 import { COMMANDS, SilentExit } from './commands.mjs';
 import { ConfigError, loadConfig } from './config.mjs';
 
@@ -133,23 +133,23 @@ export async function run(argv, { env = process.env, out = console.log, err = co
         out(HELP);
         return 0;
     }
+    const writeJsonError = (error) => {
+        if (flags.json) out(JSON.stringify({ error: describeCliError(error) }));
+    };
+    const usageError = (message) => {
+        err(`${message}\n\n${HELP}`);
+        writeJsonError(new CliError(message, { code: 'usage_error' }));
+        return 2;
+    };
+    if (!Object.hasOwn(COMMANDS, command)) return usageError(`Comando desconocido: ${command}`);
     const handler = COMMANDS[command];
-    if (!handler) {
-        err(`Comando desconocido: ${command}\n\n${HELP}`);
-        return 2;
-    }
     const unknownFlag = Object.keys(flags).find((name) => !KNOWN_FLAGS.has(name));
-    if (unknownFlag) {
-        err(`Opción desconocida: --${unknownFlag}\n\n${HELP}`);
-        return 2;
-    }
+    if (unknownFlag) return usageError(`Opción desconocida: --${unknownFlag}`);
     const missingValue = Object.entries(flags).find(
         ([name, value]) => value === true && !BOOLEAN_FLAGS.has(name),
     );
-    if (missingValue) {
-        err(`La opción --${missingValue[0]} necesita un valor.\n\n${HELP}`);
-        return 2;
-    }
+    if (missingValue) return usageError(`La opción --${missingValue[0]} necesita un valor.`);
+    if (flags.json && flags.csv) return usageError('No combines --json y --csv: elige un formato.');
     try {
         const [action, field, value] = rest;
         const repairingBase = command === 'config' && action === 'set' && field === 'base-url' && value;
@@ -172,10 +172,17 @@ export async function run(argv, { env = process.env, out = console.log, err = co
         if (error instanceof CliError || error instanceof ConfigError) {
             err(`Error: ${error.message}`);
             if (error.hint) err(`  → ${error.hint}`);
-            if (error instanceof ConfigError) err('  → Corrige el origen con «gerarai config set base-url <url>» o usa «--base-url <url>» para una sola ejecución.');
+            if (error instanceof ConfigError) {
+                const hint = 'Corrige el origen con «gerarai config set base-url <url>» o usa «--base-url <url>» para una sola ejecución.';
+                err(`  → ${hint}`);
+                writeJsonError(new CliError(error.message, { code: 'invalid_config', hint }));
+            } else {
+                writeJsonError(error);
+            }
             return 1;
         }
-        err(`Error inesperado: ${error?.message ?? error}`);
+        err(flags.json ? 'Error inesperado.' : `Error inesperado: ${error?.message ?? error}`);
+        writeJsonError(error);
         return 1;
     }
 }
