@@ -87,6 +87,25 @@ describe('biblioteca de conocimiento', () => {
         expect(fetchMock.mock.calls[2][0]).toContain('status=propuesto');
     });
 
+    it('getKnowledgeLibrary: un fallo del panel de trabajos no tumba la Biblioteca', async () => {
+        // Re-test 2026-12-20: /jobs rechazaba el Promise.all del abanico
+        // y no cargaban ni documentos ni fragmentos, aunque el panel de
+        // trabajos es un aviso secundario. Degrada a lista vacía, como
+        // ya hacía thesis-sync/failed.
+        fetchMock.mockImplementation(async (url: unknown) => {
+            const u = String(url);
+            if (u.includes('/api/knowledge/jobs')) {
+                return { ok: false, status: 503, statusText: 'Service Unavailable', headers: new Headers(), json: async () => ({ detail: 'pool saturado' }) } as Response;
+            }
+            if (u.includes('/documents/page')) return okJson({ items: [], total: 0, collection_counts: {} });
+            if (u.includes('/principles/page')) return okJson({ items: [], total: 0, proposed_total: 0 });
+            return okJson([]);
+        });
+        const library = await getKnowledgeLibrary();
+        expect(library.jobs).toEqual([]);
+        expect(library.documents).toEqual([]);
+    });
+
     it('getKnowledgeLetters pagina hasta página corta y detecta páginas repetidas', async () => {
         const full = Array.from({ length: 500 }, (_, i) => ({ id: i + 1 }));
         // Oleada paralela: se responde por offset, no por orden de llamada.

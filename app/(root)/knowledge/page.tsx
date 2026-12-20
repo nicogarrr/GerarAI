@@ -229,6 +229,32 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         return null;
       })
     : null;
+  // El lector de fragmentos tampoco espera a la lista entera: el id del
+  // documento ya viene en la URL, así que documento y fragmentos salen
+  // en paralelo con la lista y la búsqueda de texto. En serie eran tres
+  // fases (lista -> documento -> fragmentos) y, con la cola de indexado
+  // saturando el motor, los fragmentos no llegaban aunque cada llamada
+  // cupiera en su presupuesto: la pantalla quedaba en el esqueleto con
+  // el aviso «Sin respuesta en 8 s» encima. Los resultados van
+  // envueltos (ok/error) para que un retorno anticipado por motor caído
+  // no deje rechazos sin manejar y para conservar la semántica de
+  // errores de abajo (404 exacto, BackendOffline) tal cual.
+  type ReaderResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
+  const settleReader = async <T,>(promise: Promise<T>): Promise<ReaderResult<T>> => {
+    try {
+      return { ok: true, value: await promise };
+    } catch (error) {
+      return { ok: false, error };
+    }
+  };
+  const selectedDocumentPromise = selectedDocumentId !== null
+    ? settleReader(getKnowledgeDocument(selectedDocumentId))
+    : null;
+  const chunksPromise = selectedDocumentId !== null
+    ? settleReader(ref.chunk && ref.index !== null
+        ? getKnowledgeDocumentChunkPage(selectedDocumentId, ref.index, 1)
+        : getKnowledgeDocumentChunks(selectedDocumentId))
+    : null;
   let library: Awaited<ReturnType<typeof getKnowledgeLibrary>>;
   try {
     library = await getKnowledgeLibrary({ documentOffset, principleOffset, status: query.status, q: searchQuery, docType, docLang });
@@ -252,35 +278,38 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   const textSearch = textSearchPromise ? await textSearchPromise : null;
   const thesisSyncFailed = library.thesisSyncFailed ?? [];
   // Deep links resolve independently of the current page; 404 stays harmless.
+  // Documento y fragmentos ya vienen en vuelo desde arriba (en paralelo
+  // con la lista); aquí solo se recoge el resultado con la misma
+  // semántica de errores que cuando se pedían en serie.
   let selectedDocument: Awaited<ReturnType<typeof getKnowledgeDocument>> = null;
-  if (selectedDocumentId !== null) {
-    try {
-      selectedDocument = await getKnowledgeDocument(selectedDocumentId);
-    } catch (error) {
-      if (isBackendUnavailableError(error)) return <BackendOffline feature={t('knowledge.library')} retryHref={retryHref} />;
-      throw error;
+  if (selectedDocumentPromise) {
+    const result = await selectedDocumentPromise;
+    if (!result.ok) {
+      if (isBackendUnavailableError(result.error)) return <BackendOffline feature={t('knowledge.library')} retryHref={retryHref} />;
+      throw result.error;
     }
+    selectedDocument = result.value;
   }
   if (ref.exact && (!selectedDocument || selectedDocument.id !== selectedDocumentId
     || selectedDocument.status !== 'ready' || (ref.thesis && syncedThesisId(selectedDocument) !== ref.thesis))) notFound();
-  const selectedExists = selectedDocument !== null;
   let chunks: Awaited<ReturnType<typeof getKnowledgeDocumentChunks>> = [];
-  if (selectedExists) {
-    try {
-      if (ref.chunk && ref.index !== null) {
-        if (selectedDocument!.chunk_count != null && ref.index >= selectedDocument!.chunk_count) notFound();
-        const [row] = await getKnowledgeDocumentChunkPage(selectedDocument!.id, ref.index, 1);
-        if (!row || !matchesPassage(row, selectedDocument!.id, ref.chunk, ref.index)) notFound();
-        chunks = [row];
-      } else {
-        chunks = await getKnowledgeDocumentChunks(selectedDocument!.id);
-      }
-    } catch (error) {
-      if (ref.exact && error instanceof Error && 'statusCode' in error && error.statusCode === 404) notFound();
-      if (isBackendUnavailableError(error)) {
+  if (selectedDocument !== null && chunksPromise) {
+    if (ref.chunk && ref.index !== null
+      && selectedDocument.chunk_count != null && ref.index >= selectedDocument.chunk_count) notFound();
+    const result = await chunksPromise;
+    if (!result.ok) {
+      if (ref.exact && result.error instanceof Error && 'statusCode' in result.error && result.error.statusCode === 404) notFound();
+      if (isBackendUnavailableError(result.error)) {
         return <BackendOffline feature={t('knowledge.library')} retryHref={retryHref} />;
       }
-      throw error;
+      throw result.error;
+    }
+    if (ref.chunk && ref.index !== null) {
+      const [row] = result.value;
+      if (!row || !matchesPassage(row, selectedDocument.id, ref.chunk, ref.index)) notFound();
+      chunks = [row];
+    } else {
+      chunks = result.value;
     }
   }
   const visiblePrinciples = principles;

@@ -305,12 +305,12 @@ async function fetchPrinciplesPage({ principleOffset, status }: { principleOffse
   const base = `/api/knowledge/principles/page?limit=50&offset=${principleOffset}`;
   const filtered = status ? `${base}&status=${encodeURIComponent(status)}` : base;
   try {
-    return { page: await researchRequest<PrinciplesPage>(filtered), filterFailed: false };
+    return { page: await researchRequest<PrinciplesPage>(filtered, { retryOnTimeout: false }), filterFailed: false };
   } catch (error) {
     if (!status) return { page: null, filterFailed: false };
     console.error('[knowledge] principles filter failed, retrying unfiltered', error);
     try {
-      return { page: await researchRequest<PrinciplesPage>(base), filterFailed: true };
+      return { page: await researchRequest<PrinciplesPage>(base, { retryOnTimeout: false }), filterFailed: true };
     } catch (retryError) {
       console.error('[knowledge] principles unfiltered retry failed', retryError);
       return { page: null, filterFailed: false };
@@ -349,17 +349,33 @@ export async function getKnowledgeLibrary(options: { documentOffset?: number; pr
   const documentType = KNOWLEDGE_TYPE_FILTERS[options.docType ?? ''];
   const language = options.docLang === 'es' || options.docLang === 'en' ? options.docLang : undefined;
   const filterParams = `${documentType ? `&document_type=${encodeURIComponent(documentType)}` : ''}${language ? `&language=${language}` : ''}`;
+  // Sin reintento de timeout en el abanico de Biblioteca: con la cola de
+  // indexado saturando el motor, cada lectura que vencía a los 15 s se
+  // duplicaba (1 s + 8 s) sobre el mismo motor y la página sumaba
+  // ~24 s por fase antes de pintar documentos o fragmentos (aviso
+  // «Sin respuesta en 8 s» sobre el esqueleto). Un solo intento dentro
+  // del presupuesto global; si vence, se declara y el reintento manual
+  // ya entra con el motor caliente. Mismo criterio A11 que
+  // alertas/inversores/snapshot en lib/research/client.ts.
+  // Los paneles secundarios (trabajos de extracción y sincronizaciones
+  // fallidas) además degradan con presupuesto corto: son avisos, no el
+  // contenido, y no pueden tumbar ni retener la Biblioteca entera
+  // (antes un fallo de /jobs rechazaba el Promise.all y no cargaban
+  // ni documentos ni fragmentos).
   const [collections, documentPage, principlesResult, jobs, search, thesisSyncFailed] = await Promise.all([
-    researchRequest<KnowledgeCollection[]>('/api/knowledge/collections'),
-    researchRequest<{ items: KnowledgeDocument[]; total: number; library_total?: number; collection_counts: Record<string, number>; index_totals?: KnowledgeIndexTotals | null; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}${filterParams}`),
+    researchRequest<KnowledgeCollection[]>('/api/knowledge/collections', { retryOnTimeout: false }),
+    researchRequest<{ items: KnowledgeDocument[]; total: number; library_total?: number; collection_counts: Record<string, number>; index_totals?: KnowledgeIndexTotals | null; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}${filterParams}`, { retryOnTimeout: false }),
     fetchPrinciplesPage({ principleOffset, status: options.status }),
-    researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/jobs?limit=100'),
+    researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/jobs?limit=100', { timeoutMs: 5_000, retryOnTimeout: false }).catch((error) => {
+      console.error('[knowledge] jobs panel failed, library still shown', error);
+      return [] as KnowledgeProcessingJob[];
+    }),
     q
-      ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=20&offset=${documentOffset}${filterParams}`)
+      ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=20&offset=${documentOffset}${filterParams}`, { retryOnTimeout: false })
       : Promise.resolve(null),
     // Sincronizaciones tesis -> Biblioteca fallidas (W-G7): si la llamada
     // falla, la pagina sigue sin el panel en vez de caer entera.
-    researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/thesis-sync/failed?limit=100').catch(() => null),
+    researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/thesis-sync/failed?limit=100', { timeoutMs: 5_000, retryOnTimeout: false }).catch(() => null),
   ]);
   const principlePage = principlesResult.page;
   // documentTotal = biblioteca entera (cifra principal); el total
@@ -481,7 +497,7 @@ export async function deleteKnowledgeCollection(collectionId: number): Promise<D
 
 export async function getKnowledgeDocument(documentId: number): Promise<KnowledgeDocumentDetail | null> {
   try {
-    return await researchRequest<KnowledgeDocumentDetail>(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}`);
+    return await researchRequest<KnowledgeDocumentDetail>(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}`, { retryOnTimeout: false });
   } catch (error) {
     if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 404) return null;
     throw error;
@@ -491,7 +507,7 @@ export async function getKnowledgeDocument(documentId: number): Promise<Knowledg
 /** Una pagina de fragmentos (orden de lectura) sin tope silencioso: el total viene de `chunk_count`. */
 export async function getKnowledgeDocumentChunkPage(documentId: number, offset: number, limit: number) {
   const id = assertPositiveInt(documentId, 'documentId');
-  return researchRequest<KnowledgeChunk[]>(`/api/knowledge/documents/${id}/chunks?limit=${Math.min(Math.max(1, limit), 100)}&offset=${Math.max(0, offset)}`);
+  return researchRequest<KnowledgeChunk[]>(`/api/knowledge/documents/${id}/chunks?limit=${Math.min(Math.max(1, limit), 100)}&offset=${Math.max(0, offset)}`, { retryOnTimeout: false });
 }
 
 export async function getKnowledgeDocumentChunks(documentId: number | null) {
@@ -506,6 +522,7 @@ export async function getKnowledgeDocumentChunks(documentId: number | null) {
   return paginateAll(
     (offset) => researchRequest<KnowledgeChunk[]>(
       `/api/knowledge/documents/${id}/chunks?limit=1000&offset=${offset}`,
+      { retryOnTimeout: false },
     ),
     1000,
     (chunk) => String(chunk.id),
