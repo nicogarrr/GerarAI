@@ -129,8 +129,8 @@ def check(url: str, token: str, opener=None) -> int:
         not isinstance(tool, dict) or not isinstance(tool.get("name"), str) or not tool["name"].strip()
         or not isinstance(tool.get("inputSchema"), dict) for tool in tools
     ):
-        # El servidor de GerarAI anuncia al menos las herramientas Maestro a
-        # toda clave válida. Un 202, error RPC o lista vacía no son un verde.
+        # Un 202, error RPC o lista vacía no acreditan que este cliente
+        # pueda usar herramientas de GerarAI con sus permisos actuales.
         print("El ping MCP respondió, pero tools/list no devolvió herramientas utilizables. "
               "Revisa la clave y el estado del servicio; reintenta cuando esté disponible.", file=sys.stderr)
         return 1
