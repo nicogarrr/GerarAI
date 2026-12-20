@@ -133,7 +133,7 @@ def run_screener_backtest_from_db(
     tickers_with_data = {obs.ticker for obs in observations}
     company_ids = [cid for cid, ticker in companies.items() if ticker in tickers_with_data]
     prices: dict[str, list[tuple[date, float]]] = {}
-    used_close_only = False
+    stock_bases: set[str] = set()
     if company_ids:
         price_rows = db.execute(
             select(
@@ -153,9 +153,10 @@ def run_screener_backtest_from_db(
             ticker = companies[company_id]
             if adj_close is not None and float(adj_close) > 0:
                 price = float(adj_close)
+                stock_bases.add("adj_close")
             else:
                 price = float(close)
-                used_close_only = True
+                stock_bases.add("close")
             prices.setdefault(ticker, []).append((day, price))
 
     bench_rows = db.execute(
@@ -167,10 +168,15 @@ def run_screener_backtest_from_db(
         )
         .order_by(BenchmarkPrice.date)
     ).all()
-    benchmark = [
-        (day, float(adj_close) if adj_close is not None and float(adj_close) > 0 else float(close))
-        for day, close, adj_close in bench_rows
-    ]
+    benchmark: list[tuple[date, float]] = []
+    benchmark_bases: set[str] = set()
+    for day, close, adj_close in bench_rows:
+        if adj_close is not None and float(adj_close) > 0:
+            benchmark.append((day, float(adj_close)))
+            benchmark_bases.add("adj_close")
+        else:
+            benchmark.append((day, float(close)))
+            benchmark_bases.add("close")
 
     result = run_screener_backtest(
         criteria=criteria,
@@ -184,8 +190,16 @@ def run_screener_backtest_from_db(
         benchmark_name=benchmark_symbol,
         commission_bps=commission_bps,
         slippage_bps=slippage_bps,
-        price_basis="close" if used_close_only else "adj_close",
+        price_basis="close" if "close" in stock_bases else "adj_close",
     )
+    if result["benchmark"] is not None and (len(stock_bases) != 1 or stock_bases != benchmark_bases):
+        result["exceso_cagr"] = None
+        result["periodos_ganados"] = 0
+        result["periodos_comparados"] = 0
+        result["avisos"].append(
+            f"No se compara la estrategia con {benchmark_symbol}: bases de precio "
+            "distintas o no uniformes (cierres ajustados y sin ajustar)."
+        )
     result["cobertura"] = {
         "metricas": metrics,
         "empresas_con_dato_fechado": len(tickers_with_data),
