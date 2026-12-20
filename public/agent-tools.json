@@ -34,11 +34,13 @@
     "license": "AGPL-3.0",
     "links": {
         "agent_tools_md": "https://gerarai.es/agent-tools.md",
+        "api_catalog": "https://gerarai.es/.well-known/api-catalog",
         "demo": "https://gerarai.es/demo",
         "developers": "https://gerarai.es/developers",
         "english_landing": "https://gerarai.es/en",
         "example": "https://gerarai.es/ejemplo",
         "help": "https://gerarai.es/help",
+        "llms_full_txt": "https://gerarai.es/llms-full.txt",
         "llms_txt": "https://gerarai.es/llms.txt",
         "mcp_discovery": "https://gerarai.es/.well-known/mcp.json",
         "mcp_endpoint": "https://gerarai.es/api/mcp",
