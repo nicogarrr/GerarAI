@@ -51,7 +51,22 @@ def _is_current_unpublished_analysis(thesis: ThesisVersion, model: FundamentalMo
     if model is None:
         return True
     linked = (thesis.valuation_basis or {}).get("model_input_fingerprint")
-    return bool(linked) and linked == model.input_fingerprint
+    if linked and linked == model.input_fingerprint:
+        return True
+    # Sin enlace (versiones generadas antes de estampar la huella, o con la
+    # huella perdida al persistir) el borrador solo esta superado si el
+    # modelo vigente es POSTERIOR a la tesis. Un modelo anterior o de la
+    # misma corrida no puede archivarla: hacerlo dejaba la ultima version
+    # como «archivada» y a la vez «borrador en revision», con invalidacion
+    # y narrativa anuladas en el payload (0 reglas) y Aprobar bloqueado.
+    thesis_at = getattr(thesis, "created_at", None)
+    model_at = getattr(model, "created_at", None)
+    if thesis_at is not None and model_at is not None:
+        try:
+            return model_at <= thesis_at
+        except TypeError:
+            return False
+    return False
 
 
 def model_withheld_reason(thesis: ThesisVersion, model: FundamentalModelVersion | None) -> str | None:
@@ -104,6 +119,12 @@ def thesis_withheld_reasons(db: Session, theses: list[ThesisVersion]) -> dict[in
     reasons = {}
     for thesis in theses:
         model = latest.get((thesis.tenant_id, thesis.company_id))
+        if model is None and thesis.tenant_id is not None:
+            # Mismo fallback legacy que _latest_model_blocker (aprobacion):
+            # sin el, una tesis final/publicada salia retenida por «sin
+            # modelo verificado» habiendo modelo publicable legacy, y la
+            # puerta de lectura contradecia a la de aprobacion.
+            model = latest.get((None, thesis.company_id))
         reason = model_withheld_reason(thesis, model)
         reasons[thesis.id] = reason
     return reasons
