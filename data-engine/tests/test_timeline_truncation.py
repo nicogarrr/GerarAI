@@ -37,7 +37,7 @@ def test_equal_day_cut_is_explicit_and_collector_never_exceeds_cap(monkeypatch):
     collector = TimelineCollector(500)
     expected = []
     for i in range(1100):
-        item = dict(id=f'news-{i}', date='2026-01-01', kind='news', title='Noticia', source='test')
+        item = dict(id=f'news-{i}', date='2026-01-01', kind='news', title=f'Noticia {i}', source='test')
         expected.append(item)
         collector.append(item)
         assert len(collector._heap) <= 500
