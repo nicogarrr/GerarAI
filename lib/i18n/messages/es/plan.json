@@ -245,7 +245,7 @@
     "remaining": "Faltan {amount}",
     "requiredMonthly": "Aportación mensual necesaria",
     "yearsToTarget": "Años hasta el objetivo",
-    "beyondHorizon": "Más de 100",
+    "beyondHorizon": "Más de {years}",
     "scenario": "Escenario de rentabilidad",
     "projected": "Patrimonio proyectado",
     "invalidInputs": "Revisa los supuestos: gasto y horizonte positivos, tasa de retirada entre 0 y 10 %.",
@@ -256,7 +256,9 @@
     "adjustment": "Ajuste al objetivo",
     "withinBand": "Dentro de banda",
     "buy": "Comprar",
-    "sell": "Vender"
+    "sell": "Vender",
+    "shortfall": "Con {monthly}/mes no llegas en {years} años: para llegar en ese plazo necesitarías {required}/mes.",
+    "onTrack": "Con {monthly}/mes llegarías en {years} años, dentro de tu horizonte de {horizon} años."
   },
   "emptyPortfolio": "Tu cartera hoy vale {value}. Con un plan verás si tus aportaciones y tu reparto van en línea con tu objetivo.",
   "previewTitle": "Vista previa con tu cartera de hoy",
