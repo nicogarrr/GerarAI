@@ -132,6 +132,7 @@ def test_investor_flow(lab):
     assert drift['cash_base'] == summary['cash_assets_base']
     if has_fx:
         assert summary['status'] == drift['status'] == 'ok'
+        assert any(alert['ticker'] == 'TSTEU' for alert in summary['alerts'])
         assert summary['cash_assets_base'] == pytest.approx(2633.2)
         assert summary['equity_value'] == pytest.approx(1490)
         assert {(r['scope'], r['currency'], r['rate'], r['as_of']) for r in summary['fx_rates']} == {
@@ -149,6 +150,7 @@ def test_investor_flow(lab):
         assert perf['twrr_annualized'] is None and perf['mwrr_xirr'] is None
     else:
         assert summary['status'] == drift['status'] == 'incomplete_fx'
+        assert all(alert['ticker'] is None for alert in summary['alerts'])
         for response in (summary, drift):
             assert {(x['kind'], x['quote_currency']) for x in response['missing_fx']} == {('cash', 'USD'), ('position', 'USD')}
         assert summary['provenance']['coverage'] == 'partial'
