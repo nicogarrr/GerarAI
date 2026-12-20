@@ -119,3 +119,71 @@ export function sanitizeOAuthName(value: unknown, fallbackEmail: string): string
     const local = fallbackEmail.split('@')[0]?.trim();
     return local ? local.slice(0, 120) : 'Usuario';
 }
+
+/**
+ * Decisión pura del alta OAuth (la aplica el hook de creación de usuario en
+ * `lib/better-auth/auth.ts`): la cuenta nueva solo nace —y nace aprobada,
+ * sin aprobación manual— si el proveedor verificó el email y la política de
+ * alta admite ese email (escotilla `ALLOW_PUBLIC_SIGNUP=false` y lista de
+ * invitados siguen mandando). El orden importa: primero verificación,
+ * después admisión, igual que el hook histórico.
+ */
+export type OAuthSignupDecision =
+    | { ok: true; email: string; name: string }
+    | { ok: false; code: 'OAUTH_EMAIL_NOT_VERIFIED' | 'SIGNUP_NOT_INVITED' };
+
+export function decideOAuthSignup(input: {
+    email: unknown;
+    emailVerified: unknown;
+    name: unknown;
+    /** `isEmailAllowedToSignUp(email, signupPolicy)` ya resuelto por el hook. */
+    emailAllowed: boolean;
+}): OAuthSignupDecision {
+    const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+    if (!email || !providerEmailVerified(input.emailVerified)) {
+        return { ok: false, code: 'OAUTH_EMAIL_NOT_VERIFIED' };
+    }
+    if (!input.emailAllowed) {
+        return { ok: false, code: 'SIGNUP_NOT_INVITED' };
+    }
+    return { ok: true, email, name: sanitizeOAuthName(input.name, email) };
+}
+
+/**
+ * Clave i18n del aviso de `/sign-in?error=` tras un callback OAuth fallido.
+ * Better Auth devuelve códigos propios (`account_not_linked`,
+ * `unable_to_create_user`, `unable_to_create_session`, `signup_disabled`)
+ * o el del proveedor (`access_denied` al cancelar); los hooks de GerarAI
+ * pueden propagar los suyos (`OAUTH_EMAIL_NOT_VERIFIED`,
+ * `SIGNUP_NOT_INVITED`, `ACCOUNT_PENDING`, `ACCOUNT_REJECTED`). Cada rama
+ * conocida dice qué pasó y qué hacer; lo desconocido cae en el genérico.
+ */
+export type OAuthErrorMessageKey =
+    | 'auth.social.errorNotLinked'
+    | 'auth.social.errorEmailNotVerified'
+    | 'auth.social.errorCancelled'
+    | 'auth.social.errorSignupClosed'
+    | 'auth.social.errorNoSession'
+    | 'auth.social.errorGeneric';
+
+export function oauthErrorMessageKey(code: string): OAuthErrorMessageKey {
+    switch (code) {
+        case 'account_not_linked':
+            return 'auth.social.errorNotLinked';
+        case 'email_not_verified':
+        case 'OAUTH_EMAIL_NOT_VERIFIED':
+            return 'auth.social.errorEmailNotVerified';
+        case 'access_denied':
+            return 'auth.social.errorCancelled';
+        case 'signup_disabled':
+        case 'SIGNUP_NOT_INVITED':
+        case 'unable_to_create_user':
+            return 'auth.social.errorSignupClosed';
+        case 'ACCOUNT_PENDING':
+        case 'ACCOUNT_REJECTED':
+        case 'unable_to_create_session':
+            return 'auth.social.errorNoSession';
+        default:
+            return 'auth.social.errorGeneric';
+    }
+}
