@@ -270,19 +270,24 @@ describe('reglas 729: dedupe, prioridad y contadores honestos', () => {
     });
 });
 
-describe('filtro accionables por defecto (726 automáticas)', () => {
-    it('pliega automáticas nunca disparadas sin ocultar críticas ni propias', () => {
+describe('filtro accionables por defecto (730 automáticas)', () => {
+    it('pliega automáticas no disparadas aunque su severidad configurada sea alta', () => {
+        // La sincronización de tesis marca «high» en cada regla que crea:
+        // si la severidad configurada bastara, las cientos de automáticas
+        // volverían a saturar la vista por defecto sin haber disparado.
         const list = [
             make('mine', 'A', { source: 'user' }),
             make('unknown', 'B'),
             make('auto-noise', 'C', { source: 'thesis', severity: 'medium' }),
             make('auto-critical', 'D', { source: 'thesis', severity: 'critical', isActive: false }),
-            make('auto-high', 'E', { source: 'screener', severity: 'high' }),
+            make('auto-high', 'E', { source: 'thesis', severity: 'high' }),
             make('auto-fired', 'F', { source: 'thesis', severity: 'low', lastResultStatus: 'triggered' }),
+            make('auto-high-fired', 'H', { source: 'thesis', severity: 'high', lastResultStatus: 'triggered' }),
             make('auto-old', 'G', { source: 'thesis', severity: 'low', lastTriggered: '2026-01-01T00:00:00Z' }),
         ];
         expect(filterAlerts(list, 'actionable', '', never).map((a) => a._id))
-            .toEqual(['mine', 'unknown', 'auto-critical', 'auto-high', 'auto-fired']);
-        expect(filterAlerts(list, 'all', '', never)).toHaveLength(7);
+            .toEqual(['mine', 'unknown', 'auto-fired', 'auto-high-fired']);
+        expect(filterAlerts(list, 'automatic', '', never)).toHaveLength(6);
+        expect(filterAlerts(list, 'all', '', never)).toHaveLength(8);
     });
 });
