@@ -3,6 +3,7 @@ posiciones, refresco de las empresas en cartera (dedup por id, orden por
 ticker), lease held, sesion cerrada si el lease lanza, y payload de
 error con lease liberado."""
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -79,6 +80,71 @@ def test_refresca_las_empresas_en_cartera_ordenadas(env):
     out = worker.refresh_portfolio_prices_intraday.fn(tenant_id=1, user_id="u")
     assert out["status"] == "ok" and out["updated"] == 2
     assert env.refreshed == ["ACME", "BETA", "WATCH"]
+
+
+@pytest.mark.parametrize(("month", "day", "hour", "expected"), [
+    (7, 14, 7, ["SAN.MC", "VOD.L"]),
+    (12, 14, 7, None),
+    (12, 14, 8, ["SAN.MC", "VOD.L"]),
+    (12, 25, 10, None),
+    (12, 14, 13, None),
+])
+def test_european_morning_respects_listing_calendar(env, monkeypatch, month, day, hour, expected):
+    now = datetime(2026, month, day, hour, 15, tzinfo=UTC)
+    monkeypatch.setattr(worker, "datetime", SimpleNamespace(now=lambda tz: now))
+    for symbol in ["SAN.MC", "VOD.L", "MSFT"]:
+        company = _company(env.db, symbol)
+        env.db.add(Position(tenant_id=1, company_id=company.id, quantity=1))
+    env.db.commit()
+    result = worker.refresh_portfolio_prices_intraday.fn(tenant_id=1, user_id="u", european_morning=True)
+    assert result["status"] == ("ok" if expected else "skipped")
+    assert result["actor"] == "refresh_portfolio_prices_intraday"
+    if expected is None:
+        expected_reason = "outside_morning_window" if hour >= 13 else "no_open_european_listings"
+        assert result["reason"] == expected_reason
+    assert env.refreshed == expected
+    assert env.released
+
+
+def test_coalesce_key_distinguishes_european_morning_flag(monkeypatch):
+    stored_keys = []
+
+    class FakeRedis:
+        def __init__(self):
+            self.store = {}
+
+        def set(self, key, value, nx=False, ex=None):
+            if nx and key in self.store:
+                return None
+            self.store[key] = value
+            stored_keys.append(key)
+            return True
+
+        def delete(self, key):
+            self.store.pop(key, None)
+
+        def eval(self, *args):
+            return 1
+
+    client = FakeRedis()
+    monkeypatch.setattr(worker, "_redis_client", lambda: client)
+
+    policy = worker._COALESCE_POLICIES["refresh_portfolio_prices_intraday"]
+    assert policy["key_parts"] == ("tenant_id", "european_morning")
+
+    sent = []
+    fake_actor = SimpleNamespace(
+        actor_name="refresh_portfolio_prices_intraday",
+        send=lambda *a, **kw: sent.append((a, kw)) or SimpleNamespace(message_id=f"m{len(sent)}"),
+    )
+    assert worker.coalesced_send(fake_actor, 1, "u", european_morning=True) is not None
+    # Un segundo envio con european_morning=True se suprime por copia en vuelo.
+    assert worker.coalesced_send(fake_actor, 1, "u", european_morning=True) is None
+    # El barrido completo (european_morning=False o por defecto) NO se suprime.
+    assert worker.coalesced_send(fake_actor, 1, "u", european_morning=False) is not None
+    assert len(sent) == 2
+    assert any(k.endswith(":1:True") for k in client.store)
+    assert any(k.endswith(":1:False") for k in client.store)
 
 
 def test_lease_en_curso_skips(env, monkeypatch):

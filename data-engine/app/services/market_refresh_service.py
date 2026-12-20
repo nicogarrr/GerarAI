@@ -347,61 +347,83 @@ def fetch_intraday_yahoo(symbols: list[str], currencies: dict[str, str] | None =
 
     if not symbols:
         return {}
+    from app.services.connectors.yahoo_gate import YahooBusy, pace_sync
+
+    def _fetch_batch(batch: list[str]) -> dict[str, tuple[Decimal, date] | tuple[Decimal, date, str | None]]:
+        # yfinance pide crumb por su cuenta y con threads=True lo repetia en
+        # rafaga contra un 429 activo (worker-prices, 19-dic-2026). Durante el
+        # cooldown global no se descarga: ausencia explicita y el resto de
+        # proveedores del refresco sigue; al expirar, la siguiente pasada es
+        # la sonda de recuperacion.
+        pace_sync(5.0)
+        frame = yf.download(
+            " ".join(batch),
+            period="1d",
+            interval="15m",
+            group_by="ticker",
+            threads=True,
+            progress=False,
+            auto_adjust=False,
+        )
+        if frame is None or frame.empty:
+            return {}
+        # La hora solo es comparable si viene con huso. Mantener el índice
+        # original para fechar la sesión y rescatar la última vela no futura.
+        if getattr(frame.index, "tz", None) is not None:
+            frame = frame.loc[frame.index <= datetime.now(UTC)]
+        if not frame.index.is_monotonic_increasing:
+            frame = frame.sort_index()
+        latest: dict[str, tuple[Decimal, date] | tuple[Decimal, date, str | None]] = {}
+        for symbol in batch:
+            try:
+                try:
+                    closes = frame[(symbol, "Close")]
+                except KeyError:
+                    if len(batch) != 1:
+                        continue  # una columna sin ticker no identifica al emisor del lote
+                    closes = frame["Close"]
+                closes = closes.dropna()
+                if closes.empty:
+                    continue
+                value = Decimal(str(round(float(closes.iloc[-1]), 4)))
+                stamp = Timestamp(closes.index[-1])
+                if not isinstance(stamp, Timestamp):  # NaT: no hay sesión fechada
+                    continue
+                day = stamp.date()
+                if value.is_finite() and value > 0:
+                    # fast_info is provider metadata for this actual symbol. A
+                    # suffix cannot establish that the raw value is in pence.
+                    latest[symbol] = (
+                        value,
+                        day,
+                        (currencies or {}).get(symbol) or _listing_currency(yf, symbol),
+                    )
+            except (KeyError, IndexError, TypeError, ValueError, OverflowError):
+                continue
+        return latest
+
     if len(symbols) > 100:
         # Universo/tracked completo: una descarga gigante falla o tarda;
         # lotes de 100 como el sync de cierres oficiales.
         merged: dict[str, tuple[Decimal, date] | tuple[Decimal, date, str | None]] = {}
+        last_error: Exception | None = None
         for start in range(0, len(symbols), 100):
-            merged.update(fetch_intraday_yahoo(symbols[start : start + 100], currencies))
+            try:
+                merged.update(_fetch_batch(symbols[start : start + 100]))
+            except YahooBusy as exc:
+                last_error = exc
+                logger.warning("Yahoo intradia: cooldown activo en el lote %d (%s)", start // 100, type(exc).__name__)
+                break
+            except Exception as exc:  # noqa: BLE001 - el proveedor registra los ausentes por ticker
+                last_error = exc
+                logger.warning("Yahoo intradia: fallo del lote %d (%s)", start // 100, type(exc).__name__)
+        if not merged and last_error is not None:
+            raise last_error
         return merged
-    # yfinance pide crumb por su cuenta y con threads=True lo repetia en
-    # rafaga contra un 429 activo (worker-prices, 19-dic-2026). Durante el
-    # cooldown global no se descarga: ausencia explicita y el resto de
-    # proveedores del refresco sigue; al expirar, la siguiente pasada es
-    # la sonda de recuperacion.
-    from app.services.connectors.yahoo_gate import YahooBusy, pace_sync
-
     try:
-        pace_sync(5.0)
+        return _fetch_batch(symbols)
     except YahooBusy:
         return {}
-    frame = yf.download(
-        " ".join(symbols),
-        period="1d",
-        interval="15m",
-        group_by="ticker",
-        threads=True,
-        progress=False,
-        auto_adjust=False,
-    )
-    if frame is None or frame.empty:
-        return {}
-    latest: dict[str, tuple[Decimal, date] | tuple[Decimal, date, str | None]] = {}
-    for symbol in symbols:
-        try:
-            try:
-                closes = frame[(symbol, "Close")]
-            except KeyError:
-                closes = frame["Close"]
-            closes = closes.dropna()
-            if closes.empty:
-                continue
-            value = Decimal(str(round(float(closes.iloc[-1]), 4)))
-            stamp = Timestamp(closes.index[-1])
-            if not isinstance(stamp, Timestamp):  # NaT: no hay sesión fechada
-                continue
-            day = stamp.date()
-            if value > 0:
-                # fast_info is provider metadata for this actual symbol. A
-                # suffix cannot establish that the raw value is in pence.
-                latest[symbol] = (
-                    value,
-                    day,
-                    (currencies or {}).get(symbol) or _listing_currency(yf, symbol),
-                )
-        except (KeyError, IndexError):
-            continue
-    return latest
 
 
 class YahooIntradayPriceProvider:

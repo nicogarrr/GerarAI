@@ -92,6 +92,20 @@ def test_candidates_skip_fresh_facts(db):
     assert "FRESH" not in names and "STALE" in names and "NEVER" in names
 
 
+def test_future_refresh_or_attempt_does_not_block_sec_rotation(db):
+    now = datetime.now(UTC)
+    future = now + timedelta(days=365)
+    _attempt(db, _company(db, "OLD"), now - timedelta(days=10))
+    bad_doc = _company(db, "BADDOC")
+    _sec_doc(db, bad_doc, future)
+    bad_attempt = _company(db, "BADATT")
+    _attempt(db, bad_attempt, future)
+    _sec_doc(db, _company(db, "FRESH"), now)
+    _attempt(db, _company(db, "RECENT"), now)
+    assert _candidate_ids(db, now=now, limit=2) == [bad_doc.id, bad_attempt.id]
+    assert len(_candidate_ids(db, now=now, limit=100)) == 3
+
+
 def test_auditor_scenario_many_non_sec_ahead_do_not_block(db):
     """Caso del auditor: >limite no-SEC por delante en id; la US se procesa."""
     now = datetime.now(UTC)
