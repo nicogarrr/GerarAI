@@ -29,12 +29,16 @@ export function MutationForm({
   const resolvedSuccessMessage = successMessage ?? t('auth.fields.defaultSuccess');
   const formRef = useRef<HTMLFormElement>(null);
   const lastFormData = useRef<FormData | null>(null);
+  const submissionInFlight = useRef(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
   async function submit(formData: FormData) {
-    if (isPending) return;
+    if (isPending || (preserveInputsOnError && submissionInFlight.current)) return;
+    // On the opt-in path a second submit can arrive before React commits
+    // the pending render. Claim the operation synchronously, including retries.
+    if (preserveInputsOnError) submissionInFlight.current = true;
     lastFormData.current = formData;
     setError(null);
     setSuccess(null);
@@ -77,6 +81,7 @@ export function MutationForm({
         });
       }
     } finally {
+      if (preserveInputsOnError) submissionInFlight.current = false;
       setIsPending(false);
     }
   }
