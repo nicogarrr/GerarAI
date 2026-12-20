@@ -7,7 +7,7 @@ import math
 import os
 import re
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
@@ -302,6 +302,7 @@ def _explicit_fiscal_years(item: SearchCandidate) -> tuple[str, ...]:
 
 def _diversify_ranked(
     ranked: list[tuple[float, SearchCandidate]],
+    tier_of: Callable[[SearchCandidate], int] | None = None,
 ) -> list[tuple[float, SearchCandidate]]:
     """Sin duplicados exactos ni casi-duplicados, sin copar la página.
 
@@ -345,7 +346,17 @@ def _diversify_ranked(
         penalty = score * 0.2 * (occurrence - 2) if occurrence >= 3 and score > 0 else 0.0
         adjusted.append((score - penalty, item))
     order = {id(item): index for index, (_, item) in enumerate(unique)}
-    adjusted.sort(key=lambda pair: (pair[0], -order[id(pair[1])]), reverse=True)
+    # El nivel (entidad > léxico > solo semántico) manda sobre la
+    # puntuación ajustada: diversificar no puede devolver el ruido
+    # vectorial por delante de la coincidencia exacta.
+    adjusted.sort(
+        key=lambda pair: (
+            tier_of(pair[1]) if tier_of is not None else 0,
+            pair[0],
+            -order[id(pair[1])],
+        ),
+        reverse=True,
+    )
     return adjusted
 
 
@@ -565,11 +576,31 @@ class UniversalSearchService:
                 fusion_score + hierarchy_bonus + canonical_bonus + lexical_magnitude,
                 item,
             ))
+        # Nivel de entidad antes que la fusión: buscar un ticker es
+        # buscar ESA empresa. Sin nivel, un fragmento solo semántico
+        # (sin el término en ningún campo) podía ocupar hueco de la
+        # primera página —la Biblioteca pide 12— y empujar fuera al
+        # documento de la empresa; y una mención de pasada competía
+        # en RRF con el documento cuyo ticker es la consulta. El
+        # semántico no se descarta: va tras todo lo léxico y la UI lo
+        # pliega como «solo relacionado por tema».
+        query_tokens = set(_tokens(query))
+
+        def _entity_tier(item: SearchCandidate) -> int:
+            ticker = (item.ticker or "").lower()
+            if ticker and len(query_tokens) == 1 and ticker in query_tokens:
+                return 2
+            return 1 if lexical_scores.get(item.key, 0) > 0 else 0
+
         ranked.sort(
-            key=lambda pair: (pair[0], lexical_scores.get(pair[1].key, 0)),
+            key=lambda pair: (
+                _entity_tier(pair[1]),
+                pair[0],
+                lexical_scores.get(pair[1].key, 0),
+            ),
             reverse=True,
         )
-        ranked = _diversify_ranked(ranked)
+        ranked = _diversify_ranked(ranked, tier_of=_entity_tier)
 
         # `total` cuenta todo lo clasificado y `offset` salta las páginas ya
         # vistas: antes la página 2 devolvía otra vez la 1 y el total era el
@@ -996,6 +1027,7 @@ class UniversalSearchService:
                         as_of=document.publication_date or document.created_at,
                         metadata={
                             "knowledge_document_id": document.id,
+                            "chunk_index": chunk.chunk_index,
                             "page_number": chunk.page_number,
                             "source_locator": chunk.source_locator,
                             "author": document.author,
@@ -1312,6 +1344,7 @@ class UniversalSearchService:
                         as_of=document.publication_date or document.created_at,
                         metadata={
                             "knowledge_document_id": document.id,
+                            "chunk_index": chunk.chunk_index,
                             "page_number": chunk.page_number,
                             "source_locator": chunk.source_locator,
                             "author": document.author,
