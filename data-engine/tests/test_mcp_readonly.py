@@ -563,3 +563,39 @@ def test_error_tras_parseo_lleva_id_y_cabeceras_de_limite(db, monkeypatch):
     assert ok.headers["x-ratelimit-limit"] == "60"
     assert int(ok.headers["x-ratelimit-remaining"]) == 59
     assert ok.headers["cache-control"] == "no-store"
+
+
+def test_tools_list_ia_friendly_schemas_completos_y_coherentes():
+    # Sin BD: build_registry solo registra manejadores, no los llama.
+    from app.services.mcp_readonly import build_registry
+
+    registro = build_registry(None, portfolio_tenant_id=1, account_tenant_id=1)
+    herramientas = registro.listar()
+    assert len(herramientas) == 39
+    for herramienta in herramientas:
+        assert herramienta["title"], herramienta["name"]
+        # Descripcion util para elegir herramienta sin leer la doc: que
+        # devuelve / cuando usarla, no solo el nombre repetido.
+        assert len(herramienta["description"]) >= 80, herramienta["name"]
+        assert herramienta["outputSchema"]["type"] == "object"
+        assert herramienta["annotations"]["idempotentHint"] is True
+        esquema = herramienta["inputSchema"]
+        assert esquema["additionalProperties"] is False
+        for clave, propiedad in esquema["properties"].items():
+            assert propiedad.get("description"), (herramienta["name"], clave)
+            if clave == "limit":
+                # Default y maximum reales del manejador, anunciados.
+                assert "default" in propiedad, herramienta["name"]
+                assert propiedad["default"] <= propiedad["maximum"]
+    por_nombre = {h["name"]: h for h in herramientas}
+    # Antes anunciaban limit<=60 y el servidor recortaba en silencio.
+    for nombre, maximo in (("consultar_tesis_historial", 30),
+                           ("consultar_noticias_empresa", 30),
+                           ("consultar_pares", 30),
+                           ("consultar_catalizadores", 50),
+                           ("consultar_insiders", 50)):
+        limite = por_nombre[nombre]["inputSchema"]["properties"]["limit"]
+        assert limite["maximum"] == maximo, nombre
+    ticker = por_nombre["consultar_empresa"]["inputSchema"]["properties"]["ticker"]
+    assert ticker["examples"] and ticker["pattern"]
+    assert "consultar_empresas" in ticker["description"]

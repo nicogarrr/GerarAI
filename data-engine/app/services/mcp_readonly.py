@@ -293,6 +293,11 @@ def screener_companies(db: Session, arguments: dict, *, tenant_id: int | None) -
                 raise _invalid(f"Argumento '{key}' no valido: numero no negativo")
             setattr(screen, key, float(value))
             screen.understood.append(f"{key}: {value}")
+    if (screen.price_min is not None and screen.price_max is not None
+            and screen.price_min > screen.price_max):
+        raise _invalid(
+            "Argumentos 'price_min'/'price_max' no válidos: price_min "
+            f"({screen.price_min}) es mayor que price_max ({screen.price_max})")
     if not screen.has_filters:
         raise _invalid(
             "Screener sin filtros: pasa al menos uno de sector, exchange, "
@@ -910,11 +915,69 @@ def _schema(properties: dict, required: list[str]) -> dict:
             "additionalProperties": False}
 
 
-_TICKER_SCHEMA = _schema({"ticker": {"type": "string", "maxLength": 20}}, ["ticker"])
-_TICKER_LIMIT_SCHEMA = _schema(
-    {"ticker": {"type": "string", "maxLength": 20},
-     "limit": {"type": "integer", "minimum": 1, "maximum": 60}}, ["ticker"])
+# Fragmentos de inputSchema reutilizados. Cada argumento lleva descripcion
+# (que es, de donde sale el valor, que pasa si se omite), default real del
+# manejador y ejemplos cuando el formato no es obvio: un cliente IA debe
+# poder llamar bien a la primera solo con tools/list, sin leer la doc.
+_TICKER_PATTERN = r"^\s*[A-Za-z0-9][A-Za-z0-9.\-^=]{0,19}\s*$"
+_TICKER_PROP = {
+    "type": "string", "minLength": 1, "maxLength": 20,
+    "pattern": _TICKER_PATTERN, "examples": ["SAN", "AAPL"],
+    "description": "Ticker exacto del maestro de empresas, p. ej. 'SAN' o "
+                   "'AAPL' (mayúsculas o minúsculas). Si solo conoces el "
+                   "nombre, búscalo antes con consultar_empresas.",
+}
+_TICKER_OPCIONAL_PROP = {
+    **_TICKER_PROP,
+    "description": "Ticker exacto para filtrar por una empresa, p. ej. "
+                   "'SAN'. Omítelo para no filtrar por empresa.",
+}
+_METRIC_PROP = {
+    "type": "string", "minLength": 2, "maxLength": 120,
+    "pattern": r"^\s*[A-Za-z][A-Za-z0-9_]{1,119}\s*$",
+    "examples": ["roic", "net_margin"],
+    "description": "Clave de métrica en minúsculas con guiones bajos, "
+                   "p. ej. 'roic'. Descubre las claves disponibles de una "
+                   "empresa con consultar_metricas_empresa / "
+                   "consultar_financieros.",
+}
+
+
+def _limit_prop(default: int, maximum: int) -> dict:
+    return {
+        "type": "integer", "minimum": 1, "maximum": maximum,
+        "default": default,
+        "description": f"Máximo de filas a devolver (por defecto {default}; "
+                       f"como máximo {maximum} por llamada).",
+    }
+
+
+def _offset_prop() -> dict:
+    return {
+        "type": "integer", "minimum": 0, "default": 0,
+        "description": "Filas a saltar para paginar (por defecto 0). Si la "
+                       "respuesta trae has_more=true, repite con "
+                       "offset=next_offset.",
+    }
+
+
+def _ticker_limit_schema(default: int, maximum: int) -> dict:
+    # El maximum anunciado es el del manejador: antes varias herramientas
+    # anunciaban 60 y el servidor recortaba en silencio a 30/50.
+    return _schema({"ticker": _TICKER_PROP,
+                    "limit": _limit_prop(default, maximum)}, ["ticker"])
+
+
+_TICKER_SCHEMA = _schema({"ticker": _TICKER_PROP}, ["ticker"])
 _NO_ARGS_SCHEMA = _schema({}, [])
+# Todas las herramientas devuelven un objeto JSON (structuredContent); las
+# claves concretas las describe la descripcion de cada herramienta.
+_OUTPUT_SCHEMA = {
+    "type": "object", "additionalProperties": True,
+    "description": "Objeto JSON con los datos pedidos (también en "
+                   "structuredContent). Una lista vacía o un campo null "
+                   "significa «sin datos registrados», no un error.",
+}
 
 
 # Scope de clave de usuario que exige cada herramienta (autoservicio MCP:
@@ -961,139 +1024,335 @@ def build_registry(
     def add(name, description, handler, schema):
         if scopes is not None and TOOL_SCOPES.get(name, "research:read") not in scopes:
             return
-        registro.registrar(Herramienta(name, description, handler, esquema=schema))
+        registro.registrar(Herramienta(
+            name, description, handler, esquema=schema,
+            esquema_salida=_OUTPUT_SCHEMA))
 
-    add("consultar_empresas", "Busca empresas del maestro por ticker o nombre. Solo lectura.",
+    add("consultar_empresas",
+        "Busca empresas del maestro por ticker o por parte del nombre. "
+        "Úsala primero cuando solo conoces el nombre: devuelve el ticker "
+        "exacto (companies[].ticker) que piden el resto de herramientas, "
+        "con bolsa, divisa, sector e industria. Solo lectura.",
         lambda args: search_companies(db, args),
-        _schema({"query": {"type": "string", "maxLength": 80},
-                 "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, ["query"]))
-    add("consultar_empresa", "Ficha de una empresa con su ultimo cierre. Solo lectura.",
+        _schema({"query": {
+                     "type": "string", "minLength": 1, "maxLength": 80,
+                     "examples": ["Santander", "SAN", "Apple"],
+                     "description": "Texto a buscar en ticker y nombre "
+                                    "(contiene, sin distinguir mayúsculas)."},
+                 "limit": _limit_prop(10, 20)}, ["query"]))
+    add("consultar_empresa",
+        "Ficha de una empresa (nombre, bolsa, divisa, sector, industria) "
+        "con su último cierre registrado en latest_close (null si no hay "
+        "cierre). Solo lectura.",
         lambda args: get_company(db, args), _TICKER_SCHEMA)
-    add("consultar_ultimo_cierre", "Ultimo cierre registrado con fecha y fuente. Solo lectura.",
+    add("consultar_ultimo_cierre",
+        "Último cierre registrado de una empresa: price, currency, date y "
+        "source. Es el cierre registrado, no cotización en tiempo real; "
+        "cita siempre su fecha. price null = sin cierres registrados. "
+        "Solo lectura.",
         lambda args: get_latest_close(db, args), _TICKER_SCHEMA)
-    add("consultar_historico_precios", "Cierres recientes con fecha y fuente. Solo lectura.",
-        lambda args: get_price_history(db, args), _TICKER_LIMIT_SCHEMA)
-    add("consultar_variacion_precio", "Variacion porcentual del cierre en N dias. Solo lectura.",
+    add("consultar_historico_precios",
+        "Cierres recientes de una empresa, del más nuevo al más viejo, "
+        "cada uno con fecha, divisa y fuente (closes[]). Solo lectura.",
+        lambda args: get_price_history(db, args), _ticker_limit_schema(30, 60))
+    add("consultar_variacion_precio",
+        "Variación porcentual del cierre en los últimos N días naturales "
+        "(change_percent, con los cierres latest y reference usados). "
+        "change_percent null = no hay cierre de referencia registrado. "
+        "Solo lectura.",
         lambda args: get_price_change(db, args),
-        _schema({"ticker": {"type": "string", "maxLength": 20},
-                 "days": {"type": "integer", "minimum": 1, "maximum": 365}}, ["ticker"]))
-    add("comparar_empresas", "Compara 2 a 5 empresas: ficha, cierre y variacion 30d. Solo lectura.",
+        _schema({"ticker": _TICKER_PROP,
+                 "days": {"type": "integer", "minimum": 1, "maximum": 365,
+                          "default": 30,
+                          "description": "Ventana en días naturales hacia "
+                                         "atrás desde el último cierre "
+                                         "(por defecto 30)."}}, ["ticker"]))
+    add("comparar_empresas",
+        "Compara de 2 a 5 empresas en una llamada: ficha, último cierre y "
+        "variación de 30 días de cada una (companies[]). Para una sola "
+        "empresa usa consultar_empresa. Solo lectura.",
         lambda args: compare_companies(db, args),
-        _schema({"tickers": {"type": "array", "items": {"type": "string"},
-                             "minItems": 2, "maxItems": 5}}, ["tickers"]))
-    add("screener_empresas", "Screener por sector, bolsa, divisa y rango de precio. Solo lectura.",
+        _schema({"tickers": {
+            "type": "array", "items": _TICKER_PROP,
+            "minItems": 2, "maxItems": 5, "uniqueItems": True,
+            "examples": [["SAN", "BBVA", "CABK"]],
+            "description": "De 2 a 5 tickers exactos y distintos."}},
+            ["tickers"]))
+    add("screener_empresas",
+        "Screener estructurado del maestro por sector, bolsa, divisa y "
+        "rango de precio de cierre. Pasa al menos un filtro; la respuesta "
+        "dice qué filtros se entendieron. Para filtrar por métricas "
+        "(ROIC, PER...) usa screener_lenguaje_natural. Solo lectura.",
         lambda args: screener_companies(db, args, tenant_id=account_tenant_id),
-        _schema({"sector": {"type": "string", "maxLength": 80},
-                 "exchange": {"type": "string", "maxLength": 80},
-                 "currency": {"type": "string", "maxLength": 10},
-                 "price_min": {"type": "number", "minimum": 0},
-                 "price_max": {"type": "number", "minimum": 0},
-                 "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, []))
+        _schema({"sector": {
+                     "type": "string", "minLength": 1, "maxLength": 80,
+                     "examples": ["Finanzas", "Technology"],
+                     "description": "Texto que debe contener el sector o "
+                                    "la industria. Descubre valores con "
+                                    "consultar_sectores."},
+                 "exchange": {
+                     "type": "string", "minLength": 1, "maxLength": 80,
+                     "examples": ["BME", "NASDAQ"],
+                     "description": "Texto que debe contener la bolsa. "
+                                    "Descubre valores con consultar_bolsas."},
+                 "currency": {
+                     "type": "string", "minLength": 3, "maxLength": 3,
+                     "pattern": r"^[A-Za-z]{3}$", "examples": ["EUR", "USD"],
+                     "description": "Divisa de cotización, código de 3 "
+                                    "letras (EUR, USD...)."},
+                 "price_min": {
+                     "type": "number", "minimum": 0,
+                     "description": "Precio de cierre mínimo registrado, "
+                                    "en la divisa de cotización."},
+                 "price_max": {
+                     "type": "number", "minimum": 0,
+                     "description": "Precio de cierre máximo registrado, "
+                                    "en la divisa de cotización. Debe ser "
+                                    ">= price_min."},
+                 "limit": _limit_prop(20, 50)}, []))
     add("screener_lenguaje_natural",
-        "Screener en lenguaje natural: «bancos en euros con ROIC mayor del 12 %». "
-        "Las metricas exigen permiso de cuenta. Solo lectura.",
+        "Screener en lenguaje natural: «bancos en euros con ROIC mayor "
+        "del 12 %». Entiende sector, bolsa, divisa, precio y métricas "
+        "(ROIC, ROE, PER, EV/EBITDA, márgenes...); las métricas exigen "
+        "permiso de cuenta. La respuesta lista los filtros entendidos: "
+        "compruébalos antes de citar resultados. Solo lectura.",
         lambda args: screener_natural(db, args, tenant_id=account_tenant_id),
-        _schema({"query": {"type": "string", "maxLength": 300},
-                 "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, ["query"]))
-    add("consultar_sectores", "Sectores del maestro con numero de empresas. Solo lectura.",
+        _schema({"query": {
+                     "type": "string", "minLength": 1, "maxLength": 300,
+                     "examples": ["bancos en euros con ROIC mayor del 12 %",
+                                  "tecnológicas en el NASDAQ con PER menor de 15"],
+                     "description": "Frase con los filtros, en español o "
+                                    "inglés."},
+                 "limit": _limit_prop(20, 50)}, ["query"]))
+    add("consultar_sectores",
+        "Sectores del maestro con número de empresas (sectors[]). Úsala "
+        "para descubrir valores válidos del filtro sector del screener. "
+        "Sin argumentos. Solo lectura.",
         lambda args: list_sectors(db, args), _NO_ARGS_SCHEMA)
-    add("consultar_bolsas", "Bolsas y divisas del maestro con numero de empresas. Solo lectura.",
+    add("consultar_bolsas",
+        "Bolsas y divisas del maestro con número de empresas "
+        "(exchanges[]). Úsala para descubrir valores válidos de los "
+        "filtros exchange y currency del screener. Sin argumentos. "
+        "Solo lectura.",
         lambda args: list_exchanges(db, args), _NO_ARGS_SCHEMA)
-    add("consultar_resultados_proximos", "Proximas fechas de resultados registradas. Solo lectura.",
+    add("consultar_resultados_proximos",
+        "Próximas fechas de resultados registradas (earnings[]: ticker, "
+        "date, session, confirmed, source), opcionalmente de una sola "
+        "empresa. Solo lectura.",
         lambda args: upcoming_earnings(db, args),
-        _schema({"ticker": {"type": "string", "maxLength": 20},
-                 "days": {"type": "integer", "minimum": 1, "maximum": 180},
-                 "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, []))
+        _schema({"ticker": _TICKER_OPCIONAL_PROP,
+                 "days": {"type": "integer", "minimum": 1, "maximum": 180,
+                          "default": 30,
+                          "description": "Ventana en días desde hoy "
+                                         "(por defecto 30)."},
+                 "limit": _limit_prop(20, 50)}, []))
 
     if account_tenant_id is not None:
         tenant = account_tenant_id
-        add("consultar_valoracion", "Valoracion: nivel, valor justo, margen y escenarios. Solo lectura.",
+        add("consultar_valoracion",
+            "Valoración de una empresa en tu cuenta: nivel actual "
+            "(valuation_level), valor justo, margen y escenarios de la "
+            "tesis (thesis_scenarios), con el último cierre. Campos null "
+            "= aún sin valoración/tesis registrada. Solo lectura.",
             lambda args: get_valuation(db, tenant, args), _TICKER_SCHEMA)
-        add("consultar_tesis", "Ultima tesis publicada: resumen, rating y escenarios. Solo lectura.",
+        add("consultar_tesis",
+            "Última tesis publicada de una empresa en tu cuenta: resumen "
+            "ejecutivo, rating, escenarios (bear/base/bull), hipótesis y "
+            "criterios de invalidación. thesis null = sin tesis publicada. "
+            "Para versiones anteriores usa consultar_tesis_historial. "
+            "Solo lectura.",
             lambda args: get_thesis(db, tenant, args), _TICKER_SCHEMA)
-        add("consultar_tesis_historial", "Historial de versiones publicadas de la tesis. Solo lectura.",
-            lambda args: get_thesis_history(db, tenant, args), _TICKER_LIMIT_SCHEMA)
-        add("consultar_moat", "Foso (moat) por tipo, fuerza y tendencia. Solo lectura.",
+        add("consultar_tesis_historial",
+            "Historial de versiones publicadas de la tesis de una empresa, "
+            "de la más nueva a la más vieja (versions[], resumen corto). "
+            "Solo lectura.",
+            lambda args: get_thesis_history(db, tenant, args),
+            _ticker_limit_schema(10, 30))
+        add("consultar_moat",
+            "Foso competitivo (moat) de una empresa por tipo, fuerza, "
+            "tendencia y persistencia (moat[]). Lista vacía = sin "
+            "evaluación registrada. Solo lectura.",
             lambda args: get_moat(db, tenant, args), _TICKER_SCHEMA)
-        add("consultar_noticias_empresa", "Noticias registradas de una empresa. Solo lectura.",
-            lambda args: get_company_news(db, tenant, args), _TICKER_LIMIT_SCHEMA)
-        add("consultar_noticias_recientes", "Noticias recientes por materialidad. Solo lectura.",
+        add("consultar_noticias_empresa",
+            "Noticias registradas de una empresa, de la más nueva a la más "
+            "vieja (news[]: título, fecha, fuente, url, resumen y "
+            "materialidad 0-100). Solo lectura.",
+            lambda args: get_company_news(db, tenant, args),
+            _ticker_limit_schema(10, 30))
+        add("consultar_noticias_recientes",
+            "Noticias recientes de tu cuenta (todas las empresas), de la "
+            "más nueva a la más vieja, filtrables por materialidad mínima. "
+            "Para una empresa concreta usa consultar_noticias_empresa. "
+            "Solo lectura.",
             lambda args: get_recent_news(db, tenant, args),
-            _schema({"limit": {"type": "integer", "minimum": 1, "maximum": 50},
-                     "min_materiality": {"type": "integer", "minimum": 0, "maximum": 100}}, []))
-        add("consultar_watchlist", "Watchlist de la cuenta autorizada, por símbolo. "
-            "Si has_more es true, usa next_offset como offset en otra llamada. Solo lectura.",
+            _schema({"limit": _limit_prop(20, 50),
+                     "min_materiality": {
+                         "type": "integer", "minimum": 0, "maximum": 100,
+                         "default": 0,
+                         "description": "Materialidad mínima 0-100 "
+                                        "(por defecto 0 = todas)."}}, []))
+        add("consultar_watchlist",
+            "Watchlist de tu cuenta, ordenada por símbolo (watchlist[], "
+            "count de la página). Si has_more es true, usa next_offset "
+            "como offset en otra llamada hasta agotar la lista. "
+            "Solo lectura.",
             lambda args: get_watchlist(db, tenant, args),
-            _schema({"limit": {"type": "integer", "minimum": 1, "maximum": _WATCHLIST_PAGE_LIMIT,
-                               "default": _WATCHLIST_PAGE_LIMIT},
-                     "offset": {"type": "integer", "minimum": 0, "default": 0}}, []))
-        add("consultar_alertas", "Alertas de investigacion por estado. Solo lectura.",
+            _schema({"limit": _limit_prop(_WATCHLIST_PAGE_LIMIT,
+                                          _WATCHLIST_PAGE_LIMIT),
+                     "offset": _offset_prop()}, []))
+        add("consultar_alertas",
+            "Alertas de investigación de tu cuenta por estado (alerts[]: "
+            "ticker, severidad, tipo, título, mensaje y fechas), de la más "
+            "nueva a la más vieja. Solo lectura.",
             lambda args: get_alerts(db, tenant, args),
-            _schema({"status": {"type": "string", "maxLength": 40},
-                     "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, []))
-        add("consultar_reglas_alerta", "Reglas de alerta y su ultimo disparo. Solo lectura.",
+            _schema({"status": {
+                         "type": "string", "minLength": 1, "maxLength": 40,
+                         "default": "open", "examples": ["open"],
+                         "description": "Estado de la alerta (por defecto "
+                                        "'open' = abiertas)."},
+                     "limit": _limit_prop(20, 50)}, []))
+        add("consultar_reglas_alerta",
+            "Reglas de alerta de tu cuenta y su último disparo (rules[]: "
+            "ticker, nombre, tipo, severidad, activa, disparos). "
+            "Solo lectura.",
             lambda args: get_alert_rules(db, tenant, args),
-            _schema({"limit": {"type": "integer", "minimum": 1, "maximum": 100}}, []))
-        add("consultar_dca", "Estado DCA por ticker (o de todos). Solo lectura.",
+            _schema({"limit": _limit_prop(50, 100)}, []))
+        add("consultar_dca",
+            "Estado DCA (compra periódica por niveles de precio) de tu "
+            "cuenta: nivel actual, precios de nivel y fecha de señal por "
+            "ticker (dca[]). Sin ticker, todos. Para el conteo por nivel "
+            "usa consultar_dca_resumen. Solo lectura.",
             lambda args: get_dca(db, tenant, args),
-            _schema({"ticker": {"type": "string", "maxLength": 20}}, []))
-        add("consultar_dca_resumen", "Resumen DCA: empresas por nivel. Solo lectura.",
+            _schema({"ticker": _TICKER_OPCIONAL_PROP}, []))
+        add("consultar_dca_resumen",
+            "Resumen DCA de tu cuenta: cuántas empresas hay en cada nivel "
+            "(by_level[]) y total. Sin argumentos. Solo lectura.",
             lambda args: get_dca_summary(db, tenant, args), _NO_ARGS_SCHEMA)
-        add("consultar_screens_guardados", "Screens guardados de la cuenta. Solo lectura.",
+        add("consultar_screens_guardados",
+            "Screens guardados de tu cuenta (screens[]: nombre, "
+            "descripción, nº de criterios, activo, última ejecución). El "
+            "nombre exacto es el que pide consultar_screen_resultados. "
+            "Sin argumentos. Solo lectura.",
             lambda args: get_saved_screens(db, tenant, args), _NO_ARGS_SCHEMA)
-        add("consultar_screen_resultados", "Empresas que cumplen un screen guardado. Solo lectura.",
+        add("consultar_screen_resultados",
+            "Empresas que cumplen hoy un screen guardado de tu cuenta "
+            "(matches[] con ficha y fechas de coincidencia). Descubre los "
+            "nombres con consultar_screens_guardados. Solo lectura.",
             lambda args: get_screen_results(db, tenant, args),
-            _schema({"name": {"type": "string", "maxLength": 240},
-                     "limit": {"type": "integer", "minimum": 1, "maximum": 100}}, ["name"]))
-        add("consultar_metricas_empresa", "Ultimas metricas calculadas de una empresa. Solo lectura.",
-            lambda args: get_company_metrics(db, tenant, args), _TICKER_LIMIT_SCHEMA)
-        add("consultar_metrica", "Historico de una metrica calculada (p. ej. roic). Solo lectura.",
+            _schema({"name": {
+                         "type": "string", "minLength": 1, "maxLength": 240,
+                         "description": "Nombre exacto del screen guardado "
+                                        "(sin distinguir mayúsculas), tal "
+                                        "como sale en "
+                                        "consultar_screens_guardados."},
+                     "limit": _limit_prop(50, 100)}, ["name"]))
+        add("consultar_metricas_empresa",
+            "Últimas métricas calculadas de una empresa (metrics[]: clave, "
+            "valor, unidad, periodo y confianza). Úsala para descubrir "
+            "qué claves de métrica existen antes de pedir su histórico "
+            "con consultar_metrica. Solo lectura.",
+            lambda args: get_company_metrics(db, tenant, args),
+            _ticker_limit_schema(30, 60))
+        add("consultar_metrica",
+            "Histórico de una métrica calculada de una empresa (values[] "
+            "por año/trimestre fiscal). Descubre la clave exacta con "
+            "consultar_metricas_empresa. Solo lectura.",
             lambda args: get_metric_history(db, tenant, args),
-            _schema({"ticker": {"type": "string", "maxLength": 20},
-                     "metric": {"type": "string", "maxLength": 120},
-                     "limit": {"type": "integer", "minimum": 1, "maximum": 60}},
+            _schema({"ticker": _TICKER_PROP, "metric": _METRIC_PROP,
+                     "limit": _limit_prop(20, 60)},
                     ["ticker", "metric"]))
-        add("consultar_financieros", "Ultimos datos financieros por metrica. Solo lectura.",
+        add("consultar_financieros",
+            "Últimos datos financieros reportados de una empresa por "
+            "métrica (facts[]: clave, valor, unidad, periodo, fecha de "
+            "presentación). Con metric, solo esa clave. Difiere de "
+            "consultar_metricas_empresa (métricas calculadas por "
+            "GerarAI). Solo lectura.",
             lambda args: get_financials(db, tenant, args),
-            _schema({"ticker": {"type": "string", "maxLength": 20},
-                     "metric": {"type": "string", "maxLength": 120},
-                     "limit": {"type": "integer", "minimum": 1, "maximum": 60}}, ["ticker"]))
-        add("consultar_dividendos", "Dividendos registrados de una empresa. Solo lectura.",
-            lambda args: get_dividends(db, tenant, args), _TICKER_LIMIT_SCHEMA)
-        add("consultar_catalizadores", "Catalizadores registrados de una empresa. Solo lectura.",
-            lambda args: get_catalysts(db, tenant, args), _TICKER_LIMIT_SCHEMA)
-        add("consultar_promesas_directivos", "Promesas de directivos y cumplimiento. Solo lectura.",
-            lambda args: get_management_promises(db, tenant, args), _TICKER_LIMIT_SCHEMA)
-        add("consultar_seguimiento_tesis", "Cuellos de botella e hitos de la tesis. Solo lectura.",
-            lambda args: get_thesis_watch(db, tenant, args), _TICKER_LIMIT_SCHEMA)
-        add("consultar_pares", "Empresas pares seleccionadas para comparar. Solo lectura.",
-            lambda args: get_peers(db, tenant, args), _TICKER_LIMIT_SCHEMA)
-        add("consultar_insiders", "Operaciones de insiders registradas (Form 4). Solo lectura.",
-            lambda args: get_insiders(db, tenant, args), _TICKER_LIMIT_SCHEMA)
+            _schema({"ticker": _TICKER_PROP,
+                     "metric": {**_METRIC_PROP,
+                                "description": "Clave financiera opcional "
+                                               "para filtrar por una sola "
+                                               "métrica. Omítela para "
+                                               "todas."},
+                     "limit": _limit_prop(30, 60)}, ["ticker"]))
+        add("consultar_dividendos",
+            "Dividendos registrados de una empresa (dividends[]: fecha "
+            "ex-dividendo, fecha de pago, importe, divisa y fuente), del "
+            "más reciente al más antiguo. Solo lectura.",
+            lambda args: get_dividends(db, tenant, args),
+            _ticker_limit_schema(20, 60))
+        add("consultar_catalizadores",
+            "Catalizadores registrados de una empresa (catalysts[]: "
+            "título, fecha prevista, tipo, materialidad y estado). "
+            "Solo lectura.",
+            lambda args: get_catalysts(db, tenant, args),
+            _ticker_limit_schema(20, 50))
+        add("consultar_promesas_directivos",
+            "Promesas de los directivos de una empresa y su cumplimiento "
+            "(promises[]: promesa, fecha, periodo esperado, métrica, "
+            "objetivo, valor real y estado). Solo lectura.",
+            lambda args: get_management_promises(db, tenant, args),
+            _ticker_limit_schema(20, 50))
+        add("consultar_seguimiento_tesis",
+            "Cuellos de botella e hitos en seguimiento de la tesis de una "
+            "empresa (watch_items[]: tipo, etiqueta, ventana esperada, "
+            "estado y materialidad). Solo lectura.",
+            lambda args: get_thesis_watch(db, tenant, args),
+            _ticker_limit_schema(30, 60))
+        add("consultar_pares",
+            "Empresas pares seleccionadas para comparar con una empresa "
+            "(peers[] con ficha y score de similitud). Para compararlas "
+            "después usa comparar_empresas con sus tickers. Solo lectura.",
+            lambda args: get_peers(db, tenant, args),
+            _ticker_limit_schema(10, 30))
+        add("consultar_insiders",
+            "Operaciones de insiders registradas de una empresa "
+            "(insider_transactions[]: insider, cargo, código, acciones, "
+            "precio, fecha y fuente; Form 4 en EE. UU.). Solo lectura.",
+            lambda args: get_insiders(db, tenant, args),
+            _ticker_limit_schema(20, 50))
         add("consultar_propicks",
-            "Seleccion ProPicks vigente: run, fecha, aptas ordenadas por rank "
-            "con score y metricas. shared=true si es la seleccion publica de "
-            "otro workspace porque tu cuenta aun no tiene run util. Solo lectura.",
+            "Selección ProPicks vigente: run, fecha y empresas aptas "
+            "ordenadas por rank con score y métricas. shared=true si es "
+            "la selección pública de otro workspace porque tu cuenta aún "
+            "no tiene run útil. Pagina con limit/offset si has_more. "
+            "Solo lectura.",
             lambda args: get_propicks(db, tenant, args),
-            _schema({"limit": {"type": "integer", "minimum": 1, "maximum": 100,
-                               "default": 20},
-                     "offset": {"type": "integer", "minimum": 0, "default": 0}}, []))
-        add("consultar_plan_inversion", "Plan de inversion activo y asignacion objetivo. Solo lectura.",
+            _schema({"limit": _limit_prop(20, 100),
+                     "offset": _offset_prop()}, []))
+        add("consultar_plan_inversion",
+            "Plan de inversión activo de tu cuenta: aportación mensual, "
+            "divisa, horizonte y asignación objetivo (plans[]). Sin "
+            "argumentos. Solo lectura.",
             lambda args: get_investment_plan(db, tenant, args), _NO_ARGS_SCHEMA)
         add("consultar_comunidad",
-            "Feed de tesis de la comunidad visible para tu cuenta (publicas y tuyas; "
-            "nunca privadas ajenas). Busca por titulo, ticker o autor. Solo lectura.",
+            "Feed de tesis de la comunidad visible para tu cuenta "
+            "(públicas y tuyas; nunca privadas ajenas). Busca por título, "
+            "ticker o autor con query; el id de cada tesis es el "
+            "publication_id de consultar_tesis_comunidad. Pagina con "
+            "limit/offset si has_more. Solo lectura.",
             lambda args: get_community_feed(db, args),
-            _schema({"query": {"type": "string", "maxLength": 120},
-                     "limit": {"type": "integer", "minimum": 1, "maximum": 100,
-                               "default": 20},
-                     "offset": {"type": "integer", "minimum": 0, "default": 0}}, []))
+            _schema({"query": {
+                         "type": "string", "minLength": 1, "maxLength": 120,
+                         "description": "Texto opcional a buscar en título, "
+                                        "ticker o autor. Omítelo para el "
+                                        "feed completo."},
+                     "limit": _limit_prop(20, 100),
+                     "offset": _offset_prop()}, []))
         add("consultar_tesis_comunidad",
-            "Detalle de una tesis de la comunidad por id del feed; include_content "
-            "adjunta el texto acotado solo si puedes leerla entera. Solo lectura.",
+            "Detalle de una tesis de la comunidad por publication_id del "
+            "feed (consultar_comunidad). include_content=true adjunta el "
+            "texto acotado solo si puedes leerla entera. Solo lectura.",
             lambda args: get_community_thesis(db, args),
-            _schema({"publication_id": {"type": "integer", "minimum": 1},
-                     "include_content": {"type": "boolean", "default": False}},
+            _schema({"publication_id": {
+                         "type": "integer", "minimum": 1,
+                         "description": "Id de la publicación tal como sale "
+                                        "en consultar_comunidad."},
+                     "include_content": {
+                         "type": "boolean", "default": False,
+                         "description": "true para adjuntar el texto de la "
+                                        "tesis (acotado); por defecto "
+                                        "false = solo metadatos y resumen."}},
                     ["publication_id"]))
 
     if portfolio_tenant_id is not None:
@@ -1107,8 +1366,13 @@ def build_registry(
                 raise _invalid("La herramienta no admite argumentos")
             return get_cash(db, portfolio_tenant_id)
 
-        add("consultar_cartera", "Cartera autorizada en servidor, sin costes. Solo lectura.",
+        add("consultar_cartera",
+            "Cartera de tu cuenta: posiciones (ticker, cantidad, valor de "
+            "mercado en divisa base y fecha) y total, sin costes. Sin "
+            "argumentos. Solo lectura.",
             cartera, _NO_ARGS_SCHEMA)
-        add("consultar_efectivo", "Efectivo de la cartera autorizada. Solo lectura.",
+        add("consultar_efectivo",
+            "Efectivo de tu cuenta por divisa (cash[]: saldo, efectivo "
+            "liquidado y fecha). Sin argumentos. Solo lectura.",
             efectivo, _NO_ARGS_SCHEMA)
     return registro

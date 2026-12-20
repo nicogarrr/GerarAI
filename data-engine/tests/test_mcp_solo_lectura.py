@@ -93,3 +93,96 @@ def test_resultado_no_serializable_es_menos_32603(monkeypatch):
     )
     respuesta = despachar(registro, _mensaje("tools/call", {"name": "consultar_roto"}))
     assert respuesta["error"]["code"] == -32603
+
+
+def _registro_con_esquema():
+    registro = RegistroMCP()
+    registro.registrar(Herramienta(
+        "consultar_empresa", "Ficha de una empresa. Solo lectura.",
+        lambda args: {"ticker": args["ticker"]},
+        esquema={
+            "type": "object",
+            "properties": {
+                "ticker": {"type": "string", "description": "Ticker exacto.",
+                           "pattern": r"^\s*[A-Z]{1,20}\s*$",
+                           "examples": ["SAN"]},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 30,
+                          "default": 10, "description": "Filas."},
+            },
+            "required": ["ticker"], "additionalProperties": False,
+        },
+        esquema_salida={"type": "object", "additionalProperties": True},
+    ))
+    return registro
+
+
+def test_tools_list_anuncia_titulo_anotaciones_y_output_schema(monkeypatch):
+    monkeypatch.setenv("MCP_SOLO_LECTURA_ENABLED", "1")
+    herramienta = despachar(
+        _registro_con_esquema(), _mensaje("tools/list"))["result"]["tools"][0]
+    assert herramienta["title"] == "Consultar empresa"
+    assert herramienta["annotations"]["idempotentHint"] is True
+    assert herramienta["annotations"]["readOnlyHint"] is True
+    assert herramienta["outputSchema"]["type"] == "object"
+    inicio = despachar(_registro_con_esquema(), _mensaje("initialize"))
+    assert inicio["result"]["serverInfo"]["title"]
+    assert inicio["result"]["capabilities"]["tools"]["listChanged"] is False
+    assert "consultar_empresas" in inicio["result"]["instructions"]
+
+
+def test_argumento_desconocido_no_se_ignora_y_sugiere(monkeypatch):
+    # additionalProperties:false anunciado pero no exigido: un typo se
+    # ignoraba y la respuesta parecia filtrada cuando no lo estaba.
+    monkeypatch.setenv("MCP_SOLO_LECTURA_ENABLED", "1")
+    respuesta = despachar(_registro_con_esquema(), _mensaje(
+        "tools/call",
+        {"name": "consultar_empresa", "arguments": {"tickr": "SAN"}}))
+    assert respuesta["error"]["code"] == -32602
+    assert "ticker" in respuesta["error"]["message"]
+    assert respuesta["error"]["data"]["suggestions"]["tickr"] == ["ticker"]
+    assert respuesta["error"]["data"]["allowedArguments"] == ["limit", "ticker"]
+
+
+def test_argumentos_validados_contra_el_esquema_anunciado(monkeypatch):
+    monkeypatch.setenv("MCP_SOLO_LECTURA_ENABLED", "1")
+    registro = _registro_con_esquema()
+
+    def llama(argumentos):
+        return despachar(registro, _mensaje(
+            "tools/call",
+            {"name": "consultar_empresa", "arguments": argumentos}))
+
+    falta = llama({})
+    assert falta["error"]["code"] == -32602
+    assert "obligatorio 'ticker'" in falta["error"]["message"]
+    assert llama({"ticker": "san"})["error"]["code"] == -32602  # pattern
+    assert llama({"ticker": 42})["error"]["code"] == -32602  # type
+    exceso = llama({"ticker": "SAN", "limit": 60})
+    assert exceso["error"]["code"] == -32602  # maximum, sin recorte mudo
+    assert "<= 30" in exceso["error"]["message"]
+    # null en un opcional = omitido, tambien para el manejador.
+    ok = llama({"ticker": "SAN", "limit": None})
+    assert ok["result"]["structuredContent"] == {"ticker": "SAN"}
+
+
+def test_herramienta_desconocida_sugiere_entre_las_visibles(monkeypatch):
+    monkeypatch.setenv("MCP_SOLO_LECTURA_ENABLED", "1")
+    respuesta = despachar(_registro_con_esquema(), _mensaje(
+        "tools/call", {"name": "consultar_empresas", "arguments": {}}))
+    assert respuesta["error"]["code"] == -32602
+    assert respuesta["error"]["data"]["suggestions"] == ["consultar_empresa"]
+
+
+def test_id_null_es_peticion_y_sin_id_es_aviso(monkeypatch):
+    monkeypatch.setenv("MCP_SOLO_LECTURA_ENABLED", "1")
+    respuesta = despachar(
+        _registro(), {"jsonrpc": "2.0", "id": None, "method": "ping"})
+    assert respuesta == {"jsonrpc": "2.0", "id": None, "result": {}}
+    assert despachar(
+        _registro(),
+        {"jsonrpc": "2.0", "id": None,
+         "method": "notifications/initialized"}) is None
+    metodo_malo = despachar(
+        _registro(), {"jsonrpc": "2.0", "id": 1, "method": "resources/list"})
+    assert metodo_malo["error"]["code"] == -32601
+    assert "tools/list" in metodo_malo["error"]["message"]

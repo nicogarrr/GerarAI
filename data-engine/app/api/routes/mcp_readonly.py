@@ -1,4 +1,4 @@
-"""POST /api/mcp: servidor MCP de solo lectura, apagado por defecto.
+"""POST /api/mcp: servidor MCP de solo lectura, encendido por defecto.
 
 Autoservicio: cualquier usuario crea su clave API en Ajustes (la misma de
 la API pública v1, ``gerar_live_...``) y la usa aquí como Bearer o
@@ -12,7 +12,7 @@ mantenimiento al maestro de empresas: ya NO concede cuenta ni cartera de
 un tenant fijo declarado en servidor (las variables *_TENANT_ID dejan de
 usarse en esta ruta).
 
-Fail-closed: sin MCP_SOLO_LECTURA_ENABLED responde 404; clave ausente o
+Fail-closed: con MCP_SOLO_LECTURA_ENABLED=false responde 404; clave ausente o
 inválida 401; origen de navegador no declarado 403 (rebinding DNS);
 límite de ritmo por IP y clave (el de la fila de la clave de usuario);
 cuerpo máximo 64 KB; solo POST.
