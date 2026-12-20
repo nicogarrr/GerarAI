@@ -1,7 +1,7 @@
 import SignUpForm from '@/components/forms/SignUpForm';
 import { createFormToken } from '@/lib/auth/signup-gate';
 import { resolveSignupPolicy, signUpPageMode } from '@/lib/auth/signup-policy';
-import { configuredOAuthProviderIds } from '@/lib/auth/oauth-providers';
+import { usableOAuthProviderIds } from '@/lib/better-auth/oauth';
 import { signupIntentFromParams } from '@/lib/auth/signup-intent';
 
 // El formulario es un componente de cliente (react-hook-form) y necesita saber
@@ -24,7 +24,7 @@ export default async function SignUp({ searchParams }: SignUpProps) {
             signUpOpen={mode !== 'closed'}
             inviteOnly={mode === 'invite'}
             invitationsEnabled={policy.allowlist.size > 0}
-            oauthProviders={mode === 'closed' ? [] : configuredOAuthProviderIds(process.env)}
+            oauthProviders={mode === 'closed' ? [] : usableOAuthProviderIds(process.env)}
             intent={signupIntentFromParams(params)}
         />
     );
