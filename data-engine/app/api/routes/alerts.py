@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import re
@@ -40,6 +41,9 @@ from app.services.alert_backlog import (
 )
 from app.services.alert_rule_service import AlertRuleService
 from app.services.alert_triage import (
+    CRITICAL_MAX_AGE,
+    HIGH_MAX_AGE,
+    LOW_MAX_AGE,
     OPPORTUNITY_PREFIXES,
     SEVERITIES,
     STALE_NOISE_MIN_AGE,
@@ -1051,7 +1055,59 @@ def _alert_sample(db, statement, now, limit):
     return representatives, {a.id: a for a in batch}, companies, events
 
 
-def _compute_alert_projection(db, statement, now):
+# El histórico no sirve copias SWR. La clave lógica se aísla por motor y
+# tenant; cada hit relee y compara exactamente el material del triaje.
+_HISTORY_REUSE_MAX_ROWS = 30_000
+_HISTORY_REUSE_MAX_BYTES = 16 * 1024 * 1024
+_history_reuse_guard = threading.Lock()
+_history_reuse: dict = {}
+
+
+def _history_next_boundary(rows, now):
+    # > para caducidad editorial y >= para silenciado/ruido. Invalidar
+    # también en igualdad es conservador y evita depender del operador.
+    cutoff = now + timedelta(seconds=60)
+    for row in rows:
+        timestamps = (
+            (row.event_date, (timedelta(0), CRITICAL_MAX_AGE, HIGH_MAX_AGE, LOW_MAX_AGE)),
+            (row.triggered_at, (timedelta(0), CRITICAL_MAX_AGE, HIGH_MAX_AGE,
+                                    LOW_MAX_AGE, STALE_NOISE_MIN_AGE)),
+            (row.created_at, (timedelta(0), CRITICAL_MAX_AGE, HIGH_MAX_AGE,
+                              LOW_MAX_AGE, STALE_NOISE_MIN_AGE)),
+            (row.snoozed_until, (timedelta(0),)),
+        )
+        for at, spans in timestamps:
+            if at is None:
+                continue
+            if at.tzinfo is None:
+                at = at.replace(tzinfo=UTC)
+            for span in spans:
+                try:
+                    boundary = at + span
+                except OverflowError:
+                    continue
+                if now <= boundary < cutoff:
+                    cutoff = boundary
+    return cutoff
+
+
+def _history_source_bytes(batch, companies, events, rules):
+    # Solo serializamos tipos ya leídos por SQLAlchemy, nunca deserializamos
+    # bytes. Comparar el contenido completo distingue incluso tipos JSON
+    # que Python considera iguales (por ejemplo True y 1).
+    def encode_date(value):
+        if isinstance(value, datetime):
+            return value.isoformat()
+        raise TypeError("Unexpected history projection value")
+    return json.dumps((
+        tuple(tuple(row) for row in batch),
+        tuple(tuple(row) for _, row in sorted(companies.items())),
+        tuple(tuple(row) for _, row in sorted(events.items())),
+        tuple(tuple(row) for _, row in sorted(rules.items())),
+    ), default=encode_date, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+def _compute_alert_projection(db, statement, now, *, history_key=None):
     """Triaje exacto de la campana y la bandeja, sin hidratar todo el histórico.
 
     Se proyectan solo las columnas necesarias. Se reutilizan las relaciones
@@ -1098,6 +1154,13 @@ def _compute_alert_projection(db, statement, now):
             batches.append(list(batch))
             candidates_read += len(batches[-1])
             batch_count += 1
+        use_history = history_key is not None and candidates_read <= _HISTORY_REUSE_MAX_ROWS
+        frames = []
+        source_parts = []
+        source_size = 0
+        source_valid = True
+        with _history_reuse_guard:
+            cached = _history_reuse.get(history_key) if use_history else None
         for batch in batches:
             next_phase("relations")
             companies, events, rules = _alert_relations(
@@ -1106,11 +1169,47 @@ def _compute_alert_projection(db, statement, now):
             # Soltar la conexión antes del triaje CPU de este lote.
             _rollback_quietly(db)
             next_phase("editorial")
+            if use_history:
+                frames.append((batch, companies.copy(), events.copy(), rules.copy()))
+                if source_valid:
+                    try:
+                        part = _history_source_bytes(batch, companies, events, rules)
+                        source_size += len(part)
+                        if source_size <= _HISTORY_REUSE_MAX_BYTES:
+                            source_parts.append(part)
+                        else:
+                            source_valid = False
+                    except (TypeError, ValueError):
+                        source_valid = False
+                    if not source_valid:
+                        source_parts.clear()
+                continue
             if len(relevance) > 2000:
                 relevance.clear()
             rows.extend(_triage_rows(batch, companies, events, relevance, rules, promotional_check))
+        if use_history:
+            source = tuple(source_parts) if source_valid else None
+            if (source is not None and cached is not None and cached[0] <= now < cached[1]
+                    and source == cached[2]):
+                outcome = "history_reused"
+                return list(cached[3]), {}, {}
+            for batch, batch_companies, batch_events, batch_rules in frames:
+                if len(relevance) > 2000:
+                    relevance.clear()
+                rows.extend(_triage_rows(
+                    batch, batch_companies, batch_events, relevance, batch_rules, promotional_check,
+                ))
         next_phase("triage")
-        return triage(rows, now), {}, {}
+        cutoff = _history_next_boundary(rows, now) if use_history and source is not None else now
+        result = triage(rows, now)
+        if cutoff > now:
+            with _history_reuse_guard:
+                # Dos snapshots por proceso; una carrera solo causa miss.
+                _history_reuse.pop(history_key, None)
+                if len(_history_reuse) >= 2:
+                    _history_reuse.pop(next(iter(_history_reuse)))
+                _history_reuse[history_key] = (now, cutoff, source, tuple(result))
+        return result, {}, {}
     except Exception as exc:
         outcome = type(exc).__name__
         raise
@@ -1118,7 +1217,7 @@ def _compute_alert_projection(db, statement, now):
         ended = time.perf_counter()
         durations[phase] += ended - phase_started
         elapsed = ended - started
-        if outcome != "ok" or elapsed >= 2.0 or os.environ.get("ALERTS_TIMING") == "1":
+        if outcome not in ("ok", "history_reused") or elapsed >= 2.0 or os.environ.get("ALERTS_TIMING") == "1":
             _projection_logger.info(
                 "alerts_projection outcome=%s stage=%s candidates=%d batches=%d "
                 "candidate_ms=%.1f relations_ms=%.1f editorial_ms=%.1f "
@@ -2003,10 +2102,16 @@ def _inbox_page(
     if sample:
         representatives, by_id, companies, news_events = _alert_sample(db, statement, now, limit)
     else:
-        representatives, companies, news_events, projection_meta = _alert_projection_meta(
-            db, statement, now,
-            cache_scope="open" if priority_projection else None,
-        )
+        tenant_id = db.info.get("tenant_id")
+        if not priority_only and ticker is None and status is None and tenant_id is not None:
+            representatives, companies, news_events = _compute_alert_projection(
+                db, statement, now, history_key=(db.get_bind(), tenant_id, include_snoozed),
+            )
+        else:
+            representatives, companies, news_events, projection_meta = _alert_projection_meta(
+                db, statement, now,
+                cache_scope="open" if priority_projection else None,
+            )
     open_count = _open_counts(representatives, now)
     total = open_count.open if priority_projection else len(representatives)
     # Búsqueda en servidor sobre los representantes ya triados de toda
