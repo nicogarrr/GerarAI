@@ -8,6 +8,7 @@ Tieto que cita a Microsoft una vez) no abre revision de tesis ni alerta "materia
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 _NAME_NOISE = {"inc", "corp", "corporation", "company", "co", "holdings", "holding", "group",
                "limited", "ltd", "plc", "the", "sa", "ag", "nv", "class", "common", "stock"}
@@ -754,114 +755,106 @@ _PLACE_SUFFIX = (
 )
 
 
+@lru_cache(maxsize=192)
+def _place_patterns(term: str) -> tuple[re.Pattern[str], ...]:
+    """Reuse the same ordered substitutions for repeated company terms.
+
+    The process regex cache is shared by all callers. With many issuers its
+    slots churn: a cold alerts projection used to compile the same patterns
+    repeatedly. Bound by term and never store a headline or a match result.
+    """
+    patterns: list[re.Pattern[str]] = []
+
+    def add(pattern: str, *, flags: int = 0) -> None:
+        patterns.append(re.compile(pattern, flags))
+
+    t = re.escape(term)
+    add(rf"\b(?:city|town|village|borough|municipality|county|ciudad|pueblo|"
+        rf"municipio|provincia|comarca|ayuntamiento|alcalde|alcaldesa|concejo)"
+        rf"\s+(?:of|de|del)\s+{t}\b", flags=re.IGNORECASE)
+    add(rf"\b{t}\s*,\s*(?:{_ES_PLACES})\b", flags=re.IGNORECASE)
+    # Hidrónimo homónimo: «río Ebro», «cuenca del Ebro», «Ebro River»,
+    # «crecida del Ebro», «el Ebro se desborda / a su paso por…» hablan
+    # del río, no de Ebro Foods (ni «Amazon River» de Amazon). Solo se
+    # retira la mención con forma geográfica; «Ebro Foods presenta
+    # resultados» no casa ninguna de estas formas y sigue citando.
+    add(rf"\b(?:r[ií]o|river|cuenca|valle|delta|cauce|afluente|desembocadura|"
+        rf"ribera|orilla|embalse|presa|canal|bah[ií]a|golfo|estrecho)"
+        rf"\s+(?:de|del|of\s+the|of)?\s*{t}\b", flags=re.IGNORECASE)
+    add(rf"\b{t}\s+(?:river|r[ií]o|delta|valley|basin)\b", flags=re.IGNORECASE)
+    add(rf"\b(?:crecida|caudal|desbordamiento|inundaci[oó]n|inundaciones|nivel)"
+        rf"\s+(?:de|del|en\s+el|en\s+la)\s+{t}\b", flags=re.IGNORECASE)
+    add(rf"\b{t},?\s+(?:se\s+desborda|desborda|inunda|a\s+su\s+paso\s+por|"
+        rf"baja\s+con\s+fuerza|crece\s+con\s+fuerza)\b", flags=re.IGNORECASE)
+    add(rf"\b{t}\s*,\s*(?:{_US_STATES})\b", flags=re.IGNORECASE)
+    # Abreviatura solo en mayúsculas: «Brookfield, WI» sí; «…, in» no.
+    add(rf"\b{t}\s*,\s*(?-i:{_US_STATE_ABBR})\b")
+    add(rf"\b{t}\s+(?:{_US_STATES})\b", flags=re.IGNORECASE)
+    # Formas locales habituales que escapaban: «Brookfield, Wis.»,
+    # «Brookfield (Wisconsin)», «Brookfield, Waukesha County»,
+    # «downtown Brookfield», «Brookfield residents/students/area».
+    add(rf"\b{t}\s*,\s*(?:{_AP_STATE_ABBR})\.?\b", flags=re.IGNORECASE)
+    add(rf"\b{t}\s*\(\s*(?:{_US_STATES})\s*\)", flags=re.IGNORECASE)
+    add(rf"\b{t}\s*,\s*[A-Z][\w'-]+(?:\s+[A-Z][\w'-]+)?\s+County\b")
+    add(rf"\bdowntown\s+{t}\b", flags=re.IGNORECASE)
+    # Institución local con nombre intermedio en mayúscula:
+    # «Brookfield Central High School», «Brookfield East students»,
+    # «Brookfield Square mall». La palabra intermedia debe ser
+    # nombre propio; un verbo en minúscula («Brookfield anuncia
+    # una biblioteca») es cita de la empresa y no se retira.
+    add(rf"\b{t}\s+(?:[A-Z][\w'-]+\s+){{1,2}}(?i:{_PLACE_SUFFIX})\b")
+    # Aposición de lugar: «Brookfield, a Milwaukee suburb, …».
+    add(rf"\b{t}\s*,\s+(?:a|an|the)\s+(?:[\w'-]+\s+){{0,3}}"
+        rf"(?:suburb|town|city|village|community)\b", flags=re.IGNORECASE)
+    # Persona/suceso local con preposición: «Man from Brookfield
+    # charged…», «Woman killed in Brookfield crash», «Crash near
+    # Brookfield injures…». Sin esta forma («Shares in Brookfield
+    # rose», «executive from Brookfield resigns») no se toca.
+    add(rf"\b(?:man|woman|teen|boy|girl|couple|family|resident|hombre|"
+        rf"mujer|vecino|vecina)\s+(?:from|de)\s+{t}\b", flags=re.IGNORECASE)
+    add(rf"\b(?:in|near|outside|en|cerca\s+de)\s+{t}\s+"
+        rf"(?:crash|fire|flood|shooting|accident|incendio|accidente|"
+        rf"injures?|kills?|dies|road|traffic|robbery|burglary|"
+        rf"stabbing|homicide|theft|arrests?|investigation|"
+        rf"festival|fair|parade|vendors?|police|school)\b", flags=re.IGNORECASE)
+    # Dateline en mayúsculas y estado sin coma (re-test 304d5179):
+    # «BROOKFIELD — City council approves…», «Brookfield WI
+    # approves new library». La dateline exige el término en
+    # mayúsculas (forma AP del lugar); el estado sin coma solo
+    # abreviaturas que no son palabra inglesa («IN/OR/ME» fuera,
+    # «Brookfield in talks…» no se toca) y sin continuación
+    # financiera («Brookfield WI shares…» no es forma de lugar).
+    add(rf"^\s*{re.escape(term.upper())}\s*(?:—|–|--)\s*")
+    add(rf"\b{t}\s+(?-i:WI|IL|CT|MA|VT|NH|RI|DE|MD|VA|WV|NC|SC|GA|FL|"
+        rf"AL|MS|TN|KY|OH|MI|MN|IA|MO|AR|LA|TX|KS|NE|SD|ND|MT|WY|CO|"
+        rf"NM|AZ|UT|NV|CA|WA|ID|AK|PA|NJ|DC)\b"
+        rf"(?!\s+(?i:shares?|stock|earnings|dividend|revenue)\b)")
+    # Lugar con preposición y continuación temporal/local en mitad
+    # de frase: «Festival in Brookfield this weekend», «Restaurant
+    # opens in Brookfield on Friday», «...en Santander este sábado».
+    # La continuación financiera («shares in Brookfield rose») no
+    # está en la lista y sigue citando.
+    add(rf"\b(?:in|near|at|outside|for)\s+{t}\s+(?:on|this|next|after|"
+        rf"before|during|for\s+the|draws|hosts|welcomes|celebrates|"
+        rf"festival|fair|parade|event|vendors?)\b", flags=re.IGNORECASE)
+    add(rf"\b(?:en|cerca\s+de)\s+{t}\s+(?:este|esta|el\s+pr[oó]ximo|"
+        rf"la\s+pr[oó]xima|tras|durante|con\s+motivo)\b", flags=re.IGNORECASE)
+    # Posesivo local: «Brookfield's mayor announces road repairs».
+    add(rf"\b{t}(?:-area|(?:'s|’s)?\s+{_PLACE_SUFFIX})\b", flags=re.IGNORECASE)
+    # Lugar al cierre: «New restaurant opens in Brookfield» (con
+    # continuación financiera —«shares in Brookfield rose»— no se toca).
+    add(rf"\b(?:in|near|outside)\s+{t}\s*(?=[.!?]|$)", flags=re.IGNORECASE)
+    # Equivalente en español: «abre un restaurante en Santander».
+    add(rf"\b(?:en|cerca\s+de|a\s+las\s+afueras\s+de)\s+{t}\s*(?=[.!?]|$)", flags=re.IGNORECASE)
+    return tuple(patterns)
+
+
 def _strip_place_mentions(text: str, terms: list[str]) -> str:
     """Retira menciones-lugar de los términos distintivos (ver arriba)."""
     out = text or ""
     for term in sorted({t for t in terms if len(t) >= 4}, key=len, reverse=True):
-        t = re.escape(term)
-        out = re.sub(
-            rf"\b(?:city|town|village|borough|municipality|county|ciudad|pueblo|"
-            rf"municipio|provincia|comarca|ayuntamiento|alcalde|alcaldesa|concejo)"
-            rf"\s+(?:of|de|del)\s+{t}\b",
-            " ", out, flags=re.IGNORECASE)
-        out = re.sub(rf"\b{t}\s*,\s*(?:{_ES_PLACES})\b", " ", out, flags=re.IGNORECASE)
-        # Hidrónimo homónimo: «río Ebro», «cuenca del Ebro», «Ebro River»,
-        # «crecida del Ebro», «el Ebro se desborda / a su paso por…» hablan
-        # del río, no de Ebro Foods (ni «Amazon River» de Amazon). Solo se
-        # retira la mención con forma geográfica; «Ebro Foods presenta
-        # resultados» no casa ninguna de estas formas y sigue citando.
-        out = re.sub(
-            rf"\b(?:r[ií]o|river|cuenca|valle|delta|cauce|afluente|desembocadura|"
-            rf"ribera|orilla|embalse|presa|canal|bah[ií]a|golfo|estrecho)"
-            rf"\s+(?:de|del|of\s+the|of)?\s*{t}\b",
-            " ", out, flags=re.IGNORECASE)
-        out = re.sub(
-            rf"\b{t}\s+(?:river|r[ií]o|delta|valley|basin)\b",
-            " ", out, flags=re.IGNORECASE)
-        out = re.sub(
-            rf"\b(?:crecida|caudal|desbordamiento|inundaci[oó]n|inundaciones|nivel)"
-            rf"\s+(?:de|del|en\s+el|en\s+la)\s+{t}\b",
-            " ", out, flags=re.IGNORECASE)
-        out = re.sub(
-            rf"\b{t},?\s+(?:se\s+desborda|desborda|inunda|a\s+su\s+paso\s+por|"
-            rf"baja\s+con\s+fuerza|crece\s+con\s+fuerza)\b",
-            " ", out, flags=re.IGNORECASE)
-        out = re.sub(rf"\b{t}\s*,\s*(?:{_US_STATES})\b", " ", out, flags=re.IGNORECASE)
-        # Abreviatura solo en mayúsculas: «Brookfield, WI» sí; «…, in» no.
-        out = re.sub(rf"\b{t}\s*,\s*(?-i:{_US_STATE_ABBR})\b", " ", out)
-        out = re.sub(rf"\b{t}\s+(?:{_US_STATES})\b", " ", out, flags=re.IGNORECASE)
-        # Formas locales habituales que escapaban: «Brookfield, Wis.»,
-        # «Brookfield (Wisconsin)», «Brookfield, Waukesha County»,
-        # «downtown Brookfield», «Brookfield residents/students/area».
-        out = re.sub(rf"\b{t}\s*,\s*(?:{_AP_STATE_ABBR})\.?\b", " ", out, flags=re.IGNORECASE)
-        out = re.sub(rf"\b{t}\s*\(\s*(?:{_US_STATES})\s*\)", " ", out, flags=re.IGNORECASE)
-        out = re.sub(rf"\b{t}\s*,\s*[A-Z][\w'-]+(?:\s+[A-Z][\w'-]+)?\s+County\b", " ", out)
-        out = re.sub(rf"\bdowntown\s+{t}\b", " ", out, flags=re.IGNORECASE)
-        # Institución local con nombre intermedio en mayúscula:
-        # «Brookfield Central High School», «Brookfield East students»,
-        # «Brookfield Square mall». La palabra intermedia debe ser
-        # nombre propio; un verbo en minúscula («Brookfield anuncia
-        # una biblioteca») es cita de la empresa y no se retira.
-        out = re.sub(
-            rf"\b{t}\s+(?:[A-Z][\w'-]+\s+){{1,2}}(?i:{_PLACE_SUFFIX})\b", " ", out)
-        # Aposición de lugar: «Brookfield, a Milwaukee suburb, …».
-        out = re.sub(
-            rf"\b{t}\s*,\s+(?:a|an|the)\s+(?:[\w'-]+\s+){{0,3}}"
-            rf"(?:suburb|town|city|village|community)\b",
-            " ", out, flags=re.IGNORECASE)
-        # Persona/suceso local con preposición: «Man from Brookfield
-        # charged…», «Woman killed in Brookfield crash», «Crash near
-        # Brookfield injures…». Sin esta forma («Shares in Brookfield
-        # rose», «executive from Brookfield resigns») no se toca.
-        out = re.sub(
-            rf"\b(?:man|woman|teen|boy|girl|couple|family|resident|hombre|"
-            rf"mujer|vecino|vecina)\s+(?:from|de)\s+{t}\b",
-            " ", out, flags=re.IGNORECASE)
-        out = re.sub(
-            rf"\b(?:in|near|outside|en|cerca\s+de)\s+{t}\s+"
-            rf"(?:crash|fire|flood|shooting|accident|incendio|accidente|"
-            rf"injures?|kills?|dies|road|traffic|robbery|burglary|"
-            rf"stabbing|homicide|theft|arrests?|investigation|"
-            rf"festival|fair|parade|vendors?|police|school)\b",
-            " ", out, flags=re.IGNORECASE)
-        # Dateline en mayúsculas y estado sin coma (re-test 304d5179):
-        # «BROOKFIELD — City council approves…», «Brookfield WI
-        # approves new library». La dateline exige el término en
-        # mayúsculas (forma AP del lugar); el estado sin coma solo
-        # abreviaturas que no son palabra inglesa («IN/OR/ME» fuera,
-        # «Brookfield in talks…» no se toca) y sin continuación
-        # financiera («Brookfield WI shares…» no es forma de lugar).
-        out = re.sub(
-            rf"^\s*{re.escape(term.upper())}\s*(?:—|–|--)\s*", " ", out)
-        out = re.sub(
-            rf"\b{t}\s+(?-i:WI|IL|CT|MA|VT|NH|RI|DE|MD|VA|WV|NC|SC|GA|FL|"
-            rf"AL|MS|TN|KY|OH|MI|MN|IA|MO|AR|LA|TX|KS|NE|SD|ND|MT|WY|CO|"
-            rf"NM|AZ|UT|NV|CA|WA|ID|AK|PA|NJ|DC)\b"
-            rf"(?!\s+(?i:shares?|stock|earnings|dividend|revenue)\b)",
-            " ", out)
-        # Lugar con preposición y continuación temporal/local en mitad
-        # de frase: «Festival in Brookfield this weekend», «Restaurant
-        # opens in Brookfield on Friday», «...en Santander este sábado».
-        # La continuación financiera («shares in Brookfield rose») no
-        # está en la lista y sigue citando.
-        out = re.sub(
-            rf"\b(?:in|near|at|outside|for)\s+{t}\s+(?:on|this|next|after|"
-            rf"before|during|for\s+the|draws|hosts|welcomes|celebrates|"
-            rf"festival|fair|parade|event|vendors?)\b",
-            " ", out, flags=re.IGNORECASE)
-        out = re.sub(
-            rf"\b(?:en|cerca\s+de)\s+{t}\s+(?:este|esta|el\s+pr[oó]ximo|"
-            rf"la\s+pr[oó]xima|tras|durante|con\s+motivo)\b",
-            " ", out, flags=re.IGNORECASE)
-        # Posesivo local: «Brookfield's mayor announces road repairs».
-        out = re.sub(rf"\b{t}(?:-area|(?:'s|’s)?\s+{_PLACE_SUFFIX})\b", " ", out, flags=re.IGNORECASE)
-        # Lugar al cierre: «New restaurant opens in Brookfield» (con
-        # continuación financiera —«shares in Brookfield rose»— no se toca).
-        out = re.sub(rf"\b(?:in|near|outside)\s+{t}\s*(?=[.!?]|$)", " ", out, flags=re.IGNORECASE)
-        # Equivalente en español: «abre un restaurante en Santander».
-        out = re.sub(
-            rf"\b(?:en|cerca\s+de|a\s+las\s+afueras\s+de)\s+{t}\s*(?=[.!?]|$)",
-            " ", out, flags=re.IGNORECASE)
+        for pattern in _place_patterns(term):
+            out = pattern.sub(" ", out)
     return out
 
 
