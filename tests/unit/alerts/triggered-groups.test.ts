@@ -123,6 +123,19 @@ describe('dedupeTriggeredAlerts', () => {
     expect(result.map((i) => i.id)).toEqual([1, 3]);
   });
 
+  it('un mismo documento entre familias es un solo hecho (espejo del motor)', () => {
+    const result = dedupeTriggeredAlerts([
+      full(1, { alert_type: 'insider_csuite_buy', eventForm: null }),
+      full(2, { alert_type: 'new_filing' }),
+      full(3, { alert_type: 'tracked_news', eventForm: null }),
+      full(4, { alert_type: 'thesis_invalidation_filing', eventForm: null }),
+      full(5, { alert_type: 'new_filing', sourceUrl: 'https://sec.gov/otro' }),
+      full(6, { alert_type: 'insider_big_buy', eventForm: null, ticker: 'META' }),
+    ]);
+    expect(result.map((i) => i.id)).toEqual([1, 5, 6]);
+    expect(result[0].groupedCount).toBe(3);
+  });
+
   it('el plegado se declara: groupedCount cuenta copias, no la misma fila repetida', () => {
     const result = dedupeTriggeredAlerts([full(1), full(1), full(2), full(3)]);
     expect(result).toHaveLength(1);
