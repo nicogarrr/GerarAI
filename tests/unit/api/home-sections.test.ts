@@ -100,7 +100,7 @@ describe('GET /api/home/alerts', () => {
         vi.useFakeTimers();
         try {
             h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
-            h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9 }]);
+            h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9, status: 'open', severity: 'high' }]);
             h.getOpenAlertsCount.mockReturnValue(new Promise(() => {}));
             h.getEmailAlertStatus.mockReturnValue(new Promise(() => {}));
             const result = alertsGET().then((res) => res.json());
@@ -111,7 +111,7 @@ describe('GET /api/home/alerts', () => {
             const body = await Promise.race([result, Promise.resolve(null)]);
             expect(body?.error).toBeNull();
             expect(body.data).toMatchObject({
-                total: 1, rules: [{ _id: 'r1' }], triggered: [{ id: 9 }],
+                total: 1, rules: [{ _id: 'r1' }], triggered: [{ id: 9, status: 'open', severity: 'high' }], queueAsOf: null, queueStale: true,
                 openCount: null,
                 channels: { email: { state: 'unknown' }, push: { state: 'off' } },
             });
@@ -169,12 +169,13 @@ describe('GET /api/home/alerts', () => {
 
     it('reglas + página de disparadas de relleno en una respuesta', async () => {
         h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
-        h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9 }]);
+        h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9, status: 'open', severity: 'high' }]);
         const res = await alertsGET();
         const body = await res.json();
         expect(body.data.rules).toEqual([{ _id: 'r1' }]);
         expect(body.data.total).toBe(1);
-        expect(body.data.triggered).toEqual([{ id: 9 }]);
+        expect(body.data.triggered).toEqual([{ id: 9, status: 'open', severity: 'high' }]);
+        expect(body.data.queueStale).toBe(true);
         expect(body.error).toBeNull();
         expect(h.getRecentTriggeredAlerts).toHaveBeenCalledWith(15);
     });
@@ -189,7 +190,7 @@ describe('GET /api/home/alerts', () => {
         expect(body.data.rules.map((r: { _id: string }) => r._id)).toEqual(['r0', 'r1', 'r2']);
         // `openCount` es el conteo canónico compartido con la campana;
         // el guard de tamaño de abajo sigue cubriendo el recorte de reglas.
-        expect(Object.keys(body.data).sort()).toEqual(['channels', 'openCount', 'rules', 'total', 'triggered']);
+        expect(Object.keys(body.data).sort()).toEqual(['channels', 'openCount', 'queueAsOf', 'queueStale', 'rules', 'total', 'triggered']);
         expect(JSON.stringify(body).length).toBeLessThan(JSON.stringify({ data: { rules }, error: null }).length);
     });
 
@@ -262,7 +263,7 @@ describe('GET /api/home/alerts', () => {
     it('un fallo deja listas vacías con clave de error', async () => {
         h.getUserAlerts.mockRejectedValue(new Error('500 del backend'));
         const body = await (await alertsGET()).json();
-        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [], channels: null, openCount: null }, error: 'ui.sectionError.server' });
+        expect(body).toEqual({ data: { rules: [], total: 0, triggered: [], channels: null, openCount: null, queueAsOf: null, queueStale: false }, error: 'ui.sectionError.server' });
     });
 });
 

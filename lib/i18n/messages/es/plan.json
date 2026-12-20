@@ -259,7 +259,7 @@
     "sell": "Vender",
     "shortfall": "Con {monthly}/mes no se llega en {years} años: para llegar en ese plazo harían falta {required}/mes.",
     "onTrack": "Con {monthly}/mes se llegaría en {years} años, dentro del horizonte de {horizon} años.",
-    "noSavedPlan": "Todavía no hay un plan guardado: lo de abajo no es tu plan, es una simulación para explorar. Crea tu plan arriba para guardar tu aportación, tu horizonte y tus pesos objetivo.",
+    "noSavedPlan": "Todavía no hay un plan guardado: lo de abajo no es tu plan, es una simulación para explorar. Crea tu plan arriba para guardar aportación, horizonte y pesos objetivo.",
     "simulationExample": "Simulación sin guardar · valores de ejemplo",
     "simulationEdited": "Simulación sin guardar · valores no guardados en tu plan",
     "simulationSavedInputs": "Simulación con tu aportación y tu horizonte guardados · gasto, tasa y rentabilidad son supuestos sin guardar",

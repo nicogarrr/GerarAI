@@ -156,7 +156,7 @@ describe('PersonalizedOverview primera carga', () => {
         _id: id, symbol, type: 'news', condition: { value: 1 }, isActive: true, createdAt: '', updatedAt: '', channels: [], triggerCount: 0,
     });
     const firedAlert = {
-        id: 1, title: 'Alerta AAA', message: 'msg', severity: 'high', status: 'sent', alert_type: 'filing', channels: [],
+        id: 1, title: 'Alerta AAA', message: 'msg', severity: 'high', status: 'open', alert_type: 'filing', channels: [],
         deliveries: {}, ticker: 'AAA', triggeredAt: null, sourceUrl: 'https://sec.gov/doc', companyName: 'AAA Inc',
         eventDate: null, eventDateSource: null, eventForm: '8-K', createdAt: '2026-10-27T10:00:00Z',
     };
