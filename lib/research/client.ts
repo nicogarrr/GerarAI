@@ -161,6 +161,14 @@ export const RESEARCH_TIMEOUTS = {
   // que métricas calculadas: 30 s una sola vez, sin reintento de timeout
   // (NO_TIMEOUT_RETRY_PATHS).
   COMPANY_SNAPSHOT_MS: 30_000,
+  // Veredictos de Estrategia (GET /api/strategy-lab/verdicts): lectura de
+  // filas guardadas + resumen del panel (sesiones comunes de 9 series).
+  // Con el presupuesto global (15 s + reintento de 8 s) y el motor en frio
+  // o saturado, la pagina declaraba «motor no responde» sin veredicto y el
+  // reintento duplicaba la lectura sobre el motor ya lento (amplificador
+  // A11). Mismo criterio que alertas/inversores: 30 s una sola vez, sin
+  // reintento (NO_TIMEOUT_RETRY_PATHS).
+  STRATEGY_LAB_VERDICTS_MS: 30_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -262,6 +270,11 @@ const NO_TIMEOUT_RETRY_PATHS = [
   /^\/api\/companies\/[^/]+\/novedades(\?|$)/,
   /^\/api\/companies\/[^/]+\/changes-since(\?|$)/,
   /^\/api\/companies\/[^/]+\/extended-quote(\?|$)/,
+  // Estrategia: veredictos con presupuesto propio de 30 s (ver
+  // STRATEGY_LAB_VERDICTS_MS); reintentar tras el timeout duplica la
+  // lectura del panel justo en carga fria. La corrida POST /runs ya pide
+  // 55 s explicitos y un POST nunca se reintenta aqui.
+  /^\/api\/strategy-lab\/verdicts(\?|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -338,6 +351,10 @@ export function researchTimeoutFor(
   // quedan fuera: no son esta lectura.
   if (method.toUpperCase() === 'GET' && /^\/api\/companies\/[^/]+\/snapshot(\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.COMPANY_SNAPSHOT_MS;
+  }
+  // Veredictos de Estrategia: presupuesto propio aunque el caller pida fast.
+  if (method.toUpperCase() === 'GET' && /^\/api\/strategy-lab\/verdicts(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.STRATEGY_LAB_VERDICTS_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
