@@ -610,6 +610,7 @@ class DecisionJournalCreate(BaseModel):
     )
     # Operacion real (compra/venta de IBKR o manual) que ejecuto la decision.
     transaction_id: int | None = Field(default=None, ge=1)
+    filing_alert_id: int | None = Field(default=None, ge=1, strict=True)
 
 
 class DecisionJournalOutcome(BaseModel):
@@ -1826,6 +1827,7 @@ def create_decision_journal_entry(
             transaction_id=payload.transaction_id,
             risks=payload.risks,
             invalidation_conditions=payload.invalidation_conditions,
+            filing_alert_id=payload.filing_alert_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

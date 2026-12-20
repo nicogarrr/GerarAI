@@ -1,3 +1,4 @@
+import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -75,4 +76,63 @@ it('la memoria de la decisión devuelve condiciones, estado y precio al registra
     const many = Array.from({ length: 10 }, (_, i) => ({ ...entry, id: i + 1, what_must_be_true: [] }));
     const truncated = renderToStaticMarkup(<DecisionAndRealityPanel ticker="AAPL" decisions={many} reviews={[]} t={en} locale="en" />);
     expect(truncated).toContain('and 2 more');
+});
+
+it('only links a filing if selected, and shows its own historical thesis and original source', async () => {
+    const { DecisionAndRealityPanel } = await import('@/components/research/FundamentalModelPanels');
+    const source = 'https://www.sec.gov/Archives/edgar/data/9999999999/00099999999926000001/results.htm';
+    const entry = {
+        id: 3, decision: 'hold', decision_date: '2026-11-04', rationale: 'Fixture rationale',
+        thesis_version_id: 7, model_version_id: null,
+        metadata: { thesis_version: 2, filing_evidence: { thesis_version: 1, source_url: source } },
+        what_must_be_true: [], price: null, status: 'open', transaction: null, fair_value_on_day: null,
+    } as Parameters<typeof DecisionAndRealityPanel>[0]['decisions'][number];
+    const filing = {
+        id: 42, alert_type: 'thesis_invalidation_filing', source_url: source, severity: 'high',
+        metadata: {
+            source: { document_id: 100, published_at: '2026-11-03T18:00:00Z' }, document_id: 100, thesis_version_id: 6,
+            thesis_rule: { status: 'crossed', metric: 'roic', operator: '<', threshold: 0.08 },
+        },
+    } as NonNullable<Parameters<typeof DecisionAndRealityPanel>[0]['alerts']>[number];
+    const other = { ...filing, id: 43, alert_type: 'earnings_release' };
+    const sameTitleSameDay = {
+        ...filing, id: 44, source_url: 'https://www.sec.gov/Archives/edgar/data/9999999999/00099999999926000002/results.htm',
+        metadata: { ...filing.metadata, document_id: 101, source: { document_id: 101, published_at: '2026-11-03T18:00:00Z' } },
+    };
+    const html = renderToStaticMarkup(<DecisionAndRealityPanel ticker="TSTUS" decisions={[entry]} reviews={[]} alerts={[filing, other, sameTitleSameDay]} t={en} locale="en" />);
+    expect(html).toContain('Linked earnings alert (optional)');
+    expect(html).toContain('<option value="" selected="">No linked alert</option>');
+    expect(html).toContain('<option value="42">');
+    expect(html).not.toContain('<option value="43">');
+    const choices = [...html.matchAll(/<option value="(?:42|44)">([^<]+)<\/option>/g)].map((match) => match[1]);
+    expect(choices).toHaveLength(2);
+    expect(new Set(choices).size).toBe(2);
+    expect(html).toContain('Against thesis v2');
+    expect(html).toContain('Filing assessed against thesis v1.');
+    expect(html).toContain(`href="${source}"`);
+});
+
+it('previews the exact selected source before recording and clears it on form reset in Spanish', async () => {
+    const { JournalFilingSelect } = await import('@/components/research/JournalFilingSelect');
+    const es = createTranslator('es');
+    const urlA = 'https://www.sec.gov/Archives/edgar/data/9999999999/00099999999926000001/results.htm';
+    const urlB = urlA.replace('26000001', '26000002');
+    const sourceLabel = es('research.changesFeed.openExactSource');
+    const label = es('research.journal.filingAlert');
+    render(<form aria-label="Prueba"><JournalFilingSelect options={[
+        { id: 42, label: 'Doc. 100 · results.htm · ROIC < 0,08', url: urlA },
+        { id: 44, label: 'Doc. 101 · results.htm · ROIC < 0,08', url: urlB },
+    ]} label={label} noneLabel={es('research.journal.noFilingAlert')} sourceLabel={sourceLabel} selectClass="" /></form>);
+    const select = screen.getByRole('combobox', { name: label }) as HTMLSelectElement;
+    expect(select.value).toBe('');
+    expect(screen.queryByRole('link', { name: new RegExp(sourceLabel) })).toBeNull();
+    fireEvent.change(select, { target: { value: '42' } });
+    expect(screen.getByRole('link', { name: new RegExp(sourceLabel) }).getAttribute('href')).toBe(urlA);
+    fireEvent.change(select, { target: { value: '44' } });
+    const preview = screen.getByRole('link', { name: new RegExp(sourceLabel) });
+    expect(preview.getAttribute('href')).toBe(urlB);
+    expect(preview.textContent).toContain(urlB);
+    fireEvent.reset(screen.getByRole('form', { name: 'Prueba' }));
+    expect(select.value).toBe('');
+    expect(screen.queryByRole('link', { name: new RegExp(sourceLabel) })).toBeNull();
 });

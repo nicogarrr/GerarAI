@@ -1368,6 +1368,10 @@
     "fairMargin": " · margin {pct}",
     "statusOpen": "not reviewed yet",
     "statusReviewed": "reviewed",
+    "filingAlert": "Linked earnings alert (optional)",
+    "noFilingAlert": "No linked alert",
+    "filingAgainstThesis": "Filing assessed against thesis v{version}.",
+    "filingDocumentReference": "Doc. {id}",
     "priceAtDecision": "price when recorded {price}"
   },
   "expect": {

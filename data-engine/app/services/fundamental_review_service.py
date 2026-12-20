@@ -39,11 +39,17 @@ class DecisionJournalService:
         transaction_id: int | None = None,
         risks: list[str] | None = None,
         invalidation_conditions: list[str] | None = None,
+        filing_alert_id: int | None = None,
     ) -> DecisionJournalEntry:
         from app.services.journal_trade_link import resolve_decision_trade
 
         # La operacion se valida ANTES de escribir nada (ValueError -> 422).
         trade = resolve_decision_trade(db, company, transaction_id, decision) if transaction_id else None
+        evidence = None
+        if filing_alert_id is not None:
+            from app.services.decision_filing_evidence import filing_evidence
+
+            evidence = filing_evidence(db, company.id, filing_alert_id)
         thesis = latest_thesis_version(db, company)
         model = db.scalar(
             select(FundamentalModelVersion)
@@ -76,6 +82,7 @@ class DecisionJournalService:
                     invalidation_conditions=invalidation_conditions,
                 ),
                 "price_currency": company.currency,
+                **({"filing_evidence": evidence} if evidence is not None else {}),
             },
         )
         if trade is not None:
