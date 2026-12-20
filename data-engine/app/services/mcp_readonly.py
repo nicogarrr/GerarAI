@@ -47,6 +47,7 @@ from app.models.entities import (
     ResearchAlert,
     SavedScreen,
     SavedScreenMatch,
+    ThesisOfficialFactSnapshot,
     ThesisVersion,
     ThesisWatchItem,
     ValuationLevelState,
@@ -61,6 +62,7 @@ from app.services.screener_lenguaje_natural import (
     parse_natural_screen,
     run_natural_screen,
 )
+from app.services.thesis_version_pin import OFFICIAL_SOURCE_TYPES
 from app.valuation.currency import is_currency_code
 
 _TICKER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-^=]{0,19}$")
@@ -448,7 +450,27 @@ def get_thesis(db: Session, tenant_id: int, arguments: dict) -> dict:
     if thesis is None:
         return {"ticker": company.ticker, "thesis": None,
                 "note": "Sin tesis publicada registrada"}
-    return _thesis_payload(company, thesis, full=True)
+    snapshot = ThesisOfficialFactSnapshot
+    sources = db.execute(
+        select(snapshot.source_type, func.count(), func.max(snapshot.filed))
+        .where(
+            snapshot.tenant_id == tenant_id, snapshot.company_id == company.id,
+            snapshot.thesis_version_id == thesis.id,
+            snapshot.source_type.in_(OFFICIAL_SOURCE_TYPES),
+        )
+        .group_by(snapshot.source_type)
+        .order_by(snapshot.source_type)
+    ).all()
+    return {
+        **_thesis_payload(company, thesis, full=True),
+        "official_evidence": {
+            "baseline": "recorded" if sources else "not_recorded",
+            "sources": [
+                {"source_type": source_type, "fact_count": count, "latest_filed": _iso(filed)}
+                for source_type, count, filed in sources
+            ],
+        },
+    }
 
 
 def get_thesis_history(db: Session, tenant_id: int, arguments: dict) -> dict:
