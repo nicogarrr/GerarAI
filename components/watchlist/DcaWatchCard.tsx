@@ -1,3 +1,4 @@
+import { DCA_UNVERIFIED_LISTING_REASON, dcaReasonText } from '@/lib/dca/reason-text';
 import type { DcaWatchCardData } from '@/lib/dca/types';
 import { dcaEngineText } from '@/lib/dca/engine-text';
 import { readableInk } from '@/lib/dca/readable-ink';
@@ -58,7 +59,12 @@ const RISK_REASON_KEYS = {
 
 export default function DcaWatchCard({ data, ti, locale }: { data: DcaWatchCardData | null; ti: TranslateFn; locale: Locale }) {
     if (!data) return <p className="text-xs text-gray-400" role="status">{ti('watchlist.dcaCard.unavailable')}</p>;
-    if (!data.available || !data.current) return <p className="text-xs text-gray-400" role="status">{ti('watchlist.dcaCard.notEnough')}</p>;
+    if (!data.available || !data.current) {
+        const reason = data.reason === DCA_UNVERIFIED_LISTING_REASON
+            ? dcaReasonText(data.reason, locale)
+            : ti('watchlist.dcaCard.notEnough');
+        return <p className="text-xs text-gray-400" role="status">{reason}</p>;
+    }
     const f = createFormatters(locale);
     const pct = (v: number | null | undefined, sign = false) => (v === null || v === undefined ? '—' : f.formatPercent(v, { fromRatio: true, digits: 1, signDisplay: sign ? 'always' : 'auto' }));
     // Mismo formato de importe que el resto de la app («413,96 US$»), con el helper compartido de lib/dca/format.
