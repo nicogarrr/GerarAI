@@ -744,7 +744,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
               <span>
                 {signals.fairValuesFailed
                   ? ti('portfolio.holdings.fairValueCoverageFailed')
-                  : ti('portfolio.holdings.fairValueCoverage', { withFair: coverage.withFairValue, total: coverage.total })
+                  : ti('portfolio.holdings.fairValueCoverage', { withFair: coverage.withValue, total: coverage.total })
                     // «1 de 7» a secas no decía qué pasa con las otras 6:
                     // las orientativas (no publicables, antiguas o fuera
                     // de banda) se cuentan aparte, etiquetadas en su fila
