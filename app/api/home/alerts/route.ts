@@ -9,6 +9,7 @@ import { summarizeAlertChannels, type AlertChannelSummary } from '@/lib/alerts/c
 import { HOME_ALERT_AUXILIARY_MS, type HomeAlerts } from '@/lib/home/read-section';
 import { withinBudget } from '@/lib/watchlist/read-budget';
 import { sectionResponse } from '@/lib/home/section-response';
+import { filterInboxActionableEvents } from '@/lib/alerts/deep-link';
 import { createServerTimer } from '@/lib/home/server-timing';
 
 /** Filas de reglas que pinta la tarjeta del inicio (alerts.slice(0, 3)). */
@@ -83,6 +84,12 @@ async function readAlertQueue(userId: string) {
         return {
             triggered: inbox.recent.slice(0, HOME_ALERT_QUEUE_PAGE),
             openCount: inbox.page.openCount,
+            // Fecha de la proyección que trae filas y contador: sin
+            // ella Inicio mezclaba una cola fechada (stale) con reglas
+            // frescas sin declararlo, y el total parecía inestable
+            // entre cargas.
+            queueAsOf: inbox.page.asOf,
+            queueStale: inbox.page.stale,
         };
     }
     // La muestra de reserva comparte el plazo de la sección: sin tope
@@ -92,7 +99,19 @@ async function readAlertQueue(userId: string) {
         optionalRead(getRecentTriggeredAlerts(HOME_ALERT_QUEUE_PAGE), remainingMs()),
         openCountRead,
     ]);
-    return { triggered: triggered ?? [], openCount: openCount ?? null };
+    // La muestra de reserva es «recientes» sin filtrar (cualquier
+    // estado/severidad): pintarla tal cual enseñaba en Inicio avisos
+    // que no existen en Accionables (re-test 2026-12-20: al pulsar,
+    // la bandeja no contenía el aviso). Solo viaja lo que cumple el
+    // mismo criterio que la bandeja «por revisar» del servidor, y se
+    // declara degradada (stale sin fecha) para no mezclarla con el
+    // contador como si fuera la misma foto exacta.
+    return {
+        triggered: filterInboxActionableEvents(triggered ?? []),
+        openCount: openCount ?? null,
+        queueAsOf: null,
+        queueStale: true,
+    };
 }
 
 /** Reglas con el plazo de la sección: colgadas, error de timeout
@@ -149,9 +168,11 @@ async function getHandler() {
                 triggered: queue.triggered,
                 channels,
                 openCount: queue.openCount,
+                queueAsOf: queue.queueAsOf,
+                queueStale: queue.queueStale,
             };
         }),
-        { rules: [], total: 0, triggered: [], channels: null, openCount: null },
+        { rules: [], total: 0, triggered: [], channels: null, openCount: null, queueAsOf: null, queueStale: false },
         timer,
     );
 }
