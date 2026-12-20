@@ -25,11 +25,11 @@ _XML_ENTITIES_MSG = (
     "Descarga el fichero de nuevo desde IBKR sin editarlo."
 )
 
-from sqlalchemy import func, select, union_all
+from sqlalchemy import func, select, text, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import CashBalance, Company, FxConversion, IbkrRawRow, Position, Transaction
 from app.services.number_parsing import parse_localized_number
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, currency_key
@@ -1571,6 +1571,9 @@ def _fallback_already_imported(
     return False
 
 
+_FLEX_IMPORT_LOCK_NAMESPACE = 0x49424658  # "IBFX"
+
+
 class IBKRImportService:
     def import_flex_xml(self, db: Session, xml_text: str, **options) -> dict:
         """Importa un Flex Query (ver ``_import_flex_xml``).
@@ -1667,6 +1670,14 @@ class IBKRImportService:
             )
             if identity:
                 raise IBKRImportError("Extracto Flex rechazado: " + "; ".join(identity) + ".")
+        # Dos extractos simultáneos no pueden leer los mismos IDs/hashes
+        # como ausentes. Usar un candado de transacción, distinto del lease
+        # del conector (que vive en otra conexión y abarca la descarga).
+        tenant_id = session_tenant_id(db)
+        if tenant_id is not None and db.get_bind().dialect.name == "postgresql":
+            db.execute(text("SELECT pg_advisory_xact_lock(:namespace, :tenant_id)"),
+                       {"namespace": _FLEX_IMPORT_LOCK_NAMESPACE, "tenant_id": tenant_id})
+
         # Batch: all external ids referenced by this report, one existence query
         # instead of one per row.
         report_ids = {
