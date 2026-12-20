@@ -404,16 +404,32 @@ def _alert(
     if held is None and not watched:
         return
     matching = (["cartera"] if held is not None else []) + (["watchlist"] if watched else [])
+    source_identity = f"{VERSION}|{tenant}|{company.id}|{document.source_url}|{document.checksum}"
+    document_fingerprint = hashlib.sha256(source_identity.encode()).hexdigest()
     crossed = [c for c in result.get("thesis_check") or [] if c.get("status") == "crossed"]
     if crossed:
+        # El documento puede llegar antes del hecho estructurado. Si ya hay
+        # aviso informativo, reutilizamos su ID y entrega para el primer cruce.
+        # Mantener su fingerprint también bloquea recrear ese aviso si falta
+        # el dato en un replay posterior. El lock serializa la promoción.
+        original = db.scalar(
+            select(ResearchAlert)
+            .where(ResearchAlert.tenant_id == tenant, ResearchAlert.fingerprint == document_fingerprint)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         # Un criterio de invalidación cruzado por ESTE filing: alerta high con
         # métrica, umbral, valor y cita. Fingerprint por regla + hecho: el mismo
         # hecho nunca avisa dos veces; dos criterios distintos avisan por separado.
         for check in crossed:
             fingerprint = hashlib.sha256(
-                f"{VERSION}|{tenant}|{company.id}|{document.source_url}|{document.checksum}"
-                f"|{check['rule_name']}|{check['fact_id']}".encode()
+                f"{source_identity}|{check['rule_name']}|{check['fact_id']}".encode()
             ).hexdigest()
+            promoted = (original.metadata_ or {}).get("thesis_rule") if original else None
+            if isinstance(promoted, dict) and (
+                promoted.get("rule_name"), promoted.get("fact_id")
+            ) == (check["rule_name"], check["fact_id"]):
+                continue
             if (
                 db.scalar(
                     select(ResearchAlert.id).where(
@@ -430,6 +446,24 @@ def _alert(
                 f"(criterio {check['operator']} {check['threshold']}). "
                 f"Fuente: {document.source_url} (checksum {document.checksum})."
             )
+            metadata = {
+                **result,
+                "document_id": document.id,
+                "source_url": document.source_url,
+                "matching": matching,
+                "thesis_rule": check,
+            }
+            if original is not None and original.alert_type in {"filing_changes", "earnings_release", "new_filing"}:
+                original.severity = "high"
+                original.alert_type = "thesis_invalidation_filing"
+                original.title = title
+                original.message = message
+                # La bandeja invalida su proyección por último disparo, no por updated_at.
+                original.last_triggered_at = datetime.now(UTC)
+                original.metadata_ = {**(original.metadata_ or {}), **metadata}
+                # No se cambia el estado elegido por el usuario ni se entrega de nuevo.
+                db.flush()
+                continue
             try:
                 with db.begin_nested():
                     alert = ResearchAlert(
@@ -443,13 +477,7 @@ def _alert(
                         fingerprint=fingerprint,
                         channels=["in_app"],
                         last_triggered_at=datetime.now(UTC),
-                        metadata_={
-                            **result,
-                            "document_id": document.id,
-                            "source_url": document.source_url,
-                            "matching": matching,
-                            "thesis_rule": check,
-                        },
+                        metadata_=metadata,
                     )
                     db.add(alert)
                     db.flush()
@@ -466,9 +494,7 @@ def _alert(
                 ):
                     raise
         return
-    fingerprint = hashlib.sha256(
-        f"{VERSION}|{tenant}|{company.id}|{document.source_url}|{document.checksum}".encode()
-    ).hexdigest()
+    fingerprint = document_fingerprint
     if (
         db.scalar(
             select(ResearchAlert.id).where(
