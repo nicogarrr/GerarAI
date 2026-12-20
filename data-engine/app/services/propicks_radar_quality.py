@@ -156,10 +156,10 @@ def _fundamentals_age_days(db: Session, company_ids: list[int], *, as_of: date) 
 # migracion 0149 (CREATE STATISTICS sobre esa expresion), no esta consulta: reordenar el ORDER BY (#6675)
 # no cambio el plan.
 _LIQUIDITY_LATERAL_PG = """
-    SELECT m.id
+    SELECT v.cid, m.date, m.close, m.volume, m.quote_currency
     FROM unnest(CAST(:ids AS integer[])) AS v(cid)
     CROSS JOIN LATERAL (
-      SELECT id FROM market_prices
+      SELECT id, date, close, volume, quote_currency FROM market_prices
       WHERE company_id = v.cid AND close IS NOT NULL AND close > 0
         AND volume IS NOT NULL AND volume > 0
         AND (upper(trim(coalesce(quote_currency, ''))) = 'USD'
@@ -167,11 +167,12 @@ _LIQUIDITY_LATERAL_PG = """
                  AND v.cid = ANY(CAST(:verified AS integer[]))))
       ORDER BY date DESC LIMIT :sessions
     ) m
+    ORDER BY v.cid, m.date DESC, m.id DESC
 """
 
 
-def _liquidity_row_ids(db: Session, company_ids: list[int], verified_legacy: list[int]) -> list[int]:
-    """Ids de las ultimas LIQUIDITY_SESSIONS sesiones validas por empresa.
+def _liquidity_rows(db: Session, company_ids: list[int], verified_legacy: list[int]) -> list:
+    """Filas de las ultimas LIQUIDITY_SESSIONS sesiones validas por empresa.
 
     (company_id, date) es unico, asi que una fila = una sesion. La verificacion
     de unidad USD (incluidas filas legacy sin unidad, por empresa) se aplica
@@ -180,7 +181,7 @@ def _liquidity_row_ids(db: Session, company_ids: list[int], verified_legacy: lis
     if db.get_bind().dialect.name == "postgresql":
         try:
             with db.begin_nested():
-                return list(db.scalars(sa_text(_LIQUIDITY_LATERAL_PG), {
+                return list(db.execute(sa_text(_LIQUIDITY_LATERAL_PG), {
                     "ids": company_ids, "verified": verified_legacy, "sessions": LIQUIDITY_SESSIONS,
                 }).all())
         except Exception:  # noqa: BLE001 - la ruta generica da el mismo resultado
@@ -204,7 +205,13 @@ def _liquidity_row_ids(db: Session, company_ids: list[int], verified_legacy: lis
         )
         .subquery("liquidity_ranked")
     )
-    return list(db.scalars(select(ranked.c.id).where(ranked.c.session_rank <= LIQUIDITY_SESSIONS)).all())
+    return list(db.execute(
+        select(MarketPrice.company_id, MarketPrice.date, MarketPrice.close, MarketPrice.volume,
+               MarketPrice.quote_currency)
+        .join(ranked, ranked.c.id == MarketPrice.id)
+        .where(ranked.c.session_rank <= LIQUIDITY_SESSIONS)
+        .order_by(MarketPrice.company_id, MarketPrice.date.desc(), MarketPrice.id.desc())
+    ).all())
 
 
 def _liquidity(
@@ -233,19 +240,13 @@ def _liquidity(
         cid for cid, company in companies.items()
         if _legacy_unit_is_verified_usd(company.ticker, company.currency)  # type: ignore[attr-defined]
     ]
-    session_ids = _liquidity_row_ids(db, company_ids, verified_legacy)
-    rows = db.execute(
-        select(MarketPrice.company_id, MarketPrice.date, MarketPrice.close, MarketPrice.volume,
-               MarketPrice.quote_currency)
-        .where(MarketPrice.id.in_(session_ids))
-        .order_by(MarketPrice.company_id, MarketPrice.date.desc(), MarketPrice.id.desc())
-    ).all() if session_ids else []
+    rows = _liquidity_rows(db, company_ids, verified_legacy)
     by_company: dict[int, list[float]] = {}
     seen_dates: dict[int, set] = {}
     for cid, day, close, volume, _quote_currency in rows:
         cid = int(cid)
         # La unidad (USD declarada o legacy verificable por empresa) ya la
-        # filtro la BD en _liquidity_row_ids; aqui solo queda el dedupe.
+        # filtro la BD en _liquidity_rows; aqui solo queda el dedupe.
         if day in seen_dates.setdefault(cid, set()):
             continue
         seen_dates[cid].add(day)
