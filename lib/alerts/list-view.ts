@@ -258,16 +258,17 @@ export function sortFiredFirst(
  */
 /**
  * Regla accionable para la vista por defecto: las propias y las
- * heredadas sin origen siempre; de las automáticas (726 en vivo) solo
- * las disparadas en la última evaluación y las de severidad crítica o
- * alta. El defecto anterior («todas») enterraba lo accionable entre
- * cientos de reglas automáticas nunca disparadas; plegar también las
- * críticas automáticas sería esconder justo lo que hay que revisar,
- * así que crítica/alta se enseña aunque esté pausada o silenciada.
+ * heredadas sin origen siempre; de las automáticas (730 en vivo) solo
+ * las disparadas en la última evaluación. La severidad configurada no
+ * es un hecho actual: la sincronización de tesis marca «high» en cada
+ * regla automática que crea, así que enseñar automática crítica/alta
+ * aunque nunca hubiera disparado devolvía las cientos de reglas a la
+ * vista por defecto y enterraba las propias y las disparadas. Una
+ * automática que dispara sí entra, sea cual sea su severidad; el resto
+ * sigue en «Automáticas»/«Todas» y su aviso, si salta, en la bandeja.
  */
 export function isActionableRule(alert: Alert): boolean {
     if (alertOrigin(alert) !== 'automatic') return true;
-    if (alert.severity === 'critical' || alert.severity === 'high') return true;
     return isCurrentlyTriggeredAlert(alert);
 }
 
