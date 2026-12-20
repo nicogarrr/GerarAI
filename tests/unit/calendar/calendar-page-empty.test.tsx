@@ -52,4 +52,29 @@ describe('calendario de catalizadores: estado vacío de un usuario nuevo', () =>
         expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Alertas' })).toHaveAttribute('href', '/alerts');
     });
+    it('reutiliza una sola normalización para el contador y la lista', async () => {
+        let titleReads = 0;
+        const event = {
+            type: 'earnings', ticker: 'AAPL', date: '2026-10-30',
+            get title() { titleReads += 1; return 'Resultados'; },
+            detail: null,
+        };
+        getCatalystCalendar.mockResolvedValue({
+            status: 'ok', desde: '2026-10-30', hasta: '2026-11-13',
+            count: 2, events: [event, event], held_count: 1, watchlist_count: 0,
+        });
+        const page = await CalendarPage({ searchParams: Promise.resolve({}) });
+        const [header, list] = page.props.children;
+        const count = header.props.actions.props.children;
+        const events = list.props.children;
+        await count.type(count.props);
+        const countReads = titleReads;
+        titleReads = 0;
+        await events.type(events.props);
+        const sharedListReads = titleReads;
+        titleReads = 0;
+        await CalendarEvents({ calendarPromise: Promise.resolve(await events.props.calendarPromise) });
+        expect(countReads).toBe(2);
+        expect(titleReads - sharedListReads).toBe(2);
+    });
 });

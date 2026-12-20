@@ -12,7 +12,7 @@ import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { getCatalystCalendar, type CatalystCalendar } from '@/lib/actions/catalysts.actions';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
-import { dedupeSortCatalystEvents } from '@/lib/calendar/catalyst-events';
+import { prepareCatalystCalendarEvents } from '@/lib/calendar/catalyst-events';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -49,7 +49,7 @@ async function CalendarCount({ calendarPromise }: { calendarPromise: Promise<Cat
     // Cuenta lo que la lista enseña (sin duplicados). Si el backend
     // anuncia más de los que sirve, se dice «N de M» en vez de anunciar
     // un total que no aparece en pantalla.
-    const shown = dedupeSortCatalystEvents(Array.isArray(calendar.events) ? calendar.events : []).length;
+    const shown = (await prepareCatalystCalendarEvents(calendarPromise)).length;
     const label = calendar.count > shown
         ? ti('calendar.catalysts.countOf', {
             shown: f.formatNumber(shown, { maximumFractionDigits: 0 }),

@@ -11,17 +11,19 @@ import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { catalystActionTitle, catalystDetailParts } from '@/lib/calendar/catalyst-text';
 import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { getT, getFormat } from '@/lib/i18n/server';
-import { dedupeSortCatalystEvents, summarizeCatalystEvents } from '@/lib/calendar/catalyst-events';
+import { prepareCatalystCalendarEvents, summarizeCatalystEvents } from '@/lib/calendar/catalyst-events';
 
 // Extraido de app/(root)/calendar/page.tsx (31-oct-2026): Next solo admite
 // exports de page en page.tsx y el build de produccion rechazaba
 // `export async function CalendarEvents`. La pagina y los tests lo importan
 // desde aqui.
 
-function groupByDate(events: CatalystEvent[]): [string, CatalystEvent[]][] {
+function groupByDate(events: readonly CatalystEvent[]): [string, CatalystEvent[]][] {
     const groups = new Map<string, CatalystEvent[]>();
     for (const event of events) {
-        groups.set(event.date, [...(groups.get(event.date) ?? []), event]);
+        const group = groups.get(event.date);
+        if (group) group.push(event);
+        else groups.set(event.date, [event]);
     }
     return [...groups.entries()];
 }
@@ -72,7 +74,7 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
 
     // Mismo universo que se pinta: sin duplicados y en orden cronológico
     // (antes, orden de llegada: el día 12 salía antes que el 10).
-    const events = dedupeSortCatalystEvents(Array.isArray(calendar.events) ? calendar.events : []);
+    const events = await prepareCatalystCalendarEvents(calendarPromise);
     const groups = groupByDate(events);
     const summary = summarizeCatalystEvents(events, calendar.desde);
     const degraded = calendar.status !== 'ok';

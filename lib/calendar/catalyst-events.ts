@@ -58,6 +58,21 @@ export function dedupeSortCatalystEvents<T extends CatalystEventLike>(events: re
         || String(a.type).localeCompare(String(b.type)));
 }
 
+type CalendarWithEvents = { events: readonly CatalystEventLike[] };
+const prepared = new WeakMap<Promise<CalendarWithEvents>, Promise<readonly CatalystEventLike[]>>();
+
+/** Cabecera y lista comparten la preparación solo dentro de la misma lectura. */
+export function prepareCatalystCalendarEvents<T extends CatalystEventLike>(
+    calendarPromise: Promise<{ events: readonly T[] }>,
+): Promise<readonly T[]> {
+    const cached = prepared.get(calendarPromise);
+    if (cached) return cached as Promise<readonly T[]>;
+    const events = calendarPromise.then(({ events }) =>
+        dedupeSortCatalystEvents(Array.isArray(events) ? events : []));
+    prepared.set(calendarPromise, events);
+    return events;
+}
+
 export type CatalystSummary<T extends CatalystEventLike> = {
     total: number;
     /** En los próximos 7 días desde `desde` (inclusive). */
