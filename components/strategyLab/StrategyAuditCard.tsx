@@ -44,7 +44,7 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
                     <li>{t('propicks.audit.variants', { n: audit.variants === null ? nd : f.formatNumber(audit.variants) })}</li>
                     <li>{t('propicks.audit.sharpe', { v: num(audit.metrics.sharpe) })}</li>
                     <li>{t('propicks.audit.annualReturn', { v: pct(audit.metrics.annualReturn) })}</li>
-                    <li>{t('propicks.audit.dsr', { v: num(audit.dsr) })}</li>
+                    <li>{t('propicks.audit.dsr', { v: audit.dsr === null ? nd : f.formatNumber(audit.dsr, { maximumFractionDigits: 4 }) })}</li>
                     <li>{t('propicks.audit.maxDd', { v: pct(audit.drawdown?.max ?? audit.metrics.maxDrawdown) })}</li>
                     <li>{t('propicks.audit.consistency', { v: pct(audit.metrics.positiveMonths), worst: pct(audit.metrics.worstMonth) })}</li>
                     {audit.drawdown ? (

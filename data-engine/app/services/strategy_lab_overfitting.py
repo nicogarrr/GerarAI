@@ -27,6 +27,10 @@ from app.services.sharpe_inference import MIN_OBSERVATIONS, sharpe_inference
 EULER_GAMMA = 0.5772156649015329
 DSR_OK = 0.95
 DSR_DOUBTFUL = 0.5
+# La CDF normal satura a 0.0/1.0 en float para |z| grande: un DSR de
+# exactamente 1 se leia como certeza. La probabilidad estimada nunca es
+# 0 ni 1; se acota a la precision que se muestra (4 decimales).
+DSR_MIN, DSR_MAX = 0.0001, 0.9999
 _NORMAL = NormalDist()
 
 
@@ -127,6 +131,10 @@ def deflated_sharpe(returns: Sequence[float], trial_sharpes: Sequence[float], n_
     skew, kurt = _moments(returns)
     sr0 = expected_max_sharpe(trials, variance)
     psr = probabilistic_sharpe(sr, sr0, len(returns), skew, kurt)
+    if psr is not None and not DSR_MIN <= psr <= DSR_MAX:
+        psr = min(max(psr, DSR_MIN), DSR_MAX)
+        out["avisos"].append(
+            "DSR acotado a [0,0001, 0,9999]: es una probabilidad estimada, nunca certeza (ni 0 ni 1 exactos).")
     out.update(sr0_periodo=sr0, varianza_sharpes=variance, asimetria=skew, curtosis=kurt, psr=psr, dsr=psr,
                veredicto=verdict(psr))
     if psr is None:

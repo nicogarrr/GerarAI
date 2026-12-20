@@ -45,7 +45,8 @@ def test_verdicts_siempre_ejecutable_y_con_panel_de_frescura(db, monkeypatch, fl
     out = asyncio.run(route.verdicts(20, db))
     assert out["puede_ejecutar"] is True
     assert out["count"] == int(has_verdict)
-    assert out["panel"]["actualizacion_etf"] == "sin_clave_tiingo"
+    assert out["panel"]["actualizacion_etf"] == "programada"
+    assert out["panel"]["fuente_etf"] == "yahoo"
     assert out["panel"]["rezagadas"] == []
 
 

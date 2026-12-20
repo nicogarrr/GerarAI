@@ -9,6 +9,11 @@ Fuentes y licencia (cada fila lleva su fuente):
   Exige la clave BYOK del tenant (provider ``tiingo``); sin clave no se
   llama a nadie ni se cae a clave de plataforma.
 - ``tiingo_eod_csv``: mismos datos cargados desde un CSV que baja el usuario.
+- ``yfinance``: Yahoo, la misma fuente sin clave que ya alimenta SPY y los
+  ETFs de la tira de noticias en esta tabla. Es el respaldo cuando el tenant
+  no tiene clave Tiingo: sin el, los 7 ETF quedaban bloqueados y el panel
+  juzgaba sesiones de hace 13 dias. Uso personal, sin licencia de display;
+  cada fila declara su fuente y Tiingo (BYOK) sigue mandando si hay clave.
 - ``fred_dtb3_pct_annual``: FRED, ``fredgraph.csv`` publico sin clave. Los
   dias ``.`` (sin dato) se descartan y se cuentan; no se inventa ni se
   rellena ningun valor.
@@ -52,10 +57,12 @@ ALLOWED_SYMBOLS = frozenset((*ETF_SYMBOLS, TBILL_SYMBOL))
 SOURCE_TIINGO = "tiingo_eod"
 SOURCE_TIINGO_CSV = "tiingo_eod_csv"
 SOURCE_FRED = "fred_dtb3_pct_annual"
+SOURCE_YAHOO = "yfinance"
 LICENSE = {
     SOURCE_TIINGO: "Tiingo Starter gratis: solo uso personal/interno",
     SOURCE_TIINGO_CSV: "Tiingo Starter gratis: solo uso personal/interno",
     SOURCE_FRED: "FRED: uso personal, sin clave",
+    SOURCE_YAHOO: "Yahoo (yfinance): uso personal, sin clave, sin licencia de display",
 }
 
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
@@ -327,20 +334,71 @@ def tenant_tiene_clave_tiingo(db: Session, tenant_id: int | None) -> bool:
     ) is not None
 
 
+def ingest_etfs_yahoo(
+    db: Session,
+    *,
+    fetcher: Callable[..., dict[str, list[Any]]] | None = None,
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Los 7 ETF desde Yahoo (sin clave), misma via que SPY en esta tabla.
+
+    Periodo segun el rezago: si alguna serie falta o va >30 dias por detras
+    se pide ``max`` y la serie entera queda de una sola fuente (mezclar
+    adj_close de Tiingo y Yahoo dentro de la misma serie crearia un salto
+    ficticio en la frontera); al dia, ``1mo`` basta para las sesiones nuevas.
+    Serie sin barras validas = error declarado por simbolo, nunca ok mudo.
+    """
+    if fetcher is None:
+        from app.services.propicks_price_service import fetch_history_yfinance
+
+        fetcher = fetch_history_yfinance
+    today = today or date.today()
+    ultimas = {
+        sym: db.scalar(select(func.max(BenchmarkPrice.date)).where(BenchmarkPrice.symbol == sym))
+        for sym in ETF_SYMBOLS
+    }
+    rezagada = any(u is None or (today - u).days > 30 for u in ultimas.values())
+    history = fetcher(list(ETF_SYMBOLS), period="max" if rezagada else "1mo")
+    series: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    for symbol in ETF_SYMBOLS:
+        try:
+            rows = [
+                BenchRow(symbol, bar.day, _dec(bar.close, f"{symbol} close"),
+                         _dec(bar.adj_close, f"{symbol} adj_close"))
+                for bar in (history.get(symbol) or [])
+                if bar.day <= today
+            ]
+            if not rows:
+                raise EmptySeriesError(symbol)
+            series += upsert_rows(db, rows, source=SOURCE_YAHOO, today=today)
+        except Exception as exc:  # noqa: BLE001 - una serie rota no tumba a las demas
+            db.rollback()
+            errors.append({"symbol": symbol, "error": type(exc).__name__})
+    return {"series": series, "errors": errors}
+
+
 def ingest_benchmark_series(
     db: Session,
     tenant_id: int,
     *,
     tiingo_fetcher: Callable[[str, str, date], list[BenchRow]] = fetch_tiingo,
     fred_fetcher: Callable[[date], tuple[list[BenchRow], int]] = fetch_fred_dtb3,
+    yahoo_fetcher: Callable[..., dict[str, list[Any]]] | None = None,
     today: date | None = None,
 ) -> dict[str, Any]:
-    """ETFs (clave BYOK del tenant) + DTB3 (publica). Cada serie es independiente."""
+    """ETFs + DTB3. Con clave BYOK manda Tiingo; sin clave, Yahoo (sin clave).
+
+    Antes sin clave no se llamaba a nadie y los 7 ETF envejecian bloqueados
+    aunque SPY entraba a diario de Yahoo en la misma tabla.
+    """
     series: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     key, _ns = resolve_provider_key(db, tenant_id, "tiingo")
     if key is None:
-        errors.append({"symbol": "ETFs", "error": "sin clave BYOK tiingo del tenant: no se llama"})
+        yahoo = ingest_etfs_yahoo(db, fetcher=yahoo_fetcher, today=today)
+        series += yahoo["series"]
+        errors += yahoo["errors"]
     else:
         for symbol in ETF_SYMBOLS:
             try:

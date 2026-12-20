@@ -378,8 +378,8 @@ class TestCandidatasPublicas:
 
     def test_metadatos(self):
         a, b, bench = c.hmp04_erc_filtro12m(), c.hmp09_erc_filtro12m_vol10(), c.benchmark_spy_vol10()
-        assert (a.nombre, a.n_pruebas, a.warmup, a.es_benchmark) == ("hmp04_erc_filtro12m", 1, 253, False)
-        assert (b.nombre, b.n_pruebas, b.warmup) == ("hmp09_erc_filtro12m_vol10", 1, 253)
+        assert (a.nombre, a.n_pruebas, a.warmup, a.es_benchmark) == ("hmp04_erc_filtro12m", 86, 253, False)
+        assert (b.nombre, b.n_pruebas, b.warmup) == ("hmp09_erc_filtro12m_vol10", 213, 253)
         assert (bench.nombre, bench.warmup, bench.es_benchmark) == ("benchmark_spy_vol10", 127, True)
 
     def test_hmp04_longitud_y_causalidad(self):

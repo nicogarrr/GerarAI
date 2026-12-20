@@ -48,12 +48,14 @@ _VERDICT_ES = {
     "dudoso": "dudoso",
     "probablemente_ajustado_al_pasado": "probablemente ajustado al pasado",
     "no_calculable": "no calculable",
+    "referencia": "referencia (benchmark, sin veredicto propio)",
 }
 _VERDICT_EN = {
     "sin_senal_de_overfitting_detectada": "no overfitting signal detected",
     "dudoso": "doubtful",
     "probablemente_ajustado_al_pasado": "probably fitted to the past",
     "no_calculable": "not computable",
+    "referencia": "reference (benchmark, no verdict of its own)",
 }
 
 

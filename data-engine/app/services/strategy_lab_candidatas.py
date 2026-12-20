@@ -6,7 +6,8 @@ remunera al T-bill (``tipos["TBILL"]`` anual en tanto por uno; 0 si falta) y el 
 T-bill + spread. Un activo sin historia suficiente deja su peso en caja; nada se inventa.
 
 Las cifras de los autores (Sharpe 0,52 de #4 v2, etc.) son suyas y estan sin verificar; su recuento de
-variantes (86, 213) es sesgo de seleccion previo que NO entra en nuestro contador y se declara aparte.
+variantes (86, 213) es sesgo de seleccion previo y ENTRA en el contador de pruebas del DSR:
+dejarlo fuera inflaba el DSR hasta 1,00 con solo 3 variantes en cabecera.
 """
 from __future__ import annotations
 
@@ -33,8 +34,8 @@ AVISO_SUPERVIVENCIA = (
     "registrados; puede inflar los resultados."
 )
 AVISO_SELECCION_PREVIA = (
-    "Sesgo de seleccion previo: el autor declara {n} variantes probadas antes de esta "
-    "candidata (fuera de nuestro contador de pruebas)."
+    "Sesgo de seleccion previo: el autor declara {n} variantes probadas en esta familia; "
+    "estan incluidas en el contador de pruebas del DSR."
 )
 
 
@@ -201,7 +202,7 @@ def hmp04_erc_filtro12m(coste: float = COSTE_LADO) -> Candidata:
     def tf(fechas, precios, tipos, a, b):
         return _turnover_anual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
 
-    return Candidata("hmp04_erc_filtro12m", f, n_pruebas=1, warmup=WARMUP_ERC,
+    return Candidata("hmp04_erc_filtro12m", f, n_pruebas=86, warmup=WARMUP_ERC,
                      avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=86)),
                      turnover_fn=tf, coste_lado=coste, funcion_retraso=fr)
 
@@ -220,7 +221,7 @@ def hmp09_erc_filtro12m_vol10(coste: float = COSTE_LADO) -> Candidata:
     def tf(fechas, precios, tipos, a, b):
         return _turnover_anual(fechas, precios, tipos, a, b, ETFS_8, pf, coste, SPREAD_PRESTAMO, N_COV)
 
-    return Candidata("hmp09_erc_filtro12m_vol10", f, n_pruebas=1, warmup=WARMUP_ERC,
+    return Candidata("hmp09_erc_filtro12m_vol10", f, n_pruebas=213, warmup=WARMUP_ERC,
                      avisos=(AVISO_SUPERVIVENCIA, AVISO_SELECCION_PREVIA.format(n=213)),
                      turnover_fn=tf, coste_lado=coste, funcion_retraso=fr)
 

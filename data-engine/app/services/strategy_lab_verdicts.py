@@ -31,6 +31,7 @@ _VEREDICTOS = {
     "dudoso",
     "probablemente_ajustado_al_pasado",
     "no_calculable",
+    "referencia",
 }
 
 

@@ -70,15 +70,15 @@ def _verdict_rows(db: Session, limit: int) -> list[dict]:
 def _panel_con_frescura(db: Session) -> dict:
     """Resumen del panel + si los ETF se actualizan solos para este tenant.
 
-    ``actualizacion_etf`` nombra el motivo cuando las series se quedan
-    atras: con clave Tiingo guardada hay ingesta diaria programada; sin
-    ella nadie llama a Tiingo y las series envejecen en silencio si la
-    pagina no lo declara.
+    ``actualizacion_etf``: la ingesta diaria esta programada siempre, con
+    clave Tiingo del tenant o, sin ella, por el respaldo Yahoo sin clave
+    (misma fuente que SPY). ``sin_clave_tiingo`` ya no significa bloqueo;
+    se conserva el valor para clientes viejos solo si no hay tenant.
     """
     panel = panel_resumen(db)
-    panel["actualizacion_etf"] = (
-        "programada" if tenant_tiene_clave_tiingo(db, db.info.get("tenant_id"))
-        else "sin_clave_tiingo"
+    panel["actualizacion_etf"] = "programada"
+    panel["fuente_etf"] = (
+        "tiingo" if tenant_tiene_clave_tiingo(db, db.info.get("tenant_id")) else "yahoo"
     )
     return panel
 

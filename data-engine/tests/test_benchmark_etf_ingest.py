@@ -218,18 +218,26 @@ def _fred_ok(start):
     return [BenchRow("DTB3", D0, Decimal("4.2"), None)], 2
 
 
-def test_ingest_sin_clave_no_llama_a_tiingo(db, monkeypatch):
+def test_ingest_sin_clave_no_llama_a_tiingo_y_cae_a_yahoo(db, monkeypatch):
+    # Sin clave BYOK los 7 ETF entraban bloqueados (panel a 13 dias);
+    # Yahoo sin clave, misma fuente que SPY, los mantiene al dia.
+    from types import SimpleNamespace
+
     monkeypatch.setattr(svc, "resolve_provider_key", lambda db_, t, p: (None, "platform"))
 
     def nunca(*a):
         raise AssertionError("no debe llamar a Tiingo sin clave del tenant")
 
-    out = svc.ingest_benchmark_series(db, 7, tiingo_fetcher=nunca, fred_fetcher=_fred_ok, today=TODAY)
-    assert out["status"] == "partial"
-    assert [s["symbol"] for s in out["series"]] == ["DTB3"]
-    assert out["series"][0]["days_without_value"] == 2
-    assert out["errors"][0]["symbol"] == "ETFs"
-    assert {k[0] for k in _all(db)} == {"DTB3"}
+    def yahoo(symbols, *, period):
+        assert list(symbols) == list(svc.ETF_SYMBOLS)
+        return {s: [SimpleNamespace(day=D0, close=Decimal("10"), adj_close=Decimal("9"))]
+                for s in symbols}
+
+    out = svc.ingest_benchmark_series(db, 7, tiingo_fetcher=nunca, fred_fetcher=_fred_ok,
+                                      yahoo_fetcher=yahoo, today=TODAY)
+    assert out["status"] == "ok" and out["errors"] == []
+    assert {s["symbol"] for s in out["series"]} == set(svc.ETF_SYMBOLS) | {"DTB3"}
+    assert all(v[2] == "yfinance" for k, v in _all(db).items() if k[0] != "DTB3")
 
 
 def test_ingest_con_clave_pide_cada_etf_con_su_clave_y_aisla_fallos(db, monkeypatch):
@@ -288,7 +296,8 @@ def test_ingest_falla_total_si_todo_falla(db, monkeypatch):
     def fred_roto(start):
         raise RuntimeError("503")
 
-    out = svc.ingest_benchmark_series(db, 7, fred_fetcher=fred_roto, today=TODAY)
+    out = svc.ingest_benchmark_series(db, 7, fred_fetcher=fred_roto,
+                                      yahoo_fetcher=lambda symbols, *, period: {}, today=TODAY)
     assert out["status"] == "failed" and out["series"] == []
 
 

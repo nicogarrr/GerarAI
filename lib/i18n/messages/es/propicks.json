@@ -20,10 +20,10 @@
     "newDataNd": "Datos nuevos: N/D.",
     "exploratory": "Exploratoria: sin pre-registro, no cuenta como prueba.",
     "exploration": "Resultados de la prueba",
-    "variants": "Variantes probadas antes de elegir esta: {n}",
+    "variants": "Variantes contabilizadas en el DSR (incluye las declaradas por el autor): {n}",
     "sharpe": "Rentabilidad por riesgo (Sharpe): {v}. Más alto, mejor.",
     "annualReturn": "Rentabilidad anual: {v}",
-    "dsr": "Fiabilidad tras probar muchas variantes (DSR): {v}. Cerca de 1, más creíble.",
+    "dsr": "Fiabilidad tras probar muchas variantes (DSR): {v}. Cerca de 1, más creíble; nunca es certeza (no llega a 1 exacto).",
     "maxDd": "Peor caída desde un máximo: {v}",
     "ddDuration": "Duración de la mayor caída (sesiones): {v}",
     "market": "Mercado ({name}): rentabilidad por riesgo {v}",
@@ -54,7 +54,8 @@
       "sinSenal": "Sin señal de sobreajuste detectada",
       "dudoso": "Dudoso",
       "ajustadoAlPasado": "Probablemente ajustado al pasado",
-      "noCalculable": "No calculable"
+      "noCalculable": "No calculable",
+      "referencia": "Referencia (benchmark, sin veredicto propio)"
     },
     "segmentStability": "Estabilidad por tramos: {pct} de {segments} tramos en positivo (peor tramo, Sharpe {worst}).",
     "emptyHint": "Tras la auditoría con pre-registro verás la rentabilidad por riesgo, la peor caída, la consistencia y las comprobaciones que supera o falla cada estrategia.",
@@ -84,7 +85,7 @@
     "dataUntil": "Veredictos calculados con datos hasta el {date} ({age}).",
     "staleData": "Datos rezagados: la última sesión común es del {date}, hace {days} días. Series que van por detrás: {series}.",
     "staleSeriesUnknown": "sin identificar",
-    "staleNoKey": "Los 7 ETF se actualizan a diario solo con tu clave de Tiingo en Ajustes > Fuentes de datos; sin ella nadie trae sesiones nuevas y el veredicto juzga datos viejos.",
+    "staleNoKey": "Los 7 ETF se actualizan a diario desde Yahoo sin clave (la misma fuente que SPY); con tu clave de Tiingo en Ajustes > Fuentes de datos manda Tiingo. Si aun así van rezagados, el retraso es de la fuente o de la última ingesta.",
     "staleScheduled": "La actualización diaria de los ETF está programada con tu clave de Tiingo; el retraso viene de la fuente o de la última ingesta, no de esta página.",
     "staleUnknownReason": "No se ha podido confirmar si la actualización diaria de los ETF está activa para tu cuenta."
   },

@@ -125,6 +125,21 @@ describe('parseStrategyAudit', () => {
         expect(a.asOf).toBeNull();
     });
 
+    it('verde guardado con fallos se degrada a dudoso y DSR 1 se acota', () => {
+        const a = parseStrategyAudit(row({ veredicto: 'sin_senal_de_overfitting_detectada', dsr: 1 }))!;
+        expect(a.verdict).toBe('dudoso');
+        expect(a.dsr).toBe(0.9999);
+    });
+
+    it('el benchmark es referencia sin DSR, no una candidata mas', () => {
+        const a = parseStrategyAudit(row(
+            { estrategia: 'benchmark_spy_vol10', veredicto: 'sin_senal_de_overfitting_detectada', dsr: 1 },
+            { es_benchmark: true },
+        ))!;
+        expect(a.verdict).toBe('referencia');
+        expect(a.dsr).toBeNull();
+    });
+
     it('prereg exploratoria no esta registrada y el contador cae a n_trials', () => {
         const a = parseStrategyAudit(row({}, { prereg: { estado: 'exploratoria' }, contador_total: undefined }))!;
         expect(a.prereg).toEqual({ registered: false, sha: null, registeredAt: null, dataUntil: null, newData: null, rulesChanged: null });

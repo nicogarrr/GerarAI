@@ -93,6 +93,12 @@ def test_enqueue_etfs_solo_tenants_con_clave_tiingo(monkeypatch):
     assert sent == [("ingest_benchmark_etfs", 7)]
     assert out["sin_clave_tiingo"] == [8]
     assert [q["tenant_id"] for q in out["queued"]] == [7]
+    # Sin clave en ningun tenant: un solo encolado para el respaldo Yahoo.
+    sent.clear()
+    monkeypatch.setattr(ingest, "tenants_con_clave_tiingo", lambda db: [])
+    out = sched.enqueue_benchmark_etfs_daily()
+    assert sent == [("ingest_benchmark_etfs", 7)]
+    assert [q["tenant_id"] for q in out["queued"]] == [7]
 
 
 def test_enqueue_lote_diario_sin_flag_encola(monkeypatch):

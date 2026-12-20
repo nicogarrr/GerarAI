@@ -261,8 +261,13 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
     elif viable:
         out["avisos"].append("PBO no calculable: hacen falta al menos 2 candidatas viables en el tramo comun.")
     for row in out["candidatas"]:
-        if row["metricas"] is not None:
+        if row["metricas"] is not None and not row["es_benchmark"]:
             row["dsr"] = deflated_sharpe(row["_rets"], pool, total)
+        elif row["es_benchmark"] and row["metricas"] is not None:
+            # El benchmark es la referencia contra la que se juzga, no una
+            # candidata elegida entre variantes: darle el mismo veredicto
+            # DSR que a las estrategias lo presentaba como una mas.
+            row["avisos"].append("Benchmark de referencia: sin veredicto DSR propio.")
         row.pop("_rets", None)
         row.pop("_rot", None)
     return out
