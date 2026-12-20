@@ -156,6 +156,15 @@ Ante un 401, revisa la clave en v1 o la sesión en las rutas web. Ante un 404,
 revisa el ticker o si hay tesis publicada. Ante un 429, espera antes de
 reintentar; ante un 5xx, usa `gerarai doctor`.
 
+`gerarai thesis NVDA --json` conserva `ticker` y `markdown` y añade
+`text_source`: `thesis_markdown` (texto completo devuelto por la API),
+`executive_summary` (solo el resumen, si no hay Markdown) o `session_memo`
+(memo de la sesión web). `thesis` contiene los metadatos de la API v1
+(versión, fecha, fuente, puntuaciones y escenarios) sin repetir Markdown,
+o `null` cuando el endpoint web solo devuelve texto. No interpretes el
+resumen como la tesis completa. La salida humana y el formato de
+`--out` no cambian.
+
 ## Desarrollo
 
 ```bash

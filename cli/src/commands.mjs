@@ -273,10 +273,15 @@ export const COMMANDS = {
     async thesis(ctx, args, flags) {
         const ticker = needTicker(args, 'gerarai thesis NVDA [--out tesis.md]');
         let markdown;
+        let thesis = null;
+        let textSource = 'session_memo';
         if (hasKey(ctx)) {
             const data = await ctx.client.getJson(
                 `/api/v1/companies/${enc(ticker)}/thesis?include_markdown=true`,
             );
+            const { markdown: rawMarkdown, ...metadata } = data ?? {};
+            thesis = metadata;
+            textSource = rawMarkdown ? 'thesis_markdown' : 'executive_summary';
             markdown = data?.markdown || data?.executive_summary || '';
             if (!markdown) throw new CliError(`La tesis de ${ticker} no trae texto.`);
         } else {
@@ -287,7 +292,7 @@ export const COMMANDS = {
             ctx.out(ctx.json ? JSON.stringify({ ok: true, ticker, out: flags.out }) : `Tesis de ${ticker} guardada en ${flags.out} (${markdown.length} caracteres).`);
             return;
         }
-        if (ctx.json) return printData({ ticker, markdown }, ctx);
+        if (ctx.json) return printData({ ticker, markdown, text_source: textSource, thesis }, ctx);
         ctx.out(markdown);
     },
 
