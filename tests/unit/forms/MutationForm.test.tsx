@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), showError: vi.fn() }));
@@ -76,6 +76,30 @@ describe('MutationForm con resultado tipado (carril B)', () => {
         expect(Object.fromEntries(action.mock.calls[1][0])).toEqual(Object.fromEntries(first));
         expect(rationale).toHaveValue('');
         expect(documentSelect).toHaveValue('');
+    });
+
+    it('ignores a second opted-in submit while the first operation is pending', async () => {
+        let finish: (result: { ok: boolean; message?: string }) => void = () => {};
+        const pending = new Promise<{ ok: boolean; message?: string }>((resolve) => { finish = resolve; });
+        const action = vi.fn(async (_data: FormData) => ({ ok: true })).mockReturnValueOnce(pending);
+        render(
+            <MutationForm action={action} preserveInputsOnError resetOnSuccess showSuccessInline successMessage="Guardado" aria-label="Diario">
+                <label>Motivo<textarea name="rationale" defaultValue="Fixture" /></label>
+                <button type="submit">Guardar</button>
+            </MutationForm>,
+        );
+        const form = screen.getByRole('form', { name: 'Diario' });
+        const button = screen.getByRole('button', { name: 'Guardar' });
+        act(() => {
+            fireEvent.submit(form);
+            fireEvent.submit(form);
+        });
+        expect(action).toHaveBeenCalledTimes(1);
+        await act(async () => { finish({ ok: false, message: 'Vuelve a intentar.' }); });
+        expect(screen.getByRole('alert')).toHaveTextContent('Vuelve a intentar.');
+        fireEvent.click(button);
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Guardado'));
+        expect(action).toHaveBeenCalledTimes(2);
     });
 
     it('un throw sigue yendo al error inline clasificado', async () => {
