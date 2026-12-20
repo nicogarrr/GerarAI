@@ -63,6 +63,22 @@ describe('TickerSearchInput', () => {
         expect(input).toHaveAttribute('aria-expanded', 'true');
     });
 
+    it('ArrowDown vuelve a abrir las sugerencias tras Escape sin otra consulta', async () => {
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon')] });
+        const onSelect = vi.fn();
+        render(<TickerSearchInput onSelect={onSelect} />);
+        const input = screen.getByRole('combobox');
+        await typeAndSettle(input, 'AMZ');
+        fireEvent.keyDown(input, { key: 'Escape' });
+        expect(input).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveAttribute('aria-expanded', 'true');
+        expect(input).toHaveAttribute('aria-activedescendant');
+        expect(searchStocksWithStatus).toHaveBeenCalledTimes(1);
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'AMZN' }));
+    });
+
     it('error del proveedor ≠ "sin resultados": cada caso se dice distinto', async () => {
         searchStocksWithStatus.mockResolvedValueOnce({ status: 'error', stocks: [] });
         render(<TickerSearchInput />);

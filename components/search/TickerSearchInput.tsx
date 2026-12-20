@@ -319,13 +319,15 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                         onEnterWithoutResults(event.currentTarget.value.trim());
                         return;
                     }
-                    if (!open || !results.length) return;
+                    const arrowKey = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+                    if (!results.length || (!open && (!arrowKey || loading || settledQueryRef.current !== trimmed))) return;
                     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                         event.preventDefault();
                         // Saltar las filas ya seguidas sin sacar el foco del
                         // campo; si ninguna es elegible, la activa no se mueve.
                         const dir = event.key === 'ArrowDown' ? 1 : -1;
-                        let next = dir === 1 ? (active + 1) % results.length : (active <= 0 ? results.length - 1 : active - 1);
+                        if (!open) setOpen(true);
+                        let next = dir === 1 ? (open ? (active + 1) % results.length : 0) : (!open || active <= 0 ? results.length - 1 : active - 1);
                         for (let step = 0; step < results.length && !canChoose(results[next]); step += 1) {
                             next = (next + dir + results.length) % results.length;
                         }
