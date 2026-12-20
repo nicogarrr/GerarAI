@@ -118,7 +118,7 @@ describe('AlertsList (lote 47)', () => {
     it('buscar un ticker sin coincidencias avisa y «Quitar filtros» restaura la lista', () => {
         setup([mk('a1', 'SAN')]);
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'ZZZ' } });
-        expect(screen.getByText('Ninguna alerta coincide con el filtro.')).toBeTruthy();
+        expect(screen.getByText('Ninguna regla de alerta coincide con el filtro.')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
         expect(screen.getAllByTestId('alert-row')).toHaveLength(1);
         expect((screen.getByLabelText('Buscar por ticker') as HTMLInputElement).value).toBe('');

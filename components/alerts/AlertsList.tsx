@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { BellOff, BellRing, ChevronDown, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
@@ -390,6 +390,7 @@ export function AlertsList(props: Props) {
     const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
 
     const types = useMemo(() => presentAlertTypes(alerts), [alerts]);
+    const rulesHeadingId = useId();
     const typeLabels: Record<AlertListKind, string> = {
         ...props.typeLabels,
         thesis_invalidation: ti('alerts.view.filterThesis'),
@@ -530,7 +531,8 @@ export function AlertsList(props: Props) {
     );
 
     return (
-        <div className="space-y-3">
+        <section className="space-y-3" aria-labelledby={rulesHeadingId}>
+            <h3 id={rulesHeadingId} className="text-base font-semibold text-gray-100">{ti('alerts.view.rulesHeading')}</h3>
             <p className="flex flex-wrap items-baseline gap-x-1 text-sm tabular-nums text-gray-300" data-testid="alerts-summary">
                 <strong className="text-base font-semibold text-gray-100">{total}</strong>
                 {' · '}{fired}{originSummary}
@@ -760,6 +762,6 @@ export function AlertsList(props: Props) {
                     />
                 </>
             )}
-        </div>
+        </section>
     );
 }
