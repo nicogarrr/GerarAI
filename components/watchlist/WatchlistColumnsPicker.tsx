@@ -91,11 +91,11 @@ export default function WatchlistColumnsPicker() {
         apply(next);
     };
 
+    // Móvil: details estático y desplegable a ancho de la fila
+    // (el nav de la página es el relativo); anclado al resumen,
+    // min-w-56 en rem con letra grande salía por la izquierda
+    // a 360 px según dónde cayera el resumen en la fila.
     return (
-        {/* Móvil: details estático y desplegable a ancho de la fila
-            (el nav de la página es el relativo); anclado al resumen,
-            min-w-56 en rem con letra grande salía por la izquierda
-            a 360 px según dónde cayera el resumen en la fila. */}
         <details className="relative max-sm:static" data-testid="watchlist-columns-picker">
             <style>{watchlistColumnsCss(visible)}</style>
             <summary className="flex min-h-11 cursor-pointer list-none items-center rounded px-2 py-2 text-sm font-medium text-gray-200 hover:text-gray-100">
