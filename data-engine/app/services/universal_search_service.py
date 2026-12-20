@@ -5,7 +5,10 @@ from __future__ import annotations
 import math
 import os
 import re
+import threading
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -34,6 +37,43 @@ from app.models import (
 from app.services.source_hierarchy_service import SOURCE_TIERS, classify_source
 
 TOKEN_RE = re.compile(r"[\w.-]+", re.UNICODE)
+
+# La pata vectorial es un enriquecimiento del FTS, no su puerta: los
+# candidatos lexicos ya estan calculados cuando se pide el vector, pero
+# la respuesta entera esperaba a embeber la consulta (puerta de
+# inferencia compartida con ingest/backfill, hasta 3 s de espera) y a
+# Qdrant (cliente sin timeout). Con la cola de indexado saturando la
+# CPU, eso agotaba el presupuesto del cliente y Biblioteca ensenaba
+# «sin fragmentos» teniendo el FTS listo. Deadline propio: pasado el
+# plazo se devuelve el lexico con vector_status unavailable:TimeoutError.
+# El hilo abandonado sigue hasta terminar (embeber/Qdrant no se
+# cancelan), asi que el numero de patas vectoriales en vuelo se acota
+# con un semaforo: sin hueco, esta busqueda degrada a lexico ya.
+VECTOR_SEARCH_TIMEOUT_SECONDS = 2.5
+_VECTOR_GATE = threading.BoundedSemaphore(2)
+
+
+def _search_vector_bounded(search_fn, *args, **kwargs):
+    """Ejecuta la busqueda vectorial con deadline; None si no hay hueco.
+
+    Lanza FutureTimeoutError si agota el plazo y propaga cualquier
+    error del propio buscador, para que el llamador marque el estado
+    real en vector_status en vez de fingir «sin evidencia».
+    """
+    if not _VECTOR_GATE.acquire(blocking=False):
+        return None
+
+    def _run():
+        try:
+            return search_fn(*args, **kwargs)
+        finally:
+            _VECTOR_GATE.release()
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vector-search")
+    try:
+        return executor.submit(_run).result(timeout=VECTOR_SEARCH_TIMEOUT_SECONDS)
+    finally:
+        # Sin esperar al hilo abandonado: su semaforo se libera al acabar.
+        executor.shutdown(wait=False)
 
 
 def json_list_contains(column: Any, value: int, dialect_name: str | None) -> Any:
@@ -389,7 +429,8 @@ class UniversalSearchService:
                     matched_ids = list(db.scalars(allowed))
                     vector_filters = {"entity_type": "knowledge_chunk", "knowledge_document_ids": matched_ids}
                 if not knowledge_document_filters or vector_filters["knowledge_document_ids"]:
-                    vector_rows = RAGIndex().search(
+                    bounded = _search_vector_bounded(
+                        RAGIndex().search,
                         query,
                         ticker=company.ticker if company else None,
                         limit=max(limit * 3, 30),
@@ -397,6 +438,17 @@ class UniversalSearchService:
                         raise_on_error=True,
                         **vector_filters,
                     )
+                    if bounded is None:
+                        # Patas vectoriales en vuelo al tope: degradar a
+                        # lexico ya en vez de encolar otra detras de la
+                        # saturacion que se quiere esquivar.
+                        vector_status = "unavailable:Busy"
+                        vector_rows = []
+                    else:
+                        vector_rows = bounded
+            except FutureTimeoutError:
+                vector_status = "unavailable:TimeoutError"
+                vector_rows = []
             except Exception as exc:  # pragma: no cover - external boundary
                 vector_status = f"unavailable:{type(exc).__name__}"
                 vector_rows = []

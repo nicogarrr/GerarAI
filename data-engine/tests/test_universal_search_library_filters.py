@@ -71,3 +71,57 @@ def test_library_filters_apply_to_lexical_and_vector_candidates(monkeypatch):
     body = res.json()
     assert body["page_info"]["total_items"] == 2
     assert {r["title"] for r in body["items"]} == {"Carta española", "Carta española semántica"}
+
+
+def test_vector_lento_no_reteniene_los_fragmentos_lexicos(monkeypatch):
+    """La pata vectorial tiene deadline: el FTS ya calculado se devuelve.
+
+    Regresion Biblioteca 2026-12-20: buscar por autor devolvia los
+    documentos pero «no se pudieron cargar los fragmentos», porque la
+    respuesta entera esperaba a embeber la consulta y a Qdrant (sin
+    timeout) con la cola de indexado saturando la CPU.
+    """
+    import time
+
+    import app.services.universal_search_service as search_service
+    from app.services.universal_search_service import UniversalSearchService
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        tenant = Tenant(external_id="vector-timeout-test", name="Prueba")
+        db.add(tenant)
+        db.flush()
+        db.info["tenant_id"] = tenant.id
+        doc = KnowledgeDocument(
+            tenant_id=tenant.id, title="Cartas de una autora",
+            author="Autora Ejemplo", document_type="fund_letter", status="ready",
+        )
+        db.add(doc)
+        db.flush()
+        db.add(KnowledgeChunk(
+            tenant_id=tenant.id, knowledge_document_id=doc.id, chunk_index=0,
+            content="El margen de seguridad protege al inversor paciente.",
+        ))
+        db.commit()
+        monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "1")
+        monkeypatch.setattr(search_service, "VECTOR_SEARCH_TIMEOUT_SECONDS", 0.05)
+
+        def slow_search(*_args, **_kwargs):
+            time.sleep(0.6)
+            return []
+
+        with patch("app.services.rag.RAGIndex") as index:
+            index.return_value.search.side_effect = slow_search
+            started = time.monotonic()
+            result = UniversalSearchService().search(
+                db, "Autora Ejemplo", entity_types={"knowledge_chunk"},
+                statuses={"ready"},
+            )
+            elapsed = time.monotonic() - started
+    assert elapsed < 0.45
+    assert [row["title"] for row in result["results"]] == ["Cartas de una autora"]
+    assert result["retrieval"]["mode"] == "lexical_only"
+    assert result["retrieval"]["vector_status"] == "unavailable:TimeoutError"

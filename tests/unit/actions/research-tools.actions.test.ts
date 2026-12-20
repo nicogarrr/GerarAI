@@ -322,6 +322,45 @@ describe('búsqueda universal', () => {
         expect(out.retrieval).toMatchObject({ mode: 'lexical_only', degraded_from: 'hybrid_timeout' });
     });
 
+    it.each([502, 503, 504])('híbrida rechazada por saturación (%i) degrada a FTS sin vector', async (status) => {
+        // Regresión Biblioteca 2026-12-20: solo timeout/504 degradaban;
+        // un 503 de admisión/pool (cola de indexado saturando la CPU)
+        // dejaba «sin fragmentos» aunque el FTS pudiera responder.
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: false, status, statusText: 'Busy', headers: new Headers(),
+                json: async () => ({ detail: 'busy' }),
+            } as Response)
+            .mockResolvedValueOnce(okJson({
+                query: 'autora ejemplo', total: 1, retrieval: { mode: 'lexical_only' },
+                filters: { entity_types: ['knowledge_chunk'], statuses: ['ready'] },
+                results: [{
+                    entity_type: 'knowledge_chunk', entity_id: 9, title: 'Libro',
+                    text: 'fragmento', author: 'Autora Ejemplo', status: 'ready',
+                    scores: { lexical: 1, vector: 0, rrf: 0.01, reranker: 0.01 },
+                }],
+            }));
+        const out = await searchResearchLibrary({
+            query: 'autora ejemplo', entityTypes: 'knowledge_chunk', statuses: 'ready',
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        const bodies = fetchMock.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)));
+        expect(bodies[0]).toMatchObject({ include_vector: true });
+        expect(bodies[1]).toMatchObject({ include_vector: false });
+        expect(out.results).toHaveLength(1);
+        expect(out.retrieval).toMatchObject({ degraded_from: 'hybrid_timeout' });
+    });
+
+    it('un 400 de contrato no se enmascara degradando a FTS', async () => {
+        fetchMock.mockResolvedValue({
+            ok: false, status: 400, statusText: 'Bad Request', headers: new Headers(),
+            json: async () => ({ detail: 'filtros inválidos' }),
+        } as Response);
+        await expect(searchResearchLibrary({ query: 'capital' }))
+            .rejects.toMatchObject({ code: 'RESEARCH_API_ERROR', statusCode: 400 });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it('un error que no es timeout no se enmascara degradando a FTS', async () => {
         fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
         await expect(searchResearchLibrary({ query: 'capital' })).rejects.toMatchObject({ code: 'EXTERNAL_API_ERROR' });

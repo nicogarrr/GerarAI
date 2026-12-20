@@ -85,6 +85,6 @@ def test_backfill_ordena_por_criterio_no_por_id():
     assert order_backfill_candidates(candidates) == [
         ("knowledge", 1, 998),
         ("knowledge", 4, 50),
-        ("knowledge", 2, 120),
-        ("document", 3, 80),
+        ("knowledge", 2, 40),  # presupuesto = faltantes, no total
+        ("document", 3, 5),
     ]
