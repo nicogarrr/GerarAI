@@ -59,7 +59,18 @@ type AnalystTargetLineProps = {
 
 export default function AnalystTargetLine(props: AnalystTargetLineProps) {
     // Key the async state by both the instrument and the actual listing.
-    const listingKey = `${props.symbol.toUpperCase()}:${(props.quoteSymbol ?? '').toUpperCase()}`;
+    // `null` explícito (sin listado verificado: no consultar) y omitido
+    // (resolver en servidor, cartera) son estados distintos y la clave
+    // los distingue con el centinela '-': antes ambos colapsaban a
+    // «SYM:» y la fila sin listado viajaba como «resolver», reteniendo
+    // el lote entero tras el basics agregado (hasta 4 s) y empujando
+    // las filas con consenso hacia el aborto de 8 s (N/D en serie).
+    const listing = props.quoteSymbol === undefined
+        ? ''
+        : props.quoteSymbol === null
+            ? '-'
+            : props.quoteSymbol.toUpperCase();
+    const listingKey = `${props.symbol.toUpperCase()}:${listing}`;
     return <AnalystTargetReading key={listingKey} {...props} listingKey={listingKey} />;
 }
 
@@ -102,7 +113,13 @@ function AnalystTargetReading({
                     fetchListingAnalystTargetsBatch(
                         keys.map((key) => {
                             const sep = key.indexOf(':');
-                            return { symbol: key.slice(0, sep), quoteSymbol: key.slice(sep + 1) === '' ? undefined : key.slice(sep + 1) };
+                            const listing = key.slice(sep + 1);
+                            return {
+                                symbol: key.slice(0, sep),
+                                // '' = resolver en servidor; '-' = sin listado
+                                // verificado (null explícito, no consultar).
+                                quoteSymbol: listing === '' ? undefined : listing === '-' ? null : listing,
+                            };
                         }),
                     ),
                 ANALYST_TARGETS_BATCH_CHUNK,
