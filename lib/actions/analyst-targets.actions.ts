@@ -199,7 +199,9 @@ export async function getListingAnalystTargetsBatch(
     for (const item of items.slice(0, ANALYST_TARGETS_BATCH_MAX)) {
         const symbol = item.symbol?.trim().toUpperCase();
         if (!symbol) continue;
-        const key = `${symbol}:${(item.quoteSymbol ?? '').trim().toUpperCase()}`;
+        // '-' conserva el null explícito (sin listado verificado) en la
+        // clave que devuelve el lote; '' es resolver en servidor.
+        const key = `${symbol}:${item.quoteSymbol === undefined ? '' : item.quoteSymbol === null ? '-' : item.quoteSymbol.trim().toUpperCase()}`;
         if (!seen.has(key)) seen.set(key, { symbol, quoteSymbol: item.quoteSymbol });
     }
     const all = [...seen.entries()];

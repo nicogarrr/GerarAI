@@ -21,7 +21,10 @@ export const ANALYST_TARGETS_BATCH_TIMEOUT_MS = 8_000;
 export async function fetchListingAnalystTargetsBatch(
     items: AnalystTargetsBatchItem[],
 ): Promise<Record<string, ListingAnalystTargets | null>> {
-    const keys = items.map((item) => `${item.symbol}:${item.quoteSymbol ?? ''}`);
+    // '-' = sin listado verificado (null explícito: no consultar);
+    // '' = resolver en servidor. Colapsar ambos retenía el lote tras
+    // el basics agregado y empujaba el consenso al aborto de 8 s.
+    const keys = items.map((item) => `${item.symbol}:${item.quoteSymbol === undefined ? '' : item.quoteSymbol === null ? '-' : item.quoteSymbol}`);
     const params = new URLSearchParams({ items: keys.join(',') });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ANALYST_TARGETS_BATCH_TIMEOUT_MS);

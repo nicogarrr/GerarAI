@@ -37,6 +37,23 @@ describe('fetchListingAnalystTargetsBatch · timeout (auditoría 7, hallazgo 6)'
     expect(hangingFetch).toHaveBeenCalledOnce();
   });
 
+  it('distingue sin listado verificado (null) de resolver en servidor (omitido)', async () => {
+    // Colapsar ambos a «SYM:» retenía el lote tras el basics agregado
+    // y empujaba las filas con consenso al aborto de 8 s (N/D en serie).
+    const fetchMock = vi.fn(async (_url: string) => ({
+      ok: true,
+      json: async () => ({ data: {}, error: null }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    await fetchListingAnalystTargetsBatch([
+      { symbol: 'NESN', quoteSymbol: null },
+      { symbol: 'AAPL' },
+      { symbol: 'ITX', quoteSymbol: 'ITX.MC' },
+    ]);
+    const url = decodeURIComponent(fetchMock.mock.calls[0][0]);
+    expect(url).toContain('items=NESN:-,AAPL:,ITX:ITX.MC');
+  });
+
   it('devuelve los datos si el backend responde antes del timeout', async () => {
     vi.stubGlobal(
       'fetch',

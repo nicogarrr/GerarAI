@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.core.database import Base
-from app.models import Company, Position, Tenant, ValuationModel, WatchItem
+from app.models import Company, Position, Tenant, ValuationModel, ValuationOutput, WatchItem
 from app.services import valuation_coverage as coverage
 
 
@@ -143,6 +143,56 @@ def test_sweep_retries_stale_run_and_isolates_failures():
     result = coverage.sweep_tracked_valuations(db, service=_BoomService())
     assert result["failed"] == ["BOOM"]
     assert result["with_value"] == ["STALE"]
+    db.close()
+    engine.dispose()
+
+
+def _persisted_reading(db, company, *, status, age_days, blockers):
+    """Corrida persistida con cifra: orientativa si ``draft``, firme si ``final``."""
+    created = datetime.now(UTC) - timedelta(days=age_days)
+    model = ValuationModel(
+        tenant_id=1, company_id=company.id, model_type="fake", version=1,
+        status=status, calculation_trace={}, created_at=created, updated_at=created,
+    )
+    db.add(model)
+    db.flush()
+    db.add(ValuationOutput(
+        tenant_id=1, valuation_model_id=model.id, scenario="base",
+        value_per_share=Decimal("10"),
+        output_payload={
+            "bear_value": 8.0, "base_value": 10.0, "bull_value": 12.0,
+            "expected_value": 10.0, "current_price": 10.0,
+            "value_currency": "USD", "value_per_share_basis": "ordinary_share",
+            "publication_blockers": blockers,
+        },
+    ))
+    db.commit()
+
+
+def test_sweep_retries_non_publishable_before_fresh_week():
+    # Re-test 2026-12-20 (10/56 publicables): una cifra orientativa de
+    # hace 4 días ya no espera la semana de lo publicable; la publicable
+    # vigente de la misma edad sí se salta como fresca.
+    engine, db = _db()
+    indicative = _company(db, "INDIC")
+    publishable = _company(db, "PUBLI")
+    db.add_all([
+        WatchItem(tenant_id=1, symbol="INDIC", auto_analysis_enabled=True),
+        WatchItem(tenant_id=1, symbol="PUBLI", auto_analysis_enabled=True),
+    ])
+    db.commit()
+    _persisted_reading(db, indicative, status="draft", age_days=4,
+                       blockers=["traceable_wacc"])
+    _persisted_reading(db, publishable, status="final", age_days=4, blockers=[])
+
+    service = _FakeService()
+    result = coverage.sweep_tracked_valuations(db, service=service)
+
+    assert service.valued == ["INDIC"]
+    assert result["skipped_fresh"] == 1
+    assert result["with_value"] == ["INDIC"]
+    # El motor de mentira devuelve orientativo: el desglose lo declara.
+    assert result["with_publishable"] == []
     db.close()
     engine.dispose()
 
