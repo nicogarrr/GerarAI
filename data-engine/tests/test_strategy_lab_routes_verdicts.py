@@ -99,6 +99,22 @@ def test_verdicts_orden_limite_y_campos(db):
     assert asyncio.run(route.verdicts(1, db))["count"] == 1
 
 
+def test_verdicts_panel_roto_no_tumba_los_veredictos(db, monkeypatch):
+    # El panel de frescura es auxiliar: si su consulta falla, los veredictos
+    # guardados salen con panel=None en vez de un error de lectura entero
+    # («motor no responde» sin veredicto en /propicks/estrategias).
+    record_lab_verdict(db, 1, run_key="saved", strategy_key="a", result=_res())
+    db.commit()
+
+    def panel_roto(_db):
+        raise RuntimeError("panel caido")
+
+    monkeypatch.setattr(route, "panel_resumen", panel_roto)
+    out = asyncio.run(route.verdicts(20, db))
+    assert out["count"] == 1 and out["verdicts"][0]["estrategia"] == "a"
+    assert out["panel"] is None and out["puede_ejecutar"] is True
+
+
 def test_post_runs_sin_datos_no_escribe(db):
     out = asyncio.run(route.run_lote_endpoint(0, db))
     assert out["estado"] == "datos_pendientes" and out["veredictos"] == []
