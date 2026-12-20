@@ -273,6 +273,34 @@ def test_ready_pool_probe_ok_when_pool_has_capacity(monkeypatch):
     assert main_module._probe_pool(settings) == "ok"
 
 
+@pytest.mark.parametrize(
+    ("checkout_count", "age", "reason"),
+    [(20, 1, "capacity"), (1, 61, "old_checkout"), (20, 61, "capacity+old_checkout")],
+)
+def test_ready_pool_probe_records_trigger_and_safe_bounded_locations(
+    monkeypatch, caplog, checkout_count, age, reason,
+):
+    from types import SimpleNamespace
+
+    from app.core import database, pool_probe
+
+    monkeypatch.setattr(database.engine.pool, "checkedout", lambda: checkout_count)
+    monkeypatch.setattr(pool_probe, "outstanding", lambda: [
+        (age, "routes/radar.py:310:radar"), (1, ""), (1, "third"), (1, "fourth"),
+    ])
+    settings = SimpleNamespace(db_pool_size=10, db_max_overflow=10)
+    with caplog.at_level("WARNING", logger="uvicorn.error.gerarai.pool"):
+        assert main_module._probe_pool(settings) == "error:pool_pressure"
+
+    records = [r for r in caplog.records if r.name == "uvicorn.error.gerarai.pool"]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert f"reason={reason} " in message
+    assert "routes/radar.py:310:radar" in message
+    assert "third" in message
+    assert "fourth" not in message
+
+
 def test_ready_reports_object_storage_not_minio(monkeypatch):
     """MinIO esta retirado (docs/MINIO_RETIREMENT.md): la clave del check es
     object_storage; la funcion _probe_minio se conserva por compatibilidad
