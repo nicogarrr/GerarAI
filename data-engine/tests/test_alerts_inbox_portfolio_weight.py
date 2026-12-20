@@ -1,11 +1,11 @@
-"""Orden determinista de la bandeja: ámbito de cartera, severidad, peso, fecha.
+"""Orden determinista de la bandeja: severidad, ámbito, peso, fecha.
 
-Dentro de cada banda de estado: tus posiciones y los avisos generales
-separados de los valores fuera de cartera (agrupados después); dentro
-de cada ámbito, severidad efectiva, peso descendente, recencia e id
-como desempate total. La crítica ajena conserva severidad y cuenta
-igual en el contador; solo se lee en su grupo. Es el criterio
-declarado en la UI de /alerts.
+Dentro de cada banda de estado manda la severidad efectiva: una
+crítica va delante de cualquier alta, también si la alta es de tu
+mayor posición y la crítica de un valor que no tienes. A igual
+severidad, tus posiciones y los avisos generales antes que los
+valores fuera de cartera; después, peso descendente, recencia e id
+como desempate total. Es el criterio declarado en la UI de /alerts.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -56,15 +56,15 @@ def _position(db, company, value_base, *, quantity="10", hold=None):
     ))
 
 
-def test_inbox_separa_cartera_de_fuera_y_ordena_por_severidad_y_peso(db):
+def test_inbox_criticas_primero_y_a_igual_severidad_manda_el_peso(db):
     grande = _company(db, "GRANDE")   # 75 % de las posiciones
     chica = _company(db, "CHICA")     # 25 %
     fuera = _company(db, "FUERA")     # sin posición
     _position(db, grande, "750")
     _position(db, chica, "250")
-    # Crítica sin posición y más reciente: va agrupada tras tus
-    # posiciones (la crítica chica encabeza y las altas propias van
-    # antes que ella), sin perder severidad ni salir del contador.
+    # Crítica sin posición: va tras la crítica de tu posición pero
+    # delante de cualquier alta propia, sin perder severidad ni
+    # salir del contador.
     _alert(db, fuera, "fuera-crit", "critical", hours_ago=0)
     _alert(db, grande, "grande-alta", "high", hours_ago=2)
     _alert(db, chica, "chica-crit", "critical", hours_ago=3)
@@ -77,16 +77,18 @@ def test_inbox_separa_cartera_de_fuera_y_ordena_por_severidad_y_peso(db):
     page = alert_inbox(limit=15, offset=0, priority_only=True, db=db)
 
     assert [item.ticker for item in page.items] == [
-        "CHICA", "GRANDE", "CHICA", "FUERA",
+        "CHICA", "FUERA", "GRANDE", "CHICA",
     ]
     weights = [item.metadata.get("portfolio_weight_pct") for item in page.items]
-    assert weights == [25.0, 75.0, 25.0, None]
-    # Contador intacto: separar no esconder. La crítica ajena sigue
-    # contando en campana/bandeja (2 críticas + 2 altas por revisar).
+    assert weights == [25.0, None, 75.0, 25.0]
+    # Contador intacto: la crítica ajena sigue contando en
+    # campana/bandeja (2 críticas + 2 altas por revisar).
     assert page.open_count.open == 4
     assert page.open_count.critical == 2
     assert page.open_count.high == 2
-    assert page.items[-1].severity == "critical"
+    assert [item.severity for item in page.items] == [
+        "critical", "critical", "high", "high",
+    ]
 
 
 def test_sin_posiciones_orden_anterior(db):
@@ -179,12 +181,13 @@ def test_muestra_inicio_positiva_nunca_sobre_critica_adversa(db):
     assert items[0].severity == "critical"
 
 
-def test_muestra_inicio_criticas_ajenas_no_expulsan_cartera(db):
+def test_muestra_inicio_criticas_delante_de_alta_de_cartera(db):
     from app.api.routes.alerts import list_alerts
 
-    # Más críticas adversas ajenas que filas de la muestra: sin ámbito
-    # en el ranking previo al corte la llenaban y la alta de tu
-    # posición (head de la bandeja) nunca llegaba a Inicio.
+    # Más críticas adversas ajenas que filas de la muestra: con la
+    # severidad primero en el ranking previo al corte, el head de la
+    # muestra es una crítica, como el head de la bandeja; el alta de
+    # tu posición no encabeza sobre ninguna crítica.
     for index in range(210):
         company = _company(db, f"AJENA{index}")
         _news(
@@ -200,4 +203,6 @@ def test_muestra_inicio_criticas_ajenas_no_expulsan_cartera(db):
 
     items = list_alerts(limit=1, db=db)
 
-    assert [item.ticker for item in items] == ["GRANDE"]
+    assert len(items) == 1
+    assert items[0].ticker.startswith("AJENA")
+    assert items[0].severity == "critical"

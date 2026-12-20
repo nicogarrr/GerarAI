@@ -35,7 +35,8 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import { formatAlertThreshold } from '@/lib/format';
 import TriggeredAlertEvidence from '@/components/alerts/TriggeredAlertEvidence';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
-import { alertPortfolioScope, dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, isActionable, triageTriggeredView } from '@/lib/alerts/triggered-groups';
+import { dedupeTriggeredAlerts, displaySeverity, groupTriggeredAlerts, isActionable, triageTriggeredView } from '@/lib/alerts/triggered-groups';
+import { alertWhyItMatters } from '@/lib/alerts/analysis-why';
 import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/lib/alerts/delivery-labels';
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { alertPriceView } from '@/lib/alerts/price-view';
@@ -328,7 +329,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         }
         if (key !== null) lastPageKey.current = key;
     }, [page]);
-    // Grupos ya ordenados (ámbito de cartera, severidad, peso, fecha): en la vista por
+    // Grupos ya ordenados (severidad, ámbito de cartera, peso, fecha): en la vista por
     // revisar se enseñan las 5 primeras tarjetas y el resto de la página
     // queda plegado tras un botón con su conteo. El historial, que el
     // usuario pide expresamente, se enseña entero como hasta ahora.
@@ -349,14 +350,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     });
     const hiddenPageItemCount = triggeredView.visible.length
         - displayedGroups.reduce((sum, entry) => sum + entry.items.length, 0);
-    // Separación visible de ámbitos: tus posiciones/generales y, agrupados
-    // después, los valores fuera de cartera. Solo se rotula cuando la
-    // página enseña ambos ámbitos; con uno solo (p. ej. sin posiciones)
-    // el rótulo sería ruido o directamente falso.
-    const displayedScopes = displayedGroups.map(({ group }) => alertPortfolioScope({
-        ...group.items[0], portfolioWeightPct: group.portfolioWeightPct,
-    }));
-    const showScopeDividers = displayedScopes.includes(0) && displayedScopes.includes(1);
+    // Sin rótulos de ámbito: con la severidad primero, posiciones y
+    // valores fuera de cartera se entremezclan por severidad y un
+    // divisor de ámbito se repetiría o mentiría. El peso de cada
+    // grupo ya va en su cabecera y el criterio, en orderNote.
     /** Estado real de los canales (correo, push, Telegram) para el resumen del
      *  formulario y para el aviso de canales activos de la lista. Se carga
      *  al montar (fetchDeliveryChannels deduplica la GET en vuelo) y se
@@ -1785,16 +1782,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         </p>
                     ) : null}
                     <div className="mt-2 space-y-3 sm:space-y-4">
-                        {displayedGroups.map(({ group, items: groupItems }, groupIndex) => (
+                        {displayedGroups.map(({ group, items: groupItems }) => (
                           <Fragment key={group.key}>
-                          {showScopeDividers && (groupIndex === 0
-                            || displayedScopes[groupIndex] !== displayedScopes[groupIndex - 1]) ? (
-                            <h4 className="pt-1 text-sm font-semibold uppercase tracking-wide text-gray-400">
-                              {ti(displayedScopes[groupIndex] === 0
-                                ? 'alerts.triggered.scopePortfolio'
-                                : 'alerts.triggered.scopeOutside')}
-                            </h4>
-                          ) : null}
                           <section aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             {/* Cabecera de grupo mínima: valor y familia. El
                                 desglose por severidad ya va una vez en el
@@ -2030,6 +2019,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 {analysisTarget !== null ? (
                     <AlertAnalysisDialogContent
                         heading={alertCardCopy(analysisTarget, cardT, cardLocale).heading}
+                        summary={alertCardCopy(analysisTarget, cardT, cardLocale).summary}
+                        whyItMatters={alertWhyItMatters(analysisTarget, cardT, cardLocale)}
                         analysisLoading={analysisLoading}
                         analysisError={analysisError}
                         analysisData={analysisData}

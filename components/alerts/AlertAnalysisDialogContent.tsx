@@ -4,18 +4,34 @@ import { DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/c
 import type { AlertAnalysisRead } from '@/lib/actions/alerts.actions';
 import { useT } from '@/lib/i18n/client';
 
+const SECTION_LABEL_KEYS: Record<string, string> = {
+    facts: 'alerts.triggered.analysisSectionFacts',
+    insufficient_data: 'alerts.triggered.analysisSectionInsufficient',
+    second_order: 'alerts.triggered.analysisSectionSecondOrder',
+    why_it_matters: 'alerts.triggered.analysisWhyTitle',
+};
+
 export default function AlertAnalysisDialogContent({
     heading,
+    summary,
+    whyItMatters,
     analysisLoading,
     analysisError,
     analysisData,
 }: {
     heading: string;
+    /** Qué ha pasado, en una línea (la misma de la tarjeta). */
+    summary: string;
+    /** Por qué importa, derivado de los datos de la propia alerta:
+     *  se pinta siempre, exista o no análisis del servidor, para que
+     *  el panel nunca abra vacío. */
+    whyItMatters: string[];
     analysisLoading: boolean;
     analysisError: string | null;
     analysisData: AlertAnalysisRead | null;
 }) {
     const ti = useT();
+    const versions = analysisData?.versions ?? [];
     return (
         <DialogContent className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-lg">
             <DialogHeader>
@@ -25,20 +41,44 @@ export default function AlertAnalysisDialogContent({
                 </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 mt-2">
+                {summary ? (
+                    <p className="text-sm font-medium leading-snug text-gray-100">{summary}</p>
+                ) : null}
+                {whyItMatters.length > 0 ? (
+                    <div className="space-y-1.5">
+                        <p className="text-sm font-semibold text-gray-300">
+                            {ti('alerts.triggered.analysisWhyTitle')}
+                        </p>
+                        <ul className="list-disc space-y-1 pl-4 text-sm text-gray-200">
+                            {whyItMatters.map((line, idx) => (
+                                <li key={idx}>{line}</li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : null}
                 {analysisLoading ? (
                     <p className="text-sm text-gray-400">{ti('alerts.triggered.analysisLoading')}</p>
                 ) : analysisError ? (
                     <p role="alert" className="text-sm text-gray-400">{analysisError}</p>
-                ) : !analysisData || analysisData.versions.length === 0 ? (
+                ) : versions.length === 0 ? (
                     <p className="text-sm text-gray-400">{ti('alerts.triggered.analysisEmpty')}</p>
                 ) : (
                     <div className="space-y-4">
-                        {analysisData.versions.map((version) => (
+                        {versions.map((version) => (
                             <div key={version.id} className="space-y-3 rounded-lg border border-gray-700/60 bg-surface-2 p-3">
+                                {version.sections.length === 0 && version.citations.length === 0 ? (
+                                    <p className="text-sm text-gray-400">
+                                        {version.status === 'pending'
+                                            ? ti('alerts.triggered.analysisPending')
+                                            : ti('alerts.triggered.analysisEmpty')}
+                                    </p>
+                                ) : null}
                                 {version.sections.map((section, idx) => (
                                     <div key={`${version.id}-${section.key}-${idx}`} className="space-y-1">
                                         <p className="text-sm font-semibold text-gray-300">
-                                            {section.key}
+                                            {SECTION_LABEL_KEYS[section.key]
+                                                ? ti(SECTION_LABEL_KEYS[section.key] as Parameters<typeof ti>[0])
+                                                : section.key}
                                         </p>
                                         <p className="text-sm text-gray-200 whitespace-pre-wrap">{section.body}</p>
                                     </div>

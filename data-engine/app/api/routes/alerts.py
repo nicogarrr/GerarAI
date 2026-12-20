@@ -1009,12 +1009,12 @@ def _alert_sample(db, statement, now, limit):
     )
     # Mismo orden determinista que _ordered_inbox (la bandeja): banda
     # de estado —abiertas accionables, abiertas resto, reconocidas,
-    # silenciadas, cerradas—, ámbito de cartera (tus posiciones y los
-    # avisos generales separados de los valores fuera de cartera, que
-    # se agrupan después), severidad, peso, recencia e id. Sin espejar
-    # el ámbito en el recorte, la muestra de Inicio se llenaba de
-    # críticas ajenas y expulsaba la alta de tu posición que encabeza
-    # la bandeja: Inicio y bandeja no coincidían.
+    # silenciadas, cerradas—, severidad (crítica primero, sea de
+    # quien sea), ámbito de cartera (a igual severidad, tus
+    # posiciones y los avisos generales antes que los valores fuera
+    # de cartera), peso, recencia e id. Sin espejarlo en el recorte,
+    # la muestra de Inicio no traía las críticas que encabezan la
+    # bandeja: Inicio y bandeja no coincidían.
     open_band = or_(ResearchAlert.status == "open", expired)
     # Ámbito: peso positivo o aviso general (sin empresa; un insider
     # sin empresa enlazada es de un emisor concreto, no general).
@@ -1035,8 +1035,8 @@ def _alert_sample(db, statement, now, limit):
             (ResearchAlert.status == "snoozed", 3),
             else_=4,
         ),
-        scope_rank,
         severity_rank,
+        scope_rank,
         desc(weight_expr),
         desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
         desc(ResearchAlert.id),
@@ -1685,16 +1685,15 @@ def _portfolio_weights(db) -> dict[int, float]:
 def _ordered_inbox(representatives, now, ticker, weights=None):
     # Orden determinista y explicable en la UI: primero la banda de
     # estado (abiertas accionables, abiertas resto, reconocidas,
-    # silenciadas, cerradas) y dentro de cada banda el ámbito de
-    # cartera —tus posiciones y los avisos generales separados de los
-    # valores fuera de cartera, agrupados después—; dentro de cada
-    # ámbito, severidad efectiva, peso en posiciones descendente,
-    # fecha de disparo descendente e id descendente como desempate
-    # total. Una crítica de un valor que no tienes ya no desplaza de
-    # la cabeza (ni del titular de Inicio) a la alta de tu posición:
-    # sigue contando igual en campana/bandeja y conserva su severidad,
-    # solo se lee en su grupo. El peso manda sobre la fecha dentro de
-    # la misma severidad: con recencia primero, una alta de una
+    # silenciadas, cerradas) y dentro de cada banda la severidad
+    # efectiva: una crítica va delante de cualquier alta, también si
+    # la alta es de tu mayor posición y la crítica de un valor que no
+    # tienes (con el ámbito primero, una alta vieja encabezaba sobre
+    # diez críticas). A igual severidad, el ámbito de cartera —tus
+    # posiciones y los avisos generales antes que los valores fuera
+    # de cartera—, peso en posiciones descendente, fecha de disparo
+    # descendente e id descendente como desempate total. El peso
+    # manda sobre la fecha dentro de la misma severidad: con recencia primero, una alta de una
     # posición del 3,6 % encabezaba sobre otra del 61,3 % y el orden
     # no cumplía lo declarado. Sin posición el peso es 0 y entre esas
     # manda la fecha. `ticker` se conserva en la firma por los
@@ -1725,8 +1724,8 @@ def _ordered_inbox(representatives, now, ticker, weights=None):
         at = row.triggered_at or row.created_at
         return (
             band(row),
-            scope(row),
             rank.get(row.effective_severity, rank["medium"]),
+            scope(row),
             -weight(row),
             -(at.timestamp() if at else 0),
             -row.id,
