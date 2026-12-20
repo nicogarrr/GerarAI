@@ -85,10 +85,18 @@ def test_history_projects_related_evidence_without_wide_relation_payloads(monkey
         assert "Foreign tenant" not in str(later.model_dump())
         assert "https://sec.gov/private" not in str(later.model_dump())
 
-    # Two distinct history requests each scan the shared evidence once,
-    # despite two copies of the event inside each projection.
-    assert len(scans) == 2
+        # Una lectura de datos previa no oculta una corrección de la evidencia.
+        startup_queries = observed.copy()
+        assert len(scans) == 1
+        event_row = db.get(NewsEvent, event_id)
+        event_row.summary = "Synthetic corrects the acquisition report; full closing still pending."
+        db.commit()
+        refreshed = alert_inbox(limit=1, priority_only=False, db=db)
+        assert refreshed.total == 2
+        assert len(scans) == 2
+        assert scans[-1][1] == "Synthetic corrects the acquisition report; full closing still pending."
 
+    observed = startup_queries
     news_queries = [sql for sql in observed if "FROM news_events" in sql]
     assert len(news_queries) == 4  # projection and one selected row, per page
     assert "news_events.tenant_id =" in news_queries[0]
