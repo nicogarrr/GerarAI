@@ -1059,18 +1059,26 @@ export async function getResearchRedFlags(ticker: string) {
   return getJson<RedFlagsResponse | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/red-flags`, null);
 }
 
-export async function getResearchFinancialsWorkspace(ticker: string) {
+export async function getResearchFinancialFacts(ticker: string): Promise<ResearchFact[]> {
   const encoded = encodeURIComponent(ticker.toUpperCase());
-  const [facts, metrics, ttm] = await Promise.all([
-    getJson<ResearchFact[]>(`/api/companies/${encoded}/facts?limit=250`, []),
-    getJson<{ metrics: ResearchCalculatedMetric[] }>(
-      `/api/companies/${encoded}/metrics/calculated`,
-      { metrics: [] },
-    ),
-    // Fundamentales actuales en TTM (últimos 4 trimestres) con respaldo FY.
+  return getJson<ResearchFact[]>(`/api/companies/${encoded}/facts?limit=250`, []);
+}
+
+export async function getResearchCalculatedMetrics(ticker: string): Promise<ResearchCalculatedMetric[]> {
+  const encoded = encodeURIComponent(ticker.toUpperCase());
+  const { metrics } = await getJson<{ metrics: ResearchCalculatedMetric[] }>(
+    `/api/companies/${encoded}/metrics/calculated`, { metrics: [] },
+  );
+  return metrics;
+}
+
+export async function getResearchFinancialsWorkspace(ticker: string) {
+  const [facts, calculatedMetrics, ttm] = await Promise.all([
+    getResearchFinancialFacts(ticker),
+    getResearchCalculatedMetrics(ticker),
     getResearchTtm(ticker),
   ]);
-  return { facts, calculatedMetrics: metrics.metrics, ttm };
+  return { facts, calculatedMetrics, ttm };
 }
 
 export async function getResearchLongTermModel(ticker: string) {

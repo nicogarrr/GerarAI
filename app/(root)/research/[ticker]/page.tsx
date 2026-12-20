@@ -164,7 +164,8 @@ import {
   getResearchChangesWorkspace,
   getResearchCompanySnapshot,
   getResearchDocumentsWorkspace,
-  getResearchFinancialsWorkspace,
+  getResearchFinancialFacts,
+  getResearchCalculatedMetrics,
   getResearchDebtLeases,
   getResearchDataDepth,
   getResearchClaimFreshness,
@@ -424,14 +425,15 @@ async function MetricsGrid({ metrics }: { metrics: ResearchCalculatedMetric[] })
   );
 }
 
-async function FinancialsDividendPanel({ currency, ticker, quotePromise }: {
+async function FinancialsDividendPanel({ currency, ticker, quotePromise, ttmPromise }: {
   currency: string | null | undefined;
   ticker: string;
   quotePromise: Promise<ExtendedQuote | null>;
+  ttmPromise: Promise<Awaited<ReturnType<typeof getResearchTtm>>>;
 }) {
   const keyStatsPromise = getKeyStats(ticker);
   const dividends = await getCompanyDividends(ticker);
-  return <DividendSnapshotWithKeyStats currency={currency} dividends={dividends} keyStatsPromise={keyStatsPromise} quotePromise={quotePromise} ttmPromise={getResearchTtm(ticker).catch(() => null)} />;
+  return <DividendSnapshotWithKeyStats currency={currency} dividends={dividends} keyStatsPromise={keyStatsPromise} quotePromise={quotePromise} ttmPromise={ttmPromise} />;
 }
 
 type QuickGlanceInputs = ComponentProps<typeof QuickGlancePanel>;
@@ -754,7 +756,9 @@ type ViewWorkspaces = {
   overview: null;
   thesis: Awaited<ReturnType<typeof getThesisWithScenarios>>;
   changes: Awaited<ReturnType<typeof getResearchChangesWorkspace>>;
-  financials: Awaited<ReturnType<typeof getResearchFinancialsWorkspace>>;
+  financialFacts: Awaited<ReturnType<typeof getResearchFinancialFacts>>;
+  financialMetrics: Awaited<ReturnType<typeof getResearchCalculatedMetrics>>;
+  financialTtm: Awaited<ReturnType<typeof getResearchTtm>>;
   model: Awaited<ReturnType<typeof getResearchLongTermModel>>;
   moat: Awaited<ReturnType<typeof getResearchMoatWorkspace>>;
   peers: Awaited<ReturnType<typeof getResearchPeersWorkspace>>;
@@ -794,7 +798,9 @@ const EMPTY_VIEW_DATA: { [K in keyof ViewWorkspaces]: ViewWorkspaces[K] } = {
     scenarios: null,
   },
   changes: { changes: [], reviews: [], alerts: [], decisions: [], expectations: [], trades: [] },
-  financials: { facts: [], calculatedMetrics: [], ttm: null },
+  financialFacts: [],
+  financialMetrics: [],
+  financialTtm: null,
   model: null,
   moat: null,
   peers: { comparison: null, analysis: null },
@@ -858,10 +864,11 @@ function launchTabData(
       tasks.push({ key: 'valuation', promise: withResearchTelemetry('valuation-workspace', () => getResearchValuationWorkspace(ticker)), retry: () => withResearchTelemetry('valuation-workspace-retry', () => getResearchValuationWorkspace(ticker)) });
       tasks.push({ key: 'model', promise: withResearchTelemetry('long-term-model', () => getResearchLongTermModel(ticker)), retry: () => withResearchTelemetry('long-term-model-retry', () => getResearchLongTermModel(ticker)) });
       tasks.push({ key: 'supuestos', promise: withResearchTelemetry('driver-assumptions', () => getDriverAssumptions(ticker)), retry: () => withResearchTelemetry('driver-assumptions-retry', () => getDriverAssumptions(ticker)) });
-      // Finanzas es sección de esta pestaña (buildFinancialsContent):
-      // sin su workspace, TTM, métricas calculadas y hechos canónicos
-      // salían vacíos aunque el Resumen mostrase el BPA (TTM).
-      tasks.push({ key: 'financials', promise: withResearchTelemetry('financials-workspace', () => getResearchFinancialsWorkspace(ticker)), retry: () => withResearchTelemetry('financials-workspace-retry', () => getResearchFinancialsWorkspace(ticker)) });
+      // TTM, hechos y métricas se leen juntos pero cada panel pinta su
+      // respuesta cuando está lista. Dividendos reutiliza el mismo TTM.
+      tasks.push({ key: 'financialTtm', promise: withResearchTelemetry('financials-ttm', () => getResearchTtm(ticker)), retry: () => withResearchTelemetry('financials-ttm-retry', () => getResearchTtm(ticker)) });
+      tasks.push({ key: 'financialFacts', promise: withResearchTelemetry('financials-facts', () => getResearchFinancialFacts(ticker)), retry: () => withResearchTelemetry('financials-facts-retry', () => getResearchFinancialFacts(ticker)) });
+      tasks.push({ key: 'financialMetrics', promise: withResearchTelemetry('financials-calculated', () => getResearchCalculatedMetrics(ticker)), retry: () => withResearchTelemetry('financials-calculated-retry', () => getResearchCalculatedMetrics(ticker)) });
       tasks.push({ key: 'terminal', promise: withResearchTelemetry('financial-terminal', () => getFinancialTerminal(ticker, terminalQuery)), retry: () => withResearchTelemetry('financial-terminal-retry', () => getFinancialTerminal(ticker, terminalQuery)) });
       tasks.push({ key: 'capital', promise: withResearchTelemetry('share-capital', () => getShareCapital(ticker)), retry: () => withResearchTelemetry('share-capital-retry', () => getShareCapital(ticker)) });
       break;
@@ -2160,13 +2167,19 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
 
   const buildFinancialsContent = async (): Promise<React.ReactNode> => {
     const t = await getT();
-    const data = await viewData('financials');
+    const ttmRead = viewData('financialTtm');
+    const dividendTtm = ttmRead.catch(() => null);
     return (
       <div className="space-y-6">
         {/* Auditoría 5 (11-dic-2026): sin botones de administración en la
             ficha (Refrescar FMP/ESEF/SEC, Recalcular): el refresco es trabajo
             del sistema, no del usuario final. */}
-        <Panel title={t('research.fichaCurrentFundamentals')}><TtmPanel ttm={data.ttm} locale={locale} /></Panel>
+        <Panel title={t('research.fichaCurrentFundamentals')}>
+          <DeferredResearchSection
+            build={async () => <TtmPanel ttm={await ttmRead} locale={locale} />}
+            onError={() => <SectionLoadError locale={locale} title={t('research.fichaCurrentFundamentals')} />}
+          />
+        </Panel>
         <Panel title={t('research.debtLeases.title')}>
           <DeferredResearchSection
             build={async () => {
@@ -2198,10 +2211,20 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           />
         </Panel>
         <Suspense fallback={<div aria-busy="true" className="h-28 space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4" role="status"><p className="text-sm text-gray-400">{t('common.states.loading')}</p><div aria-hidden="true" className="h-4 w-3/4 animate-pulse rounded bg-gray-800" /><div aria-hidden="true" className="h-4 w-1/2 animate-pulse rounded bg-gray-800" /></div>}>
-          <FinancialsDividendPanel currency={company.currency} ticker={ticker} quotePromise={headerQuotePromise} />
+          <FinancialsDividendPanel currency={company.currency} ticker={ticker} quotePromise={headerQuotePromise} ttmPromise={dividendTtm} />
         </Suspense>
-        <Panel collapsible="mobile" title={t('research.fichaTraceableMetrics')}><MetricsGrid metrics={data.calculatedMetrics} /></Panel>
-        <Panel collapsible="mobile" title={t('research.fichaCanonicalFacts')}><FactTable ticker={ticker} locale={locale} facts={data.facts} /></Panel>
+        <Panel collapsible="mobile" title={t('research.fichaTraceableMetrics')}>
+          <DeferredResearchSection
+            build={async () => <MetricsGrid metrics={await viewData('financialMetrics')} />}
+            onError={() => <SectionLoadError locale={locale} title={t('research.fichaTraceableMetrics')} />}
+          />
+        </Panel>
+        <Panel collapsible="mobile" title={t('research.fichaCanonicalFacts')}>
+          <DeferredResearchSection
+            build={async () => <FactTable ticker={ticker} locale={locale} facts={await viewData('financialFacts')} />}
+            onError={() => <SectionLoadError locale={locale} title={t('research.fichaCanonicalFacts')} />}
+          />
+        </Panel>
       </div>
     );
   };
