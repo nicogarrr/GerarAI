@@ -40,8 +40,16 @@ export const ROBOTS_ALLOWED_PUBLIC_ROUTES = [
     '/empresa',
     // Ficheros para agentes/directorios (public/): rastreables a propósito.
     '/llms.txt',
+    '/llms-full.txt',
     '/agent-tools.md',
     '/agent-tools.json',
+    // Descubrimiento máquina: el catálogo (RFC 9727), el discovery MCP y
+    // el OpenAPI importable. El último vive bajo /api/, bloqueado abajo:
+    // esta regla más específica gana y deja rastrear solo el contrato
+    // público, nunca los datos (que además exigen clave propia).
+    '/.well-known/api-catalog',
+    '/.well-known/mcp.json',
+    '/api/v1/openapi.json',
     '/developers',
     '/metodologia',
     '/comunidad-de-tesis',
