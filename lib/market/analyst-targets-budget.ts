@@ -34,3 +34,19 @@ export const ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS = 6_500;
  * o degrada por su cuenta (batchedSymbol) sin bloquear la tabla.
  */
 export const ANALYST_TARGETS_BATCH_CHUNK = 12;
+
+/**
+ * Consensos en vuelo a la vez en servidor, entre TODOS los lotes de la
+ * instancia. El cliente trocea en grupos de 12, pero los grupos montan a
+ * la vez (una cartera de 56 son 5 lotes en paralelo) y cada lote lanzaba
+ * sus 12 lecturas sin tope: hasta 56 peticiones simultáneas al motor,
+ * compitiendo por su threadpool con el monitor y las métricas de la
+ * misma pantalla, y las filas tardías agotaban su presupuesto de lote
+ * en cola del backend (error de consenso en filas sueltas). Con tope, el
+ * resto espera en el front sin ocupar backend; el presupuesto de fila
+ * sigue corriendo en cola y quien llega a su turno sin margen útil
+ * resuelve «no disponible» sin lanzar la lectura. 6 = mitad del grupo
+ * cliente: dos oleadas caben en el presupuesto de fila medido en prod
+ * (2,66 s el grupo de 12 en caliente).
+ */
+export const ANALYST_TARGETS_CONCURRENCY = 6;
