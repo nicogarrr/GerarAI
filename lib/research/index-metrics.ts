@@ -44,6 +44,13 @@ function finiteNumber(raw: string | number | null | undefined): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+function plausibleMargin(source: MarginSource | null | undefined): number | null {
+  const value = finiteNumber(source?.margin_of_safety);
+  const status = source?.margin_of_safety_status;
+  if (value === null || !status || !KNOWN_MARGIN_STATUSES.has(status)) return null;
+  return value >= MARGIN_MIN * (1 + 1e-9) && value <= MARGIN_MAX * (1 + 1e-9) ? value : null;
+}
+
 /** Por qué no se publica un margen que el snapshot sí trae (o no trae). */
 export type ResearchMarginWithheld = 'out_of_band' | 'unknown_convention' | 'missing';
 
@@ -79,18 +86,14 @@ export function researchIndexMargin(snapshot: ResearchIndexSnapshot): ResearchMa
     snapshot.valuation_summary,
   ];
   for (const source of sources) {
-    const value = finiteNumber(source?.margin_of_safety);
-    const status = source?.margin_of_safety_status;
-    if (value === null || !status || !KNOWN_MARGIN_STATUSES.has(status)) continue;
-    // Validación de rango ANTES de publicar: un extremo fuera de banda en
-    // una fuente no invalida la otra (tesis vs resumen), se prueba la
-    // siguiente y, si ninguna es plausible, la tarjeta declara N/D/motivo.
-    if (value < MARGIN_MIN * (1 + 1e-9) || value > MARGIN_MAX * (1 + 1e-9)) continue;
+    // Una fuente rechazada no invalida el margen plausible de la otra.
+    const value = plausibleMargin(source);
+    if (value === null) continue;
     return {
       value,
       displayValue: Math.max(value, MARGIN_DISPLAY_FLOOR),
       capped: value < MARGIN_DISPLAY_FLOOR,
-      indicative: status === 'indicative',
+      indicative: source?.margin_of_safety_status === 'indicative',
     };
   }
   return null;
@@ -106,6 +109,12 @@ export function researchIndexCoverage(snapshot: ResearchIndexSnapshot): number |
  * Rating visible: la misma regla que la ficha (tesis publicada y veredictos de
  * valoración solo con valoración publicable). Sin rating visible -> null.
  */
+const MARGIN_DERIVED_RATINGS = new Set(['attractive', 'expensive', 'cheap', 'fair']);
+
 export function researchIndexRating(snapshot: ResearchIndexSnapshot): string | null {
-  return visibleThesisRating(snapshot.latest_thesis?.rating ?? null, snapshot);
+  const rating = visibleThesisRating(snapshot.latest_thesis?.rating ?? null, snapshot);
+  // El rating persistido pertenece a esta tesis. Un margen legible del
+  // resumen puede mostrarse, pero no valida un veredicto de otra fuente.
+  if (rating && MARGIN_DERIVED_RATINGS.has(rating) && plausibleMargin(snapshot.latest_thesis) === null) return null;
+  return rating;
 }
