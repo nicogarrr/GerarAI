@@ -110,6 +110,17 @@ export default async function PlanPage({
             </header>
             <PlanTabs tab={tab} planLabel={t('plan.personalFinance.tabPlan')} gastosLabel={t('plan.personalFinance.tab')} />
 
+            <PlanView
+                initialPlan={plan}
+                initialContributions={contributions}
+                initialDrift={drift}
+                initialSplit={split}
+                currencyContractEnabled={currencyContractEnabled}
+                cacheUserId={userId}
+            />
+            {/* Tras el plan (o su guía de creación sin plan): la tarjeta FIRE
+                es un escenario con supuestos, no la primera pantalla. Sin
+                plan encabezaba con 0 €/mes y «91 años» antes que el CTA. */}
             {/* Con FX incompleto el backend retira las sugerencias porque
                 pesos y total son parciales (suggestions_blocked): la tarjeta
                 no debe resucitar importes de compra/venta ni un progreso
@@ -133,14 +144,6 @@ export default async function PlanPage({
                     deviations={Array.isArray(drift.deviations) ? drift.deviations : []}
                 />
             ) : null}
-            <PlanView
-                initialPlan={plan}
-                initialContributions={contributions}
-                initialDrift={drift}
-                initialSplit={split}
-                currencyContractEnabled={currencyContractEnabled}
-                cacheUserId={userId}
-            />
         </main>
     );
 }
