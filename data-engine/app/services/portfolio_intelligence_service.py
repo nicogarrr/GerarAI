@@ -243,7 +243,8 @@ def _benchmark_returns(
 
 
 def _benchmark_returns_and_conversion(
-    db: Session, cutoff: date, spec: BenchmarkSpec, *, base_currency: str | None
+    db: Session, cutoff: date, spec: BenchmarkSpec, *, base_currency: str | None,
+    comparison_dates: set[date] | None = None,
 ) -> tuple[dict[date, float] | None, list[str], dict[str, Any]]:
     """Retornos de la referencia convertidos a la divisa base, punto a punto.
 
@@ -254,7 +255,7 @@ def _benchmark_returns_and_conversion(
     resto de la cartera) y los retornos salen de precios ya en base, así
     el movimiento de divisa entra en el retorno de la referencia.
 
-    Si falta FX para cualquier precio, NO se mezcla convertido con
+    Si falta FX para cualquier precio necesario, NO se mezcla convertido con
     nativo: se devuelven los retornos nativos con
     ``currency_converted=False`` y el alfa/error de seguimiento quedan
     a null en ``_benchmark_comparison``. Sin ``base_currency`` (lectura
@@ -288,6 +289,15 @@ def _benchmark_returns_and_conversion(
     if all(currency == base for currency in native_currencies):
         conversion["currency_converted"] = True
         return blend_daily_returns(spec, native_returns), [], conversion
+    # Alfa y beta solo consumen fechas presentes en ambas series. Un hueco
+    # de FX fuera de ese solape no invalida el tramo comparable; cada uno de
+    # sus retornos sigue necesitando los DOS cierres originales.
+    shared_dates = (
+        comparison_dates.intersection(*(returns.keys() for returns in native_returns.values()))
+        if comparison_dates is not None else None
+    )
+    if shared_dates is not None and not shared_dates:
+        return blend_daily_returns(spec, native_returns), [], conversion
     fx = PortfolioFXService()
     max_price_date = max(
         row.date for prices in prices_by_symbol.values() for row in prices if row.date
@@ -303,7 +313,19 @@ def _benchmark_returns_and_conversion(
             converted_returns[symbol] = native_returns[symbol]
             continue
         pairs: list[tuple[date, Decimal]] = []
-        for row in prices:
+        needed = None
+        if shared_dates is not None:
+            needed = {
+                pair_index
+                for index, row in enumerate(prices)
+                if index > 0 and row.date in shared_dates
+                for pair_index in (index - 1, index)
+            }
+        for index, row in enumerate(prices):
+            if needed is not None and index not in needed:
+                # Do not let price pairs bridge an omitted session.
+                pairs.append((row.date, Decimal("0")))
+                continue
             if not row.adj_close or row.adj_close <= 0:
                 pairs.append((row.date, Decimal("0")))
                 continue
@@ -721,7 +743,8 @@ class PortfolioIntelligenceService:
         correlations, correlation_observations = self._correlations(returns, rows)
         benchmark_returns, missing_components, benchmark_conversion = (
             _benchmark_returns_and_conversion(
-                db, cutoff, benchmark_spec, base_currency=base_currency
+                db, cutoff, benchmark_spec, base_currency=base_currency,
+                comparison_dates=set(portfolio_returns),
             )
         )
         # La conversión de la referencia no dice en qué moneda están los
@@ -1859,7 +1882,8 @@ class PortfolioIntelligenceService:
             base_currency = PortfolioFXService().base_currency(db)
             resolved_returns, missing_components, conversion = (
                 _benchmark_returns_and_conversion(
-                    db, cutoff, resolved_spec, base_currency=base_currency
+                    db, cutoff, resolved_spec, base_currency=base_currency,
+                    comparison_dates=set(portfolio_returns),
                 )
             )
             # La firma anterior recibe directamente retornos ya en base.

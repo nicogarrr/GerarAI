@@ -259,3 +259,22 @@ def test_alpha_needs_portfolio_returns_in_base(db, monkeypatch, holding, quote, 
         assert comparison["information_ratio"] is None
         assert out["risk"]["beta"] is None
     assert comparison["portfolio_currency"] == expected_currency
+
+
+def test_benchmark_fx_before_first_comparable_return_is_not_required(db):
+    start = date(2026, 1, 1)
+    _flat_prices(db, _spy(db), 100, 0.001)
+    _fx_usd_eur(db, start=start + timedelta(days=30), days=70)
+    portfolio = {start + timedelta(days=i): 0.002 for i in range(31, 99)}
+    service = PortfolioIntelligenceService()
+    result = service._benchmark_comparison(db, portfolio, start)
+    assert result["currency_converted"] is True
+    assert result["observations"] == len(portfolio)
+    assert result["alpha_annualized"] > 0
+    # If the first day's preceding close is uncovered, never drop that
+    # observation silently or substitute the following day's FX.
+    portfolio[start + timedelta(days=30)] = 0.002
+    result = service._benchmark_comparison(db, portfolio, start)
+    assert result["currency_converted"] is False
+    assert result["observations"] == len(portfolio)
+    assert result["alpha_annualized"] is None
