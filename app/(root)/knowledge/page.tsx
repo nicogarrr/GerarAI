@@ -14,7 +14,7 @@ import { libraryDocumentHref } from '@/lib/knowledge/document-ticker';
 import { BookOpen, Check, FileSearch, Library, Sparkles, UploadCloud, X } from 'lucide-react';
 
 import { MutationForm } from '@/components/forms/MutationForm';
-import { FileUploadInput } from '@/components/forms/FileUploadInput';
+import { FileUploadInputLazy as FileUploadInput } from '@/components/forms/FileUploadInputLazy';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

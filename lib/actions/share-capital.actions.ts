@@ -1,5 +1,6 @@
 'use server';
 
+import { cache } from 'react';
 import { researchRequest } from '@/lib/research/client';
 
 export type CapitalFact = {
@@ -19,6 +20,10 @@ export type ShareCapital = {
   ticker: string; status: 'OFICIAL' | 'SIN_DATOS'; as_of: string;
   share_basis: 'reported_unadjusted'; series: ShareBalance[]; annual_flows: AnnualCapitalFlow[];
 };
+const readShareCapital = cache(async (ticker: string): Promise<ShareCapital> =>
+  researchRequest<ShareCapital>(`/api/companies/${encodeURIComponent(ticker)}/share-capital`, { fast: true }),
+);
+
 export async function getShareCapital(ticker: string): Promise<ShareCapital> {
-  return researchRequest<ShareCapital>(`/api/companies/${encodeURIComponent(ticker)}/share-capital`, { fast: true });
+  return readShareCapital(ticker.toUpperCase());
 }

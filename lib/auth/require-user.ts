@@ -7,6 +7,8 @@ import { parseExperienceModeChoice, type ExperienceMode } from '@/lib/ui/experie
 import { parseTextSizeChoice, type TextSize } from '@/lib/ui/text-size';
 import { parseBenchmarkSpec } from '@/lib/portfolio/benchmark-catalog';
 import { parseHomeLayout, serializeHomeLayout } from '@/lib/home/home-layout';
+import { parseSavedStocksSpec, serializeSavedStocksSpec } from '@/lib/search/saved-stocks-spec';
+import { parseViewPrefsSpec, serializeViewPrefsSpec } from '@/lib/ui/view-prefs-spec';
 import { AppError, AuthenticationError } from '@/lib/types/errors';
 import {
   ACCOUNT_PENDING_CODE,
@@ -34,6 +36,10 @@ export type AuthenticatedUser = {
   benchmarkPreference: string | null;
   /** Inicio configurable guardado (spec canónica); null = orden por defecto. */
   homeLayout: string | null;
+  /** Favoritos/recientes/comparador (spec canónica); null = sin definir en cuenta; undefined = corrupto/no disponible. */
+  savedStocks?: string | null;
+  /** Preferencias de vista (spec canónica); null = sin definir o ilegible. */
+  viewPrefs?: string | null;
 };
 
 /**
@@ -88,6 +94,16 @@ const resolveSessionUser = cache(async (): Promise<AuthenticatedUser> => {
       const layout = parseHomeLayout((user as { homeLayout?: unknown }).homeLayout);
       return layout ? serializeHomeLayout(layout) : null;
     })(),
+    savedStocks: (() => {
+      const raw = (user as { savedStocks?: unknown }).savedStocks;
+      if (raw === undefined || raw === null) return null;
+      const parsed = parseSavedStocksSpec(raw);
+      return parsed ? serializeSavedStocksSpec(parsed) : undefined;
+    })(),
+    viewPrefs: (() => {
+      const parsed = parseViewPrefsSpec((user as { viewPrefs?: unknown }).viewPrefs);
+      return parsed ? serializeViewPrefsSpec(parsed) : null;
+    })(),
   };
 });
 
@@ -104,7 +120,7 @@ export async function requireAuthenticatedUser(): Promise<AuthenticatedUser> {
     process.env.NODE_ENV !== 'production' &&
     process.env.APP_ENV === 'test'
   ) {
-    return { id: 'e2e-browser-user', email: 'browser@gerarai.test', name: 'Browser Analyst', username: 'browser_analyst', tradingHorizon: null, experienceMode: null, textSize: null, benchmarkPreference: null, homeLayout: null };
+    return { id: 'e2e-browser-user', email: 'browser@gerarai.test', name: 'Browser Analyst', username: 'browser_analyst', tradingHorizon: null, experienceMode: null, textSize: null, benchmarkPreference: null, homeLayout: null, savedStocks: null, viewPrefs: null };
   }
   return resolveSessionUser();
 }

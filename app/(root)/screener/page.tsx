@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { lastGoodRouteEvidence } from '@/lib/cache/last-good';
-import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
+import ValuationSummaryGrid from '@/components/research/LazyValuationSummaryGrid';
 import { quoteObserved } from '@/lib/market/quote-observed';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
 import CanonicalCutoffLine from '@/components/common/CanonicalCutoffLine';

@@ -1,5 +1,6 @@
 'use server';
 
+import { cache } from 'react';
 import { isQuoteLandingEvent } from '@/lib/news-landing';
 import { BACKEND_PAGE_SIZE, fetchAllBackendPages, type PaginatedBackendResponse } from '@/lib/paginated-backend';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -1019,8 +1020,12 @@ export async function getResearchChangesWorkspace(ticker: string) {
   return { changes, reviews, alerts, decisions, expectations, trades };
 }
 
+const readResearchTtm = cache(async (ticker: string) =>
+  getJson<ResearchTtm | null>(`/api/companies/${encodeURIComponent(ticker)}/ttm`, null),
+);
+
 export async function getResearchTtm(ticker: string) {
-  return getJson<ResearchTtm | null>(`/api/companies/${encodeURIComponent(ticker.toUpperCase())}/ttm`, null);
+  return readResearchTtm(ticker.toUpperCase());
 }
 
 export async function getResearchDebtLeases(ticker: string) {
@@ -1081,11 +1086,15 @@ export async function getResearchFinancialsWorkspace(ticker: string) {
   return { facts, calculatedMetrics, ttm };
 }
 
-export async function getResearchLongTermModel(ticker: string) {
-  return getJson<ResearchLongTermModel | null>(
-    `/api/companies/${encodeURIComponent(ticker.toUpperCase())}/long-term-model`,
+const readResearchLongTermModel = cache(async (ticker: string) =>
+  getJson<ResearchLongTermModel | null>(
+    `/api/companies/${encodeURIComponent(ticker)}/long-term-model`,
     null,
-  );
+  ),
+);
+
+export async function getResearchLongTermModel(ticker: string) {
+  return readResearchLongTermModel(ticker.toUpperCase());
 }
 
 export async function getResearchMoatWorkspace(ticker: string) {

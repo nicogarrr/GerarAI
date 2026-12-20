@@ -69,13 +69,14 @@ import { getLlmSettings } from '@/lib/actions/llm-settings.actions';
 async function openAiMode() {
     render(<ImportImageButton />);
     fireEvent.click(screen.getByRole('button', { name: 'Importar captura' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Con IA (tu clave)' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Con IA (tu clave)' }));
     await screen.findByText(/se enviará a OpenAI · gpt-4\.1-mini con tu clave/);
 }
 async function openAiModeAndUpload() {
     await openAiMode();
     const inputs = document.querySelectorAll('input[type="file"]');
     // gallery (OCR), gallery (IA), cámara (IA): la segunda es la de IA.
+    await waitFor(() => expect(inputs[1]).toBeEnabled());
     fireEvent.change(inputs[1], { target: { files: [new File(['png'], 'ibkr.png', { type: 'image/png' })] } });
 }
 
@@ -99,7 +100,7 @@ describe('importación por captura con LLM (frontend)', () => {
         } as never);
         render(<ImportImageButton />);
         fireEvent.click(screen.getByRole('button', { name: 'Importar captura' }));
-        fireEvent.click(screen.getByRole('radio', { name: 'Con IA (tu clave)' }));
+        fireEvent.click(await screen.findByRole('radio', { name: 'Con IA (tu clave)' }));
         expect(await screen.findByRole('alert')).toHaveTextContent(/tu propia clave de IA y todavía no hay ninguna configurada/);
         expect(screen.getByRole('link', { name: 'Configurar mi clave de IA' })).toHaveAttribute('href', '/settings/ia');
         expect(screen.getByRole('button', { name: /Elegir captura de tu bróker/ })).toBeDisabled();
@@ -209,7 +210,7 @@ it.each([
     previewAction.mockResolvedValueOnce({ ok: true, data: newPreview });
     render(<LocaleProvider locale={locale}><ImportImageButton /></LocaleProvider>);
     fireEvent.click(screen.getByRole('button', { name: t('portfolio.importImage.cta') }));
-    fireEvent.click(screen.getByRole('radio', { name: t('portfolio.importCapture.modeAi') }));
+    fireEvent.click(await screen.findByRole('radio', { name: t('portfolio.importCapture.modeAi') }));
     const [, gallery] = document.querySelectorAll('input[type=file]');
     const upload = (name: string, type = 'image/png') => fireEvent.change(gallery, { target: { files: [new File(['bytes'], name, { type })] } });
     const check = (key: 'warningAck' | 'confirmAck') => screen.getByLabelText(t(`portfolio.importCapture.${key}`));

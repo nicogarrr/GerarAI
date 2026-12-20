@@ -1030,12 +1030,23 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     viewTasks,
     RESEARCH_RENDER_BUDGET_MS,
   );
-  // Panel de vistazo rápido del Resumen (opción 1, 29-oct-2026): modelo,
-  // recompras y directiva vuelan con el resto; su fallo solo omite la fila
-  // del panel, nunca rompe la ficha.
-  const glanceModelPromise = activeView === 'overview' ? withResearchTelemetry('glance-model', () => getResearchLongTermModel(ticker)).catch(() => null) : undefined;
+  // Panel de vistazo rápido del Resumen (opción 1, 29-oct-2026): modelo
+  // reutiliza la lectura ya lanzada en viewByKey ('model'), sin duplicar la
+  // llamada; recompras, directiva y las lecturas solo-ticker vuelan antes de
+  // esperar el snapshot. Su fallo solo omite la fila, nunca rompe la ficha.
+  const overviewModelEntry = activeView === 'overview' ? viewByKey.get('model') : undefined;
+  const glanceModelPromise = activeView === 'overview'
+    ? (overviewModelEntry
+        ? overviewModelEntry.then((settled) => (settled.ok ? (settled.value as ResearchLongTermModel | null) : null))
+        : withResearchTelemetry('glance-model', () => getResearchLongTermModel(ticker)).catch(() => null))
+    : undefined;
   const glanceCapitalPromise = activeView === 'overview' ? getShareCapital(ticker).catch(() => null) : undefined;
   const glanceCredibilityPromise = activeView === 'overview' ? getManagementCredibility(ticker).catch(() => null) : undefined;
+  const overviewOwnershipPromise = activeView === 'overview' ? getOwnershipSignals(ticker).catch(() => null) : undefined;
+  const overviewTtmPromise = activeView === 'overview' ? getResearchTtm(ticker).catch(() => null) : undefined;
+  const overviewKeyStatsPromise = activeView === 'overview' ? getKeyStats(ticker).catch(() => null) : undefined;
+  // Historial de dividendos: solo se pide en las pestañas que lo pintan.
+  const overviewDividendsPromise = activeView === 'overview' ? getCompanyDividends(ticker) : undefined;
   // En master-miss estas promesas no se consumen: el manejador se adjunta
   // EN CREACIÓN, porque un .catch posterior deja ventana de unhandledRejection
   // si rechazan durante los awaits intermedios. La propagación al consumidor
@@ -1045,6 +1056,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   drainRejection(fichaNewsPromise);
   drainRejection(viewPromise);
   drainRejection(viewRestPromise);
+  drainRejection(overviewDividendsPromise);
   let snapshot: Awaited<typeof snapshotPromise>;
   try {
     snapshot = await ssr.measure('snapshot', () => snapshotPromise);
@@ -1174,17 +1186,15 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   }
 
   const company = snapshot.company;
-  // Independent reads start as soon as listing identity is known, not after
-  // market/news/ownership. Rejections are contained at creation.
-  const overviewOwnershipPromise = activeView === 'overview' ? getOwnershipSignals(ticker).catch(() => null) : undefined;
+  // Reads that depend on snapshot fields (in_portfolio, exchange/currency) start
+  // as soon as listing identity is known. Ticker-only reads were hoisted above.
   const overviewHoldingPromise = activeView === 'overview' && snapshot.in_portfolio
     ? getCompanyHolding(ticker).catch(() => ({ status: 'error' as const, message: t('research.fichaHoldingLoadError') })) : undefined;
+  const analystSymbol = quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker;
   const overviewAnalystsPromise = activeView === 'overview'
-    ? getAnalystConsensus(quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker).catch(() => null) : undefined;
-  const overviewTtmPromise = activeView === 'overview' ? getResearchTtm(ticker).catch(() => null) : undefined;
-  const overviewKeyStatsPromise = activeView === 'overview' ? getKeyStats(ticker).catch(() => null) : undefined;
-  // Historial de dividendos: solo se pide en las pestañas que lo pintan.
-  const overviewDividendsPromise = activeView === 'overview' ? getCompanyDividends(ticker) : undefined;
+    ? getAnalystConsensus(analystSymbol).catch(() => null) : undefined;
+  const valuationAnalystsPromise = activeView === 'valuation'
+    ? getAnalystConsensus(analystSymbol).catch(() => null) : undefined;
 
   // Los fallos del seguimiento no bloquean la lectura de la empresa.
   const viewSettled = await ssr.measure('view', () => viewPromise);
@@ -2875,7 +2885,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                       FichaHeaderAnalystBlocks + showAnalystBlocks. */}
                   <FichaHeaderAnalystBlocks
                     activeView={activeView}
-                    analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} initial={overviewAnalystsPromise} quote={headerQuotePromise} /></MobileCollapse></div>}
+                    analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={analystSymbol} currency={company.currency} initial={overviewAnalystsPromise ?? valuationAnalystsPromise} quote={headerQuotePromise} /></MobileCollapse></div>}
                     analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} quote={headerQuotePromise} /></MobileCollapse></div>}
                     dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
                   />

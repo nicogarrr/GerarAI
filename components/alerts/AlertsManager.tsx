@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { usePrivateViewCache } from '@/components/PrivateViewCacheScope';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -18,33 +19,14 @@ import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import { decrementOpenCount, parseOpenAlertsCount } from '@/lib/alerts/badge';
 import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, ALERTS_READ_TIMEOUT_MS, ALERTS_STALE_POLL_MAX, ALERTS_STALE_POLL_MS, alertsStaleUpdating, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
-import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
 import { ruleChannelSummaries, summarizeAlertChannels } from '@/lib/alerts/channel-status';
-import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
 import { InfoTip } from '@/components/ui/info-tip';
 import { parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from '@/components/ui/dialog';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import { Input } from '@/components/ui/input';
-import { TickerSearchInput } from '@/components/search/TickerSearchInput';
-import { Label } from '@/components/ui/label';
+import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import SectionLoadError from '@/components/system/SectionLoadError';
@@ -58,10 +40,23 @@ import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega } from '@/li
 import { alertSkipNote } from '@/lib/alerts/skip-note';
 import { alertPriceView } from '@/lib/alerts/price-view';
 import { AlertsList } from '@/components/alerts/AlertsList';
-import { ALERT_SEVERITIES, DEFAULT_ALERT_SEVERITY, normalizeAlertSeverity, type AlertSeverity } from '@/lib/alerts/severity';
+import { DEFAULT_ALERT_SEVERITY, normalizeAlertSeverity } from '@/lib/alerts/severity';
 import { matchesTickerQuery } from '@/lib/alerts/list-view';
 import { runBulk } from '@/lib/alerts/bulk-run';
 import { researchHref } from '@/lib/research/research-href';
+
+const loadAlertCreateDialog = () => import('@/components/alerts/AlertCreateDialogContent');
+const loadAlertEditDialog = () => import('@/components/alerts/AlertEditDialogContent');
+const loadAlertSnoozeDialog = () => import('@/components/alerts/AlertSnoozeDialogContent');
+const loadAlertAnalysisDialog = () => import('@/components/alerts/AlertAnalysisDialogContent');
+const AlertCreateDialogContent = dynamic(loadAlertCreateDialog, { loading: () => null });
+const AlertEditDialogContent = dynamic(loadAlertEditDialog, { loading: () => null });
+const AlertSnoozeDialogContent = dynamic(loadAlertSnoozeDialog, { loading: () => null });
+const AlertAnalysisDialogContent = dynamic(loadAlertAnalysisDialog, { loading: () => null });
+const AlertBacklogPanel = dynamic(
+    () => import('@/components/alerts/AlertBacklogPanel').then((mod) => mod.AlertBacklogPanel),
+    { loading: () => null },
+);
 
 const isAlertType = (value: string | null | undefined): value is AlertType =>
     value === 'price_above' || value === 'price_below' || value === 'price_change' || value === 'news' || value === 'earnings';
@@ -110,269 +105,6 @@ function observationPrecision(value: number): Intl.NumberFormatOptions {
     return magnitude > 0 && magnitude < 0.0001
         ? { maximumSignificantDigits: 4 }
         : { maximumFractionDigits: 4 };
-}
-
-/**
- * Campos del formulario que comparten el alta y la edición (símbolo, tipo,
- * operador, umbral y prioridad). Los ids se pasan para que cada diálogo
- * conserve sus etiquetas accesibles (`htmlFor`) sin colisiones cuando los
- * dos existen. La prioridad elegida se guarda en la regla y cada disparo
- * la hereda: la bandeja y los contadores leen esa severidad efectiva.
- */
-function AlertFormFields({
-    ids,
-    value,
-    onChange,
-    onQuoteChange,
-}: {
-    ids: { symbol: string; type: string; operator: string; value: string; severity: string };
-    value: CreateAlertInput;
-    onChange: (next: CreateAlertInput) => void;
-    /** Cotización comprobada para el símbolo actual (null = sin precio). */
-    onQuoteChange?: (symbol: string, quote: AlertTickerQuote | null, checked: boolean) => void;
-}) {
-    const ti = useT();
-    const f = useFormat();
-    const [quoteState, setQuoteState] = useState<{
-        symbol: string;
-        loading: boolean;
-        quote: AlertTickerQuote | null;
-    }>({ symbol: '', loading: false, quote: null });
-    const [quoteRetry, setQuoteRetry] = useState(0);
-    const onQuoteChangeRef = useRef(onQuoteChange);
-    // Último callback sin escribir el ref durante el render: este efecto va
-    // declarado antes que el que avisa de la cotización, así que al correr
-    // aquel el ref ya apunta al callback de este commit.
-    useEffect(() => { onQuoteChangeRef.current = onQuoteChange; });
-
-    const cleanSymbol = value.symbol.trim().toUpperCase();
-    const validSymbol = ALERT_SYMBOL_PATTERN.test(cleanSymbol);
-
-    useEffect(() => {
-        const fetchQuote = optionalAction(() => getAlertTickerQuote);
-        if (!validSymbol || !fetchQuote) {
-            return;
-        }
-        let cancelled = false;
-        const timer = setTimeout(() => {
-            setQuoteState({ symbol: cleanSymbol, loading: true, quote: null });
-            Promise.resolve(fetchQuote(cleanSymbol))
-                .then((result) => {
-                    if (cancelled) return;
-                    setQuoteState({ symbol: cleanSymbol, loading: false, quote: result ?? null });
-                })
-                .catch(() => {
-                    if (cancelled) return;
-                    setQuoteState({ symbol: cleanSymbol, loading: false, quote: null });
-                });
-        }, 180);
-        return () => {
-            cancelled = true;
-            clearTimeout(timer);
-        };
-    }, [cleanSymbol, validSymbol, quoteRetry]);
-
-    const currentQuote = validSymbol && quoteState.symbol === cleanSymbol ? quoteState.quote : null;
-    const quoteLoading = validSymbol && quoteState.symbol === cleanSymbol && quoteState.loading;
-    const quoteChecked = validSymbol && quoteState.symbol === cleanSymbol && !quoteState.loading;
-    // El alta necesita saber si hay precio evaluado para ESTE símbolo:
-    // sin este aviso el botón «Crear alerta» no podía distinguir una
-    // cotización cargada de un «Precio actual: N/D».
-    useEffect(() => {
-        onQuoteChangeRef.current?.(cleanSymbol, currentQuote, quoteChecked);
-    }, [cleanSymbol, currentQuote, quoteChecked]);
-
-    const alertTypeLabels: Record<AlertType, string> = {
-        price_above: ti('alerts.types.priceAbove'),
-        price_below: ti('alerts.types.priceBelow'),
-        price_change: ti('alerts.types.priceChange'),
-        news: ti('alerts.types.news'),
-        earnings: ti('alerts.types.earnings'),
-    };
-    return (
-        <>
-            <div>
-                <Label htmlFor={ids.symbol} className="text-gray-300">{ti('alerts.form.symbol')}</Label>
-                <TickerSearchInput
-                    id={ids.symbol}
-                    value={value.symbol}
-                    onValueChange={(symbol) => onChange({ ...value, symbol: symbol.toUpperCase() })}
-                    onSelect={(stock) => onChange({ ...value, symbol: stock.symbol.toUpperCase() })}
-                    placeholder="AAPL"
-                    ariaLabel={ti('alerts.form.symbol')}
-                    className="bg-surface-2 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm w-full"
-                />
-                {validSymbol && (value.type === 'price_above' || value.type === 'price_below' || value.type === 'price_change') ? (
-                    quoteLoading ? (
-                        <p className="mt-1.5 text-sm text-gray-300">{ti('alerts.form.currentPriceLoading')}</p>
-                    ) : currentQuote ? (
-                        <p className="mt-1.5 text-base text-gray-200 tabular-nums">
-                            {ti('alerts.form.currentPriceLabel', {
-                                price: f.formatNumber(currentQuote.price, { maximumFractionDigits: 4 }) + (currentQuote.currency ? ` ${currentQuote.currency}` : ''),
-                            })}
-                            {currentQuote.tradingDate ? (
-                                <span className="text-sm text-gray-400"> · {ti('researchShared.sessionDate', { date: f.formatMarketDate(currentQuote.tradingDate) })}</span>
-                            ) : null}
-                        </p>
-                    ) : quoteChecked ? (
-                        <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-gray-400">
-                            {ti('alerts.form.currentPriceUnavailable')}
-                            <Button type="button" variant="outline" size="sm"
-                                onClick={() => setQuoteRetry((retry) => retry + 1)}
-                                className="min-h-[44px] px-3 text-sm">
-                                {ti('alerts.form.retryQuote')}
-                            </Button>
-                        </p>
-                    ) : null
-                ) : null}
-            </div>
-            <div>
-                <Label htmlFor={ids.type} className="text-gray-300">{ti('alerts.form.type')}</Label>
-                <Select
-                    value={value.type}
-                    onValueChange={(type: AlertType) =>
-                        onChange({
-                            ...value,
-                            type,
-                            // La dirección de price_above/price_below ya la anuncia el
-                            // tipo y el motor evalúa el OPERADOR: sin sincronizarlos se
-                            // guardaba price_below con '>' y la alerta saltaba al revés
-                            // de lo que prometía su etiqueta. En price_change la
-                            // dirección sí la elige el usuario, así que se conserva.
-                            condition: {
-                                ...value.condition,
-                                operator:
-                                    type === 'price_above'
-                                        ? '>'
-                                        : type === 'price_below'
-                                          ? '<'
-                                          : value.condition.operator,
-                            },
-                        })
-                    }
-                >
-                    <SelectTrigger id={ids.type} className="bg-surface-2 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-surface-2 border-gray-600">
-                        {Object.entries(alertTypeLabels).map(([option, label]) => (
-                            <SelectItem key={option} value={option}>{label}</SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            </div>
-            <div>
-                <Label htmlFor={ids.severity} className="text-gray-300">{ti('alerts.form.severity')}</Label>
-                <Select
-                    value={normalizeAlertSeverity(value.severity)}
-                    onValueChange={(severity: AlertSeverity) => onChange({ ...value, severity })}
-                >
-                    <SelectTrigger id={ids.severity} className="bg-surface-2 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-surface-2 border-gray-600">
-                        {ALERT_SEVERITIES.map((severity) => (
-                            <SelectItem key={severity} value={severity}>
-                                {ti(severity === 'critical'
-                                    ? 'alerts.triggered.groupSeverityCritical'
-                                    : severity === 'high'
-                                      ? 'alerts.triggered.groupSeverityHigh'
-                                      : severity === 'medium'
-                                        ? 'alerts.triggered.groupSeverityMedium'
-                                        : 'alerts.triggered.groupSeverityLow')}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <p className="mt-1 text-sm text-gray-400">{ti('alerts.form.severityNote')}</p>
-            </div>
-            {(value.type === 'price_above' || value.type === 'price_below' || value.type === 'price_change') && (
-                <>
-                    {value.type === 'price_change' && (
-                        <div>
-                            <Label htmlFor={ids.operator} className="text-gray-300">{ti('alerts.form.operator')}</Label>
-                            <Select
-                                value={value.condition.operator === '<' ? '<' : '>'}
-                                onValueChange={(operator: CreateAlertInput['condition']['operator']) =>
-                                    onChange({ ...value, condition: { ...value.condition, operator } })
-                                }
-                            >
-                                <SelectTrigger id={ids.operator} className="bg-surface-2 border-gray-600 text-gray-100 h-11 text-base sm:h-9 sm:text-sm">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent className="bg-surface-2 border-gray-600">
-                                    {/* Solo las dos direcciones que la etiqueta sabe pintar
-                                        («mayor/menor a X%»): '>=', '<=' y '==' se disparaban
-                                        bien pero se anunciaban como «menor». */}
-                                    <SelectItem value=">">{ti('alerts.form.operatorGt')}</SelectItem>
-                                    <SelectItem value="<">{ti('alerts.form.operatorLt')}</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    )}
-                    <div>
-                        <Label htmlFor={ids.value} className="text-gray-300">
-                            {value.type === 'price_change' ? ti('alerts.form.valuePercent') : ti('alerts.form.valuePrice')}
-                        </Label>
-                        <Input
-                            id={ids.value}
-                            // type="text" (no "number"): el input numérico rechaza la
-                            // coma decimal, así que un umbral es-ES ("1522,60")
-                            // llegaba vacío a parseLocalizedNumber. inputMode="decimal"
-                            // conserva el teclado numérico en móvil.
-                            type="text"
-                            inputMode="decimal"
-                            value={String(value.condition.value)}
-                            onChange={(event) =>
-                                onChange({ ...value, condition: { ...value.condition, value: event.target.value } })
-                            }
-                            placeholder={value.type === 'price_change' ? ti('alerts.form.percentPlaceholder') : ti('alerts.form.pricePlaceholder')}
-                            className="bg-surface-2 border-gray-600 text-gray-100 tabular-nums h-11 text-base sm:h-9 sm:text-sm"
-                        />
-                        {(value.type === 'price_above' || value.type === 'price_below') && currentQuote ? (
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                                {([-10, -5, 5, 10] as const).map((pct) => {
-                                    const label = (pct > 0 ? '+' : '') + String(pct) + '%';
-                                    const computed = currentQuote.price * (1 + pct / 100);
-                                    // IAW-15: el prefill del umbral usa el formateador compartido
-                                    // (mismo locale que el parser de la entrada: parseLocalizedNumberDetailed
-                                    // acepta los grupos de miles estrictos que emite formatNumber).
-                                    const formatted = f.formatNumber(computed, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                                    return (
-                                        <Button
-                                            key={pct}
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            aria-label={ti('alerts.form.offsetAria', { offset: label })}
-                                            onClick={() =>
-                                                // El atajo fija el umbral respecto al precio actual: su signo
-                                                // decide la dirección. Sin ajustar el tipo, «-10%» con
-                                                // «por encima de» creaba una alerta que ya se cumplía.
-                                                onChange({
-                                                    ...value,
-                                                    type: pct < 0 ? 'price_below' : 'price_above',
-                                                    condition: { ...value.condition, value: formatted },
-                                                })
-                                            }
-                                            className="min-h-[44px] px-3 text-sm tabular-nums"
-                                        >
-                                            {label}
-                                        </Button>
-                                    );
-                                })}
-                            </div>
-                        ) : null}
-                        {value.type !== 'price_change' ? (
-                            <p className="mt-1 text-sm text-gray-400">
-                                {ti('alerts.form.thresholdNote')}
-                            </p>
-                        ) : null}
-                    </div>
-                </>
-            )}
-        </>
-    );
 }
 
 function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_above' }: { userId?: string | null; deliveryChannels?: ReactNode; defaultAlertType?: AlertType }) {
@@ -1843,6 +1575,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     }}>
                     <DialogTrigger asChild>
                         <Button size="sm" disabled={!ready || showingCache}
+                            onPointerDown={() => void loadAlertCreateDialog()}
+                            onFocus={() => void loadAlertCreateDialog()}
                             aria-describedby={!ready || showingCache ? 'alerts-new-disabled-reason' : undefined}
                             title={!ready || showingCache ? ti(showingCache ? 'alerts.newDisabledCached' : 'alerts.newDisabledLoading') : undefined}
                             className="gap-2 min-h-[44px] px-4 text-sm sm:min-h-11">
@@ -1850,71 +1584,29 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             {ti('alerts.new')}
                         </Button>
                     </DialogTrigger>
-                    <DialogContent
-                        className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md"
-                        onEscapeKeyDown={() => { setOpen(false); setCreateError(null); }}
-                    >
-                        <DialogHeader>
-                            <DialogTitle className="text-gray-100">{ti('alerts.create')}</DialogTitle>
-                            <DialogDescription className="text-gray-400">
-                                {ti('alerts.dialog.description')}
-                            </DialogDescription>
-                        </DialogHeader>
-                        <div className="space-y-4 mt-4">
-                            <AlertFormFields
-                                ids={{ symbol: 'symbol', type: 'type', operator: 'operator', value: 'value', severity: 'severity' }}
-                                value={formData}
-                                onChange={setFormData}
-                                onQuoteChange={(symbol, quote, checked) => setCreateQuote((prev) => (
-                                    prev.symbol === symbol && prev.quote === quote && prev.checked === checked
-                                        ? prev
-                                        : { symbol, quote, checked }
-                                ))}
-                            />
-                            <AlertChannelSummary
-                                id="alerts-create-channel-summary"
-                                summary={createSummary}
-                                loadError={channelsLoadError}
-                                alertType={formData.type}
-                                warnNoChannel={createAllOff}
-                                onGoToChannels={goToChannels}
-                                onRetryChannels={retryChannels}
-                            />
-                            {createError ? (
-                                <div
-                                    ref={createErrorRef}
-                                    role="alert"
-                                    tabIndex={-1}
-                                    className="rounded-md border border-gray-600/40 bg-gray-500/10 p-3 text-sm text-gray-300 outline-none"
-                                >
-                                    <p>{createError}</p>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={handleCreateAlert}
-                                        disabled={creating}
-                                        title={creating ? ti('alerts.disabledBusy') : undefined}
-                                        className="mt-2 gap-2 border-gray-600/50 text-gray-300 hover:text-gray-200"
-                                    >
-                                        <RefreshCcw aria-hidden="true" className="h-4 w-4" />
-                                        {cardT('common.actions.retry')}
-                                    </Button>
-                                </div>
-                            ) : null}
-                            {createQuoteMissing ? (
-                                <p id="alerts-create-quote-required" role="status" className="text-sm text-gray-300">
-                                    {ti('alerts.form.priceQuoteRequired')}
-                                </p>
-                            ) : null}
-                            <Button onClick={handleCreateAlert} disabled={creating || createQuoteMissing} aria-busy={creating}
-                                aria-describedby={createQuoteMissing ? 'alerts-create-quote-required' : createAllOff || channelsUnknown ? 'alerts-create-channel-summary' : undefined}
-                                title={creating ? ti('alerts.disabledBusy') : createQuoteMissing ? ti('alerts.form.priceQuoteRequired') : undefined}
-                                className="w-full min-h-[44px] text-sm">
-                                {ti('alerts.create')}
-                            </Button>
-                        </div>
-                    </DialogContent>
+                    {!showingCache && open ? (
+                        <AlertCreateDialogContent
+                            formData={formData}
+                            setFormData={setFormData}
+                            onQuoteChange={(symbol, quote, checked) => setCreateQuote((prev) => (
+                                prev.symbol === symbol && prev.quote === quote && prev.checked === checked
+                                    ? prev
+                                    : { symbol, quote, checked }
+                            ))}
+                            createSummary={createSummary}
+                            channelsLoadError={channelsLoadError}
+                            createAllOff={createAllOff}
+                            channelsUnknown={channelsUnknown}
+                            createError={createError}
+                            createErrorRef={createErrorRef}
+                            creating={creating}
+                            createQuoteMissing={createQuoteMissing}
+                            onClose={() => { setOpen(false); setCreateError(null); }}
+                            onCreate={handleCreateAlert}
+                            onGoToChannels={goToChannels}
+                            onRetryChannels={retryChannels}
+                        />
+                    ) : null}
                 </Dialog>
 
                 <Dialog open={!showingCache && editing !== null} onOpenChange={(next) => {
@@ -1924,113 +1616,39 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             setEditError(null);
                         }
                     }}>
-                    <DialogContent
-                        className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-md"
-                        onEscapeKeyDown={() => { setEditing(null); setEditData(null); setEditError(null); }}
-                    >
-                        <DialogHeader>
-                            <DialogTitle className="text-gray-100">{ti('alerts.edit.title')}</DialogTitle>
-                            <DialogDescription className="text-gray-400">
-                                {editing ? getAlertLabel(editing) : ''}
-                            </DialogDescription>
-                        </DialogHeader>
-                        {editData ? (
-                            <div className="space-y-4 mt-4">
-                                <AlertFormFields
-                                    ids={{ symbol: 'edit-symbol', type: 'edit-type', operator: 'edit-operator', value: 'edit-value', severity: 'edit-severity' }}
-                                    value={editData}
-                                    onChange={setEditData}
-                                />
-                                <AlertChannelSummary
-                                    id="alerts-edit-channel-summary"
-                                    summary={editSummary}
-                                    loadError={channelsLoadError}
-                                    alertType={editData.type}
-                                    warnNoChannel={false}
-                                    onGoToChannels={goToChannels}
-                                    onRetryChannels={retryChannels}
-                                />
-                                {editError ? (
-                                    <div
-                                        ref={editErrorRef}
-                                        role="alert"
-                                        tabIndex={-1}
-                                        className="rounded-md border border-gray-600/40 bg-gray-500/10 p-3 text-sm text-gray-300 outline-none"
-                                    >
-                                        {editError}
-                                    </div>
-                                ) : null}
-                                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => { setEditing(null); setEditData(null); setEditError(null); }}
-                                        className="min-h-[44px] sm:min-h-0"
-                                    >
-                                        {cardT('common.actions.cancel')}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        onClick={handleUpdateAlert}
-                                        disabled={saving}
-                                        aria-busy={saving}
-                                        aria-describedby={channelsUnknown ? 'alerts-edit-channel-summary' : undefined}
-                                        title={saving ? ti('alerts.disabledBusy') : undefined}
-                                        className="min-h-[44px] sm:min-h-0"
-                                    >
-                                        {cardT('common.actions.save')}
-                                    </Button>
-                                </div>
-                            </div>
-                        ) : null}
-                    </DialogContent>
+                    {!showingCache && editing !== null ? (
+                        <AlertEditDialogContent
+                            titleDescription={getAlertLabel(editing)}
+                            editData={editData}
+                            setEditData={setEditData}
+                            editSummary={editSummary}
+                            channelsLoadError={channelsLoadError}
+                            channelsUnknown={channelsUnknown}
+                            editError={editError}
+                            editErrorRef={editErrorRef}
+                            saving={saving}
+                            onClose={() => { setEditing(null); setEditData(null); setEditError(null); }}
+                            onSave={handleUpdateAlert}
+                            onGoToChannels={goToChannels}
+                            onRetryChannels={retryChannels}
+                        />
+                    ) : null}
                 </Dialog>
 
                 <Dialog open={!showingCache && snoozeTarget !== null} onOpenChange={(next) => {
                         if (!next) setSnoozeTarget(null);
                     }}>
-                    <DialogContent className="surface-card bg-surface-1 border-gray-700 w-[calc(100vw-2rem)] sm:max-w-md">
-                        <DialogHeader>
-                            <DialogTitle className="text-gray-100">{ti('alerts.snooze.title')}</DialogTitle>
-                            <DialogDescription className="text-gray-400">
-                                {snoozeTarget ? getAlertLabel(snoozeTarget) : ''}
-                            </DialogDescription>
-                        </DialogHeader>
-                        <div className="space-y-4 mt-4">
-                            <div>
-                                <Label htmlFor="snooze-until" className="text-gray-300">{ti('alerts.snooze.until')}</Label>
-                                <Input
-                                    id="snooze-until"
-                                    type="date"
-                                    min={localDateAfter(0)}
-                                    value={snoozeDate}
-                                    onChange={(event) => setSnoozeDate(event.target.value)}
-                                    className="bg-surface-2 border-gray-600 text-gray-100 tabular-nums h-11 text-base sm:h-9 sm:text-sm"
-                                />
-                                <p className="mt-1 text-sm text-gray-400">{ti('alerts.snooze.note')}</p>
-                            </div>
-                            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => setSnoozeTarget(null)}
-                                    className="min-h-[44px] sm:min-h-0"
-                                >
-                                    {cardT('common.actions.cancel')}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    onClick={() => void handleSnooze()}
-                                    disabled={snoozing !== null}
-                                    aria-busy={snoozing !== null}
-                                    title={snoozing !== null ? ti('alerts.disabledBusy') : undefined}
-                                    className="min-h-[44px] sm:min-h-0"
-                                >
-                                    {ti('alerts.snooze.confirm')}
-                                </Button>
-                            </div>
-                        </div>
-                    </DialogContent>
+                    {!showingCache && snoozeTarget !== null ? (
+                        <AlertSnoozeDialogContent
+                            titleDescription={getAlertLabel(snoozeTarget)}
+                            minDate={localDateAfter(0)}
+                            snoozeDate={snoozeDate}
+                            setSnoozeDate={setSnoozeDate}
+                            snoozing={snoozing !== null}
+                            onClose={() => setSnoozeTarget(null)}
+                            onConfirm={() => void handleSnooze()}
+                        />
+                    ) : null}
                 </Dialog>
             </div>
 
@@ -2409,75 +2027,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     setAnalysisError(null);
                 }
             }}>
-                <DialogContent className="surface-card bg-surface-1 border-gray-700 max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle className="text-gray-100">{ti('alerts.triggered.analysisTitle')}</DialogTitle>
-                        <DialogDescription className="text-gray-400">
-                            {analysisTarget ? alertCardCopy(analysisTarget, cardT, cardLocale).heading : ''}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 mt-2">
-                        {analysisLoading ? (
-                            <p className="text-sm text-gray-400">{ti('alerts.triggered.analysisLoading')}</p>
-                        ) : analysisError ? (
-                            <p role="alert" className="text-sm text-gray-400">{analysisError}</p>
-                        ) : !analysisData || analysisData.versions.length === 0 ? (
-                            <p className="text-sm text-gray-400">{ti('alerts.triggered.analysisEmpty')}</p>
-                        ) : (
-                            <div className="space-y-4">
-                                {analysisData.versions.map((version) => (
-                                    <div key={version.id} className="space-y-3 rounded-lg border border-gray-700/60 bg-surface-2 p-3">
-                                        {version.sections.map((section, idx) => (
-                                            <div key={`${version.id}-${section.key}-${idx}`} className="space-y-1">
-                                                <p className="text-sm font-semibold text-gray-300">
-                                                    {section.key}
-                                                </p>
-                                                <p className="text-sm text-gray-200 whitespace-pre-wrap">{section.body}</p>
-                                            </div>
-                                        ))}
-                                        {version.citations.length > 0 ? (
-                                            <div className="space-y-1.5 border-t border-gray-700/60 pt-2">
-                                                <p className="text-sm font-semibold text-gray-300">
-                                                    {ti('alerts.triggered.analysisCitations')}
-                                                </p>
-                                                {version.citations.map((citation) => (
-                                                    <div key={citation.id} className="text-sm text-gray-200 space-y-0.5">
-                                                        <p className="font-medium text-teal-300">
-                                                            {citation.source} · {citation.as_of}
-                                                        </p>
-                                                        <p className="text-gray-400">{citation.excerpt}</p>
-                                                        {/^https?:\/\//i.test(citation.url) ? (
-                                                            <a
-                                                                href={citation.url}
-                                                                rel="noopener noreferrer"
-                                                                target="_blank"
-                                                                className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0"
-                                                            >
-                                                                {ti('alerts.triggered.openDocument')}
-                                                            </a>
-                                                        ) : null}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        ) : null}
-                                        {version.missing_data.length > 0 ? (
-                                            <div className="space-y-1 border-t border-gray-700/60 pt-2">
-                                                <p className="text-sm font-semibold text-gray-300">
-                                                    {ti('alerts.triggered.analysisMissingData')}
-                                                </p>
-                                                <ul className="list-disc pl-4 text-sm text-gray-300 space-y-0.5">
-                                                    {version.missing_data.map((entry, idx) => (
-                                                        <li key={idx}>{entry}</li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        ) : null}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </DialogContent>
+                {analysisTarget !== null ? (
+                    <AlertAnalysisDialogContent
+                        heading={alertCardCopy(analysisTarget, cardT, cardLocale).heading}
+                        analysisLoading={analysisLoading}
+                        analysisError={analysisError}
+                        analysisData={analysisData}
+                    />
+                ) : null}
             </Dialog>
             <ConfirmDialog
                 open={!showingCache && confirmAlert !== null}

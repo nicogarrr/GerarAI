@@ -40,8 +40,12 @@ function applyLists(lists: SavedStocksLists): void {
     saveCompareStocks(stocksFromSymbols(lists.compare, loadCompareStocks()));
 }
 
-/** Arranca la sincronización; devuelve el unsubscribe. */
-export function startSavedStocksSync(): () => void {
+const EMPTY_SAVED_STOCKS_SPEC = 'v1|F:|R:|C:';
+
+/** Arranca la sincronización; devuelve el unsubscribe.
+ *  Si `initialSpec` llega ya leído del layout SSR (`string` o `null` = vacío),
+ *  hidrata sin lanzar la Server Action `getSavedStocksSpec` al montar. */
+export function startSavedStocksSync(initialSpec?: string | null): () => void {
     let cancelled = false;
     let ready = false;
     let pushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -77,21 +81,36 @@ export function startSavedStocksSync(): () => void {
         pushTimer = setTimeout(() => { void push(); }, 800);
     }
 
-    void (async () => {
-        const remote = await getSavedStocksSpec().catch(() => null);
-        if (cancelled || !remote || remote.status === 'unavailable') return;
-        if (remote.status === 'loaded') {
-            const account = parseSavedStocksSpec(remote.spec);
-            if (!account) return;
-            lastPushed = remote.spec;
-            applyLists(mergeSavedStocksLists(localLists(), account));
-            ready = true;
-            void push();
-        } else if (remote.status === 'empty') {
-            ready = true;
-            pushSoon();
+    function hydrateLoaded(spec: string): void {
+        const account = parseSavedStocksSpec(spec);
+        if (!account) return;
+        lastPushed = spec;
+        applyLists(mergeSavedStocksLists(localLists(), account));
+        ready = true;
+        void push();
+    }
+
+    function hydrateEmpty(): void {
+        ready = true;
+        const current = serializeSavedStocksSpec(localLists());
+        if (current === EMPTY_SAVED_STOCKS_SPEC) {
+            lastPushed = EMPTY_SAVED_STOCKS_SPEC;
+            return;
         }
-    })();
+        pushSoon();
+    }
+
+    if (initialSpec !== undefined) {
+        if (initialSpec === null) hydrateEmpty();
+        else hydrateLoaded(initialSpec);
+    } else {
+        void (async () => {
+            const remote = await getSavedStocksSpec().catch(() => null);
+            if (cancelled || !remote || remote.status === 'unavailable') return;
+            if (remote.status === 'loaded') hydrateLoaded(remote.spec);
+            else if (remote.status === 'empty') hydrateEmpty();
+        })();
+    }
     const unsubscribe = subscribeSavedStocks(pushSoon);
     return () => {
         cancelled = true;

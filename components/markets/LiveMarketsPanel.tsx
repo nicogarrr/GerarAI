@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InfoTip } from '@/components/ui/info-tip';
 import { PlainSummary } from '@/components/ui/experience-mode';
 import { RefreshCcw } from 'lucide-react';
@@ -371,78 +371,131 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                 {TABS.map((tab) => {
                     const entry = cache[tab.key];
                     const attempted = failedGroups.has(tab.key);
-                    // Sin foto pero con intento fallido y datos en otra
-                    // pestaña: filas N/D con identidad, como un grupo vacío.
-                    // Sin ningún dato en el panel manda el aviso de proveedor.
-                    const showRows = Boolean(entry) || (attempted && hasAnyData);
-                    const allRows = showRows ? resolveGroupRows(tab.key, entry?.quotes ?? []) : [];
-                    const needle = query.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                    const rows = needle
-                        ? allRows.filter(({ spec }) => {
-                            const haystack = `${t(LIVE_QUOTE_INSTRUMENT_KEYS[spec.nameKey])} ${spec.symbol}`
-                                .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                            return haystack.includes(needle);
-                        })
-                        : allRows;
-                    const tableLabel = t('markets.live.tableCaption', { group: t(tab.label) });
-                    const groupFetchedAt = entry && validTime(entry.fetchedAt) ? entry.fetchedAt : 0;
+                    const loading = loadingGroups.has(tab.key);
                     return (
                         <TabsContent key={tab.key} value={tab.key}>
-                            <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p><p>{t('markets.live.footer')}</p></InfoTip></span>
-                            {tab.key === 'divisa' ? (
-                                <div className="mb-3">
-                                    <PlainSummary nextStep={t('markets.live.fxNext')}>
-                                        {/* La cifra en lenguaje llano es la de la fila
-                                            EUR/USD (referencia BCE), nunca un ejemplo
-                                            fijo: sin referencia no se pinta ninguna cifra. */}
-                                        {(() => {
-                                            const eurUsd = entry?.quotes.find(
-                                                (quote) => quote?.symbol === 'EURUSD=X' && quote.source === 'ecb-reference' && quote.referenceDate,
-                                            );
-                                            return eurUsd?.referenceDate
-                                                ? t('markets.live.fxPlain', {
-                                                    rate: formatNumber(eurUsd.price, { minimumFractionDigits: 4, maximumFractionDigits: 4 }, undefined, locale),
-                                                    date: dayFormatter.format(new Date(`${eurUsd.referenceDate}T12:00:00Z`)),
-                                                })
-                                                : t('markets.live.fxPlainNoData');
-                                        })()}
-                                    </PlainSummary>
-                                </div>
-                            ) : null}
-                            {!entry && loadingGroups.has(tab.key) ? (
-                                <p role="status" className="py-2 text-sm text-gray-400">{t('common.states.loading')}</p>
-                            ) : showRows && needle && rows.length === 0 ? (
-                                <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.searchEmpty', { query: query.trim() })}</p>
-                            ) : showRows && !rows.some(({ quote }) => quote !== null) ? (
-                                <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.groupEmpty')}</p>
-                            ) : null}
-                            {rows.length > 0 ? (
-                                <OverflowScrollRegion label={tableLabel}>
-                                    <table className="w-full text-sm">
-                                        {/* Caption y cabeceras solo para lectores de pantalla: la tabla
-                                            no tenía nombre ni cabeceras de columna, y un lector leía
-                                            números sueltos sin saber qué eran. sr-only: el diseño visual
-                                            no cambia. */}
-                                        <caption className="sr-only">{tableLabel}</caption>
-                                        <thead className="sr-only">
-                                            <tr>
-                                                <th scope="col">{t('markets.live.columns.instrument')}</th>
-                                                <th scope="col">{t('markets.live.columns.price')}</th>
-                                                <th scope="col">{t('markets.live.columns.change')}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {rows.map(({ spec, quote }) => (
-                                                <QuoteRow key={spec.symbol} spec={spec} quote={quote} fetchedAt={groupFetchedAt} nowMs={nowMs} />
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </OverflowScrollRegion>
+                            {tab.key === active ? (
+                                <ActiveMarketTabContent
+                                    tab={tab}
+                                    entry={entry}
+                                    attempted={attempted}
+                                    loading={loading}
+                                    hasAnyData={hasAnyData}
+                                    query={query}
+                                    nowMs={nowMs}
+                                    locale={locale}
+                                    dayFormatter={dayFormatter}
+                                />
                             ) : null}
                         </TabsContent>
                     );
                 })}
             </Tabs>
         </div>
+    );
+}
+
+function ActiveMarketTabContent({
+    tab,
+    entry,
+    attempted,
+    loading,
+    hasAnyData,
+    query,
+    nowMs,
+    locale,
+    dayFormatter,
+}: {
+    tab: (typeof TABS)[number];
+    entry: LiveGroupsCache[LiveQuoteKind];
+    attempted: boolean;
+    loading: boolean;
+    hasAnyData: boolean;
+    query: string;
+    nowMs: number | null;
+    locale: ReturnType<typeof useLocale>;
+    dayFormatter: Intl.DateTimeFormat;
+}) {
+    const t = useT();
+    // Sin foto pero con intento fallido y datos en otra pestaña: filas N/D con
+    // identidad, como un grupo vacío. Sin ningún dato en el panel manda el aviso.
+    const showRows = Boolean(entry) || (attempted && hasAnyData);
+    const allRows = useMemo(
+        () => (showRows ? resolveGroupRows(tab.key, entry?.quotes ?? []) : []),
+        [showRows, tab.key, entry?.quotes],
+    );
+    const normalizedRows = useMemo(
+        () => allRows.map((row) => ({
+            ...row,
+            haystack: `${t(LIVE_QUOTE_INSTRUMENT_KEYS[row.spec.nameKey])} ${row.spec.symbol}`
+                .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
+        })),
+        [allRows, t],
+    );
+    const needle = useMemo(
+        () => query.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
+        [query],
+    );
+    const rows = useMemo(
+        () => (needle ? normalizedRows.filter(({ haystack }) => haystack.includes(needle)) : normalizedRows),
+        [normalizedRows, needle],
+    );
+    const tableLabel = t('markets.live.tableCaption', { group: t(tab.label) });
+    const groupFetchedAt = entry && validTime(entry.fetchedAt) ? entry.fetchedAt : 0;
+
+    return (
+        <>
+            <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p><p>{t('markets.live.footer')}</p></InfoTip></span>
+            {tab.key === 'divisa' ? (
+                <div className="mb-3">
+                    <PlainSummary nextStep={t('markets.live.fxNext')}>
+                        {/* La cifra en lenguaje llano es la de la fila
+                            EUR/USD (referencia BCE), nunca un ejemplo
+                            fijo: sin referencia no se pinta ninguna cifra. */}
+                        {(() => {
+                            const eurUsd = entry?.quotes.find(
+                                (quote) => quote?.symbol === 'EURUSD=X' && quote.source === 'ecb-reference' && quote.referenceDate,
+                            );
+                            return eurUsd?.referenceDate
+                                ? t('markets.live.fxPlain', {
+                                    rate: formatNumber(eurUsd.price, { minimumFractionDigits: 4, maximumFractionDigits: 4 }, undefined, locale),
+                                    date: dayFormatter.format(new Date(`${eurUsd.referenceDate}T12:00:00Z`)),
+                                })
+                                : t('markets.live.fxPlainNoData');
+                        })()}
+                    </PlainSummary>
+                </div>
+            ) : null}
+            {!entry && loading ? (
+                <p role="status" className="py-2 text-sm text-gray-400">{t('common.states.loading')}</p>
+            ) : showRows && needle && rows.length === 0 ? (
+                <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.searchEmpty', { query: query.trim() })}</p>
+            ) : showRows && !rows.some(({ quote }) => quote !== null) ? (
+                <p role="status" className="py-2 text-sm text-gray-400">{t('markets.live.groupEmpty')}</p>
+            ) : null}
+            {rows.length > 0 ? (
+                <OverflowScrollRegion label={tableLabel}>
+                    <table className="w-full text-sm">
+                        {/* Caption y cabeceras solo para lectores de pantalla: la tabla
+                            no tenía nombre ni cabeceras de columna, y un lector leía
+                            números sueltos sin saber qué eran. sr-only: el diseño visual
+                            no cambia. */}
+                        <caption className="sr-only">{tableLabel}</caption>
+                        <thead className="sr-only">
+                            <tr>
+                                <th scope="col">{t('markets.live.columns.instrument')}</th>
+                                <th scope="col">{t('markets.live.columns.price')}</th>
+                                <th scope="col">{t('markets.live.columns.change')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map(({ spec, quote }) => (
+                                <QuoteRow key={spec.symbol} spec={spec} quote={quote} fetchedAt={groupFetchedAt} nowMs={nowMs} />
+                            ))}
+                        </tbody>
+                    </table>
+                </OverflowScrollRegion>
+            ) : null}
+        </>
     );
 }

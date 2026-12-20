@@ -58,4 +58,22 @@ describe('account sync requires a successful read', () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(write).toHaveBeenLastCalledWith('v1|F:MSFT|R:|C:');
     });
+
+    it('hydrates from SSR initialSpec without calling getSavedStocksSpec', async () => {
+        favorites('AAPL');
+        stop = startSavedStocksSync('v1|F:MSFT|R:|C:');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(read).not.toHaveBeenCalled();
+        expect(write).toHaveBeenCalledExactlyOnceWith('v1|F:AAPL,MSFT|R:|C:');
+    });
+
+    it('skips mount GET and empty initial write when SSR initialSpec is null and local is empty', async () => {
+        stop = startSavedStocksSync(null);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(read).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
+        favorites('NVDA');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(write).toHaveBeenCalledExactlyOnceWith('v1|F:NVDA|R:|C:');
+    });
 });

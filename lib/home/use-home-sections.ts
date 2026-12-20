@@ -20,6 +20,7 @@ import { sectionErrorKey } from '@/lib/section-error';
 import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import type { AlertChannelSummary } from '@/lib/alerts/channel-status';
 import type { OpenAlertsCount } from '@/lib/alerts/badge';
+import { publishInboxCount } from '@/lib/alerts/inbox';
 import {
     isAlertsSection,
     isPortfolioSection,
@@ -171,7 +172,7 @@ const OPPORTUNITIES_GATE_CAP_MS = 1_500;
  * con su llegada tardía porque sus filas exigen la sección resuelta.
  * Las lecturas primarias normales resuelven muy por debajo del tope.
  */
-export const FIRST_SNAPSHOT_CAP_MS = 3_000;
+export const FIRST_SNAPSHOT_CAP_MS = 1_000;
 
 /** Lecturas que forman la primera foto: alimentan titular y contadores. */
 type PrimarySectionKey = 'portfolio' | 'alerts' | 'watchlist' | 'thesis';
@@ -498,6 +499,9 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
                 // un fallo nunca pisa el último dato bueno.
                 lastGoodAlerts.current = { data: result.data, fetchedAt: new Date().toISOString() };
                 writeCachedAlerts(userId, result.data);
+                // Reutiliza el openCount ya leído en /inicio para que la
+                // campana de cabecera no dispare un GET /api/alerts/badge extra.
+                if (result.data.openCount) publishInboxCount(result.data.openCount);
             }
             publishPrimary('alerts', firstLoad, () => {
                 if (!result.error) {

@@ -19,6 +19,9 @@ const STORED_COUNT_TTL_MS = 30 * 60_000;
 /** Reintento corto tras un fallo transitorio, sin esperar al minuto. */
 const RETRY_MS = 8_000;
 const MAX_QUICK_RETRIES = 2;
+/** En /inicio el dato de la campana llega desde /api/home/alerts; si no llega
+ *  a tiempo (sección oculta o lente), se lanza el GET de respaldo pasado este plazo. */
+const HOME_BADGE_FALLBACK_MS = 3_500;
 
 /**
  * Último conteo bueno de ESTE usuario en esta pestaña. Al recargar, el
@@ -89,7 +92,9 @@ export default function HeaderAlertsLink(props: HeaderAlertsLinkProps) {
 function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
     const t = useT();
     const { formatNumber } = useFormat();
-    const current = usePathname() === '/alerts';
+    const pathname = usePathname();
+    const current = pathname === '/alerts';
+    const onHome = pathname === '/inicio';
     // undefined = aún sin lectura viva (manda la copia guardada);
     // null = conteo retirado expresamente (401 o publicación nula),
     // que también debe ocultar la copia guardada.
@@ -198,25 +203,40 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
 
     useEffect(() => {
         let mounted = true;
+        let homeFallbackTimer: number | null = null;
+        const listenInbox = current || onHome;
+        const clearHomeFallback = () => {
+            if (homeFallbackTimer !== null) {
+                window.clearTimeout(homeFallbackTimer);
+                homeFallbackTimer = null;
+            }
+        };
         const receive = (event: Event) => {
-            if (!current) return;
-            // La bandeja publica: su total manda y la lectura de la
-            // campana en vuelo se cancela, para que una respuesta tardía
-            // no sustituya un total más reciente después de actuar.
+            if (!listenInbox) return;
+            const parsed = parseOpenAlertsCount((event as CustomEvent<unknown>).detail);
+            if (!current && !parsed) return;
+            // La bandeja (o /api/home/alerts en /inicio) publica: su total
+            // manda y la lectura de la campana en vuelo o pendiente se cancela.
             inboxPublished.current = true;
+            clearHomeFallback();
             readVersion.current += 1;
             cancelRead.current?.();
             cancelRead.current = null;
             quickRetries.current = 0;
-            applyCount(parseOpenAlertsCount((event as CustomEvent<unknown>).detail));
+            applyCount(parsed);
         };
-        if (current) window.addEventListener(ALERT_INBOX_COUNT, receive);
-        else inboxPublished.current = false;
-        // Fuera de /alerts y dentro hasta que la bandeja publica: la
-        // misma lectura del open-count. Al entrar se conserva el último
-        // valor bueno mientras llega (no desaparece calculando) y la
-        // publicación de la bandeja lo sustituye en cuanto llega.
-        queueMicrotask(() => { if (mounted && !inboxPublished.current) void refresh(); });
+        if (listenInbox) window.addEventListener(ALERT_INBOX_COUNT, receive);
+        inboxPublished.current = false;
+        if (onHome) {
+            homeFallbackTimer = window.setTimeout(() => {
+                homeFallbackTimer = null;
+                if (mounted && !inboxPublished.current) void refresh();
+            }, HOME_BADGE_FALLBACK_MS);
+        } else {
+            // Fuera de /alerts (y /inicio) y dentro hasta que la bandeja publica:
+            // la misma lectura del open-count.
+            queueMicrotask(() => { if (mounted && !inboxPublished.current) void refresh(); });
+        }
         // El navegador puede emitir focus y visibilitychange en cualquier
         // orden, incluso tras completar la primera respuesta. Agrupar solo
         // ese retorno: el refresco posterior a una acción nunca pasa por aquí.
@@ -244,6 +264,7 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
         window.addEventListener('focus', onVisible);
         return () => {
             mounted = false;
+            clearHomeFallback();
             readVersion.current += 1;
             cancelRead.current?.();
             cancelRead.current = null;
@@ -255,7 +276,7 @@ function AccountAlertsLink({ label, userId }: HeaderAlertsLinkProps) {
             window.removeEventListener('focus', onVisible);
             window.removeEventListener(ALERT_INBOX_COUNT, receive);
         };
-    }, [applyCount, current, refresh]);
+    }, [applyCount, current, onHome, refresh]);
 
     const badge = badgeLabel(count);
     // Concordancia por cifra: «1 eventos por revisar de 1 eventos

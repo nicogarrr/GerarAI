@@ -1,6 +1,6 @@
 import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
-import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
+import ValuationSummaryGrid from '@/components/research/LazyValuationSummaryGrid';
 import { watchlistSummaryQuotes } from '@/lib/watchlist/summary-quotes';
 import { InfoTip } from '@/components/ui/info-tip';
 import { AdvancedDetail, BeginnerNote, PlainSummary } from '@/components/ui/experience-mode';

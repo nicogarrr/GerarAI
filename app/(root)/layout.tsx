@@ -39,7 +39,12 @@ export const revalidate = 0;
 // muestra "No se pudo completar la respuesta". 60 s es el maximo del plan Hobby.
 export const maxDuration = 60;
 
-async function getLayoutUser(): Promise<User & { experienceMode: ExperienceMode | null; textSize: TextSize | null }> {
+async function getLayoutUser(): Promise<User & {
+    experienceMode: ExperienceMode | null;
+    textSize: TextSize | null;
+    savedStocks?: string | null;
+    viewPrefs?: string | null;
+}> {
     try {
         const user = await requireAuthenticatedUser();
         return {
@@ -48,6 +53,8 @@ async function getLayoutUser(): Promise<User & { experienceMode: ExperienceMode 
             email: user.email ?? '',
             experienceMode: user.experienceMode ?? null,
             textSize: user.textSize ?? null,
+            savedStocks: user.savedStocks,
+            viewPrefs: user.viewPrefs,
         };
     } catch (error) {
         // Cuenta pending/rejected con sesión viva: pantalla de estado honesta.
@@ -151,7 +158,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
             <BottomNav />
             {/* Bandeja persistente del comparador: sobrevive a navegar y
                 recargar; solo aparece si hay empresas marcadas. */}
-            <CompareTray />
+            <CompareTray initialSavedStocks={user.savedStocks} initialViewPrefs={user.viewPrefs} />
             <ScrollPreserver />
             <InAppHistoryTracker />
             {/* Cerebro global: una sola instancia para toda la app, con

@@ -25,7 +25,7 @@ describe('captura de cartera', () => {
     it('no guarda al subir ni antes de seleccionar instrumento y revisar', async () => {
         render(<ImportImageButton />);
         fireEvent.click(screen.getByRole('button', {name:'Importar captura'}));
-        fireEvent.change(screen.getByLabelText('Elegir captura'), {target:{files:[new File(['png'], 'test.png', {type:'image/png'})]}});
+        fireEvent.change(await screen.findByLabelText('Elegir captura'), {target:{files:[new File(['png'], 'test.png', {type:'image/png'})]}});
         await waitFor(() => expect(previewPortfolioImage).toHaveBeenCalled());
         await screen.findByText('Leído: ASTS 12 USD');
         expect(screen.getByRole('button', {name:'Consultar precios y revisar'})).toBeDisabled();
@@ -44,7 +44,7 @@ describe('captura de cartera', () => {
         vi.mocked(reviewPortfolioImage).mockClear();
         render(<ImportImageButton />);
         fireEvent.click(screen.getByRole('button', {name:'Importar captura'}));
-        fireEvent.change(screen.getByLabelText('Elegir captura'), {target:{files:[new File(['png'], 'test.png', {type:'image/png'})]}});
+        fireEvent.change(await screen.findByLabelText('Elegir captura'), {target:{files:[new File(['png'], 'test.png', {type:'image/png'})]}});
         await screen.findByText('Leído: ASTS 12 USD');
         expect(screen.getByText(/Falta: 1 fila sin instrumento elegido/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', {name:'Buscar instrumento'}));
@@ -70,7 +70,7 @@ describe('captura de cartera', () => {
         vi.mocked(previewPortfolioImage).mockResolvedValueOnce({ ok: false, error: 'No se pudo leer la captura. Prueba con un recorte más nítido o importa un fichero' } as never);
         render(<ImportImageButton />);
         fireEvent.click(screen.getByRole('button', {name:'Importar captura'}));
-        fireEvent.change(screen.getByLabelText('Elegir captura'), {target:{files:[new File(['png'], 'test.png', {type:'image/png'})]}});
+        fireEvent.change(await screen.findByLabelText('Elegir captura'), {target:{files:[new File(['png'], 'test.png', {type:'image/png'})]}});
         expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo leer la captura. Prueba con un recorte más nítido');
     });
     it('en inglés, los avisos de fichero y de filas pendientes salen en inglés', () => {

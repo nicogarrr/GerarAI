@@ -253,7 +253,7 @@ export function sanitizeSnapshotHtml(html: string, doc: Document): string {
         }
     }
     const holder = doc.createElement('div');
-    holder.appendChild(root.cloneNode(true));
+    holder.appendChild(root);
     return holder.innerHTML;
 }
 
