@@ -44,6 +44,7 @@ import type { GlossaryKey } from '@/lib/glossary';
 import { thesisCatalystLabel, upcomingCatalysts } from '@/lib/research/catalyst-label';
 import { modelIsPublishable } from '@/lib/research/coverage-state';
 import { isPlaceholderThesisText } from '@/lib/research/thesis-placeholder';
+import { thesisIsWithheld } from '@/lib/research/thesis-publication';
 
 const STATUS_KEYS: Record<string, TranslationKey> = {
   final: 'research.memo.statusFinal', draft: 'research.memo.statusDraft', review: 'research.memo.statusReview',
@@ -276,7 +277,9 @@ export default function ThesisMemo({
   // (guardado o cotización de la ficha), repetirlo contradice la propia
   // pantalla y alternaba con el veredicto de la tarjeta de decisión.
   const hasModelPrice = typeof modelPrice === 'number' && Number.isFinite(modelPrice) && modelPrice > 0;
+  const withheld = thesisIsWithheld(thesis);
   const ratingBadge = cashBurn ? t('researchShared.cashBurn.badge')
+    : withheld ? null
     : modelBlocked ? t('research.memo.insufficientData')
     : thesis.rating === 'incomplete_price' && hasModelPrice ? null
     : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumFallback(thesis.rating);
@@ -321,7 +324,11 @@ export default function ThesisMemo({
         </p>
       ) : null}
 
-      {thesis.status === 'final' ? (
+      {withheld ? (
+        <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 px-3 py-2 text-sm text-gray-300">
+          {withheldReason}
+        </p>
+      ) : thesis.status === 'final' ? (
         <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 px-3 py-2 text-sm text-gray-300">
           {t('research.memo.finalPending')}
         </p>
@@ -331,7 +338,7 @@ export default function ThesisMemo({
         </p>
       ) : null}
 
-      {thesis.status === 'insufficient_data' ? (
+      {!withheld && thesis.status === 'insufficient_data' ? (
         <div
           role="status"
           className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-3 text-sm text-gray-300"

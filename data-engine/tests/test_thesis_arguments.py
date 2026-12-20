@@ -240,3 +240,21 @@ def test_cross_tenant_put_and_delete_get_404(monkeypatch):
     assert _req(client, other, "PUT", f"{base}/{made['id']}", _body(argument="hack")).status_code == 404
     assert _req(client, other, "DELETE", f"{base}/{made['id']}").status_code == 404
     assert _req(client, ext, "GET", base).json()["arguments"][0]["argument"] == "Deuda alta"
+
+
+def test_seed_arguments_from_thesis_bull_and_bear_not_evaluable():
+    seeds = svc.build_seed_arguments(
+        "La empresa gana cuota con caja positiva.",
+        ["El precio supera de forma sostenida el valor base (10.00)."],
+    )
+    assert [s["side"] for s in seeds] == ["bull", "bear"]
+    assert all(s["status"] == "no_evaluable" for s in seeds)
+    assert seeds[1]["what_to_watch"]
+
+
+def test_seed_arguments_skips_placeholder_invalidation():
+    seeds = svc.build_seed_arguments(
+        None,
+        ["Tesis en formación: sin criterios automáticos hasta completar la valoración."],
+    )
+    assert seeds == []

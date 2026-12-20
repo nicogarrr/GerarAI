@@ -13,6 +13,7 @@ import { invalidationRuleViews } from '@/lib/research/thesis-invalidation-rules'
 import { thesisCatalystLabel, upcomingCatalysts } from '@/lib/research/catalyst-label';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { boundedSafetyMargin, plausibleSafetyMargin } from '@/lib/research/valuation-summary';
+import { thesisIsWithheld } from '@/lib/research/thesis-publication';
 
 type Catalyst = DefensibilityCatalyst;
 
@@ -26,6 +27,8 @@ export type DefensibilityThesis = {
     source_coverage_score?: number | null;
     created_at?: string | null;
     missing_inputs?: string[] | null;
+    valuation_withheld_reason?: string | null;
+    margin_of_safety_status?: string | null;
     catalysts?: unknown[] | null;
     invalidation_rules?: unknown[] | null;
     valuation_basis?: {
@@ -98,6 +101,7 @@ export async function DecisionDefensibilityPanel({
     const { real, inferred, verdict } = summarizeDefensibility(catalysts, publishable);
     // Todas, localizadas: cortar a 3 en silencio escondía justo el criterio
     // que invalida la decisión (máx. 20 en backend, normalmente pocas).
+    const withheld = thesisIsWithheld(thesis);
     const rules = invalidationRuleViews(thesis.invalidation_rules, locale);
     const rulesByUser = thesis.valuation_basis?.invalidation_rules_origin === 'user';
     const missing =
@@ -207,7 +211,7 @@ export async function DecisionDefensibilityPanel({
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <section>
                     <h3 className="text-sm font-semibold text-gray-100">
-                        {t('research.defensibility.invalidationRules')} <span className="text-gray-400">({rules.length})</span>
+                        {t('research.defensibility.invalidationRules')}{withheld ? null : <span className="text-gray-400"> ({rules.length})</span>}
                         {rulesByUser && rules.length ? (
                             <Badge variant="outline" className="ml-2 border-teal-800/70 text-teal-200">{t('research.defensibility.rulesByUser')}</Badge>
                         ) : null}
@@ -221,6 +225,8 @@ export async function DecisionDefensibilityPanel({
                                 </li>
                             ))}
                         </ul>
+                    ) : withheld ? (
+                        <p className="mt-2 text-sm text-gray-400">{t('research.memo.withheldNotPublishable')}</p>
                     ) : (
                         <p className="mt-2 text-sm text-gray-400">{t('research.defensibility.noRules')}</p>
                     )}
@@ -231,6 +237,8 @@ export async function DecisionDefensibilityPanel({
                         <ul className="mt-2 flex flex-wrap gap-2">
                             {missing.map((item) => <li key={item}><Badge variant="neutral">{metricLabel(item, locale)}</Badge></li>)}
                         </ul>
+                    ) : withheld ? (
+                        <p className="mt-2 text-sm text-gray-400">{t('research.memo.withheldNotPublishable')}</p>
                     ) : (
                         <p className="mt-2 text-sm text-gray-400">{t('research.defensibility.noneDeclared')}</p>
                     )}

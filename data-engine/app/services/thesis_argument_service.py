@@ -96,6 +96,63 @@ def serialize(row: ThesisArgumentCheck, today: date) -> dict:
     }
 
 
+def build_seed_arguments(
+    hypothesis: str | None, invalidation_criteria: list | None
+) -> list[dict]:
+    """Argumentos bull/bear derivados de la propia tesis generada.
+
+    La tabla de seguimiento nacia vacia para toda empresa (0 argumentos)
+    porque solo se llenaba a mano, aunque la tesis ya trae hipotesis
+    (bull) y criterios de invalidacion (bear). Se siembran como
+    ``no_evaluable``: el texto viene de la tesis, pero ningun estado de
+    seguimiento se afirma sin prueba medible, fuente y fecha.
+    """
+    seeds: list[dict] = []
+    bull = _clean(hypothesis)
+    if bull:
+        seeds.append({
+            "side": "bull", "argument": bull[:2000], "test_metric": None,
+            "status": NOT_EVALUABLE, "source_url": None, "source_date": None,
+            "what_to_watch": None, "next_check_date": None,
+        })
+    for criterion in invalidation_criteria or []:
+        bear = _clean(str(criterion)) if criterion is not None else None
+        if bear and not bear.lower().startswith("tesis en formaci"):
+            seeds.append({
+                "side": "bear", "argument": bear[:2000], "test_metric": None,
+                "status": NOT_EVALUABLE, "source_url": None, "source_date": None,
+                "what_to_watch": bear[:1000], "next_check_date": None,
+            })
+            break
+    return seeds
+
+
+def seed_arguments_from_thesis(
+    db: Session, company_id: int, tenant_id: int | None,
+    hypothesis: str | None, invalidation_criteria: list | None,
+) -> int:
+    """Siembra bull/bear solo si la empresa aun no tiene argumentos.
+
+    Idempotente y sin pisar ediciones del usuario: si ya hay filas (a
+    mano o sembradas), no se toca nada. No hace commit.
+    """
+    seeds = build_seed_arguments(hypothesis, invalidation_criteria)
+    if not seeds:
+        return 0
+    existing = db.scalar(
+        select(ThesisArgumentCheck.id).where(
+            ThesisArgumentCheck.company_id == company_id,
+            ThesisArgumentCheck.tenant_id == tenant_id,
+        ).limit(1)
+    )
+    if existing is not None:
+        return 0
+    for fields in seeds:
+        db.add(ThesisArgumentCheck(company_id=company_id, tenant_id=tenant_id, **fields))
+    db.flush()
+    return len(seeds)
+
+
 def list_arguments(db: Session, company_id: int, today: date) -> list[dict]:
     rows = db.scalars(
         select(ThesisArgumentCheck)

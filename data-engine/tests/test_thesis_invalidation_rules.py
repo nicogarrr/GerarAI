@@ -965,18 +965,22 @@ def test_generation_skips_derivation_when_version_not_final(db, monkeypatch):
     monkeypatch.setattr(module, 'maybe_deep_narrative', lambda *a, **k: None)
     monkeypatch.setattr(ThesisGraphService, 'build', lambda *a, **k: None)
     monkeypatch.setattr(RedTeamService, 'run', lambda *a, **k: None)
-    # publishable=False aunque la auditoria pase: borrador sin reglas.
+    # publishable=False aunque la auditoria pase: borrador CON reglas de
+    # invalidacion visibles (antes 0 para toda empresa bloqueada); las
+    # alertas siguen gated por estado en el sync, no al guardar.
     first = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
     assert first.status == "draft"
-    assert first.invalidation_rules is None
+    assert first.invalidation_rules
+    assert first.valuation_basis["valuation_publishable"] is False
     assert first.valuation_basis is not None
     assert first.valuation_basis[RULES_ORIGIN_KEY] == 'derived'
-    # Auditoria no superada: tampoco deriva.
+    # Auditoria no superada: las reglas se guardan para lectura, pero el
+    # sync no crea alertas desde draft_failed_audit.
     audit.passed = False
     valuation['publishable'] = True
     second = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
     assert second.status == "draft_failed_audit"
-    assert second.invalidation_rules is None
+    assert second.invalidation_rules
     # Las reglas del usuario sobreviven a una regeneracion no publicable.
     set_invalidation_rules('POOL', InvalidationRulesRequest.model_validate({'rules': [
         {"metric": "precio", "operator": "<", "threshold": 150, "description": "Del usuario"},

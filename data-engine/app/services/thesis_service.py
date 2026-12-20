@@ -53,7 +53,6 @@ from app.services.thesis_deep_narrative import (
     maybe_deep_narrative,
 )
 from app.services.thesis_invalidation_rules import (
-    RULES_ALERT_STATUSES,
     RULES_ORIGIN_KEY,
     rules_for_valuation,
 )
@@ -1722,11 +1721,15 @@ class ThesisService:
         hypothesis = self._hypothesis(company, valuation, excluded_present=snapshot.excluded_present)
         catalysts = self._catalysts(evidence, db=db, company=company)
         invalidation = self._invalidation_criteria(company, valuation)
-        # Las reglas derivadas solo nacen de versiones finales/publicadas:
-        # una version no publicable (borrador o auditoria no superada) guarda
-        # lista vacia y el sync desactiva las alertas que vinieran de ella.
+        # Las reglas derivadas se guardan tambien en borrador: son el
+        # criterio de invalidacion visible de la tesis (sin ellas toda
+        # empresa bloqueada mostraba 0 reglas). Las ALERTAS siguen
+        # gated por estado en el sync (syncable_thesis_rules solo deja
+        # pasar final/published o reglas del usuario), asi que guardarlas
+        # no activa ningun aviso desde un borrador.
         invalidation_rules, rules_origin = rules_for_valuation(
-            valuation, previous, derive=status in RULES_ALERT_STATUSES,
+            valuation, previous,
+            derive=status not in _NON_VALUATION_STATUSES,
         )
         scenario_probabilities = self._scenario_probabilities(valuation, long_term_model)
 
@@ -1880,16 +1883,20 @@ class ThesisService:
         def _dec(value) -> Decimal | None:
             return None if value is None else Decimal(str(value))
 
-        valuation_basis = self._valuation_basis(valuation)
-        if valuation_basis is not None:
-            trace = valuation.get("trace") or {}
-            valuation_basis = {
-                **valuation_basis,
-                "valuation_publishable": bool(publishable),
-                "valuation_status": valuation.get("status"),
-                "value_currency": valuation.get("value_currency"),
-                "price_currency": trace.get("price_currency"),
-            }
+        # Estado de publicacion SIEMPRE estampado en la version: antes solo
+        # si _valuation_basis devolvia dict, y una valoracion bloqueada sin
+        # base por accion/convenio/fecha de precio perdia tambien la huella
+        # del modelo. Esa version nacia «archivada» para la puerta de
+        # lectura y «borrador» para la ficha, sin invalidacion visible y
+        # con Aprobar bloqueado por retenida: tres verdades a la vez.
+        trace = valuation.get("trace") or {}
+        valuation_basis = {
+            **(self._valuation_basis(valuation) or {}),
+            "valuation_publishable": bool(publishable),
+            "valuation_status": valuation.get("status"),
+            "value_currency": valuation.get("value_currency"),
+            "price_currency": trace.get("price_currency"),
+        }
         # apply_consensus_control devuelve siempre un dict no vacío (con "status").
         if consensus_check:  # pragma: no branch
             valuation_basis = {**(valuation_basis or {}), "consensus_check": consensus_check}
@@ -2080,6 +2087,22 @@ class ThesisService:
             )
         )
         db.flush()
+        # Argumentos bull/bear de seguimiento: se siembran desde la
+        # hipotesis/invalidacion de ESTA version si la empresa no tenia
+        # ninguno (antes 0 para toda empresa hasta crearlos a mano).
+        # Best-effort con savepoint: nunca tumba la generacion.
+        try:
+            from app.services.thesis_argument_service import (
+                seed_arguments_from_thesis,
+            )
+
+            with db.begin_nested():
+                seed_arguments_from_thesis(
+                    db, company.id, getattr(thesis, "tenant_id", None),
+                    hypothesis, invalidation,
+                )
+        except Exception:  # noqa: BLE001 - el seguimiento no rompe la tesis
+            logger.warning("thesis_argument_seed_failed", exc_info=True)
         from app.services.red_team_service import RedTeamService
         from app.services.thesis_graph_service import ThesisGraphService
 
@@ -2843,7 +2866,13 @@ class ThesisService:
         price_currency = (valuation.get("trace") or {}).get("price_currency")
         price_backfilled = (valuation.get("trace") or {}).get("price_backfilled_for_thesis")
         engine_version = (valuation.get("trace") or {}).get("model_version")
-        if not basis and not used and not convention and price_as_of is None:
+        model_fp_early = (
+            (valuation.get("long_term_model") or {}).get("persistence") or {}
+        ).get("input_fingerprint")
+        if (
+            not basis and not used and not convention and price_as_of is None
+            and not model_fp_early and not engine_version
+        ):
             return None
         listed = valuation.get("listed_share_values")
         extra = {"inferred_inputs_used": used} if used else {}
