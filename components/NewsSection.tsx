@@ -40,7 +40,7 @@ export default async function NewsSection({ symbols }: NewsSectionProps) {
                     href="/inicio"
                 >
                     <RefreshCcw aria-hidden="true" className="h-4 w-4" />
-                    Reintentar
+                    {t('common.actions.retry')}
                 </a>
             </section>
         );
