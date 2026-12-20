@@ -461,6 +461,65 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge']]);
     });
 
+    it('reintenta la misma vista de historial tras un 429 sin una mutación previa', async () => {
+        state.page = metadata(2);
+        api.getRecentTriggeredAlerts.mockResolvedValue([triggeredItem]);
+        api.fetchAlertInbox.mockRejectedValueOnce(new Error('alert inbox http 429'))
+            .mockResolvedValueOnce({ recent: [triggeredItem], page: metadata(2, 0, false) });
+        render(<AlertsManager />);
+        const history = await screen.findByRole('button', { name: 'Ver historial' });
+        vi.useFakeTimers();
+        try {
+            fireEvent.click(history);
+            await act(async () => {});
+            expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, false)]);
+            await act(async () => vi.advanceTimersByTimeAsync(ALERTS_RATE_RETRY_MS));
+            expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, false), unfilteredPage(0, false)]);
+            expect(screen.getByRole('button', { name: 'Historial completo' })).toHaveAttribute('aria-pressed', 'true');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('no recupera un 429 de una vista que el usuario ya cambió', async () => {
+        state.page = metadata(2);
+        api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [{ _id: "1", symbol: "AAPL", type: "price_below", condition: { operator: "<", value: 120 }, isActive: true, createdAt: triggeredItem.createdAt, updatedAt: triggeredItem.createdAt, channels: ["in_app"], triggerCount: 1 }] });
+        api.getRecentTriggeredAlerts.mockResolvedValue([triggeredItem]);
+        api.fetchAlertInbox.mockRejectedValueOnce(new Error('alert inbox http 429'))
+            .mockResolvedValueOnce({ recent: [triggeredItem], page: { ...metadata(2), query: 'AAPL' } });
+        render(<AlertsManager />);
+        const history = await screen.findByRole('button', { name: 'Ver historial' });
+        vi.useFakeTimers();
+        try {
+            fireEvent.click(history);
+            await act(async () => {});
+            fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'AAPL' } });
+            await act(async () => vi.advanceTimersByTimeAsync(1000));
+            expect(api.fetchAlertInbox).toHaveBeenLastCalledWith(0, true, undefined, 'AAPL');
+            await act(async () => vi.advanceTimersByTimeAsync(ALERTS_RATE_RETRY_MS));
+            expect(api.fetchAlertInbox).toHaveBeenCalledTimes(2);
+            expect(api.getUserAlertsResult).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('un 429 de overview se recupera mediante otra lectura de overview', async () => {
+        state.page = metadata(2);
+        api.getUserAlertsResult.mockResolvedValueOnce({ ok: false, cause: 'rate' });
+        vi.useFakeTimers();
+        try {
+            render(<AlertsManager />);
+            await act(async () => {});
+            expect(api.getUserAlertsResult).toHaveBeenCalledTimes(1);
+            await act(async () => vi.advanceTimersByTimeAsync(ALERTS_RATE_RETRY_MS));
+            expect(api.getUserAlertsResult).toHaveBeenCalledTimes(2);
+            expect(api.fetchAlertInbox).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it.each(['both-fail', 'reverse-success', 'rate-then-stale'] as const)(
         'el conteo descontado se mantiene recalculando y solo lo sustituye una lectura vigente y verificable al cambiar vista (%s)', async (variant) => {
             state.page = metadata(2);
