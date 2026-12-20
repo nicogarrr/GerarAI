@@ -227,9 +227,12 @@ export async function getListingAnalystTargetsBatch(
     const unresolved = (async () => {
         const pending = all.filter(([, item]) => item.quoteSymbol === undefined);
         if (pending.length === 0) return [];
+        // Un rechazo del agregado degrada a la vía por fila (null),
+        // nunca tumba el lote entero: las filas con listado ya
+        // resuelto no dependen de esta lectura.
         const basicsBySymbol = await getResearchCompaniesBasics(
             [...new Set(pending.map(([, item]) => item.symbol))],
-        );
+        ).catch(() => null);
         return Promise.all(pending.map(async ([key, item]) => {
             if (basicsBySymbol === null) {
                 // Agregado no disponible (backend antiguo/caído en un
@@ -263,7 +266,11 @@ function withinItemBudget(
     if (budgetMs < 500) return Promise.resolve(unavailableTargets());
     let timer: ReturnType<typeof setTimeout> | undefined;
     return Promise.race([
-        promise,
+        // Un rechazo de UNA fila (basics, red) degrada solo esa fila a
+        // «no disponible» con reintento: sin esta guarda el Promise.all
+        // del lote rechazaba entero y todas las filas caían a N/D
+        // aunque el resto del consenso ya hubiera llegado.
+        promise.catch(() => unavailableTargets()),
         new Promise<ListingAnalystTargets>((resolve) => {
             timer = setTimeout(() => resolve(unavailableTargets()), budgetMs);
         }),
