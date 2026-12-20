@@ -472,6 +472,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [inboxRefreshing, setInboxRefreshing] = useState(false);
     const [inboxError, setInboxError] = useState(false);
     const pageSeq = useRef(0);
+    const pendingPageRead = useRef<{ seq: number; key: string } | null>(null);
     // The confirmed count becomes unknown after triage until a current, fresh inbox verifies it.
     const inboxCountNeedsVerification = useRef(false);
     const failedPage = useRef<{ offset: number; priorityOnly: boolean; query: string } | null>(null);
@@ -987,7 +988,15 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     ) => {
         const search = (queryOverride ?? tickerQuery).trim().toUpperCase();
         if (!mayMutate()) return;
+        const key = `${offset}:${priorityOnly}:${search}`;
+        // Mientras se conserva la página confirmada, otra pulsación del
+        // mismo botón no debe invalidar la primera lectura. Una mutación
+        // exige revalidar incluso el mismo destino, y una vista distinta
+        // continúa sustituyendo el resultado por secuencia.
+        const pending = pendingPageRead.current;
+        if (!afterMutation && !quiet && pending?.seq === pageSeq.current && pending.key === key) return;
         const request = ++pageSeq.current;
+        pendingPageRead.current = quiet ? null : { seq: request, key };
         refreshInFlight.current = true;
         // El sondeo de frescura no marca busy: deshabilitar filtros y
         // paginación cada 15 s mientras el motor refresca en fondo
@@ -1042,6 +1051,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             failedPage.current = { offset, priorityOnly, query: search };
             setInboxError(true);
         } finally {
+            if (pendingPageRead.current?.seq === request) pendingPageRead.current = null;
             if (request === pageSeq.current) {
                 refreshInFlight.current = false;
                 setInboxRefreshing(false);
