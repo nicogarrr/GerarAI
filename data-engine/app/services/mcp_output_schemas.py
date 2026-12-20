@@ -82,11 +82,22 @@ OUTPUT_SCHEMAS = {
     "consultar_ultimo_cierre": _object(_CLOSE, optional=("currency", "registered_at")),
     "consultar_historico_precios": _object({"ticker": _TEXT, "closes": _array(_object(_CLOSE))}),
     "consultar_variacion_precio": _object({
-        "ticker": _TEXT, "change_percent": _OPT_NUM, "days_requested": _INT,
+        "ticker": _TEXT,
+        "change_percent": {**_OPT_NUM, "description": (
+            "Variación porcentual (10 = 10 %), ajustada por subunidades de la misma moneda, sin FX. "
+            "Null si faltan cierres o si sus unidades no permiten compararlos."
+        )},
+        "days_requested": _INT,
         "latest": _object(_CLOSE), "reference": _object(_CLOSE), "note": _TEXT,
     }, optional=("days_requested", "latest", "reference", "note")),
     "comparar_empresas": _object({
-        "companies": _array(_object({**_COMPANY, "latest_close": _nullable_object(_CLOSE), "change_30d_percent": _OPT_NUM})),
+        "companies": _array(_object({
+            **_COMPANY,
+            "latest_close": _nullable_object(_CLOSE),
+            "change_30d_percent": {**_OPT_NUM, "description": (
+                "Variación porcentual a 30 días (10 = 10 %); null si no hay cierres comparables."
+            )},
+        })),
         "note": _TEXT,
     }),
     "consultar_valoracion": _object({
