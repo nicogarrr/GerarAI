@@ -22,6 +22,7 @@ import { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import { useExperienceMode } from '@/components/ui/experience-mode';
 import { allocationWeightByHolding, topHoldingsByWeight } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
+import { alertEventHref, alertRuleHref, filterInboxActionableEvents } from '@/lib/alerts/deep-link';
 import { researchHref } from '@/lib/research/research-href';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { alertInboxQueue, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
@@ -672,7 +673,10 @@ function TodayPriority({
                 headline: reviewSource
                     ? [pendingReviewPublicHeadline(item), t('alerts.triggered.openEventSource'), sourceLabel].filter(Boolean).join(' · ')
                     : copy.sourceHeadline ?? (contextualReading || (item.alert_type === 'daily_digest' && item.digest) ? copy.summary : null),
-                href: destination?.href ?? '/alerts',
+                // Sin destino de tesis/fuente, el enlace aterriza en el
+                // evento exacto de la bandeja (búsqueda por ticker),
+                // no en /alerts a secas donde puede no verse.
+                href: destination?.href ?? alertEventHref(item),
                 external: destination?.external ?? false,
                 // El titular es uno del conjunto contado (mismo pool de
                 // 24 h en pickTodayTriggeredAlert); si la cola traída es
@@ -974,7 +978,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // (lib/home/use-home-sections.ts): el componente solo pinta.
     const {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, openCount: alertOpenCount, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, openCount: alertOpenCount, queueAsOf: alertQueueAsOf, queueStale: alertQueueStale, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
@@ -1197,7 +1201,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
      *  guardada: Inicio no reordena a otro criterio. Las copias locales
      *  antiguas no pasaron necesariamente por el lector HTTP actual:
      *  nunca usar un enlace no navegable como salida principal. */
-    const queueTriggered = alertInboxQueue(triggeredAlerts
+    // Solo eventos que existen en Accionables (abiertos crítica/alta,
+    // el criterio del servidor): la ruta ya filtra la muestra de
+    // reserva, y aquí se repite para que una caché guardada por una
+    // versión anterior tampoco enseñe un aviso que la bandeja no
+    // contiene al pulsarlo.
+    const queueTriggered = alertInboxQueue(filterInboxActionableEvents(triggeredAlerts)
         .map((item) => ({ ...item, sourceUrl: safeSourceUrl(item.sourceUrl) })), homeNow);
 
     // Sin posiciones pero con caja/deuda el total existe y Cartera lo
@@ -1649,6 +1658,10 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 <InlineSectionError message={alertsError} onRetry={() => retrySection('alerts')} retrying={retrying.alerts} details={{ href: '/alerts', label: t('home.alerts.manage') }} />
             ) : null}
             {!alertsLoading && alertsStaleAt ? <p className="mb-3 text-sm text-gray-500" role="status">{t('home.alerts.cachedAt', { time: formatUserDateTime(alertsStaleAt) })}</p> : null}
+            {/* Cola de una foto fechada o de la muestra de reserva: se
+                declara su fecha/alcance en vez de mezclarla con las
+                reglas frescas como si todo fuera la misma foto. */}
+            {!alertsLoading && !alertsStaleAt && alertQueueStale && cardTriggered.length > 0 && (alertQueueAsOf || alertOpenCount) ? <p className="mb-3 text-sm text-gray-500" role="status">{alertQueueAsOf ? t('home.alerts.cachedAt', { time: formatUserDateTime(alertQueueAsOf) }) : t('alerts.triggered.sampleScope')}</p> : null}
             {alertsChannelsNotice}
             {alertsLoading ? (
                 <SectionSkeleton rows={2} />
@@ -1741,7 +1754,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         return (
                         <div className="flex min-w-0 items-center gap-2" key={alert._id}>
                             <IntentLink
-                                href="/alerts"
+                                href={alertRuleHref(alert)}
                                 className="flex min-h-11 min-w-0 flex-1 items-center break-words rounded px-1 -mx-1 py-0.5 text-sm text-gray-300 transition-colors hover:text-teal-200"
                             >
                                 <span className="min-w-0 wrap-anywhere"><HomeAlertRuleLabel alert={alert} tr={t} locale={locale} /></span>

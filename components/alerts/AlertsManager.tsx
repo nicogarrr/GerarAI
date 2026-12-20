@@ -16,7 +16,7 @@ import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import { decrementOpenCount, parseOpenAlertsCount } from '@/lib/alerts/badge';
-import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, ALERTS_STALE_POLL_MAX, ALERTS_STALE_POLL_MS, alertsStaleUpdating, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
+import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, ALERTS_READ_TIMEOUT_MS, ALERTS_STALE_POLL_MAX, ALERTS_STALE_POLL_MS, alertsStaleUpdating, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
@@ -485,6 +485,31 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
      * Arranca del mismo ?q= que la lista ya persistía en la URL.
      */
     const [tickerQuery, setTickerQuery] = useState(() => searchParams.get('q') ?? '');
+    // Watchdog del «Calculando el total de la bandeja…»: la lectura de
+    // la bandeja tiene presupuesto propio (ALERTS_READ_TIMEOUT_MS) y
+    // aborta sola, pero si su llegada se descarta por secuencia o el
+    // overview muere con la bandeja en vuelo, pageBusy podía quedarse
+    // encendido sin página ni error (re-test 2026-12-20). Pasado el
+    // presupuesto con margen, se degrada a error honesto con
+    // reintento; una llegada tardía válida sigue aceptándose por
+    // onInbox/loadPage y limpia el error.
+    useEffect(() => {
+        if (!pageBusy || page) return;
+        const timer = window.setTimeout(() => {
+            if (!activeMount.current) return;
+            refreshInFlight.current = false;
+            setPageBusy(false);
+            setInboxRefreshing(false);
+            setInboxError(true);
+            if (!failedPage.current) {
+                failedPage.current = { offset: 0, priorityOnly: true, query: tickerQuery.trim().toUpperCase() };
+            }
+        }, ALERTS_READ_TIMEOUT_MS + 5_000);
+        return () => window.clearTimeout(timer);
+        // tickerQuery se lee al expirar vía el cierre de este render;
+        // rearmar por tecla reiniciaría el plazo sin nueva lectura.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pageBusy, page]);
     const clearTickerQuery = () => {
         setTickerQuery('');
         // Si la lista de reglas no está montada (sin reglas o cargando)
@@ -2351,7 +2376,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     </Button>}
                 </div>
             ) : (
-                <div className="space-y-3">
+                <div className="space-y-3 scroll-mt-24" id="reglas">
                     <AlertsList
                         alerts={alerts}
                         getLabel={getAlertLabel}

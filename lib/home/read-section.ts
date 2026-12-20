@@ -67,6 +67,14 @@ export type HomeAlerts = {
      *  la campana). Null si no se pudo leer; ausente en cachés
      *  anteriores a este campo (se trata como no leído, nunca cero). */
     openCount?: OpenAlertsCount | null;
+    /** Fecha de la proyección de la bandeja que trae `triggered` y
+     *  `openCount` (misma foto). Null en la muestra de reserva o en
+     *  cachés anteriores: no se inventa fecha. */
+    queueAsOf?: string | null;
+    /** La cola no es la foto exacta vigente: proyección fechada en
+     *  refresco o muestra de reserva filtrada a accionables. Inicio
+     *  lo declara en vez de mezclarla con reglas frescas en silencio. */
+    queueStale?: boolean;
 };
 
 const channelInfo = (value: unknown) => record(value)
@@ -80,6 +88,9 @@ const isOpenCount = (value: unknown) => value === undefined || value === null
     || parseOpenAlertsCount(value) !== null;
 export const isAlertsSection = (value: unknown): value is HomeAlerts => record(value)
     && isChannels(value.channels) && isOpenCount(value.openCount)
+    && (value.queueAsOf === undefined || value.queueAsOf === null
+        || (text(value.queueAsOf) && Number.isFinite(Date.parse(value.queueAsOf))))
+    && (value.queueStale === undefined || typeof value.queueStale === 'boolean')
     && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))
     && value.rules.every((rule: unknown) => record(rule) && symbol(rule._id) && text(rule.symbol) && symbol(rule.type)
         && optionalText(rule.name) && optionalText(rule.severity) && record(rule.condition))

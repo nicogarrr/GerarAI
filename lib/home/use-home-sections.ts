@@ -110,7 +110,7 @@ function settle<T>(promise: Promise<T>, fallback: T): Promise<{ data: T; error: 
 
 export interface HomeSections {
     portfolio: { summary: PortfolioSummary | null; loading: boolean; error: string | null; staleAt: string | null };
-    alerts: { rules: HomeAlertRule[]; total: number; triggered: TriggeredAlertDelivery[]; channels: AlertChannelSummary | null; openCount: OpenAlertsCount | null; loading: boolean; error: string | null; staleAt: string | null };
+    alerts: { rules: HomeAlertRule[]; total: number; triggered: TriggeredAlertDelivery[]; channels: AlertChannelSummary | null; openCount: OpenAlertsCount | null; queueAsOf: string | null; queueStale: boolean; loading: boolean; error: string | null; staleAt: string | null };
     watchlist: { items: HomeWatchlistItem[]; total: number; loading: boolean; error: string | null; staleAt: string | null };
     opportunities: { items: HomeOpportunity[]; dcfScope: DcfScope | null; loading: boolean; error: string | null };
     /** undefined = leyendo; null = N/D (fallo o presupuesto agotado); array = tesis guardadas. */
@@ -228,6 +228,10 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
     const [triggeredAlerts, setTriggeredAlerts] = useState<TriggeredAlertDelivery[]>([]);
     const [alertChannels, setAlertChannels] = useState<AlertChannelSummary | null>(null);
     const [alertOpenCount, setAlertOpenCount] = useState<OpenAlertsCount | null>(null);
+    // Foto de la cola (fecha + degradada): viaja con triggered/openCount
+    // para que Inicio declare de qué foto es cada cifra.
+    const [alertQueueAsOf, setAlertQueueAsOf] = useState<string | null>(null);
+    const [alertQueueStale, setAlertQueueStale] = useState(false);
     const lastGoodAlerts = useRef<{ data: HomeAlerts; fetchedAt: string } | null>(null);
     // ISO del dato cacheado que se está mostrando (null = dato fresco del fetch).
     const [alertsStaleAt, setAlertsStaleAt] = useState<string | null>(null);
@@ -447,6 +451,8 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
                 setTriggeredAlerts([]);
                 setAlertChannels(null);
                 setAlertOpenCount(null);
+                setAlertQueueAsOf(null);
+                setAlertQueueStale(false);
                 setAlertsStaleAt(null);
                 setAlertsLoading(true);
             };
@@ -456,6 +462,8 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
                 setTriggeredAlerts(data.triggered);
                 setAlertChannels(data.channels ?? null);
                 setAlertOpenCount(data.openCount ?? null);
+                setAlertQueueAsOf(data.queueAsOf ?? null);
+                setAlertQueueStale(data.queueStale === true);
                 setAlertsStaleAt(staleAt);
             };
             {
@@ -724,7 +732,7 @@ export function useHomeSections(userId: string, enabled: HomeSectionEnabled = AL
 
     return {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading && enabled.portfolio, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, openCount: alertOpenCount, loading: alertsLoading && enabled.alerts, error: alertsError, staleAt: alertsStaleAt },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, openCount: alertOpenCount, queueAsOf: alertQueueAsOf, queueStale: alertQueueStale, loading: alertsLoading && enabled.alerts, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading && enabled.watchlist, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading && enabled.opportunities, error: opportunitiesError },
         thesisTickers,
