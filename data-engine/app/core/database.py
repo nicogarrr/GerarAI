@@ -2,6 +2,9 @@ import logging
 import re
 import sys
 import threading
+import time
+import weakref
+from collections import OrderedDict
 from collections.abc import Generator
 
 from fastapi import Depends, HTTPException, Request, status
@@ -381,6 +384,115 @@ def _rollback_quietly(db: Session) -> None:
         )
 
 
+_TENANT_CACHE_TTL_SECONDS = 60.0
+_TENANT_CACHE_MAX_ENTRIES = 1024
+_TENANT_CACHE_LOCK = threading.Lock()
+_TENANT_CACHES: weakref.WeakKeyDictionary[
+    object, OrderedDict[str, tuple[int, str, str | None, float]]
+] = weakref.WeakKeyDictionary()
+
+
+def _tenant_cache_key_obj(db: Session) -> object | None:
+    bind = db.get_bind()
+    if bind is None:
+        return None
+    return getattr(bind, "engine", bind)
+
+
+def _get_cached_tenant(
+    db: Session, external_id: str
+) -> tuple[int, str, str | None] | None:
+    now = time.monotonic()
+    try:
+        key_obj = _tenant_cache_key_obj(db)
+    except Exception:  # noqa: BLE001 - cache opcional
+        return None
+    if key_obj is None:
+        return None
+    with _TENANT_CACHE_LOCK:
+        try:
+            cache = _TENANT_CACHES.get(key_obj)
+        except TypeError:
+            return None
+        if cache is None:
+            return None
+        entry = cache.get(external_id)
+        if entry is None:
+            return None
+        tenant_id, tenant_status, language, expires_at = entry
+        if expires_at <= now or tenant_status != "active":
+            cache.pop(external_id, None)
+            return None
+        cache.move_to_end(external_id)
+        return (tenant_id, tenant_status, language)
+
+
+def _set_cached_tenant(
+    db: Session,
+    external_id: str,
+    *,
+    tenant_id: int,
+    tenant_status: str,
+    language: str | None,
+) -> None:
+    if tenant_status != "active":
+        return
+    try:
+        key_obj = _tenant_cache_key_obj(db)
+    except Exception:  # noqa: BLE001 - cache opcional
+        return
+    if key_obj is None:
+        return
+    expires_at = time.monotonic() + _TENANT_CACHE_TTL_SECONDS
+    with _TENANT_CACHE_LOCK:
+        try:
+            cache = _TENANT_CACHES.get(key_obj)
+            if cache is None:
+                cache = OrderedDict()
+                _TENANT_CACHES[key_obj] = cache
+        except TypeError:
+            return
+        cache[external_id] = (tenant_id, tenant_status, language, expires_at)
+        cache.move_to_end(external_id)
+        while len(cache) > _TENANT_CACHE_MAX_ENTRIES:
+            cache.popitem(last=False)
+
+
+def invalidate_tenant_cache(
+    db: Session | None = None,
+    *,
+    external_id: str | None = None,
+    tenant_id: int | None = None,
+) -> None:
+    """Invalida la cache en proceso de resolucion de Tenant en get_db."""
+    with _TENANT_CACHE_LOCK:
+        if db is None and external_id is None and tenant_id is None:
+            _TENANT_CACHES.clear()
+            return
+        if db is not None:
+            try:
+                key_obj = _tenant_cache_key_obj(db)
+                targets = (
+                    [_TENANT_CACHES[key_obj]]
+                    if key_obj is not None and key_obj in _TENANT_CACHES
+                    else []
+                )
+            except (TypeError, Exception):  # noqa: BLE001
+                targets = list(_TENANT_CACHES.values())
+        else:
+            targets = list(_TENANT_CACHES.values())
+        for cache in targets:
+            if external_id is None and tenant_id is None:
+                cache.clear()
+                continue
+            if external_id is not None:
+                cache.pop(external_id, None)
+            if tenant_id is not None:
+                stale = [k for k, v in cache.items() if v[0] == tenant_id]
+                for key in stale:
+                    cache.pop(key, None)
+
+
 def get_db(
     principal: ResearchPrincipal | None = Depends(get_research_principal),
     request: Request = None,
@@ -404,91 +516,8 @@ def get_db(
         )
     db = SessionLocal()
     tenant = None
+    used_cache = False
     try:
-        if principal:
-            from app.models import Tenant
-
-            tenant = db.scalar(
-                select(Tenant).where(
-                    Tenant.external_id == principal.tenant_external_id
-                )
-            )
-            if tenant is None:
-                tenant = Tenant(
-                    external_id=principal.tenant_external_id,
-                    name=f"Workspace {principal.tenant_external_id[:80]}",
-                    metadata_={"created_by": principal.user_id},
-                )
-                db.add(tenant)
-                try:
-                    db.commit()
-                except IntegrityError:
-                    # Race: otra peticion concurrente creo el mismo tenant primero.
-                    db.rollback()
-                    tenant = db.scalar(
-                        select(Tenant).where(
-                            Tenant.external_id == principal.tenant_external_id
-                        )
-                    )
-                    if tenant is None:
-                        raise
-                db.refresh(tenant)
-            # Tombstone: un tenant ``deleted`` nunca se materializa de nuevo
-            # (la fila sigue existiendo por external_id). La unica excepcion
-            # es el propio DELETE de privacidad, que solo devuelve la
-            # respuesta idempotente ``already_deleted`` sin leer ni escribir
-            # datos del tenant. Cualquier otro endpoint recibe 403.
-            deleted_retry = (
-                tenant.status == "deleted"
-                and request is not None
-                and request.method == "DELETE"
-                and request.url.path.rstrip("/") == "/api/privacy/account"
-            )
-            if tenant.status != "active" and not deleted_retry:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Tenant access is not active",
-                )
-            db.info["tenant_id"] = tenant.id
-            db.info["user_id"] = principal.user_id
-            principal_email = getattr(principal, "email", None)
-            if principal_email:
-                db.info["user_email"] = principal_email
-                # La direccion llega firmada con la identidad: es la de la
-                # sesion, no un dato del cliente. Se guarda como destino
-                # propio para los avisos por correo del usuario.
-                from app.services.email_alerts import (
-                    clear_binding_cache,
-                    is_binding_cached,
-                    sync_binding,
-                )
-
-                if not is_binding_cached(db, tenant.id, principal.user_id, principal_email):
-                    try:
-                        sync_binding(db, tenant.id, principal.user_id, principal_email)
-                        if db.new or db.dirty or db.deleted:
-                            db.commit()
-                    except IntegrityError:
-                        # Carrera con otra peticion del mismo usuario: la fila ya
-                        # existe; la siguiente peticion la actualiza si hace falta.
-                        db.rollback()
-                        clear_binding_cache(db, tenant_id=tenant.id, user_id=principal.user_id)
-            # Nombre público firmado (fase 3): lo exige comentar en la
-            # comunidad (thesis_comments.create_comment). Fuera del bloque de
-            # correo: son datos independientes.
-            principal_username = getattr(principal, "username", None)
-            if principal_username:
-                db.info["username"] = principal_username
-            # #E5: el middleware de latencia por endpoint tiene que particionar
-            # sus filas por tenant, y el id interno del tenant SOLO se resuelve
-            # aqui (la identidad firmada lleva el external_id). request.state
-            # vive en scope["state"], que el middleware ya tiene del mismo
-            # request, asi que no hace falta resolver el tenant dos veces ni
-            # leer cabeceras de autenticacion fuera de get_research_principal.
-            if request is not None:
-                request.state.tenant_id = tenant.id
-        # Idioma de generacion de la peticion (i18n): los servicios que
-        # puentean hilos propios (chat) copian db.info, no el contextvar.
         from app.core.i18n import (
             DEFAULT_LANGUAGE,
             current_language,
@@ -497,18 +526,136 @@ def get_db(
             tenant_stored_language,
         )
 
-        language = current_language()
-        if language == DEFAULT_LANGUAGE and language_enabled():
-            if tenant is not None:
-                language = extract_tenant_language(tenant) or DEFAULT_LANGUAGE
+        if principal:
+            principal_email = getattr(principal, "email", None)
+            principal_username = getattr(principal, "username", None)
+            cached_tenant = _get_cached_tenant(db, principal.tenant_external_id)
+            email_cached = False
+            if cached_tenant is not None and principal_email:
+                from app.services.email_alerts import is_binding_cached
+
+                email_cached = is_binding_cached(
+                    db, cached_tenant[0], principal.user_id, principal_email
+                )
+            if cached_tenant is not None and (not principal_email or email_cached):
+                cached_tenant_id, _cached_status, cached_language = cached_tenant
+                db.info["tenant_id"] = cached_tenant_id
+                db.info["user_id"] = principal.user_id
+                if principal_email:
+                    db.info["user_email"] = principal_email
+                if principal_username:
+                    db.info["username"] = principal_username
+                if request is not None:
+                    request.state.tenant_id = cached_tenant_id
+                language = current_language()
+                if language == DEFAULT_LANGUAGE and language_enabled():
+                    language = cached_language or DEFAULT_LANGUAGE
+                db.info["language"] = language
+                used_cache = True
             else:
-                language = tenant_stored_language(db) or DEFAULT_LANGUAGE
-        db.info["language"] = language
-        # Preflight writes (new tenant/email binding) were committed above.
-        # Release the read transaction before an endpoint queues for a worker
-        # thread or waits on external I/O. Session.info survives rollback; the
-        # endpoint lazily acquires a connection only when it actually uses DB.
-        _rollback_quietly(db)
+                from app.models import Tenant
+
+                tenant = db.scalar(
+                    select(Tenant).where(
+                        Tenant.external_id == principal.tenant_external_id
+                    )
+                )
+                if tenant is None:
+                    tenant = Tenant(
+                        external_id=principal.tenant_external_id,
+                        name=f"Workspace {principal.tenant_external_id[:80]}",
+                        metadata_={"created_by": principal.user_id},
+                    )
+                    db.add(tenant)
+                    try:
+                        db.commit()
+                    except IntegrityError:
+                        # Race: otra peticion concurrente creo el mismo tenant primero.
+                        db.rollback()
+                        tenant = db.scalar(
+                            select(Tenant).where(
+                                Tenant.external_id == principal.tenant_external_id
+                            )
+                        )
+                        if tenant is None:
+                            raise
+                    db.refresh(tenant)
+                # Tombstone: un tenant ``deleted`` nunca se materializa de nuevo
+                # (la fila sigue existiendo por external_id). La unica excepcion
+                # es el propio DELETE de privacidad, que solo devuelve la
+                # respuesta idempotente ``already_deleted`` sin leer ni escribir
+                # datos del tenant. Cualquier otro endpoint recibe 403.
+                deleted_retry = (
+                    tenant.status == "deleted"
+                    and request is not None
+                    and request.method == "DELETE"
+                    and request.url.path.rstrip("/") == "/api/privacy/account"
+                )
+                if tenant.status != "active" and not deleted_retry:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Tenant access is not active",
+                    )
+                tenant_language = extract_tenant_language(tenant)
+                if tenant.status == "active":
+                    _set_cached_tenant(
+                        db,
+                        principal.tenant_external_id,
+                        tenant_id=tenant.id,
+                        tenant_status=tenant.status,
+                        language=tenant_language,
+                    )
+                db.info["tenant_id"] = tenant.id
+                db.info["user_id"] = principal.user_id
+                if principal_email:
+                    db.info["user_email"] = principal_email
+                    # La direccion llega firmada con la identidad: es la de la
+                    # sesion, no un dato del cliente. Se guarda como destino
+                    # propio para los avisos por correo del usuario.
+                    from app.services.email_alerts import (
+                        clear_binding_cache,
+                        is_binding_cached,
+                        sync_binding,
+                    )
+
+                    if not is_binding_cached(db, tenant.id, principal.user_id, principal_email):
+                        try:
+                            sync_binding(db, tenant.id, principal.user_id, principal_email)
+                            if db.new or db.dirty or db.deleted:
+                                db.commit()
+                        except IntegrityError:
+                            # Carrera con otra peticion del mismo usuario: la fila ya
+                            # existe; la siguiente peticion la actualiza si hace falta.
+                            db.rollback()
+                            clear_binding_cache(db, tenant_id=tenant.id, user_id=principal.user_id)
+                # Nombre público firmado (fase 3): lo exige comentar en la
+                # comunidad (thesis_comments.create_comment). Fuera del bloque de
+                # correo: son datos independientes.
+                if principal_username:
+                    db.info["username"] = principal_username
+                # #E5: el middleware de latencia por endpoint tiene que particionar
+                # sus filas por tenant, y el id interno del tenant SOLO se resuelve
+                # aqui (la identidad firmada lleva el external_id). request.state
+                # vive en scope["state"], que el middleware ya tiene del mismo
+                # request, asi que no hace falta resolver el tenant dos veces ni
+                # leer cabeceras de autenticacion fuera de get_research_principal.
+                if request is not None:
+                    request.state.tenant_id = tenant.id
+        if not used_cache:
+            # Idioma de generacion de la peticion (i18n): los servicios que
+            # puentean hilos propios (chat) copian db.info, no el contextvar.
+            language = current_language()
+            if language == DEFAULT_LANGUAGE and language_enabled():
+                if tenant is not None:
+                    language = extract_tenant_language(tenant) or DEFAULT_LANGUAGE
+                else:
+                    language = tenant_stored_language(db) or DEFAULT_LANGUAGE
+            db.info["language"] = language
+            # Preflight writes (new tenant/email binding) were committed above.
+            # Release the read transaction before an endpoint queues for a worker
+            # thread or waits on external I/O. Session.info survives rollback; the
+            # endpoint lazily acquires a connection only when it actually uses DB.
+            _rollback_quietly(db)
         # Read endpoints spend most of their budget on external I/O (NASDAQ,
         # EDGAR, Yahoo, LLM), which must not consume admission capacity. Release
         # the slot with the preflight connection; the SQLAlchemy pool

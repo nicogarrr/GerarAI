@@ -5,14 +5,14 @@ from starlette.concurrency import run_in_threadpool
 from app.core.database import get_db
 from app.core.ui_errors import ui_error
 from app.services.async_bridge import run_from_any_context
-from app.services.risk_service import RiskService
+from app.services.cached_portfolio_valuation import risk_dashboard as cached_risk_dashboard
 
 router = APIRouter()
 
 
 @router.get("/dashboard")
 def risk_dashboard(db: Session = Depends(get_db)) -> dict:
-    return RiskService().dashboard(db)
+    return cached_risk_dashboard(db)
 
 
 @router.get("/historical-stress")

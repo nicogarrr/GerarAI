@@ -812,17 +812,6 @@ export async function getPortfolioScores(userId: string): Promise<PortfolioScore
         // value = resiliencia (drawdown). Cada banda devuelve null cuando la
         // métrica que la alimenta no existe: un 0 seria una medición.
         const clamp100 = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
-        const sheet = await getPortfolioTearsheet(canonicalUserId);
-        const rawSnapshots = await cachedFetch(
-            `portfolio:${canonicalUserId}:snapshots`,
-            () => fetchAllBackendPages(
-                (page) => researchRequest<PaginatedBackendResponse<PortfolioSnapshotPoint>>(`/api/portfolio/snapshots?page=${page}&page_size=${BACKEND_PAGE_SIZE}`, { fast: true }),
-                (snapshot) => snapshot.snapshot_date,
-            ),
-            15,
-        ).catch(() => [] as PortfolioSnapshotPoint[]);
-        const snapshots = rawSnapshots;
-        const history = verifiedPortfolioHistory(snapshots, summary.baseCurrency);
         // Real dividend score: trailing-12M declared-dividend yield from
         // GET /api/portfolio/dividends (FMP-ingested records, provenance
         // attached). Linear band documented here: 0% yield -> 0, 6% -> 100.
@@ -834,23 +823,32 @@ export async function getPortfolioScores(userId: string): Promise<PortfolioScore
         // el resultado es el límite inferior del yield del libro completo
         // (lo desconocido no suma). Sin el campo (backend viejo) el yield
         // ya venía diluido sobre el valor total: fracción 1 es consistente.
-        let dividendScore: number | null = null;
-        try {
-            const dividends = await cachedFetch<PortfolioDividendYields>(
+        const [sheet, rawSnapshots, dividends] = await Promise.all([
+            getPortfolioTearsheet(canonicalUserId),
+            cachedFetch(
+                `portfolio:${canonicalUserId}:snapshots`,
+                () => fetchAllBackendPages(
+                    (page) => researchRequest<PaginatedBackendResponse<PortfolioSnapshotPoint>>(`/api/portfolio/snapshots?page=${page}&page_size=${BACKEND_PAGE_SIZE}`, { fast: true }),
+                    (snapshot) => snapshot.snapshot_date,
+                ),
+                15,
+            ).catch(() => [] as PortfolioSnapshotPoint[]),
+            cachedFetch<PortfolioDividendYields>(
                 `portfolio:${canonicalUserId}:dividends`,
                 () => researchRequest<PortfolioDividendYields>('/api/portfolio/dividends', { fast: true }),
                 30,
-            );
-            if (
-                dividends.coverage.positions_with_dividend_data > 0 &&
-                dividends.portfolio_yield != null
-            ) {
-                const coveredFraction = dividends.coverage.covered_value_fraction ?? 1;
-                dividendScore = clamp100(((dividends.portfolio_yield * coveredFraction) / 0.06) * 100);
-            }
-        } catch {
-            // Endpoint unavailable: the yield is unknown, not zero.
-            dividendScore = null;
+            ).catch(() => null),
+        ]);
+        const snapshots = rawSnapshots;
+        const history = verifiedPortfolioHistory(snapshots, summary.baseCurrency);
+        let dividendScore: number | null = null;
+        if (
+            dividends &&
+            dividends.coverage.positions_with_dividend_data > 0 &&
+            dividends.portfolio_yield != null
+        ) {
+            const coveredFraction = dividends.coverage.covered_value_fraction ?? 1;
+            dividendScore = clamp100(((dividends.portfolio_yield * coveredFraction) / 0.06) * 100);
         }
         // The tearsheet filters null returns. Never let that bridge incomplete
         // snapshots or display metrics computed over another unqualified period.

@@ -17,6 +17,7 @@ vi.mock('@/lib/newsRelevance', () => ({
 }));
 
 import { getCompanyNewsWithFallback, getNewsWithFallback } from '@/lib/actions/newsSources.actions';
+import { requestCache } from '@/lib/cache/requestCache';
 
 const fetchMock = vi.fn();
 const ENV_KEYS = ['ALPHA_VANTAGE_API_KEY', 'NEWSAPI_KEY', 'MARKETAUX_API_KEY'] as const;
@@ -32,6 +33,7 @@ function article(id: string, url: string, datetime: number, headline = `Noticia 
 
 beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
+    requestCache.clear();
     fetchMock.mockReset();
     mocks.getFinnhubNewsCandidates.mockReset();
     mocks.getFinnhubNewsCandidates.mockResolvedValue([]);
@@ -69,6 +71,7 @@ describe('newsSources.actions: fallback honesto entre proveedores', () => {
         expect(out[0].source).toBe('');
         // Segunda ronda: cada proveedor pasa por su otro camino de fallo
         // (payload sin su array propio: feed / articles / data).
+        requestCache.clear();
         fetchMock.mockImplementation(async (url: string) => {
             if (url.includes('alphavantage')) return okJson({ no_feed: true });
             if (url.includes('newsapi')) return new Response(null, { status: 503 });

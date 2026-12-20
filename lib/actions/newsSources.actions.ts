@@ -5,6 +5,7 @@
 
 'use server';
 
+import { cachedFetch } from '@/lib/cache/memoryTTL';
 import { getFinnhubNewsCandidates } from '@/lib/news/finnhub-only-news';
 import { isFinanciallyRelevant } from '@/lib/newsRelevance';
 import { selectNewsArticles } from '@/lib/news-display';
@@ -290,43 +291,63 @@ async function getNewsMarketaux(symbols?: string[], maxArticles = 6): Promise<Ma
     }
 }
 
+const NEWS_CACHE_TTL_SECONDS = 60;
+const NEWS_CACHE_STALE_SECONDS = 120;
+
+function newsCacheKey(symbols: string[] | undefined, maxArticles: number): string {
+    const normalized = Array.from(
+        new Set((symbols ?? []).map((s) => s.trim().toUpperCase()).filter(Boolean)),
+    ).sort();
+    return `news:fallback:${maxArticles}:${normalized.join(',')}`;
+}
+
 /**
  * Get news with automatic fallback across multiple sources
  * Aggregates news from all available sources and returns the most recent
  */
 export async function getNewsWithFallback(symbols?: string[], maxArticles = 6): Promise<MarketNewsArticle[]> {
     await requireAuthenticatedUser();
-    const allNews: MarketNewsArticle[] = [];
+    return cachedFetch(
+        newsCacheKey(symbols, maxArticles),
+        async () => {
+            const allNews: MarketNewsArticle[] = [];
 
-    // Try to fetch from all available sources in parallel for speed
-    const sources = [
-        getNewsFinnhub(symbols, maxArticles),
-        getNewsAlphaVantage(symbols, maxArticles),
-        getNewsFromNewsAPI(symbols, maxArticles),
-        getNewsMarketaux(symbols, maxArticles),
-    ];
+            // Try to fetch from all available sources in parallel for speed
+            const sources = [
+                getNewsFinnhub(symbols, maxArticles),
+                getNewsAlphaVantage(symbols, maxArticles),
+                getNewsFromNewsAPI(symbols, maxArticles),
+                getNewsMarketaux(symbols, maxArticles),
+            ];
 
-    const results = await Promise.allSettled(sources);
+            const results = await Promise.allSettled(sources);
 
-    // Aggregate all successful results
-    results.forEach((result) => {
-        if (result.status === 'fulfilled' && Array.isArray(result.value)) {
-            allNews.push(...result.value);
-        }
-    });
+            // Aggregate all successful results
+            results.forEach((result) => {
+                if (result.status === 'fulfilled' && Array.isArray(result.value)) {
+                    allNews.push(...result.value);
+                }
+            });
 
-    // If no news from any source, return empty
-    if (allNews.length === 0) {
-        return [];
-    }
+            // If no news from any source, return empty
+            if (allNews.length === 0) {
+                return [];
+            }
 
-    // Dedupe transitivo (URL canónica, titular, contenido y reescritura
-    // anclada al ticker) y jerarquía por símbolo ANTES de cortar: la
-    // dedupe solo por URL exacta dejaba la misma historia de cada
-    // agregador ocupando los huecos, y el corte por fecha dejaba fuera
-    // a la empresa menos cubierta de la cartera («Hoy» sin cartera).
-    const relevant = allNews.filter((article) => article.url && isFinanciallyRelevant(article));
-    return selectNewsArticles(relevant, symbols, maxArticles);
+            // Dedupe transitivo (URL canónica, titular, contenido y reescritura
+            // anclada al ticker) y jerarquía por símbolo ANTES de cortar: la
+            // dedupe solo por URL exacta dejaba la misma historia de cada
+            // agregador ocupando los huecos, y el corte por fecha dejaba fuera
+            // a la empresa menos cubierta de la cartera («Hoy» sin cartera).
+            const relevant = allNews.filter((article) => article.url && isFinanciallyRelevant(article));
+            return selectNewsArticles(relevant, symbols, maxArticles);
+        },
+        NEWS_CACHE_TTL_SECONDS,
+        {
+            staleSeconds: NEWS_CACHE_STALE_SECONDS,
+            validate: (items) => items.length > 0,
+        },
+    );
 }
 
 /**

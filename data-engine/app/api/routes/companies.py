@@ -194,7 +194,7 @@ async def company_analyst_targets(
     # empresa guardada. Sin simbolo seguro, sin consenso; ticker desconocido
     # para la base: comportamiento anterior.
     query_symbol = ticker
-    company = resolve_company(db, ticker)
+    company = await run_in_threadpool(resolve_company, db, ticker)
     if company is not None:
         from app.services.propicks_price_service import yahoo_symbol
 

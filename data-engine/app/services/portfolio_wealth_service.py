@@ -38,7 +38,7 @@ from datetime import date, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.local_date import local_today
@@ -929,19 +929,30 @@ class PortfolioWealthService:
         ids = [c["company_id"] for c in consolidated]
         if not ids:
             return {}
-        rows = db.execute(
-            select(MarketPrice.company_id, MarketPrice.volume)
+        ranked = (
+            select(
+                MarketPrice.company_id.label("company_id"),
+                MarketPrice.volume.label("volume"),
+                func.row_number()
+                .over(
+                    partition_by=MarketPrice.company_id,
+                    order_by=MarketPrice.date.desc(),
+                )
+                .label("rn"),
+            )
             .where(
                 MarketPrice.company_id.in_(ids),
                 MarketPrice.volume.is_not(None),
                 MarketPrice.volume > 0,
             )
-            .order_by(MarketPrice.company_id, MarketPrice.date.desc())
+            .subquery()
+        )
+        rows = db.execute(
+            select(ranked.c.company_id, ranked.c.volume).where(ranked.c.rn <= 30)
         ).all()
         volumes: dict[int, list[Decimal]] = defaultdict(list)
         for company_id, volume in rows:
-            if len(volumes[company_id]) < 30:
-                volumes[company_id].append(Decimal(volume))
+            volumes[company_id].append(Decimal(volume))
         return {
             cid: sum(v, ZERO) / len(v) for cid, v in volumes.items() if v
         }
@@ -1052,16 +1063,34 @@ class PortfolioWealthService:
             c.id: c
             for c in db.scalars(select(Company).where(Company.id.in_(company_ids))).all()
         }
-        latest_price: dict[int, MarketPrice] = {}
-        for row in db.scalars(
-            select(MarketPrice)
+        ranked_prices = (
+            select(
+                MarketPrice.id.label("price_id"),
+                func.row_number()
+                .over(
+                    partition_by=MarketPrice.company_id,
+                    order_by=MarketPrice.date.desc(),
+                )
+                .label("rn"),
+            )
             .where(MarketPrice.company_id.in_(company_ids), MarketPrice.close > 0)
-            .order_by(MarketPrice.company_id, MarketPrice.date.desc())
-        ).all():
-            latest_price.setdefault(row.company_id, row)
+            .subquery()
+        )
+        latest_price: dict[int, MarketPrice] = {
+            row.company_id: row
+            for row in db.scalars(
+                select(MarketPrice)
+                .join(ranked_prices, MarketPrice.id == ranked_prices.c.price_id)
+                .where(ranked_prices.c.rn == 1)
+            ).all()
+        }
+        min_trade_date = min(t.trade_date for t in txns)
         dividends: dict[int, list[DividendRecord]] = defaultdict(list)
         for row in db.scalars(
-            select(DividendRecord).where(DividendRecord.company_id.in_(company_ids))
+            select(DividendRecord).where(
+                DividendRecord.company_id.in_(company_ids),
+                DividendRecord.ex_date >= min_trade_date,
+            )
         ).all():
             dividends[row.company_id].append(row)
         splits: dict[int, list[CorporateAction]] = defaultdict(list)

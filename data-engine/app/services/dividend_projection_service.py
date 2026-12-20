@@ -53,6 +53,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.cache import (
+    PORTFOLIO_VALUATION_PREFIX,
+    PORTFOLIO_VALUATION_TTL,
+    cached,
+    tenant_from_method_db_arg,
+)
 from app.core.local_date import local_today
 from app.models.entities import Company, DividendRecord, Position
 from app.services.dividend_records import (
@@ -204,7 +210,24 @@ def _month_key(d: date) -> str:
 
 
 class DividendProjectionService:
+    @cached(
+        prefix=f"{PORTFOLIO_VALUATION_PREFIX}:dividend_projection",
+        ttl=PORTFOLIO_VALUATION_TTL,
+        category="portfolio_valuation",
+        extract_tenant=tenant_from_method_db_arg,
+    )
+    def _project_cached(
+        self, db: Session, *, months: int = 12, as_of: str = ""
+    ) -> dict[str, Any]:
+        del as_of
+        return self._compute_projection(db, months=months)
+
     def project(self, db: Session, months: int = 12) -> dict[str, Any]:
+        if months != 12:
+            return self._compute_projection(db, months=months)
+        return self._project_cached(db, months=months, as_of=local_today().isoformat())
+
+    def _compute_projection(self, db: Session, months: int = 12) -> dict[str, Any]:
         # «Hoy» del usuario (Europe/Madrid): con el reloj UTC, entre las 00:00
         # y las 01:00/02:00 la proyección seguía empezando en el día (y el mes) anterior.
         today = local_today()
@@ -240,7 +263,10 @@ class DividendProjectionService:
         all_records, uncertain_events = resolve_cross_provider_events(
             *resolve_yahoo_events(
                 db.scalars(
-                    select(DividendRecord).where(DividendRecord.company_id.in_(company_ids))
+                    select(DividendRecord).where(
+                        DividendRecord.company_id.in_(company_ids),
+                        DividendRecord.ex_date >= cutoff,
+                    )
                 ).all()
                 if company_ids
                 else [],

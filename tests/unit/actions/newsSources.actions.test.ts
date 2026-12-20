@@ -4,6 +4,7 @@ const { requireAuthenticatedUser } = vi.hoisted(() => ({ requireAuthenticatedUse
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
 
 import { getNewsWithFallback, getCompanyNewsWithFallback } from '@/lib/actions/newsSources.actions';
+import { requestCache } from '@/lib/cache/requestCache';
 import { nvidiaWithDuplicate, olderIberdrola } from '../fixtures/finnhub-portfolio';
 
 const KEYS = ['FINNHUB_API_KEY', 'ALPHA_VANTAGE_API_KEY', 'NEWSAPI_KEY', 'MARKETAUX_API_KEY'] as const;
@@ -29,6 +30,7 @@ const stubFetch = (routes: Array<[string, object]>) => {
 
 beforeEach(() => {
     vi.clearAllMocks();
+    requestCache.clear();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     requireAuthenticatedUser.mockResolvedValue({ id: 'tenant-one' });
     for (const k of KEYS) delete process.env[k];

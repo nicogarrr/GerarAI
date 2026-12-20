@@ -14,8 +14,8 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.local_date import local_today
+from app.services.cached_portfolio_valuation import risk_dashboard
 from app.services.portfolio_xray import portfolio_xray, portfolio_xray_enabled
-from app.services.risk_service import RiskService
 
 
 def _age_days(as_of: Any, today: date) -> float | None:
@@ -35,7 +35,7 @@ def build_portfolio_xray(db: Session, *, today: date | None = None) -> dict[str,
     today = today or local_today()
     if not portfolio_xray_enabled():
         return {"enabled": False, "as_of": today, "base_currency": "", "rules": []}
-    dashboard = RiskService().dashboard(db)
+    dashboard = risk_dashboard(db)
     positions = dashboard.get("positions") or []
     weights: dict[str, float] = defaultdict(float)
     currencies: dict[str, float] = defaultdict(float)

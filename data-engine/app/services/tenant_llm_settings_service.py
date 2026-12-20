@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import logging
+import threading
+import time
+import weakref
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
@@ -45,6 +49,99 @@ from app.llm.tenant_config import (
 from app.models import TenantLLMSettings
 
 logger = logging.getLogger(__name__)
+
+_LLM_SETTINGS_CACHE_TTL_SECONDS = 60.0
+_LLM_SETTINGS_CACHE_MAX_ENTRIES = 1024
+_LLM_SETTINGS_CACHE_LOCK = threading.Lock()
+_LLM_SETTINGS_CACHES: weakref.WeakKeyDictionary[
+    object, OrderedDict[int, tuple[TenantLLMConfig | None, float]]
+] = weakref.WeakKeyDictionary()
+
+
+def _cache_key_obj(db: Session) -> object | None:
+    bind = db.get_bind()
+    if bind is None:
+        return None
+    return getattr(bind, "engine", bind)
+
+
+def _get_cached_config(db: Session, tenant_id: int) -> tuple[bool, TenantLLMConfig | None]:
+    now = time.monotonic()
+    try:
+        key_obj = _cache_key_obj(db)
+    except Exception:  # noqa: BLE001
+        return False, None
+    if key_obj is None:
+        return False, None
+    with _LLM_SETTINGS_CACHE_LOCK:
+        try:
+            cache = _LLM_SETTINGS_CACHES.get(key_obj)
+        except TypeError:
+            return False, None
+        if cache is None:
+            return False, None
+        entry = cache.get(tenant_id)
+        if entry is None:
+            return False, None
+        config, expires_at = entry
+        if expires_at <= now:
+            cache.pop(tenant_id, None)
+            return False, None
+        cache.move_to_end(tenant_id)
+        return True, config
+
+
+def _set_cached_config(
+    db: Session, tenant_id: int, config: TenantLLMConfig | None
+) -> None:
+    if config is not None and config.error is not None:
+        return
+    try:
+        key_obj = _cache_key_obj(db)
+    except Exception:  # noqa: BLE001
+        return
+    if key_obj is None:
+        return
+    expires_at = time.monotonic() + _LLM_SETTINGS_CACHE_TTL_SECONDS
+    with _LLM_SETTINGS_CACHE_LOCK:
+        try:
+            cache = _LLM_SETTINGS_CACHES.get(key_obj)
+            if cache is None:
+                cache = OrderedDict()
+                _LLM_SETTINGS_CACHES[key_obj] = cache
+        except TypeError:
+            return
+        cache[tenant_id] = (config, expires_at)
+        cache.move_to_end(tenant_id)
+        while len(cache) > _LLM_SETTINGS_CACHE_MAX_ENTRIES:
+            cache.popitem(last=False)
+
+
+def invalidate_tenant_llm_settings_cache(
+    db: Session | None = None, *, tenant_id: int | None = None
+) -> None:
+    """Invalida la cache en proceso de TenantLLMSettings."""
+    with _LLM_SETTINGS_CACHE_LOCK:
+        if db is None and tenant_id is None:
+            _LLM_SETTINGS_CACHES.clear()
+            return
+        if db is not None:
+            try:
+                key_obj = _cache_key_obj(db)
+                targets = (
+                    [_LLM_SETTINGS_CACHES[key_obj]]
+                    if key_obj is not None and key_obj in _LLM_SETTINGS_CACHES
+                    else []
+                )
+            except (TypeError, Exception):  # noqa: BLE001
+                targets = list(_LLM_SETTINGS_CACHES.values())
+        else:
+            targets = list(_LLM_SETTINGS_CACHES.values())
+        for cache in targets:
+            if tenant_id is not None:
+                cache.pop(tenant_id, None)
+            else:
+                cache.clear()
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,11 +284,14 @@ async def bind_tenant_llm_settings(
         # Only the read moves to a worker; ContextVar tokens stay in this task.
         # The worker also releases the pooled connection before yielding, so
         # the request does not hold it while the endpoint waits on I/O.
-        config = (
-            await run_in_threadpool(_load_config_and_release, db, tenant_id)
-            if tenant_id is not None
-            else None
-        )
+        config: TenantLLMConfig | None = None
+        if tenant_id is not None:
+            hit, cached_config = _get_cached_config(db, tenant_id)
+            if hit:
+                config = cached_config
+            else:
+                config = await run_in_threadpool(_load_config_and_release, db, tenant_id)
+                _set_cached_config(db, tenant_id, config)
         reset_tenant_llm_config(token)
         token = set_tenant_llm_config(config)
         yield
@@ -295,6 +395,7 @@ def save_tenant_settings(
         if plaintext is not None:
             row.api_key_ciphertext = encrypt_api_key(plaintext, settings)
     db.flush()
+    invalidate_tenant_llm_settings_cache(db, tenant_id=tenant_id)
     return row
 
 

@@ -32,6 +32,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.services.extended_quote_service import ExtendedQuote, SessionName
 from app.services.provider_catalog import DATA_PROVIDER_CATALOG
@@ -74,6 +75,28 @@ _private_cache: dict[tuple[int, str, str, str], tuple[float, ByokQuote | None]] 
 _inflight: dict[tuple[asyncio.AbstractEventLoop, tuple[int, str, str, str]], asyncio.Task] = {}
 # (tenant, hash de clave) -> (expira, feed que el plan permite)
 _feed_memo: dict[tuple[int, str], tuple[float, str]] = {}
+
+# Cliente AsyncClient compartido para BYOK (keep-alive por event loop).
+_BYOK_LIMITS = httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=30.0)
+_byok_client: httpx.AsyncClient | None = None
+_byok_client_loop: asyncio.AbstractEventLoop | None = None
+
+
+def _shared_byok_client() -> httpx.AsyncClient:
+    global _byok_client, _byok_client_loop
+    loop = asyncio.get_running_loop()
+    if _byok_client is None or _byok_client.is_closed or _byok_client_loop is not loop:
+        _byok_client = httpx.AsyncClient(timeout=TIMEOUT_SECONDS, limits=_BYOK_LIMITS)
+        _byok_client_loop = loop
+    return _byok_client
+
+
+async def aclose_shared_byok_client() -> None:
+    """Cierra el cliente AsyncClient compartido de BYOK (apagado y tests)."""
+    global _byok_client, _byok_client_loop
+    client, _byok_client, _byok_client_loop = _byok_client, None, None
+    if client is not None and not client.is_closed:
+        await client.aclose()
 
 
 def eligible_symbol(symbol: str) -> str | None:
@@ -162,7 +185,7 @@ async def _alpaca_quote(
     feeds = [memo[1]] if memo and memo[0] > time.monotonic() else ["sip", "iex"]
     headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
     url = f"{DATA_PROVIDER_CATALOG['alpaca'].base_url}/v2/stocks/{symbol}/snapshot"
-    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=transport) as client:
+    async def _query(client: httpx.AsyncClient) -> ByokQuote | None:
         for feed in feeds:
             resp = await client.get(url, params={"feed": feed}, headers=headers)
             if resp.status_code == 403 and feed == "sip" and len(feeds) > 1:
@@ -175,7 +198,12 @@ async def _alpaca_quote(
                     time.monotonic() + FEED_MEMO_TTL_SECONDS, feed,
                 )
             return quote
-    return None
+        return None
+
+    if transport is not None:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=transport) as client:
+            return await _query(client)
+    return await _query(_shared_byok_client())
 
 
 async def _twelvedata_quote(
@@ -184,7 +212,15 @@ async def _twelvedata_quote(
     if "." in symbol:
         return None  # BRK.B en Twelve puede ser otro listado; no adivinar
     spec = DATA_PROVIDER_CATALOG["twelvedata"]
-    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=transport) as client:
+    if transport is not None:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, transport=transport) as client:
+            resp = await client.get(
+                f"{spec.base_url}/quote",
+                params={"symbol": symbol},
+                headers={spec.auth_param: f"apikey {key}"},
+            )
+    else:
+        client = _shared_byok_client()
         resp = await client.get(
             f"{spec.base_url}/quote",
             params={"symbol": symbol},
@@ -201,7 +237,7 @@ async def _fetch_uncached(
 ) -> ByokQuote | None:
     try:
         if provider == "alpaca":
-            secret = stored_api_secret(db, tenant_id, provider)
+            secret = await run_in_threadpool(stored_api_secret, db, tenant_id, provider)
             return (
                 await _alpaca_quote(tenant_id, clean, key, secret, transport)
                 if secret else None
@@ -225,7 +261,7 @@ async def fetch_byok_quote(
     for stale in [k for k, v in _private_cache.items() if v[0] <= now_mono]:
         _private_cache.pop(stale, None)
     for provider in ("alpaca", "twelvedata"):
-        key, _ns = resolve_provider_key(db, tenant_id, provider)
+        key, _ns = await run_in_threadpool(resolve_provider_key, db, tenant_id, provider)
         if key is None:
             continue
         digest = hashlib.sha256(key.encode()).hexdigest()[:12]

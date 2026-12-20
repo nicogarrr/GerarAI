@@ -7,7 +7,6 @@ import { withFetchDeadline } from '@/lib/upstream/fetch-deadline';
 
 import { exactSymbolFirst, marketPriority, onePerIssuer, relevantSearchResults } from '@/lib/market/search-results';
 import { rankSearchResults } from '@/lib/search/rank-search-results';
-import { getFinnhubOnlyNews } from '@/lib/news/finnhub-only-news';
 import { POPULAR_STOCK_SYMBOLS } from '@/lib/constants';
 import type { PopularStocksResult } from '@/lib/popular-stocks-loader';
 import { foldSearchQuery } from '@/lib/search-query';
@@ -300,15 +299,7 @@ export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> 
         // Use new multi-source news aggregation for better coverage
         const { getNewsWithFallback } = await import('./newsSources.actions');
         const news = await getNewsWithFallback(symbols, 6);
-
-        // If multi-source returns results, use them
-        if (news && news.length > 0) {
-            return news;
-        }
-
-        // Fallback a Finnhub directo: la misma lógica que la fuente Finnhub
-        // del agregador multi-fuente (lib/news/finnhub-only-news).
-        return await getFinnhubOnlyNews(symbols, 6);
+        return Array.isArray(news) ? news : [];
     } catch (err) {
         console.error('getNews error:', err);
         throw new Error('Failed to fetch news');

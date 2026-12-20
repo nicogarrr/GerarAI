@@ -10,6 +10,7 @@ import logging
 import math
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -205,7 +206,7 @@ def _fetch_index(client: httpx.Client, symbol: str) -> dict | None:
 
 _QUOTE_CACHE_TTL = 60.0
 _QUOTE_CACHE_MAX = 512
-_quote_cache: dict[str, dict] = {}
+_quote_cache: OrderedDict[str, dict] = OrderedDict()
 _quote_cache_lock = threading.RLock()
 
 _YAHOO_CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart"
@@ -524,14 +525,16 @@ def market_quote(symbol: str) -> dict:
     with _quote_cache_lock:
         cached = _quote_cache.get(normalized)
         if cached and now - cached["at"] < _QUOTE_CACHE_TTL:
+            _quote_cache.move_to_end(normalized)
             return cached["data"]
     data = _fetch_yahoo_quote(_shared_yahoo_client(), normalized)
     if not data:
         raise HTTPException(status_code=404, detail=ui_error(404, "no_quote_available").detail)
     with _quote_cache_lock:
-        if len(_quote_cache) >= _QUOTE_CACHE_MAX:
-            _quote_cache.clear()
         _quote_cache[normalized] = {"at": now, "data": data}
+        _quote_cache.move_to_end(normalized)
+        while len(_quote_cache) > _QUOTE_CACHE_MAX:
+            _quote_cache.popitem(last=False)
     return data
 
 
@@ -596,47 +599,76 @@ def market_quotes_batch(body: MarketQuotesBatchIn) -> dict:
     redis_client = _batch_redis_client()
     now = time.monotonic()
     quotes: dict[str, dict | None] = {}
-    misses: list[str] = []
-    for symbol in symbols:
-        # L1: la cache en memoria del single (60s), misma frescura.
-        with _quote_cache_lock:
+    l1_misses: list[str] = []
+    with _quote_cache_lock:
+        for symbol in symbols:
+            # L1: la cache en memoria del single (60s), misma frescura.
             cached = _quote_cache.get(symbol)
-        if cached and now - cached["at"] < _QUOTE_CACHE_TTL:
-            quotes[symbol] = cached["data"]
-            continue
-        # L2: Redis compartida entre workers y usuarios.
-        if redis_client is not None:
-            try:
-                raw = redis_client.get(_quote_redis_key(symbol))
-                if raw:
-                    quotes[symbol] = json.loads(raw)
+            if cached and now - cached["at"] < _QUOTE_CACHE_TTL:
+                _quote_cache.move_to_end(symbol)
+                quotes[symbol] = cached["data"]
+            else:
+                l1_misses.append(symbol)
+
+    misses: list[str] = []
+    # L2: Redis compartida entre workers y usuarios (single mget + backfill L1).
+    if l1_misses and redis_client is not None:
+        try:
+            raw_values = redis_client.mget([_quote_redis_key(symbol) for symbol in l1_misses])
+        except Exception:  # noqa: BLE001 - fail-open al fetch
+            logger.warning("quote cache: lectura Redis fallo; fail-open al fetch", exc_info=True)
+            misses = list(l1_misses)
+        else:
+            backfill: list[tuple[str, dict]] = []
+            for symbol, raw in zip(l1_misses, raw_values, strict=False):
+                if not raw:
+                    misses.append(symbol)
                     continue
-            except Exception:  # noqa: BLE001 - fail-open al fetch
-                logger.warning("quote cache: lectura Redis fallo; fail-open al fetch", exc_info=True)
-        misses.append(symbol)
+                try:
+                    decoded = json.loads(raw)
+                except Exception:  # noqa: BLE001 - entrada corrupta -> fetch
+                    misses.append(symbol)
+                    continue
+                quotes[symbol] = decoded
+                if decoded:
+                    backfill.append((symbol, decoded))
+            if backfill:
+                fill_at = time.monotonic()
+                with _quote_cache_lock:
+                    for symbol, data in backfill:
+                        _quote_cache[symbol] = {"at": fill_at, "data": data}
+                        _quote_cache.move_to_end(symbol)
+                    while len(_quote_cache) > _QUOTE_CACHE_MAX:
+                        _quote_cache.popitem(last=False)
+    else:
+        misses = l1_misses
 
     if misses:
         client = _shared_yahoo_client()
         fetched = _quote_batch_pool.fetch(
             misses, lambda symbol: _fetch_yahoo_quote(client, symbol), deadline,
         )
-        for symbol, data in fetched.items():
-            quotes[symbol] = data
-            if not data:
-                continue
-            with _quote_cache_lock:
-                if len(_quote_cache) >= _QUOTE_CACHE_MAX:
-                    _quote_cache.clear()
-                _quote_cache[symbol] = {"at": time.monotonic(), "data": data}
-            if redis_client is not None:
-                try:
-                    redis_client.set(
-                        _quote_redis_key(symbol),
-                        json.dumps(data),
-                        ex=int(_QUOTE_CACHE_TTL),
-                    )
-                except Exception:  # noqa: BLE001 - no cachear nunca rompe la lectura
-                    logger.warning("quote cache: escritura Redis fallo; se sirve sin cache", exc_info=True)
+        to_redis: list[tuple[str, dict]] = []
+        write_at = time.monotonic()
+        with _quote_cache_lock:
+            for symbol, data in fetched.items():
+                quotes[symbol] = data
+                if not data:
+                    continue
+                _quote_cache[symbol] = {"at": write_at, "data": data}
+                _quote_cache.move_to_end(symbol)
+                to_redis.append((symbol, data))
+            while len(_quote_cache) > _QUOTE_CACHE_MAX:
+                _quote_cache.popitem(last=False)
+        if redis_client is not None and to_redis:
+            try:
+                pipe = redis_client.pipeline()
+                ttl = int(_QUOTE_CACHE_TTL)
+                for symbol, data in to_redis:
+                    pipe.set(_quote_redis_key(symbol), json.dumps(data), ex=ttl)
+                pipe.execute()
+            except Exception:  # noqa: BLE001 - no cachear nunca rompe la lectura
+                logger.warning("quote cache: escritura Redis fallo; se sirve sin cache", exc_info=True)
     return {"quotes": quotes}
 
 
