@@ -101,10 +101,23 @@ function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryTyp
                 amount: f.formatMoney(summary.totalGain, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'auto' }),
             })) + (gainDisplay.partial ? ` · ${ti('home.portfolio.partial')}` : '')
         : null;
+    const unavailableText = xirr === null && !isEmpty
+        ? (error ? ti('portfolio.tearsheetExtra.loadError') : headlineReturnUnavailableText(ti, performance?.reason, performance?.days))
+        : null;
     return (
         <>
-            <p className={`text-xl font-bold sm:text-2xl ${xirr === null ? 'text-gray-500' : xirr >= 0 ? 'text-good' : 'text-bad'}`} data-testid="portfolio-headline-return">
+            <p className={`flex items-center gap-1 text-xl font-bold sm:text-2xl ${xirr === null ? 'text-gray-500' : xirr >= 0 ? 'text-good' : 'text-bad'}`} data-testid="portfolio-headline-return">
                 {xirr === null ? '—' : f.formatPercent(xirr, { fromRatio: true, digits: 2, signDisplay: 'always' })}
+                {/* En movil (<sm) el motivo largo de «no calculable» no ocupa
+                    la tarjeta: vive tras la (i) junto al guion, a un toque.
+                    En escritorio sigue visible en su linea de siempre. */}
+                {unavailableText ? (
+                    <span className="sm:hidden">
+                        <InfoTip label={ti('portfolio.summary.headlineReturnTitle')}>
+                            <p className="max-w-xs text-sm">{unavailableText}</p>
+                        </InfoTip>
+                    </span>
+                ) : null}
             </p>
             {xirr !== null && performance?.start_date && performance?.end_date ? (
                 <p className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-headline-return-period">
@@ -114,9 +127,9 @@ function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryTyp
                         days: performance.days ?? '',
                     })}
                 </p>
-            ) : !isEmpty ? (
-                <p className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-headline-return-unavailable">
-                    {error ? ti('portfolio.tearsheetExtra.loadError') : headlineReturnUnavailableText(ti, performance?.reason, performance?.days)}
+            ) : unavailableText ? (
+                <p className="mt-1 break-words text-sm text-gray-500 max-sm:hidden" data-testid="portfolio-headline-return-unavailable">
+                    {unavailableText}
                 </p>
             ) : null}
             {gainLine ? (
@@ -124,7 +137,10 @@ function HeadlineReturnCell({ summary, promise }: { summary: PortfolioSummaryTyp
                     {gainLine}
                 </p>
             ) : !isEmpty && !gainDisplay.displayable ? (
-                <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-return-nodata-reason">
+                // En movil esta linea duplica el aviso accionable de «Hoy»
+                // y la linea de coste de abajo: fuera del primer plano
+                // (sigue en escritorio y el detalle tras la (i) del coste).
+                <p className="mt-1 text-sm text-gray-500 max-sm:hidden" data-testid="portfolio-return-nodata-reason">
                     {ti(costReview ? 'portfolio.summary.costReviewShort' : 'portfolio.summary.noDataShort')}
                     {!costReview ? (
                         <>{' · '}<Link href="/portfolio?anadir=1" className="font-medium text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('home.portfolio.noCostBasisAction')}</Link></>
@@ -214,7 +230,7 @@ export function PortfolioNetWorth({ summary, className = '' }: { summary: Portfo
 }
 
 /** Rentabilidad titular (MWRR/XIRR), concentración y riesgo del resumen. No duplicar el patrimonio si ya está en cabecera. */
-export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = false }: { summary: PortfolioSummaryType; tearsheet: TearsheetStream; hideNetWorth?: boolean }) {
+export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = false, mobileHierarchy = false }: { summary: PortfolioSummaryType; tearsheet: TearsheetStream; hideNetWorth?: boolean; mobileHierarchy?: boolean }) {
     const ti = useT();
     const f = useFormat();
     const nothingYet = isBlankPortfolio(summary);
@@ -244,7 +260,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
             vacia y la vecina corta se estiraba con un hueco enorme.
             items-start: ninguna tarjeta se estira a la altura de
             otra. La explicacion larga ya vive tras la (i). */}
-        <section aria-label={ti('portfolio.glance.title')} className={`mb-4 grid min-w-0 grid-cols-2 items-start gap-2 ${hideNetWorth ? 'sm:grid-cols-3' : 'lg:grid-cols-4'}`}>
+        <section aria-label={ti('portfolio.glance.title')} className={`mb-4 grid min-w-0 grid-cols-2 items-start gap-2 ${hideNetWorth ? 'sm:grid-cols-3' : 'lg:grid-cols-4'} ${mobileHierarchy ? 'max-sm:order-1' : ''}`}>
             {!hideNetWorth ? <PortfolioNetWorth summary={summary} className="col-span-2 min-w-0 lg:col-span-1" /> : null}
 
             <div className={`surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3 col-span-2 min-w-0 ${hideNetWorth ? 'sm:col-span-1' : 'lg:col-span-1'}`}>
@@ -281,7 +297,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
             </div>
         </section>
         {concentrationAlert && largest ? (
-            <div role="alert" data-testid="portfolio-concentration-alert" className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-gray-100">
+            <div role="alert" data-testid="portfolio-concentration-alert" className={`mb-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-gray-100 ${mobileHierarchy ? 'max-sm:order-2' : ''}`}>
                 <p className="break-words">
                     {largestNetPct !== null
                         ? ti('portfolio.glance.concentrationAlert', {
@@ -302,7 +318,9 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
                 </p>
             </div>
         ) : null}
-        {!nothingYet ? <div className="mb-4"><PortfolioBeginnerRamp /></div> : null}
+        {/* La explicacion por nivel es secundaria en movil: tras el
+            grafico/distribucion (order-5 en Resumen), no antes. */}
+        {!nothingYet ? <div className={`mb-4 ${mobileHierarchy ? 'max-sm:order-5' : ''}`}><PortfolioBeginnerRamp /></div> : null}
         </>
     );
 }
