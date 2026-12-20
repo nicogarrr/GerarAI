@@ -5,8 +5,8 @@ import { displaySeverity, portfolioWeight, triggeredFamily } from './triggered-g
 
 /**
  * «Por qué importa» de una alerta, derivado solo de sus datos reales:
- * severidad pintada, peso en tus posiciones (o fuera de cartera, o
- * aviso general), dirección del hecho cuando consta, familia del
+ * severidad pintada, peso verificable en cartera o su ausencia,
+ * dirección del hecho cuando consta, familia del
  * aviso, anomalía de precio si se puntuó y si trae fuente enlazada.
  * Nada se infiere del titular ni de un modelo.
  *
@@ -42,7 +42,7 @@ export function alertWhyItMatters(
             severity: severityLabel, company, weight: weightLabel,
         }));
     } else if (company) {
-        lines.push(t('alerts.triggered.whyOutsidePortfolio', {
+        lines.push(t('alerts.triggered.whyWeightUnavailable', {
             severity: severityLabel, company,
         }));
     } else {

@@ -182,7 +182,7 @@
     "analysisSectionInsufficient": "What is not verified yet",
     "analysisSectionSecondOrder": "Second-order effects",
     "whyInPortfolio": "{severity} severity on {company}, which is {weight}% of your positions: it affects you directly.",
-    "whyOutsidePortfolio": "{severity} severity on {company}, which is not in your positions: it matters if you follow it or are considering buying.",
+    "whyWeightUnavailable": "{severity} severity on {company}. No verified portfolio weight is available.",
     "whyGeneral": "{severity} severity on a general notice for your account, with no specific company.",
     "whyDirectionNegative": "The declared direction of the event is adverse for the company.",
     "whyDirectionPositive": "The declared direction of the event is favorable for the company.",
