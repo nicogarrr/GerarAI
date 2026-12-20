@@ -42,7 +42,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/forgot-password": [...BASE_AREAS, "landing", "security"],
   "/help": [...BASE_AREAS, "glossary", "help", "landing"],
   "/hoy": [...BASE_AREAS, "markets"],
-  "/inicio": [...BASE_AREAS, "alerts", "calendar", "home", "markets"],
+  "/inicio": [...BASE_AREAS, "alerts", "calendar", "home", "markets", "watchlist"],
   "/insider": [...BASE_AREAS, "data", "insider", "research"],
   "/inversores": [...BASE_AREAS, "investors", "ownership"],
   "/inversores/[slug]": [...BASE_AREAS, "investors", "ownership", "research"],
