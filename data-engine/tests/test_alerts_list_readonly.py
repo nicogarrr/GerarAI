@@ -516,14 +516,23 @@ def test_list_prioritises_open_critical_over_recent_minor(db):
         ("resolved-critical", "resolved", "critical", now),
         ("ack-high", "acknowledged", "high", now),
     ]
+    # Hechos independientes; el triaje agrupa titulares casi idénticos.
+    headlines = {
+        "minor-recent": "Nueva oficina regional de servicios profesionales",
+        "critical-old": "Regulador revoca licencia tras investigación contable",
+        "resolved-critical": "Fabricante termina inspección eléctrica de servidores",
+        "ack-high": "Socios renegocian contratos de suministro térmico",
+    }
     for key, status, severity, when in rows:
         db.add(ResearchAlert(
             company_id=company.id, alert_type="thesis_invalidation", severity=severity,
             title=key, message="m", fingerprint=f"fp-{key}", channels=[],
             status=status, last_triggered_at=when,
             metadata_={"source_url": f"https://example.com/{key}",
-                       "event_headline": f"Titular concreto verificable {key}"},
+                       "event_headline": headlines[key]},
         ))
     db.commit()
     result = list_alerts(ticker=None, status=None, include_snoozed=True, limit=2, db=db)
-    assert [a.title for a in result] == ["critical-old", "ack-high"]
+    assert [a.title for a in result] == ["critical-old", "minor-recent"]
+    full = list_alerts(ticker=None, status=None, include_snoozed=True, limit=4, db=db)
+    assert [a.title for a in full] == ["critical-old", "minor-recent", "ack-high", "resolved-critical"]
