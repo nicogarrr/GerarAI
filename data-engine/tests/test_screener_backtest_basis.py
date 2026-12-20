@@ -9,6 +9,7 @@ from app.models.entities import Base
 from app.services import screener_backtest_loader as loader
 from app.services.screener_backtest import Criterion
 
+
 @pytest.mark.parametrize(("stock_basis", "benchmark_basis", "comparable"), [
     ("adjusted", "adjusted", True), ("raw", "raw", True),
     ("adjusted", "raw", False), ("raw", "adjusted", False),
