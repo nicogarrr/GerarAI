@@ -15,7 +15,8 @@ import discover from '@/lib/i18n/messages/es/discover.json'; import alerts from 
 import nav from '@/lib/i18n/messages/es/nav.json'; import calendar from '@/lib/i18n/messages/es/calendar.json';
 import screener from '@/lib/i18n/messages/es/screener.json'; import common from '@/lib/i18n/messages/es/common.json';
 import researchShared from '@/lib/i18n/messages/es/researchShared.json';
-const dict = { discover, alerts, nav, calendar, screener, common, researchShared };
+import research from '@/lib/i18n/messages/es/research.json'; import home from '@/lib/i18n/messages/es/home.json';
+const dict = { discover, alerts, nav, calendar, screener, common, researchShared, research, home };
 const t = (key, vars) => (key.split('.').reduce((obj, part) => obj?.[part], dict) ?? key).replace(/\\{(\\w+)\\}/g, (_, k) => vars?.[k] ?? '');
 export const getT = () => t, useT = () => t, getFormat = () => createFormatters('es'), useFormat = getFormat, useLocale = () => 'es';`;
 const fakeActions = `export const ok = async () => ({ok:true});
@@ -23,6 +24,7 @@ export const addToWatchlist = async () => { sessionStorage.setItem('followed','1
 export const removeFromWatchlist = async () => { sessionStorage.removeItem('followed'); return { success: true }; };
 export const createAlertResult = async rule => { sessionStorage.setItem('rule',JSON.stringify(rule)); return {ok:true}; };
 export const actOnTriggeredAlert=ok, deleteAlert=ok, getAlertAnalysis=ok, getAlertTickerQuote=ok, setAlertSnooze=ok, updateAlert=ok, reviewResearchExpectations=ok;
+export const archiveAlertBacklog=ok, bulkSnoozeAutomaticRules=ok, bulkUnsnoozeAutomaticRules=ok, getAlertBacklogSummary=ok;
 const datum = value => ({status:'ok',value,reasonCodes:[]});
 export const getUnifiedProPicks = async () => ({ok:true,result:{schemaVersion:'propicks-unified-v1',status:'ok',asOf:'2026-12-10',coverage:{},blocks:{quality:{status:'ok'},valuation:{status:'ok'},dca:{status:'ok'},tracking:{status:'ok'}},items:[{
     instrumentId:'LOCAL',asOf:'2026-12-10',listing:{ticker:'LOCAL',name:'Empresa sintética',status:'listed',instrumentStatus:'active',tradingStatus:'trading'},quality:{passed:true,score:datum(88),reasonCodes:[]},
@@ -39,7 +41,7 @@ const fakeOverview = `export const fetchAlertsOverview = async () => {
 const stubs = {
     '@/lib/actions/finnhub.actions': `export const searchStocksWithStatus = async () => ({ok:true,data:[]});`,
     'next/link': `import { createElement } from 'react'; export default ({href,prefetch,scroll,replace,...props}) => createElement('a',{...props,href});`,
-    'next/navigation': `export const useSearchParams=()=>new URLSearchParams(location.search); export const usePathname=()=>location.pathname;`,
+    'next/navigation': `export const useSearchParams=()=>new URLSearchParams(location.search); export const usePathname=()=>location.pathname; export const useRouter=()=>({refresh:()=>location.reload()});`,
     'next/dynamic': `import { lazy, createElement, Suspense } from 'react'; export default (load, opts={}) => {const Lazy=lazy(load); return p=>createElement(Suspense,{fallback:opts.loading?createElement(opts.loading):null},createElement(Lazy,p));};`,
     '@/lib/i18n/client': i18n, '@/lib/i18n/server': i18n,
     '@/lib/actions/watchlist.actions': fakeActions, '@/lib/actions/alerts.actions': fakeActions, '@/lib/actions/propicks-unified.actions': fakeActions,
@@ -69,12 +71,13 @@ try {
     const baseline = process.env.JOURNEY_BASELINE === '1';
     for (const width of [320,390,1440]) {
         const page = await browser.newPage({viewport:{width,height:860}});
+        await page.context().route('**/*', route => new URL(route.request().url()).origin === host ? route.continue() : route.abort());
         page.setDefaultTimeout(5000);
         const errors=[]; page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
         await page.goto(host+'/discover');
         const idea = page.getByRole('link',{name:'LOCAL',exact:true});
         await idea.waitFor({timeout:4000});
-        const watchlistCue = await page.getByRole('link',{name:'Ir a mi watchlist'}).count();
+        const propicksCue = await page.locator('a[href="/propicks"]').count();
         await page.screenshot({path:path.join(output,`${width}-discover.png`)});
         await idea.click();
         await page.getByRole('button',{name:'Seguir',exact:true}).click();
@@ -120,20 +123,50 @@ try {
         await page.goto(host+'/alerts?source=absent');
         await page.getByText('Comunicado sintético del emisor').waitFor();
         const missingCue = await page.getByText('La alerta no incluye un enlace a la fuente.').count();
+        // La ausencia no crea un enlace a una fuente inventada ni repite
+        // una explicación global en cada tarjeta.
+        assert.equal(missingCue, 0);
         assert.equal(await source.count(),0);
         if (!baseline) {
-            assert.deepEqual([watchlistCue,confirmation,missingCue,sourceHeight>=44],[1,1,1,true]);
+            assert.deepEqual([propicksCue,confirmation,missingCue,sourceHeight>=44],[1,1,0,true]);
             await page.goto(host+'/alerts?source=relative');
-            await page.getByText('La alerta no incluye un enlace a la fuente.').waitFor();
+            await page.getByText('Comunicado sintético del emisor').waitFor();
             assert.equal(await source.count(),0);
         }
+        // Segundo recorrido, sin seguir la empresa al comenzar: la alerta
+        // enlaza a su documento y después a SU registro aunque no esté en
+        // la primera página del feed de cambios de la ficha.
+        await page.evaluate(() => sessionStorage.removeItem('followed'));
+        await page.goto(host + '/alerts');
+        const eventSource = page.getByRole('link', { name: /^Abrir (fuente del evento|documento)/ });
+        const sourcePopup = page.waitForEvent('popup');
+        await eventSource.click();
+        const opened = await sourcePopup;
+        await opened.getByRole('heading', { name: 'Documento primario sintético' }).waitFor();
+        await opened.close();
+        const research = page.getByRole('link', { name: 'Revisar tesis de LOCAL' });
+        await research.click();
+        assert.equal(page.url(), host + '/research/LOCAL?view=fuentes#thesis-alert-1');
+        const anchoredEvent = page.locator('#thesis-alert-1');
+        await anchoredEvent.waitFor();
+        await page.waitForFunction(() => document.activeElement?.id === 'thesis-alert-1');
+        assert.equal(await anchoredEvent.getByText('Comunicado sintético del emisor').filter({ visible: true }).count(), 1);
+        assert.equal(await anchoredEvent.getByRole('link', { name: /^Abrir la fuente/ }).getAttribute('href'), host + '/Archives/fixture');
+        await anchoredEvent.locator('a[href="/research/LOCAL?view=thesis"]').click();
+        await page.getByRole('region', { name: 'Tesis sintética' }).getByText('La evidencia sintética respalda la lectura de la tesis.').waitFor();
+        await page.getByRole('button', { name: 'Seguir', exact: true }).click();
+        await page.waitForFunction(() => sessionStorage.getItem('followed') === '1');
+        await page.getByRole('link', { name: 'Watchlist', exact: true }).click();
+        await page.getByRole('link', { name: 'LOCAL', exact: true }).waitFor();
+        await page.reload();
+        await page.getByRole('link', { name: 'LOCAL', exact: true }).waitFor();
         const crumbs={};
         for(const route of ['/calendar','/macro-calendar']) {
             await page.goto(host+route);
             crumbs[route]={crumbs:await page.getByTestId('crumbs').innerText(),heading:await page.getByRole('heading').innerText()};
         }
         assert.deepEqual(errors, []);
-        console.log(JSON.stringify({width,popover:[x,x+popoverWidth],rightGap,overflows,watchlistCue,confirmation,confirmationText,sourceLabel,sourceHeight,missingCue,crumbs}));
+        console.log(JSON.stringify({width,popover:[x,x+popoverWidth],rightGap,overflows,propicksCue,confirmation,confirmationText,sourceLabel,sourceHeight,missingCue,crumbs}));
         await page.close();
     }
 } finally { await browser.close(); server.close(); }
