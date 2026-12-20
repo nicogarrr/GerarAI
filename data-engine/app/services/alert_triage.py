@@ -832,12 +832,16 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
         # productor no basta. Positiva/neutra/mixta ya capan por
         # dirección; esto cubre la dirección desconocida o perdida.
         severity = "high"
-    direction_cap = _direction_cap(row)
-    if direction_cap is not None:
-        severity = _cap(severity, direction_cap)
-    genre_cap = _genre_cap(row)
-    if genre_cap is not None:
-        severity = _cap(severity, genre_cap)
+    # Estos clasificadores no pueden bajar de medium y low respectivamente.
+    # No ejecutar regex editoriales en las filas ya por debajo del techo.
+    if _RANK[severity] < _RANK["medium"]:
+        direction_cap = _direction_cap(row)
+        if direction_cap is not None:
+            severity = _cap(severity, direction_cap)
+    if _RANK[severity] < _RANK["low"]:
+        genre_cap = _genre_cap(row)
+        if genre_cap is not None:
+            severity = _cap(severity, genre_cap)
     if (
         severity == "critical"
         and not row.user_rule
@@ -880,6 +884,8 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
         elif age > CRITICAL_MAX_AGE:
             # Accionable = última quincena; después es seguimiento.
             severity = _cap(severity, "medium")
+    if _RANK[severity] >= _RANK["medium"]:
+        return severity
     verifiable, declared = _evidence(row)
     headline_ok = None
     # La invalidación de tesis nace de una noticia: sin titular concreto
@@ -1337,10 +1343,11 @@ def _cluster_impact(group: list[TriageRow]) -> str | None:
     news = [row for row in group if _family(row.alert_type) == "news"]
     if len(news) < 2:
         return None
-    best = min(_genre_tier(row) for row in news)
+    ranked = [(_genre_tier(row), row) for row in news]
+    best = min(tier for tier, _ in ranked)
     directions = {
         normalize_direction(row.impact_direction)
-        for row in news if _genre_tier(row) == best
+        for tier, row in ranked if tier == best
     } & {"positive", "negative", "mixed"}
     if "mixed" in directions or {"positive", "negative"} <= directions:
         return "mixed"
@@ -1401,11 +1408,12 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
     # indexa >200 filas no genera candidatas (la identidad exacta ya
     # pliega la plantilla idéntica); revisar si un lote real supera
     # ese tamaño por empresa y ventana.
-    signatures = [_story_signature(row) for row in rows]
+    signatures: dict[int, set[str]] = {}
     indexes_by_company: dict[object, list[int]] = {}
     for index, row in enumerate(rows):
-        if _family(row.alert_type) == "news" and _company_key(row):
-            indexes_by_company.setdefault(_company_key(row), []).append(index)
+        if _family(row.alert_type) == "news" and (company := _company_key(row)):
+            signatures[index] = _story_signature(row)
+            indexes_by_company.setdefault(company, []).append(index)
     candidate_pairs: set[tuple[int, int]] = set()
     for indexes in indexes_by_company.values():
         story_dates = {index: _story_date(rows[index]) for index in indexes}
