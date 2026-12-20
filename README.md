@@ -1,8 +1,12 @@
 # GerarAI
 
-**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, y cada precio muestra su hora. La aplicación vive en **[gerarai.es](https://gerarai.es)**; si llegas desde la dirección anterior, redirige a esa. Puedes probarla sin cuenta en la [demo pública](https://gerarai.es/demo) (ficha de ejemplo de Microsoft, MSFT, con datos públicos de la SEC), ver la [versión en inglés](https://gerarai.es/en) y consultar el estado del servicio en [/estado](https://gerarai.es/estado).
+**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI reúne fuentes oficiales, valoración determinista, tesis versionadas y cartera reconciliada en un mismo espacio para inversores particulares —operen en intradía, a corto, medio o largo plazo—. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, con la hora visible en cada precio, sin fingir tiempo real.
 
-[Qué incluye hoy](#qué-incluye-hoy) · [Comunidad de tesis](#comunidad-de-tesis) · [API, MCP y CLI](#api-pública-mcp-y-cli) · [Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [English](README.en.md)
+**[Abrir GerarAI (`gerarai.es/inicio`)](https://gerarai.es/inicio)** · **[Portada (`gerarai.es`)](https://gerarai.es)** · **[Demo pública sin cuenta](https://gerarai.es/demo)** · **[Developers / API](https://gerarai.es/developers)** · **[Estado del servicio](https://gerarai.es/estado)** · **[English](README.en.md)**
+
+> **Versión:** `v0.8.0` (20 de diciembre de 2026) · Beta con acceso aprobado manualmente, sin cobro durante la beta (no requiere tarjeta). La demo pública muestra una ficha de ejemplo de Microsoft (`MSFT`) con datos públicos de la SEC. La portada en inglés está en [gerarai.es/en](https://gerarai.es/en).
+
+[Módulos](#módulos) · [Novedades en v0.8.0](#novedades-en-v080) · [Qué incluye hoy](#qué-incluye-hoy) · [API, MCP y CLI](#api-pública-mcp-y-cli) · [Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas)
 
 1. **Empresa.** Busca un valor por nombre o símbolo. En su ficha, comprueba la fecha de los datos y qué información falta.
 2. **Fuentes y tesis.** Contrasta las cuentas y los documentos con la valoración. Anota qué tendría que ocurrir para cambiar de opinión.
@@ -20,6 +24,30 @@
 
 </details>
 
+## Módulos
+
+| Módulo | Qué resuelve |
+| --- | --- |
+| **Inicio** | Vista diaria reconciliada con la cartera, alertas accionables contextualizadas, seguimiento de hitos de tesis y acceso rápido al trabajo pendiente. |
+| **Cartera** | Patrimonio neto multicuenta y multidivisa, importación de Interactive Brokers Flex con conciliación e idempotencia, riesgo, dividendos, calendario y borrador fiscal español (IRPF y Modelo 720). |
+| **Investigación y valoración** | Ficha de empresa con cuentas, documentos, noticias, insiders (Form 4 deduplicados), inversores 13F, valoración determinista con traza de cálculo, recomendaciones validadas y screener con precios fechados. |
+| **Tesis y comunidad** | Tesis vivas versionadas con citas exactas y exportación a PDF/EPUB; subida de tesis propias, adopción en el Cerebro, fork, comentarios, me gusta, seguimiento de autores y cartera pública opt-in solo por pesos. |
+| **Cerebro y expertos** | Respuestas con citas sobre cartera, tesis y biblioteca (RAG), traza de herramientas desplegable, screener en lenguaje natural y panel de expertos cuyo veredicto persiste como borrador de tesis. |
+| **Estrategia y laboratorio** | Análisis factorial, escenarios, VaR, Monte Carlo, backtest sin lookahead, puntuación profesional, optimizador fiscal, detección de anomalías y superficie de Laboratorio con límites declarados. |
+| **Finanzas personales** | Gastos, ingresos y ahorro en Plan con diagrama de flujo **Sankey** e historial único de movimientos junto a la cartera; incluye opción local independiente con CSV. |
+| **API v1, MCP y CLI** | API pública de solo lectura (`/api/v1/*`) con OpenAPI 3.1, servidor MCP (**39 herramientas**) con contratos de salida y CLI `@gerarai/cli` sin dependencias para scripts y agentes. |
+
+## Novedades en v0.8.0
+
+Resumen verificado desde `v0.7.0` (`54a097fdd`, 3 dic 2026) hasta `origin/main` (`ae8a47878`, 20 dic 2026): **5.103 commits** en el rango completo (**4.004 en primera línea**) y **48 migraciones Alembic** nuevas (`0151` a `0198`). El detalle por PR está en [CHANGELOG.md](CHANGELOG.md).
+
+- **API pública v1, MCP y CLI**: API de solo lectura con claves por usuario y scopes, contrato OpenAPI 3.1 importable, descubrimiento para agentes (`api-catalog` RFC 9727, `llms-full.txt`, `agent-tools.md`), servidor MCP de **39 herramientas** con contratos de salida y evidencia oficial fijada por versión, y CLI `@gerarai/cli` con errores JSON estables y parciales honestos.
+- **Comunidad de tesis y perfiles públicos**: subida multi-formato de tesis, adopción en el Cerebro con sincronización de versiones y chequeo de correcciones citadas, fork editable, comentarios, me gusta, colecciones, notificaciones de foro y cartera pública opt-in (solo pesos).
+- **Finanzas personales y experiencia adaptativa**: sección de gastos y ahorro con diagrama **Sankey** en Plan, niveles de experiencia Simple / Intermedio / Experto, tamaño de letra ajustable persistente, portada en inglés (`/en`), demo pública sin cuenta (`/demo`), página para desarrolladores (`/developers`) y estado unificado (`/estado`).
+- **Fuentes personales e integraciones IA**: catálogo buscable y cifrado de catorce fuentes BYOK en Ajustes → Conexiones (con comprobación de conexión y precios de sesión en Alpaca y Twelve Data cuando se configura clave propia), y «Conectar OpenRouter» con un clic mediante OAuth PKCE.
+- **Rigor de datos, biblioteca y alertas**: deduplicación de alertas automáticas y separación clara de criterios accionables, búsqueda en biblioteca por relevancia y pasaje exacto con drenaje acotado, inferencia de entradas pendientes de tesis con citas obligatorias, transcripciones oficiales en PDF, backtest y screener sin mezclar bases de precio, y herramientas del Cerebro para Sharpe de cartera real y opciones europeas deterministas.
+- **Alineación de versión**: `package.json`, `package-lock.json`, `data-engine/pyproject.toml` y `data-engine/main.py` quedan alineados en `0.8.0`.
+
 ## Qué incluye hoy
 
 ### Cartera y decisión diaria
@@ -27,19 +55,19 @@
 - **Inicio y Cartera con la misma cifra**: patrimonio neto reconciliado (posiciones + caja − deuda de margen), multicuenta y multidivisa, importación de Interactive Brokers Flex con conciliación e idempotencia, y exportación que cuadra con lo mostrado.
 - **Riesgo y patrimonio**: concentración, exposiciones, estrés histórico, simulador What-If, dividendos, calendario de catalizadores y fiscalidad española (FIFO, regla de los dos meses, tipos BCE, borrador de IRPF y Modelo 720). Los informes fiscales son borradores sobre los datos importados.
 - **Finanzas personales**: gastos y ahorro en Plan, con el flujo de caja en un diagrama Sankey (ingresos a la izquierda; ramas a gastos, ahorro e inversión) y el historial de movimientos junto a la cartera.
-- **Alertas y seguimiento**: watchlist, alertas sobre cambios materiales, oportunidades DCA, plan de inversión y cartera simulada, conectados con la tesis de cada empresa.
+- **Alertas y seguimiento**: watchlist, alertas sobre cambios materiales (sin saturar la vista accionable con reglas automáticas no disparadas), oportunidades DCA, plan de inversión y cartera simulada, conectados con la tesis de cada empresa.
 
 ### Investigación y valoración
 
 - **Ficha de empresa**: cuentas, documentos, noticias, insiders (Form 4 deduplicados antes de totales y señales), inversores 13F, cuellos de botella e hitos seguidos contra noticias y filings con fuente y fecha.
 - **Valoración determinista**: motores por tipo de empresa con traza de cálculo, DCF inverso, margen de seguridad y potencial rotulados con su fórmula, Piotroski y Altman Z, y puerta de publicación del valor justo. Cuando un supuesto procede de inferencia sobre datos reales, la procedencia se declara donde la cifra decide.
-- **Tesis vivas**: narrativa completa —empresa, historia, dirección, producto, clientes, competencia, situación actual, finanzas, foso, escenarios, riesgos, hitos y decisión— versionada, con citas exactas y PDF legible.
+- **Tesis vivas**: narrativa completa —empresa, historia, dirección, producto, clientes, competencia, situación actual, finanzas, foso, escenarios, riesgos, hitos y decisión— versionada, con citas exactas y PDF/EPUB legible que distingue fuente primaria de afirmación verificada.
 - **Recomendaciones validadas**: seguimiento frente a SPY con intervalos de confianza del 95 %, panel histórico de acierto (n, empresas distintas y calibración) y screener con precios fechados, fuente declarada y tarjetas de valoración compactas.
 - **Cerebro y expertos**: respuestas con citas sobre cartera, tesis y biblioteca; panel de expertos cuyo veredicto persiste como borrador de tesis. En producción el Cerebro usa **OpenCode Go con DeepSeek V4.1 Flash** como primario (chat, fondo, expertos y tesis), con OpenCode free y Gemini como respaldos gratuitos en chat, fondo, expertos y narrativas; si toda la cadena falla, la narrativa se omite y queda el resumen determinista, nunca un cambio de modelo sin constancia (el respaldo que responde queda nombrado en la traza). Clave propia (BYOK) para quien despliega su copia, y en la app **«Conectar OpenRouter» con un clic** (OAuth oficial, sin pegar la clave a mano) en Ajustes → IA.
 
 ### Estrategia, laboratorio y fuentes
 
-- **Herramientas cuantitativas**: análisis factorial, escenarios, VaR, Monte Carlo, backtest, puntuación profesional, optimizador fiscal y detección de anomalías en alertas.
+- **Herramientas cuantitativas**: análisis factorial, escenarios, VaR, Monte Carlo, backtest sin lookahead, puntuación profesional, optimizador fiscal y detección de anomalías en alertas.
 - **Laboratorio**: superficie visible para los motores diferenciadores, con sus resultados y límites declarados en la propia pantalla.
 - **Fuentes con derechos claros**: SEC/EDGAR, BCE, Eurostat, Treasury, Frankfurter, Bank of England y Bundesbank, con panel de fuentes, salud de proveedores y catálogo de derechos. Las fuentes sin licencia de visualización verificada no se sirven a terceros; los precios muestran fecha y retraso de cada fuente.
 - **Fuentes personales (claves propias, opcionales)**: en Ajustes → Conexiones → Fuentes personales cada espacio puede guardar cifradas sus claves de catorce fuentes de datos (FRED, EIA, Companies House, OpenFIGI, FMP, Finnhub, Tiingo, Twelve Data, Alpaca —clave y secreto—, Alpha Vantage, Massive, EODHD, Marketaux e Intrinio), con alta en la web oficial del proveedor y pegado al volver; sin clave propia se mantiene la vía de la plataforma. No todas consumen aún la clave del espacio (Alpha Vantage, Massive, EODHD, Marketaux e Intrinio hoy solo se guardan y se pueden comprobar; OpenFIGI y Tiingo dependen de lanzamientos manuales; Twelve Data y Alpaca alimentan el precio de la ficha EE. UU. en la sesión del dueño, declarando fuente/feed y hora, sin caché compartida) y la propia pantalla lo declara por fuente: detalle en [docs/fuentes-personales.md](docs/fuentes-personales.md).
@@ -81,8 +109,7 @@ Para observar una idea sin abrir una posición puedes usar **Seguimiento**, cons
 
 Para ver solo gastos, ingresos y aportaciones sin arrancar la app, usa el [panel local de finanzas con CSV](docs/finanzas-local.md).
 
-
-Desarrollo local: clona el repo y arranca el data-engine (FastAPI) y el frontend Next.js en tu máquina. La guía mantenida es [docs/development-setup.md](docs/development-setup.md). Producción es la VM Oracle de Nicolás; los usuarios entran por [gerarai.es](https://gerarai.es). Alta de esa VM: [docs/oracle-setup.md](docs/oracle-setup.md). Despliegue, migraciones y copias: [docs/deployment.md](docs/deployment.md).
+Desarrollo local: clona el repo y arranca el data-engine (FastAPI) y el frontend Next.js en tu máquina. La guía mantenida es [docs/development-setup.md](docs/development-setup.md). Producción es la VM Oracle de Nicolás; los usuarios entran por [gerarai.es/inicio](https://gerarai.es/inicio). Alta de esa VM: [docs/oracle-setup.md](docs/oracle-setup.md). Despliegue, migraciones y copias: [docs/deployment.md](docs/deployment.md).
 
 Elige **una** de estas formas de arrancar en local. La primera permite probar la interfaz y la API sin contratar un proveedor de IA. La segunda ejecuta los servicios en contenedores y exige que el modelo esté configurado.
 

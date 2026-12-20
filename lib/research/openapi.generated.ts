@@ -5037,7 +5037,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Principles Page */
+        /**
+         * Principles Page
+         * @description Cola de revisión de principios, con resumen accionable.
+         *
+         *     Re-test 2026-12-20: 3.194 pendientes en 64 páginas sin forma de saber
+         *     cuántos son duplicados semánticos ya marcados ni de revisar por
+         *     colección/fuente; cada duplicado ocupaba su tarjeta como si fuera un
+         *     principio nuevo. El resumen cuenta sobre TODA la cola filtrada por
+         *     estado (no solo la página): duplicados marcados, grupos canónicos
+         *     distintos y recuento por colección. Nada se auto-aprueba ni se oculta:
+         *     ``total`` sigue contando cada principio y el filtro por colección
+         *     solo acota la página. En ``proposed`` el orden agrupa por identidad
+         *     canónica (``canonical_principle_id``/``semantic_duplicate_of_id``)
+         *     para que los duplicados caigan contiguos y la UI pueda plegarlos
+         *     bajo un desplegable contable; el resto de estados conserva recencia.
+         */
         get: operations["principles_page_api_knowledge_principles_page_get"];
         put?: never;
         post?: never;
@@ -15237,7 +15252,7 @@ export interface components {
             session: "pre" | "regular" | "post" | "cerrado" | "overnight";
             /**
              * Source
-             * @default Yahoo Finance (no oficial), retraso posible
+             * @default Yahoo Finance (no oficial), retraso posible, orientativo
              */
             source: string;
             /**
@@ -29220,6 +29235,7 @@ export interface operations {
         parameters: {
             query?: {
                 press?: boolean;
+                budget_ms?: number | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;
@@ -36642,6 +36658,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string | null;
+                collection_id?: number | null;
                 limit?: number;
                 offset?: number;
             };

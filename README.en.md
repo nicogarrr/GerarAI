@@ -4,10 +4,12 @@
 
 **Investment research that keeps company evidence, valuation, versioned theses and portfolio decisions together.**
 
-The full documentation is in Spanish: [README.md](README.md). The app interface is Spanish (es-ES) with English (en) at translation-key parity; code and APIs are in English.
+**[Open GerarAI (`gerarai.es/inicio`)](https://gerarai.es/inicio)** · **[Landing (`gerarai.es`)](https://gerarai.es)** · **[Public demo (no account)](https://gerarai.es/demo)** · **[Developers / API](https://gerarai.es/developers)** · **[Service status](https://gerarai.es/estado)** · **[Español](README.md)**
 
-> **Status:** v0.7.0 in production at [gerarai.es](https://gerarai.es) (access by request). Last updated: 16 December 2026. Try it without an account in the [public demo](https://gerarai.es/demo) (a Microsoft, MSFT, example page built from public SEC data), see the [English landing](https://gerarai.es/en) or check [service status](https://gerarai.es/estado).
+> **Status:** `v0.8.0` in production at [gerarai.es/inicio](https://gerarai.es/inicio) (access by manual approval; free beta, no card required). Last updated: 20 December 2026. Try it without an account in the [public demo](https://gerarai.es/demo) (a Microsoft, `MSFT`, example page built from public SEC data), or see the [English landing](https://gerarai.es/en).
 > **Not financial advice.**
+
+The full documentation is in Spanish: [README.md](README.md). The app interface is Spanish (es-ES) with English (en) at translation-key parity; code and APIs are in English.
 
 ## What it is
 
@@ -15,11 +17,35 @@ GerarAI is an investor's memory for every horizon — intraday, short, medium or
 
 Principles: every figure carries provenance (official, inferred or unavailable), deterministic numbers with generative prose kept separate, and closed alerts that only reopen on new evidence. The horizon profile only adjusts defaults (chart range, alert type, review cadence) and hides no modules; data carries each source's delay and licence, with every price timestamped — it never fakes real time: prices are never presented as real-time without a licence for it.
 
+## Modules
+
+| Module | What it solves |
+| --- | --- |
+| **Home (`Inicio`)** | Daily reconciled portfolio view, contextualised actionable alerts, thesis-milestone tracking and quick links to pending review items. |
+| **Portfolio (`Cartera`)** | Multi-account, multi-currency net equity, Interactive Brokers Flex import with reconciliation and idempotent confirmation, risk, dividends, calendar and Spanish tax drafts (IRPF and Modelo 720). |
+| **Research & valuation** | Company pages with filings, documents, news, deduplicated Form 4 insiders, 13F holders, deterministic valuation engines with calculation traces, validated recommendations and dated screener prices. |
+| **Theses & community** | Versioned living theses with exact citations and PDF/EPUB export; upload your own thesis, adopt others into Cerebro, fork, comment, like, follow authors and opt-in public portfolios showing weights only. |
+| **Cerebro & experts** | Cited answers over portfolio, theses and the knowledge library (RAG), expandable tool traces, natural-language screening and an expert panel whose verdict persists as a thesis draft. |
+| **Strategy & Lab** | Factor analysis, scenarios, VaR, Monte Carlo, lookahead-free backtesting, professional score, tax optimiser, alert anomaly detection and a visible Lab surface with stated limits. |
+| **Personal finances** | Expenses, income and savings under Plan with a **Sankey** cash-flow diagram and unified movement history next to the portfolio; also available as a standalone local CSV dashboard. |
+| **API v1, MCP & CLI** | Read-only public API (`/api/v1/*`) with OpenAPI 3.1, MCP server (**39 tools**) with output contracts and dependency-free `@gerarai/cli` for scripts and agents. |
+
+## New in v0.8.0
+
+Verified summary from `v0.7.0` (`54a097fdd`, 3 Dec 2026) to `origin/main` (`ae8a47878`, 20 Dec 2026): **5,103 commits** in the full range (**4,004 first-parent**) and **48 new Alembic migrations** (`0151` to `0198`). Full PR breakdown in [CHANGELOG.md](CHANGELOG.md) (Spanish).
+
+- **Public API v1, MCP and CLI**: read-only API with per-user scoped keys, importable OpenAPI 3.1 contract, agent discovery (`api-catalog` RFC 9727, `llms-full.txt`, `agent-tools.md`), **39-tool** MCP server with output contracts and version-pinned official thesis evidence, and `@gerarai/cli` with stable JSON errors and honest partial results.
+- **Thesis community and public profiles**: multi-format thesis uploads, adoption into Cerebro with version sync and cited correction checks, editable forks, comments, likes, collections, forum notifications and opt-in public portfolios (weights only).
+- **Personal finances and adaptive experience**: expenses and savings with a **Sankey** diagram under Plan, Simple / Intermediate / Expert experience levels, persistent adjustable text size, English landing (`/en`), no-account public demo (`/demo`), developers page (`/developers`) and unified service status (`/estado`).
+- **Personal data sources and AI connections**: searchable encrypted catalogue of fourteen BYOK sources under Settings → Connections (with connection checks and session quotes via Alpaca and Twelve Data when your own key is set), plus one-click "Connect OpenRouter" via OAuth PKCE.
+- **Data rigour, library and alerts**: deduplicated automated alerts separated from actionable rules, relevance-first library search with exact passage validation and bounded draining, Brain inference for pending thesis inputs with mandatory citations, clean official earnings-call transcript PDFs, backtest and screener safeguards against mixing price bases, and deterministic Cerebro tools for real-portfolio Sharpe ratio and European options.
+- **Version alignment**: `package.json`, `package-lock.json`, `data-engine/pyproject.toml` and `data-engine/main.py` are aligned at `0.8.0`.
+
 ## Highlights
 
 - **Portfolio that reconciles**: broker-statement and screenshot import with preview, reconciliation and idempotent confirmation; Excel/CSV/JSON export that ties to the cent.
 - **Personal finances**: expenses and savings under Plan, with cash flow as a Sankey diagram (income on the left; branches to expenses, savings and investing) and the movement history next to the portfolio.
-- **Living theses**: narrative, complete theses (company introduction, history, management, current situation with news woven in, scenarios, risks, decision) as PDFs with exact citations; milestones tracked automatically against news and filings.
+- **Living theses**: narrative, complete theses (company introduction, history, management, current situation with news woven in, scenarios, risks, decision) as PDFs/EPUBs with exact citations; milestones tracked automatically against news and filings.
 - **Cerebro copilot**: cited answers grounded in your portfolio, theses and knowledge library, deterministic tools, an expert panel whose verdict persists, and honest degradation when the LLM provider quota runs out. In production Cerebro uses **OpenCode Go with DeepSeek V4.1 Flash** as its primary (chat, background, experts and theses), with OpenCode free and Gemini as free-tier backups for chat, background work, experts and narratives; if the whole chain fails the narrative is omitted and the deterministic summary remains, never a model switch without a record (the backup that answers is named in the trace); bring your own key when self-hosting, and in the app **one-click "Connect OpenRouter"** (official OAuth, no pasting a key by hand) under Settings → AI.
 - **Valuation**: deterministic engines per company type with calculation traces and publishable-fair-value gates; plain-language company pages with a glossary.
 - **Watchlist, screener, alerts and DCA signals**, connected to each company thesis.
@@ -35,7 +61,7 @@ Principles: every figure carries provenance (official, inferred or unavailable),
 
 ## Stack and quick start
 
-Next.js 16 + React 19 frontend; FastAPI + SQLAlchemy + Alembic backend (`data-engine/`, Python 3.12); PostgreSQL as source of truth, Redis/Dramatiq workers, Qdrant vector index, Better Auth on MongoDB. Local Compose stores objects in MinIO. Production stores them in Garage on Nicolás's Oracle Cloud VM. Users open the Next.js app at [gerarai.es](https://gerarai.es).
+Next.js 16 + React 19 frontend; FastAPI + SQLAlchemy + Alembic backend (`data-engine/`, Python 3.12); PostgreSQL as source of truth, Redis/Dramatiq workers, Qdrant vector index, Better Auth on MongoDB. Local Compose stores objects in MinIO. Production stores them in Garage on Nicolás's Oracle Cloud VM. Users open the Next.js app at [gerarai.es/inicio](https://gerarai.es/inicio).
 
 Local development is the API and the web on the host, not a production image. Maintained steps: [docs/development-setup.md](docs/development-setup.md). Production deploy: [docs/oracle-setup.md](docs/oracle-setup.md) and [docs/deployment.md](docs/deployment.md).
 
@@ -61,7 +87,7 @@ For monthly income, expenses and contributions from your own CSVs, use the [stan
 
 ## Declared limits
 
-LLM answers depend on provider quota; several features ship behind flags that are off by default; Yahoo data is unofficial and personal-use only, and showing live quotes or option chains to third parties needs a verified display licence; tax outputs are drafts over imported data only. **Beta and final app**: access is approved manually and **we will not charge during the beta** (no card; paid plans are prepared but not active). When the final app launches **it will not be open source either**, and the free beta does not promise free access forever.
+LLM answers depend on provider quota; OAuth social sign-in (Google, Apple, GitHub) is prepared in code but **not active in production** (missing credentials); external alert delivery channels such as Telegram are off by default; Yahoo data is unofficial and personal-use only, and showing live quotes or option chains to third parties needs a verified display licence; tax outputs are drafts over imported data only; paid theses are prepared but do not charge today. **Beta and final app**: access is approved manually and **we will not charge during the beta** (no card; paid plans are prepared but not active). When the final app launches **it will not be open source either**, and the free beta does not promise free access forever.
 
 ## Contributing, security, licence
 
