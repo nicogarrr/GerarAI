@@ -108,6 +108,13 @@ def test_investor_flow(lab):
     assert positions['TSTUS']['cost_basis_native'] == 501
     assert positions['TSTEU']['market_value_base'] == 1050
     assert positions['TSTEU']['cost_basis_native'] == 1001
+    # Los XML omiten fifoPnlUnrealized. No equivale a una ganancia cero.
+    assert positions['TSTUS']['unrealized_pnl_native'] == 49
+    assert positions['TSTEU']['unrealized_pnl_native'] == 49
+    assert positions['TSTEU']['pnl_price_effect_base'] == 49
+    assert positions['TSTEU']['pnl_fx_effect_base'] == 0
+    assert positions['TSTUS']['pnl_price_effect_base'] is None
+    assert positions['TSTUS']['pnl_fx_effect_base'] is None
     cash = api('GET', '/api/portfolio/cash')
     assert {row['currency']: row['balance'] for row in cash} == {'EUR': 2074, 'USD': 699}
     history = api('GET', '/api/portfolio/history')
