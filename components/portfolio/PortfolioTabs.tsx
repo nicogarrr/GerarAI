@@ -669,8 +669,9 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
             equityValue={summary.equityValue}
             grossExposureValue={summary.grossExposureValue}
             marginDebt={summary.marginDebt}
+            valuationComplete={summary.status !== 'incomplete_fx' && summary.status !== 'incomplete_valuation'}
         />
-    ), [summary.holdings, summary.cash, summary.baseCurrency, summary.totalValue, summary.equityValue, summary.grossExposureValue, summary.marginDebt]);
+    ), [summary.holdings, summary.cash, summary.baseCurrency, summary.totalValue, summary.equityValue, summary.grossExposureValue, summary.marginDebt, summary.status]);
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] flex-col overflow-x-clip">
                 {/* Header */}

@@ -169,6 +169,17 @@ describe('PortfolioAllocation', () => {
         expect(risk).not.toHaveTextContent(/del -50/);
     });
 
+    it('si falta FX no calcula el peso neto ni el shock con un subtotal apalancado', () => {
+        // Puede faltar FX solo de caja: todas las acciones tienen precio.
+        render(<PortfolioAllocation holdings={[holding('TSTEU', 1000)]} cash={-400}
+            netValue={600} equityValue={1000} marginDebt={400} grossExposureValue={1000}
+            baseCurrency="EUR" valuationComplete={false} />);
+        expect(screen.getByText('Peso entre posiciones valoradas, sin caja')).toBeInTheDocument();
+        expect(screen.getByText('No se muestra el riesgo sobre el patrimonio neto porque la valoración está incompleta.')).toBeInTheDocument();
+        expect(screen.queryByTestId('allocation-net-weight-TSTEU')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('allocation-net-risk')).not.toBeInTheDocument();
+    });
+
     it.each([
         ['es', /^El umbral teórico de caída uniforme que anularía tu patrimonio neto es inferior al 0,01\s?%\.$/, /^Distancia a la llamada de margen.*N\/D/],
         ['en', /^The theoretical threshold for a uniform fall that would wipe out your net worth is below 0\.01%\.$/, /^Distance to a margin call.*N\/A/],
