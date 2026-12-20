@@ -1433,13 +1433,19 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
     # indexa >200 filas no genera candidatas (la identidad exacta ya
     # pliega la plantilla idéntica); revisar si un lote real supera
     # ese tamaño por empresa y ventana.
-    signatures: dict[int, set[str]] = {}
     indexes_by_company: dict[object, list[int]] = {}
     for index, row in enumerate(rows):
         if _family(row.alert_type) == "news" and (company := _company_key(row)):
-            signatures[index] = _story_signature(row)
             indexes_by_company.setdefault(company, []).append(index)
     for indexes in indexes_by_company.values():
+        dated = sorted((at, index) for index in indexes if (at := _story_date(rows[index])) is not None)
+        # Una empresa sin un solo par de fechas cercano no puede formar
+        # aristas de reescritura. Las claves exactas ya se procesaron.
+        if not any(at - prev <= _STORY_WINDOW for (prev, _), (at, _) in zip(dated, dated[1:], strict=False)):
+            continue
+        # Si hay pares, conservar el corpus de frecuencias completo,
+        # también las filas sin fecha y las que quedan fuera de ventana.
+        signatures = {index: _story_signature(rows[index]) for index in indexes}
         frequency: dict[str, int] = {}
         for index in indexes:
             for token in signatures[index]:
@@ -1449,7 +1455,6 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
             for index in indexes
         }
         bucket_sizes = Counter(token for tokens in tokens_by_index.values() for token in tokens)
-        dated = sorted((at, index) for index in indexes if (at := _story_date(rows[index])) is not None)
 
         # Conserva el mismo grafo (tokens elegidos, tamaño de cubeta y
         # ventana), pero no almacena todos sus pares. Solo vecinas de una
