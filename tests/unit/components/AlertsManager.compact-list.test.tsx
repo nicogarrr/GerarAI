@@ -134,18 +134,12 @@ describe('lista compacta de alertas', () => {
         expect(screen.getAllByTestId('alert-row')).toHaveLength(3);
     });
 
-    it('el aviso de canales sale una sola vez, no por tarjeta', async () => {
+    it('sin canal externo activo no sale aviso de canales sobre la bandeja', async () => {
         api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
-        // Un aviso, una sola vez: el canal apagado en el servidor no se
-        // anuncia (#9703); queda solo la acción realizable (registrar el
-        // dispositivo), que enlaza al panel de canales de esta página.
-        expect(screen.getAllByTestId('alerts-channels-once')).toHaveLength(1);
-        const notice = screen.getByTestId('alerts-channels-once');
-        expect(notice).not.toHaveTextContent(/Telegram/);
-        expect(notice).not.toHaveTextContent(/no está activado/);
-        expect(within(notice).getByRole('link', { name: 'Activar avisos en este dispositivo' }))
-            .toHaveAttribute('href', '#canales-entrega');
+        // Los canales sin conectar son configuración: viven en
+        // Ajustes > Conexiones, no como línea sobre lo por revisar.
+        expect(screen.queryAllByTestId('alerts-channels-once')).toHaveLength(0);
     });
 
     it('solo muestra Telegram como canal de precio si está activo y suscrito', async () => {
@@ -155,7 +149,7 @@ describe('lista compacta de alertas', () => {
         expect(notice).toHaveTextContent('Canales: En la app · Telegram');
         expect(notice).not.toHaveTextContent('Sin canal activo');
         expect(within(notice).getByRole('link', { name: 'Ir a Canales de entrega' }))
-            .toHaveAttribute('href', '#canales-entrega');
+            .toHaveAttribute('href', '/settings/conexiones#canales-entrega');
     });
 
     it('acciones por fila en el menú ⋯: Editar, Silenciar y Eliminar; sin «Ejecutar revisión»', async () => {
