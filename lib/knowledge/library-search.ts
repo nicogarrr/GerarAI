@@ -51,3 +51,68 @@ export function pageNumbers(current: number, totalPages: number): number[] {
   for (let page = start; page <= end; page += 1) pages.push(page);
   return pages;
 }
+
+export type SearchMatchKind =
+  | 'title' | 'author' | 'ticker' | 'collection' | 'text' | 'semantic' | 'ranking';
+
+export type SearchMatchExplanation = {
+  kind: SearchMatchKind;
+  /** Términos de la consulta encontrados en ese campo (vacío si no aplica). */
+  terms: string[];
+};
+
+const MATCH_STOPWORDS = new Set([
+  'a', 'al', 'and', 'con', 'de', 'del', 'el', 'en', 'for', 'in', 'la', 'las',
+  'los', 'of', 'para', 'por', 'que', 'the', 'to', 'un', 'una', 'y',
+]);
+
+function normalizeMatchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Por qué aparece un fragmento, con lo que el payload ya trae: un
+ * resultado tangencial (p. ej. buscar un autor y ver fragmentos que
+ * no lo nombran) se explica por el campo que coincidió —autor,
+ * título, ticker, colección o texto— y, si ningún término exacto
+ * aparece, se dice que la coincidencia es semántica cuando el motor
+ * puntuó el vector, o del ranking cuando ni eso consta. Nunca se
+ * inventa un término que no esté en el campo citado.
+ */
+export function explainSearchMatch(
+  result: UniversalSearchResult,
+  query: string,
+): SearchMatchExplanation {
+  const terms = [...new Map(
+    query.split(/\s+/)
+      .map((raw) => [normalizeMatchText(raw), raw.replace(/[^\p{L}\p{N}]+/gu, '')] as const)
+      .filter(([normalized]) => normalized.length >= 2 && !MATCH_STOPWORDS.has(normalized)),
+  ).entries()];
+  const fields: Array<[SearchMatchKind, string | null | undefined]> = [
+    ['author', result.author],
+    ['title', result.title],
+    ['ticker', result.ticker],
+    ['collection', result.collection],
+    ['text', result.text],
+  ];
+  for (const [kind, value] of fields) {
+    if (!value) continue;
+    const tokens = normalizeMatchText(value).split(' ').filter(Boolean);
+    const matched = terms
+      .filter(([normalized]) => tokens.some((token) => token === normalized
+        || (normalized.length >= 4 && token.startsWith(normalized))
+        || (token.length >= 4 && normalized.startsWith(token))))
+      .map(([, display]) => display)
+      .filter(Boolean);
+    if (matched.length) return { kind, terms: matched };
+  }
+  if (typeof result.scores.vector === 'number' && result.scores.vector > 0) {
+    return { kind: 'semantic', terms: [] };
+  }
+  return { kind: 'ranking', terms: [] };
+}
