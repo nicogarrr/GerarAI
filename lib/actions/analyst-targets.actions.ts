@@ -86,15 +86,22 @@ async function fetchTargetsForListing(
 ): Promise<ListingAnalystTargets | null> {
     if (remainingMs < 500) return unavailableTargets();
     try {
+        const timeoutMs = Math.min(ANALYST_TARGETS_REQUEST_TIMEOUT_MS, remainingMs);
         const data = await researchRequest<BackendAnalystTargets>(
-            `/api/companies/${encodeURIComponent(listing)}/analyst-targets`,
+            // El presupuesto de la fila viaja al motor: sin él, la ruta
+            // esperaba hasta 13 s (presupuesto de la ficha con prensa)
+            // por una fila que esta capa abandona a los 6 s, reteniendo
+            // la conexión y el hueco de concurrencia de Yahoo. El motor
+            // corta 500 ms antes para que su respuesta degradada llegue
+            // antes que este timeout, no después.
+            `/api/companies/${encodeURIComponent(listing)}/analyst-targets?budget_ms=${Math.max(500, timeoutMs - 500)}`,
             // Sin reintento tras timeout: con él, esta lectura tardaba hasta
             // 7 s + 1 s + 7 s en servidor mientras el cliente aborta el lote
             // entero a los 8 s (ANALYST_TARGETS_BATCH_TIMEOUT_MS), así que
             // TODAS las filas caían a N/D con reintento aunque el consenso
             // llegara a los 9 s, y el reintento manual repetía el ciclo.
             // 6 s deja margen para que el lote responda dentro del aborto.
-            { timeoutMs: Math.min(ANALYST_TARGETS_REQUEST_TIMEOUT_MS, remainingMs), retryOnTimeout: false },
+            { timeoutMs, retryOnTimeout: false },
         );
         const mean = typeof data.consensus?.mean === 'number' && Number.isFinite(data.consensus.mean) && data.consensus.mean > 0
             ? data.consensus.mean
