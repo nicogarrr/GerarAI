@@ -10,6 +10,6 @@ test('la búsqueda por texto conserva los filtros de Biblioteca', () => {
   assert.match(actions, /document_language: input\.docLang === 'es' \|\| input\.docLang === 'en' \? input\.docLang : null/);
   // La degradación tras timeout híbrido conserva los mismos filtros:
   // solo cambia include_vector/page_size entre intentos.
-  assert.match(actions, /attempt\(true, 30, 6_000\)/);
-  assert.match(actions, /attempt\(false, 20, 4_000\)/);
+  assert.match(actions, /attempt\(true, 30, 5_000\)/);
+  assert.match(actions, /attempt\(false, 20, 8_000\)/);
 });
