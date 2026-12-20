@@ -40,7 +40,10 @@ from app.services.strategy_lab_validation import HOLDOUT_SESSIONS
 from app.services.strategy_lab_verdicts import persist_lab_verdict
 
 MAX_HUECO_TBILL_DIAS = 7
-VERSION = "lote_runner_v1"
+# v2: veredicto compuesto (fallos degradan el verde), previas 86/213 en el
+# contador DSR y benchmark como referencia. La version entra en run_key y
+# en el atajo de vigente: sin bump, el veredicto viejo se servia para siempre.
+VERSION = "lote_runner_v2"
 AVISOS = [
     "Datos de uso personal (Tiingo Starter gratis y FRED); cierres ajustados por dividendos y splits.",
     "T-bill DTB3 arrastrado hasta 7 dias naturales; fechas con hueco mayor descartadas.",
@@ -191,8 +194,22 @@ def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any],
     base: dict[str, Any] = dict(dsr) if isinstance(dsr, dict) else {
         "estado": fila.get("estado") or "no_declarado", "veredicto": "no_calculable", "avisos": []}
     base["avisos"] = list(dict.fromkeys([*base.get("avisos", []), *fila.get("avisos", []), *lote.get("avisos", [])]))
+    checks = comprobaciones(fila, lote, prereg)
+    # Veredicto compuesto: el DSR solo no puede dar verde con comprobaciones
+    # en Falla (se veia «Sin senal de sobreajuste» con 2 fallos). El verde
+    # exige DSR sobre el umbral Y ninguna comprobacion fallida; con fallos
+    # baja a dudoso y el motivo viaja en avisos. El benchmark es referencia.
+    if fila.get("es_benchmark"):
+        base["veredicto"] = "referencia"
+        base["dsr"] = None
+    elif base.get("veredicto") == "sin_senal_de_overfitting_detectada" and checks["n_falla"] > 0:
+        base["veredicto"] = "dudoso"
+        base["avisos"].append(
+            f"Veredicto degradado a dudoso: {checks['n_falla']} comprobacion(es) en Falla "
+            f"({', '.join(checks['fallos'])}); el DSR solo no da el verde.")
     base["lote"] = {
         "metodo": lote.get("metodo"), "contador_total": lote.get("contador_total"),
+        "es_benchmark": bool(fila.get("es_benchmark")), "n_pruebas": fila.get("n_pruebas"),
         "n_sesiones": lote.get("n_sesiones"), "fin_exploracion": lote.get("fin_exploracion"),
         "estado_candidata": fila.get("estado"), "metricas": fila.get("metricas"),
         "delta_sharpe_vs_benchmark": fila.get("delta_sharpe_vs_benchmark"),
@@ -203,7 +220,7 @@ def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any],
         "pbo": lote.get("pbo"),
         "prereg": prereg,
         "auditoria": fila.get("auditoria"),
-        "comprobaciones": comprobaciones(fila, lote, prereg),
+        "comprobaciones": checks,
     }
     return base
 
@@ -242,6 +259,10 @@ def _veredicto_vigente(db: Session, tenant_id: int | None) -> dict[str, Any] | N
     ).all()
     ultimas: dict[str, StrategyLabVerdict] = {}
     for r in rows:
+        # Un veredicto de una VERSION anterior del motor no es vigente
+        # aunque el corte de datos sea el mismo: se recalcula una vez.
+        if not r.run_key.startswith(f"{VERSION}|"):
+            continue
         ultimas.setdefault(r.strategy_key, r)
     if len(ultimas) != len(nombres):
         return None
