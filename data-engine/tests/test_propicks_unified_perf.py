@@ -8,7 +8,7 @@ from statistics import median
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -91,9 +91,28 @@ def test_liquidity_matches_full_history_semantics_and_reads_20_rows(db):
     assert quality._liquidity(db, ids)[1][1] == 20
     assert 3 not in quality._liquidity(db, ids) and 4 not in quality._liquidity(db, ids)
     # Solo 20 filas por empresa llegan a Python, no las 400.
-    fetched = quality._liquidity_row_ids(db, [1], [1])
+    fetched = quality._liquidity_rows(db, [1], [1])
     assert len(fetched) == 20
     assert quality._liquidity(db, []) == {}
+
+
+def test_liquidity_reads_prices_in_one_statement(db):
+    _co(db, 1)
+    _prices(db, 1, 120)
+    expected = _reference_liquidity(db, [1])
+    statements = []
+
+    def capture(conn, cursor, statement, params, context, many):
+        if "market_prices" in statement.lower():
+            statements.append(statement)
+
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        assert quality._liquidity(db, [1]) == expected
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert len(statements) == 1
 
 
 def test_discarded_sessions_do_not_consume_the_20_slots(db):
@@ -109,12 +128,12 @@ class _FakeBind:
     dialect = SimpleNamespace(name="postgresql")
 
 
-def test_postgres_branch_uses_lateral_ids(monkeypatch):
+def test_postgres_branch_projects_lateral_rows(monkeypatch):
     calls = []
 
     class Result:
         def all(self):
-            return [7, 8]
+            return [(1, AS_OF, 42, 100, "USD")]
 
     class FakeDb:
         def get_bind(self):
@@ -124,12 +143,13 @@ def test_postgres_branch_uses_lateral_ids(monkeypatch):
         def begin_nested(self):
             yield
 
-        def scalars(self, stmt, params):
+        def execute(self, stmt, params):
+            assert "SELECT v.cid, m.date, m.close, m.volume, m.quote_currency" in str(stmt)
             calls.append(params)
             return Result()
 
-    ids = quality._liquidity_row_ids(FakeDb(), [1, 2], [1])
-    assert ids == [7, 8]
+    rows = quality._liquidity_rows(FakeDb(), [1, 2], [1])
+    assert rows == [(1, AS_OF, 42, 100, "USD")]
     assert calls == [{"ids": [1, 2], "verified": [1], "sessions": quality.LIQUIDITY_SESSIONS}]
 
 
@@ -146,7 +166,7 @@ def test_postgres_branch_falls_back_when_lateral_fails(db, monkeypatch):
 
     monkeypatch.setattr(db, "get_bind", get_bind)
     # En SQLite el texto con unnest/LATERAL falla: cae a la ruta generica.
-    assert len(quality._liquidity_row_ids(db, [1], [1])) == 20
+    assert len(quality._liquidity_rows(db, [1], [1])) == 20
 
 
 def test_latest_pb_returns_only_latest_period_per_company(db):

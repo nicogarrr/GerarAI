@@ -173,28 +173,14 @@ def test_liquidity_dedupes_same_session_rows(monkeypatch):
     from app.services import propicks_radar_quality as radar_quality
     from app.services.propicks_radar_quality import _liquidity
 
-    # Los ids de sesion los resuelve la BD; aqui solo se prueba el dedupe en Python.
-    monkeypatch.setattr(radar_quality, "_liquidity_row_ids", lambda *a: [1])
+    def read_rows(db, *_):
+        return db.rows
 
-    class _Result:
-        def __init__(self, rows):
-            self._rows = rows
-
-        def all(self):
-            return self._rows
-
-        def __iter__(self):
-            return iter(self._rows)
+    monkeypatch.setattr(radar_quality, "_liquidity_rows", read_rows)
 
     class _Db:
         def __init__(self, rows):
-            self._rows = rows
-
-        def execute(self, _stmt):
-            return _Result(self._rows)
-
-        def scalars(self, _stmt):
-            return _Result([])
+            self.rows = rows
 
     day = date(2026, 10, 30)
     # 10 fechas x 2 proveedores = 20 filas -> 10 sesiones.
