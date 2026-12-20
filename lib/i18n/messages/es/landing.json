@@ -31,11 +31,6 @@
     "metaDescription": "GerarAI, en gerarai.es, convierte el research de una empresa en tesis trazables y versionadas, con comunidad de tesis, API pública y demo sin cuenta.",
     "ogTitle": "GerarAI: research de empresas con fuentes trazables y tesis versionadas",
     "ogDescription": "Cada afirmación conserva su fuente, cada tesis tiene versión y cada resultado contrasta tu previsión. Metodología pública.",
-    "kicker": "Entiende una empresa antes de invertir en ella",
-    "titlePre": "Invierte solo en empresas que ",
-    "titleHighlight": "entiendes",
-    "titlePost": "",
-    "subtitle": "GerarAI reúne las cuentas oficiales de cada empresa y te ayuda a escribir tu tesis: tu idea de por qué una empresa puede ir bien o mal, con la fuente y la fecha de cada cifra. Puedes empezar sin cuenta, con un ejemplo guiado.",
     "ctaStart": "Crear mi cuenta",
     "ctaAccess": "Pedir acceso",
     "ctaMethodology": "Ver la metodología",
@@ -43,25 +38,11 @@
     "shotDesktopAlt": "Ficha de empresa de GerarAI: precio con su fuente, variación y gráfico de evolución",
     "shotTabletAlt": "GerarAI en tablet: la misma ficha adaptada a pantalla mediana",
     "shotMobileAlt": "GerarAI en móvil: precio y gráfico de la ficha de empresa",
-    "caption": "Capturas reales de la aplicación con datos de ejemplo. La interfaz declara de dónde sale cada cifra que muestra, o que no hay fuente disponible.",
     "demoBadge": "Datos de ejemplo",
     "deviceAria": "Elige el dispositivo de la vista previa",
     "devicePc": "Ver en ordenador",
     "deviceTablet": "Ver en tablet",
     "deviceMobile": "Ver en móvil",
-    "notBroker": "No es un bróker ni asesoramiento financiero: no ejecuta órdenes ni promete rentabilidad; organiza y contrasta tus decisiones con fuentes.",
-    "accessNote": "El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email cuando tu cuenta esté lista. Sin tarjeta.",
-    "paths": {
-      "beginner": {
-        "title": "Nunca he invertido",
-        "body": "Empieza con un ejemplo guiado y sin cuenta: qué mirar en una empresa y qué significa cada cifra, paso a paso.",
-        "cta": "Ver el ejemplo guiado"
-      },
-      "investor": {
-        "title": "Ya invierto",
-        "body": "Crea tu cuenta y sigue tus empresas y tu cartera con la fuente de cada dato, a tu nivel de detalle."
-      }
-    },
     "prefs": {
       "title": "Lee a tu manera, sin cuenta",
       "body": "Elige cuánto detalle quieres ver y el tamaño de la letra. Se guarda en este navegador y, si creas una cuenta, tu cuenta lo hereda."
@@ -73,89 +54,6 @@
     "productCaption": "Microsoft · Datos de ejemplo",
     "productDisclaimer": "GerarAI no es un bróker, no ejecuta órdenes y no ofrece asesoramiento financiero ni promete rentabilidad.",
     "productAccessNote": "Puedes ver la demo sin cuenta. El alta es manual, sin plazo garantizado y no requiere tarjeta."
-  },
-  "product": {
-    "kicker": "Todo el ciclo de inversión",
-    "title": "De la evidencia a la decisión, sin saltar entre diez webs",
-    "subtitle": "Análisis, cartera, plan, alertas y descubrimiento comparten la misma fuente y la misma fecha. Lo que falta se dice claramente.",
-    "features": {
-      "research": {
-        "title": "Análisis con fuentes",
-        "body": "Cada afirmación conserva su documento y su fecha. Las tesis se versionan, se aprueban y se descargan en PDF."
-      },
-      "portfolio": {
-        "title": "Tu cartera de verdad",
-        "body": "Tus posiciones, los impuestos de cada venta, el dinero en cada divisa, el riesgo y los dividendos en una sola vista."
-      },
-      "plan": {
-        "title": "Plan y finanzas personales",
-        "body": "Aportar la misma cantidad cada mes (eso es el DCA): cuánto aportar, en qué repartirlo y cuánto te desvías de tu objetivo. Y tus gastos y tu ahorro, con el flujo de caja en un diagrama Sankey. Sin compras automáticas."
-      },
-      "alerts": {
-        "title": "Alertas que entiendes",
-        "body": "Avisos de precio, resultados, documentos oficiales y compras o ventas de directivos, dentro de la app y junto a la evidencia que los activó."
-      },
-      "discovery": {
-        "title": "Descubrimiento de oportunidades",
-        "body": "Buscadores de empresas, carteras de grandes fondos e ideas ordenadas, con sus datos y límites a la vista."
-      },
-      "library": {
-        "title": "Biblioteca y Cerebro",
-        "body": "Sube libros, cartas o notas y pregunta al Cerebro: responde con las fuentes que respaldan cada respuesta. Tus documentos se separan de los datos de empresas."
-      }
-    },
-    "transparency": {
-      "kicker": "Transparencia",
-      "title": "Procedencia de cada cifra",
-      "body": "Cada cifra declara su origen: oficial, calculada o inferida desde datos reales, y así se rotula donde decide. Sin dato verificable, el campo se declara no disponible.",
-      "tagOfficial": "Oficial",
-      "tagEstimated": "Estimado",
-      "tagMissing": "Sin datos",
-      "cta": "Ver metodología y fuentes",
-      "official": "Dato reportado por una fuente primaria o un proveedor identificado, con fecha.",
-      "inferred": "Cálculo, escenario o réplica declarada como tal; no es un hecho reportado.",
-      "missing": "Sin dato verificable, el campo se muestra como no disponible."
-    },
-    "access": {
-      "kicker": "Acceso",
-      "title": "Sea cual sea tu plazo, esto es para ti",
-      "body": "Intradía, corto, medio o largo plazo: GerarAI se adapta a tu perfil con velas y alertas para el día a día, tesis y valoración para el largo, y la misma evidencia con fuente para todos. Los datos de mercado pueden llegar con retraso según la fuente; la app muestra la hora de cada precio y su retraso.",
-      "methodology": "Ver qué hay dentro"
-    }
-  },
-  "whatsNew": {
-    "kicker": "Novedades",
-    "title": "Lo nuevo en GerarAI",
-    "subtitle": "Comunidad de tesis, cartera pública opcional, finanzas personales, niveles de detalle y acceso para desarrolladores, sobre la misma evidencia con fuente.",
-    "features": {
-      "community": {
-        "title": "Comunidad de tesis",
-        "body": "Sube tu tesis y elige si es privada o pública; tú decides quién la ve. Adopta tesis de otros autores en tu Cerebro, crea tu copia propia, comenta, marca «me gusta» y sigue a los autores que te interesen.",
-        "cta": "Cómo funciona la comunidad"
-      },
-      "publicPortfolio": {
-        "title": "Cartera pública, solo si quieres",
-        "body": "Se activa de forma expresa y muestra solo el peso de cada posición, nunca los importes. Está desactivada por defecto."
-      },
-      "levels": {
-        "title": "A tu nivel y con tu letra",
-        "body": "Elige Simple, Intermedio o Experto en la portada, sin cuenta, o en tu perfil: los mismos datos con distinta densidad. El tamaño de letra también se ajusta ahí y queda guardado."
-      },
-      "brain": {
-        "title": "Cerebro con fuentes",
-        "body": "Pregunta sobre tu cartera, tus tesis y tu biblioteca y recibe la respuesta con las fuentes que la respaldan, para abrirlas y comprobarlas. Si quieres, conecta OpenRouter con un clic o guarda tus claves de fuentes de datos en Ajustes → Conexiones; es opcional y sin ellas se usa la configuración de la plataforma."
-      },
-      "developers": {
-        "title": "API, MCP y CLI",
-        "body": "API pública en gerarai.es/api/v1, servidor MCP de solo lectura con 39 herramientas según tus permisos y una CLI para la terminal que se instala desde el repositorio.",
-        "cta": "Ver la documentación para desarrolladores"
-      },
-      "demo": {
-        "title": "Demo pública en gerarai.es",
-        "body": "Consulta la ficha de ejemplo de Microsoft (MSFT) con datos públicos de la SEC, sin crear cuenta, y decide después si pides acceso.",
-        "cta": "Abrir la demo"
-      }
-    }
   },
   "communityPage": {
     "metaTitle": "Comunidad de tesis",
@@ -188,31 +86,6 @@
     "ruleReport": "Si algo incumple las normas, cualquier miembro puede reportarlo y moderación lo revisa; el contenido retirado deja de verse y las cuentas reincidentes pueden quedar en pausa para publicar.",
     "ctaBody": "El acceso a GerarAI es con cuenta aprobada. Dentro encontrarás la comunidad, tu cartera y el research con fuentes.",
     "ctaCommunity": "Ir a la comunidad"
-  },
-  "journey": {
-    "kicker": "El recorrido",
-    "title": "De un resultado a tu decisión, con la evidencia delante",
-    "subtitle": "GerarAI no te deja otro resumen que leer: te lleva del dato nuevo a la decisión sobre tu posición, paso a paso y con la fuente abierta.",
-    "steps": {
-      "s1": {
-        "title": "1 · Publicas tu tesis",
-        "body": "Tu supuesto, su versión y qué tendría que pasar para que cambie. Queda guardado tal cual lo aprobaste."
-      },
-      "s2": {
-        "title": "2 · Llega el resultado",
-        "body": "La frase exacta del informe de la empresa, enlazada a su documento y su fecha. Sin paráfrasis que escondan el matiz."
-      },
-      "s3": {
-        "title": "3 · Ves qué cambia",
-        "body": "Qué supuesto se mueve, cuánto vale tu posición y qué peso tiene en tu cartera. Si el dato no basta para concluir, GerarAI lo dice."
-      },
-      "s4": {
-        "title": "4 · Decides tú",
-        "body": "Mantienes, ajustas o cierras la posición y la decisión queda guardada con su evidencia. La misma evidencia no reabre el aviso: solo lo hace evidencia nueva."
-      }
-    },
-    "portfolioTitle": "Y tu cartera cuadra",
-    "portfolioBody": "Importa el extracto de tu bróker y GerarAI concilia posiciones y efectivo contra él. Las diferencias se muestran, no se esconden, y reimportar el mismo extracto no duplica operaciones."
   },
   "help": {
     "metaTitle": "Centro de ayuda",

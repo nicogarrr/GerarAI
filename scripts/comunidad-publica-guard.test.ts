@@ -87,8 +87,8 @@ test('copy es/en completa: normas, moderación, privacidad y pago sin cobro', ()
   }
   assert.equal(typeof es.nav.community, 'string');
   assert.equal(typeof en.nav.community, 'string');
-  assert.equal(typeof es.whatsNew.features.community.cta, 'string');
-  assert.equal(typeof en.whatsNew.features.community.cta, 'string');
+  assert.match(es.communityPage.ctaCommunity, /comunidad/i);
+  assert.match(en.communityPage.ctaCommunity, /community/i);
   // El pago preparado se dice sin cobrar en las dos lenguas.
   assert.match(es.communityPage.howPaidBody, /no se cobra/);
   assert.match(en.communityPage.howPaidBody, /nothing is charged/);

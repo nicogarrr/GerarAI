@@ -1,4 +1,5 @@
 import { getT } from '@/lib/i18n/server';
+import { createTranslator } from '@/lib/i18n/translate';
 import { cookies, headers } from 'next/headers';
 import type { BetterAuthOptions } from 'better-auth';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
@@ -61,7 +62,7 @@ export async function callAuthEndpoint(
     } catch {
         // A failing rate-limit store can reject the handler before a response.
         // Do not retry via auth.api or expose its internal exception.
-        throw new AppError('El servicio de acceso no está disponible. Inténtalo más tarde.', 'AUTH_UNAVAILABLE', 503);
+        throw new AppError(createTranslator('es')('auth.endpointErrors.unavailable'), 'AUTH_UNAVAILABLE', 503);
     }
     const setCookie = response.headers.get('set-cookie');
     if (setCookie) {

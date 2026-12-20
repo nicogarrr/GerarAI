@@ -27,12 +27,11 @@ export function isCommunityDemoTitle(title?: string | null): boolean {
   if (TEST_TITLE_WORDS.includes(lowered)) return true;
   if (TEST_TITLE_WORDS.some((word) => lowered.startsWith(`[${word}]`))) return true;
   // «Test de estrés» / «Prueba de dividendos» son contenido real.
-  if (!lowered.startsWith('test de ') && !lowered.startsWith('prueba de ')
+  if (!/^(?:test|prueba) de /.test(lowered)
     && TEST_TITLE_WORDS.some((word) => [' ', ':', '-', '_']
       .some((sep) => lowered.startsWith(`${word}${sep}`)))) return true;
   const tail = lowered.replace(/[0-9 ]+$/, '').trimEnd();
-  return [' de prueba', ' de test', ' de e2e', ' de demo']
-    .some((suffix) => tail.endsWith(suffix));
+  return / de (?:prueba|test|e2e|demo)$/.test(tail);
 }
 
 export function isCommunityDemoBody(body?: string | null): boolean {
