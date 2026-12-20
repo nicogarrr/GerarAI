@@ -7,6 +7,21 @@ export function thesisIsPublic(status: string | null | undefined): boolean {
 }
 
 /**
+ * Una sola verdad de retención: el backend retiene el payload (resumen
+ * archivado, invalidación/narrativa anuladas) y lo declara en
+ * `valuation_withheld_reason` / `margin_of_safety_status`. La ficha no
+ * puede pintar a la vez «borrador en revisión», «datos insuficientes» y
+ * el aviso de archivo como si fueran tres estados distintos.
+ */
+export function thesisIsWithheld(thesis: {
+    valuation_withheld_reason?: string | null;
+    margin_of_safety_status?: string | null;
+} | null | undefined): boolean {
+    return Boolean(thesis?.valuation_withheld_reason) ||
+        thesis?.margin_of_safety_status === 'withheld';
+}
+
+/**
  * Elegibilidad de «Aprobar tesis», espejo del backend
  * (thesis_approval_service._assert_approvable): mismos estados aprobables,
  * mismos estados que nunca se publican y mismo mínimo de contenido. La UI
