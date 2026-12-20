@@ -37,7 +37,7 @@ def test_actor_dtb3_en_externa_y_taxonomia():
     assert ACTOR_CLASS["ingest_dtb3_daily"] == INGESTA
 
 
-def test_scheduler_registra_etfs_diarios_y_lote_semanal_sin_flag(monkeypatch):
+def test_scheduler_registra_etfs_diarios_y_lote_diario_con_catchup(monkeypatch):
     # Regresion 2026-12-20: series hasta el 7 dic y sin veredicto. Los
     # 7 ETF no tenian cron (solo carga manual BYOK) y el lote semanal
     # exigia un flag que nace a 0, asi que nada se actualizaba solo.
@@ -55,9 +55,18 @@ def test_scheduler_registra_etfs_diarios_y_lote_semanal_sin_flag(monkeypatch):
     assert kwargs["day_of_week"] == "mon-fri"
     assert (kwargs["hour"], kwargs["minute"]) == (22, 50)
     assert func is sched.enqueue_benchmark_etfs_daily
-    trigger, kwargs, func = seen["strategy_lab_weekly"]
-    assert trigger == "cron" and kwargs["day_of_week"] == "tue"
+    # Regresion 2026-12-20 (re-test): con el lote semanal de los martes,
+    # desplegar en domingo dejaba Estrategia sin veredicto hasta el
+    # martes aunque las series ya estuvieran en BD. Diario tras las
+    # ingestas (22:40/22:45/22:50) y catch-up al arrancar.
+    from datetime import UTC, datetime, timedelta
+
+    trigger, kwargs, func = seen["strategy_lab_daily"]
+    assert trigger == "cron" and kwargs["day_of_week"] == "mon-fri"
+    assert (kwargs["hour"], kwargs["minute"]) == (23, 15)
     assert func is sched.enqueue_strategy_lab
+    arranque = kwargs["next_run_time"]
+    assert datetime.now(UTC) < arranque <= datetime.now(UTC) + timedelta(minutes=10)
 
 
 def test_enqueue_etfs_solo_tenants_con_clave_tiingo(monkeypatch):
@@ -86,7 +95,7 @@ def test_enqueue_etfs_solo_tenants_con_clave_tiingo(monkeypatch):
     assert [q["tenant_id"] for q in out["queued"]] == [7]
 
 
-def test_enqueue_lote_semanal_sin_flag_encola(monkeypatch):
+def test_enqueue_lote_diario_sin_flag_encola(monkeypatch):
     monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
     monkeypatch.setattr(sched, "enqueue_for_all_tenants",
                         lambda actor: {"actor": actor.actor_name, "queued": [1]})
