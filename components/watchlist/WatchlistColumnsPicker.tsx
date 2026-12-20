@@ -35,6 +35,20 @@ export default function WatchlistColumnsPicker() {
     const [visible, setVisible] = useState<WatchlistColumn[]>([...WATCHLIST_COLUMNS]);
     const colsParam = useSearchParams().get('cols');
 
+    const apply = (next: WatchlistColumn[]) => {
+        setVisible(next);
+        const full = next.length === WATCHLIST_COLUMNS.length;
+        try {
+            if (full) window.localStorage.removeItem(WATCHLIST_COLUMNS_STORAGE_KEY);
+            else window.localStorage.setItem(WATCHLIST_COLUMNS_STORAGE_KEY, serializeWatchlistColumns(next));
+        } catch { /* storage no disponible: la cookie y la URL conservan la elección */ }
+        writeWatchlistColumnsCookie(full ? null : next);
+        const url = new URL(window.location.href);
+        if (full) url.searchParams.delete('cols');
+        else url.searchParams.set('cols', serializeWatchlistColumns(next));
+        window.history.replaceState(null, '', url);
+    };
+
     useEffect(() => {
         const fromUrl = parseWatchlistColumns(new URLSearchParams(window.location.search).get('cols'));
         let stored: WatchlistColumn[] | null = null;
@@ -68,20 +82,6 @@ export default function WatchlistColumnsPicker() {
         apply(fromUrl);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [colsParam]);
-
-    const apply = (next: WatchlistColumn[]) => {
-        setVisible(next);
-        const full = next.length === WATCHLIST_COLUMNS.length;
-        try {
-            if (full) window.localStorage.removeItem(WATCHLIST_COLUMNS_STORAGE_KEY);
-            else window.localStorage.setItem(WATCHLIST_COLUMNS_STORAGE_KEY, serializeWatchlistColumns(next));
-        } catch { /* storage no disponible: la cookie y la URL conservan la elección */ }
-        writeWatchlistColumnsCookie(full ? null : next);
-        const url = new URL(window.location.href);
-        if (full) url.searchParams.delete('cols');
-        else url.searchParams.set('cols', serializeWatchlistColumns(next));
-        window.history.replaceState(null, '', url);
-    };
 
     const toggle = (column: WatchlistColumn) => {
         const next = visible.includes(column)
