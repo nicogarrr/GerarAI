@@ -57,6 +57,7 @@ class Herramienta:
     # Esquema JSON de argumentos que se anuncia en tools/list; sin el, el
     # cliente no sabe que puede pedir. None = sin argumentos.
     esquema: dict | None = None
+    esquema_salida: dict | None = None
 
 
 class RegistroMCP:
@@ -83,6 +84,7 @@ class RegistroMCP:
                 "description": h.descripcion,
                 "inputSchema": h.esquema or {"type": "object", "properties": {}},
                 "annotations": {"readOnlyHint": True, "openWorldHint": False, "destructiveHint": False},
+                **({"outputSchema": h.esquema_salida} if h.esquema_salida is not None else {}),
             }
             for h in sorted(self._herramientas.values(), key=lambda h: h.nombre)
         ]

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
 
 from app.api.routes import mcp_readonly as routes
 from app.models import (
@@ -563,3 +564,70 @@ def test_error_tras_parseo_lleva_id_y_cabeceras_de_limite(db, monkeypatch):
     assert ok.headers["x-ratelimit-limit"] == "60"
     assert int(ok.headers["x-ratelimit-remaining"]) == 59
     assert ok.headers["cache-control"] == "no-store"
+
+
+def _output_contract(conn, token, name):
+    listed = call(conn, "tools/list", token=token).json()["result"]["tools"]
+    schema = next(tool_info for tool_info in listed if tool_info["name"] == name)["outputSchema"]
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
+
+
+def test_discoverable_close_schema_distinguishes_historical_and_missing(db, monkeypatch):
+    seed(db)
+    db.add(Company(ticker="NOCLOSE", name="No close", exchange="NYSE", company_type="stock", valuation_model="dcf"))
+    db.commit()
+    conn = client(db, monkeypatch)
+    schema = _output_contract(conn, TOKEN, "consultar_ultimo_cierre")
+    close = tool(conn, "consultar_ultimo_cierre", {"ticker": "SAN"}).json()["result"]["structuredContent"]
+    missing = tool(conn, "consultar_ultimo_cierre", {"ticker": "NOCLOSE"}).json()["result"]["structuredContent"]
+    schema.validate(close)
+    schema.validate(missing)
+    assert (close["price"], close["currency"], close["date"], close["source"]) == (
+        8.25, "EUR", "2026-12-12", "Yahoo Finance",
+    )
+    assert missing == {"ticker": "NOCLOSE", "price": None, "date": None, "source": None}
+
+
+def test_discoverable_watchlist_schema_is_scoped_and_describes_pagination(db, monkeypatch):
+    company = seed(db)
+    seed_cuenta(db, company)
+    db.add(WatchItem(tenant_id=1, symbol="TWO"))
+    db.commit()
+    conn = client(db, monkeypatch)
+    for token in (TOKEN, _user_key(db, ["research:read"])):
+        listed = call(conn, "tools/list", token=token).json()["result"]["tools"]
+        assert "consultar_watchlist" not in {entry["name"] for entry in listed}
+    token = _user_key(db, ["watchlist:read"])
+    schema = _output_contract(conn, token, "consultar_watchlist")
+
+    def page(args):
+        result = call(conn, "tools/call", {"name": "consultar_watchlist", "arguments": args}, token=token)
+        data = result.json()["result"]["structuredContent"]
+        schema.validate(data)
+        return data
+
+    first = page({"limit": 1})
+    second = page({"limit": 1, "offset": first["next_offset"]})
+    empty = page({"limit": 1, "offset": 2})
+    assert (first["count"], first["has_more"], first["next_offset"]) == (1, True, 1)
+    assert second["watchlist"][0]["company"] is None
+    assert (second["count"], second["has_more"], second["next_offset"]) == (1, False, None)
+    assert empty["watchlist"] == []
+
+
+def test_only_close_and_watchlist_announce_output_schema(db, monkeypatch):
+    seed(db)
+    conn = client(db, monkeypatch)
+    token = _user_key(db, ["research:read", "watchlist:read", "community:read"])
+    listed = call(conn, "tools/list", token=token).json()["result"]["tools"]
+    assert {entry["name"] for entry in listed if "outputSchema" in entry} == {
+        "consultar_ultimo_cierre", "consultar_watchlist",
+    }
+    picks = call(conn, "tools/call", {"name": "consultar_propicks", "arguments": {"limit": 5}},
+                 token=token).json()["result"]["structuredContent"]
+    assert picks["run"] is None and "watchlist" not in picks
+    feed = call(conn, "tools/call", {"name": "consultar_comunidad", "arguments": {"limit": 5}},
+                token=token).json()["result"]["structuredContent"]
+    assert feed["items"] == [] and feed["total"] == 0
+    assert feed["api_path"] == "/api/v1/community/theses" and "watchlist" not in feed

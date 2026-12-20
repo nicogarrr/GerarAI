@@ -915,6 +915,38 @@ _TICKER_LIMIT_SCHEMA = _schema(
     {"ticker": {"type": "string", "maxLength": 20},
      "limit": {"type": "integer", "minimum": 1, "maximum": 60}}, ["ticker"])
 _NO_ARGS_SCHEMA = _schema({}, [])
+_NULLABLE_STRING = {"type": ["string", "null"]}
+_CLOSE_OUTPUT_SCHEMA = _schema(
+    {
+        "ticker": {"type": "string"},
+        "price": {"type": ["number", "null"], "description": "Cierre histórico; null si no hay dato."},
+        "currency": _NULLABLE_STRING,
+        "date": {**_NULLABLE_STRING, "format": "date"},
+        "source": _NULLABLE_STRING,
+        "registered_at": {**_NULLABLE_STRING, "description": "Marca de registro, no fecha del cierre."},
+    },
+    ["ticker", "price", "date", "source"],
+)
+_WATCHLIST_OUTPUT_SCHEMA = _schema(
+    {
+        "watchlist": {
+            "type": "array",
+            "items": _schema(
+                {"ticker": {"type": "string"}, "company": _NULLABLE_STRING, "since": _NULLABLE_STRING},
+                ["ticker", "company", "since"],
+            ),
+        },
+        "count": {"type": "integer", "minimum": 0, "description": "Número de filas de esta página, no el total."},
+        "limit": {"type": "integer", "minimum": 1, "maximum": _WATCHLIST_PAGE_LIMIT},
+        "offset": {"type": "integer", "minimum": 0},
+        "has_more": {"type": "boolean"},
+        "next_offset": {
+            "type": ["integer", "null"], "minimum": 0,
+            "description": "Usar como offset para la siguiente página; null si no hay más.",
+        },
+    },
+    ["watchlist", "count", "limit", "offset", "has_more", "next_offset"],
+)
 
 
 # Scope de clave de usuario que exige cada herramienta (autoservicio MCP:
@@ -958,10 +990,10 @@ def build_registry(
     """
     registro = RegistroMCP()
 
-    def add(name, description, handler, schema):
+    def add(name, description, handler, schema, *, output_schema=None):
         if scopes is not None and TOOL_SCOPES.get(name, "research:read") not in scopes:
             return
-        registro.registrar(Herramienta(name, description, handler, esquema=schema))
+        registro.registrar(Herramienta(name, description, handler, esquema=schema, esquema_salida=output_schema))
 
     add("consultar_empresas", "Busca empresas del maestro por ticker o nombre. Solo lectura.",
         lambda args: search_companies(db, args),
@@ -969,8 +1001,9 @@ def build_registry(
                  "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, ["query"]))
     add("consultar_empresa", "Ficha de una empresa con su ultimo cierre. Solo lectura.",
         lambda args: get_company(db, args), _TICKER_SCHEMA)
-    add("consultar_ultimo_cierre", "Ultimo cierre registrado con fecha y fuente. Solo lectura.",
-        lambda args: get_latest_close(db, args), _TICKER_SCHEMA)
+    add("consultar_ultimo_cierre", "Último cierre registrado con fecha y fuente, no es una cotización en directo. "
+        "Si falta el cierre, devuelve price=null. Solo lectura.",
+        lambda args: get_latest_close(db, args), _TICKER_SCHEMA, output_schema=_CLOSE_OUTPUT_SCHEMA)
     add("consultar_historico_precios", "Cierres recientes con fecha y fuente. Solo lectura.",
         lambda args: get_price_history(db, args), _TICKER_LIMIT_SCHEMA)
     add("consultar_variacion_precio", "Variacion porcentual del cierre en N dias. Solo lectura.",
@@ -1026,7 +1059,8 @@ def build_registry(
             lambda args: get_watchlist(db, tenant, args),
             _schema({"limit": {"type": "integer", "minimum": 1, "maximum": _WATCHLIST_PAGE_LIMIT,
                                "default": _WATCHLIST_PAGE_LIMIT},
-                     "offset": {"type": "integer", "minimum": 0, "default": 0}}, []))
+                     "offset": {"type": "integer", "minimum": 0, "default": 0}}, []),
+            output_schema=_WATCHLIST_OUTPUT_SCHEMA)
         add("consultar_alertas", "Alertas de investigacion por estado. Solo lectura.",
             lambda args: get_alerts(db, tenant, args),
             _schema({"status": {"type": "string", "maxLength": 40},
