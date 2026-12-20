@@ -412,17 +412,21 @@ def _company_lots(rows: list[tuple[Position, Company]]) -> dict[int, tuple[Compa
     return groups
 
 
-def _snapshot_return_currency(snapshots: list[Any], dates: set[date]) -> str | None:
+def _snapshot_return_currency(
+    snapshots: list[Any], dates: set[date], *, prior_base: str | None = None,
+) -> str | None:
     """La base de cada foto es histórica; la preferencia actual no la cambia."""
     currencies: set[str] = set()
     for i, current in enumerate(snapshots):
         if current.snapshot_date not in dates:
             continue
-        # Un retorno une dos fotos: la primera puede preceder al solape.
-        for point in snapshots[max(0, i - 1) : i + 1]:
-            if not is_currency_code(point.base_currency, allow_subunits=False):
+        # Un retorno une dos fotos: la primera puede preceder a la ventana
+        # cargada. Una base ausente no se deduce de la foto siguiente.
+        previous_base = snapshots[i - 1].base_currency if i else prior_base
+        for base in (previous_base, current.base_currency):
+            if not is_currency_code(base, allow_subunits=False):
                 return None
-            currencies.add(point.base_currency.strip().upper())
+            currencies.add(base.strip().upper())
     return next(iter(currencies)) if len(currencies) == 1 else None
 
 
@@ -763,7 +767,18 @@ class PortfolioIntelligenceService:
         # retornos de la cartera. La reconstrucción sí convierte cada día.
         overlap = portfolio_returns.keys() & (benchmark_returns or {}).keys()
         if snapshot_exact:
-            portfolio_currency = _snapshot_return_currency(snapshots, overlap)
+            prior_base = None
+            if snapshots and snapshots[0].snapshot_date in overlap:
+                prior_base = db.scalar(
+                    select(PortfolioDailySnapshot.base_currency)
+                    .where(
+                        PortfolioDailySnapshot.portfolio_id == portfolio.id,
+                        PortfolioDailySnapshot.snapshot_date < snapshots[0].snapshot_date,
+                    )
+                    .order_by(PortfolioDailySnapshot.snapshot_date.desc())
+                    .limit(1)
+                )
+            portfolio_currency = _snapshot_return_currency(snapshots, overlap, prior_base=prior_base)
         elif use_reconstruction:
             portfolio_currency = base_currency
         else:
