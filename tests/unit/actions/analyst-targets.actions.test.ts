@@ -201,6 +201,29 @@ describe('getListingAnalystTargetsBatch', () => {
         expect(Object.values(out).every((row) => row?.status === 'available')).toBe(true);
     });
 
+    it('un rechazo por fila o del agregado no tumba el lote entero', async () => {
+        // Agregado caído con rechazo (no null): degrada a vía por fila.
+        // Y una fila cuyo basics individual rechaza resuelve «no
+        // disponible» sin arrastrar a las demás del lote.
+        getResearchCompaniesBasics.mockRejectedValue(new Error('master caído'));
+        getResearchCompanyBasics.mockImplementation(async (symbol: string) => {
+            if (symbol === 'BOOM') throw new Error('basics BOOM');
+            return { exchange: 'NASDAQ', currency: 'USD' };
+        });
+        quoteSymbolFor.mockImplementation((_basics: unknown, ticker: string) => ticker);
+        researchRequest.mockResolvedValue({
+            status: 'available', currency: 'USD', consensus: { mean: 10 }, rows: [{}],
+        });
+        const out = await getListingAnalystTargetsBatch([
+            { symbol: 'AAA' },
+            { symbol: 'BOOM' },
+            { symbol: 'ZZZ', quoteSymbol: 'ZZZ' },
+        ]);
+        expect(out['AAA:']).toMatchObject({ status: 'available', mean: 10 });
+        expect(out['BOOM:']).toMatchObject({ status: 'unavailable', mean: null, noteCode: 'fetch_failed' });
+        expect(out['ZZZ:ZZZ']).toMatchObject({ status: 'available', mean: 10 });
+    });
+
     // Último del fichero a propósito: las lecturas colgadas ocupan el
     // limitador del módulo y no deben contaminar otros tests.
     it('fila que agota su presupuesto en cola no lanza la lectura al llegar su turno', async () => {
