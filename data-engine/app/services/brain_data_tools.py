@@ -474,7 +474,16 @@ def _plan_answer(db: Session) -> ChatResponse:
     cur = PortfolioFXService().base_currency(db)
     lines = [f"Tu plan guardado marca una aportación de {_money(drift['next_contribution'], cur)} al mes."]
     if drift.get("suggestions_blocked"):
-        lines.append("No calculo desviaciones ni importes: faltan tipos de cambio de alguna posición o saldo.")
+        # suggestions_blocked tambien se activa con patrimonio neto cero o
+        # negativo (nonpositive_equity): ahi la causa no es el FX y decir
+        # «faltan tipos de cambio» mandaria a buscar un tipo que no falta.
+        if drift.get("status") == "nonpositive_equity":
+            lines.append(
+                "No calculo desviaciones ni importes: tu patrimonio neto es cero o negativo, "
+                "así que los pesos netos no se pueden calcular."
+            )
+        else:
+            lines.append("No calculo desviaciones ni importes: faltan tipos de cambio de alguna posición o saldo.")
         return _response(lines, sources, "investment_plan")
     below = [d for d in drift["deviations"] if d["current_pct"] < d["target_pct"] - d["band_pct"]]
     if below:
