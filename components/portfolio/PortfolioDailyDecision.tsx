@@ -17,7 +17,7 @@ type Attention = { id: string; text: string; href: string; action: string };
  * El detalle de cada aviso vive tras la (i) de la línea de frescura y
  * en Posiciones/Ajustes; aquí solo va la frase corta accionable.
  */
-export default function PortfolioDailyDecision({ summary }: { summary: PortfolioSummaryType }) {
+export default function PortfolioDailyDecision({ summary, className = '' }: { summary: PortfolioSummaryType; className?: string }) {
     const ti = useT();
     const f = useFormat();
     const attention = useMemo<Attention[]>(() => {
@@ -74,7 +74,7 @@ export default function PortfolioDailyDecision({ summary }: { summary: Portfolio
     // línea ya declara la fecha de la foto.
     const staleSnapshot = change !== null && !change.isToday;
     return (
-        <section aria-label={ti(staleSnapshot ? 'portfolio.decision.titleStale' : 'portfolio.decision.title')} data-testid="portfolio-daily-decision" className="mb-4 rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3">
+        <section aria-label={ti(staleSnapshot ? 'portfolio.decision.titleStale' : 'portfolio.decision.title')} data-testid="portfolio-daily-decision" className={`mb-4 rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3 ${className}`}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 className="text-sm font-semibold text-gray-100">{ti(staleSnapshot ? 'portfolio.decision.titleStale' : 'portfolio.decision.title')}</h2>
                 {change ? (
