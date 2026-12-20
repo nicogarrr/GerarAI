@@ -71,7 +71,9 @@ async def me(request: Request):
         "key": service.key_out(key),
         "scopes": list(key.scopes or []),
         "docs": "/developers",
-        "openapi": "/api/v1/openapi.json",
+        # Importable tal cual: sin format=raw respondería el envoltorio
+        # {data, meta}, que un cliente generado no puede importar.
+        "openapi": "/api/v1/openapi.json?format=raw",
     })
 
 

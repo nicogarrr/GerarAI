@@ -8,7 +8,13 @@ Cada operación declara su esquema de respuesta 200 tipado (con ejemplo),
 los errores con su ejemplo y cabeceras, y `operationId` estable: un cliente
 generado desde el documento no recibe ya un `{data, meta}` sin campos.
 Discovery del servidor MCP: `GET https://gerarai.es/.well-known/mcp.json`
-(metadatos públicos, sin clave ni datos).
+(metadatos públicos, sin clave ni datos). Catálogo de APIs (RFC 9727):
+`GET https://gerarai.es/.well-known/api-catalog` (linkset
+`application/linkset+json` con la descripción OpenAPI, el discovery MCP y
+la documentación; también anunciado con cabecera `Link` en `/`, `/en` y
+`/developers`). Contexto completo para LLM en un solo fichero:
+<https://gerarai.es/llms-full.txt> (índice corto:
+<https://gerarai.es/llms.txt>).
 
 La API interna Next.js ↔ FastAPI (HMAC) es otra cosa: ver `docs/api.md`.
 Esta v1 no expone ningún endpoint interno tal cual; cada bloque tiene su
@@ -87,9 +93,9 @@ indicados antes de reintentar.
 | `GET /api/v1/propicks?limit=20&offset=0` | `research:read` | Selección ProPicks vigente: run (fecha, universo, aptas) y picks por rank con score/métricas; `shared: true` si es la selección pública de otro workspace porque tu cuenta aún no tiene run utilizable; sin run, `run: null` y lista vacía |
 | `GET /api/v1/watchlist?limit=500&offset=0` | `watchlist:read` | Tu watchlist ordenada por símbolo |
 | `GET /api/v1/screener/screens` | `screener:read` | Tus screeners guardados y sus criterios |
-| `GET /api/v1/screener/screens/{id}/matches?limit=100&offset=0` | `screener:read` | Coincidencias activas por ticker; `total` cuenta todas, `returned` solo esta página. Si `has_more`, continúa con `next_offset` mientras no cambien las coincidencias. |
+| `GET /api/v1/screener/screens/{screen_id}/matches?limit=100&offset=0` | `screener:read` | Coincidencias activas por ticker; `total` cuenta todas, `returned` solo esta página. Si `has_more`, continúa con `next_offset` mientras no cambien las coincidencias. |
 | `GET /api/v1/community/theses?query=&limit=50&offset=0` | `community:read` | Feed de tesis de la comunidad visible para tu cuenta: públicas/de pago y las tuyas, nunca privadas ajenas |
-| `GET /api/v1/community/theses/{id}?include_content=false` | `community:read` | Detalle y correcciones; con `include_content=true`, texto acotado a 20.000 caracteres solo si puedes leerla entera (`content_truncated` declara el corte) |
+| `GET /api/v1/community/theses/{publication_id}?include_content=false` | `community:read` | Detalle y correcciones; con `include_content=true`, texto acotado a 20.000 caracteres solo si puedes leerla entera (`content_truncated` declara el corte) |
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
 

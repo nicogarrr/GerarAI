@@ -21,6 +21,14 @@ function readBuildSha(): string {
     return '';
 }
 
+// Descubrimiento para agentes (RFC 8288): dónde viven el catálogo de
+// APIs (RFC 9727), el OpenAPI importable y el índice llms.txt.
+const AGENT_DISCOVERY_LINK =
+    '</.well-known/api-catalog>; rel="api-catalog", ' +
+    '</api/v1/openapi.json?format=raw>; rel="service-desc"; ' +
+    'type="application/vnd.oai.openapi+json;version=3.1", ' +
+    '</llms.txt>; rel="describedby"; type="text/plain"';
+
 const nextConfig: NextConfig = {
     distDir: process.env.NEXT_DIST_DIR ?? '.next',
     // pdfkit carga sus fuentes base 14 desde node_modules en runtime. Si el
@@ -156,6 +164,16 @@ const nextConfig: NextConfig = {
                         value: 'public, max-age=86400, stale-while-revalidate=604800'
                     },
                 ],
+            },
+            {
+                // La portada, su versión inglesa y /developers anuncian
+                // el descubrimiento en cabecera, sin raspar el HTML.
+                source: '/',
+                headers: [{ key: 'Link', value: AGENT_DISCOVERY_LINK }],
+            },
+            {
+                source: '/:page(en|developers)',
+                headers: [{ key: 'Link', value: AGENT_DISCOVERY_LINK }],
             },
             {
                 source: '/:path*',

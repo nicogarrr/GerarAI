@@ -63,3 +63,5 @@ interface for everyone else.
 
 Machine-readable version: https://gerarai.es/agent-tools.json
 Agent index: https://gerarai.es/llms.txt
+Full agent context (API/MCP/CLI reference): https://gerarai.es/llms-full.txt
+API catalog (RFC 9727): https://gerarai.es/.well-known/api-catalog

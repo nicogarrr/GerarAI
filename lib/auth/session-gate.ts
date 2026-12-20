@@ -62,6 +62,9 @@ const PUBLIC_PATHS = new Set([
     // Discovery MCP: metadatos públicos sin clave ni datos (la clave
     // solo viaja al POST /api/mcp, que se autentica solo).
     '/.well-known/mcp.json',
+    // Catálogo de APIs (RFC 9727): punteros públicos al OpenAPI y al
+    // discovery MCP, sin clave ni datos.
+    '/.well-known/api-catalog',
 ]);
 
 export function requiresSession(pathname: string): boolean {

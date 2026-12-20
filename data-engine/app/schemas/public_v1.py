@@ -63,7 +63,7 @@ class PublicMe(BaseModel):
     key: PublicApiKey
     scopes: list[Scope]
     docs: Literal["/developers"]
-    openapi: Literal["/api/v1/openapi.json"]
+    openapi: Literal["/api/v1/openapi.json?format=raw"]
 
 
 class PublicMeResponse(_Envelope):
@@ -80,7 +80,7 @@ class PublicMeResponse(_Envelope):
                 "revoked_at": None, "active": True,
             },
             "scopes": ["research:read", "valuation:read"],
-            "docs": "/developers", "openapi": "/api/v1/openapi.json",
+            "docs": "/developers", "openapi": "/api/v1/openapi.json?format=raw",
         },
         "meta": {"request_id": "0123456789abcdef"},
     }})
