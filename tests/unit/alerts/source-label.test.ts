@@ -36,4 +36,25 @@ describe('alertSourceLabel: fuente declarada', () => {
       .toBe('SEC EDGAR (8-K)');
     expect(alertSourceLabel({ ...base, sourceName: '  ' })).toBeNull();
   });
+
+  it('noticia sobre un filing: el medio no hereda el formulario SEC', () => {
+    // El enlace manda: abrirlo lleva al medio, no a EDGAR, así que ni
+    // «fool.com (8-K)» ni un nombre declarado «SEC EDGAR» desmentido
+    // por el dominio pueden presentarlo como filing oficial.
+    expect(alertSourceLabel({ ...base, sourceUrl: 'https://www.fool.com/investing/x', eventForm: '8-K' }))
+      .toBe('fool.com');
+    expect(alertSourceLabel({
+      ...base, sourceUrl: 'https://cryptoprowl.com/x', eventForm: '8-K', sourceName: 'SEC EDGAR',
+    })).toBe('cryptoprowl.com');
+    expect(alertSourceLabel({
+      ...base, sourceUrl: 'https://www.fool.com/x', eventForm: '8-K', sourceName: 'Motley Fool',
+    })).toBe('Motley Fool');
+  });
+
+  it('enmienda y variantes del formulario se normalizan en EDGAR', () => {
+    expect(alertSourceLabel({ ...base, sourceUrl: 'https://www.sec.gov/Archives/x', eventForm: '8-k/a' }))
+      .toBe('SEC EDGAR (8-K/A)');
+    expect(alertSourceLabel({ ...base, eventForm: 'Form 10-q' })).toBe('SEC (10-Q)');
+    expect(alertSourceLabel({ ...base, eventForm: 'nota de prensa' })).toBeNull();
+  });
 });
