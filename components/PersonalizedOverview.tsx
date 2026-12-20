@@ -742,13 +742,17 @@ function TodayPriority({
     if (!frozenSections.portfolio && !portfolioLoading && portfolioDailyChange) {
         const dc = portfolioDailyChange;
         const isToday = dc.isToday && dc.snapshotDate === todayMadrid;
+        const coverage = dc.pricingCoverage;
+        const coverageNote = typeof coverage !== 'number' || !Number.isFinite(coverage) || coverage < 0 || coverage > 1
+            ? t('home.changes.portfolioCoverageUnavailable')
+            : coverage < 1
+                ? t('home.changes.portfolioCoverage', { pct: formatPercent(coverage, { digits: 0 }) })
+                : null;
         const notes = [
             isToday
                 ? t('home.changes.portfolioVs', { date: formatMarketDate(dc.previousDate) })
                 : t('home.changes.portfolioLastSnapshot', { date: formatMarketDate(dc.snapshotDate), previous: formatMarketDate(dc.previousDate) }),
-            dc.pricingCoverage < 1
-                ? t('home.changes.portfolioCoverage', { pct: formatPercent(dc.pricingCoverage, { digits: 0 }) })
-                : null,
+            coverageNote,
             dc.netExternalFlowBase !== 0 ? t('home.changes.portfolioFlowExcluded') : null,
             portfolioStaleAt ? t('home.portfolio.cachedAt', { time: formatUserDateTime(portfolioStaleAt) }) : null,
         ].filter(Boolean);
