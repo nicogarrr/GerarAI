@@ -73,6 +73,24 @@ def _error(message_id, text: str) -> dict:
             "error": {"code": -32000, "message": text}}
 
 
+def _http_hint(code: int) -> str:
+    hints = {
+        401: "clave API no valida (revisa GERARAI_MCP_TOKEN)",
+        403: "origen no autorizado en el servidor",
+        404: "MCP desactivado en el servidor (flag apagado) o URL incorrecta",
+        429: "limite de peticiones alcanzado; vuelve a intentarlo más tarde",
+        503: "servicio MCP no disponible (HTTP 503)",
+    }
+    if 300 <= code < 400:
+        hint = (
+            f"redireccion HTTP {code} no seguida para no exponer "
+            "la clave a otro origen (revisa GERARAI_MCP_URL)"
+        )
+    else:
+        hint = hints.get(code, f"el servidor respondio HTTP {code}")
+    return hint
+
+
 def forward(url: str, token: str, message: object, opener=None) -> dict | None:
     """Un mensaje de entrada -> respuesta (o None si es notificacion)."""
     if not isinstance(message, dict):
@@ -81,20 +99,7 @@ def forward(url: str, token: str, message: object, opener=None) -> dict | None:
     try:
         return _post(url, token, message, opener=opener)
     except urllib.error.HTTPError as error:
-        hints = {
-            401: "clave API no valida (revisa GERARAI_MCP_TOKEN)",
-            403: "origen no autorizado en el servidor",
-            404: "MCP desactivado en el servidor (flag apagado) o URL incorrecta",
-            429: "limite de peticiones alcanzado; espera un minuto",
-            503: "MCP encendido sin clave configurada en el servidor",
-        }
-        if 300 <= error.code < 400:
-            hint = (
-                f"redireccion HTTP {error.code} no seguida para no exponer "
-                "la clave a otro origen (revisa GERARAI_MCP_URL)"
-            )
-        else:
-            hint = hints.get(error.code, f"el servidor respondio HTTP {error.code}")
+        hint = _http_hint(error.code)
         return None if message_id is None else _error(message_id, f"GerarAI MCP: {hint}")
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         if message_id is None:
@@ -106,17 +111,44 @@ def forward(url: str, token: str, message: object, opener=None) -> dict | None:
         return _error(message_id, "GerarAI MCP: respuesta del servidor no es JSON valido")
 
 
+def _check_request(url: str, token: str, message_id: int, method: str, opener=None) -> dict | None:
+    try:
+        reply = _post(url, token, {"jsonrpc": "2.0", "id": message_id, "method": method}, opener=opener)
+    except urllib.error.HTTPError as error:
+        reason = _http_hint(error.code)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        reason = "sin conexión con el servidor"
+    except (ValueError, UnicodeDecodeError):
+        reason = "respuesta del servidor no es JSON válido"
+    else:
+        if not isinstance(reply, dict) or reply.get("jsonrpc") != "2.0" or reply.get("id") != message_id:
+            reason = "respuesta JSON-RPC no válida"
+        elif "error" in reply:
+            # No volcamos el cuerpo, el mensaje remoto ni la URL: pueden contener credenciales.
+            reason = "el servidor devolvió un error JSON-RPC"
+        elif isinstance(reply.get("result"), dict):
+            return reply["result"]
+        else:
+            reason = "resultado JSON-RPC no válido"
+    print(f"GerarAI MCP: falló {method}: {reason}", file=sys.stderr)
+    return None
+
+
 def check(url: str, token: str, opener=None) -> int:
-    ping = forward(url, token, {"jsonrpc": "2.0", "id": 1, "method": "ping"}, opener=opener)
-    if not ping or "error" in ping:
-        print(f"Sin conexion MCP con {url}: {ping}", file=sys.stderr)
+    if _check_request(url, token, 1, "ping", opener=opener) is None:
         return 1
-    listing = forward(
-        url, token, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, opener=opener)
-    tools = ((listing or {}).get("result") or {}).get("tools") or []
+    listing = _check_request(url, token, 2, "tools/list", opener=opener)
+    if listing is None:
+        return 1
+    tools = listing.get("tools")
+    if not isinstance(tools, list) or not all(
+        isinstance(tool, dict) and isinstance(tool.get("name"), str) for tool in tools
+    ):
+        print("GerarAI MCP: falló tools/list: lista de herramientas no válida", file=sys.stderr)
+        return 1
     print(f"GerarAI MCP en {url}: {len(tools)} herramientas")
     for tool in tools:
-        print(f"- {tool.get('name')}: {tool.get('description', '')}")
+        print(f"- {tool['name']}: {tool.get('description', '')}")
     return 0
 
 
