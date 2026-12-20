@@ -308,40 +308,28 @@ describe('búsqueda universal', () => {
         expect(out.total).toBe(1);
     });
 
-    it('híbrida que agota su presupuesto degrada a FTS sin vector conservando filtros', async () => {
-        // Regresión re-test 2026-12-20: un único timeout de 12 s dejaba
-        // Biblioteca sin fragmentos aunque el FTS pudiera responder.
-        fetchMock
-            .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
-            .mockResolvedValueOnce(okJson({
-                query: 'autora ejemplo', total: 1, retrieval: { mode: 'lexical_only' },
-                filters: {
-                    document_types: ['book'], document_language: 'en',
-                    entity_types: ['knowledge_chunk'], statuses: ['ready'],
-                },
-                results: [{
-                    entity_type: 'knowledge_chunk', entity_id: 9, title: 'Libro',
-                    text: 'fragmento', author: 'Autora Ejemplo', status: 'ready',
-                    scores: { lexical: 1, vector: 0, rrf: 0.01, reranker: 0.01 },
-                }],
-            }));
-        const out = await searchResearchLibrary({
+    it('híbrida que agota su presupuesto NO lanza un segundo FTS', async () => {
+        // Regresión re-test 2026-12-20 (índice al 100 %): la híbrida de
+        // 5 s vencía siempre (el motor tarda 15-36 s) y la léxica de 8 s
+        // duplicaba el FTS sobre el intento abandonado que el motor no
+        // cancela; vencían las dos y Biblioteca quedaba sin fragmentos
+        // ni reintentando. Un timeout propio no degrada: un solo intento
+        // con presupuesto que cubre el statement_timeout del motor.
+        fetchMock.mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+        await expect(searchResearchLibrary({
             query: 'autora ejemplo', docType: 'books', docLang: 'en',
             entityTypes: 'knowledge_chunk', statuses: 'ready',
-        });
-        expect(fetchMock).toHaveBeenCalledTimes(2);
-        const bodies = fetchMock.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)));
-        expect(bodies[0]).toMatchObject({ include_vector: true, page_size: 30 });
-        expect(bodies[1]).toMatchObject({
-            include_vector: false, page_size: 20,
+        })).rejects.toMatchObject({ code: 'EXTERNAL_API_ERROR' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+        expect(body).toMatchObject({
+            include_vector: true, page_size: 30,
             document_types: ['book'], document_language: 'en',
             entity_types: ['knowledge_chunk'], statuses: ['ready'],
         });
-        expect(out.results).toHaveLength(1);
-        expect(out.retrieval).toMatchObject({ mode: 'lexical_only', degraded_from: 'hybrid_timeout' });
     });
 
-    it.each([502, 503, 504])('híbrida rechazada por saturación (%i) degrada a FTS sin vector', async (status) => {
+    it.each([502, 503])('híbrida rechazada por saturación (%i) degrada a FTS sin vector', async (status) => {
         // Regresión Biblioteca 2026-12-20: solo timeout/504 degradaban;
         // un 503 de admisión/pool (cola de indexado saturando la CPU)
         // dejaba «sin fragmentos» aunque el FTS pudiera responder.
@@ -377,6 +365,16 @@ describe('búsqueda universal', () => {
         } as Response);
         await expect(searchResearchLibrary({ query: 'capital' }))
             .rejects.toMatchObject({ code: 'RESEARCH_API_ERROR', statusCode: 400 });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('un 504 de pasarela no degrada: el trabajo puede seguir en el motor', async () => {
+        fetchMock.mockResolvedValue({
+            ok: false, status: 504, statusText: 'Gateway Timeout', headers: new Headers(),
+            json: async () => ({ detail: 'gateway timeout' }),
+        } as Response);
+        await expect(searchResearchLibrary({ query: 'capital' }))
+            .rejects.toMatchObject({ code: 'RESEARCH_API_ERROR', statusCode: 504 });
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 

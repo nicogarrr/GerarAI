@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 import re
@@ -13,8 +14,9 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import String, case, cast, exists, false, func, literal_column, or_, select, union_all
+from sqlalchemy import Float, Integer, String, case, cast, column, exists, false, func, literal_column, or_, select, text, values
 from sqlalchemy.dialects.postgresql import JSONB, TSQUERY
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -50,6 +52,17 @@ TOKEN_RE = re.compile(r"[\w.-]+", re.UNICODE)
 # cancelan), asi que el numero de patas vectoriales en vuelo se acota
 # con un semaforo: sin hueco, esta busqueda degrada a lexico ya.
 VECTOR_SEARCH_TIMEOUT_SECONDS = 2.5
+# El carril de identidad (autor/titulo/ticker/URL...) no tiene indice: es
+# un barrido por fragmento con la identidad del documento repetida en
+# cada fila. Iba en la MISMA sentencia SQL que el carril de cuerpo
+# (UNION + GROUP BY), asi que su barrido bajo saturacion retenia tambien
+# los aciertos GIN ya resueltos y la respuesta entera vencia en cliente.
+# Ahora cada carril se ejecuta por separado y el de identidad tiene
+# deadline propio: si vence, se sirven los fragmentos del cuerpo con
+# identity_status=unavailable:TimeoutError en retrieval, igual que la
+# pata vectorial degrada a lexico sin fingir un cero.
+IDENTITY_LANE_TIMEOUT_MS = 4_000
+logger = logging.getLogger(__name__)
 _VECTOR_GATE = threading.BoundedSemaphore(2)
 
 
@@ -348,6 +361,7 @@ class UniversalSearchService:
         query = query.strip()
         if not query:
             raise ValueError("Search query cannot be empty")
+        self._identity_lane_degraded = False
         company = None
         if ticker:
             company = db.scalar(select(Company).where(Company.ticker == ticker.strip().upper()))
@@ -607,6 +621,8 @@ class UniversalSearchService:
                 ),
                 "vector_backend": "qdrant",
                 "vector_status": vector_status,
+                **({"identity_status": "unavailable:TimeoutError"}
+                   if getattr(self, "_identity_lane_degraded", False) else {}),
                 "fusion": "reciprocal_rank_fusion",
                 "rrf_k": RRF_K,
                 "reranker": "financial_source_hierarchy_v1",
@@ -731,13 +747,46 @@ class UniversalSearchService:
         return [column]
 
     @staticmethod
-    def _indexed_fts_with_identity(statement, body, identity, query: str, db: Session, *, row_id):
+    def _lane_rows_with_deadline(db: Session, lane_statement, timeout_ms: int):
+        """Filas del carril con statement_timeout local; ([], True) si vence.
+
+        El deadline vive en un savepoint: si Postgres cancela la consulta
+        (57014) solo se deshace ese savepoint y la sesion sigue usable
+        para recuperar los textos del carril de cuerpo. Cualquier otro
+        error propaga: degradar un fallo real a «sin identidad» seria
+        fingir un cero.
+        """
+        previous = db.execute(text("SHOW statement_timeout")).scalar()
+        try:
+            with db.begin_nested():
+                db.execute(
+                    text("SELECT set_config('statement_timeout', :value, true)"),
+                    {"value": f"{int(timeout_ms)}ms"},
+                )
+                rows = [tuple(row) for row in db.execute(lane_statement).all()]
+                db.execute(
+                    text("SELECT set_config('statement_timeout', :value, true)"),
+                    {"value": str(previous)},
+                )
+            return rows, False
+        except DBAPIError as exc:
+            code = getattr(exc.orig, "pgcode", None) or getattr(exc.orig, "sqlstate", None)
+            if code != "57014":
+                raise
+            return [], True
+
+    def _indexed_fts_with_identity(self, statement, body, identity, query: str, db: Session, *, row_id):
         """Candidatos en carriles separados para conservar el GIN del fragmento.
 
         El índice de 0012 solo cubre la expresión exacta de `body`, no una
         concatenación cruzando tablas. El carril de identidad primero hace
         match sobre campos cortos y solo ahí verifica las búsquedas mixtas.
-        Cada carril ordena y limita sus IDs antes de recuperar los textos.
+        Cada carril ordena y limita sus IDs antes de recuperar los textos,
+        y se EJECUTA por separado: en una sola sentencia (UNION + GROUP
+        BY) el barrido sin indice del carril de identidad retenia tambien
+        los aciertos GIN del cuerpo hasta vencer el presupuesto del
+        cliente. El de identidad lleva deadline propio y degrada a
+        solo-cuerpo (identity_status en retrieval) si vence.
         """
         cap = 300
         if not db.bind or db.bind.dialect.name != "postgresql":
@@ -772,14 +821,31 @@ class UniversalSearchService:
             rank = func.ts_rank(vector, tsquery).label("fts_rank")
             return (
                 statement.with_only_columns(row_id.label("fts_id"), rank, maintain_column_froms=True)
-                .where(condition).order_by(rank.desc(), row_id).limit(cap).subquery()
+                .where(condition).order_by(rank.desc(), row_id).limit(cap)
             )
 
-        body_hits = lane(body_vector, body_match)
-        identity_hits = lane(identity_vector, identity_match)
-        candidates = union_all(select(body_hits), select(identity_hits)).subquery()
-        best = select(candidates.c.fts_id, func.max(candidates.c.fts_rank).label("fts_rank")).group_by(candidates.c.fts_id).subquery()
-        return statement.join(best, best.c.fts_id == row_id).order_by(best.c.fts_rank.desc(), row_id)
+        best: dict[int, float] = {}
+        for fts_id, fts_rank in _rows(db, lane(body_vector, body_match)):
+            best[int(fts_id)] = max(best.get(int(fts_id), 0.0), float(fts_rank or 0))
+        identity_rows, identity_timed_out = self._lane_rows_with_deadline(
+            db, lane(identity_vector, identity_match), IDENTITY_LANE_TIMEOUT_MS,
+        )
+        if identity_timed_out:
+            self._identity_lane_degraded = True
+            logger.warning(
+                "identity FTS lane timed out after %sms; serving body hits only",
+                IDENTITY_LANE_TIMEOUT_MS,
+            )
+        for fts_id, fts_rank in identity_rows:
+            best[int(fts_id)] = max(best.get(int(fts_id), 0.0), float(fts_rank or 0))
+        if not best:
+            return statement.where(false())
+        best_values = values(
+            column("fts_id", Integer), column("fts_rank", Float), name="fts_best",
+        ).data(sorted(best.items()))
+        return statement.join(
+            best_values, best_values.c.fts_id == row_id,
+        ).order_by(best_values.c.fts_rank.desc(), row_id)
 
     @staticmethod
     def _allowed(entity_type: str, entity_types: set[str] | None) -> bool:
