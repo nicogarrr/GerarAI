@@ -38,6 +38,8 @@ function notFound() {
                 openapi: 'https://gerarai.es/api/v1/openapi.json?format=raw',
                 mcp_discovery: 'https://gerarai.es/.well-known/mcp.json',
                 mcp_endpoint: 'https://gerarai.es/api/mcp',
+                api_catalog: 'https://gerarai.es/.well-known/api-catalog',
+                llms_full: 'https://gerarai.es/llms-full.txt',
             },
         },
         {
