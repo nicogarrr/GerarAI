@@ -377,10 +377,22 @@ def _fetch_sync(symbol: str) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 - degrada a solo consenso, ver _load
             firm_rows = []
             records_failed = True
+        # El consenso agregado era la otra lectura sin guarda: si Yahoo
+        # lo rechazaba se perdían también las filas por firma ya
+        # obtenidas, el fallo no se cacheaba y la celda quedaba en
+        # «no disponible» en cada carga pese a tener detalle por firma.
+        # Degrada a solo filas; _load decide si hay dato que servir.
+        try:
+            consensus_data = consensus.result()
+            consensus_failed = False
+        except Exception:  # noqa: BLE001 - degrada a solo filas, ver _load
+            consensus_data = {}
+            consensus_failed = True
         return {
             "records": firm_rows,
             "records_failed": records_failed,
-            "consensus": consensus.result(),
+            "consensus": consensus_data,
+            "consensus_failed": consensus_failed,
             "currency": declared["currency"],
             "quote_type": declared["quote_type"],
             "first_trade_date": first_trade.result(),
@@ -432,6 +444,10 @@ def _is_unusable_partial(data: dict[str, Any]) -> bool:
     consenso y sin confirmar que el símbolo es una acción. Cachearlo en
     crudo fijaría el «no disponible» una hora y el reintento nunca
     recuperaría; sin cachear, el reintento vuelve a consultar."""
+    if data.get("consensus_failed"):
+        # Con filas se sirve el detalle, pero el crudo no se cachea:
+        # el reintento debe poder recuperar el agregado.
+        return True
     if not data.get("records_failed"):
         return False
     consensus = data.get("consensus") or {}
@@ -690,6 +706,18 @@ class AnalystTargetsService:
             rows = merge_press_rows(
                 rows, press_targets, reference_price=reference, currency=data.get("currency")
             )
+        if data.get("consensus_failed") and not rows:
+            # Sin filas por firma ni de prensa y con el consenso
+            # agregado fallido no se puede declarar «sin objetivos»:
+            # es un fallo de lectura, no se cachea y el reintento
+            # puede recuperarlo. Con filas se sirve el detalle por
+            # firma aunque falte el agregado.
+            return AnalystTargets(
+                symbol=key,
+                fetched_at=fetched_at,
+                note="No se pudo consultar el consenso ahora; reintenta en unos minutos.",
+                note_code="fetch_failed",
+            )
         if data.get("records_failed") and not has_consensus and not rows:
             # Sin filas por firma, sin consenso y sin notas de prensa:
             # solo se declara «sin objetivos» (cacheable) si Yahoo
@@ -711,8 +739,18 @@ class AnalystTargetsService:
                 )
         # Disponible tambien con SOLO consenso agregado (sin detalle por firma,
         # p.ej. PNG.V): el consenso es dato real y se etiqueta como agregado.
-        note_code: Literal["consensus_only", "no_targets", "with_press"] | None
-        if any(row.source != SOURCE for row in rows):
+        note_code: Literal["consensus_only", "no_targets", "with_press", "fetch_failed"] | None
+        if data.get("consensus_failed"):
+            # Hay detalle por firma pero no agregado: la ficha enseña
+            # las filas y la celda de lista (que pinta la media) queda
+            # en transitorio con reintento, no en un N/D mudo que se
+            # lee como «sin analistas». No se fabrica una media de las
+            # filas: no es el consenso de Yahoo.
+            note, note_code = (
+                "Detalle por firma disponible; el consenso agregado no se pudo consultar.",
+                "fetch_failed",
+            )
+        elif any(row.source != SOURCE for row in rows):
             note, note_code = (
                 "Incluye notas de prensa recientes con su medio, fecha y enlace.",
                 "with_press",
@@ -737,7 +775,12 @@ class AnalystTargetsService:
             note=note,
             note_code=note_code,
         )
-        self._store(cache_key, now, result)
+        # Parcial por consenso caído no se cachea: fijarlo una hora
+        # dejaba el reintento de la celda sin efecto aunque Yahoo ya
+        # hubiera recuperado el agregado. El crudo tampoco se cachea
+        # (_is_unusable_partial), así que el reintento relee de verdad.
+        if not data.get("consensus_failed"):
+            self._store(cache_key, now, result)
         return result
 
 

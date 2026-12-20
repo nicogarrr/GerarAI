@@ -288,9 +288,14 @@ async function DatedValuationGrid({ stocks, promise, render }: { stocks: Watchli
     return <>{render(stocks.map((stock) => applyDated(stock, dated)))}</>;
 }
 
-// Página corta (móvil primero): 12 filas por página. Con 20 la lista se
-// hacía larga en pantallas pequeñas y cada carga cotizaba más símbolos.
-const PAGE_SIZE = 12;
+// 24 filas por página: con 12, una lista de 56 eran 5 páginas en
+// escritorio y la valoración de la mitad de la lista quedaba tras
+// paginar (re-test 20-dic-2026). El monitor ya lee la lista entera en
+// lotes de 12 y analistas trocea en grupos de 12, así que el coste
+// extra es cotizar 12 filas más por carga, en streaming y con los
+// mismos presupuestos por fila; en móvil la página es más larga,
+// pero cada tarjeta estrecha ya va recortada a lo esencial.
+const PAGE_SIZE = 24;
 // Gracia de presentación, no un timeout de datos. Evita un segundo
 // esqueleto en caché caliente; en frío cada símbolo continúa en vuelo.
 const BASICS_PAINT_BUDGET_MS = 100;
@@ -1045,12 +1050,7 @@ export default async function WatchlistPage({
                 (?sort=&dir=&page=); la barra copia ese enlace y guarda
                 vistas con nombre en este navegador. */}
             <SavedViewsBar scope="watchlist" />
-            {!listUnavailable && watchlistItems.length > 0 ? (
-                <>
-                    {overviewStreamEl}
-                    {sectionsNavEl}
-                </>
-            ) : null}
+            {!listUnavailable && watchlistItems.length > 0 ? sectionsNavEl : null}
 
             {unavailable && watchlistItems.length > 0 ? (
                 <p className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3 text-sm text-gray-400" role="alert" data-testid="watchlist-stale">
@@ -1508,6 +1508,14 @@ export default async function WatchlistPage({
                     ) : null}
                 </>
             )}
+
+            {/* Resumen de valoración DESPUÉS de la tabla: antes la tarjeta
+                (cobertura, explicación, barra y conteos) era un muro de
+                texto entre la cabecera y la primera fila, y en escritorio
+                la tabla nacía bajo el pliegue. La franja de puesto de la
+                cabecera ya declara la cobertura en una línea; el detalle
+                completo vive aquí, tras las filas que resume. */}
+            {!listUnavailable && watchlistItems.length > 0 ? overviewStreamEl : null}
 
             {/* Panel DCA en su propio Suspense (autorizado por Nico): aparece
                 cuando llega getDcaSignals, sin frenar el documento. */}

@@ -22,8 +22,12 @@ Cobertura PUBLICABLE (re-test 2026-12-20: 10/56 en watchlist, extremos
 lectura con valor —aunque fuese orientativa no publicable o caducada—
 solo se refrescaba a los ``FRESH_DAYS``, así que un bloqueo ya resuelto
 por ingestas nuevas (WACC trazable, hechos) tardaba una semana en
-reflejarse; ahora lo no publicable/caducado reintenta a la cadencia de
-``RETRY_NO_VALUE_DAYS`` y solo lo publicable vigente espera la semana.
+reflejarse; lo no publicable/caducado reintenta a diario (las ingestas
+que resuelven bloqueos también son diarias y el barrido corre tras
+ellas) y solo lo publicable vigente espera la semana. La cola va por
+antigüedad de la última corrida y el barrido respeta un deadline con
+continuación encolada: con límite/deadline, la cola de la lista no
+queda siempre fuera ni el actor muere por time_limit a mitad.
 Y antes de valorar se asegura el prerrequisito que decide la
 publicabilidad del DCF: sin métrica WACC trazable persistida el motor
 cae al supuesto por tags (``tag_default``) y la corrida nace borrador
@@ -39,6 +43,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -53,11 +58,17 @@ logger = logging.getLogger(__name__)
 #: última del motor es más vieja que esto (precio y hechos se mueven;
 #: una semana basta).
 FRESH_DAYS = 7
-#: Sin valor justo, o con cifra no publicable/caducada, no se martillea
-#: a diario pero tampoco se espera la semana de lo publicable: los
-#: huecos se cierran con ingestas nuevas, mismo criterio que el
-#: reintento de tesis insuficientes (tracked_analysis.RETRY_INSUFFICIENT_DAYS).
-RETRY_NO_VALUE_DAYS = 3
+#: Sin valor justo, o con cifra no publicable/caducada: reintento en el
+#: siguiente barrido diario. Los bloqueos se resuelven con ingestas
+#: diarias (hechos, métricas/WACC de madrugada) y esperar 3 días dejaba
+#: la cobertura publicable congelada tras resolverse el bloqueo; el
+#: coste es determinista y sin LLM, acotado por limit/deadline.
+RETRY_NO_VALUE_DAYS = 1
+#: Presupuesto de una pasada, bajo el time_limit del actor (600 s): al
+#: vencer no se empieza otra empresa y el resto queda diferido para la
+#: continuación encolada, en vez de morir por time_limit a mitad de una
+#: empresa (sin conteos y con la cola sin evaluar otro día).
+DEFAULT_DEADLINE_SECONDS = 480.0
 #: Tope por pasada y tenant: cartera (7) + watchlist (55) caben de sobra;
 #: el tope protege de una watchlist enorme ocupando el worker.
 DEFAULT_LIMIT = 80
@@ -179,6 +190,7 @@ def sweep_tracked_valuations(
     limit: int = DEFAULT_LIMIT,
     today: date | None = None,
     service: Any | None = None,
+    deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
 ) -> dict[str, Any]:
     """Persiste la valoración determinista de lo seguido sin valor justo fresco.
 
@@ -196,7 +208,7 @@ def sweep_tracked_valuations(
         return {
             "status": "ok", "tracked": 0, "evaluated": 0, "with_value": [],
             "with_publishable": [], "without_value": [], "skipped_fresh": 0,
-            "skipped_recent_attempt": 0, "failed": [],
+            "skipped_recent_attempt": 0, "failed": [], "deferred": 0,
         }
     from app.services.fair_value_service import resolve_fair_values
 
@@ -210,19 +222,25 @@ def sweep_tracked_valuations(
         run_at = latest_run.get(int(company.id))
         if run_at is None:
             return "sin_corrida"
-        age_days = (now - run_at).days
+        age = now - run_at
         if has_value and reading.get("publishable") and not reading.get("stale"):
-            return "corrida_vieja" if age_days >= FRESH_DAYS else None
+            return "corrida_vieja" if age.days >= FRESH_DAYS else None
+        # Cifra orientativa/caducada o sin cifra: no es cobertura
+        # publicable. Reintento diario con margen de cadencia (20 h):
+        # el barrido corre una vez al día con jitter y cola, y exigir
+        # 24 h exactas saltaba un día entero cuando el tick entraba
+        # unos minutos antes que el de ayer. 20 h sigue impidiendo el
+        # doble intento el mismo día (continuación/manual).
+        retry_due = age.total_seconds() >= RETRY_NO_VALUE_DAYS * 20 * 3600
         if has_value:
-            # Cifra orientativa o caducada: no es cobertura publicable.
-            # Reintenta a la cadencia de los huecos, no a la semana de
-            # lo publicable vigente, para que un bloqueo resuelto por
-            # ingestas nuevas se refleje sin esperar siete días.
-            return "no_publicable" if age_days >= RETRY_NO_VALUE_DAYS else "intento_reciente"
-        return "reintento" if age_days >= RETRY_NO_VALUE_DAYS else "intento_reciente"
+            return "no_publicable" if retry_due else "intento_reciente"
+        return "reintento" if retry_due else "intento_reciente"
 
-    # Sin valor primero (es el hueco visible), cartera antes que watchlist
-    # dentro de cada grupo: el orden de `companies` ya lo garantiza.
+    # Sin valor/no publicable primero (es el hueco visible); dentro de
+    # cada grupo, la corrida más antigua primero (sin corrida, antes que
+    # ninguna): con límite o deadline la cola de la lista no queda
+    # siempre diferida tras las mismas empresas de cabeza. Cartera
+    # desempata (índice en `companies`, que ya va cartera primero).
     pending: list[Company] = []
     refresh: list[Company] = []
     skipped_fresh = skipped_recent = 0
@@ -236,7 +254,17 @@ def sweep_tracked_valuations(
             refresh.append(company)
         else:
             pending.append(company)
+    order = {int(company.id): index for index, company in enumerate(companies)}
+
+    def oldest_first(company: Company) -> tuple[bool, datetime, int]:
+        run_at = latest_run.get(int(company.id))
+        return (run_at is not None, run_at or datetime.min.replace(tzinfo=UTC),
+                order[int(company.id)])
+
+    pending.sort(key=oldest_first)
+    refresh.sort(key=oldest_first)
     queue = (pending + refresh)[: max(0, limit)]
+    deferred = len(pending) + len(refresh) - len(queue)
 
     if service is None:
         from app.services.valuation_service import ValuationService
@@ -246,7 +274,17 @@ def sweep_tracked_valuations(
     with_publishable: list[str] = []
     without_value: list[str] = []
     failed: list[str] = []
+    started = time.monotonic()
+    evaluated = 0
     for company in queue:
+        if evaluated and time.monotonic() - started >= deadline_seconds:
+            # Deadline: no empezar otra empresa. Lo no empezado cuenta
+            # como diferido y la continuación lo recoge; la primera
+            # empresa siempre se intenta (un deadline corto no deja el
+            # barrido en cero ni gira en bucle sin avanzar).
+            deferred += len(queue) - evaluated
+            break
+        evaluated += 1
         ticker = str(company.ticker).upper()
         try:
             # Prerrequisito de publicabilidad: sin WACC trazable el DCF
@@ -278,17 +316,22 @@ def sweep_tracked_valuations(
         len(without_value), skipped_fresh, skipped_recent, len(failed),
     )
     return {
-        "status": "ok",
+        # Diferidas = trabajo aceptado sin hacer: "partial" para que el
+        # actor encole continuación y la coalescencia no lo dé por hecho.
+        "status": "partial" if deferred else "ok",
         "tracked": len(companies),
-        "evaluated": len(queue),
+        "evaluated": evaluated,
         "with_value": with_value,
         "with_publishable": with_publishable,
         "without_value": without_value,
         "skipped_fresh": skipped_fresh,
         "skipped_recent_attempt": skipped_recent,
         "failed": failed,
-        "deferred": max(0, len(pending) + len(refresh) - len(queue)),
+        "deferred": deferred,
     }
 
 
-__all__ = ["DEFAULT_LIMIT", "FRESH_DAYS", "RETRY_NO_VALUE_DAYS", "sweep_tracked_valuations"]
+__all__ = [
+    "DEFAULT_DEADLINE_SECONDS", "DEFAULT_LIMIT", "FRESH_DAYS",
+    "RETRY_NO_VALUE_DAYS", "sweep_tracked_valuations",
+]

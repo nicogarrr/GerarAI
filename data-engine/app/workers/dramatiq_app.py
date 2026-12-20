@@ -5950,21 +5950,49 @@ def backfill_watchlist_theses(tenant_id: int | None = None, user_id: str | None 
 
 
 @dramatiq.actor(max_retries=1, time_limit=600_000)
-@_coalesce_on_success("sweep_tracked_valuations", 20 * 3600, ("tenant_id",))
-def sweep_tracked_valuations(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
+@_coalesce_on_success(
+    "sweep_tracked_valuations", 20 * 3600, ("tenant_id",),
+    bypass_arg="continuation",
+)
+def sweep_tracked_valuations(
+    tenant_id: int | None = None, user_id: str | None = None,
+    continuation: int = 0,
+) -> dict[str, Any]:
     """Persiste la valoración determinista (sin LLM) de cartera/watchlist
     sin valor justo fresco: el lote de las listas solo lee corridas
-    persistidas y la tesis puede estar bloqueada sin cuota del Cerebro."""
+    persistidas y la tesis puede estar bloqueada sin cuota del Cerebro.
+
+    Si el barrido difiere empresas (límite/deadline), encola su
+    continuación acotada: sin ella la cola diferida esperaba al tick
+    del día siguiente y, con el orden por antigüedad, rotaba sin
+    llegar nunca a cubrirse el mismo día. La continuación lleva
+    bypass de coalescencia (es trabajo ya aceptado, no un tick nuevo)
+    y tope de profundidad para no girar si el motor falla en serie.
+    """
     from app.services.valuation_coverage import sweep_tracked_valuations as sweep
 
     try:
         db = _session(tenant_id, user_id)
         try:
-            return {"actor": "sweep_tracked_valuations", **sweep(db)}
+            result = sweep(db)
         finally:
             db.close()
     except Exception as exc:
         return _handle_actor_error("sweep_tracked_valuations", exc, tenant_id=tenant_id)
+    deferred = result.get("deferred") or 0
+    if deferred and continuation < 4:
+        try:
+            sweep_tracked_valuations.send(
+                tenant_id, user_id, continuation=continuation + 1,
+            )
+            result = {**result, "continuation_queued": continuation + 1}
+        except Exception:  # noqa: BLE001 - el tick diario repone el barrido
+            logger.warning(
+                "sweep_tracked_valuations: continuación no encolada "
+                "(diferidas=%s)", deferred, exc_info=True,
+            )
+            result = {**result, "continuation_queued": None}
+    return {"actor": "sweep_tracked_valuations", **result}
 
 
 @dramatiq.actor(max_retries=1, time_limit=REVIEW_THESES_TIME_LIMIT_MS)
