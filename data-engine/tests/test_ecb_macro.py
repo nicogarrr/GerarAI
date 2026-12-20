@@ -106,7 +106,7 @@ def test_fecha_futura_o_periodo_ilegible_no_es_ok():
         svc.build_indicator(YIELD, [EcbObservation("k", "2026-13-40", 1.0, None)], TODAY)["estado"]
         == "desfasado"
     )
-    assert svc.build_indicator(MRO, [EcbObservation("k", "hoy", 1.0, None)], TODAY)["estado"] == "desfasado"
+    assert svc.build_indicator(MRO, [EcbObservation("k", "hoy", 1.0, None)], TODAY)["estado"] == "sin_datos"
 
 
 def test_sin_observaciones_es_sin_datos_y_sin_cifra():
@@ -264,7 +264,12 @@ def test_cache_no_guarda_fallos_y_hoy_se_evalua_cada_vez():
     client = _client(ok)
     assert asyncio.run(svc.get_ecb_indicators(client, TODAY))["status"] == "ok" and len(calls) == 4
     late = asyncio.run(svc.get_ecb_indicators(client, date(2027, 6, 1)))
-    assert len(calls) == 4 and [i["estado"] for i in late["indicators"]] == ["ok", "ok", "desfasado", "desfasado"]
+    assert len(calls) == 4 and [i["estado"] for i in late["indicators"]] == [
+        "ok",
+        "ok",
+        "desfasado",
+        "desfasado",
+    ]
 
 
 def test_cache_caduca_a_las_6_horas_en_segundos_literales():
@@ -325,3 +330,50 @@ def test_ruta_bce_subset_solo_acepta_mro(monkeypatch):
     assert client.get("/api/macro-calendar/ecb", params={"subset": "mro"}).status_code == 200
     assert client.get("/api/macro-calendar/ecb", params={"subset": "euribor"}).status_code == 422
     assert seen == [{"mro_only": True}]
+
+
+@pytest.mark.parametrize("spec", [DFR, MRO])
+def test_tipo_oficial_solo_muestra_cambio_vigente(spec):
+    announced = [EcbObservation("k", "2026-09-16", 2.4, None), EcbObservation("k", "2026-12-23", 2.75, None)]
+    before = svc.build_indicator(spec, announced, date(2026, 12, 20))
+    assert (before["estado"], before["periodo"], before["valor"]) == ("ok", "2026-09-16", 2.4)
+    effective = svc.build_indicator(spec, announced, date(2026, 12, 23))
+    assert (effective["estado"], effective["periodo"], effective["valor"]) == ("ok", "2026-12-23", 2.75)
+
+
+def test_tipo_solo_futuro_no_publica_cifra_ni_periodo_vigente():
+    future = [EcbObservation("k", "2026-12-23", 2.75, None)]
+    result = svc.build_indicator(MRO, future, TODAY)
+    assert (result["estado"], result["valor"], result["periodo"]) == ("sin_datos", None, None)
+
+
+@pytest.mark.parametrize("subset", [None, "mro"])
+def test_ruta_bce_cambia_tipo_en_fecha_efectiva_sin_volver_a_pedir_csv(monkeypatch, subset):
+    from main import app
+
+    calls = []
+    day = [date(2026, 12, 20)]
+
+    def handler(request):
+        calls.append(request.url.path)
+        if not request.url.path.endswith(MRO.key):
+            return _serve(request)
+        key = f"FM.{MRO.key}"
+        return httpx.Response(
+            200, text=f"KEY,TIME_PERIOD,OBS_VALUE\n{key},2026-09-16,2.65\n{key},2026-12-23,2.90\n"
+        )
+
+    upstream = _client(handler)
+    monkeypatch.setattr(svc, "EcbDataClient", lambda: upstream)
+    monkeypatch.setattr(svc, "local_today", lambda: day[0])
+    client = TestClient(app)
+
+    def effective():
+        response = client.get("/api/macro-calendar/ecb", params={"subset": subset} if subset else {})
+        assert response.status_code == 200
+        return next(item for item in response.json()["indicators"] if item["id"] == "tipo_bce_mro")
+
+    assert effective()["valor"] == 2.65
+    day[0] = date(2026, 12, 23)
+    assert effective()["valor"] == 2.90
+    assert len(calls) == (1 if subset else 4)
