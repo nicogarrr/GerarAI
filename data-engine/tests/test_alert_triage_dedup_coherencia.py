@@ -152,3 +152,17 @@ def test_copias_aapl_ticker_entre_parentesis_y_amp_son_un_hecho():
     grouped = [row for row in result if row.grouped_count]
     assert len(grouped) == 1
     assert grouped[0].grouped_count == 1
+
+
+def test_historico_sin_ventanas_compartidas_no_calcula_firmas(monkeypatch):
+    from app.services import alert_triage
+
+    def unexpected_signature(_row):
+        raise AssertionError("Sin dos fechas dentro de la ventana no hay aristas posibles")
+
+    monkeypatch.setattr(alert_triage, "_story_signature", unexpected_signature)
+    rows = [
+        _row(i, event_date=NOW - timedelta(days=i * 3))
+        for i in range(1, 25)
+    ]
+    assert sorted(row.id for row in triage(rows, NOW)) == list(range(1, 25))
