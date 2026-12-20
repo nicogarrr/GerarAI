@@ -303,3 +303,44 @@ def test_liquidity_legacy_rows_pence_suffix_beats_declared_usd(db):
     _seed_prices(db, 13, close=100, volume=200_000, quote_currency=None)
     verdict = quality_for_companies(db, [13], as_of=AS_OF)[13]
     assert "liquidity_missing_or_low" in verdict["reasons"]
+
+
+def test_fcf_pairs_transfers_only_two_latest_annual_revisions(db, monkeypatch):
+    from app.services.propicks_radar_quality import _fcf_pairs
+
+    _company(db, 90)
+    for year in range(2000, 2025):
+        db.add(FinancialFact(
+            tenant_id=1, company_id=90, metric="free_cash_flow",
+            value=year, unit="USD", period=f"{year}-FY", fiscal_year=year,
+        ))
+    for period, quarter, year, value, unit in [
+        ("updated", "annual", 2024, 250, "EUR"),
+        ("2024-q3", "FY", 2024, 800, "USD"),
+        ("2025-FY", "Q1", 2025, 900, "USD"),
+        ("2026-ttm", "FY", 2026, 950, "USD"),
+    ]:
+        db.add(FinancialFact(
+            tenant_id=1, company_id=90, metric="free_cash_flow", value=value,
+            unit=unit, period=period, fiscal_quarter=quarter, fiscal_year=year,
+        ))
+    db.commit()
+
+    execute = db.execute
+    transferred = []
+
+    def count_rows(statement):
+        result = execute(statement)
+        original_all = result.all
+
+        def counted_all():
+            rows = original_all()
+            transferred.append(len(rows))
+            return rows
+
+        monkeypatch.setattr(result, "all", counted_all)
+        return result
+
+    monkeypatch.setattr(db, "execute", count_rows)
+    assert _fcf_pairs(db, [90]) == {90: (250, 2023, False)}
+    assert transferred == [2]
