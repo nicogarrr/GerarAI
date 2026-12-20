@@ -767,13 +767,14 @@ class ThemesCache:
         self._value: dict | None = None
         self._at = 0.0
         self._effective_ttl = ttl
+        self._retry_after = 0.0
         self._refreshing = False
 
     def get(self, compute: Callable[[], dict]) -> dict:
         with self._lock:
-            value, at = self._value, self._at
+            value, at, ttl = self._value, self._at, self._effective_ttl
         now = self._clock()
-        if value is not None and now - at < self._effective_ttl:
+        if value is not None and now - at < ttl:
             return {**value, "stale": False}
         if value is not None:
             self._refresh_async(compute)
@@ -784,7 +785,7 @@ class ThemesCache:
         with self._compute_lock:
             with self._lock:
                 if self._value is not None:
-                    return {**self._value, "stale": False}
+                    return {**self._value, "stale": self._clock() - self._at >= self._effective_ttl}
             failed = self._recent_failure(self._clock())
             if failed is not None:
                 return failed
@@ -805,7 +806,7 @@ class ThemesCache:
 
     def get_background(self, compute: Callable[[], dict]) -> dict:
         """Lectura no bloqueante, también sin caché previa; un refresco por proceso."""
-        self._refresh_async(compute, only_if_due=True)
+        self._refresh_async(compute)
         with self._lock:
             now = self._clock()
             if self._value is not None:
@@ -837,26 +838,25 @@ class ThemesCache:
                 # Un parcial peor no pisa el LKG con más cobertura: se
                 # conserva el bueno (su generated_at declara la edad) y
                 # se reintenta tras el TTL parcial, no al instante.
-                self._at = self._clock()
-                self._effective_ttl = min(self._ttl, PARTIAL_TTL_SECONDS)
+                self._retry_after = self._clock() + min(self._ttl, PARTIAL_TTL_SECONDS)
                 return
             self._value = fresh
             self._failed = None
+            self._retry_after = 0.0
             self._at = self._clock()
             self._effective_ttl = (
                 self._ttl if fresh.get("status") == "ok" else min(self._ttl, PARTIAL_TTL_SECONDS)
             )
 
-    def _refresh_async(self, compute: Callable[[], dict], *, only_if_due: bool = False) -> None:
+    def _refresh_async(self, compute: Callable[[], dict]) -> None:
         with self._lock:
-            if self._refreshing:
+            now = self._clock()
+            if self._refreshing or now < self._retry_after:
                 return
-            if only_if_due:
-                now = self._clock()
-                if self._value is not None and now - self._at < self._effective_ttl:
-                    return
-                if self._failed is not None and now - self._failed_at < self._failed_ttl:
-                    return
+            if self._value is not None and now - self._at < self._effective_ttl:
+                return
+            if self._failed is not None and now - self._failed_at < self._failed_ttl:
+                return
             self._refreshing = True
 
         def run() -> None:
