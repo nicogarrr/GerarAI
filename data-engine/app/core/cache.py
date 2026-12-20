@@ -343,6 +343,7 @@ def cached(
     ttl: int,
     category: str,
     extract_tenant: Callable[[Any, Any], int | None] | None = None,
+    cache_if: Callable[[T], bool] | None = None,
 ) -> Callable[[Callable[P, T]], Callable[P, T]]:
     """Decorator para cachear resultados en Redis con fail-open.
     
@@ -351,6 +352,7 @@ def cached(
         ttl: Time-to-live en segundos.
         category: Categoria para metricas (market_data, portfolio_valuation, dca_schedule).
         extract_tenant: Funcion opcional para extraer tenant_id de los argumentos.
+        cache_if: Predicado opcional para guardar el resultado como fresco.
     
     Returns:
         Decorator que cachea la funcion.

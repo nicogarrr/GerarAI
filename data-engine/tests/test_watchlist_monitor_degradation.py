@@ -8,7 +8,7 @@ parcial honesto y el payload degradado NO se fija en caché como fresco.
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -16,7 +16,7 @@ from app.api.routes import watchlist as watchlist_route
 from app.core import cache as cache_module
 from app.core.database import SessionLocal, init_db
 from app.core.local_date import local_today
-from app.models import Company, MarketPrice, Tenant, ThesisVersion
+from app.models import Company, MarketPrice, Tenant
 from app.schemas.api import WatchlistMonitorOut
 
 
@@ -71,25 +71,19 @@ def test_comparables_caidos_degradan_solo_el_puesto(monkeypatch) -> None:
             company_id=company.id, date=today - timedelta(days=1),
             open=100, high=105, low=95, close=100.0, adj_close=None,
         ))
-        thesis = db.query(ThesisVersion).filter(
-            ThesisVersion.company_id == company.id, ThesisVersion.version == 3,
-        ).first()
-        if thesis is None:
-            db.add(ThesisVersion(
-                tenant_id=tenant_id, company_id=company.id, version=3,
-                status="published", thesis_markdown="t", executive_summary="s",
-                expected_value=150.0,
-                valuation_basis={
-                    "value_currency": "USD",
-                    "value_per_share_basis": "ordinary_share",
-                },
-            ))
         db.commit()
         db.info["tenant_id"] = tenant_id
 
         def _raise(_db):
             raise SQLAlchemyError("comparables caídos")
 
+        # Exercise only rank degradation, with a successful input from the
+        # upstream fair-value resolver (publication eligibility has its own suite).
+        monkeypatch.setattr(watchlist_route, "resolve_fair_values", lambda _db, companies: {
+            c.id: {"value": 150.0, "thesis_version": 3, "source": "tesis", "label": "Tesis",
+                   "as_of": today.isoformat(), "publishable": True, "currency": "USD"}
+            for c in companies
+        })
         monkeypatch.setattr(watchlist_route, "engine_peer_ratios", _raise)
         payload = watchlist_route._watchlist_monitor_payload(
             db, "WMDEG1", today.isoformat(),

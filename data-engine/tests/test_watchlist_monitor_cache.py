@@ -130,3 +130,38 @@ def test_redis_caido_es_fail_open(monkeypatch):
         assert out2["items"]["CACHEA"]["last_close"] == 100
     finally:
         db.close()
+
+
+def test_earnings_failure_does_not_freeze_partial_monitor_in_redis(monkeypatch):
+    client = FakeRedis()
+    monkeypatch.setattr(core_cache, "_redis_client", lambda: client)
+    _engine, db = _session(tenant_id=1)
+    try:
+        # Keep a real SQLAlchemy Session and inject a single transient failure
+        # only for this optional query. The same route/lote then sees recovery.
+        from sqlalchemy.exc import SQLAlchemyError
+
+        execute = db.execute
+        earnings_reads = 0
+
+        def execute_with_transient_failure(statement, *args, **kwargs):
+            nonlocal earnings_reads
+            if "FROM earnings_dates" in str(statement):
+                earnings_reads += 1
+                if earnings_reads == 1:
+                    raise SQLAlchemyError("earnings temporarily unavailable")
+            return execute(statement, *args, **kwargs)
+
+        monkeypatch.setattr(db, "execute", execute_with_transient_failure)
+        first = watchlist.watchlist_monitor(tickers="CACHEA", db=db)
+        assert first["earnings_status"] == "unavailable"
+        assert first["items"]["CACHEA"]["last_close"] == 100
+        assert client.store == {}
+
+        recovered = watchlist.watchlist_monitor(tickers="CACHEA", db=db)
+        assert recovered["earnings_status"] == "stored"
+        assert len(client.store) == 1
+        assert watchlist.watchlist_monitor(tickers="CACHEA", db=db) == recovered
+        assert earnings_reads == 2  # Partial misses; the healthy retry is cached.
+    finally:
+        db.close()
