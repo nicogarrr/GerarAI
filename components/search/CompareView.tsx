@@ -222,7 +222,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                     const cap = side === 'above' ? `>${formatNumber(5)}×` : `<${formatNumber(0.2)}×`;
                     return (
                         <>
-                            <span title={formatPrice(reading.value, fair.currency ?? undefined)}>{cap}</span>
+                            <span>{cap}</span>
                             <span className="block text-xs text-warn">{t("watchlist.page.fairValue.extreme")}</span>
                             {fair.stale ? <span className="block text-xs text-warn">{t("ui.compare.stale")}</span> : null}
                         </>
