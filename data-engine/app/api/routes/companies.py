@@ -381,7 +381,7 @@ async def company_extended_quote(ticker: str, db: Session = Depends(get_db)) -> 
                 return alt.model_copy(
                     update={
                         "ticker": ticker.strip().upper(),
-                        "source": f"Yahoo Finance (no oficial) - listado {entry['symbol']} en {entry['currency']}, retraso posible",
+                        "source": f"Yahoo Finance (no oficial) - listado {entry['symbol']} en {entry['currency']}, retraso posible, orientativo",
                     }
                 )
     # Precio BYOK (Alpaca/Twelve con la clave del tenant): solo en su

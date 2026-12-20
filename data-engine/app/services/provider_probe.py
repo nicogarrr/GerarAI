@@ -27,7 +27,9 @@ def _auth(spec, api_key: str, api_secret: str | None = None) -> tuple[dict, dict
         auth = httpx.BasicAuth(api_key, "")
     elif spec.provider_id == "twelvedata":
         headers["Authorization"] = f"apikey {api_key}"
-    elif spec.provider_id in {"massive", "eodhd", "intrinio"}:
+    elif spec.provider_id in {"massive", "intrinio"}:
+        # EODHD no va aqui: autentica con api_token en query (catalogo),
+        # asi que cae a la rama generica de params.
         headers["Authorization"] = f"Bearer {api_key}"
     elif spec.provider_id == "tiingo":
         headers["Authorization"] = f"Token {api_key}"

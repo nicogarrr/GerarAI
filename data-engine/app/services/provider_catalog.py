@@ -146,7 +146,9 @@ DATA_PROVIDER_CATALOG: dict[str, DataProviderSpec] = {
     ),
     "eodhd": DataProviderSpec(
         "eodhd", "EODHD (bolsas globales)", "https://eodhd.com",
-        "Authorization", "header",
+        # EODHD autentica con ?api_token=<clave> (eodhd.com/api/user);
+        # un Bearer devuelve 401 aunque la clave sea valida.
+        "api_token", "query",
         license_note="Los planes personales de EODHD son de uso personal: los datos de tu clave solo se usan en tu espacio y nunca se sirven a otros usuarios.",
     ),
     "marketaux": DataProviderSpec(
