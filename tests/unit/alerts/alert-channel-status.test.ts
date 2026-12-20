@@ -4,7 +4,7 @@ import type { EmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import type { PushStatus } from '@/lib/actions/push.actions';
 import type { TelegramStatus, TelegramSubscription } from '@/lib/actions/telegram.actions';
 import type { DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { inactiveChannelReasons, ruleChannelSummaries, rulesChannelScope, summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { inactiveChannelReasons, instanceSetupSteps, ruleChannelSummaries, rulesChannelScope, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 
 const telegramConfigured: TelegramStatus = {
     configured: true,
@@ -376,5 +376,38 @@ describe('permisos por familia de reglas', () => {
         expect([summary.telegram.state, summary.email.state, summary.push.state]).toEqual(['unknown', 'unknown', 'unknown']);
         expect(summary.hasActiveOutbound).toBe(false);
         expect(summary.allKnown).toBe(false);
+    });
+});
+
+describe('instanceSetupSteps (qué falta en el servidor, solo para Ajustes)', () => {
+    it('con los tres canales apagados en el servidor lista los tres, en orden', () => {
+        const steps = instanceSetupSteps(false, delivery({
+            emailStatus: emailStatus({ smtp: false }),
+            pushStatus: pushStatus({ enabled: false, public_key: null, devices: 0 }),
+        }));
+        expect(steps.map((step) => step.channel)).toEqual(['telegram', 'email', 'push']);
+    });
+
+    it('un canal listo no aparece y el apagado sí (parcial accionable)', () => {
+        const steps = instanceSetupSteps(true, delivery({
+            emailStatus: emailStatus({ smtp: true }),
+            pushStatus: pushStatus({ enabled: false, public_key: null, devices: 0 }),
+        }));
+        expect(steps).toEqual([
+            { channel: 'push', missingKey: 'alerts.deliveryChannels.setupPushMissing' },
+        ]);
+    });
+
+    it('sin dato no se afirma que falte configuración', () => {
+        expect(instanceSetupSteps(null, null)).toEqual([]);
+        expect(instanceSetupSteps(undefined, delivery({}))).toEqual([]);
+    });
+
+    it('push encendido sin clave pública es configuración incompleta, no listo', () => {
+        const steps = instanceSetupSteps(true, delivery({
+            emailStatus: emailStatus({}),
+            pushStatus: pushStatus({ enabled: true, public_key: null }),
+        }));
+        expect(steps.map((step) => step.channel)).toEqual(['push']);
     });
 });
