@@ -174,7 +174,7 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByRole('link', { name: /Objetivo de analistas \(media del consenso, agregado no oficial\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#analistas');
         expect(screen.getByText('Media 150,00 US$')).toBeVisible();
-        expect(screen.getByText(/Recorrido a la media: \+50,0 % vs 100,00 US\$ · 3 firmas en el detalle ·/)).toBeVisible();
+        expect(screen.getByText(/Recorrido a la media \(media − precio\) \/ precio: \+50,0 % vs 100,00 US\$ · 3 firmas en el detalle ·/)).toBeVisible();
     });
 
     it('etiqueta el consenso como agregado no oficial (sin proveedor en el titulo) con su recorrido', async () => {
@@ -184,7 +184,7 @@ describe('QuickGlancePanel', () => {
             .toHaveAttribute('href', '/research/TEST?view=valoracion#analistas'); // #7299: analistas movidos a Valoracion (enlace con vista explicita)
         expect(screen.getByText('Media 150,00 US$')).toBeVisible();
         // Recorrido de la media contra el precio en vivo: (150-100)/100 = +50 %.
-        expect(screen.getByText(/Recorrido a la media: \+50,0 % vs 100,00 US\$/)).toBeVisible();
+        expect(screen.getByText(/Recorrido a la media \(media − precio\) \/ precio: \+50,0 % vs 100,00 US\$/)).toBeVisible();
     });
 
     it('usa la divisa propia del objetivo, sin comparar unidades distintas', async () => {
