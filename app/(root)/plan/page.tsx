@@ -141,7 +141,27 @@ export default async function PlanPage({
                     horizonteAnosInicial={
                         plan && typeof plan.horizon_years === 'number' ? plan.horizon_years : 20
                     }
-                    deviations={Array.isArray(drift.deviations) ? drift.deviations : []}
+                    // Origen explícito: sin plan guardado la tarjeta es una
+                    // simulación con valores de ejemplo (0 €/mes, 20 años) y
+                    // debe decirlo en cada bloque; con plan, aportación y
+                    // horizonte son los guardados. Sin plan tampoco se le
+                    // pasan desviaciones: no hay pesos objetivo que rebalancear.
+                    planGuardado={plan?.plan_exists === true}
+                    aportacionGuardada={
+                        plan?.plan_exists === true &&
+                        typeof plan.monthly_contribution === 'number' &&
+                        (plan.monthly_contribution_currency == null ||
+                            String(plan.monthly_contribution_currency).toUpperCase() ===
+                                String(drift.base_currency ?? '').toUpperCase())
+                    }
+                    horizonteGuardado={
+                        plan?.plan_exists === true && typeof plan.horizon_years === 'number'
+                    }
+                    deviations={
+                        plan?.plan_exists === true && Array.isArray(drift.deviations)
+                            ? drift.deviations
+                            : []
+                    }
                 />
             ) : null}
         </main>
