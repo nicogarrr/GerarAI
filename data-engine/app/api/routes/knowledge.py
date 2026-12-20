@@ -918,7 +918,7 @@ def retry_failed_thesis_sync(job_id: int, db: Session = Depends(get_db)) -> dict
 @router.get("/principles/page")
 def principles_page(
     status: str | None = Query(default=None),
-    collection_id: int | None = Query(default=None, ge=1),
+    collection_id: Annotated[int | None, Query(ge=1)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     db: Session = Depends(get_db),
