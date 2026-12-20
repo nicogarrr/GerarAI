@@ -394,7 +394,7 @@ def _orphan_setup(db):
     db.add(Company(ticker=c, name=f"{c} Inc", exchange="NYSE", currency="USD",
                    company_type="research_candidate", valuation_model="unassigned"))
     db.add_all([
-        WatchItem(symbol=o1.lower(), company="Orfana Uno", tenant_id=ta.id),
+        WatchItem(symbol=f" {o1.lower()} ", company="Orfana Uno", tenant_id=ta.id),
         WatchItem(symbol=o2, company=None, tenant_id=ta.id),
         WatchItem(symbol=c, company=c, tenant_id=ta.id),
         WatchItem(symbol=o3, company="De B", tenant_id=tb.id),
@@ -466,3 +466,42 @@ def test_calendar_without_company_is_isolated_between_tenants_and_creates_no_stu
     finally:
         db.rollback()
         db.close()
+
+
+def test_followed_route_skips_company_catalogue_for_empty_scoped_watchlist():
+    from sqlalchemy import event
+
+    from app.api.routes.calendar import followed_earnings_calendar
+    from app.core.database import engine
+    from app.models import Tenant
+
+    init_db()
+    with SessionLocal() as db:
+        _, other, _, _, _, _ = _orphan_setup(db)
+        empty = Tenant(external_id=f"calendar-empty-{other.id}", name="Empty")
+        db.add(empty)
+        db.commit()
+        db.info["tenant_id"] = empty.id
+        statements = []
+
+        def capture(_conn, _cursor, statement, _params, _context, _executemany):
+            statements.append(" ".join(statement.lower().split()))
+
+        event.listen(engine, "before_cursor_execute", capture)
+        try:
+            result = followed_earnings_calendar(TODAY, TODAY, db)
+        finally:
+            event.remove(engine, "before_cursor_execute", capture)
+        assert result == {
+            "desde": TODAY.isoformat(),
+            "hasta": TODAY.isoformat(),
+            "followed_count": 0,
+            "count": 0,
+            "days": [],
+            "without_company": [],
+            "without_date_in_range": [],
+            "stale_date_in_range": [],
+        }
+        assert not any(
+            sql.startswith("select companies.ticker from companies where") for sql in statements
+        ), statements
