@@ -1524,6 +1524,81 @@ describe('PersonalizedOverview', () => {
         }
     });
 
+    it.each([
+        ['es', 'unverified', 'Cambio sin verificar', 'Fuente: Synthetic Wire', 'Decisión de hoy'],
+        ['en', 'unchanged', 'No status change', 'Source: Synthetic Wire', "Today's decision"],
+    ] as const)('explica el seguimiento de tesis y no lo eleva a decisión (%s %s)', async (locale, status, explanation, source, decision) => {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-18T11:00:00Z'));
+        try {
+            setup({ trig: [triggered({
+                alert_type: 'thesis_watch', eventForm: null, status: 'open',
+                triggeredAt: '2026-12-18T10:00:00Z', sourceName: 'Synthetic Wire',
+                sourceUrl: 'https://example.test/contract',
+                watchReading: { status, label: 'Contract review' },
+            })] });
+            render(<LocaleProvider locale={locale}><PersonalizedOverview userId="u1" /></LocaleProvider>);
+            const today = within(await screen.findByTestId('today-priority'));
+            const row = today.getByRole('link');
+            expect(row).toHaveTextContent(explanation);
+            expect(row).toHaveTextContent('Contract review');
+            expect(row).toHaveTextContent(source);
+            expect(row).not.toHaveTextContent(decision);
+            expect(row.closest('li')).not.toHaveAttribute('data-decision');
+            expect(row).toHaveAttribute('href', '/research/ASTS?view=fuentes#thesis-alert-1');
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    it('mantiene la fecha del hecho si el aviso llegó al día siguiente de su alta', async () => {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-18T11:00:00Z'));
+        try {
+            setup({ trig: [triggered({
+                alert_type: 'tracked_news', eventForm: null, severity: 'high', status: 'open',
+                eventHeadline: 'Nueva autorización regulatoria', sourceName: 'Synthetic Wire',
+                sourceUrl: 'https://example.test/announcement', eventDate: '2026-12-17', eventDateSource: 'source',
+                createdAt: '2026-12-17T10:00:00Z', triggeredAt: '2026-12-18T10:00:00Z',
+            })] });
+            await renderHome();
+            const top = within(screen.getByTestId('today-priority')).getByRole('link', { name: /Nueva autorización regulatoria/ });
+            expect(top).toHaveTextContent('17 dic 2026');
+            expect(top).toHaveTextContent('Fuente: Synthetic Wire');
+            expect(top).not.toHaveTextContent('Fecha de aviso: 18 dic 2026');
+            const details = within(cardWithHeading('Alertas')).getByRole('article');
+            expect(details).toHaveTextContent('17 dic 2026');
+            expect(details).toHaveTextContent('Fecha de aviso: 18 dic 2026');
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    it('sitúa Watchlist y resultados en su fecha y fuente sin destacar un calendario estimado', async () => {
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-18T11:00:00Z'));
+        const date = '2026-12-18';
+        try {
+            setup({ trig: [], watch: { unavailable: false, total: 1, items: [watch('AAPL', {
+                priceKind: 'close', priceAsOf: '2026-12-17', priceSource: 'yfinance', changePercent: -2,
+            })] } });
+            await renderHome({ earningsCalendar: Promise.resolve({
+                desde: date, hasta: date, followed_count: 1, count: 1, without_date_in_range: [],
+                days: [{ date, events: [{ date, ticker: 'NVDA', company: 'NVIDIA', origin: 'cartera',
+                    session: 'after_market', fiscal_label: null, confirmed: false, source: 'Synthetic Calendar', source_url: null }] }],
+            }) });
+            const today = within(screen.getByTestId('today-priority'));
+            const watchlist = today.getByRole('link', { name: /AAPL/ });
+            expect(watchlist).toHaveTextContent('Fuente: Yahoo Finance');
+            expect(watchlist).toHaveTextContent('17 dic 2026');
+            const calendar = today.getByRole('link', { name: /NVIDIA/ });
+            expect(calendar).toHaveTextContent('Fuente: Synthetic Calendar');
+            expect(calendar).toHaveTextContent('18 dic 2026');
+            expect(calendar).toHaveTextContent(/estimada/i);
+            expect(calendar).not.toHaveTextContent('Decisión de hoy');
+            expect(calendar).toHaveAttribute('href', '/calendar/resultados#d-2026-12-18');
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
     it('una entrega antigua sin fecha de disparo no entra en el contador ni se presenta como fecha de la noticia', async () => {
         setup({ trig: [triggered({ triggeredAt: null, createdAt: '2025-12-01T23:45:00Z' })] });
         await renderHome();

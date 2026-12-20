@@ -43,6 +43,7 @@ import { companyTickerLabel } from '@/lib/home/company-label';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
 import { InfoTip } from '@/components/ui/info-tip';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
+import { formatPriceProvenance, priceProvenanceEnabled, priceSourceLabel } from '@/lib/market/price-provenance';
 import CanonicalCutoffLine from '@/components/common/CanonicalCutoffLine';
 import { priceSessionDate } from '@/lib/market/canonical-cutoff';
 import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
@@ -635,8 +636,9 @@ function TodayPriority({
             const destination = reviewSource ? { href: reviewSource, external: true } : alertCardDestination(item);
             const copy = alertCardCopy(item, t, locale);
             const sourceLabel = alertSourceLabel(item);
-            const heading = alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale);
-            const noticeAt = [item.triggeredAt, item.createdAt].find(value => value && Date.parse(value) <= nowMs);
+            const noticeAt = homeAlertNoticeAt(item, nowMs);
+            const heading = alertHeading(copy.heading, copy.dateSuffix, noticeAt, locale);
+            const contextualReading = item.alert_type === 'thesis_watch' && item.watchReading;
             const dateNote = copy.dateSuffix && heading === copy.heading ? null : noticeAt
                 ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) })
                 : t('home.news.noDate');
@@ -657,7 +659,7 @@ function TodayPriority({
                 // Ya triada (reconocida/silenciada/cerrada) es contexto
                 // fechado, nunca «Decisión de hoy», aunque el disparo
                 // sea de hoy: la bandeja la ordena tras lo abierto.
-                actionable: !reviewNote && triggeredToday && !alertsStaleAt
+                actionable: !reviewNote && !contextualReading && triggeredToday && !alertsStaleAt
                     && item.status !== 'acknowledged' && item.status !== 'snoozed' && item.status !== 'resolved',
                 icon: BellRing,
                 label: t('home.alerts.title'),
@@ -669,7 +671,7 @@ function TodayPriority({
                 // digest_items no se rellena con la frase genérica.
                 headline: reviewSource
                     ? [pendingReviewPublicHeadline(item), t('alerts.triggered.openEventSource'), sourceLabel].filter(Boolean).join(' · ')
-                    : copy.sourceHeadline ?? (item.alert_type === 'daily_digest' && item.digest ? copy.summary : null),
+                    : copy.sourceHeadline ?? (contextualReading || (item.alert_type === 'daily_digest' && item.digest) ? copy.summary : null),
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
                 // El titular es uno del conjunto contado (mismo pool de
@@ -687,6 +689,7 @@ function TodayPriority({
                     item.portfolioWeightPct && item.portfolioWeightPct > 0
                         ? t('alerts.triggered.groupWeight', { weight: formatNumber(item.portfolioWeightPct, { maximumFractionDigits: 1 }) })
                         : null,
+                    !reviewSource && sourceLabel ? t('home.opportunities.source', { label: sourceLabel }) : null,
                     dateNote, alertsStaleNote].filter(Boolean).join(' · '),
             };
         } else {
@@ -702,6 +705,12 @@ function TodayPriority({
         const movers = watchlist.filter((item) => item.changePercent != null && item.changePercent !== 0);
         if (movers.length > 0) {
             const mover = movers.reduce((a, b) => Math.abs(b.changePercent ?? 0) > Math.abs(a.changePercent ?? 0) ? b : a);
+            const quoteSource = priceProvenanceEnabled() ? priceSourceLabel(mover.priceSource) : null;
+            const quoteAt = mover.priceTimestamp;
+            const liveQuoteCut = priceProvenanceEnabled() && mover.priceKind === 'live' && typeof quoteAt === 'number'
+                && quoteAt > 0 && quoteAt * 1000 <= nowMs
+                ? formatPriceProvenance({ timestamp: quoteAt }, locale)
+                : null;
             const notes = [
                 watchlistTotal > watchlist.length
                     ? t(watchlist.length === 1 ? 'home.changes.watchlistScopeOne' : 'home.changes.watchlistScope',
@@ -709,7 +718,8 @@ function TodayPriority({
                     : null,
                 mover.priceKind === 'close' && mover.priceAsOf
                     ? t('home.watchlist.close', { date: formatMarketDate(mover.priceAsOf) })
-                    : null,
+                    : liveQuoteCut,
+                quoteSource ? t('home.opportunities.source', { label: quoteSource }) : null,
                 watchlistStaleAt ? t('home.watchlist.cachedAt', { time: formatUserDateTime(watchlistStaleAt) }) : null,
             ].filter(Boolean);
             // Cierre de ayer (o sin fecha) es contexto fechado, no la
@@ -803,6 +813,8 @@ function TodayPriority({
         const held = events.filter((event) => event.origin === 'cartera').length;
         const watched = events.length - held;
         const sessions = new Set(events.map((event) => event.session));
+        const sources = new Set(events.map((event) => event.source?.trim()));
+        const commonSource = sources.size === 1 ? sources.values().next().value : null;
         const notes = [
             held > 0 ? t('home.changes.earningsHeld', { n: held }) : null,
             watched > 0 ? t('home.changes.earningsWatch', { n: watched }) : null,
@@ -811,8 +823,12 @@ function TodayPriority({
             sessions.size === 1 && !sessions.has(null)
                 ? t(events[0].session === 'pre_market' ? 'calendar.earnings.sessionPreMarket' : 'calendar.earnings.sessionAfterMarket')
                 : null,
+            formatMarketDate(earningsToday.date),
+            commonSource ? t('home.opportunities.source', { label: commonSource }) : null,
+            events.length === 1 && events[0].confirmed === false ? t('calendar.earnings.estimated') : null,
         ].filter(Boolean);
         earningsRow = {
+            actionable: events.every((event) => event.confirmed === true),
             icon: CalendarDays,
             label: t('home.changes.earnings'),
             text: events.length > 3 ? `${shown} ${t('home.changes.earningsMore', { n: events.length - 3 })}` : shown,
@@ -896,12 +912,17 @@ const SEVERITY_KEYS = {
  *  la hora de entrega que se ve justo al lado, se omite para no repetirla. El
  *  sufijo exacto lo devuelve card-copy (ya traducido y con el formato del
  *  idioma activo): nada de parsear meses en español con regex. */
-function alertHeading(heading: string, dateSuffix: string | null, createdAt: string, locale: string): string {
-    if (!dateSuffix || !heading.endsWith(dateSuffix)) return heading;
-    const created = new Date(createdAt);
-    if (Number.isNaN(created.getTime())) return heading;
-    const sameDay = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(created);
-    return dateSuffix.endsWith(sameDay) ? heading.slice(0, -dateSuffix.length) : heading;
+function alertHeading(heading: string, dateSuffix: string | null, noticeAt: string | undefined, locale: string): string {
+    if (!noticeAt || !dateSuffix || !heading.endsWith(dateSuffix)) return heading;
+    const sameDay = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(new Date(noticeAt));
+    // Una fecha de primera detección (GDELT) lleva etiqueta propia y
+    // no equivale ni a la publicación ni a la entrega del aviso.
+    return dateSuffix === ` · ${sameDay}` ? heading.slice(0, -dateSuffix.length) : heading;
+}
+
+function homeAlertNoticeAt(item: TriggeredAlertDelivery, nowMs: number): string | undefined {
+    return [item.triggeredAt, item.createdAt].find((date): date is string =>
+        typeof date === 'string' && Date.parse(date) <= nowMs);
 }
 
 
@@ -1645,6 +1666,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         const destination = alertCardDestination(item);
                         const copy = alertCardCopy(item, t, locale);
                         const sourceLabel = alertSourceLabel(item);
+                        const noticeAt = homeAlertNoticeAt(item, homeNow);
                         const pending = needsHeadlineReview(item);
                         const severity = displaySeverity(item, homeNow);
                         const sourceFirst = pending || !item.ticker;
@@ -1678,9 +1700,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 {item.portfolioWeightPct && item.portfolioWeightPct > 0 ? (
                                     <span className="text-sm tabular-nums text-teal-300">{t('alerts.triggered.groupWeight', { weight: formatNumber(item.portfolioWeightPct, { maximumFractionDigits: 1 }) })}</span>
                                 ) : null}
-                                <span className="text-sm text-gray-500">{t('home.changes.alertNoticeAt', { time: formatUserDateTime(item.triggeredAt ?? item.createdAt) })}</span>
+                                <span className="text-sm text-gray-500">{noticeAt ? t('home.changes.alertNoticeAt', { time: formatUserDateTime(noticeAt) }) : t('home.news.noDate')}</span>
                             </div>
-                            <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, item.createdAt, locale)}</p>
+                            <p className="mt-2 text-sm break-words font-semibold text-gray-100">{alertHeading(copy.heading, copy.dateSuffix, noticeAt, locale)}</p>
                             {copy.sourceHeadline ? (
                                 <ExternalNewsHeadline headline={copy.sourceHeadline} url={item.sourceUrl} className="mt-1 text-sm break-words text-gray-300" />
                             ) : pending ? null : (
