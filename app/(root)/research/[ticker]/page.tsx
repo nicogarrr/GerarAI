@@ -2093,7 +2093,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         )}
         <ThesisWatchPanel ticker={ticker} />
         <GuideContextPanel ticker={ticker} context={guideContext ? { ...guideContext, latest_news: guideNews } : null} hideReviews hideNews={guideNewsHidden} />
-        <DecisionAndRealityPanel ticker={ticker} decisions={data.decisions} reviews={data.expectations} trades={data.trades} t={t} locale={locale} />
+        <DecisionAndRealityPanel ticker={ticker} decisions={data.decisions} reviews={data.expectations} trades={data.trades} alerts={data.alerts} t={t} locale={locale} />
         <CompanyPaperTrades locale={locale} state={paperTrades} ticker={ticker} />
       </div>
     );

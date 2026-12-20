@@ -482,7 +482,7 @@ type ResearchReview = {
   created_at: string;
 };
 
-type ResearchAlert = {
+export type ResearchAlert = {
   id: number;
   company_id: number | null;
   review_id: number | null;
@@ -496,6 +496,7 @@ type ResearchAlert = {
   created_at: string;
   // URL ya validada por el backend (http/https con host); la UI la vuelve a validar.
   source_url?: string | null;
+  metadata?: Record<string, unknown>;
 };
 
 type ResearchPeerAnalysis = {
@@ -1207,6 +1208,11 @@ export async function createResearchDecision(ticker: string, formData: FormData)
   if (rationale.length < 5) {
     throw new ValidationError('Explica la decisión con al menos 5 caracteres', 'rationale');
   }
+  const rawFilingAlert = String(formData.get('filing_alert_id') ?? '').trim();
+  const filingAlertId = Number(rawFilingAlert);
+  if (rawFilingAlert && (!/^\d+$/.test(rawFilingAlert) || !Number.isSafeInteger(filingAlertId) || filingAlertId <= 0)) {
+    throw new ValidationError('invalid alert id', 'filing_alert_id');
+  }
   const rawTransaction = String(formData.get('transaction_id') ?? '').trim();
   const transactionId = /^\d+$/.test(rawTransaction) ? Number(rawTransaction) : null;
   await postJson(
@@ -1219,6 +1225,7 @@ export async function createResearchDecision(ticker: string, formData: FormData)
       risks,
       invalidation_conditions: invalidationConditions,
       ...(transactionId ? { transaction_id: transactionId } : {}),
+      ...(filingAlertId > 0 ? { filing_alert_id: filingAlertId } : {}),
     },
   );
   revalidatePath(`/research/${normalizedTicker}`);

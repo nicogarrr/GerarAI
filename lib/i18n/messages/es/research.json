@@ -1368,6 +1368,10 @@
     "fairMargin": " · margen {pct}",
     "statusOpen": "sin revisar",
     "statusReviewed": "revisada",
+    "filingAlert": "Alerta de resultados vinculada (opcional)",
+    "noFilingAlert": "Sin alerta vinculada",
+    "filingAgainstThesis": "Informe evaluado contra la tesis v{version}.",
+    "filingDocumentReference": "Doc. {id}",
     "priceAtDecision": "precio al registrar {price}"
   },
   "expect": {

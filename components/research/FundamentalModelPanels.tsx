@@ -20,6 +20,7 @@ import { ExpectationsList, type ExpectationRow } from '@/components/research/Exp
 import { BarChart3, BrainCircuit, GitBranch, Info } from 'lucide-react';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { MutationForm } from '@/components/forms/MutationForm';
+import { JournalFilingSelect } from '@/components/research/JournalFilingSelect';
 import ScenarioAssumptions from '@/components/research/ScenarioAssumptions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,7 @@ import {
   linkResearchDecisionTrade,
   recordResearchDecisionOutcome,
   reviewResearchExpectations,
+  type ResearchAlert,
   type ResearchDecisionJournalEntry,
   type ResearchExpectationReview,
   type ResearchLongTermModel,
@@ -552,6 +554,7 @@ export function DecisionAndRealityPanel({
   decisions,
   reviews,
   trades = [],
+  alerts = [],
   t: ti = esT,
   locale = 'es',
 }: {
@@ -560,12 +563,30 @@ export function DecisionAndRealityPanel({
   reviews: ResearchExpectationReview[];
   /** Compras/ventas del ticker (IBKR o manuales) que se pueden enlazar. */
   trades?: JournalTrade[];
+  alerts?: ResearchAlert[];
   /** Traductor y locale del idioma elegido (por defecto español). */
   t?: TiFn;
   locale?: Locale;
 }) {
   const fmt = locale === 'es' ? esFormat : createFormatters(locale);
   const trade = (item: JournalTrade) => describeTrade(item, ti, locale);
+  const availableFilings = alerts.flatMap((alert) => {
+    const source = alert.metadata?.source as { document_id?: unknown; published_at?: unknown } | undefined;
+    const url = safeHttpUrl(alert.source_url);
+    const documentId = source?.document_id;
+    const rule = alert.metadata?.thesis_rule as { status?: unknown; metric?: unknown; operator?: unknown; threshold?: unknown } | undefined;
+    if (alert.alert_type !== 'thesis_invalidation_filing' || !url
+        || typeof documentId !== 'number' || !Number.isSafeInteger(documentId) || documentId < 1
+        || documentId !== alert.metadata?.document_id
+        || typeof alert.metadata?.thesis_version_id !== 'number' || rule?.status !== 'crossed'
+        || typeof rule.metric !== 'string' || typeof rule.operator !== 'string'
+        || typeof rule.threshold !== 'number') return [];
+    const date = typeof source?.published_at === 'string' ? fmt.formatDate(source.published_at) : null;
+    const criterion = `${metricLabel(rule.metric, locale)} ${rule.operator} ${fmt.formatNumber(rule.threshold, { maximumFractionDigits: 8 })}`;
+    const reference = ti('research.journal.filingDocumentReference', { id: documentId });
+    const filename = new URL(url).pathname.split('/').filter(Boolean).at(-1);
+    return [{ id: alert.id, url, label: [reference, criterion, filename, date].filter(Boolean).join(' · ') }];
+  });
   const selectClass = 'h-11 rounded-md border border-gray-700/80 bg-surface-2 px-3 text-base text-gray-200 sm:h-10 sm:text-sm';
   return (
     <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -598,6 +619,12 @@ export function DecisionAndRealityPanel({
                     <option key={item.id} value={item.id}>{trade(item)}</option>
                   ))}
                 </select>
+              ) : null}
+              {availableFilings.length > 0 ? (
+                <JournalFilingSelect options={availableFilings} selectClass={selectClass}
+                  label={ti('research.journal.filingAlert')}
+                  noneLabel={ti('research.journal.noFilingAlert')}
+                  sourceLabel={ti('research.changesFeed.openExactSource')} />
               ) : null}
               <Button type="submit">{ti('research.journal.submit')}</Button>
             </MutationForm>
@@ -632,6 +659,17 @@ export function DecisionAndRealityPanel({
                 {entry.status === 'reviewed' ? ` · ${ti('research.journal.statusReviewed')}` : entry.status === 'open' ? ` · ${ti('research.journal.statusOpen')}` : entry.status ? ` · ${etiquetaValor(entry.status, locale)}` : ''}
                 {entry.price != null && Number.isFinite(entry.price) ? ` · ${ti('research.journal.priceAtDecision', { price: fmt.formatNumber(entry.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}
               </p>
+              {(() => {
+                const evidence = entry.metadata?.filing_evidence as { source_url?: unknown; thesis_version?: unknown } | undefined;
+                const href = typeof evidence?.source_url === 'string' ? safeHttpUrl(evidence.source_url) : null;
+                if (!href || typeof evidence?.thesis_version !== 'number') return null;
+                return <p className="mt-2 text-xs text-gray-400">
+                  {ti('research.journal.filingAgainstThesis', { version: evidence.thesis_version })}{' '}
+                  <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={href} target="_blank" rel="noreferrer">
+                    {ti('research.changesFeed.openExactSource')}
+                  </a>
+                </p>;
+              })()}
               {entry.risks?.length ? (
                 <p className="mt-1 text-xs leading-5 text-gray-400"><span className="text-gray-300">{ti('research.journal.risksLabel')}</span> {entry.risks.join(' · ')}</p>
               ) : null}

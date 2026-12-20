@@ -14262,6 +14262,8 @@ export interface components {
              * @enum {string}
              */
             decision: "buy" | "hold" | "trim" | "sell" | "watch" | "avoid";
+            /** Filing Alert Id */
+            filing_alert_id?: number | null;
             /** Invalidation Conditions */
             invalidation_conditions?: string[];
             /** Rationale */

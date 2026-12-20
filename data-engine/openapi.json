@@ -8874,6 +8874,18 @@
             "title": "Decision",
             "type": "string"
           },
+          "filing_alert_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Alert Id"
+          },
           "invalidation_conditions": {
             "items": {
               "maxLength": 1000,
