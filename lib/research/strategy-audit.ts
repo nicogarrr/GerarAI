@@ -13,6 +13,7 @@ export const STRATEGY_VERDICT_KEYS = {
     dudoso: 'propicks.audit.verdictValue.dudoso',
     probablemente_ajustado_al_pasado: 'propicks.audit.verdictValue.ajustadoAlPasado',
     no_calculable: 'propicks.audit.verdictValue.noCalculable',
+    referencia: 'propicks.audit.verdictValue.referencia',
 } as const;
 
 export function strategyVerdictKey(verdict: string): (typeof STRATEGY_VERDICT_KEYS)[keyof typeof STRATEGY_VERDICT_KEYS] {
@@ -152,13 +153,28 @@ export function parseStrategyAudit(row: unknown): StrategyAudit | null {
               nd: finiteOrNull(ck.n_nd),
           }
         : null;
+    const checks = parseChecks(ck?.items);
+    const failCount = counts?.fail ?? checks.filter((c) => c.state === 'falla').length;
+    // Defensa sobre veredictos ya guardados: el verde solo-DSR con
+    // comprobaciones en Falla se degrada a dudoso tambien al leer, y el
+    // benchmark (referencia, no candidata) no lleva veredicto propio.
+    const isBenchmark = lote.es_benchmark === true || r.estrategia.startsWith('benchmark_');
+    const rawVerdict = strOrNull(r.veredicto) ?? 'no_calculable';
+    const verdict = isBenchmark
+        ? 'referencia'
+        : rawVerdict === 'sin_senal_de_overfitting_detectada' && failCount > 0
+            ? 'dudoso'
+            : rawVerdict;
+    const rawDsr = finiteOrNull(r.dsr);
     return {
         key: r.estrategia,
         runKey: r.run_key,
-        verdict: strOrNull(r.veredicto) ?? 'no_calculable',
+        verdict,
         state: strOrNull(r.estado) ?? 'no_declarado',
         asOf: strOrNull(r.as_of),
-        dsr: finiteOrNull(r.dsr),
+        // DSR es una probabilidad estimada: 0/1 exactos son saturacion
+        // de la CDF, no certeza. Se acota a la precision mostrada.
+        dsr: isBenchmark || rawDsr === null ? null : Math.min(0.9999, Math.max(0.0001, rawDsr)),
         variants: finiteOrNull(lote.contador_total) ?? finiteOrNull(r.n_trials),
         obs: finiteOrNull(r.n_obs),
         metrics: {
@@ -227,7 +243,7 @@ export function parseStrategyAudit(row: unknown): StrategyAudit | null {
                   definition: strOrNull(rg.definicion),
               }
             : null,
-        checks: parseChecks(ck?.items),
+        checks,
         counts,
         warnings: Array.isArray(r.avisos) ? r.avisos.filter((x): x is string => typeof x === 'string') : [],
     };
