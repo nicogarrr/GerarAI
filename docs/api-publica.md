@@ -99,6 +99,22 @@ indicados antes de reintentar.
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
 
+Para interpretar las respuestas:
+
+- **Valoración:** `current_price` es el precio guardado en la tesis; conserva
+  su `price_as_of` y `price_currency`. No lo trates como precio en directo,
+  ni uses `company_currency` para sustituir una moneda de valoración ausente.
+  `thesis` o `model_outputs` pueden faltar. `expected_value` y las
+  probabilidades son valores guardados, no recalculados ni renormalizados.
+- **Tesis:** devuelve la última versión publicada de tu cuenta, no un borrador.
+  El campo `markdown` se omite si no pides `include_markdown=true`.
+- **Coincidencias de screener:** usa `matches_api_path` del screener
+  y sigue `next_offset` solo si `has_more` es verdadero. Una lista
+  vacía con 200 significa que no hay filas en esa página; 404 significa que
+  ese screener no existe o no es accesible para esa clave. Los resultados
+  son los guardados por el screener, no mediciones en directo.
+
+
 La raíz `GET /api/v1` no es un endpoint de datos: responde `404 not_found`
 con el error estándar (`code`, `message`, `request_id`), como el resto de
 la v1. Un `offset` más allá del total devuelve una página vacía con
