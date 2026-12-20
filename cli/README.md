@@ -17,7 +17,7 @@ npx --package ./cli gerarai doctor
 ```
 
 Publicación en npm: el paquete está listo (`publishConfig.access=public`,
-versión 0.2.0) pero el scope `@gerarai` aún no existe en npm y publicarlo
+versión 0.3.0) pero el scope `@gerarai` aún no existe en npm y publicarlo
 exige la cuenta npm del propietario; hasta entonces, instalación desde el
 repo como arriba. Cuando se publique será `npm install -g @gerarai/cli` /
 `npx @gerarai/cli …`.
@@ -45,12 +45,23 @@ gerarai community nvidia --limit 10     # feed de tesis (clave con community:rea
 gerarai search nvidia
 ```
 
-Toda salida admite `--json` para scripts (`gerarai valuation NVDA --json | jq`; también vale
-`gerarai --json valuation NVDA`). Una opción desconocida o sin valor es error de uso (salida 2):
-no se ignora en silencio. `valuation`/`compare` admiten hasta 20 tickers por comando (cada uno
-es una petición contra el límite de tu clave). Con API v1, `valuation` y
-`compare` conservan los resultados y errores por ticker; salen con código `1`
-si alguna consulta falla.
+Toda salida admite `--json` para scripts y agentes (`gerarai valuation NVDA --json | jq`; también
+vale `gerarai --json valuation NVDA`), incluidos `key set|clear`, `config set`, `--version` y la
+ayuda. `gerarai help <comando>` (o `gerarai <comando> --help`) da la ayuda de un comando;
+`gerarai --json --help` la da como objeto con comandos, opciones y códigos de salida, para
+descubrir la superficie sin parsear texto. `-h`/`-v` equivalen a `--help`/`--version` y `--`
+marca el fin de las opciones.
+
+Códigos de salida: `0` éxito · `1` error de ejecución (red, HTTP, autenticación, configuración)
+o resultado parcial · `2` error de uso. Es de uso (2) todo lo que se corrige cambiando los
+argumentos: comando u opción desconocidos, opción sin valor o que no aplica a ese comando
+(`--csv` en `portfolio`), argumentos de más (`company NVDA MSFT`), ticker o id inválidos,
+`--limit`/`--days`/`--timeout` fuera de rango, más de 20 tickers en `valuation`/`compare`
+(cada uno es una petición contra el límite de tu clave) y `--csv` junto a `--json`.
+Nada de eso se ignora en silencio. Un resultado parcial conserva lo que sí salió y sale con
+`1`: valoración con algún ticker en error o sin datos en `valuation`/`compare`/`company`, y
+`doctor` con algún chequeo en error. Si `search` sin clave no puede consultar ni populares ni
+cartera/watchlist, es error (`search_unavailable`, salida 1), no una lista vacía con salida 0.
 
 ### Errores para agentes y scripts
 
@@ -69,7 +80,7 @@ un objeto, por ejemplo:
 ```
 
 El texto humano se mantiene en stderr. Usa el código de salida para saber
-si falló (2 para errores del parser, 1 para errores de ejecución) y
+si falló (2 para errores de uso, 1 para errores de ejecución o parciales) y
 `error.code` para decidir cómo responder; no analices el mensaje traducido.
 `http_status` puede ser `null` si no hay estado HTTP; `hint` puede ser `null`.
 Por ejemplo: `unauthenticated` (401), `forbidden` (403), `not_found` (404),
