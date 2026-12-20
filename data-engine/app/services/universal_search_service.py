@@ -14,7 +14,22 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Float, Integer, String, case, cast, column, exists, false, func, literal_column, or_, select, text, values
+from sqlalchemy import (
+    Float,
+    Integer,
+    String,
+    case,
+    cast,
+    column,
+    exists,
+    false,
+    func,
+    literal_column,
+    or_,
+    select,
+    text,
+    values,
+)
 from sqlalchemy.dialects.postgresql import JSONB, TSQUERY
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
