@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useRef, useState, type ComponentPropsWithoutRef, type FormEvent } from 'react';
+import { startTransition, useRef, useState, type ComponentPropsWithoutRef } from 'react';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
 import { classifyError, getFriendlyErrorMessage, isNextRedirectError } from '@/lib/types/errors';
@@ -86,7 +86,7 @@ export function MutationForm({
     }
   }
 
-  function submitPreservingInputs(event: FormEvent<HTMLFormElement>) {
+  function submitPreservingInputs(event: Parameters<NonNullable<MutationFormProps['onSubmit']>>[0]) {
     onSubmit?.(event);
     if (event.defaultPrevented) return;
     event.preventDefault();
