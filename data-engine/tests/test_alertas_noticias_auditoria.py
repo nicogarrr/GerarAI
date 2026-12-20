@@ -8,8 +8,9 @@ campana y bandeja cuentan hechos, no copias.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
+from app.services import alert_triage
 from app.services.alert_triage import TriageRow, triage
 
 NOW = datetime(2026, 12, 15, 1, 0, tzinfo=UTC)
@@ -171,3 +172,40 @@ def test_reescritura_no_pliega_cifras_distintas_ni_opinion_tine():
     assert by_id[3].grouped_count == 1
     assert by_id[3].impact_direction == "negative"
     assert by_id[3].effective_severity == "critical"
+
+
+def test_historial_descarta_comparaciones_fuera_de_la_ventana(monkeypatch):
+    calls = 0
+    compare = alert_triage._same_story_rewrite
+
+    def counted(*args):
+        nonlocal calls
+        calls += 1
+        return compare(*args)
+
+    monkeypatch.setattr(alert_triage, "_same_story_rewrite", counted)
+    headline = "Brookfield satellite infrastructure coverage responders"
+    rows = [
+        _news(i, headline, event_date=NOW - timedelta(days=5 * i))
+        for i in range(1, 81)
+    ]
+    rows += [
+        _news(81, headline, event_date=NOW),
+        _news(
+            82, "Satellite infrastructure coverage responders Brookfield",
+            event_date=None,
+            triggered_at=(NOW - timedelta(hours=48)).astimezone(timezone(timedelta(hours=5))),
+        ),
+        _news(
+            83, "Infrastructure satellite coverage Brookfield responders",
+            event_date=None, triggered_at=None, created_at=None,
+        ),
+    ]
+
+    result = triage(rows, NOW)
+
+    assert len(result) == 82
+    grouped = [(row.id, row.grouped_count) for row in result if row.grouped_count]
+    assert grouped == [(81, 1)]
+    assert {row.id for row in result} == set(range(1, 84)) - {82}
+    assert calls == 1

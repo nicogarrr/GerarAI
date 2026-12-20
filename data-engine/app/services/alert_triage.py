@@ -1272,6 +1272,10 @@ def _story_distinctive(tokens: set[str]) -> set[str]:
     }
 
 
+def _story_date(row: TriageRow) -> datetime | None:
+    return _aware(row.event_date) or _aware(row.triggered_at) or _aware(row.created_at)
+
+
 def _same_story_rewrite(
     a: TriageRow, sig_a: set[str], b: TriageRow, sig_b: set[str],
 ) -> bool:
@@ -1285,8 +1289,8 @@ def _same_story_rewrite(
     types = {(a.alert_type or "").lower(), (b.alert_type or "").lower()}
     if len(types) == 2 and types <= _DIRECTIONAL_REVIEWS:
         return False
-    at_a = _aware(a.event_date) or _aware(a.triggered_at) or _aware(a.created_at)
-    at_b = _aware(b.event_date) or _aware(b.triggered_at) or _aware(b.created_at)
+    at_a = _story_date(a)
+    at_b = _story_date(b)
     if at_a is None or at_b is None or abs(at_a - at_b) > _STORY_WINDOW:
         return False
     if len(sig_a) < 3 or len(sig_b) < 3:
@@ -1403,7 +1407,8 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
         if _family(row.alert_type) == "news" and _company_key(row):
             indexes_by_company.setdefault(_company_key(row), []).append(index)
     candidate_pairs: set[tuple[int, int]] = set()
-    for company, indexes in indexes_by_company.items():
+    for indexes in indexes_by_company.values():
+        story_dates = {index: _story_date(rows[index]) for index in indexes}
         frequency: dict[str, int] = {}
         for index in indexes:
             for token in signatures[index]:
@@ -1419,8 +1424,15 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
         for bucket in buckets.values():
             if len(bucket) > 200:
                 continue
-            for pos, left in enumerate(bucket):
-                for right in bucket[pos + 1:]:
+            # Historial spans months: keep the original frequency/size
+            # gates, but never materialize pairs the date rule rejects.
+            dated = sorted((at, index) for index in bucket
+                           if (at := story_dates[index]) is not None)
+            for pos, (left_at, left) in enumerate(dated):
+                for right_pos in range(pos + 1, len(dated)):
+                    right_at, right = dated[right_pos]
+                    if right_at - left_at > _STORY_WINDOW:
+                        break
                     candidate_pairs.add((min(left, right), max(left, right)))
     for left, right in candidate_pairs:
         if find(left) != find(right) and _same_story_rewrite(
