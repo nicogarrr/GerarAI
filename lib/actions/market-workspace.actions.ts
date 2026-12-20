@@ -191,7 +191,7 @@ export async function getCompanyMarketSnapshot(ticker: string): Promise<CompanyM
         (!quoteCloseDate || (datedRaw.date !== null && datedRaw.date >= quoteCloseDate))
         && (quoteUsable || !lastClose || (datedRaw.date !== null && datedRaw.date >= lastClose.date))
     ) ? datedRaw : undefined;
-    const price = dated ? dated.price : quoteUsable ? livePrice : lastClose?.close ?? null;
+    const price = dated ? dated.price ?? null : quoteUsable ? livePrice ?? null : lastClose?.close ?? null;
     // La variación del proveedor describe ESA cotización (misma fuente y
     // payload, en vivo o en cierre fechado); sin cotización usable NO se
     // mezcla con el cierre de vela.
