@@ -103,11 +103,11 @@ def test_cerebro_responde_screening_y_registra_traza(db):
     assert "Filtros entendidos" in response.answer
     assert recorded and recorded[0]["tool"] == "screener_lenguaje_natural"
     trace = build_tool_trace(response, recorded)
-    assert trace[0]["tool"] == "screener_lenguaje_natural"
+    assert trace[0]["tool"] == "Buscador de empresas"
     assert "1 empresas" in trace[0]["result"]
 
 
-def test_traza_sin_registro_usa_ruta_real_y_oculta_secretos(db):
+def test_traza_sin_registro_no_filtra_ruta_interna_y_oculta_secretos(db):
     token = start_recording()
     record_tool_call("consultar_tesis", {"ticker": "SAN", "api_key": "secreto"},
                      "Tesis v2")
@@ -122,4 +122,5 @@ def test_traza_sin_registro_usa_ruta_real_y_oculta_secretos(db):
 
     trace = build_tool_trace(FakeResponse(), [])
     tools = [entry["tool"] for entry in trace]
-    assert tools == ["ruta:company_data", "fuentes_citadas", "contexto_pagina"]
+    assert tools == ["Datos guardados", "Fuentes citadas", "Contexto de la página"]
+    assert "company_data" not in str(trace)
