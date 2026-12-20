@@ -196,6 +196,7 @@ def list_radar_opportunities(
     sector: str | None = Query(default=None),
     outside_tracked: bool = Query(default=False),
     quality: str | None = Query(default=None, pattern="^(clear)$"),
+    auto_relax_quality: bool = Query(default=False),
     q: str | None = Query(default=None, max_length=80),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -356,6 +357,7 @@ def list_radar_opportunities(
     quality_base: int | None = None
     quality_fallback = False
     quality_summary: dict | None = None
+    auto_relaxed_quality_count: int | None = None
     if quality == "clear":
         verdicts = quality_for_companies(db, [r["_company_id"] for r in rows], as_of=as_of)
         for row in rows:
@@ -367,12 +369,14 @@ def list_radar_opportunities(
         quality_summary = summarize_quality_reasons([r["quality"] for r in rows])
         passed_rows = [r for r in rows if (r["quality"] or {}).get("passed")]
         quality_excluded = before_quality - len(passed_rows)
-        # Sin repliegue: si el filtro excluye a todas (786 en producción),
-        # listarlas igualmente con el filtro activado era mentir sobre lo
-        # que se estaba viendo. La lista queda vacía y la vista lo explica
-        # con los conteos (excluded.quality) y la acción de quitar el filtro.
-        rows = passed_rows
-    filter_counts["after_quality"] = len(rows) if quality == "clear" else None
+        # Solo el cliente que declara una preferencia implícita puede
+        # relajarla; se entregan los conteos de la lectura SIN ese filtro.
+        if auto_relax_quality is True and before_quality > 0 and not passed_rows:
+            auto_relaxed_quality_count = quality_excluded
+            quality_excluded = quality_base = quality_summary = None
+        else:
+            rows = passed_rows
+    filter_counts["after_quality"] = len(rows) if quality == "clear" and auto_relaxed_quality_count is None else None
     tracked = _tracked_symbols(db) if outside_tracked else None
     counts_by_level: dict[str, int] = {}
     eligible_rows = [r for r in rows if tracked is None or r["ticker"].upper() not in tracked]
@@ -418,4 +422,6 @@ def list_radar_opportunities(
                      # cuenta empresas por motivo (puede sumar más).
                      "quality_summary": quality_summary},
         "filter_counts": filter_counts,
+        **({"auto_relaxed_quality_count": auto_relaxed_quality_count}
+           if auto_relaxed_quality_count is not None else {}),
     }

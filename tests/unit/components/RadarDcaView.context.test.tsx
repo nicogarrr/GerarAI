@@ -67,7 +67,7 @@ describe('oportunidades DCA: contexto de consulta', () => {
         panel();
         await waitFor(() => expect(screen.getByRole('link', { name: 'SECOND2' })).toHaveFocus(), { timeout: 5_000 });
         expect(read).toHaveBeenCalledTimes(1);
-        expect(read).toHaveBeenCalledWith({ page: 2, level: 4, sector: 'Real Estate', outsideTracked: true, qualityClear: true });
+        expect(read).toHaveBeenCalledWith({ page: 2, level: 4, sector: 'Real Estate', outsideTracked: true, qualityClear: true, autoRelaxQuality: true });
         const selectors = screen.getAllByRole('combobox');
         expect(selectors[0]).toHaveValue('4');
         expect(selectors[1]).toHaveValue('Real Estate');
@@ -98,7 +98,7 @@ describe('oportunidades DCA: contexto de consulta', () => {
         read.mockImplementation(async query => result({ ...query, page: Math.min(query?.page ?? 1, 2) }));
         render(<RadarDcaView />);
         expect(await screen.findByText('FIRST2')).toBeInTheDocument();
-        expect(read).toHaveBeenLastCalledWith({ page: 99, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(read).toHaveBeenLastCalledWith({ page: 99, level: null, sector: null, outsideTracked: false, qualityClear: true, autoRelaxQuality: true });
         expect(screen.getByText('Página 2 · 2 por página · 4 en total')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
         const previous = screen.getByRole('button', { name: 'Anterior' });
@@ -106,7 +106,7 @@ describe('oportunidades DCA: contexto de consulta', () => {
         fireEvent.click(previous);
         expect(await screen.findByText('FIRST1')).toBeInTheDocument();
         expect(screen.queryByText('FIRST2')).not.toBeInTheDocument();
-        expect(read).toHaveBeenLastCalledWith({ page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true });
+        expect(read).toHaveBeenLastCalledWith({ page: 1, level: null, sector: null, outsideTracked: false, qualityClear: true, autoRelaxQuality: true });
         expect(location.search).not.toContain('dcaPage');
     });
 

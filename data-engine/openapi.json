@@ -141968,6 +141968,16 @@
           },
           {
             "in": "query",
+            "name": "auto_relax_quality",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Auto Relax Quality",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "q",
             "required": false,
             "schema": {
