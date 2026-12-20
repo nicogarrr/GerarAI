@@ -166,3 +166,159 @@ def test_promotion_preserves_user_state_and_distinct_rule_deliveries(journey):
     assert {row.metadata_['thesis_rule']['threshold'] for row in persisted} == {0.08, 0.09}
     assert persisted[0].id == original.id and persisted[0].status == 'acknowledged'
     assert len(db.scalars(select(AlertDelivery)).all()) == 2
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_initial_crossing_never_creates_an_informational_replay(journey, legacy):
+    from hashlib import sha256
+
+    from app.services.filing_intelligence import VERSION
+
+    db, company, _ = journey
+    seed_thesis(db, company)
+    document = Document(
+        company_id=company.id, source_type='SEC', source_url=SOURCE,
+        published_at=PUBLISHED, title='Synthetic release', checksum='test-high-first',
+        metadata_={'form': '8-K', 'report_date': '2026-09-30'},
+    )
+    db.add(document)
+    db.commit()
+    fact = attach_fixture_fact(db, company, document)
+    first, = analyze_document(db, document)['thesis_check']
+    assert first['status'] == 'crossed'
+    alert = db.scalar(select(ResearchAlert))
+    if legacy:
+        identity = f"{VERSION}|{document.tenant_id}|{company.id}|{SOURCE}|{document.checksum}"
+        alert.fingerprint = sha256(f"{identity}|{first['rule_name']}|{first['fact_id']}".encode()).hexdigest()
+    alert_id = alert.id
+    db.commit()
+
+    db.delete(fact)  # replay while the structured fact is unavailable
+    db.commit()
+    replay, = analyze_document(db, document)['thesis_check']
+    assert replay['status'] == 'missing'
+    db.commit()
+    persisted, = db.scalars(select(ResearchAlert)).all()
+    assert persisted.id == alert_id and persisted.alert_type == 'thesis_invalidation_filing'
+    delivery, = db.scalars(select(AlertDelivery)).all()
+    assert delivery.alert_id == alert_id and delivery.attempts == 1
+
+
+@pytest.fixture
+def filing_postgres():
+    """Optional integration fixture: a disposable cluster with no TCP listener."""
+    import os
+    from pathlib import Path
+    from subprocess import run
+    from tempfile import TemporaryDirectory
+
+    from sqlalchemy import URL
+    from sqlalchemy.schema import CreateTable, sort_tables
+
+    from app.models.entities import DocumentChunk, WatchItem
+
+    bin_dir = os.getenv('CAVAAI_FILING_PG_BIN')
+    if not bin_dir:
+        pytest.skip('Set CAVAAI_FILING_PG_BIN to a local PostgreSQL bin directory')
+    pg = Path(bin_dir)
+    with TemporaryDirectory(prefix='ga-filing-') as root:
+        cluster = Path(root) / 'cluster'
+        run([pg / 'initdb', '-A', 'trust', '-U', 'postgres', '-D', cluster], check=True, capture_output=True)
+        pg_ctl = [pg / 'pg_ctl', '-D', cluster, '-w']
+        run([*pg_ctl, '-o', f"-c listen_addresses='' -k {root}", '-l', Path(root) / 'postgres.log', 'start'],
+            check=True, capture_output=True)
+        engine = create_engine(URL.create('postgresql+psycopg', username='postgres', database='postgres', query={'host': root}))
+        try:
+            # Actual table DDL, including FK and UNIQUE constraints. Omit
+            # secondary indexes so unrelated extensions like pg_trgm aren't needed.
+            tables = {model.__table__ for model in (
+                Tenant, Company, Position, Document, DocumentChunk, FinancialFact,
+                ThesisVersion, WatchItem, ResearchAlert, AlertDelivery,
+            )}
+            while True:
+                missing = {fk.column.table for table in tables for fk in table.foreign_keys} - tables
+                if not missing:
+                    break
+                tables.update(missing)
+            with engine.begin() as connection:
+                for table in sort_tables(tables):
+                    connection.execute(CreateTable(table))
+            yield engine
+        finally:
+            engine.dispose()
+            run([*pg_ctl, '-m', 'immediate', 'stop'], check=True, capture_output=True)
+
+
+@pytest.mark.parametrize('high_first', [False, True])
+def test_competing_document_analyses_keep_one_delivery(filing_postgres, monkeypatch, high_first):
+    from concurrent.futures import ThreadPoolExecutor
+    from queue import Queue
+    from time import monotonic, sleep
+
+    from sqlalchemy import text
+
+    from app.services import filing_intelligence
+
+    engine = filing_postgres
+    with Session(engine, expire_on_commit=False) as setup:
+        tenant = Tenant(external_id=SCENARIO_ID, name='Synthetic investor')
+        company = Company(ticker=TICKER, name='Synthetic USD Issuer', exchange='NASDAQ', currency='USD',
+                          company_type='holding', valuation_model='unassigned')
+        setup.add_all([tenant, company])
+        setup.flush()
+        tenant_id = tenant.id
+        setup.info['tenant_id'] = tenant_id
+        setup.add(Position(company_id=company.id, quantity=Decimal('50')))
+        setup.flush()
+        seed_thesis(setup, company)
+        document = Document(company_id=company.id, source_type='SEC', source_url=SOURCE,
+                            published_at=PUBLISHED, title='Synthetic release', checksum='race-results',
+                            metadata_={'form': '8-K', 'report_date': '2026-09-30'})
+        setup.add(document)
+        setup.flush()
+        document_id = document.id
+        attach_fixture_fact(setup, company, document)
+
+    check = filing_intelligence._thesis_check
+
+    def staged_visibility(db, *args):
+        return [{**row, 'observed': None, 'status': 'missing'} for row in check(db, *args)] if db.info.get('fact_missing') else check(db, *args)
+
+    monkeypatch.setattr(filing_intelligence, '_thesis_check', staged_visibility)
+    next_pid = Queue()
+
+    def second_pass():
+        with Session(engine) as second:
+            second.info.update(tenant_id=tenant_id, fact_missing=high_first)
+            second.execute(text("SET LOCAL lock_timeout = '10s'"))
+            document = second.get(Document, document_id)
+            next_pid.put(second.scalar(text('SELECT pg_backend_pid()')))
+            result = analyze_document(second, document)
+            second.commit()
+            return result['thesis_check'][0]['status']
+
+    with ThreadPoolExecutor(max_workers=1) as pool, Session(engine) as first:
+        first.info.update(tenant_id=tenant_id, fact_missing=not high_first)
+        first_pid = first.scalar(text('SELECT pg_backend_pid()'))
+        original = analyze_document(first, first.get(Document, document_id))
+        assert original['thesis_check'][0]['status'] == ('crossed' if high_first else 'missing')
+        worker = pool.submit(second_pass)
+        blocked_pid = next_pid.get(timeout=5)
+        try:
+            deadline = monotonic() + 5
+            while monotonic() < deadline:
+                if first_pid in first.scalar(text('SELECT pg_blocking_pids(:pid)'), {'pid': blocked_pid}):
+                    break
+                sleep(0.02)
+            else:
+                pytest.fail('the second analysis was never blocked by the first transaction')
+        finally:
+            first.commit()
+        assert worker.result(timeout=10) == ('missing' if high_first else 'crossed')
+
+    with Session(engine) as verify:
+        verify.info['tenant_id'] = tenant_id
+        alert, = verify.scalars(select(ResearchAlert)).all()
+        delivery, = verify.scalars(select(AlertDelivery)).all()
+        assert alert.alert_type == 'thesis_invalidation_filing'
+        assert delivery.alert_id == alert.id and delivery.attempts == 1

@@ -255,6 +255,10 @@ def analyze_document(db: Session, document: Document) -> dict:
         raise ValueError("Tenant context required for filing analysis")
     if not official_document(document):
         return {"status": "insufficient_data", "reason": "Sin documento SEC/CNMV con URL oficial."}
+    # Serializa el análisis del mismo documento incluso antes del primer aviso.
+    db.execute(select(Document.id).where(
+        Document.id == document.id, Document.tenant_id == tenant,
+    ).with_for_update()).scalar_one()
     company = db.get(Company, document.company_id) if document.company_id else None
     chunks = _chunks(db, document)
     meta = document.metadata_ or {}
@@ -421,6 +425,7 @@ def _alert(
         # Un criterio de invalidación cruzado por ESTE filing: alerta high con
         # métrica, umbral, valor y cita. Fingerprint por regla + hecho: el mismo
         # hecho nunca avisa dos veces; dos criterios distintos avisan por separado.
+        # El primer resultado del documento usa siempre la identidad documental.
         for check in crossed:
             fingerprint = hashlib.sha256(
                 f"{source_identity}|{check['rule_name']}|{check['fact_id']}".encode()
@@ -464,6 +469,8 @@ def _alert(
                 # No se cambia el estado elegido por el usuario ni se entrega de nuevo.
                 db.flush()
                 continue
+            if original is None:
+                fingerprint = document_fingerprint
             try:
                 with db.begin_nested():
                     alert = ResearchAlert(
@@ -482,6 +489,8 @@ def _alert(
                     db.add(alert)
                     db.flush()
                     record_in_app_delivery(db, alert)
+                if original is None:
+                    original = alert
             except IntegrityError:
                 if (
                     db.scalar(
@@ -504,6 +513,15 @@ def _alert(
         )
         is not None
     ):
+        return
+    # Compatibilidad con altas antiguas creadas con huella de criterio, sin
+    # identidad documental. Un replay sin dato no las degrada ni avisa otra vez.
+    if db.scalar(select(ResearchAlert.id).where(
+        ResearchAlert.tenant_id == tenant,
+        ResearchAlert.company_id == company.id,
+        ResearchAlert.alert_type == "thesis_invalidation_filing",
+        ResearchAlert.metadata_["document_id"].as_integer() == document.id,
+    ).limit(1)) is not None:
         return
     earnings = "earnings" in result
     title = f"{company.ticker}: {'comunicado de resultados' if earnings else 'cambios en el informe'}"
