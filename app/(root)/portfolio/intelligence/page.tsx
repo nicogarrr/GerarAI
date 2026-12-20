@@ -528,7 +528,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         {data.benchmark.status === 'calculated' && !portfolioInBase ? (
           <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkPortfolioUnverified', { baseCurrency: benchmarkCtx.baseCurrency ?? na })}</p>
         ) : null}
-        {benchmarkConverted && benchmarkCtx.currencyRelation === 'different' ? (
+        {/* Sin benchmark o sin suficiente solape no hay comparación que
+            pueda presentarse como una conversión fallida. */}
+        {data.benchmark.status !== 'calculated' ? null : benchmarkConverted && benchmarkCtx.currencyRelation === 'different' ? (
           <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkCurrencyConverted', { currencies: benchmarkCtx.benchmarkCurrencies.join(', '), baseCurrency: benchmarkCtx.baseCurrency ?? na })}</p>
         ) : benchmarkCtx.currencyRelation === 'different' && benchmarkCtx.benchmarkCurrencies.length > 1 ? (
           <p className="flex items-start gap-2 text-gray-400"><AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /><span>{ti('portfolio.intelligence.benchmarkCurrencyMixed', { currencies: benchmarkCtx.benchmarkCurrencies.join(', '), baseCurrency: benchmarkCtx.baseCurrency ?? na })}</span></p>
