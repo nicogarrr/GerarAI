@@ -179,7 +179,7 @@ x-app-env: &app-env
   GERARAI_SOURCE_CONTRAST_ALERTS: ${GERARAI_SOURCE_CONTRAST_ALERTS:-0}
   CAVAAI_ENABLE_DEEP_PRICE_BACKFILL: ${CAVAAI_ENABLE_DEEP_PRICE_BACKFILL:-0}
   # Apagado por defecto: solo la creación de prerregistros requiere 1.
-  # Lecturas, auditoría manual y lote semanal no dependen de este flag.
+  # Lecturas, auditoría manual y lote diario no dependen de este flag.
   CAVAAI_ENABLE_STRATEGY_LAB: ${CAVAAI_ENABLE_STRATEGY_LAB:-0}
   ERROR_WATCHER_ENABLED: ${ERROR_WATCHER_ENABLED:-false}
   ERROR_WATCHER_AUTOFIX_ENABLED: ${ERROR_WATCHER_AUTOFIX_ENABLED:-false}
