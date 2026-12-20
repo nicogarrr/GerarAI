@@ -138,21 +138,30 @@ def _cortes_causalidad(a: int, fin: int) -> list[int]:
     return sorted(c for c in cortes if c > a + 1)
 
 
-def _es_causal(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None, a: int, fin: int) -> bool:
-    """Compara [a, corte) con el panel truncado y completo en varios cortes. Si la candidata devuelve
-    algo inutilizable (longitud incorrecta o NaN/inf), difiere el veredicto a la llamada real, que la
-    etiqueta con honestidad (error o retornos_no_validos) en vez de confundirlo con no_causal."""
+def _es_causal(c: Candidata, fechas: Series, precios: Panel, tipos: Panel | None, a: int, fin: int,
+               rets_completos: Sequence[float]) -> bool:
+    """Compara [a, corte) con el panel truncado contra el prefijo de la corrida completa.
+
+    Antes cada corte re-ejecutaba la candidata dos veces (truncada y con el
+    panel completo hasta el corte) y despues otra vez la corrida real: con
+    ~4.700 sesiones eran 126 ejecuciones por candidata ERC y el lote pasaba
+    del presupuesto manual de 55 s («el motor no esta respondiendo», sin
+    veredicto). El prefijo de la corrida completa es exactamente lo que
+    devolvia la segunda llamada de cada corte, asi que basta una ejecucion
+    truncada por corte. Si la truncada devuelve algo inutilizable (error,
+    longitud incorrecta o NaN/inf), se difiere al resto de cortes y, en
+    ultimo termino, a la llamada real, que ya se hizo y se etiqueta con
+    honestidad (error o retornos_no_validos) en vez de no_causal."""
     for corte in _cortes_causalidad(a, fin):
         try:
             corto = _llamar(c, fechas, precios, tipos, corte, a, corte)
-            largo = _llamar(c, fechas, precios, tipos, fin, a, corte)
         except Exception:
             continue  # el error se reporta en la llamada real
-        if len(corto) != corte - a or len(largo) != corte - a:
+        if len(corto) != corte - a:
             continue
-        if not all(math.isfinite(x) for x in corto) or not all(math.isfinite(x) for x in largo):
+        if not all(math.isfinite(x) for x in corto):
             continue
-        if corto != largo:
+        if corto != list(rets_completos[:corte - a]):
             return False
     return True
 
@@ -190,10 +199,9 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
         if fin - a < MIN_SESSIONS:
             row["estado"] = "muestra_insuficiente"
             continue
-        if not _es_causal(c, fechas, precios, tipos, a, fin):
-            row["estado"] = "no_causal"
-            row["avisos"].append("Cambia sus retornos al ver datos futuros: descartada; sus pruebas cuentan.")
-            continue
+        # Corrida real primero: su prefijo es la referencia de la prueba de
+        # causalidad (ver _es_causal) y su error/invalidez manda sobre la
+        # etiqueta no_causal, como ya hacia el diferido de cortes inutilizables.
         try:
             rets = _llamar(c, fechas, precios, tipos, fin, a, fin)
         except Exception as exc:
@@ -202,6 +210,10 @@ def run_lote(candidatas: Sequence[Candidata], fechas: Series, precios: Panel, ti
             continue
         if len(rets) != fin - a or not all(math.isfinite(x) for x in rets):
             row["estado"] = "retornos_no_validos"
+            continue
+        if not _es_causal(c, fechas, precios, tipos, a, fin, rets):
+            row["estado"] = "no_causal"
+            row["avisos"].append("Cambia sus retornos al ver datos futuros: descartada; sus pruebas cuentan.")
             continue
         row["metricas"] = _metricas(rets, fechas[a:fin])
         # Estabilidad por tramos contiguos de la EXPLORACIÓN (descriptiva):
