@@ -101,7 +101,7 @@ import { CompanyNovelties } from '@/components/research/CompanyNovelties';
 import { DocumentsList } from '@/components/research/DocumentsList';
 import { CompanyEventsSources } from '@/components/research/CompanyEventsSources';
 import { getCompanyEventsHub } from '@/lib/actions/company-events.actions';
-import { DeferredResearchSection } from '@/components/research/DeferredResearchSection';
+import { DeferredResearchSection, ResearchSectionContent } from '@/components/research/DeferredResearchSection';
 import { DeferredAnalystTargets, DeferredAnalystHistory } from '@/components/research/DeferredAnalystPanels';
 import { WhatToBelieveSection } from '@/components/research/WhatToBelieveSection';
 import { WhatToBelieveSkeleton } from '@/components/research/WhatToBelieveView';
@@ -434,21 +434,27 @@ async function FinancialsDividendPanel({ currency, ticker, quotePromise }: {
   return <DividendSnapshotWithKeyStats currency={currency} dividends={dividends} keyStatsPromise={keyStatsPromise} quotePromise={quotePromise} ttmPromise={getResearchTtm(ticker).catch(() => null)} />;
 }
 
+type QuickGlanceInputs = ComponentProps<typeof QuickGlancePanel>;
+
 async function QuickGlanceWithKeyStats({
   headerQuotePromise,
   keyStatsPromise,
   ttmPromise,
+  glancePromise,
   ...props
-}: Omit<ComponentProps<typeof QuickGlancePanel>, 'keyStats' | 'livePrice' | 'liveCurrency' | 'priceObservation' | 'ttm'> & {
+}: Omit<QuickGlanceInputs, 'keyStats' | 'livePrice' | 'liveCurrency' | 'priceObservation' | 'ttm' | keyof OverviewGlanceData> & {
   headerQuotePromise: Promise<ExtendedQuote | null>;
   keyStatsPromise: Promise<Awaited<ReturnType<typeof getKeyStats>>>;
   ttmPromise: Promise<Awaited<ReturnType<typeof getResearchTtm>>>;
+  glancePromise: Promise<OverviewGlanceData>;
 }) {
-  const [keyStats, ttm, headerQuote] = await Promise.all([keyStatsPromise, ttmPromise, headerQuotePromise]);
+  const [keyStats, ttm, headerQuote, glance] = await Promise.all([keyStatsPromise, ttmPromise, headerQuotePromise, glancePromise]);
   const quote = headerPriceOf(headerQuote);
   const priceObservation = quote ? quoteObservationLabel(headerQuote, await getLocale()) : null;
-  return <QuickGlancePanel {...props} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price ?? null} priceObservation={priceObservation} ttm={ttm} />;
+  return <QuickGlancePanel {...props} {...glance} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price ?? null} priceObservation={priceObservation} ttm={ttm} />;
 }
+
+type OverviewGlanceData = Pick<QuickGlanceInputs, 'model' | 'shareCapital' | 'credibility' | 'analysts'>;
 
 /**
  * Variante compacta de la tarjeta de decisión para móvil: la misma tesis
@@ -1314,6 +1320,38 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       : null;
     return resolveOverviewThesis(snapshotThesis, { thesis: workspace.thesis, latestUpdatedAt });
   })();
+  // Only the side panel needs these reads. Starting them here retains request
+  // overlap without making a slow consensus/provider withhold the decision.
+  const overviewGlancePromise: Promise<OverviewGlanceData> = activeView === 'overview'
+    ? ssr.measure('glance', async () => {
+      const [model, shareCapital, credibility, analysts] = await Promise.all([
+        glanceModelPromise ?? Promise.resolve(null),
+        glanceCapitalPromise ?? Promise.resolve(null),
+        glanceCredibilityPromise ?? Promise.resolve(null),
+        overviewAnalystsPromise ?? Promise.resolve(null),
+      ]);
+      return { model, shareCapital, credibility, analysts };
+    })
+    : Promise.resolve({ model: null, shareCapital: null, credibility: null, analysts: null });
+
+  const dividendSkeleton = (dividends: Awaited<ReturnType<typeof getCompanyDividends>>) => (
+    <div aria-busy="true" className={`${DIVIDEND_SKELETON_CLASS} space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4`} role="status" style={{ '--dividend-skeleton-h': `${dividendSkeletonHeightPx(dividends)}px` } as CSSProperties}><p className="text-sm text-gray-400">{t('common.states.loading')}</p>{[0, 1, 2, 3, 4].map((i) => <div aria-hidden="true" className="h-4 animate-pulse rounded bg-gray-800" key={i} style={{ width: `${92 - i * 16}%` }} />)}</div>
+  );
+
+  const buildOverviewDividendsContent = async (): Promise<React.ReactNode> => {
+    const dividends = await overviewDividendsPromise ?? null;
+    return (
+      <Suspense fallback={dividendSkeleton(dividends)}>
+        <DividendSnapshotWithKeyStats
+          currency={company.currency}
+          dividends={dividends}
+          keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
+          quotePromise={headerQuotePromise}
+          ttmPromise={overviewTtmPromise ?? Promise.resolve(null)}
+        />
+      </Suspense>
+    );
+  };
   // Constructores de secciones: cada pestaña compone sus módulos como
   // secciones seguidas con título claro («Una fila, no tres menús», 29-oct-2026).
   const buildOverviewContent = async (): Promise<React.ReactNode> => {
@@ -1351,16 +1389,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       overviewOwnershipPromise!,
       overviewHoldingPromise ?? Promise.resolve(null),
     ]));
-    // Panel de vistazo rápido: datos reales ya existentes, cada fila a su
-    // sección. En móvil va arriba (bajo el precio de la cabecera); en PC
-    // es la columna lateral derecha (estilo Investing, opción 1).
-    const [glanceModel, glanceCapital, glanceCredibility, glanceAnalysts, glanceDividends] = await ssr.measure('glance', () => Promise.all([
-      glanceModelPromise ?? Promise.resolve(null),
-      glanceCapitalPromise ?? Promise.resolve(null),
-      glanceCredibilityPromise ?? Promise.resolve(null),
-      overviewAnalystsPromise ?? Promise.resolve(null),
-      overviewDividendsPromise ?? Promise.resolve(null),
-    ]));
     // La tarjeta «Última tesis» NO anuncia lo que el workspace no
     // confirma: si el workspace dice que no hay tesis, el Resumen muestra
     // solo la línea honesta, aunque el snapshot trajera una versión.
@@ -1379,15 +1407,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>
           <Suspense fallback={<div aria-busy="true" className="h-80 space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4" role="status"><p className="text-sm text-gray-400">{t('common.states.loading')}</p>{[0, 1, 2, 3, 4].map((i) => <div aria-hidden="true" className="h-4 animate-pulse rounded bg-gray-800" key={i} style={{ width: `${92 - i * 11}%` }} />)}</div>}>
             <QuickGlanceWithKeyStats
-              analysts={glanceAnalysts}
-              credibility={glanceCredibility}
               currency={company.currency}
+              glancePromise={overviewGlancePromise}
               headerQuotePromise={headerQuotePromise}
               keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
               ttmPromise={overviewTtmPromise ?? Promise.resolve(null)}
               moatScore={moatScore}
-              model={glanceModel}
-              shareCapital={glanceCapital}
               ticker={ticker}
             />
           </Suspense>
@@ -1535,14 +1560,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             ))}
           </div>
         </Panel>
-        <Suspense fallback={<div aria-busy="true" className={`${DIVIDEND_SKELETON_CLASS} space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4`} role="status" style={{ '--dividend-skeleton-h': `${dividendSkeletonHeightPx(glanceDividends)}px` } as CSSProperties}><p className="text-sm text-gray-400">{t('common.states.loading')}</p>{[0, 1, 2].map((i) => <div aria-hidden="true" className="h-4 animate-pulse rounded bg-gray-800" key={i} style={{ width: `${88 - i * 16}%` }} />)}</div>}>
-          <DividendSnapshotWithKeyStats
-            currency={company.currency}
-            dividends={glanceDividends}
-            keyStatsPromise={overviewKeyStatsPromise ?? Promise.resolve(null)}
-            quotePromise={headerQuotePromise}
-            ttmPromise={overviewTtmPromise ?? Promise.resolve(null)}
-          />
+        <Suspense fallback={dividendSkeleton(null)}>
+          <ResearchSectionContent build={buildOverviewDividendsContent} onError={() => <SectionLoadError locale={locale} title={t('research.dividends.title')} />} />
         </Suspense>
         {/*
             Los cambios recientes vienen en el snapshot y no se pintaban en
