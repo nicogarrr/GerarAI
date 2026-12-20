@@ -647,3 +647,22 @@ class TestTurnoverFactoriasTipos:
     def test_coste_lado_editable_llega_a_la_candidata(self, factoria):
         assert factoria(coste=0.003).coste_lado == 0.003
         assert factoria().coste_lado == 0.001
+
+
+class TestCachePesosErc:
+    def test_cache_exacta_y_sin_envenenar(self):
+        # La memoizacion por huella de ventana no cambia los pesos: repetir
+        # la llamada devuelve lo mismo, mutar lo devuelto no envenena la
+        # cache y unos datos corregidos (otra huella) recalculan.
+        n = 400
+        precios = {s: pat(s, n, 0.02, -0.01) for s in c.ETFS_8}
+        tipos = {"TBILL": [0.03] * n}
+        w1 = c._pesos_erc_filtro(precios, tipos, c.ETFS_8, 300, None, 1.0)
+        w1[0] = 999.0
+        w2 = c._pesos_erc_filtro(precios, tipos, c.ETFS_8, 300, None, 1.0)
+        assert w2[0] != 999.0
+        assert sum(w2) == pytest.approx(1.0)
+        corregidos = {s: list(v) for s, v in precios.items()}
+        corregidos["SPY"][300] *= 1.5
+        w3 = c._pesos_erc_filtro(corregidos, tipos, c.ETFS_8, 300, None, 1.0)
+        assert w3 != w2

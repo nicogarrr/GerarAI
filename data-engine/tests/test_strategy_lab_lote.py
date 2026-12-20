@@ -363,6 +363,25 @@ class TestCausalidadMulticorte:
         assert l._cortes_causalidad(5, 7) == []  # tramo de 2: ningun corte comparable (a+1 excluido)
         assert l._cortes_causalidad(5, 8) == [7]
 
+    def test_causalidad_no_reejecuta_la_corrida_completa_por_corte(self):
+        # Regresion «motor no responde» sin veredicto: cada corte ejecutaba
+        # la candidata dos veces (truncada y completa) mas la corrida real;
+        # con el panel real (~4.700 sesiones) el lote pasaba del timeout
+        # manual de 55 s. Ahora: corrida real + una truncada por corte.
+        llamadas = []
+
+        def f_contando(fechas, precios, tipos, a, b):
+            llamadas.append((len(precios["S0"]), a, b))
+            p = precios["S0"]
+            return [p[t] / p[t - 1] - 1 for t in range(a, b)]
+
+        out = l.run_lote([l.Candidata("ok", f_contando, warmup=1)], FECHAS, PRECIOS)
+        assert out["candidatas"][0]["estado"] == "ok"
+        cortes = l._cortes_causalidad(1, FIN)
+        assert len(llamadas) == 1 + len(cortes)
+        assert llamadas[0] == (FIN, 1, FIN)  # la corrida real, primero
+        assert [c[0] for c in llamadas[1:]] == cortes  # truncadas, una por corte
+
     def test_nan_es_retornos_no_validos_no_no_causal(self):
         out = l.run_lote([l.Candidata("nan", f_nan, warmup=1)], FECHAS, PRECIOS)
         assert out["candidatas"][0]["estado"] == "retornos_no_validos"

@@ -89,8 +89,15 @@ async def verdicts(limit: int = Query(20, ge=1, le=100), db: Session = Depends(g
     rows = await run_in_threadpool(_verdict_rows, db, limit)
     # El panel va SIEMPRE, tambien con veredictos: sin el, un veredicto
     # calculado sobre series de hace 13 dias se enseñaba como vigente y
-    # la frescura solo se declaraba en el estado vacio.
-    panel = await run_in_threadpool(_panel_con_frescura, db)
+    # la frescura solo se declaraba en el estado vacio. Pero es auxiliar:
+    # si su consulta falla, los veredictos guardados siguen saliendo con
+    # panel=None (la pagina declara la frescura no confirmada) en vez de
+    # tumbar la lectura entera como «motor no responde» sin veredicto.
+    try:
+        panel = await run_in_threadpool(_panel_con_frescura, db)
+    except Exception:  # noqa: BLE001 - degradar el panel, no la lectura
+        await run_in_threadpool(db.rollback)
+        panel = None
     return {"count": len(rows), "verdicts": rows, "puede_ejecutar": True, "panel": panel}
 
 
