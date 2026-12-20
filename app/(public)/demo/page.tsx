@@ -10,6 +10,8 @@ import {
     MSFT_DEMO_DERIVED,
     MSFT_DEMO_FIGURES,
 } from '@/lib/demo/msft-example';
+import { isPublicSignUpOpen } from '@/lib/config/product';
+import en from '@/lib/i18n/messages/en/landing.json';
 import { publicPageMetadata } from '@/lib/public/public-pages';
 import { cn } from '@/lib/utils';
 
@@ -350,7 +352,7 @@ export default function PublicDemoPage() {
                             className={cn(buttonVariants({ size: 'lg' }), 'h-11')}
                             href="/sign-up?lang=en"
                         >
-                            Request free beta access
+                            {isPublicSignUpOpen() ? en.hero.ctaStart : en.hero.ctaAccess}
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </LocaleBoundaryLink>
                         <LocaleBoundaryLink

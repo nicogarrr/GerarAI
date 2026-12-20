@@ -42,7 +42,7 @@ test.describe('La cabecera pública conserva el idioma activo', () => {
         await page.goto('/demo?lang=en');
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
         const content = page.getByRole('main');
-        await expect(content.getByRole('link', { name: 'Request free beta access' })).toHaveAttribute('href', '/sign-up?lang=en');
+        await expect(content.getByRole('link', { name: /^(Create my account|Request access)$/ })).toHaveAttribute('href', '/sign-up?lang=en');
         await expect(content.getByRole('link', { name: 'Full example page (shares, sources, DCF inputs)' })).toHaveAttribute('href', '/ejemplo?lang=en');
         await expect(content.getByRole('link', { name: 'Methodology', exact: true })).toHaveAttribute('href', '/metodologia?lang=en');
     });
