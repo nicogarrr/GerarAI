@@ -48,7 +48,7 @@ describe('getListingAnalystTargets', () => {
         });
         const result = await getListingAnalystTargets('AAPL', 'AAPL');
         expect(result).toMatchObject({ status: 'available', mean: 185.5, currency: 'USD', firms: 3, fetchedAt: 1777000000 });
-        expect(String(researchRequest.mock.calls[0][0])).toContain('/api/companies/AAPL/analyst-targets');
+        expect(String(researchRequest.mock.calls[0][0])).toContain('/api/companies/AAPL/analyst-targets?budget_ms=');
     });
 
     it('media 0, negativa o NaN -> null (un consenso inválido no es una cifra)', async () => {
@@ -76,8 +76,11 @@ describe('getListingAnalystTargets', () => {
         expect(ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS).toBeLessThan(8_000);
         researchRequest.mockResolvedValue({ status: 'available', consensus: { mean: 10 }, rows: [] });
         await getListingAnalystTargets('AAPL', 'AAPL');
+        // El presupuesto viaja al motor 500 ms por debajo del timeout
+        // de esta capa: la ruta no espera 13 s (ficha con prensa) por
+        // una fila de lista abandonada a los 6 s.
         expect(researchRequest).toHaveBeenCalledWith(
-            '/api/companies/AAPL/analyst-targets',
+            `/api/companies/AAPL/analyst-targets?budget_ms=${ANALYST_TARGETS_REQUEST_TIMEOUT_MS - 500}`,
             { timeoutMs: ANALYST_TARGETS_REQUEST_TIMEOUT_MS, retryOnTimeout: false },
         );
     });
