@@ -511,6 +511,8 @@ test('run: contrato IA — ayuda JSON, errores JSON y códigos de uso', async ()
     // Errores de uso: salida 2, objeto JSON en stdout y texto humano en stderr.
     for (const argv of [
         ['nope', '--json'],
+        ['constructor', '--json'],
+        ['help', 'constructor', '--json'],
         ['portfolio', '--csv', '--json'],
         ['company', 'NVDA', 'MSFT', '--json'],
         ['search', '--limit=', '--json'],
@@ -518,7 +520,7 @@ test('run: contrato IA — ayuda JSON, errores JSON y códigos de uso', async ()
         ['valuation', '--json'],
         ['news', 'NVDA', '--days', '99', '--json'],
         ['moat', '--csv', '--json'],
-        ['--version', '--jsoon'],
+        ['--version', '--jsoon', '--json'],
         ['key', 'show', 'extra', '--json'],
         ['config', 'show', 'extra', '--json'],
         ['login', 'a@b.es', '--email', 'c@d.es', '--json'],

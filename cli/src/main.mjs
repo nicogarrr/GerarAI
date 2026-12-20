@@ -256,15 +256,15 @@ export async function run(argv, { env = process.env, out = console.log, err = co
         const topic = command === 'help' ? rest[0] : command;
         const extra = command === 'help' ? rest.length > 1 : false;
         if (extra) return usageError(out, err, flags, '«gerarai help» admite un solo comando.');
-        if (topic && !COMMAND_HELP[topic]) {
+        if (topic && !Object.hasOwn(COMMAND_HELP, topic)) {
             return usageError(out, err, flags, `Comando desconocido: ${topic}`);
         }
         if (flags.json) out(JSON.stringify(helpData(topic ?? null), null, 2));
         else out(topic ? commandHelpText(topic) : HELP);
         return 0;
     }
+    if (!Object.hasOwn(COMMANDS, command)) return usageError(out, err, flags, `Comando desconocido: ${command}`);
     const handler = COMMANDS[command];
-    if (!handler) return usageError(out, err, flags, `Comando desconocido: ${command}`);
 
     // Una opción válida en otro comando pero no en este (--csv en portfolio,
     // --out en news) se ignoraba en silencio y el agente daba por hecho el
