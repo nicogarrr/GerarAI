@@ -90,3 +90,18 @@ describe('Estrategia sin veredictos', () => {
         expect(runStrategyAudit).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('Estrategia con series rezagadas', () => {
+    it('nombra las series por detrás y el motivo: sin clave Tiingo no hay actualización diaria', async () => {
+        const card = await emptyState({
+            estado: 'listo', faltan: [], sesiones_comunes: 1753,
+            desde: '2019-12-10', hasta: '2026-12-07',
+            rezagadas: ['EFA', 'EEM'], actualizacion_etf: 'sin_clave_tiingo',
+        }, true);
+        const note = within(card).getByTestId('strategy-stale-note');
+        expect(note).toHaveTextContent(/Datos rezagados/);
+        expect(note).toHaveTextContent(/EFA, EEM/);
+        expect(note).toHaveTextContent(/clave de Tiingo/);
+        expect(card).toHaveTextContent(/se repite sola cada semana/);
+    });
+});
