@@ -137,3 +137,51 @@ describe('partitionSearchResultGroups', () => {
     expect(weak).toEqual([]);
   });
 });
+
+describe('partitionSearchResultGroups por entidad (ticker)', () => {
+  it('ticker exacto primero, partes 1-2-3-4 y mención/semántico plegados', () => {
+    const parte = (n: number) => result({
+      entity_id: n, document_id: n, entity_type: 'knowledge_chunk',
+      title: `Tesis ACME, parte ${n}`, ticker: 'ACME', author: 'Nico',
+      collection: null, text: 'la constelación firma contratos',
+    });
+    const groups = groupSearchResultsByDocument([
+      result({ entity_id: 90, document_id: 90, entity_type: 'knowledge_chunk', title: 'Carta genérica', author: 'Howard Ejemplo', ticker: null, collection: null, text: 'ACME se cita una vez entre comparables' }),
+      parte(4), parte(3), parte(2), parte(1),
+      result({ entity_id: 91, document_id: 91, entity_type: 'knowledge_chunk', title: 'Tema parecido', author: 'Otra', ticker: null, collection: null, text: 'satélites y espectro', scores: { lexical: 0, vector: 0.9, rrf: 0.02, reranker: 0.9 } }),
+    ]);
+    const { primary, weak } = partitionSearchResultGroups(groups, 'ACME');
+    expect(primary.map((group) => group.title)).toEqual([
+      'Tesis ACME, parte 1', 'Tesis ACME, parte 2',
+      'Tesis ACME, parte 3', 'Tesis ACME, parte 4',
+    ]);
+    expect(weak.map((group) => group.title)).toEqual(['Carta genérica', 'Tema parecido']);
+  });
+
+  it('sin identidad, la mención en texto sigue siendo la respuesta principal', () => {
+    const groups = groupSearchResultsByDocument([
+      result({ entity_id: 1, document_id: 1, entity_type: 'knowledge_chunk', title: 'Notas del sector', author: 'Otra', ticker: null, collection: null, text: 'ACME aparece entre los comparables' }),
+    ]);
+    const { primary, weak } = partitionSearchResultGroups(groups, 'ACME');
+    expect(primary.map((group) => group.title)).toEqual(['Notas del sector']);
+    expect(weak).toEqual([]);
+  });
+
+  it('fragmentos del mismo documento en orden de lectura', () => {
+    const groups = groupSearchResultsByDocument([
+      result({ entity_id: 3, document_id: 7, entity_type: 'knowledge_chunk', title: 'Tesis ACME', ticker: 'ACME', collection: null, text: 'ACME tercero', chunk_index: 2 }),
+      result({ entity_id: 1, document_id: 7, entity_type: 'knowledge_chunk', title: 'Tesis ACME', ticker: 'ACME', collection: null, text: 'ACME primero', chunk_index: 0 }),
+      result({ entity_id: 2, document_id: 7, entity_type: 'knowledge_chunk', title: 'Tesis ACME', ticker: 'ACME', collection: null, text: 'ACME segundo', chunk_index: 1 }),
+    ]);
+    const { primary } = partitionSearchResultGroups(groups, 'ACME');
+    expect(primary[0]?.results.map((r) => r.chunk_index)).toEqual([0, 1, 2]);
+  });
+
+  it('chunk_index viaja desde los metadatos del motor', () => {
+    const { results } = toUniversalSearchResponse({ query: 'ACME', items: [
+      { entity_type: 'knowledge_chunk', entity_id: 5, title: 'Tesis ACME', text: 'fragmento', ticker: 'ACME', metadata: { knowledge_document_id: 7, chunk_index: 3 } },
+    ] });
+    expect(results[0]?.document_id).toBe(7);
+    expect(results[0]?.chunk_index).toBe(3);
+  });
+});

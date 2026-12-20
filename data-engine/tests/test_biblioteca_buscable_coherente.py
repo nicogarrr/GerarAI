@@ -433,3 +433,70 @@ def test_postgres_negation_prefilters_with_gin_but_verifies_both_columns_before_
         predicate = lane.split("LIMIT 300", 1)[0]
         assert " || to_tsvector('simple', concat_ws" in predicate
         assert "@@ websearch_to_tsquery('simple', 'capital -borrador')" in predicate
+
+
+def test_busqueda_ticker_es_entidad_no_subcadena_ni_mencion():
+    """Buscar un ticker devuelve primero los documentos DE la empresa.
+
+    Re-test Biblioteca: «ASTS» devolvía 63 documentos porque el ILIKE
+    por subcadena casa «asts» dentro de «forecasts/contrasts» en
+    cartas genéricas, y las partes de la tesis salían 4-3-2-1 por
+    fecha de ingesta. Regla general para cualquier ticker: infijo no
+    es coincidencia, ticker exacto primero, partes en orden y
+    menciones de pasada al final ordenadas por nº de menciones.
+    """
+    db, collection = _db()
+    for parte in (4, 3, 2, 1):  # se ingieren en ese orden
+        _doc(
+            db, collection, title=f"Tesis CAST, parte {parte}", ticker="CAST",
+            document_type="own_thesis",
+            chunk_text="La constelación firma contratos de enlace directo.",
+        )
+    _doc(
+        db, collection, title="Carta genérica de mercado",
+        author="Howard Ejemplo",
+        chunk_text="Our forecasts and broadcast contrasts lasted years.",
+    )
+    _doc(
+        db, collection, title="Notas del sector",
+        chunk_text="CAST aparece citada una vez entre los comparables.",
+    )
+    _doc(
+        db, collection, title="Informe de comparables",
+        chunk_text="CAST compite con CAST en precio; CAST firma y CAST cobra.",
+    )
+    db.commit()
+
+    resultado = KnowledgeLibraryService.search_documents(db, "CAST")
+    titulos = [item["title"] for item in resultado["items"]]
+    assert titulos == [
+        "Tesis CAST, parte 1",
+        "Tesis CAST, parte 2",
+        "Tesis CAST, parte 3",
+        "Tesis CAST, parte 4",
+        "Informe de comparables",  # más menciones reales que la nota
+        "Notas del sector",
+    ]
+    # La carta genérica solo casaba como infijo: fuera también del total.
+    assert resultado["total"] == 6
+
+
+def test_fragmentos_llevan_chunk_index_y_la_entidad_encabeza():
+    """El fragmento sabe su posición y el documento de la empresa va
+    primero aunque su texto no repita el símbolo."""
+    db, collection = _db()
+    _doc(
+        db, collection, title="Carta genérica", author="Howard Ejemplo",
+        chunk_text="ACME se cita una vez entre muchos comparables del sector.",
+    )
+    _doc(
+        db, collection, title="Informe de la constelación", ticker="ACME",
+        chunk_text="La compañía firma contratos de enlace directo al móvil.",
+    )
+    db.commit()
+
+    response = UniversalSearchService().search(
+        db, "ACME", entity_types={"knowledge_chunk"}, include_vector=False,
+    )
+    assert response["results"][0]["title"] == "Informe de la constelación"
+    assert response["results"][0]["metadata"]["chunk_index"] == 0

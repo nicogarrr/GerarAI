@@ -213,7 +213,7 @@
       "other": "{count} documentos coinciden con «{query}»."
     },
     "weakMatches": "{count} documento(s) solo relacionados por tema",
-    "weakMatchesHint": "No contienen los términos exactos en autor, título ni texto; se enseñan plegados para no tapar las coincidencias directas."
+    "weakMatchesHint": "No son del autor, título o empresa buscados: solo se relacionan por tema o citan el término de pasada. Se enseñan plegados para no tapar las coincidencias directas."
   },
   "jobFeedback": {
     "timeout": "La extracción tardó demasiado. Vuelve a intentarlo.",

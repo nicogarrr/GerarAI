@@ -63,6 +63,15 @@ KNOWLEDGE_DOCUMENT_TYPES = {
     "personal_postmortem",
 }
 
+# Serie numerada en el título («Tesis ACME, parte 2», «Libro (3/5)»): las
+# partes se leen en orden ascendente, no por fecha de ingesta (la parte 4
+# se ingiere después de la 1 y la lista salía 4-3-2-1).
+_SERIES_PART_RE = re.compile(
+    r"\b(?:parte|part|volumen|volume|vol|tomo|cap[ií]tulo|chapter)\.?\s*[-#:]?\s*(\d{1,3})\b"
+    r"|\((\d{1,3})\s*/\s*\d{1,3}\)",
+    re.IGNORECASE,
+)
+
 PRIVATE_KNOWLEDGE_DOCUMENT_TYPES = frozenset({"own_thesis", "personal_note", "personal_postmortem"})
 PUBLIC_KNOWLEDGE_DOCUMENT_TYPES = frozenset({
     "fund_letter",
@@ -1854,69 +1863,169 @@ class KnowledgeLibraryService:
         return f"%{escaped}%"
 
     @staticmethod
-    def _search_relevance(terms: list[str]):
-        """Orden por relevancia de entidad/término, no solo por recencia.
+    def _term_hits(term: str, text: str | None) -> int:
+        """Apariciones del término como inicio de palabra, no como infijo.
 
-        Antes la lista salía por fecha de ingesta: buscar «Buffett» podía
-        encabezarla un documento reciente que lo menciona en un fragmento,
-        por delante de la carta de Buffett. Niveles: ticker exacto, frase
-        en el título, frase en el autor, término en el título, término en
-        autor/ticker y, al final, coincidencia solo en el texto.
+        El ILIKE de candidatos casa subcadenas: buscar el ticker «ASTS»
+        devolvía 63 documentos porque «asts» vive dentro de «forecasts»,
+        «contrasts» o «lasts» en cualquier carta en inglés. Una
+        coincidencia real empieza en un límite de palabra (vale el
+        prefijo, «buff» encuentra «Buffett»; vale «$ASTS» y «(ASTS)»);
+        el infijo dentro de otra palabra no es la entidad buscada.
         """
-        phrase = " ".join(terms)
-        pattern = KnowledgeLibraryService._ilike_pattern(phrase)
-        title_term = or_(*(
-            KnowledgeDocument.title.ilike(
-                KnowledgeLibraryService._ilike_pattern(term), escape="\\"
-            )
-            for term in terms
-        ))
-        author_ticker_term = or_(*(
-            KnowledgeDocument.author.ilike(
-                KnowledgeLibraryService._ilike_pattern(term), escape="\\"
-            )
-            | KnowledgeDocument.ticker.ilike(
-                KnowledgeLibraryService._ilike_pattern(term), escape="\\"
-            )
-            for term in terms
-        ))
-        return case(
-            (func.upper(func.coalesce(KnowledgeDocument.ticker, "")) == phrase.upper(), 0),
-            (KnowledgeDocument.title.ilike(pattern, escape="\\"), 1),
-            (KnowledgeDocument.author.ilike(pattern, escape="\\"), 2),
-            (title_term, 3),
-            (author_ticker_term, 4),
-            (
-                or_(*(
-                    KnowledgeDocument.metadata_["filename"].as_string().ilike(
-                        KnowledgeLibraryService._ilike_pattern(term), escape="\\"
-                    )
-                    | (func.lower(KnowledgeDocument.document_type) == term.lower())
-                    for term in terms
-                )),
-                5,
-            ),
-            else_=6,
-        )
+        if not text:
+            return 0
+        pattern = r"(?<![0-9A-Za-zÀ-ÖØ-öø-ÿ])" + re.escape(term)
+        return len(re.findall(pattern, text, flags=re.IGNORECASE))
 
     @staticmethod
-    def _shared_search_relevance(document: KnowledgeDocument, terms: list[str]) -> int:
-        """El mismo criterio de ``_search_relevance`` sobre filas ya leídas."""
-        phrase = " ".join(terms).lower()
-        title = (document.title or "").lower()
-        author = (document.author or "").lower()
-        ticker = (document.ticker or "").lower()
-        if ticker and ticker == phrase:
-            return 0
-        if phrase in title:
-            return 1
-        if phrase in author:
-            return 2
-        if any(term.lower() in title for term in terms):
-            return 3
-        if any(term.lower() in author or term.lower() in ticker for term in terms):
-            return 4
-        return 5
+    def _series_key(title: str | None) -> tuple[str, int]:
+        """(base de la serie, nº de parte); sin parte, (título, 0)."""
+        text = (title or "").strip()
+        match = _SERIES_PART_RE.search(text)
+        if not match:
+            return (re.sub(r"\s+", " ", text.lower()), 0)
+        part = int(match.group(1) or match.group(2))
+        base = text[: match.start()].strip(" -–—:·,()[]") or text[match.end():].strip(
+            " -–—:·,()[]"
+        )
+        return (re.sub(r"\s+", " ", base.lower()), part)
+
+    @staticmethod
+    def _rank_search_documents(
+        db: Session,
+        candidates: list[tuple[KnowledgeDocument, str | None]],
+        terms: list[str],
+        *,
+        include_all_tenants: bool = False,
+    ) -> list[KnowledgeDocument]:
+        """Verifica y ordena candidatos ILIKE por entidad, no por palabra.
+
+        Niveles: 0 ticker exacto (el documento ES de esa empresa), 1
+        frase en el título, 2 frase en el autor, 3 todos los términos en
+        el título, 4 todos en la identidad (autor/ticker/colección/
+        fichero/tipo/idioma/URL), 5 identidad parcial + texto, 6 solo
+        menciones en fragmentos (ordenadas por nº de menciones reales).
+        Cada término debe casar como inicio de palabra en algún campo:
+        el candidato que solo casa como infijo («forecasts» para
+        «ASTS») sale de la lista y del total. Dentro del nivel, las
+        partes de una serie van 1-2-3-4 y luego manda la recencia.
+        Escala: cientos de documentos por tenant; los fragmentos solo
+        se leen para candidatos cuyo término no casa ya en la identidad.
+        """
+        phrase = " ".join(terms)
+        identity: dict[int, dict[str, Any]] = {}
+        need_text: list[int] = []
+        for document, collection_name in candidates:
+            filename = (document.metadata_ or {}).get("filename")
+            fields = {
+                "title": document.title,
+                "author": document.author,
+                "ticker": document.ticker,
+                "collection": collection_name,
+                "filename": filename if isinstance(filename, str) else None,
+                "document_type": document.document_type,
+                "language": document.language,
+                "source_url": document.source_url,
+            }
+            per_term = {
+                term: {
+                    name: KnowledgeLibraryService._term_hits(term, value)
+                    for name, value in fields.items()
+                }
+                for term in terms
+            }
+            identity[document.id] = {"fields": fields, "per_term": per_term}
+            if any(
+                not any(hits.values()) for hits in per_term.values()
+            ):
+                need_text.append(document.id)
+        text_hits: dict[int, dict[str, int]] = {doc_id: {} for doc_id in need_text}
+        if need_text:
+            statement = select(
+                KnowledgeChunk.knowledge_document_id, KnowledgeChunk.content
+            ).where(
+                KnowledgeChunk.knowledge_document_id.in_(need_text),
+                or_(*(
+                    KnowledgeChunk.content.ilike(
+                        KnowledgeLibraryService._ilike_pattern(term), escape="\\"
+                    )
+                    for term in terms
+                )),
+            )
+            if include_all_tenants:
+                statement = statement.execution_options(include_all_tenants=True)
+            else:
+                statement = statement.where(*tenant_filters(db, KnowledgeChunk))
+            for doc_id, content in db.execute(statement).all():
+                for term in terms:
+                    hits = KnowledgeLibraryService._term_hits(term, content)
+                    if hits:
+                        per_doc = text_hits.setdefault(doc_id, {})
+                        per_doc[term] = per_doc.get(term, 0) + hits
+        ranked: list[tuple[tuple, KnowledgeDocument]] = []
+        for document, _collection_name in candidates:
+            info = identity[document.id]
+            per_term: dict[str, dict[str, int]] = info["per_term"]
+            chunk_hits = text_hits.get(document.id, {})
+            if any(
+                not any(per_term[term].values()) and not chunk_hits.get(term)
+                for term in terms
+            ):
+                continue  # solo infijo: no es la entidad ni el término
+            fields = info["fields"]
+            if (document.ticker or "").upper() == phrase.upper() and document.ticker:
+                tier = 0
+            elif KnowledgeLibraryService._term_hits(phrase, fields["title"]):
+                tier = 1
+            elif KnowledgeLibraryService._term_hits(phrase, fields["author"]):
+                tier = 2
+            elif all(per_term[term]["title"] for term in terms):
+                tier = 3
+            elif all(any(per_term[term].values()) for term in terms):
+                tier = 4
+            elif any(any(per_term[term].values()) for term in terms):
+                tier = 5
+            else:
+                tier = 6
+            mentions = min(sum(chunk_hits.values()), 20) if tier >= 5 else 0
+            created = document.created_at
+            stamp = created.timestamp() if isinstance(created, datetime) else 0.0
+            ranked.append((
+                (tier, -mentions, -stamp, -document.id),
+                document,
+            ))
+        ranked.sort(key=lambda entry: entry[0])
+        ordered = [document for _key, document in ranked]
+        # Las partes de una serie se emiten juntas y en orden ascendente
+        # en la posición que ganó la primera de ellas: por recencia
+        # salían 4-3-2-1 porque cada parte se ingiere después de la
+        # anterior. El resto conserva su orden de relevancia/recencia.
+        series: dict[tuple[str, str, str], list[KnowledgeDocument]] = {}
+        for document in ordered:
+            base, part = KnowledgeLibraryService._series_key(document.title)
+            if part:
+                key = (base, (document.author or "").lower(), document.ticker or "")
+                series.setdefault(key, []).append(document)
+        emitted: set[int] = set()
+        result: list[KnowledgeDocument] = []
+        for document in ordered:
+            if document.id in emitted:
+                continue
+            base, part = KnowledgeLibraryService._series_key(document.title)
+            key = (base, (document.author or "").lower(), document.ticker or "")
+            members = series.get(key) if part else None
+            if members and len(members) > 1:
+                for member in sorted(
+                    members,
+                    key=lambda doc: KnowledgeLibraryService._series_key(doc.title)[1],
+                ):
+                    result.append(member)
+                    emitted.add(member.id)
+            else:
+                result.append(document)
+                emitted.add(document.id)
+        return result
 
     @staticmethod
     def search_documents(
@@ -1926,11 +2035,12 @@ class KnowledgeLibraryService:
     ) -> dict[str, Any]:
         """Busca documentos del tenant por titulo, autor, ticker o texto de sus fragmentos (o catalogo publico verificado si el tenant no tiene documentos).
 
-        Cada palabra de ``query`` debe aparecer (sin distinguir mayusculas)
-        en alguno de esos campos. ILIKE basta a esta escala (cientos de
-        documentos por tenant), sin indice nuevo ni migracion. ``%`` y ``_``
-        se buscan literalmente. El recuento lleva el filtro de tenant
-        explicito: los agregados no pasan por el filtro ORM.
+        Cada palabra de ``query`` debe aparecer como inicio de palabra
+        (sin distinguir mayusculas) en alguno de esos campos: el ILIKE
+        solo preselecciona candidatos y ``_rank_search_documents``
+        verifica y ordena por entidad (ticker exacto primero, menciones
+        de pasada al final, partes de una serie en orden). ``%`` y ``_``
+        se buscan literalmente.
         """
         terms = [term for term in query.split() if term][:8]
         if not terms:
@@ -1951,26 +2061,30 @@ class KnowledgeLibraryService:
                 document_types=document_types, language=language,
             ),
         ]
-        total = db.scalar(select(func.count()).select_from(KnowledgeDocument).where(*where)) or 0
         joined_query = " ".join(terms)
-        if total > 0 or session_tenant_id(db) is None:
-            statement = (
-                select(KnowledgeDocument).where(*where)
-                .order_by(
-                    KnowledgeLibraryService._search_relevance(terms),
-                    desc(KnowledgeDocument.created_at),
-                    desc(KnowledgeDocument.id),
-                )
-                .limit(limit).offset(offset)
+        # Candidatos ILIKE (superconjunto) + verificación/ranking por
+        # entidad en _rank_search_documents: el total ya no cuenta el
+        # ruido por subcadena y la paginación corta sobre el orden final.
+        candidate_rows = db.execute(
+            select(KnowledgeDocument, KnowledgeCollection.name)
+            .outerjoin(
+                KnowledgeCollection,
+                KnowledgeCollection.id == KnowledgeDocument.collection_id,
             )
-            rows = db.scalars(statement).all()
-            freshness = KnowledgeLibraryService._documents_freshness(db, rows)
+            .where(*where)
+        ).all()
+        ranked = KnowledgeLibraryService._rank_search_documents(
+            db, [(row[0], row[1]) for row in candidate_rows], terms,
+        )
+        if ranked or session_tenant_id(db) is None:
+            page = ranked[offset : offset + limit]
+            freshness = KnowledgeLibraryService._documents_freshness(db, page)
             return {
                 "items": [
                     KnowledgeLibraryService.document_dict(document, shared=False, freshness=freshness)
-                    for document in rows
+                    for document in page
                 ],
-                "total": total,
+                "total": len(ranked),
                 "query": joined_query,
                 "scope": "tenant",
             }
@@ -1988,16 +2102,29 @@ class KnowledgeLibraryService:
             KnowledgeLibraryService._search_term_condition(db, term, include_all_tenants=True)
             for term in terms
         ]
-        shared = KnowledgeLibraryService._shared_public_documents(
+        shared_docs = KnowledgeLibraryService._shared_public_documents(
             db, document_types=document_types, language=language,
             extra_conditions=shared_conditions,
         )
-        # Mismo orden de relevancia que el corpus propio (estable: dentro
-        # del nivel manda el orden de recencia que ya traía la lista).
-        shared.sort(
-            key=lambda document: KnowledgeLibraryService._shared_search_relevance(
-                document, terms
-            )
+        collection_names: dict[int, str] = {}
+        collection_ids = {
+            doc.collection_id for doc in shared_docs if doc.collection_id is not None
+        }
+        if collection_ids:
+            collection_names = dict(db.execute(
+                select(KnowledgeCollection.id, KnowledgeCollection.name)
+                .where(KnowledgeCollection.id.in_(collection_ids))
+                .execution_options(include_all_tenants=True)
+            ).all())
+        # Mismo criterio de entidad que el corpus propio.
+        shared = KnowledgeLibraryService._rank_search_documents(
+            db,
+            [
+                (doc, collection_names.get(doc.collection_id) if doc.collection_id else None)
+                for doc in shared_docs
+            ],
+            terms,
+            include_all_tenants=True,
         )
         page = shared[offset : offset + limit]
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)

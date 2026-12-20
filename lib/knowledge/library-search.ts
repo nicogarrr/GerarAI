@@ -118,66 +118,142 @@ export function explainSearchMatch(
 }
 
 /**
- * Orden de relevancia para pintar: identidad primero.
+ * Orden de relevancia para pintar: entidad primero.
  *
  * El motor mezcla coincidencias exactas con vecinas semánticas y el
  * orden de llegada dejaba documentos que solo se parecen en el tema
  * entre los del autor/título buscado (re-test Biblioteca: tras los
  * buenos, semánticos poco relevantes con el mismo peso visual).
  * Aquí solo se reordena lo ya devuelto, sin descartar nada:
- * 0 autor/título con todos los términos, 1 autor/título/ticker
- * parcial, 2 texto exacto, 3 colección, 4 semántico/ranking.
- * El nivel 4 va aparte (`weak`) para plegarlo en la UI; dentro de
- * cada nivel se conserva el orden del motor (estable) y, dentro de
- * cada documento, el fragmento que mejor coincide va primero para
- * que la vista previa no enseñe el fragmento tangencial.
+ * 0 ticker exacto (el documento ES de esa empresa), 1 autor/título
+ * con todos los términos, 2 identidad parcial, 3 texto exacto,
+ * 4 colección, 5 semántico/ranking. El nivel 5 va aparte (`weak`)
+ * para plegarlo en la UI; dentro de cada nivel se conserva el orden
+ * del motor (estable), las partes de una serie se emiten juntas en
+ * orden 1-2-3-4 y, dentro de cada documento, los fragmentos van en
+ * orden de lectura (`chunk_index`) tras el que mejor coincide.
+ *
+ * Buscar un ticker es buscar una entidad: si hay documentos de esa
+ * empresa (ticker o título), los que solo lo citan de pasada en el
+ * texto también se pliegan como débiles —antes una carta genérica
+ * que nombraba el símbolo una vez competía en la lista principal
+ * con la tesis de la empresa—. Sin identidad que enseñar, la
+ * mención sigue siendo la respuesta principal (no se pliega todo).
  */
-function searchQueryTermCount(query: string): number {
-  return new Set(
+function searchQueryTerms(query: string): string[] {
+  return [...new Set(
     query.split(/\s+/)
       .map(normalizeMatchText)
       .filter((term) => term.length >= 2 && !MATCH_STOPWORDS.has(term)),
-  ).size;
+  )];
 }
 
-function resultMatchTier(result: UniversalSearchResult, query: string, termCount: number): { tier: number; matched: number } {
+function resultMatchTier(
+  result: UniversalSearchResult,
+  query: string,
+  terms: readonly string[],
+): { tier: number; matched: number } {
   const match = explainSearchMatch(result, query);
   const matched = match.terms.length;
-  if ((match.kind === 'author' || match.kind === 'title') && termCount > 0 && matched >= termCount) {
-    return { tier: 0, matched };
+  if (terms.length === 1 && normalizeMatchText(result.ticker ?? '') === terms[0]) {
+    return { tier: 0, matched: 1 };
   }
-  if (match.kind === 'author' || match.kind === 'title' || match.kind === 'ticker') return { tier: 1, matched };
-  if (match.kind === 'text') return { tier: 2, matched };
-  if (match.kind === 'collection') return { tier: 3, matched };
-  return { tier: 4, matched };
+  if ((match.kind === 'author' || match.kind === 'title') && terms.length > 0 && matched >= terms.length) {
+    return { tier: 1, matched };
+  }
+  if (match.kind === 'author' || match.kind === 'title' || match.kind === 'ticker') return { tier: 2, matched };
+  if (match.kind === 'text') return { tier: 3, matched };
+  if (match.kind === 'collection') return { tier: 4, matched };
+  return { tier: 5, matched };
+}
+
+const SERIES_PART_RE = /\b(?:parte|part|volumen|volume|vol|tomo|cap[ií]tulo|chapter)\.?\s*[-#:]?\s*(\d{1,3})\b|\((\d{1,3})\s*\/\s*\d{1,3}\)/i;
+
+/** (base de la serie, nº de parte); sin parte, (título normalizado, 0). */
+function seriesKey(title: string): { base: string; part: number } {
+  const match = SERIES_PART_RE.exec(title);
+  if (!match) return { base: normalizeMatchText(title), part: 0 };
+  const part = Number(match[1] ?? match[2]);
+  const before = title.slice(0, match.index).trim();
+  const after = title.slice(match.index + match[0].length).trim();
+  return { base: normalizeMatchText(before || after), part };
+}
+
+/**
+ * Las partes de una serie, juntas y en orden ascendente en la
+ * posición que ganó la primera: por puntuación/recencia salían
+ * 4-3-2-1. El resto conserva su orden.
+ */
+function orderSeriesGroups<T extends { group: SearchResultGroup }>(entries: T[]): T[] {
+  const series = new Map<string, T[]>();
+  for (const entry of entries) {
+    const { base, part } = seriesKey(entry.group.title);
+    if (part > 0) series.set(base, [...(series.get(base) ?? []), entry]);
+  }
+  const emitted = new Set<T>();
+  const ordered: T[] = [];
+  for (const entry of entries) {
+    if (emitted.has(entry)) continue;
+    const { base, part } = seriesKey(entry.group.title);
+    const members = part > 0 ? series.get(base) : undefined;
+    if (members && members.length > 1) {
+      for (const member of [...members].sort(
+        (a, b) => seriesKey(a.group.title).part - seriesKey(b.group.title).part,
+      )) {
+        ordered.push(member);
+        emitted.add(member);
+      }
+    } else {
+      ordered.push(entry);
+      emitted.add(entry);
+    }
+  }
+  return ordered;
 }
 
 export function partitionSearchResultGroups(
   groups: readonly SearchResultGroup[],
   query: string,
 ): { primary: SearchResultGroup[]; weak: SearchResultGroup[] } {
-  const termCount = searchQueryTermCount(query);
-  if (!termCount) return { primary: [...groups], weak: [] };
+  const terms = searchQueryTerms(query);
+  if (!terms.length) return { primary: [...groups], weak: [] };
   const ranked = groups.map((group, index) => {
     const scored = group.results.map((result, resultIndex) => ({
       result,
       resultIndex,
-      ...resultMatchTier(result, query, termCount),
+      ...resultMatchTier(result, query, terms),
     }));
     const best = scored.reduce(
       (acc, entry) => (entry.tier < acc.tier || (entry.tier === acc.tier && entry.matched > acc.matched) ? entry : acc),
-      scored[0] ?? { tier: 4, matched: 0 },
+      scored[0] ?? { tier: 5, matched: 0 },
     );
     const sortedResults = [...scored]
-      .sort((a, b) => a.tier - b.tier || b.matched - a.matched || a.resultIndex - b.resultIndex)
+      .sort((a, b) => a.tier - b.tier
+        || (a.result.chunk_index ?? 1_000_000_000)
+          - (b.result.chunk_index ?? 1_000_000_000)
+        || b.matched - a.matched
+        || a.resultIndex - b.resultIndex)
       .map((entry) => entry.result);
     return { group: { ...group, results: sortedResults }, index, tier: best.tier, matched: best.matched };
   });
-  const primary = ranked
-    .filter((entry) => entry.tier < 4)
-    .sort((a, b) => a.tier - b.tier || b.matched - a.matched || a.index - b.index)
-    .map((entry) => entry.group);
-  const weak = ranked.filter((entry) => entry.tier >= 4).map((entry) => entry.group);
+  // Entidad: un solo término que es el ticker de algún resultado o
+  // viene en mayúsculas como símbolo («ASTS»). Con identidad en la
+  // lista, la mención de pasada (texto/colección) se pliega.
+  const rawTerm = query.trim();
+  const entityQuery = terms.length === 1 && (
+    ranked.some((entry) => entry.tier === 0)
+    || /^[A-Z0-9][A-Z0-9.\-]{1,11}$/.test(rawTerm)
+  );
+  const hasIdentity = ranked.some((entry) => entry.tier <= 2);
+  const weakThreshold = entityQuery && hasIdentity ? 3 : 5;
+  const primary = orderSeriesGroups(
+    ranked
+      .filter((entry) => entry.tier < weakThreshold)
+      .sort((a, b) => a.tier - b.tier || b.matched - a.matched || a.index - b.index),
+  ).map((entry) => entry.group);
+  const weak = orderSeriesGroups(
+    ranked.filter((entry) => entry.tier >= weakThreshold),
+  ).map((entry) => entry.group);
   // Si todo es débil, plegarlo todo escondería la única respuesta:
   // se devuelve como principal y la UI lo pinta sin desplegable.
   if (!primary.length) return { primary: weak, weak: [] };
