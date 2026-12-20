@@ -368,19 +368,32 @@ def test_postgres_text_lane_matches_migration_gin_and_identity_lane_is_bounded()
         class dialect:
             name = "postgresql"
 
+    captured = []
+
+    class _Result:
+        def all(self):
+            return [(1, 0.5)]
+
     class _Db:
         bind = _Bind()
 
-    statement = UniversalSearchService._indexed_fts_with_identity(
+        def execute(self, statement):
+            captured.append(statement)
+            return _Result()
+
+    service = UniversalSearchService()
+    service._lane_rows_with_deadline = lambda db, lane, timeout: (captured.append(lane), ([(2, 0.7)], False))[1]
+    statement = service._indexed_fts_with_identity(
         select(KnowledgeChunk, KnowledgeDocument).join(KnowledgeDocument),
         KnowledgeChunk.content, [KnowledgeChunk.section_title, KnowledgeDocument.source_url],
         "capital fundnotes", _Db(), row_id=KnowledgeChunk.id,
     )
+    lanes = [str(x.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})) for x in captured]
+    assert len(lanes) == 2 and all("LIMIT 300" in lane for lane in lanes)
+    assert "to_tsvector('simple', coalesce(knowledge_chunks.content, '')) @@ " in lanes[0]
+    assert "CASE WHEN" in lanes[1] and "knowledge_documents.source_url" in lanes[1]
     sql = str(statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
-    assert "to_tsvector('simple', coalesce(knowledge_chunks.content, '')) @@ " in sql
-    assert "UNION ALL" in sql and sql.count("LIMIT 300") == 2
-    assert "CASE WHEN" in sql and "knowledge_documents.source_url" in sql
-    assert "GROUP BY" in sql and "max(" in sql
+    assert "fts_best" in sql
 
 
 def test_postgres_negation_prefilters_with_gin_but_verifies_both_columns_before_limits():
@@ -391,16 +404,30 @@ def test_postgres_negation_prefilters_with_gin_but_verifies_both_columns_before_
         class dialect:
             name = "postgresql"
 
+    captured = []
+
+    class _Result:
+        def all(self):
+            return [(1, 0.5)]
+
     class _Db:
         bind = _Bind()
 
-    statement = UniversalSearchService._indexed_fts_with_identity(
+        def execute(self, statement):
+            captured.append(statement)
+            return _Result()
+
+    service = UniversalSearchService()
+    service._lane_rows_with_deadline = lambda db, lane, timeout: (captured.append(lane), ([(2, 0.7)], False))[1]
+    service._indexed_fts_with_identity(
         select(KnowledgeChunk, KnowledgeDocument).join(KnowledgeDocument),
         KnowledgeChunk.content, [KnowledgeDocument.title], "capital -borrador", _Db(),
         row_id=KnowledgeChunk.id,
     )
-    sql = str(statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
-    body_lane, identity_lane = sql.split("UNION ALL", 1)
+    body_lane, identity_lane = [
+        str(x.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+        for x in captured
+    ]
     assert "to_tsvector('simple', coalesce(knowledge_chunks.content, '')) @@ CAST(nullif(nullif(querytree(" in body_lane
     for lane in (body_lane, identity_lane):
         predicate = lane.split("LIMIT 300", 1)[0]
