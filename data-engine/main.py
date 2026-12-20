@@ -860,25 +860,32 @@ def _probe_pool(settings) -> str:
             capacity = int(settings.db_pool_size) + int(settings.db_max_overflow)
         except Exception:  # noqa: BLE001 — settings de test sin esos campos
             capacity = None
-        oldest_held_s = 0.0
+        held = []
         try:
             from app.core.pool_probe import outstanding as _pool_outstanding
 
             held = _pool_outstanding()
-            oldest_held_s = held[0][0] if held else 0.0
         except Exception:  # noqa: BLE001 — sin sonda instalada no hay edades
-            oldest_held_s = 0.0
+            held = []
     except Exception as exc:  # noqa: BLE001 — el pool nunca tumba readiness
         return f"error:{type(exc).__name__}"
-    pressured = oldest_held_s > _POOL_PRESSURE_MAX_HELD_SECONDS or (
-        capacity is not None and checked_out >= capacity
-    )
-    if pressured:
-        logging.getLogger(__name__).warning(
-            "db pool pressure in readiness: %s checked out of %s; oldest held %.0fs",
+    oldest_held_s = held[0][0] if held else 0.0
+    at_capacity = capacity is not None and checked_out >= capacity
+    old_checkout = oldest_held_s > _POOL_PRESSURE_MAX_HELD_SECONDS
+    if at_capacity or old_checkout:
+        reason = "capacity+old_checkout" if at_capacity and old_checkout else (
+            "capacity" if at_capacity else "old_checkout"
+        )
+        # Uvicorn gestiona este logger aun cuando el root de la aplicacion
+        # no tiene handler. pool_probe solo conserva frames del propio codigo.
+        logging.getLogger("uvicorn.error.gerarai.pool").warning(
+            "db pool pressure in readiness: reason=%s checked_out=%s capacity=%s "
+            "oldest_held_s=%.0f oldest_checkouts=%s",
+            reason,
             checked_out,
             capacity if capacity is not None else "?",
             oldest_held_s,
+            " | ".join(f"{age:.0f}s {frame or '?'}" for age, frame in held[:3]) or "-",
         )
         return "error:pool_pressure"
     return "ok"
