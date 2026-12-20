@@ -10,6 +10,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.models import Company, MarketPrice, NewsEvent, PortfolioMoveDigest, Position
+from app.services.portfolio_digest_review import thesis_review_window
 from app.services.trading_sessions import missing_sessions
 
 VERSION = "current-holdings-adjusted-moves-v4"
@@ -135,11 +136,13 @@ def latest_digest(db: Session) -> dict:
         PortfolioMoveDigest.tenant_id == db.info["tenant_id"],
     ).order_by(desc(PortfolioMoveDigest.digest_date), desc(PortfolioMoveDigest.id)).limit(1))
     if digest is None:
-        return {"status": "sin datos", "items": [], "coverage": "sin datos"}
+        return {"status": "sin datos", "items": [], "coverage": "sin datos",
+                "thesis_review": thesis_review_window(db)}
     age = (datetime.now(UTC).date() - digest.digest_date).days
     return {"status": "obsoleto" if age > 4 else "disponible", "date": digest.digest_date.isoformat(),
             "generated_at": digest.generated_at.isoformat(), "version": digest.version,
             "coverage": digest.coverage, "items": digest.items,
+            "thesis_review": thesis_review_window(db),
             "universe": "posiciones actuales al generar el digest; no cartera histórica del día del cierre",
             "positions_sampled_at": digest.generated_at.isoformat(),
             "note": "Variación calculada con cierres ajustados; noticias relacionadas por fecha, no atribución causal; sin catalizador identificado."}

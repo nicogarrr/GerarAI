@@ -1056,7 +1056,20 @@
     "adjustedCloses": "Cierres ajustados: {previousDate} ({previous}) a {date} ({close}). Divisa no facilitada.",
     "missingSessions": "Fechas de mercado que faltan: {dates}. No se calculó la variación de una sesión.",
     "relatedNews": "Noticias relacionadas en la fecha del resumen",
-    "provenance": "El resumen incluye las posiciones largas al generarlo, no la cartera histórica. Las variaciones usan cierres ajustados y no representan ganancias ni pérdidas de la posición. Las noticias relacionadas no prueban la causa."
+    "provenance": "El resumen incluye las posiciones largas al generarlo, no la cartera histórica. Las variaciones usan cierres ajustados y no representan ganancias ni pérdidas de la posición. Las noticias relacionadas no prueban la causa.",
+    "thesisReview": {
+      "title": "Tesis por revisar",
+      "window": "Posiciones actuales · últimos {days} días hasta {end} UTC. Independiente de la sesión de mercado.",
+      "empty": "No se encontraron cruces pendientes con fuente verificable en esta ventana.",
+      "partialEmpty": "Búsqueda parcial: no se encontró ningún cruce verificable entre los avisos revisados. Puede haber más en la bandeja.",
+      "partial": "Búsqueda parcial: no se han revisado todos los avisos de la ventana.",
+      "precisionUnavailable": "El aviso marca un cruce de {metric}. Las cifras disponibles no permiten mostrar la comparación con precisión; consulta la fuente.",
+      "crossing": "Criterio cruzado: {metric}, {observed} {operator} {threshold}.",
+      "detected": "Detectado: {date} UTC.",
+      "published": "Documento publicado: {date} UTC.",
+      "source": "Ver documento oficial de {ticker}",
+      "limited": "Vista limitada a tres alertas; puede haber más en la bandeja."
+    }
   },
   "page": {
     "metaTitle": "Tu cartera",

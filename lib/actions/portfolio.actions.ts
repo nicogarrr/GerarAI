@@ -1403,6 +1403,27 @@ export type PortfolioMoveItem = {
     missing_sessions?: string[] | null;
 };
 
+export type PortfolioDigestThesisReview = {
+    window_start: string;
+    window_end: string;
+    window_days: number;
+    has_more: boolean;
+    scan_limited: boolean;
+    items: {
+        alert_id: number;
+        ticker: string;
+        triggered_at: string;
+        reason: 'official_filing_threshold_crossed';
+        metric: string;
+        observed: number;
+        operator: '<' | '<=' | '>' | '>=' | '==' | '!=';
+        threshold: number;
+        unit: string | null;
+        period: string | null;
+        source: { url: string; type: string; published_at: string | null };
+    }[];
+};
+
 /** Digest de movimientos de cartera: lo que se movio hoy y con que noticias. */
 export type PortfolioMovesDigest = {
     status: 'disponible' | 'obsoleto' | 'sin datos' | string;
@@ -1414,6 +1435,8 @@ export type PortfolioMovesDigest = {
     universe?: string | null;
     positions_sampled_at?: string | null;
     note?: string | null;
+    /** Ventana de tesis independiente del cierre; opcional para backends anteriores. */
+    thesis_review?: PortfolioDigestThesisReview;
 };
 
 /** GET /api/portfolio/moves: digest de movimientos de la cartera (solo lectura). */

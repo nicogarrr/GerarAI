@@ -1056,7 +1056,20 @@
     "adjustedCloses": "Adjusted closes: {previousDate} ({previous}) to {date} ({close}). No currency supplied.",
     "missingSessions": "Missing trading dates: {dates}. No one-session return was calculated.",
     "relatedNews": "Related news on the digest date",
-    "provenance": "The digest covers long positions held when it was generated, not historical holdings. Changes are based on adjusted closes, not position profit or loss. Related news does not establish a cause."
+    "provenance": "The digest covers long positions held when it was generated, not historical holdings. Changes are based on adjusted closes, not position profit or loss. Related news does not establish a cause.",
+    "thesisReview": {
+      "title": "Theses to review",
+      "window": "Current holdings · past {days} days through {end} UTC. Separate from the market session.",
+      "empty": "No pending breaches with a verifiable source were found in this window.",
+      "partialEmpty": "Partial search: no verifiable breaches were found among the alerts checked. There may be more in your inbox.",
+      "partial": "Partial search: not all alerts in this window were checked.",
+      "precisionUnavailable": "The alert reports a breach for {metric}. The available figures cannot show the comparison precisely; check the source.",
+      "crossing": "Threshold crossed: {metric}, {observed} {operator} {threshold}.",
+      "detected": "Detected: {date} UTC.",
+      "published": "Document published: {date} UTC.",
+      "source": "View official filing for {ticker}",
+      "limited": "This view shows up to three alerts; there may be more in your inbox."
+    }
   },
   "page": {
     "metaTitle": "Your portfolio",

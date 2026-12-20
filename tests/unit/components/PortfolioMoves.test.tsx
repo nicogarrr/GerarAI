@@ -10,8 +10,8 @@ const current: PortfolioMoveItem = {
     price_source: 'yfinance', previous_price_source: 'yfinance',
 };
 const digest = (over: Partial<PortfolioMovesDigest> = {}): PortfolioMovesDigest => ({ status: 'disponible', coverage: 'completa', date: current.date, items: [current], ...over });
-function view(value: PortfolioMovesDigest | null, error: string | null = null) {
-    return <LocaleProvider locale="en"><PortfolioMoves digest={value} error={error} /></LocaleProvider>;
+function view(value: PortfolioMovesDigest | null, error: string | null = null, locale: 'en' | 'es' = 'en') {
+    return <LocaleProvider locale={locale}><PortfolioMoves digest={value} error={error} /></LocaleProvider>;
 }
 
 describe('PortfolioMoves', () => {
@@ -61,4 +61,62 @@ describe('PortfolioMoves', () => {
         expect(screen.getAllByText(/Adjusted closes:/)).toHaveLength(1);
         expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['AAPL', 'ZERO', 'GAP']);
     });
+});
+
+const thesisReview: NonNullable<PortfolioMovesDigest['thesis_review']> = {
+    window_start: '2026-09-28T05:15:00+00:00', window_end: '2026-10-05T05:15:00+00:00', window_days: 7,
+    has_more: false, scan_limited: false,
+    items: [{
+        alert_id: 12, ticker: 'TSTUS', triggered_at: '2026-10-04T12:00:00+00:00',
+        reason: 'official_filing_threshold_crossed', metric: 'roic', observed: 0.06, operator: '<',
+        threshold: 0.08, unit: 'ratio', period: 'FY2026',
+        source: { url: 'https://www.sec.gov/Archives/edgar/data/1/report.htm', type: 'SEC', published_at: '2026-10-04T10:00:00+00:00' },
+    }],
+};
+
+describe('private portfolio thesis review', () => {
+    it('keeps the Friday close separate from the Monday review and the exact official source', () => {
+        render(view(digest({ date: '2026-10-02', status: 'obsoleto', thesis_review: thesisReview })));
+        expect(screen.getByText(/Session dated Oct 2, 2026/)).toBeVisible();
+        expect(screen.getByText(/past 7 days through Oct 5, 2026/)).toBeVisible();
+        expect(screen.getByText('Threshold crossed: ROIC, 6.00% < 8.00%.')).toBeVisible();
+        expect(screen.getByText(/Detected: Oct 4, 2026, 12:00 PM/)).toBeVisible();
+        expect(screen.getByText(/Document published: Oct 4, 2026, 10:00 AM/)).toBeVisible();
+        const link = screen.getByRole('link', { name: 'View official filing for TSTUS' });
+        expect(link).toHaveAttribute('href', thesisReview.items[0].source.url);
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+
+    it('does not turn missing price data or an older payload into a no-thesis-activity claim', () => {
+        const base = digest({ date: null, status: 'sin datos', items: [] });
+        const v = render(view(base));
+        expect(screen.queryByRole('heading', { name: 'Theses to review' })).not.toBeInTheDocument();
+        v.rerender(view({ ...base, thesis_review: { ...thesisReview, items: [] } }));
+        expect(screen.getByText(/No pending breaches with a verifiable source were found in this window/)).toBeVisible();
+        expect(screen.getByText(/No portfolio moves digest/)).toBeVisible();
+        v.rerender(view({ ...base, thesis_review: { ...thesisReview, items: [], scan_limited: true } }));
+        expect(screen.getByText(/Partial search: no verifiable breaches were found among the alerts checked/)).toBeVisible();
+        expect(screen.queryByText(/No pending breaches with a verifiable source were found in this window/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/This view shows up to three alerts/)).not.toBeInTheDocument();
+        v.rerender(view({ ...base, thesis_review: { ...thesisReview, has_more: true } }));
+        expect(screen.getByText(/This view shows up to three alerts/)).toBeVisible();
+        expect(screen.queryByText(/Partial search:/)).not.toBeInTheDocument();
+    });
+
+    it.each(['es', 'en'] as const)('preserves strict inequality and non-percentage inequality near the rounding limit in %s', (locale) => {
+        const roic = { ...thesisReview.items[0], observed: 0.079999 };
+        const dollars = { ...roic, alert_id: 13, metric: 'cash_flow', unit: 'USD', observed: 1000000.1, threshold: 1000000.2, operator: '!=' as const };
+        render(view(digest({ thesis_review: { ...thesisReview, items: [roic, dollars] } }), null, locale));
+        expect(screen.getByText(locale === 'es' ? /ROIC, 7,9999 % < 8 %/ : /ROIC, 7\.9999% < 8%/)).toBeVisible();
+        expect(screen.getByText(locale === 'es' ? /1\.000\.000,1 USD != 1\.000\.000,2 USD/ : /1,000,000\.1 USD != 1,000,000\.2 USD/)).toBeVisible();
+    });
+
+    it('does not print a false comparison when numeric precision has already been lost in the payload', () => {
+        const row = { ...thesisReview.items[0], observed: 0.08, threshold: 0.08 };
+        render(view(digest({ thesis_review: { ...thesisReview, items: [row] } })));
+        expect(screen.getByText(/The available figures cannot show the comparison precisely/)).toBeVisible();
+        expect(screen.queryByText(/8\.00% < 8\.00%/)).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'View official filing for TSTUS' })).toHaveAttribute('href', row.source.url);
+    });
+
 });
