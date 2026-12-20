@@ -99,9 +99,12 @@
 				header Content-Type text/html;*
 			}
 			handle_response @pub06_upstream_404 {
-				# Keep upstream security, referrer and build headers. Discard fields tied to the old body.
+				# This is a new response, not the upstream body or connection.
+				# Copy only the app's end-to-end security and build headers.
+				# Older Caddy versions can otherwise copy Connection/Keep-Alive
+				# and other hop-by-hop fields, which HTTP/2 rejects.
 				copy_response_headers {
-					exclude Content-Length Content-Encoding Content-Range Accept-Ranges Etag Last-Modified Link Digest Content-Digest Repr-Digest
+					include Content-Security-Policy Cross-Origin-Opener-Policy Permissions-Policy Strict-Transport-Security X-Content-Type-Options X-DNS-Prefetch-Control X-Frame-Options X-GerarAI-Build
 				}
 				route {
 					header {
