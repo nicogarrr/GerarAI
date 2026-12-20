@@ -1,8 +1,10 @@
 import { createPrivateKey, sign } from 'node:crypto';
 import type { BetterAuthOptions } from 'better-auth';
 import {
+    OAUTH_PROVIDER_IDS,
     resolveOAuthProviders,
     type OAuthProviderConfig,
+    type OAuthProviderId,
 } from '@/lib/auth/oauth-providers';
 
 /**
@@ -113,11 +115,26 @@ export function buildSocialProviders(
         : undefined;
 }
 
+/**
+ * Ids que las páginas de acceso pueden pintar: los proveedores que de
+ * verdad quedan registrados. Difiere de `configuredOAuthProviderIds`
+ * cuando las credenciales están completas pero no son utilizables (clave
+ * .p8 de Apple corrupta): pintar ese botón sería un botón muerto, porque
+ * `/sign-in/social` respondería que el proveedor no existe.
+ */
+export function usableOAuthProviderIds(
+    env: Record<string, string | undefined> = process.env,
+): OAuthProviderId[] {
+    const providers = buildSocialProviders(env);
+    if (!providers) return [];
+    return OAUTH_PROVIDER_IDS.filter((id) => id in providers);
+}
+
 /** Apple devuelve el callback con un POST cross-site desde su dominio. */
 export function oauthTrustedOrigins(
     env: Record<string, string | undefined> = process.env,
 ): string[] {
-    return resolveOAuthProviders(env).some((provider) => provider.id === 'apple')
+    return usableOAuthProviderIds(env).includes('apple')
         ? ['https://appleid.apple.com']
         : [];
 }
