@@ -1469,8 +1469,12 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
         groups.setdefault(find(index), []).append(row)
     representatives = []
     for group in groups.values():
+        # No hay que comparar estados ni relojes sin otras copias.
+        if len(group) == 1:
+            representatives.append(group[0])
+            continue
         states = {state_key(item) for item in group}
-        if len(group) > 1 and len(states) == 1 and None not in states:
+        if len(states) == 1 and None not in states:
             # Estado automático: manda la lectura más reciente, no la de
             # mayor severidad histórica (un nivel 4 de hace un mes no es
             # el estado de hoy si ayer bajó a nivel 1) ni una copia
