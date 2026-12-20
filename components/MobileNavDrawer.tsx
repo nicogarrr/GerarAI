@@ -84,7 +84,7 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
                         if ((event.target as HTMLElement).closest('a[href]')) closeDrawer();
                     }}
                 >
-                    <button type="button" className="mb-3 flex min-h-11 w-full shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-accent-ink hover:bg-surface-2" onClick={() => { closeDrawer(); openBrain(); }}>
+                    <button type="button" className="mx-2 mb-3 mt-2 flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-accent-ink hover:bg-surface-2" onClick={() => { closeDrawer(); openBrain(); }}>
                         <BrainGlassesIcon className="h-5 w-5" />{t('brain.name')}
                     </button>
                     {/* Zona desplazable con alto definido para la lista. */}

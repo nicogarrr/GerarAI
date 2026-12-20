@@ -1470,3 +1470,22 @@ html[data-touch="comfortable"] [data-slot="tabs-list"] {
         --shell-gutter: 2rem;
     }
 }
+
+/*
+ * Cabecera móvil 360-390 px: seis accesos táctiles en una fila
+ * (hamburguesa, logo, Cerebro, lupa, alertas y cuenta). Sus anchos en
+ * rem (min-w-11/w-11) crecen con el tamaño de letra de Ajustes: al
+ * 125 % cada acceso mide 55 px y 6 x 55 + huecos + margen superan
+ * los 360 px, empujando la cuenta fuera de pantalla; con tacto cómodo
+ * (min-width 52 px) pasa igual sin ampliar la letra. El ancho del
+ * acceso se fija en 48 px (el suelo táctil con dedo) solo bajo sm,
+ * donde la lupa es icono y no hay buscador ancho que proteger; el
+ * alto sigue creciendo con la letra y con tacto cómodo. Sin capa y
+ * tras la regla de tacto cómodo para ganarle en ancho, no en alto.
+ */
+@media (max-width: 639.98px) {
+    html .header-wrapper :is(button, a) {
+        width: 48px;
+        min-width: 48px;
+    }
+}

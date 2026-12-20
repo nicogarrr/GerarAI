@@ -22,9 +22,9 @@ export default async function Discover() {
   // mantiene; a partir de xl el tope es 1600 px, el mismo que `.container`
   // y que el esqueleto de la ficha de research.
   return (
-    <main id="content" className="mx-auto max-w-6xl xl:max-w-[1600px]">
+    <main id="content" className="mx-auto w-full min-w-0 max-w-6xl overflow-x-clip xl:max-w-[1600px]">
       <header className="mb-5 border-b border-gray-700/50 pb-4">
-        <h1 className="text-4xl font-bold tracking-tight text-gray-100">{t('discover.title')}</h1>
+        <h1 className="break-words text-4xl font-bold tracking-tight text-gray-100">{t('discover.title')}</h1>
       </header>
 
       <div className="mb-5 flex flex-col gap-3">

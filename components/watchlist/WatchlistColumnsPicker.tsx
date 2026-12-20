@@ -92,12 +92,16 @@ export default function WatchlistColumnsPicker() {
     };
 
     return (
-        <details className="relative" data-testid="watchlist-columns-picker">
+        {/* Móvil: details estático y desplegable a ancho de la fila
+            (el nav de la página es el relativo); anclado al resumen,
+            min-w-56 en rem con letra grande salía por la izquierda
+            a 360 px según dónde cayera el resumen en la fila. */}
+        <details className="relative max-sm:static" data-testid="watchlist-columns-picker">
             <style>{watchlistColumnsCss(visible)}</style>
             <summary className="flex min-h-11 cursor-pointer list-none items-center rounded px-2 py-2 text-sm font-medium text-gray-200 hover:text-gray-100">
                 {t('watchlist.page.columns.title')}
             </summary>
-            <div className="surface-elevated absolute right-0 z-10 mt-1 min-w-56 rounded-xl border border-gray-700/70 bg-surface-1/95 p-2 shadow-xl backdrop-blur-xl">
+            <div className="surface-elevated absolute right-0 z-10 mt-1 min-w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-700/70 bg-surface-1/95 p-2 shadow-xl backdrop-blur-xl max-sm:inset-x-0 max-sm:min-w-0 max-sm:max-w-none">
                 <p className="px-2 pb-2 text-xs text-gray-400">{t('watchlist.page.columns.hint')}</p>
                 {WATCHLIST_COLUMNS.map((column) => (
                     <label key={column} className="flex min-h-11 cursor-pointer items-center gap-3 rounded px-2 text-sm text-gray-200 hover:bg-gray-800/60">
