@@ -17,7 +17,8 @@ const MAX_ITEMS = 100;
  *  (las server actions de un cliente van en serie, medido en prod
  *  7-dic-2026). Formato de items: SYM:QUOTE separados por coma, con QUOTE
  *  vacío = sin listado resuelto (mismo formato de clave que el batching
- *  cliente); auth antes de leer parámetros. */
+ *  cliente); QUOTE '-' = sin listado verificado (null explícito: no
+ *  consultar ni resolver basics); auth antes de leer parámetros. */
 async function getHandler(request: NextRequest) {
     const timer = createServerTimer();
     await requireAuthenticatedUser();
@@ -32,7 +33,7 @@ async function getHandler(request: NextRequest) {
         const symbol = sep === -1 ? key : key.slice(0, sep);
         if (!symbol) continue;
         const quote = sep === -1 ? '' : key.slice(sep + 1);
-        items.push({ symbol, quoteSymbol: quote === '' ? undefined : quote });
+        items.push({ symbol, quoteSymbol: quote === '' ? undefined : quote === '-' ? null : quote });
         if (items.length >= MAX_ITEMS) break;
     }
     return sectionResponse(
