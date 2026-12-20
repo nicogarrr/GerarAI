@@ -213,7 +213,7 @@
       "other": "{count} documents match “{query}”."
     },
     "weakMatches": "{count} document(s) only related by topic",
-    "weakMatchesHint": "They do not contain the exact terms in author, title or text; they are folded so they do not cover direct matches."
+    "weakMatchesHint": "They are not by the author, title or company searched: they are only related by topic or mention the term in passing. They are folded so they do not cover direct matches."
   },
   "jobFeedback": {
     "timeout": "The extraction took too long. Try again.",
