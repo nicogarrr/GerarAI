@@ -388,10 +388,16 @@
     "testButton": "Probar {channel}",
     "testSending": "Enviando prueba…",
     "testDelivered": "Prueba entregada por {channel}.",
-    "testNotConfigured": "No se pudo enviar la prueba por {channel}.",
+    "testNotConfigured": "El canal {channel} no está configurado en el servidor: no se envió nada.",
     "testSkipped": "Sin destino propio verificado para {channel}: no se envió nada.",
     "testCooldown": "Ya se envió una prueba por {channel} hace poco; espera para repetirla.",
-    "testFailed": "La prueba por {channel} no se pudo entregar."
+    "testFailed": "La prueba por {channel} no se pudo entregar.",
+    "setupSummary": "Configurar esta instancia",
+    "setupTelegramMissing": "falta el bot en el servidor (TELEGRAM_ENABLED y el token del bot; el nombre público del bot permite vincular tu chat).",
+    "setupEmailMissing": "falta el envío SMTP en el servidor (servidor y remitente; con Gmail, una contraseña de aplicación, no la de la cuenta).",
+    "setupPushMissing": "faltan las claves VAPID en el servidor (WEB_PUSH_ENABLED, clave pública, clave privada y contacto VAPID).",
+    "setupGuide": "Guía oficial",
+    "setupTestHint": "Guarda la configuración en el servidor y recarga: el canal aparecerá aquí con su botón para probar que llega. Las claves no se pegan en esta pantalla."
   },
   "view": {
     "total": "{total} reglas",

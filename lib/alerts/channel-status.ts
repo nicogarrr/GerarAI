@@ -346,3 +346,44 @@ export function inactiveChannelReasons(summary: AlertChannelSummary): InactiveCh
             return labelKey ? [{ channel, reason: info.reason, labelKey, step: channelStep(channel, info.reason) }] : [];
         });
 }
+
+/**
+ * Qué falta EN EL SERVIDOR para que un canal externo pueda entregar,
+ * solo para el panel de Ajustes > Conexiones (el único sitio con
+ * controles de canal). Fuera de Ajustes esto sigue sin anunciarse:
+ * en Inicio, la bandeja y el formulario era ruido sin acción posible.
+ *
+ * Solo un false EXPLÍCITO cuenta como «falta configuración»: un dato
+ * ausente o una lectura fallida es «sin comprobar» y no se afirma que
+ * falte nada. Nunca incluye valores: solo qué pieza falta, para que
+ * quien administra la instancia sepa qué guardar en el servidor.
+ * - Telegram: bot operativo (TELEGRAM_ENABLED + token del bot).
+ * - Correo: SMTP con servidor y remitente (smtp_host_configured).
+ * - Push: WEB_PUSH_ENABLED + par VAPID y subject (web_push.is_configured,
+ *   que el backend resume en enabled + public_key).
+ */
+export type InstanceSetupStep = {
+    channel: 'telegram' | 'email' | 'push';
+    missingKey:
+        | 'alerts.deliveryChannels.setupTelegramMissing'
+        | 'alerts.deliveryChannels.setupEmailMissing'
+        | 'alerts.deliveryChannels.setupPushMissing';
+};
+
+export function instanceSetupSteps(
+    telegramConfigured: boolean | null | undefined,
+    delivery: DeliveryChannelsData | null,
+): InstanceSetupStep[] {
+    const steps: InstanceSetupStep[] = [];
+    if (telegramConfigured === false) {
+        steps.push({ channel: 'telegram', missingKey: 'alerts.deliveryChannels.setupTelegramMissing' });
+    }
+    if (delivery?.emailStatus?.smtp === false) {
+        steps.push({ channel: 'email', missingKey: 'alerts.deliveryChannels.setupEmailMissing' });
+    }
+    const push = delivery?.pushStatus;
+    if (push?.enabled === false || (push?.enabled === true && !push.public_key)) {
+        steps.push({ channel: 'push', missingKey: 'alerts.deliveryChannels.setupPushMissing' });
+    }
+    return steps;
+}
