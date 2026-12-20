@@ -101,7 +101,6 @@ def test_stdio_check_cuenta_sin_imprimir_metadatos_ni_clave(capsys):
 @pytest.mark.parametrize("listing", [
     503,
     {"jsonrpc": "2.0", "id": 2, "error": {"code": -32603, "message": "echo-clave-sintetica"}},
-    {"jsonrpc": "2.0", "id": 2, "result": {"tools": []}},
     {"jsonrpc": "2.0", "id": 2, "result": {"tools": ["not a tool"]}},
     {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "sin_esquema"}]}},
     {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "sin_tipo", "inputSchema": {}}]}},
@@ -132,12 +131,12 @@ def test_stdio_check_rechaza_ping_sin_envelope_y_no_intenta_listado(capsys):
 
     assert stdio.check("https://gerarai.es/api/mcp", "fixture", opener=opener) == 1
     captured = capsys.readouterr()
-    assert captured.out == "" and "ping MCP" in captured.err
+    assert captured.out == "" and "falló ping" in captured.err
 
 
 @pytest.mark.parametrize(("method", "expected_diagnostic"), [
-    ("ping", "No se pudo verificar el ping MCP."),
-    ("tools/list", "El ping MCP respondió, pero tools/list no devolvió herramientas utilizables."),
+    ("ping", "GerarAI MCP: falló ping:"),
+    ("tools/list", "GerarAI MCP: falló tools/list:"),
 ])
 @pytest.mark.parametrize("failure", [http.client.InvalidURL, http.client.IncompleteRead, RuntimeError])
 def test_stdio_check_controla_excepcion_de_sonda(method, expected_diagnostic, failure, capsys):

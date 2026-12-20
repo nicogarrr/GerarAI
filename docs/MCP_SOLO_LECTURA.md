@@ -76,14 +76,12 @@ GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_stdio.py --check
 # GerarAI MCP responde. Herramientas disponibles: N
 ```
 
-`--check` sale con código `0` solo si `ping` y `tools/list` devuelven una
-respuesta JSON-RPC válida y la lista incluye herramientas con esquema de
-entrada de tipo objeto. El conteo depende de los permisos de la clave. El
-chequeo solo imprime un mensaje fijo y el conteo; no muestra la URL, el texto
-remoto ni la clave. Si el servicio responde al ping pero no permite listar
-herramientas, sale con `1` y explica dónde falló en `stderr`. Lo mismo si el
-ping falla. Si no has configurado la clave, sale con `2`. No llama a ninguna
-herramienta.
+El diagnóstico hace `ping` y `tools/list` sin ejecutar herramientas. Sale con
+`0` si las dos respuestas son válidas, incluso si la lista autorizada está
+vacía. Solo imprime el conteo, no la URL ni el texto remoto. Si falla el
+transporte, la autenticación o una respuesta, sale con `1` e indica qué paso
+falló en stderr; si falta configurar la clave, sale con `2`. No reintenta
+automáticamente.
 
 ## Estado por defecto y permisos (fail-closed)
 
