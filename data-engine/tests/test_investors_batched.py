@@ -113,3 +113,33 @@ def test_most_bought_uses_batched_managers_and_keeps_tenant(db):
     assert set(by_cusip) == {"000000001", "000000003", "000000004"}
     assert by_cusip["000000001"]["buyers"][0]["change"] == "increased"
     assert by_cusip["000000001"]["value_usd"] == pytest.approx(25.0)
+
+
+def test_investor_route_transfers_one_summary_per_manager(db, monkeypatch):
+    from app.api.routes.investors import investors
+
+    _seed(db)
+    cik = next(inv.cik for inv in inv_mod.INVESTORS if inv.cik in inv_mod.REVIEWED_MANAGERS)
+    manager = db.query(FundManager).filter_by(cik=cik).one()
+    # Same filing date as current amendment: the greater accession wins.
+    db.add_all(
+        _holding(manager, "a-q2-z", Q2, date(2026, 9, 1), f"{i:09}", "2.50")
+        for i in range(1000)
+    )
+    db.commit()
+
+    execute = db.execute
+    transferred = []
+
+    def measure(statement, *args, **kwargs):
+        rows = execute(statement, *args, **kwargs)
+        if "manager_holdings" in str(statement):
+            rows = list(rows)
+            transferred.extend(rows)
+        return rows
+
+    monkeypatch.setattr(db, "execute", measure)
+    result = investors(db=db)
+    row = next(item for item in result["investors"] if item["cik"] == cik)
+    assert (row["positions"], row["value_usd_thousands"]) == (1000, 2500.0)
+    assert len(transferred) == 2  # managers a and c; b's latest period is empty
