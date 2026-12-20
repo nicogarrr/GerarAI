@@ -10,6 +10,8 @@ const { runWalkForwardBacktest, generateProPicksForStrategy, generateEnhancedPro
 vi.mock('@/lib/actions/propicks-backtest.actions', () => ({ runWalkForwardBacktest }));
 vi.mock('@/lib/actions/proPicks.actions', () => ({ generateProPicksForStrategy, generateEnhancedProPicksWithRun, getAvailableStrategies: async () => strategies }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistState: async () => ({ items: [] }) }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: navigate }) }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'es' }) }), headers: async () => new Headers() }));
 
 // Hijos pesados (cada uno con su propio test o sus propias server actions):
@@ -93,12 +95,20 @@ beforeEach(() => {
 });
 
 describe('ProPicksTabs', () => {
-    it('el deep link abre y renderiza la subvista DCA, no Selección IA', async () => {
-        generateEnhancedProPicksWithRun.mockResolvedValueOnce({ picks: [], passedCount: null });
-        render(await ProPicksPage({ searchParams: Promise.resolve({ tab: 'oportunidades' }) }));
-        expect(screen.getByRole('button', { name: 'Oportunidades DCA', pressed: true })).toBeVisible();
-        expect(await screen.findByText('vista-oportunidades-DCA')).toBeVisible();
-        expect(screen.getByTestId('picks')).not.toBeVisible();
+    it('el deep link DCA no espera la selección IA y abre otras vistas bajo demanda', async () => {
+        generateEnhancedProPicksWithRun.mockRejectedValueOnce(new Error('la lectura de picks no debe iniciarse'));
+        try {
+            render(await ProPicksPage({ searchParams: Promise.resolve({ tab: 'oportunidades' }) }));
+            expect(screen.getByRole('button', { name: 'Oportunidades DCA', pressed: true })).toBeVisible();
+            expect(await screen.findByText('vista-oportunidades-DCA')).toBeVisible();
+            expect(screen.queryByTestId('picks')).toBeNull();
+            expect(generateEnhancedProPicksWithRun).not.toHaveBeenCalled();
+            fireEvent.mouseDown(screen.getByRole('tab', { name: /Estrategia/ }), { button: 0 });
+            expect(navigate).toHaveBeenCalledWith('/?tab=estrategia', { scroll: false });
+            expect(generateProPicksForStrategy).not.toHaveBeenCalled();
+        } finally {
+            generateEnhancedProPicksWithRun.mockReset();
+        }
     });
 
     it.each([

@@ -31,11 +31,18 @@ it.each([
     [{ strategy: 'momentum' }, '/propicks?strategy=momentum'],
     [{ tab: 'backtest' }, '/propicks?tab=backtest'],
     [{ tab: 'picks', strategy: 'value' }, '/propicks?tab=picks'],
-    [{ tab: 'oportunidades', dcaQ: 'A&B', dcaPage: '2' }, '/propicks?tab=oportunidades&dcaPage=2&dcaQ=A%26B'],
     [{ tab: 'paper', ticker: 'BRK.B' }, '/propicks?tab=paper&ticker=BRK.B'],
     [{ tab: 'paper', ticker: ['AAA', 'BBB'], strategy: ['value', 'momentum'] }, '/propicks?tab=paper&ticker=AAA&ticker=BBB'],
     [{ tab: ['picks', 'backtest'], strategy: 'value', unrelated: 'secret-fixture' }, '/propicks'],
     [{ tab: 'estrategia', strategy: 'not-in-catalog' }, '/propicks?tab=estrategia'],
 ] as Array<[Record<string, string | string[]>, string]>)('keeps the supported read-only destination of a failed view, %o', async (query, href) => {
     await expect(retryHref(query)).resolves.toBe(href);
+});
+
+
+it('DCA directo no aplaza el radar por lecturas de otras vistas', async () => {
+    await expect(retryHref({ tab: 'oportunidades', dcaQ: 'A&B', dcaPage: '2' })).resolves.toBeUndefined();
+    expect(mocks.picks).not.toHaveBeenCalled();
+    expect(mocks.strategies).not.toHaveBeenCalled();
+    expect(mocks.watchlist).not.toHaveBeenCalled();
 });

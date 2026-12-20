@@ -59,23 +59,26 @@ export default async function ProPicksPage({ searchParams }: PageProps) {
     const { tab, strategy } = params;
     const [locale, t] = await Promise.all([getLocale(), getT()]);
     // El render inicial usa el run persistido: no consulta fuentes externas opcionales.
-    let initialResult: Awaited<ReturnType<typeof generateEnhancedProPicksWithRun>>;
-    let strategies: Awaited<ReturnType<typeof getAvailableStrategies>>;
+    const radarOnly = tab === 'oportunidades';
+    let initialResult: Awaited<ReturnType<typeof generateEnhancedProPicksWithRun>> | undefined;
+    let strategies: Awaited<ReturnType<typeof getAvailableStrategies>> = [];
     let watchlistItems: Array<{ symbol: string }> = [];
     try {
-        let watchlistState: { items: Array<{ symbol: string }> };
-        [initialResult, strategies, watchlistState] = await Promise.all([
-            generateEnhancedProPicksWithRun({
-                timePeriod: 'month',
-                limit: 20,
-                minScore: 70,
-                sector: 'all',
-                sortBy: 'score',
-            }, { includeSignalOverlays: false }),
-            getAvailableStrategies(),
-            getWatchlistState().catch(() => ({ items: [] as Array<{ symbol: string }>, unavailable: true })),
-        ]);
-        watchlistItems = watchlistState.items ?? [];
+        if (!radarOnly) {
+            let watchlistState: { items: Array<{ symbol: string }> };
+            [initialResult, strategies, watchlistState] = await Promise.all([
+                generateEnhancedProPicksWithRun({
+                    timePeriod: 'month',
+                    limit: 20,
+                    minScore: 70,
+                    sector: 'all',
+                    sortBy: 'score',
+                }, { includeSignalOverlays: false }),
+                getAvailableStrategies(),
+                getWatchlistState().catch(() => ({ items: [] as Array<{ symbol: string }>, unavailable: true })),
+            ]);
+            watchlistItems = watchlistState.items ?? [];
+        }
     } catch (error) {
         // Esta página es de las más frágiles cuando el motor importa: sin catch
         // el fallo subía al ErrorBoundary global.
@@ -90,11 +93,11 @@ export default async function ProPicksPage({ searchParams }: PageProps) {
     // La fecha mostrada es el corte de datos (as_of) del último run real del
     // embudo, nunca la hora de carga de la página (F49). Sin run completado
     // es null y la tarjeta lo dice en vez de inventar una fecha.
-    const generatedAt = initialResult.runAsOf ?? undefined;
+    const generatedAt = initialResult?.runAsOf ?? undefined;
     // El universo es del MISMO run que la fecha (ronda A11): /research
     // contaba «Todas 2.139» y ProPicks «Universo: 2.141» sin fecha, la
     // misma definición en momentos distintos. Sin run, sin cifra.
-    const universeSize = initialResult.universeSize ?? undefined;
+    const universeSize = initialResult?.universeSize ?? undefined;
 
     // El selector antiguo enlazaba solo ?strategy=. Admitimos ese formato
     // con un id conocido, sin desplazar una pestaña explícita (DCA, paper…).
@@ -139,10 +142,11 @@ export default async function ProPicksPage({ searchParams }: PageProps) {
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col overflow-x-clip">
             <ProPicksTabs
+                key={radarOnly ? 'radar-only' : 'full'} radarOnly={radarOnly}
                 headers={{ overview: header(false), dca: header(true) }}
-                initialTab={initialTab} initialStrategy={initialStrategy} strategies={strategies} initialPicks={initialResult.picks}
-                generatedAt={generatedAt} passedCount={initialResult.passedCount} universeSize={universeSize}
-                initialFollowedSymbols={initialFollowedSymbols} shared={initialResult.shared}
+                initialTab={initialTab} initialStrategy={initialStrategy} strategies={strategies} initialPicks={initialResult?.picks ?? []}
+                generatedAt={generatedAt} passedCount={initialResult?.passedCount} universeSize={universeSize}
+                initialFollowedSymbols={initialFollowedSymbols} shared={initialResult?.shared}
             />
         </main>
     );
