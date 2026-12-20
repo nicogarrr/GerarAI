@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 
 from jsonschema import Draft202012Validator
 
-from app.models import CashBalance, DcaSignalState, InvestmentPlan, NewsEvent, Position
+from app.models import CashBalance, DcaSignalState, InvestmentPlan, MarketPrice, NewsEvent, Position, ThesisVersion
 from tests.test_mcp_readonly import _user_key, call, client, db, seed, seed_cuenta  # noqa: F401
 
 
@@ -100,3 +100,35 @@ def test_dca_and_news_expose_distinct_dates_provenance_and_empty_results(db, mon
     assert filing["date"].startswith("2026-12-12T10:")
     recent = _query(c, token, schemas, "consultar_noticias_recientes", {"min_materiality": 100})
     assert [(row["ticker"], row["url"]) for row in recent["news"]] == [(None, None)]
+
+
+def test_valuation_documents_fraction_and_separates_historical_price_basis(db, monkeypatch):
+    company = seed(db)
+    seed_cuenta(db, company)
+    thesis = db.query(ThesisVersion).filter_by(tenant_id=1, company_id=company.id).one()
+    thesis.margin_of_safety = 0.25
+    db.add(MarketPrice(company_id=company.id, date=date(2026, 12, 15), close=915,
+                       quote_currency="GBp", source="yfinance"))
+    db.commit()
+
+    c = client(db, monkeypatch)
+    tool = "consultar_valoracion"
+    token = _user_key(db, ["valuation:read"])
+    schemas = _discover(c, token)
+    props = schemas[tool]["properties"]
+    for block, field in (("valuation_level", "margin"), ("thesis_scenarios", "margin_of_safety")):
+        assert "0.25 = 25 %" in props[block]["properties"][field]["description"]
+        assert "moneda" in props[block]["description"]
+    assert "no prueba" in props["currency"]["description"]
+    data = _query(c, token, schemas, tool, {"ticker": "SAN"})
+    assert data["currency"] == "EUR"
+    assert (data["latest_close"]["currency"], data["latest_close"]["date"]) == ("GBp", "2026-12-15")
+    assert (data["valuation_level"]["signal_date"], data["valuation_level"]["close"]) == ("2026-12-12", 8.25)
+    assert data["valuation_level"]["margin"] == 0.175
+    assert data["thesis_scenarios"]["margin_of_safety"] == 0.25
+    assert "currency" not in data["valuation_level"] and "currency" not in data["thesis_scenarios"]
+
+    forbidden = _user_key(db, ["watchlist:read"])
+    assert tool not in _discover(c, forbidden)
+    denied = call(c, "tools/call", {"name": tool, "arguments": {"ticker": "SAN"}}, token=forbidden)
+    assert denied.json()["error"]["code"] == -32602
