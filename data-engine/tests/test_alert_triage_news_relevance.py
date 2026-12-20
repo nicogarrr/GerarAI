@@ -262,7 +262,11 @@ def test_badge_y_lista_cuentan_lo_mismo_triado(db):
             message="m", fingerprint=f"fp-crit-{i}", channels=["in_app"],
             last_triggered_at=NOW - timedelta(hours=i + 1),
             metadata_={"source_url": f"https://example.com/hecho-{i}",
-                       "event_headline": f"Nvidia hecho grave número {i} confirmado"},
+                       "source_name": "Reuters",
+                       "event_headline": (
+                           "Nvidia recorta las previsiones de ingresos"
+                           if i == 0 else f"Nvidia hecho grave número {i} confirmado"
+                       )},
         ))
     # Duplicado del hecho 0 por otra regla + crítica sin evidencia.
     db.add(ResearchAlert(
@@ -283,9 +287,12 @@ def test_badge_y_lista_cuentan_lo_mismo_triado(db):
     count = open_alerts_count(db=db)
     listed = list_alerts(ticker=None, status=None, include_snoozed=False, limit=100, db=db)
     assert count.open == 6  # 5 hechos + 1 sin evidencia; duplicado plegado
-    assert count.critical == 1  # una por empresa
+    assert count.critical == 1  # solo el recorte explícito y verificado
     assert len(listed) == count.open
-    assert [a.severity for a in listed].count("critical") == count.critical
+    critical = [a for a in listed if a.severity == "critical"]
+    assert len(critical) == count.critical
+    assert critical[0].title.startswith("NVDA invalidación 0")
+    assert next(a for a in listed if a.title == "Alerta").severity not in {"critical", "high"}
     assert any((a.metadata or {}).get("grouped_count") == 1 for a in listed)
 
 
@@ -327,11 +334,17 @@ def test_relevancia_sin_doble_conteo_ni_cita_al_final():
         headline="Nintendo Switch 2 review: la consola que todos quieren",
         summary=relleno + "El chip es de Nvidia. Nvidia lo fabrica. Nvidia lo vende.",
     )
-    # Protagonista en el lead sí entra aunque el titular sea genérico.
-    assert company_is_relevant(
+    # Repetir un token desnudo no acredita identidad corporativa.
+    assert not company_is_relevant(
         "NVDA", "NVIDIA Corp",
         headline="Los chips de IA baten récords de demanda",
         summary="Nvidia lidera la demanda. Nvidia amplía capacidad. Nvidia firma acuerdos.",
+    )
+    # Protagonista inequívoca en el lead, incluso con titular genérico.
+    assert company_is_relevant(
+        "NVDA", "NVIDIA Corp",
+        headline="Los chips de IA baten récords de demanda",
+        summary="Nvidia Corp lidera la demanda. Nvidia amplía capacidad. Nvidia firma acuerdos.",
     )
     assert is_promotional_noise(
         headline="Nvidia stock: buy, sell or hold after earnings?", text="", source="",

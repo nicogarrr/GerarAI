@@ -64,10 +64,16 @@ def test_sindicacion_mismo_titular_y_dia_un_solo_hecho():
             created_at=NOW - timedelta(days=5),
         ),
     ]
-    result = triage(rows, NOW)
+    # Las dos copias tienen exactamente el mismo titular y timestamps.
+    assert rows[0].headline == rows[1].headline
+    assert rows[0].event_date == rows[1].event_date
+    assert rows[0].triggered_at == rows[1].triggered_at
+    assert rows[0].created_at == rows[1].created_at
+    result = triage(list(reversed(rows)), NOW)
     # Un representante por día; la copia antigua baja a alta por el
     # máximo de una crítica por empresa.
-    assert [row.id for row in result] == [2, 3]
+    # A igualdad de evidencia y hora, representa la primera copia.
+    assert [row.id for row in result] == [1, 3]
     assert result[0].grouped_count == 1
 
 
