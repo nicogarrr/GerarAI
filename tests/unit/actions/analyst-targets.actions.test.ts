@@ -13,6 +13,7 @@ vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () =
 
 import {
     ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS,
+    ANALYST_TARGETS_CONCURRENCY,
     ANALYST_TARGETS_REQUEST_TIMEOUT_MS,
 } from '@/lib/market/analyst-targets-budget';
 import {
@@ -170,5 +171,44 @@ describe('getListingAnalystTargetsBatch', () => {
         const out = await getListingAnalystTargetsBatch([{ symbol: 'AAA' }]);
         expect(getResearchCompanyBasics).toHaveBeenCalledWith('AAA');
         expect(out['AAA:']).toMatchObject({ status: 'available', mean: 10 });
+    });
+    it('la ráfaga del lote respeta el tope de consensos en vuelo y todas las filas entregan', async () => {
+        // Sin tope, un grupo de 12 (y varios grupos montando a la vez en
+        // cartera) lanzaba todas las lecturas contra el motor a la vez,
+        // compitiendo con monitor/métricas de la misma pantalla.
+        let inFlight = 0;
+        let maxInFlight = 0;
+        researchRequest.mockImplementation(async () => {
+            inFlight += 1;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            inFlight -= 1;
+            return { status: 'available', currency: 'USD', consensus: { mean: 10 }, rows: [{}] };
+        });
+        const items = Array.from({ length: 12 }, (_, i) => ({ symbol: `S${i}`, quoteSymbol: `S${i}` }));
+        const out = await getListingAnalystTargetsBatch(items);
+        expect(maxInFlight).toBeLessThanOrEqual(ANALYST_TARGETS_CONCURRENCY);
+        expect(maxInFlight).toBeGreaterThan(1);
+        expect(Object.values(out).every((row) => row?.status === 'available')).toBe(true);
+    });
+
+    // Último del fichero a propósito: las lecturas colgadas ocupan el
+    // limitador del módulo y no deben contaminar otros tests.
+    it('fila que agota su presupuesto en cola no lanza la lectura al llegar su turno', async () => {
+        vi.useFakeTimers();
+        researchRequest.mockImplementation(() => new Promise(() => {}));
+        const items = Array.from(
+            { length: ANALYST_TARGETS_CONCURRENCY + 2 },
+            (_, i) => ({ symbol: `Q${i}`, quoteSymbol: `Q${i}` }),
+        );
+        const pending = getListingAnalystTargetsBatch(items);
+        await vi.advanceTimersByTimeAsync(ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS);
+        const out = await pending;
+        // Solo salieron las que cabían en el tope; las de la cola
+        // resolvieron «no disponible» sin ocupar el backend.
+        expect(researchRequest).toHaveBeenCalledTimes(ANALYST_TARGETS_CONCURRENCY);
+        expect(Object.values(out).every(
+            (row) => row?.status === 'unavailable' && row?.noteCode === 'fetch_failed',
+        )).toBe(true);
     });
 });

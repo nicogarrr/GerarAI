@@ -41,7 +41,7 @@ import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
 import { formatPriceProvenance, priceSourceLabel } from '@/lib/market/price-provenance';
 import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
-import { WATCHLIST_ROW_BUDGET_MS, watchlistMonitorBudgetMs, withinBudget } from '@/lib/watchlist/read-budget';
+import { WATCHLIST_ROW_BUDGET_MS, WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS, watchlistMonitorBudgetMs, withinBudget } from '@/lib/watchlist/read-budget';
 import { marketCapGapReason, type MarketCapGapReason } from '@/lib/watchlist/market-cap-gap';
 import { emptyWatchlistEntry } from '@/lib/watchlist/entry-fallback';
 import New13fSection from '@/components/watchlist/New13fSection';
@@ -230,7 +230,12 @@ async function ThesisCoverageStream({ promise, formatNumber, t }: {
     formatNumber: Awaited<ReturnType<typeof getFormat>>['formatNumber'];
     t: Awaited<ReturnType<typeof getT>>;
 }) {
-    const result = await boundedSlot(promise);
+    // La cobertura tiene presupuesto propio (7 s, read-budget), no el de
+    // fila (3 s): cortarla a los 3 s declaraba «no disponible» una
+    // respuesta que llegaba a los 4-7 s con el backend cargado. El slot
+    // es streaming y no bloquea la tabla; margen de entrega como el
+    // monitor.
+    const result = await boundedSlot(promise, WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS + 500);
     // El timeout resuelve a null; la acción declara un error de lectura
     // mediante unavailable. Ambos deben poder recuperarse en la misma vista.
     if (!result?.coverage || result.unavailable) {
