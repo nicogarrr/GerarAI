@@ -158,9 +158,9 @@ def test_backfill_biblioteca_y_cero_indexados_no_quedan_al_final():
     assert order_backfill_candidates(candidates) == [
         ("knowledge", 2, 998),
         ("knowledge", 4, 50),
-        ("knowledge", 3, 120),
+        ("knowledge", 3, 40),   # presupuesto = faltantes, no total
         ("document", 1, 500),
-        ("document", 5, 80),
+        ("document", 5, 5),
     ]
 
 
