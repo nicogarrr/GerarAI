@@ -61,3 +61,15 @@ def test_probe_not_configured_never_calls_provider():
         result = probe_provider_key(SimpleNamespace(), 7, "fmp", client=client)
     assert result["status"] == "not_configured"
     assert client.calls == []
+
+
+def test_probe_eodhd_uses_api_token_query_not_bearer():
+    # EODHD autentica con ?api_token=<clave>; con Bearer la sonda daba
+    # 401/plan aunque la clave guardada fuera valida.
+    result, client = _probe(200, provider="eodhd")
+    assert result == {"provider_id": "eodhd", "status": "ok"}
+    url, headers, params = client.calls[0]
+    assert "Authorization" not in headers
+    assert params["api_token"] == "clave-secreta-1234"
+    assert params["fmt"] == "json"
+    assert url.endswith("/api/user")
