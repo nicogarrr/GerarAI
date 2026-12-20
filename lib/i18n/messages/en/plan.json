@@ -259,7 +259,7 @@
     "sell": "Sell",
     "shortfall": "At {monthly}/month the target would not be reached in {years} years: reaching it in that time would take {required}/month.",
     "onTrack": "At {monthly}/month the target would be reached in {years} years, within the {horizon}-year horizon.",
-    "noSavedPlan": "There is no saved plan yet: what follows is not your plan, it is a simulation to explore. Create your plan above to save your contribution, horizon and target weights.",
+    "noSavedPlan": "There is no saved plan yet: what follows is not your plan, it is a simulation to explore. Create your plan above to save contribution, horizon and target weights.",
     "simulationExample": "Unsaved simulation · example values",
     "simulationEdited": "Unsaved simulation · values not saved to your plan",
     "simulationSavedInputs": "Simulation using your saved contribution and horizon · spending, rate and return are unsaved assumptions",
