@@ -145,3 +145,52 @@ def test_overlay_sin_yahoo_se_presenta_fechado_con_su_fuente():
     assert out.status == "available" and out.session == "regular"
     assert out.price == 102.0 and out.change == pytest.approx(2.0)
     assert out.source == "Twelve Data (tu clave)"
+
+
+def test_rotar_o_borrar_la_clave_no_sirve_la_copia_anterior(monkeypatch):
+    keys = {"twelvedata": "td-vieja"}
+    _keys(monkeypatch, keys)
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.headers["Authorization"])
+        return httpx.Response(200, json={
+            "symbol": "AAPL", "currency": "USD", "close": "101.25",
+            "previous_close": "100", "timestamp": NOW - 3,
+        })
+
+    transport = httpx.MockTransport(handler)
+    assert asyncio.run(svc.fetch_byok_quote(None, 7, "AAPL", transport=transport)) is not None
+    # Clave corregida: no se sirve la copia de la anterior ni se espera
+    # a que caduque; se llama con la nueva.
+    keys["twelvedata"] = "td-nueva"
+    assert asyncio.run(svc.fetch_byok_quote(None, 7, "AAPL", transport=transport)) is not None
+    assert calls == ["apikey td-vieja", "apikey td-nueva"]
+    # Clave borrada: la copia cacheada deja de servirse al instante.
+    keys["twelvedata"] = None
+    assert asyncio.run(svc.fetch_byok_quote(None, 7, "AAPL", transport=transport)) is None
+    assert len(calls) == 2
+
+
+def test_dos_pestanas_mismo_tenant_una_sola_llamada(monkeypatch):
+    _keys(monkeypatch, {"twelvedata": "td-key"})
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json={
+            "symbol": "AAPL", "currency": "USD", "close": "101.25",
+            "previous_close": "100", "timestamp": NOW - 3,
+        })
+
+    transport = httpx.MockTransport(handler)
+
+    async def both():
+        return await asyncio.gather(
+            svc.fetch_byok_quote(None, 7, "AAPL", transport=transport),
+            svc.fetch_byok_quote(None, 7, "AAPL", transport=transport),
+        )
+
+    first, second = asyncio.run(both())
+    assert first is not None and first == second
+    assert len(calls) == 1  # un credito Twelve, no uno por pestana
