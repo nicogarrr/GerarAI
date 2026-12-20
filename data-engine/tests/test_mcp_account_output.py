@@ -1,4 +1,3 @@
-Found 1 error (1 fixed, 0 remaining).
 """Contrato de salida de cuenta, observado en MCP HTTP con SQLite."""
 import json
 from datetime import UTC, date, datetime
