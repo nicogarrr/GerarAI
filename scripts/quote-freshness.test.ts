@@ -36,7 +36,8 @@ test('lunes EN sesion: cierre del viernes es stale (la cache 429 >24h no cuela)'
 });
 
 test('tras el cierre: la sesion de hoy es close fechado', () => {
-    assert.equal(classifyQuoteKind(t('2026-10-02T19:30:00Z'), now('2026-10-02T21:00:00Z')), 'close');
+    assert.equal(classifyQuoteKind(t('2026-10-02T19:30:00Z'), now('2026-10-02T21:00:00Z')), 'stale');
+    assert.equal(classifyQuoteKind(t('2026-10-02T19:59:00Z'), now('2026-10-02T21:00:00Z')), 'close');
 });
 
 test('timestamp roto o futuro es stale', () => {

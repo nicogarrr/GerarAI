@@ -34,6 +34,8 @@ export interface RequestCacheOptions<T> {
      * nunca para datos de usuario donde servir viejo sería mentir.
      */
     staleSeconds?: number;
+    /** El cliente ya conserva su última foto y puede esperar la lectura pendiente. */
+    waitForRefresh?: boolean;
     /**
      * Fracción del TTL (0-1) a partir de la cual una lectura fresca dispara
      * el refresco en segundo plano antes de caducar (precálculo proactivo):
@@ -154,7 +156,7 @@ export class RequestCache {
                 this.touch(key, cached as CacheEntry<unknown>);
                 return cached.data;
             }
-            if (opts.staleSeconds && now < cached.retainUntil) {
+            if (!opts.waitForRefresh && opts.staleSeconds && now < cached.retainUntil) {
                 // Stale-while-revalidate: respuesta inmediata con el dato
                 // anterior y un único refresco de fondo (single-flight vía
                 // pendingRequests). Si el refresco falla o degrada, el

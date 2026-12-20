@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { researchRequest, requireAuthenticatedUser, invalidate } = vi.hoisted(() => ({
     researchRequest: vi.fn(),
@@ -441,6 +441,25 @@ describe('quickAddPosition', () => {
 });
 
 describe('refreshPortfolioHoldings: declara lo que SE ESCRIBIÓ', () => {
+    const close = Date.parse('2026-10-28T20:00:00Z') / 1000;
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-10-29T04:30:00Z'));
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+    });
+    it.each([undefined, close - 3600, close - 86400])('no graba una cotización sin cierre válido (%s)', async (t) => {
+        vi.stubEnv('FINNHUB_API_KEY', 'key');
+        vi.resetModules();
+        const mod = await import('@/lib/actions/portfolio.actions');
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ c: 151, t }) })));
+        const result = await mod.refreshPortfolioHoldings([{ symbol: 'AAPL' } as never]);
+        expect(result).toMatchObject({ ok: false, skipped: ['AAPL'] });
+        expect(researchRequest).not.toHaveBeenCalled();
+    });
     it('sin posiciones: resultado vacío y tranquilo, nunca un error (en prod se veía «motor no responde»)', async () => {
         await expect(refreshPortfolioHoldings([])).resolves.toEqual({ ok: true, updated: [], skipped: [], failed: [], holdings: [] });
         expect(researchRequest).not.toHaveBeenCalled();
@@ -458,7 +477,7 @@ describe('refreshPortfolioHoldings: declara lo que SE ESCRIBIÓ', () => {
         vi.resetModules();
         const mod = await import('@/lib/actions/portfolio.actions');
         vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-            if (String(url).includes('AAPL')) return { ok: true, json: async () => ({ c: 151 }) } as Response;
+            if (String(url).includes('AAPL')) return { ok: true, json: async () => ({ c: 151, t: close }) } as Response;
             return { ok: false } as Response;
         }));
         researchRequest.mockImplementation(async (path: string, opts?: { method?: string }) => {
@@ -470,6 +489,9 @@ describe('refreshPortfolioHoldings: declara lo que SE ESCRIBIÓ', () => {
         });
         const result = await mod.refreshPortfolioHoldings([{ symbol: 'AAPL' } as never, { symbol: 'MSFT' } as never]);
         expect(result).toMatchObject({ ok: true, updated: ['AAPL'], skipped: ['MSFT'], failed: [] });
+        expect(researchRequest).toHaveBeenCalledWith('/api/portfolio/prices', {
+            method: 'PATCH', body: JSON.stringify({ ticker: 'AAPL', price: 151, as_of: '2026-10-28' }),
+        });
         expect(invalidate).toHaveBeenCalled();
         vi.unstubAllGlobals();
     });
@@ -478,7 +500,7 @@ describe('refreshPortfolioHoldings: declara lo que SE ESCRIBIÓ', () => {
         process.env.FINNHUB_API_KEY = 'key';
         vi.resetModules();
         const mod = await import('@/lib/actions/portfolio.actions');
-        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ c: 151 }) } as Response)));
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ c: 151, t: close }) } as Response)));
         researchRequest.mockImplementation(async (path: string, opts?: { method?: string }) => {
             if (opts?.method === 'PATCH') return {};
             throw new Error('relectura caída');

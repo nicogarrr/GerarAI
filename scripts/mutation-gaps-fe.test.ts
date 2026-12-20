@@ -134,7 +134,7 @@ test('frescura: el viernes es día de sesión (cierre del jueves en sesión del 
 
 test('frescura: justo al cierre (16:00 ET) la sesión de hoy pasa a close', () => {
     assert.equal(classifyQuoteKind(t('2026-09-30T19:59:00Z'), now('2026-09-30T20:00:00Z')), 'close');
-    assert.equal(classifyQuoteKind(t('2026-09-30T13:30:00Z'), now('2026-09-30T20:00:00Z')), 'close');
+    assert.equal(classifyQuoteKind(t('2026-09-30T13:30:00Z'), now('2026-09-30T20:00:00Z')), 'stale');
 });
 
 test('frescura: tras el cierre, una cotización de AYER es stale (no un cierre válido)', () => {

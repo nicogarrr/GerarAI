@@ -141,18 +141,18 @@ describe('hora y cobertura por mercado', () => {
     it('avisa solo en la categoría sin cotizaciones y sale de ese estado al recuperar un precio', async () => {
         const data = snapshot(quote(0, now / 1000 - 45));
         render(<LiveMarketsPanel initial={data} />);
-        select('Acciones Europa');
+        await act(async () => { select('Acciones Europa'); });
         const panel = () => within(screen.getByRole('tabpanel'));
         expect(panel().getByRole('status')).toHaveTextContent('No hay datos disponibles ahora.');
         expect(panel().getByText(stock.symbol)).toBeInTheDocument();
         expect(screen.queryByText(/Proveedor de cotizaciones no disponible/)).toBeNull();
         select('Índices');
         expect(panel().queryByRole('status')).toBeNull();
-        select('Acciones Europa');
         read.mockResolvedValue({
             ...data,
             groups: [data.groups[0], { key: 'accion', quotes: [{ ...quote(0, now / 1000), ...stock }] }],
         });
+        await act(async () => { select('Acciones Europa'); });
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Actualizar ahora' })); });
         expect(screen.getByRole('tab', { name: 'Acciones Europa', selected: true })).toBeInTheDocument();
         expect(panel().queryByRole('status')).toBeNull();

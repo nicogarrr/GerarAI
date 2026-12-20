@@ -54,6 +54,16 @@ describe('createQuoteCache - aciertos y TTL', () => {
         expect(again.quote?.c).toBe(105);
     });
 
+    it('reconsulta al pasar de negociación a cierre dentro de los 20 segundos de caché', async () => {
+        const c = clock(Date.UTC(2026, 9, 28, 19, 59, 55));
+        const cache = createQuoteCache({ ttlMs: 20_000, now: c.now });
+        const fetcher = vi.fn(async () => ok(c.now()));
+        await cache.getQuote('MSFT', fetcher);
+        c.advance(6000);
+        await cache.getQuote('MSFT', fetcher);
+        expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+
     it('rechaza un símbolo vacío tras normalizar', () => {
         const cache = createQuoteCache();
         expect(() => cache.getQuote('   ', async () => fail())).toThrow(TypeError);
@@ -185,6 +195,40 @@ describe('createQuoteCache - fallos sin envenenar', () => {
         expect(cache.size()).toBe(0);
         expect(cache.failureSize()).toBe(0); // dato viejo no es fallo del proveedor: se reintenta enseguida
         expect(r.fetchFailed).toBe(false);
+    });
+
+    it('no cachea una cotización live que pasa a close antes de asentar y la siguiente lectura vuelve a pedir', async () => {
+        const preCloseMs = Date.UTC(2026, 9, 28, 19, 59, 30);
+        const c = clock(preCloseMs);
+        const cache = createQuoteCache({ now: c.now });
+        const q = quote(preCloseMs); // kind: 'live'
+        expect(classifyQuoteKind(q.t!, preCloseMs)).toBe('live');
+
+        let release!: (a: QuoteFetchAttempt) => void;
+        const fetcher = vi.fn()
+            .mockImplementationOnce(() => new Promise<QuoteFetchAttempt>((r) => { release = r; }))
+            .mockImplementationOnce(async () => ({
+                quote: { ...quote(preCloseMs, 102), kind: 'close' },
+                fetchFailed: false,
+                retryAfterSeconds: null,
+            }));
+
+        const pending = cache.getQuote('CLS', fetcher);
+        await Promise.resolve(); await Promise.resolve();
+        c.advance(30_000); // 16:00:00 ET: pasa de 'live' a 'close'
+        expect(classifyQuoteKind(q.t!, c.now())).toBe('close');
+
+        release({ quote: q, fetchFailed: false, retryAfterSeconds: null });
+        const first = await pending;
+        expect(first.fetchFailed).toBe(false);
+        expect(cache.size()).toBe(0);
+        expect(cache.failureSize()).toBe(0);
+
+        const second = await cache.getQuote('CLS', fetcher);
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(second.quote?.kind).toBe('close');
+        expect(second.quote?.c).toBe(102);
+        expect(cache.size()).toBe(1);
     });
 
     it('timeout: libera al llamador, aborta la señal y no cachea la respuesta tardía', async () => {

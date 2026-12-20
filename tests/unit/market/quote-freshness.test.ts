@@ -11,13 +11,17 @@ describe('classifyQuoteKind (EDT: 13:30-20:00 UTC)', () => {
     const now = utc(28, 16, 0); // miércoles 12:00 ET, sesión abierta
     it('sesión abierta: solo lo de esta sesión es live', () => {
         expect(classifyQuoteKind(sec(utc(28, 15, 59)), now)).toBe('live');
-        expect(classifyQuoteKind(sec(utc(28, 13, 30)), now)).toBe('live'); // justo a la apertura
+        expect(classifyQuoteKind(sec(utc(28, 13, 30)), utc(28, 13, 30))).toBe('live');
+        expect(classifyQuoteKind(sec(utc(28, 13, 30)), now)).toBe('stale');
+        expect(classifyQuoteKind(sec(now - 1_200_000), now)).toBe('live');
+        expect(classifyQuoteKind(sec(now - 1_201_000), now)).toBe('stale');
         expect(classifyQuoteKind(sec(utc(28, 13, 29)), now)).toBe('stale'); // un minuto antes de abrir
         expect(classifyQuoteKind(sec(utc(27, 19, 59)), now)).toBe('stale'); // caché de ayer servida hoy
     });
     it('tras el cierre: el dato de hoy es un cierre, el de ayer es stale', () => {
         const after = utc(28, 21, 0);
         expect(classifyQuoteKind(sec(utc(28, 19, 59)), after)).toBe('close');
+        expect(classifyQuoteKind(sec(utc(28, 15, 0)), after)).toBe('stale');
         expect(classifyQuoteKind(sec(utc(27, 19, 59)), after)).toBe('stale');
     });
     it('premercado de martes: vale el cierre de ayer, no el de anteayer', () => {
@@ -78,7 +82,7 @@ describe('sesión ET', () => {
 });
 
 describe('sanitizeFinnhubQuote / mapBackendYahooQuote', () => {
-    const now = utc(28, 16, 0);
+    const now = utc(28, 15, 5);
     it('acepta un quote fresco y conserva los campos; rechaza stale y vacíos', () => {
         const ok = sanitizeFinnhubQuote({ c: 10, d: 1, dp: 2, h: 11, l: 9, o: 9.5, pc: 9, t: sec(utc(28, 15, 0)) }, now);
         expect(ok).toMatchObject({ source: 'Finnhub', c: 10, pc: 9, kind: 'live' });

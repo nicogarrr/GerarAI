@@ -103,7 +103,7 @@ describe('live quote bounded work queue', () => {
         expect(payload.groups.map((group) => group.key)).toEqual(['accion']);
         expect(payload.groups.flatMap((group) => group.quotes).map((quote) => quote?.symbol)).toEqual(specs.map((spec) => spec.symbol));
         expect(payload.groups.flatMap((group) => group.quotes).map((quote) => quote?.price)).toEqual(specs.map((_, index) => index + 100));
-        expect(cacheRead).toHaveBeenCalledWith('live-markets:v4:accion', 55);
+        expect(cacheRead).toHaveBeenCalledWith('live-markets:v4:accion', 25);
         expect(authenticate).toHaveBeenCalledOnce();
     });
 

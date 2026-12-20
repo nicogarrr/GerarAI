@@ -244,6 +244,16 @@ describe('caché selectiva por pestaña', () => {
         expect(next.futuro).toBeUndefined();
     });
 
+    it('no retrocede la foto ni la operación de una fila al actualizar el grupo', () => {
+        const first = q('^GSPC');
+        const prev = seedLiveGroupsCache(foto(2000, 'indice', [first, q('^IXIC')]));
+        const older = { ...first, price: 99, timestamp: first.timestamp! - 60 };
+        expect(mergeLiveGroupsCache(prev, foto(1000, 'indice', [older]))).toEqual(prev);
+        const fresh = { ...q('^IXIC'), price: 150 };
+        const next = mergeLiveGroupsCache(prev, foto(3000, 'indice', [older, fresh]));
+        expect(next.indice?.quotes).toEqual([first, fresh]);
+    });
+
     it('una respuesta sin cotizaciones no pisa la foto buena', () => {
         const prev = seedLiveGroupsCache(foto(1000, 'indice', [q('^GSPC')]));
         expect(mergeLiveGroupsCache(prev, foto(2000, 'indice', [null]))).toBe(prev);

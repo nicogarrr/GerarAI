@@ -86,7 +86,7 @@ async function fetchGroup(group: { key: LiveQuoteKind; specs: LiveQuoteSpec[] })
  * los 212 símbolos de los cinco grupos. Un simbolo caido no tumba los
  * demas: llega null y la UI pinta N/D solo en su fila.
  */
-export async function getLiveMarketGroup(kind: LiveQuoteKind): Promise<LiveMarketsResult> {
+export async function getLiveMarketGroup(kind: LiveQuoteKind, waitForRefresh = false): Promise<LiveMarketsResult> {
     await requireAuthenticatedUser();
     // El argumento llega del cliente: solo grupos del catálogo, nada más.
     const group = LIVE_QUOTE_GROUPS.find((g) => g.key === kind);
@@ -100,6 +100,9 @@ export async function getLiveMarketGroup(kind: LiveQuoteKind): Promise<LiveMarke
     // crean entrada ni gastan una sola petición.
     return cachedFetch(`live-markets:v4:${group.key}`, () => fetchGroup(group), CACHE_TTL_SECONDS, {
         staleSeconds: 600,
+        // El panel visible tiene su copia. Tras caducar el TTL espera la
+        // actualización compartida en vez de ir un sondeo por detrás.
+        waitForRefresh: waitForRefresh === true,
         refreshAheadRatio: 0.8,
     });
 }

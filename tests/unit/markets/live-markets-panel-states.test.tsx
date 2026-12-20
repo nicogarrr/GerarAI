@@ -84,8 +84,8 @@ describe('estados del panel de mercados en directo', () => {
         fireEvent.click(screen.getByRole('tab', { name: 'Acciones Europa' }));
         // Solo ese grupo, una vez; el aviso llega tras el intento fallido.
         expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
-        expect(mocks.getLiveMarketGroup).toHaveBeenCalledWith('accion');
-        expect(await screen.findByText('No hay datos disponibles ahora. Se reintenta cada minuto.')).toBeInTheDocument();
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledWith('accion', true);
+        expect(await screen.findByText('No hay datos disponibles ahora. Se reintenta cada 30 segundos.')).toBeInTheDocument();
     });
 
     it('la caché selectiva sirve las pestañas frescas sin red al volver a ellas', async () => {
@@ -103,7 +103,7 @@ describe('estados del panel de mercados en directo', () => {
         });
         expect(screen.getByText(/10,00/)).toBeInTheDocument();
         expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
-        expect(mocks.getLiveMarketGroup).toHaveBeenCalledWith('accion');
+        expect(mocks.getLiveMarketGroup).toHaveBeenCalledWith('accion', true);
 
         // Volver a Índices (fresco) y otra vez a Acciones (fresco): cero red.
         await act(async () => {

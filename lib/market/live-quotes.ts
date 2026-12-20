@@ -973,7 +973,16 @@ export function mergeLiveGroupsCache(prev: LiveGroupsCache, result: LiveMarketsR
     if (!hasLiveQuotes(result)) return prev;
     const next: LiveGroupsCache = { ...prev };
     for (const group of result.groups) {
-        next[group.key] = { fetchedAt: result.fetchedAt, quotes: group.quotes };
+        const previous = prev[group.key];
+        if (!group.quotes.some(Boolean) || (previous && result.fetchedAt < previous.fetchedAt)) continue;
+        const quotes = group.quotes.map((quote, index) => {
+            const prior = previous?.quotes[index];
+            if (prior && quote && quote.symbol === prior.symbol && quote.currency === prior.currency
+                && quote.session === prior.session && prior.timestamp != null && quote.timestamp != null
+                && quote.timestamp < prior.timestamp) return prior;
+            return quote;
+        });
+        next[group.key] = { fetchedAt: result.fetchedAt, quotes };
     }
     return next;
 }

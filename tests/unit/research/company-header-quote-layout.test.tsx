@@ -136,6 +136,20 @@ it('an initial server quote uses the same slots and does not issue another initi
     expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it('al reconectar conserva la última operación si la siguiente lectura viene atrasada', async () => {
+    vi.useFakeTimers();
+    const view = render(<CompanyHeaderQuote snapshot={snapshot} compact />);
+    await respond(live);
+    await act(async () => {
+        vi.advanceTimersByTime(16_000);
+        window.dispatchEvent(new Event('online'));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await respond({ ...live, fetched_at: live.fetched_at + 16, timestamp: live.timestamp! - 60, price: 100 });
+    expect(screen.getByTestId('company-header-price-block')).toHaveTextContent('336,56');
+    view.unmount();
+});
+
 it('unmount aborts a pending read and does not publish its late response', async () => {
     const view = render(<CompanyHeaderQuote snapshot={snapshot} compact />);
     const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;

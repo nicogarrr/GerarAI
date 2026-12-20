@@ -42,6 +42,18 @@ function quoteSessionActive(quote: ExtendedQuote | null | undefined): boolean {
     return quote.price_session === 'overnight';
 }
 
+// Una lectura recién descargada puede traer una operación anterior. Al cambiar
+// de sesión sí puede corresponder volver al cierre regular.
+function latestReading(current: ExtendedQuote | null, next: ExtendedQuote): ExtendedQuote | null {
+    if (current && (next.fetched_at ?? 0) < (current.fetched_at ?? 0)) return current;
+    const valid = headerQuoteOrNull(next);
+    if (current && valid && current.listing_symbol === valid.listing_symbol
+        && current.currency === valid.currency && current.session === valid.session
+        && current.price_session === valid.price_session
+        && (valid.timestamp ?? 0) < (current.timestamp ?? 0)) return current;
+    return valid;
+}
+
 // Las métricas de la franja se identifican por su nombre en español (las
 // guardas leen esas filas); el texto visible sale de research.headerQuote.*.
 const METRIC_KEYS = {
@@ -120,7 +132,7 @@ export function CompanyHeaderQuote({
         // resucitar el precio que el proveedor acaba de retirar.
         setSeedIdentity({ ticker: requestTicker, fetchedAt: serverQuote.fetched_at ?? 0 });
         if ((serverQuote.fetched_at ?? 0) >= (quote?.fetched_at ?? 0)) {
-            setQuote(serverQuote);
+            setQuote(latestReading(quote, serverQuote));
             setSettled(true);
         }
     }
@@ -175,15 +187,18 @@ export function CompanyHeaderQuote({
                     cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
                 });
                 const value = response.ok ? await response.json() as ExtendedQuote : null;
-                if (value) activeSession = quoteSessionActive(value);
+                // Un fallo o una respuesta sin precio no deben dejar la ficha
+                // esperando media hora si acaba de abrir el mercado.
+                activeSession = !value || value.status === 'unavailable' || quoteSessionActive(value);
                 if (!disposed) {
                     // HTTP fallido = error transitorio: se conserva el último
                     // precio fechado (ver catch). Respuesta válida manda,
                     // incluido su «unavailable» explícito.
-                    if (value) setQuote(headerQuoteOrNull(value));
+                    if (value) setQuote(current => latestReading(current, value));
                     setSettled(true);
                 }
             } catch {
+                activeSession = true;
                 if (!disposed) {
                     // Un error transitorio (arranque frío del motor) no borra
                     // el último precio bueno: su etiqueta ya lo fecha con su
@@ -210,11 +225,13 @@ export function CompanyHeaderQuote({
         }, 20_000);
         const onVisibility = () => { if (document.visibilityState === 'visible') void refresh(); };
         document.addEventListener('visibilitychange', onVisibility);
+        window.addEventListener('online', onVisibility);
         return () => {
             disposed = true;
             controller.abort();
             window.clearInterval(interval);
             document.removeEventListener('visibilitychange', onVisibility);
+            window.removeEventListener('online', onVisibility);
         };
     }, [requestTicker, recoverListing]);
     useEffect(() => {

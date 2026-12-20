@@ -29,20 +29,20 @@
         "changeBase": "vs cierre {date}",
         "undatedPrice": "Sin fecha del proveedor: no se muestra como precio actual",
         "updatedAt": "Actualizado a las {time} (hora de Madrid) · Yahoo Finance",
-        "lastFailed": " · la última actualización falló; se reintenta cada minuto",
+        "lastFailed": " · la última actualización falló; se reintenta cada 30 segundos",
         "refresh": "Actualizar ahora",
-        "groupEmpty": "No hay datos disponibles ahora. Se reintenta cada minuto.",
+        "groupEmpty": "No hay datos disponibles ahora. Se reintenta cada 30 segundos.",
         "searchLabel": "Buscar en esta lista de mercados",
         "searchPlaceholder": "Buscar por nombre o símbolo…",
         "searchEmpty": "Sin resultados para «{query}» en esta lista.",
-        "footer": "Yahoo Finance, salvo EUR/USD: referencia diaria del BCE (Frankfurter · tipos BCE). Hora del proveedor en Madrid. Un dato antiguo puede deberse al cierre del mercado o a un retraso de la fuente. El panel se actualiza cada minuto. No son datos oficiales de mercado ni sirven para operar con garantías.",
+        "footer": "Yahoo Finance, salvo EUR/USD: referencia diaria del BCE (Frankfurter · tipos BCE). Hora del proveedor en Madrid. Un dato antiguo puede deberse al cierre del mercado o a un retraso de la fuente. Con la pestaña visible se consulta cada 30 segundos. La frecuencia del proveedor puede variar. No son datos oficiales de mercado ni sirven para operar con garantías.",
         "tableCaption": "Cotizaciones: {group}",
         "columns": {
             "instrument": "Instrumento",
             "price": "Precio",
             "change": "Cambio"
         },
-        "providerUnavailable": "Proveedor de cotizaciones no disponible. Se reintenta cada minuto.",
+        "providerUnavailable": "Proveedor de cotizaciones no disponible. Se reintenta cada 30 segundos.",
         "instruments": {
             "000001ss": "Shanghai Composite",
             "399001sz": "Shenzhen Component",
@@ -260,7 +260,7 @@
     },
     "metaTitle": "Mercados",
     "metaDescription": "Índices, futuros, acciones del IBEX 35, materias primas y divisas con la hora que informa la fuente y la antigüedad de cada cotización.",
-    "pageDescription": "Índices, futuros, acciones, materias primas y divisas, actualizado cada minuto.",
+    "pageDescription": "Índices, futuros, acciones, materias primas y divisas, actualizado cada 30 segundos.",
     "quote": {
         "pre": "Premercado",
         "post": "Post-cierre",

@@ -19,7 +19,7 @@ const { createQuoteCache, combineAbortSignals } = await import('../lib/market/qu
 // @ts-expect-error TS5097
 const { classifyQuoteKind } = await import('../lib/market/quote-freshness.ts');
 
-const T0 = 1_760_000_000_000; // reloj fijo de fixture (ms epoch)
+const T0 = Date.parse('2026-10-28T15:00:00Z'); // sesión regular de Nueva York
 const SEC = 1000;
 
 /** Cotización saneada mínima con t (segundos) configurable. */
@@ -58,19 +58,10 @@ describe('caché de cotizaciones públicas', () => {
     });
 
     it('revalidación por reloj: una cotización que cruza a stale DENTRO del TTL se descarta y se repide', async () => {
-        // Frontera real con el clasificador de verdad: quote fija no-stale
-        // en t0 que pasa a stale al avanzar el reloj (apertura de sesión).
-        const qT = Math.floor(T0 / SEC) - 12 * 3600;
-        let boundary: number | null = null;
-        for (let probe = T0; probe < T0 + 10 * 86_400_000; probe += 5 * 60_000) {
-            const before = classifyQuoteKind(qT, probe);
-            const after = classifyQuoteKind(qT, probe + 5 * 60_000);
-            if (before !== 'stale' && after === 'stale') {
-                boundary = probe + 5 * 60_000;
-                break;
-            }
-        }
-        assert.ok(boundary !== null, 'la fixture necesita una frontera de sesión en 10 días');
+        const qT = Math.floor(T0 / SEC) - 10 * 60;
+        const boundary = T0 + 10 * 60_000;
+        assert.equal(classifyQuoteKind(qT, boundary), 'live');
+        assert.equal(classifyQuoteKind(qT, boundary + SEC), 'stale');
         const { cache, fetcher, calls, advance } = rig(async () => ok(qT));
         advance(boundary - 10_000 - T0); // 10 s antes de la frontera
         const r1 = await cache.getQuote('S', fetcher);
