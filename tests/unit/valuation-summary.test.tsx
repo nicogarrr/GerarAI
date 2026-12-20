@@ -112,14 +112,17 @@ describe('shared valuation', () => {
     expect(document.body.textContent).not.toContain('2.700');
     expect(document.body.textContent).not.toContain('33,75');
     expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
-    fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
-    expect(screen.getByText(/cuarentena/)).toBeInTheDocument();
+    // Motivo visible sin abrir la (i): la cuarentena se lee en la tarjeta.
+    expect(screen.getByTestId('valuation-fair-value-reason').textContent).toMatch(/cuarentena/);
   });
   it('extremo publicable: titular capado >5× como la fila, sin cifra ni múltiplo precisos', () => {
     render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, value: 2700, publishable: true } }} quote={quote} />);
     expect(screen.getByTestId('valuation-fair-value-capped').textContent).toMatch(/>5×/);
     expect(screen.getByTestId('valuation-fair-value-sanity').textContent).toMatch(/>5×/);
     expect(document.body.textContent).not.toContain('33,8');
+    // Ni la cifra precisa en el title del titular capado.
+    expect(screen.getByTestId('valuation-fair-value-capped').getAttribute('title')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('2.700');
     expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
   });
   it('extremo publicable sin precio: el ratio de origen capa igual (watchlist)', () => {
