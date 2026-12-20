@@ -366,7 +366,8 @@ export function fairValueGapAbsenceReason(
 }
 
 /**
- * Cobertura de valor justo PUBLICABLE con denominador único y declarado,
+ * Cobertura de valor justo con denominador único y declarado: titular
+ * con cifra enseñada (withValue) y subconjunto publicable vigente,
  * para que Cartera e Inicio cuenten lo mismo: símbolos únicos de posiciones
  * abiertas (cantidad distinta de cero —un corto también es posición— o sin
  * cantidad registrada), sin caja y sin contar dos veces las filas duplicadas
@@ -385,7 +386,7 @@ export function fairValueGapAbsenceReason(
 export function fairValueCoverage(
     holdings: readonly { symbol: string; quantity?: number | null }[],
     fairValues: Record<string, HoldingFairValue> | null | undefined,
-): { withFairValue: number; total: number; missing: string[]; indicative: string[] } {
+): { withFairValue: number; withValue: number; total: number; missing: string[]; indicative: string[] } {
     const symbols = [...new Set(
         holdings
             .filter((holding) => holding.quantity === undefined || holding.quantity === null
@@ -395,5 +396,11 @@ export function fairValueCoverage(
     const publishable = (symbol: string): boolean => isPublishableFairValue(fairValues?.[symbol]);
     const missing = symbols.filter((symbol) => !publishable(symbol));
     const indicative = symbols.filter((symbol) => fairValues?.[symbol] && !publishable(symbol));
-    return { withFairValue: symbols.length - missing.length, total: symbols.length, missing, indicative };
+    // withValue = posiciones con cifra canónica enseñada en su fila (la
+    // misma que la ficha), publicable u orientativa etiquetada. El titular
+    // cuenta eso: «0 de 7» con 5 orientativos visibles era falso frente a
+    // la ficha que sí valora; lo publicable vigente va en withFairValue y
+    // lo orientativo se declara aparte, nunca como señal.
+    const withValue = symbols.filter((symbol) => fairValues?.[symbol]).length;
+    return { withFairValue: symbols.length - missing.length, withValue, total: symbols.length, missing, indicative };
 }
