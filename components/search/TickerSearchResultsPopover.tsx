@@ -29,6 +29,12 @@ type Props = {
     onChoose: (stock: StockWithWatchlistStatus) => void;
 };
 
+// La opción puede aún no existir al pulsar una flecha que abre el
+// portal. Desplazarla al montar mantiene visible la selección por teclado.
+function revealActiveOption(option: HTMLButtonElement | null) {
+    option?.scrollIntoView({ block: 'nearest' });
+}
+
 export default function TickerSearchResultsPopover({ anchorRef, open, onOpenChange, dropdownSide, listMaxHeight, listId, results, active, disabled, disabledSymbols, onChoose }: Props) {
     const ti = useT();
     const locale = useLocale();
@@ -46,6 +52,7 @@ export default function TickerSearchResultsPopover({ anchorRef, open, onOpenChan
                         <button
                             key={`${stock.symbol}-${index}`}
                             type="button"
+                            ref={open && active === index ? revealActiveOption : undefined}
                             id={`${listId}-${index}`}
                             role="option"
                             tabIndex={-1}
