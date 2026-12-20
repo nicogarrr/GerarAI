@@ -233,8 +233,9 @@ def _epub_citations(db: Session, claims: list[Claim]) -> list[str]:
                 locator += f" · chunk:{row.document_chunk_id}"
             if row.source_url:
                 locator += f" · {row.source_url}"
+            verification = " · afirmación sin verificar" if claim.status == "unverified" else ""
             citations.append(
-                f"{claim.statement} [claim:{claim.id} → {locator} · {row.evidence_type} · {row.source_tier}]"
+                f"{claim.statement} [claim:{claim.id} → {locator} · {row.evidence_type} · {row.source_tier}{verification}]"
             )
     return citations
 

@@ -28,7 +28,15 @@ from sqlalchemy.pool import StaticPool
 
 import main
 from app.core.database import Base, get_db
-from app.models import Claim, Company, FundamentalModelVersion, Tenant, ThesisSection, ThesisVersion
+from app.models import (
+    Claim,
+    ClaimEvidence,
+    Company,
+    FundamentalModelVersion,
+    Tenant,
+    ThesisSection,
+    ThesisVersion,
+)
 from app.services.thesis_epub_service import (
     DISCLAIMER_ES,
     EPUB_MIMETYPE,
@@ -336,6 +344,39 @@ def test_epub_endpoint_devuelve_descarga_valida(client):
 
     citas = _chapter_raw(response.content, "citas.xhtml")
     assert "margen de intereses" in citas
+
+
+def test_epub_declara_afirmacion_sin_verificar_aunque_tenga_fuente_primaria(client):
+    db = next(main.app.dependency_overrides[get_db]())
+    supported = db.scalar(select(Claim).where(Claim.status == "verified"))
+    assert supported is not None
+    disputed = Claim(
+        company_id=supported.company_id,
+        thesis_version_id=supported.thesis_version_id,
+        statement="La cifra de ventas aún no concilia.",
+        status="unverified",
+        materiality_score=8,
+    )
+    db.add(disputed)
+    db.flush()
+    db.add_all([
+        ClaimEvidence(
+            claim_id=claim.id, evidence_type="supports", summary="Documento sintético",
+            source_url=f"https://example.test/{location}", source_tier="primary",
+        )
+        for claim, location in [(supported, "confirmed"), (disputed, "disputed")]
+    ])
+    db.commit()
+
+    response = client.get("/api/thesis/SAN/epub")
+    assert response.status_code == 200
+    cites = _chapter_raw(response.content, "citas.xhtml")
+    disputed_row = re.search(r"<li>[^<]*https://example\.test/disputed[^<]*</li>", cites)
+    supported_row = re.search(r"<li>[^<]*https://example\.test/confirmed[^<]*</li>", cites)
+    assert disputed_row and supported_row
+    assert "primary" in disputed_row[0]
+    assert "afirmación sin verificar" in disputed_row[0]
+    assert "afirmación sin verificar" not in supported_row[0]
 
 
 def test_epub_publicado_elige_la_misma_version_que_el_memo_y_no_el_borrador(client):
