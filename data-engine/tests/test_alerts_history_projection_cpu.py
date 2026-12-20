@@ -78,11 +78,39 @@ def test_history_avoids_unused_triage_but_preserves_scoped_pages(monkeypatch):
         assert [row.title for row in later.items] == [f"Price condition {n}" for n in range(4, -1, -1)]
         assert later.offset == 20
         assert all(row.fingerprint != "history-102" for row in (*first.items, *later.items))
-    # Each projection evaluates its two-copy story, not the 24 distinct
-    # non-news alerts on either page.
-    assert group_sizes == [2, 2]
-    assert observed[("_story_signature", "tracked_news")] == 4
-    for name in ("_story_signature", "_direction_cap", "_genre_cap", "_evidence"):
-        assert not observed[(name, "price_above")], observed
-    # Severity and clustered direction still evaluate the news path.
-    assert observed[("_genre_cap", "tracked_news")] == 14
+        # Una segunda lectura relee SQL, pero no vuelve a reevaluar el relato.
+        assert group_sizes == [2]
+        assert observed[("_story_signature", "tracked_news")] == 2
+
+        # Navegar no ignora cambios editoriales ni de estado en la BD viva.
+        changed = db.query(ResearchAlert).filter_by(fingerprint="history-100").one()
+        changed.status = "resolved"
+        db.commit()
+        new_history = alert_inbox(limit=10, offset=0, priority_only=False, db=db)
+        assert new_history.total == 25
+        assert new_history.open_count.open == 0
+        assert group_sizes == [2, 2]
+
+        for name in ("_story_signature", "_direction_cap", "_genre_cap", "_evidence"):
+            assert not observed[(name, "price_above")], observed
+
+        db.info["tenant_id"] = other.id
+        foreign = alert_inbox(limit=10, offset=0, priority_only=False, db=db)
+        assert foreign.total == 1
+        assert foreign.items[0].fingerprint == "history-102"
+
+
+
+def test_history_expiry_is_bounded_by_snooze_and_age_transitions():
+    from app.api.routes.alerts import _history_next_boundary
+    from app.services.alert_triage import CRITICAL_MAX_AGE, TriageRow
+
+    now = datetime(2026, 12, 20, 20, tzinfo=UTC)
+    row = TriageRow(
+        id=1, severity="critical", status="snoozed", alert_type="tracked_news", title="Example",
+        event_date=now - CRITICAL_MAX_AGE + timedelta(seconds=5),
+        snoozed_until=now + timedelta(seconds=2),
+    )
+    assert _history_next_boundary([row], now) == now + timedelta(seconds=2)
+    assert _history_next_boundary([row], now + timedelta(seconds=2)) == now + timedelta(seconds=2)
+    assert _history_next_boundary([row], now + timedelta(seconds=3)) == now + timedelta(seconds=5)
