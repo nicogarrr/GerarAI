@@ -44,3 +44,18 @@ describe('ThesisNarrativePager (lectura por capítulos en móvil)', () => {
     expect(view.container).toBeEmptyDOMElement();
   });
 });
+
+import { LocaleProvider } from '@/lib/i18n/client';
+
+it.each(['es', 'en'] as const)('announces only the selected section and keeps selector focus (%s)', (locale) => {
+    render(<LocaleProvider locale={locale}><ThesisNarrativePager sections={sections} /></LocaleProvider>);
+    const toc = screen.getByRole('combobox');
+    const status = screen.getByRole('status');
+    expect(status).toHaveAttribute('aria-atomic', 'true');
+    expect(status).toHaveTextContent('Negocio — 1/3');
+    toc.focus();
+    fireEvent.change(toc, { target: { value: '1' } });
+    expect(status).toHaveTextContent('Riesgos — 2/3');
+    expect(status).not.toHaveTextContent('Valoración');
+    expect(toc).toHaveFocus();
+});

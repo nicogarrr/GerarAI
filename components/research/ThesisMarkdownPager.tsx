@@ -59,7 +59,10 @@ export default function ThesisMarkdownPager({ pages }: { pages: MemoPage[] }) {
             <option key={entry.id} value={i}>{i + 1}. {entry.title}</option>
           ))}
         </select>
-        <span className="shrink-0 text-xs tabular-nums text-gray-500">{safeIndex + 1}/{pages.length}</span>
+        <span aria-hidden="true" className="shrink-0 text-xs tabular-nums text-gray-500">{safeIndex + 1}/{pages.length}</span>
+        <span role="status" aria-atomic="true" className="sr-only">
+          {page.title} — {safeIndex + 1}/{pages.length}
+        </span>
         <Button aria-label={t('research.memoPager.next')} disabled={safeIndex === pages.length - 1} onClick={() => go(safeIndex + 1)} size="icon" type="button" variant="outline">
           <ChevronRight className="h-4 w-4" />
         </Button>

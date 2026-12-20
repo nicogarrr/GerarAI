@@ -87,8 +87,11 @@ export default function ThesisNarrativePager({ sections }: { sections: ReadingSe
             </option>
           ))}
         </select>
-        <span className="shrink-0 text-sm tabular-nums text-gray-400">
+        <span aria-hidden="true" className="shrink-0 text-sm tabular-nums text-gray-400">
           {safeIndex + 1}/{sections.length}
+        </span>
+        <span role="status" aria-atomic="true" className="sr-only">
+          {section.titulo} — {safeIndex + 1}/{sections.length}
         </span>
         <Button
           aria-label={t('research.memoPager.next')}

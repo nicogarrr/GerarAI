@@ -67,3 +67,18 @@ describe('Memo pager section navigation', () => {
         for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled();
     });
 });
+
+import { LocaleProvider } from '@/lib/i18n/client';
+
+it.each(['es', 'en'] as const)('announces only the selected section and keeps selector focus (%s)', (locale) => {
+    render(<LocaleProvider locale={locale}><ThesisMarkdownPager pages={pages} /></LocaleProvider>);
+    const toc = screen.getByRole('combobox');
+    const status = screen.getByRole('status');
+    expect(status).toHaveAttribute('aria-atomic', 'true');
+    expect(status).toHaveTextContent('Primera — 1/3');
+    toc.focus();
+    fireEvent.change(toc, { target: { value: '1' } });
+    expect(status).toHaveTextContent('Segunda — 2/3');
+    expect(status).not.toHaveTextContent('Tercera');
+    expect(toc).toHaveFocus();
+});
