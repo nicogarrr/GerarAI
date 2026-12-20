@@ -52,7 +52,7 @@ function summary(over: Record<string, unknown> = {}): TabsProps['summary'] {
         holdings: [{ symbol: 'A', cost: 8000, value: 10000, gain: 2000, gainPercent: 25 }], quality: undefined, ...over } as TabsProps['summary'];
 }
 const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ value, error });
-type ScoresValue = Awaited<TabsProps['scores']>['value'];
+type ScoresValue = NonNullable<Awaited<TabsProps['scores']>>['value'];
 async function renderTabs(over: Record<string, unknown> = {}) {
     let utils!: RenderResult;
     await act(async () => {

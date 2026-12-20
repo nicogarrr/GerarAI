@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ComponentProps, type MouseEvent } from 'react';
+import { loadSpanishAreas } from '@/lib/i18n/messages';
+import { spanishAreasForPath } from '@/lib/i18n/route-areas';
 
 /**
  * Enlace de navegacion que precarga la pagina COMPLETA solo cuando el usuario
@@ -102,6 +104,14 @@ export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'pre
         setPending(true);
     };
 
+    const triggerIntent = () => {
+        setIntent(true);
+        const href = typeof rest.href === 'string' ? rest.href : null;
+        if (href && href.startsWith('/') && !href.startsWith('//')) {
+            void loadSpanishAreas(spanishAreasForPath(href)).catch(() => {});
+        }
+    };
+
     // El destino tocado se apaga al instante (opacity-60): la barra
     // superior sola (2 px) no se lee como «este botón ya va», sobre
     // todo en la barra inferior móvil, y se volvía a tocar.
@@ -115,11 +125,11 @@ export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'pre
             onPointerEnter={(event) => {
                 // Un toque también puede emitir mouseenter y foco de
                 // compatibilidad. No son intención de precargar.
-                if (event.pointerType === 'mouse') setIntent(true);
+                if (event.pointerType === 'mouse') triggerIntent();
                 onPointerEnter?.(event);
             }}
             onFocus={(event) => {
-                if (event.currentTarget.matches(':focus-visible')) setIntent(true);
+                if (event.currentTarget.matches(':focus-visible')) triggerIntent();
                 onFocus?.(event);
             }}
             onClick={handleClick}

@@ -6,7 +6,8 @@ vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/inversores/biblioteca', useSearchParams: () => new URLSearchParams() }));
+const routeState = vi.hoisted(() => ({ pathname: '/inversores/biblioteca' }));
+vi.mock('next/navigation', () => ({ usePathname: () => routeState.pathname, useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio: vi.fn() }));
 vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));
 vi.mock('@/lib/actions/knowledge-chat.actions', () => ({ askKnowledge: vi.fn(), askKnowledgeResult: vi.fn() }));
@@ -45,7 +46,7 @@ const main = (child?: HTMLElement) => {
     return el;
 };
 
-afterEach(() => { document.body.innerHTML = ''; });
+afterEach(() => { routeState.pathname = '/inversores/biblioteca'; document.body.innerHTML = ''; });
 // jsdom no implementa Element.scrollTo (el panel lo usa al abrirse).
 Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
 
@@ -106,5 +107,17 @@ describe('GlobalBrain: observador del contexto de biblioteca', () => {
         view.unmount();
         expect(spy).toHaveBeenCalled();
         spy.mockRestore();
+    });
+
+    it('fuera de /knowledge y /inversores no instala observador childList/subtree en document.body', async () => {
+        routeState.pathname = '/inicio';
+        const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe');
+        render(<GlobalBrain userId="u" />, { container: document.body.appendChild(document.createElement('div')) });
+        await act(async () => {});
+        const bodySubtreeCalls = observeSpy.mock.calls.filter(
+            ([target, options]) => target === document.body && Boolean(options?.childList || options?.subtree),
+        );
+        expect(bodySubtreeCalls).toHaveLength(0);
+        observeSpy.mockRestore();
     });
 });

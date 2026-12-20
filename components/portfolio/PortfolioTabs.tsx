@@ -1,7 +1,7 @@
 'use client';
 
 import { useT, useFormat } from '@/lib/i18n/client';
-import { memo, use, useState, useMemo, Suspense, type ReactNode } from 'react';
+import { memo, use, useCallback, useEffect, useRef, useState, useMemo, Suspense, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -113,20 +113,44 @@ export const TabFallback = ({ error, retry }: { error?: Error | null; retry?: ()
 };
 
 
-const PortfolioHoldings = dynamic(() => import('@/components/portfolio/PortfolioHoldings'), { loading: TabFallback });
-const PortfolioHistory = dynamic(() => import('@/components/portfolio/PortfolioHistory'), { loading: TabFallback });
-const PortfolioScores = dynamic(() => import('@/components/portfolio/PortfolioScores'), { loading: TabFallback });
-const SavingsProjection = dynamic(() => import('@/components/portfolio/SavingsProjection'), { loading: TabFallback });
-const PortfolioForecast = dynamic(() => import('@/components/portfolio/PortfolioForecast'), { loading: TabFallback });
-const PortfolioDividends = dynamic(() => import('@/components/portfolio/PortfolioDividends'), { loading: TabFallback });
-const PortfolioMoves = dynamic(() => import('@/components/portfolio/PortfolioMoves'), { loading: TabFallback });
-const PortfolioWealth = dynamic(() => import('@/components/portfolio/PortfolioWealth'), { loading: TabFallback });
-const ManualNetWorthPanel = dynamic(() => import('@/components/portfolio/ManualNetWorthPanel'), { loading: TabFallback });
+const loadPortfolioHoldings = () => import('@/components/portfolio/PortfolioHoldings');
+const loadPortfolioHistory = () => import('@/components/portfolio/PortfolioHistory');
+const loadPortfolioScores = () => import('@/components/portfolio/PortfolioScores');
+const loadSavingsProjection = () => import('@/components/portfolio/SavingsProjection');
+const loadPortfolioForecast = () => import('@/components/portfolio/PortfolioForecast');
+const loadPortfolioDividends = () => import('@/components/portfolio/PortfolioDividends');
+const loadPortfolioMoves = () => import('@/components/portfolio/PortfolioMoves');
+const loadPortfolioWealth = () => import('@/components/portfolio/PortfolioWealth');
+const loadManualNetWorthPanel = () => import('@/components/portfolio/ManualNetWorthPanel');
+
+const PortfolioHoldings = dynamic(loadPortfolioHoldings, { loading: TabFallback });
+const PortfolioHistory = dynamic(loadPortfolioHistory, { loading: TabFallback });
+const PortfolioScores = dynamic(loadPortfolioScores, { loading: TabFallback });
+const SavingsProjection = dynamic(loadSavingsProjection, { loading: TabFallback });
+const PortfolioForecast = dynamic(loadPortfolioForecast, { loading: TabFallback });
+const PortfolioDividends = dynamic(loadPortfolioDividends, { loading: TabFallback });
+const PortfolioMoves = dynamic(loadPortfolioMoves, { loading: TabFallback });
+const PortfolioWealth = dynamic(loadPortfolioWealth, { loading: TabFallback });
+const ManualNetWorthPanel = dynamic(loadManualNetWorthPanel, { loading: TabFallback });
+
+function preloadTabChunk(tab: PortfolioTab) {
+    switch (tab) {
+        case 'posiciones': void loadPortfolioHoldings(); break;
+        case 'movimientos': void loadPortfolioHistory(); void loadPortfolioMoves(); break;
+        case 'factores': void loadPortfolioScores(); break;
+        case 'prevision': void loadSavingsProjection(); void loadPortfolioForecast(); break;
+        case 'dividendos': void loadPortfolioDividends(); break;
+        case 'patrimonio': void loadPortfolioWealth(); void loadManualNetWorthPanel(); break;
+        default: break;
+    }
+}
 
 import { Wallet, LayoutDashboard, Briefcase, TrendingUp, History, Brain, Coins, LineChart, Landmark, Loader2 } from 'lucide-react';
 import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioScores as PortfolioScoresData, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType } from '@/lib/actions/portfolio.actions';
 import type { PortfolioHistoryPage } from '@/lib/actions/portfolio-history.actions';
 
+
+const EMPTY_TEARSHEET_STREAM: PortfolioStream<PortfolioTearsheetType | null> = Promise.resolve({ value: null, error: null });
 
 export type PortfolioScoresValue = PortfolioScoresData;
 export type PortfolioHistoryPageValue = PortfolioHistoryPage;
@@ -139,14 +163,24 @@ export type PortfolioHistoryPageValue = PortfolioHistoryPage;
 // contenido a los 9,6 s cuando todo se esperaba a la vez).
 export type PortfolioStream<T> = Promise<{ value: T; error: string | null }>;
 
+type PortfolioStreams = {
+    history?: PortfolioStream<PortfolioHistoryPageValue>;
+    scores?: PortfolioStream<PortfolioScoresValue>;
+    tearsheet?: PortfolioStream<PortfolioTearsheetType | null>;
+    forecast?: PortfolioStream<PortfolioForecastType | null>;
+    dividends?: PortfolioStream<PortfolioDividendProjection | null>;
+    moves?: PortfolioStream<PortfolioMovesDigest | null>;
+    wealth?: PortfolioStream<PortfolioWealthType | null>;
+};
+
 type Props = {
     summary: PortfolioSummaryType;
-    history: PortfolioStream<PortfolioHistoryPageValue>;
-    scores: PortfolioStream<PortfolioScoresValue>;
-    tearsheet: PortfolioStream<PortfolioTearsheetType | null>;
-    forecast: PortfolioStream<PortfolioForecastType | null>;
-    dividends: PortfolioStream<PortfolioDividendProjection | null>;
-    moves: PortfolioStream<PortfolioMovesDigest | null>;
+    history?: PortfolioStream<PortfolioHistoryPageValue>;
+    scores?: PortfolioStream<PortfolioScoresValue>;
+    tearsheet?: PortfolioStream<PortfolioTearsheetType | null>;
+    forecast?: PortfolioStream<PortfolioForecastType | null>;
+    dividends?: PortfolioStream<PortfolioDividendProjection | null>;
+    moves?: PortfolioStream<PortfolioMovesDigest | null>;
     wealth?: PortfolioStream<PortfolioWealthType | null>;
     xrayPanel?: ReactNode;
     userId: string;
@@ -242,7 +276,7 @@ const NavPeriodButtonsFallback = () => {
 // Botonera de periodos del gráfico NAV: espera solo a la lectura de factores.
 // Mientras llega, el fallback reserva la misma franja para que su aparición
 // no desplace el gráfico.
-function NavPeriodButtons({ promise, chartPeriod, setChartPeriod, valuation }: { promise: Props['scores']; chartPeriod: string; setChartPeriod: (period: string) => void; valuation: NavValuation }) {
+function NavPeriodButtons({ promise, chartPeriod, setChartPeriod, valuation }: { promise: PortfolioStream<PortfolioScoresValue>; chartPeriod: string; setChartPeriod: (period: string) => void; valuation: NavValuation }) {
     const ti = useT();
     const { value: scores } = use(promise);
     const periodData = useNavPeriods(scores.history, valuation);
@@ -275,7 +309,7 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod, valuation }: {
 
 // Cuerpo del gráfico NAV + aviso de reconstrucción TWR: la caja h-[200px] se
 // reserva entera en el fallback, así el pintado en dos tiempos no mueve nada.
-function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuation }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number | null; valuation: NavValuation }) {
+function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuation }: { promise: PortfolioStream<PortfolioScoresValue>; chartPeriod: string; baseCurrency: string; currentValue: number | null; valuation: NavValuation }) {
     const ti = useT();
     const f = useFormat();
     const { value: scores, error: scoresError } = use(promise);
@@ -289,8 +323,11 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuat
     // Saltos del total por aportación/retirada en la ventana visible: se
     // declaran con fecha e importe para que no se lean como rentabilidad
     // (el TWR los excluye; la línea del total, no).
-    const flowByDate = Object.fromEntries(
-        (scores.history?.dates ?? []).map((date, index) => [date, scores.history?.flows?.[index] ?? Number.NaN]),
+    const flowByDate = useMemo(
+        () => Object.fromEntries(
+            (scores.history?.dates ?? []).map((date, index) => [date, scores.history?.flows?.[index] ?? Number.NaN]),
+        ),
+        [scores.history?.dates, scores.history?.flows],
     );
     const flowJumps = navFlowJumps(points, flowByDate);
     // Saltos materiales tras un hueco o hasta la valoración actual: ese
@@ -438,7 +475,7 @@ function normalizeTab(value: string | null): PortfolioTab {
     return (VALID_TABS as readonly string[]).includes(value ?? '') ? (value as PortfolioTab) : 'resumen';
 }
 
-export default function PortfolioTabs({ summary, history, scores, tearsheet, forecast, dividends, moves, wealth = Promise.resolve({ value: null, error: null }), xrayPanel, userId, partialMessage, hubIndex }: Props) {
+export default function PortfolioTabs({ summary, history, scores, tearsheet, forecast, dividends, moves, wealth, xrayPanel, userId, partialMessage, hubIndex }: Props) {
     const ti = useT();
     const f = useFormat();
     const searchParams = useSearchParams();
@@ -456,9 +493,138 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
         setActiveTab(normalizeTab(tabParam));
     }
 
+    const historyQuery = useMemo(() => {
+        const params = new URLSearchParams();
+        for (const key of ['kind', 'type', 'historyOffset', 'transactionOffset']) {
+            const value = searchParams.get(key);
+            if (value) params.set(key, value);
+        }
+        return params.toString();
+    }, [searchParams]);
+
+    // Caché en memoria de lecturas por pestaña cargadas bajo demanda vía
+    // GET /api/portfolio/tab. Se invalida cuando cambia summary.valuedAt
+    // (p. ej. tras mutación / router.refresh()) o los filtros de historial.
+    const cacheEpoch = summary.valuedAt ?? '';
+    const [cachedEpoch, setCachedEpoch] = useState(cacheEpoch);
+    const [cachedHistoryQuery, setCachedHistoryQuery] = useState(historyQuery);
+    const [clientStreams, setClientStreams] = useState<PortfolioStreams>({});
+    if (cacheEpoch !== cachedEpoch) {
+        setCachedEpoch(cacheEpoch);
+        setCachedHistoryQuery(historyQuery);
+        setClientStreams({});
+    } else if (historyQuery !== cachedHistoryQuery) {
+        setCachedHistoryQuery(historyQuery);
+        if (clientStreams.history || clientStreams.moves) {
+            setClientStreams((prev) => ({ ...prev, history: undefined, moves: undefined }));
+        }
+    }
+
+    const activeScores = scores ?? clientStreams.scores;
+    const activeTearsheet = tearsheet ?? clientStreams.tearsheet;
+    const activeHistory = history ?? clientStreams.history;
+    const activeMoves = moves ?? clientStreams.moves;
+    const activeForecast = forecast ?? clientStreams.forecast;
+    const activeDividends = dividends ?? clientStreams.dividends;
+    const activeWealth = wealth ?? clientStreams.wealth;
+
+    const inFlightTabsRef = useRef<Set<string>>(new Set());
+    useEffect(() => {
+        inFlightTabsRef.current.clear();
+    }, [cacheEpoch]);
+    useEffect(() => {
+        inFlightTabsRef.current.delete('movimientos');
+    }, [historyQuery]);
+
+    const ensureTabData = useCallback((tab: PortfolioTab) => {
+        const requestKey = tab === 'movimientos' ? `movimientos:${historyQuery}` : tab;
+        if (inFlightTabsRef.current.has(requestKey)) return;
+        const missingScores = (tab === 'resumen' || tab === 'factores') && !scores && !clientStreams.scores;
+        const missingTearsheet = (tab === 'resumen' || tab === 'historial') && !tearsheet && !clientStreams.tearsheet;
+        const missingHistory = tab === 'movimientos' && !history && !clientStreams.history;
+        const missingMoves = tab === 'movimientos' && !moves && !clientStreams.moves;
+        const missingForecast = tab === 'prevision' && !forecast && !clientStreams.forecast;
+        const missingDividends = tab === 'dividendos' && !dividends && !clientStreams.dividends;
+        const missingWealth = tab === 'patrimonio' && !wealth && !clientStreams.wealth;
+        if (
+            !missingScores &&
+            !missingTearsheet &&
+            !missingHistory &&
+            !missingMoves &&
+            !missingForecast &&
+            !missingDividends &&
+            !missingWealth
+        ) {
+            return;
+        }
+        inFlightTabsRef.current.add(requestKey);
+        const query = new URLSearchParams(tab === 'movimientos' ? historyQuery : '');
+        query.set('tab', tab);
+        const request = fetch(`/api/portfolio/tab?${query.toString()}`, { cache: 'no-store' })
+            .then(async (res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const body = (await res.json()) as { streams?: Record<string, { value: unknown; error: string | null }> };
+                return body.streams ?? {};
+            })
+            .catch(() => null);
+
+        setClientStreams((prev) => {
+            const next: PortfolioStreams = { ...prev };
+            if (missingScores) {
+                next.scores = request.then((s) =>
+                    (s?.scores as { value: PortfolioScoresValue; error: string | null } | undefined)
+                    ?? { value: { quality: null, growth: null, value: null, dividend: null, cagr3y: null }, error: ti('portfolio.page.loadScoresFailed') },
+                );
+            }
+            if (missingTearsheet) {
+                next.tearsheet = request.then((s) =>
+                    (s?.tearsheet as { value: PortfolioTearsheetType | null; error: string | null } | undefined)
+                    ?? { value: null, error: ti('portfolio.page.loadTearsheetFailed') },
+                );
+            }
+            if (missingHistory) {
+                next.history = request.then((s) =>
+                    (s?.history as { value: PortfolioHistoryPageValue; error: string | null } | undefined)
+                    ?? { value: { items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all', offset: 0, limit: 50 } as PortfolioHistoryPageValue, error: ti('portfolio.page.loadTransactionsFailed') },
+                );
+            }
+            if (missingMoves) {
+                next.moves = request.then((s) =>
+                    (s?.moves as { value: PortfolioMovesDigest | null; error: string | null } | undefined)
+                    ?? { value: null, error: ti('portfolio.page.loadMovesFailed') },
+                );
+            }
+            if (missingForecast) {
+                next.forecast = request.then((s) =>
+                    (s?.forecast as { value: PortfolioForecastType | null; error: string | null } | undefined)
+                    ?? { value: null, error: ti('portfolio.page.loadForecastFailed') },
+                );
+            }
+            if (missingDividends) {
+                next.dividends = request.then((s) =>
+                    (s?.dividends as { value: PortfolioDividendProjection | null; error: string | null } | undefined)
+                    ?? { value: null, error: ti('portfolio.page.loadDividendsFailed') },
+                );
+            }
+            if (missingWealth) {
+                next.wealth = request.then((s) =>
+                    (s?.wealth as { value: PortfolioWealthType | null; error: string | null } | undefined)
+                    ?? { value: null, error: ti('portfolio.wealth.loadError') },
+                );
+            }
+            return next;
+        });
+    }, [clientStreams, dividends, forecast, history, historyQuery, moves, scores, tearsheet, ti, wealth]);
+
+    useEffect(() => {
+        ensureTabData(activeTab);
+    }, [activeTab, ensureTabData]);
+
     const handleTabChange = (value: string) => {
         const next = normalizeTab(value);
+        preloadTabChunk(next);
         setActiveTab(next);
+        ensureTabData(next);
         // Preserva los demás query params: replace sobre `${pathname}?tab=`
         // los borraba todos (revisión #456).
         const params = new URLSearchParams(searchParams.toString());
@@ -470,6 +636,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
         window.history.replaceState(null, '', `${pathname}?${params.toString()}`);
     };
     const [chartPeriod, setChartPeriod] = useState('1M');
+    const navValuation = useMemo(() => navValuationOf(summary), [summary]);
 
     // Cambiar el periodo del gráfico solo cambia el panel del gráfico. Las
     // métricas, el donut de distribución y el tearsheet no dependen del
@@ -571,6 +738,8 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     </TabsTrigger>
                     <TabsTrigger
                         value="historial"
+                        onPointerEnter={() => preloadTabChunk('historial')}
+                        onFocus={() => preloadTabChunk('historial')}
                         className={TAB_TRIGGER_CLASS}
                     >
                         <LineChart aria-hidden="true" className="hidden h-4 w-4 sm:block" />
@@ -578,6 +747,8 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     </TabsTrigger>
                     <TabsTrigger
                         value="posiciones"
+                        onPointerEnter={() => preloadTabChunk('posiciones')}
+                        onFocus={() => preloadTabChunk('posiciones')}
                         className={TAB_TRIGGER_CLASS}
                     >
                         <Briefcase aria-hidden="true" className="hidden h-4 w-4 sm:block" />
@@ -585,6 +756,8 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     </TabsTrigger>
                     <TabsTrigger
                         value="movimientos"
+                        onPointerEnter={() => preloadTabChunk('movimientos')}
+                        onFocus={() => preloadTabChunk('movimientos')}
                         className={TAB_TRIGGER_CLASS}
                     >
                         <History aria-hidden="true" className="hidden h-4 w-4 sm:block" />
@@ -592,6 +765,8 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     </TabsTrigger>
                     <TabsTrigger
                         value="dividendos"
+                        onPointerEnter={() => preloadTabChunk('dividendos')}
+                        onFocus={() => preloadTabChunk('dividendos')}
                         className={TAB_TRIGGER_CLASS}
                     >
                         <Coins aria-hidden="true" className="hidden h-4 w-4 sm:block" />
@@ -599,6 +774,8 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     </TabsTrigger>
                     <TabsTrigger
                         value="prevision"
+                        onPointerEnter={() => preloadTabChunk('prevision')}
+                        onFocus={() => preloadTabChunk('prevision')}
                         className={TAB_TRIGGER_CLASS}
                     >
                         <TrendingUp aria-hidden="true" className="hidden h-4 w-4 sm:block" />
@@ -606,6 +783,8 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     </TabsTrigger>
                     <TabsTrigger
                         value="factores"
+                        onPointerEnter={() => preloadTabChunk('factores')}
+                        onFocus={() => preloadTabChunk('factores')}
                         className={TAB_TRIGGER_CLASS}
                     >
                         <Brain aria-hidden="true" className="hidden h-4 w-4 sm:block" />
@@ -613,6 +792,8 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     </TabsTrigger>
                     <TabsTrigger
                         value="patrimonio"
+                        onPointerEnter={() => preloadTabChunk('patrimonio')}
+                        onFocus={() => preloadTabChunk('patrimonio')}
                         className={TAB_TRIGGER_CLASS}
                     >
                         <Landmark aria-hidden="true" className="hidden h-4 w-4 sm:block" />
@@ -637,7 +818,7 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                         tarjetas de distancia: mismo texto para Simple e
                         Intermedio, ruido en la primera pantalla. */}
                     <div className="max-sm:contents">
-                        <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} hideNetWorth mobileHierarchy />
+                        <PortfolioAtAGlance summary={summary} tearsheet={activeTearsheet ?? EMPTY_TEARSHEET_STREAM} hideNetWorth mobileHierarchy />
                     </div>
                     <div className="max-sm:contents">{dailyDecision}</div>
                     {/* Detalle de la valoración actual (fechas y caja por
@@ -656,9 +837,13 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                         <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-6">
                             <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
                                 <h2 className="flex items-center gap-1 text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}<InfoTip label={ti('portfolio.tabs.chartTitle')}><p>{ti('portfolio.navChart.help')}</p></InfoTip></h2>
-                                <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavPeriodButtonsFallback />} />}>
-                                    <NavPeriodButtons promise={scores} chartPeriod={chartPeriod} setChartPeriod={setChartPeriod} valuation={navValuationOf(summary)} />
-                                </Suspense>
+                                {activeScores ? (
+                                    <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavPeriodButtonsFallback />} />}>
+                                        <NavPeriodButtons promise={activeScores} chartPeriod={chartPeriod} setChartPeriod={setChartPeriod} valuation={navValuation} />
+                                    </Suspense>
+                                ) : (
+                                    <TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavPeriodButtonsFallback />} />
+                                )}
                             </div>
 
                             {/* Sin repetir valor total ni ganancia: ya van en el
@@ -672,9 +857,13 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                             ) : null}
 
                             {/* Gráfico de área + aviso de reconstrucción */}
-                            <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
-                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={currentValueWithoutNavHistory(summary)} valuation={navValuationOf(summary)} />
-                            </Suspense>
+                            {activeScores ? (
+                                <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
+                                    <NavChartBody promise={activeScores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={currentValueWithoutNavHistory(summary)} valuation={navValuation} />
+                                </Suspense>
+                            ) : (
+                                <TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />
+                            )}
                         </div>
 
                         {/* Panel Derecho: Pie Chart Completo */}
@@ -690,9 +879,11 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                     Resumen; los movimientos, en Movimientos. */}
                 <TabsContent value="historial" className="mt-0">
                     <div>
-                        <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
-                            <Stream promise={tearsheet} render={(result) => <TearsheetStreamPanel result={result} userId={userId} />} />
-                        </Suspense>
+                        {activeTearsheet ? (
+                            <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
+                                <Stream promise={activeTearsheet} render={(result) => <TearsheetStreamPanel result={result} userId={userId} />} />
+                            </Suspense>
+                        ) : <TimedTabFallback skeleton={<TabSkeleton />} />}
                     </div>
                 </TabsContent>
 
@@ -701,33 +892,37 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                 <TabsContent value="prevision" className="mt-0">
                     <SavingsProjection />
                     <h2 className="mb-3 text-lg font-semibold text-gray-100">{ti('portfolio.tabs.forecastTitle')}</h2>
-                    <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
-                        <Stream promise={forecast} render={(result) => result.value ? (
-                            <>
-                                {/* Cobertura declarada una sola vez, en la
-                                    descripción del panel de previsión (con las
-                                    excluidas y su motivo debajo): sin banner
-                                    rojo/amarillo repetido encima. */}
-                                <PortfolioForecast forecast={result.value} ti={ti} f={f} />
-                            </>
-                        ) : (
-                            <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
-                                {ti('portfolio.tabs.forecastError')}
-                            </p>
-                        )} />
-                    </Suspense>
+                    {activeForecast ? (
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
+                            <Stream promise={activeForecast} render={(result) => result.value ? (
+                                <>
+                                    {/* Cobertura declarada una sola vez, en la
+                                        descripción del panel de previsión (con las
+                                        excluidas y su motivo debajo): sin banner
+                                        rojo/amarillo repetido encima. */}
+                                    <PortfolioForecast forecast={result.value} ti={ti} f={f} />
+                                </>
+                            ) : (
+                                <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
+                                    {ti('portfolio.tabs.forecastError')}
+                                </p>
+                            )} />
+                        </Suspense>
+                    ) : <TimedTabFallback skeleton={<TabSkeleton />} />}
                 </TabsContent>
 
                 <TabsContent value="dividendos" className="mt-0">
-                    <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
-                        <Stream promise={dividends} render={(result) => result.value ? (
-                            <PortfolioDividends projection={result.value} userId={userId} ti={ti} f={f} />
-                        ) : (
-                            <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
-                                {ti('portfolio.tabs.dividendsError')}
-                            </p>
-                        )} />
-                    </Suspense>
+                    {activeDividends ? (
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
+                            <Stream promise={activeDividends} render={(result) => result.value ? (
+                                <PortfolioDividends projection={result.value} userId={userId} ti={ti} f={f} />
+                            ) : (
+                                <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
+                                    {ti('portfolio.tabs.dividendsError')}
+                                </p>
+                            )} />
+                        </Suspense>
+                    ) : <TimedTabFallback skeleton={<TabSkeleton />} />}
                 </TabsContent>
 
                 <TabsContent value="posiciones" className="mt-0">
@@ -743,38 +938,46 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                         {/* La lectura del mercado no debe desplazar los filtros ni las operaciones.
                             Con teclado se puede saltar al resumen sin recorrer hasta 50 filas. */}
                         <a className="skip-link" href="#portfolio-market-moves">{ti('portfolio.moves.title')}</a>
-                        <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
-                            <Stream promise={history} render={(result) => (
-                                <PortfolioHistory page={result.value} userId={userId} error={result.error} />
-                            )} />
-                        </Suspense>
-                        <div id="portfolio-market-moves" tabIndex={-1} className="mt-6 scroll-mt-24">
+                        {activeHistory ? (
                             <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
-                                <Stream promise={moves} render={(result) => (
-                                    <PortfolioMoves digest={result.value} error={result.error} />
+                                <Stream promise={activeHistory} render={(result) => (
+                                    <PortfolioHistory page={result.value} userId={userId} error={result.error} />
                                 )} />
                             </Suspense>
+                        ) : <TimedTabFallback skeleton={<TabSkeleton />} />}
+                        <div id="portfolio-market-moves" tabIndex={-1} className="mt-6 scroll-mt-24">
+                            {activeMoves ? (
+                                <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
+                                    <Stream promise={activeMoves} render={(result) => (
+                                        <PortfolioMoves digest={result.value} error={result.error} />
+                                    )} />
+                                </Suspense>
+                            ) : <TimedTabFallback skeleton={<TabSkeleton />} />}
                         </div>
                     </div>
                 </TabsContent>
 
                 {/* Tab: factores calculados */}
                 <TabsContent value="factores" className="mt-0">
-                    <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
-                        <Stream promise={scores} render={(result) => <PortfolioScores scores={result.value} loadError={result.error ?? (result.value.loadError ? ti('portfolio.scoresExtra.loadError') : null)} />} />
-                    </Suspense>
+                    {activeScores ? (
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
+                            <Stream promise={activeScores} render={(result) => <PortfolioScores scores={result.value} loadError={result.error ?? (result.value.loadError ? ti('portfolio.scoresExtra.loadError') : null)} />} />
+                        </Suspense>
+                    ) : <TimedTabFallback skeleton={<TabSkeleton />} />}
                 </TabsContent>
 
                 <TabsContent value="patrimonio" className="mt-0">
-                    <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
-                        <Stream promise={wealth} render={(result) => result.value ? (
-                            <PortfolioWealth initial={result.value} />
-                        ) : (
-                            <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
-                                {ti('portfolio.wealth.loadError')}
-                            </p>
-                        )} />
-                    </Suspense>
+                    {activeWealth ? (
+                        <Suspense fallback={<TimedTabFallback skeleton={<TabSkeleton />} />}>
+                            <Stream promise={activeWealth} render={(result) => result.value ? (
+                                <PortfolioWealth initial={result.value} />
+                            ) : (
+                                <p className="rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300" role="status">
+                                    {ti('portfolio.wealth.loadError')}
+                                </p>
+                            )} />
+                        </Suspense>
+                    ) : <TimedTabFallback skeleton={<TabSkeleton />} />}
                     {/* Patrimonio manual (deuda/inmuebles/cripto): declarado y
                         sin verificar, fuera del valor de la cartera. Va en
                         Patrimonio, no en Resumen, y se pinta aunque falle la

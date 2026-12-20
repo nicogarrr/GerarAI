@@ -55,7 +55,7 @@ function summary(over: Record<string, unknown> = {}): TabsProps['summary'] {
 // espera a todas): aquí se resuelven al instante y se vacía la cola de
 // microtareas tras el render para asertar los paneles ya desenvueltos.
 const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ value, error });
-type ScoresValue = Awaited<TabsProps['scores']>['value'];
+type ScoresValue = NonNullable<Awaited<TabsProps['scores']>>['value'];
 const STREAM_KEYS = ['history', 'scores', 'tearsheet', 'forecast', 'dividends', 'partialMessage'];
 async function renderTabs(over: Record<string, unknown> = {}) {
     const wrapped = Object.fromEntries(Object.entries(over).map(([key, value]) => [

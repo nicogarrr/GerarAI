@@ -14,7 +14,7 @@
  * router.refresh() (lo hace components/settings/LanguageForm.tsx).
  */
 
-import { createContext, use, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, use, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { loadCompactEnglish } from '#i18n-en-compact';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
@@ -74,23 +74,11 @@ const useAreasPathname: () => string | null = DEV_ALL_AREAS ? () => null : usePa
 
 export function LocaleProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
   const pathname = useAreasPathname();
-  // Con la página ya pintada, el resto de áreas se baja en segundo plano: la
-  // siguiente navegación no espera a ningún diccionario. (Los hooks van antes
-  // de los use() que pueden suspender.)
-  useEffect(() => {
-    if (hasSpanishAreas(I18N_AREAS)) return undefined;
-    const load = () => { void loadSpanishAreas(I18N_AREAS).catch(() => {}); };
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(load, { timeout: 4000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = window.setTimeout(load, 1500);
-    return () => window.clearTimeout(id);
-  }, []);
   // En el navegador el castellano llega por áreas: se espera a las de esta ruta
   // antes de pintar (en la hidratación React conserva el HTML del servidor;
-  // al navegar, la página anterior sigue a la vista hasta tenerlas). En el
-  // servidor están todas y no se espera nada.
+  // al navegar, la página anterior sigue a la vista hasta tenerlas). Las demás
+  // áreas se precargan bajo intención en IntentLink (hover/foco), con
+  // recoverSpanishArea como red de seguridad. En el servidor están todas.
   const areas = DEV_ALL_AREAS ? I18N_AREAS : spanishAreasForPath(pathname);
   // Si una carga suspendió, React debe leer la MISMA promesa al reintentar,
   // aunque ya haya terminado. Si los mensajes venían precargados (SSR o

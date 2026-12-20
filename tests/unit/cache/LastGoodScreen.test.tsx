@@ -192,6 +192,19 @@ describe('LastGoodScreen', () => {
         }
     });
 
+    it('no clona el árbol DOM completo (cloneNode) al evaluar o capturar una pantalla buena', async () => {
+        vi.useFakeTimers();
+        const cloneSpy = vi.spyOn(Node.prototype, 'cloneNode');
+        try {
+            render(tree(<main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>));
+            await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+            expect(cloneSpy).not.toHaveBeenCalled();
+        } finally {
+            cloneSpy.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
     it('deja una entrada directa a DCA fuera de la envoltura, como antes', () => {
         pathname = '/propicks';
         window.history.replaceState(null, '', '/propicks?tab=dca');

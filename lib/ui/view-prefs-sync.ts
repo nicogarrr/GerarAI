@@ -83,14 +83,17 @@ function pushSoon(): void {
     }, 800);
 }
 
-/** Arranca la sincronización; devuelve el unsubscribe. */
-export function startViewPrefsSync(): () => void {
+const EMPTY_VIEW_PREFS_SPEC = 'v1|';
+
+/** Arranca la sincronización; devuelve el unsubscribe.
+ *  Si `initialSpec` llega ya leído del layout SSR (`string` o `null` = vacío),
+ *  hidrata sin lanzar la Server Action `getViewPrefsSpec` al montar. */
+export function startViewPrefsSync(initialSpec?: string | null): () => void {
     let cancelled = false;
     const onChange = () => pushSoon();
     window.addEventListener(VIEW_PREFS_EVENT, onChange);
-    void (async () => {
-        const remote = await getViewPrefsSpec().catch(() => null);
-        if (cancelled) return;
+
+    function hydrate(remote: string | null): void {
         const account = parseViewPrefsSpec(remote);
         if (account) {
             const merged = mergeViewPrefs(localPrefs(), account);
@@ -106,10 +109,25 @@ export function startViewPrefsSync(): () => void {
                 void updateViewPrefsSpec(spec).catch(() => {});
             }
         } else {
-            // Sin spec en la cuenta: sube lo local tal cual (primera vez).
+            // Sin spec en la cuenta: sube lo local tal cual si hay algo que subir.
+            const current = serializeViewPrefsSpec(localPrefs());
+            if (current === EMPTY_VIEW_PREFS_SPEC) {
+                lastPushed = EMPTY_VIEW_PREFS_SPEC;
+                return;
+            }
             pushSoon();
         }
-    })();
+    }
+
+    if (initialSpec !== undefined) {
+        hydrate(initialSpec);
+    } else {
+        void (async () => {
+            const remote = await getViewPrefsSpec().catch(() => null);
+            if (cancelled) return;
+            hydrate(remote);
+        })();
+    }
     return () => {
         cancelled = true;
         window.removeEventListener(VIEW_PREFS_EVENT, onChange);

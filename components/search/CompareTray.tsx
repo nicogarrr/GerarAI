@@ -22,7 +22,13 @@ import { startViewPrefsSync } from "@/lib/ui/view-prefs-sync";
  * Solo aparece si hay algo en la bandeja y nunca sobre el propio
  * comparador, donde la selección ya se edita en la tabla.
  */
-export default function CompareTray() {
+export default function CompareTray({
+    initialSavedStocks,
+    initialViewPrefs,
+}: {
+    initialSavedStocks?: string | null;
+    initialViewPrefs?: string | null;
+} = {}) {
     const t = useT();
     const compareHintId = useId();
     const pathname = usePathname();
@@ -54,15 +60,15 @@ export default function CompareTray() {
         sync();
         const unsubscribe = subscribeSavedStocks(sync);
         // Favoritos/recientes/comparador siguen a la cuenta (P2.5).
-        const stopSync = startSavedStocksSync();
+        const stopSync = startSavedStocksSync(initialSavedStocks);
         // Columnas/filtros por vista también (P2.6).
-        const stopViewPrefsSync = startViewPrefsSync();
+        const stopViewPrefsSync = startViewPrefsSync(initialViewPrefs);
         return () => {
             unsubscribe();
             stopSync();
             stopViewPrefsSync();
         };
-    }, []);
+    }, [initialSavedStocks, initialViewPrefs]);
 
     if (!visible) return null;
 

@@ -48,12 +48,27 @@ const MAX_SNAPSHOTS = 10;
 const MAX_SNAPSHOT_BYTES = 4_000_000;
 const captured = new Map<string, { uid: string; size: number }>();
 
+const SKIPPED_TEXT_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT']);
+
 function readLiveText(node: HTMLElement): string {
     // textContent, no innerText: mientras se sirve la copia la vista viva
     // está oculta y innerText devolvería vacío aunque ya haya datos.
-    const clone = node.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('script, style, noscript, [data-last-good-ui]').forEach((el) => el.remove());
-    return clone.textContent ?? '';
+    // Recorre sin clonar el DOM completo.
+    const parts: string[] = [];
+    const visit = (current: Node) => {
+        if (current.nodeType === 3) {
+            if (current.nodeValue) parts.push(current.nodeValue);
+            return;
+        }
+        if (current.nodeType !== 1) return;
+        const el = current as Element;
+        if (SKIPPED_TEXT_TAGS.has(el.tagName) || el.hasAttribute('data-last-good-ui')) return;
+        for (let child = el.firstChild; child !== null; child = child.nextSibling) {
+            visit(child);
+        }
+    };
+    visit(node);
+    return parts.join('');
 }
 
 function readLiveState(node: HTMLElement, text: string): ScreenState {
@@ -66,24 +81,65 @@ function readLiveState(node: HTMLElement, text: string): ScreenState {
     });
 }
 
+function QueryLastGoodScreen({ pathname, children }: { pathname: string; children: ReactNode }) {
+    const params = useSearchParams();
+    const isScreener = pathname === '/screener';
+    const query = params?.toString() ?? '';
+    const search = query ? `?${query}` : '';
+    const routeEvidence = isScreener ? lastGoodRouteEvidence(pathname, params?.entries() ?? []) : '';
+    if (!screenForPathname(pathname, search)) return <>{children}</>;
+    return (
+        <ActiveLastGoodScreen
+            pathname={pathname}
+            isScreener={isScreener}
+            querySearch={search}
+            routeEvidence={routeEvidence}
+        >
+            {children}
+        </ActiveLastGoodScreen>
+    );
+}
+
 export function LastGoodScreen({ children }: { children: ReactNode }) {
     const pathname = usePathname();
+    // Fuera del registro no suscribimos searchParams ni montamos observadores.
+    if (!pathname || !screenForPathname(pathname)) return <>{children}</>;
+    // /screener (filtro exacto) y /propicks (?tab=dca excluido) sí dependen de la query.
+    if (pathname === '/screener' || pathname === '/propicks') {
+        return <QueryLastGoodScreen pathname={pathname}>{children}</QueryLastGoodScreen>;
+    }
+    return (
+        <ActiveLastGoodScreen pathname={pathname} isScreener={false} querySearch={null} routeEvidence="">
+            {children}
+        </ActiveLastGoodScreen>
+    );
+}
+
+function ActiveLastGoodScreen({
+    pathname,
+    isScreener,
+    querySearch,
+    routeEvidence,
+    children,
+}: {
+    pathname: string;
+    isScreener: boolean;
+    querySearch: string | null;
+    routeEvidence: string;
+    children: ReactNode;
+}) {
     const router = useRouter();
     const t = useT();
     const f = useFormat();
     const cache = usePrivateViewCache();
     const userId = usePrivateViewUserId();
-    const params = useSearchParams();
-    const isScreener = pathname === '/screener';
     const [legacySearch, setLegacySearch] = useState(() =>
         typeof window === 'undefined' ? '' : window.location.search,
     );
-    const query = isScreener ? params?.toString() : '';
-    const screenerSearch = query ? `?${query}` : '';
-    const search = isScreener ? screenerSearch : legacySearch;
+    const screenerSearch = isScreener ? (querySearch ?? '') : '';
+    const search = querySearch !== null ? querySearch : legacySearch;
     const screen = screenForPathname(pathname, search);
     const route = pathname ? `${pathname}${search}` : '';
-    const routeEvidence = isScreener ? lastGoodRouteEvidence(pathname, params?.entries() ?? []) : '';
 
     const [fallback, setServing] = useState<LastGoodSnapshot | null>(null);
     // No muestres la copia de la URL anterior ni siquiera antes de que
@@ -96,12 +152,24 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
     const liveRef = useRef<HTMLDivElement | null>(null);
     const stateRef = useRef<ScreenState>('loading');
     const timedOutRef = useRef(false);
-    const lastCapturedHtml = useRef('');
+    const lastCapturedRawHtml = useRef('');
     const captureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const captureIdle = useRef<number | null>(null);
     const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const evaluateRef = useRef<() => void>(() => undefined);
     const screenerWasFiltered = useRef(false);
+
+    const cancelPendingCapture = useCallback(() => {
+        if (captureTimer.current !== null) {
+            clearTimeout(captureTimer.current);
+            captureTimer.current = null;
+        }
+        if (captureIdle.current !== null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+            window.cancelIdleCallback(captureIdle.current);
+            captureIdle.current = null;
+        }
+    }, []);
 
     const readSnapshot = useCallback((): LastGoodSnapshot | null => {
         if (!screen || !cache || !userId) return null;
@@ -113,6 +181,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
     }, [cache, route, screen, userId]);
 
     const capture = useCallback(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         const node = liveRef.current;
         if (!node || !screen || !cache || !userId) return;
         // Una query nueva no prueba que ya llegaron sus filas. Sin sello
@@ -128,9 +197,10 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         const text = readLiveText(node);
         const state = readLiveState(node, text);
         if (!shouldSaveSnapshot(state)) return;
-        const html = sanitizeSnapshotHtml(node.innerHTML, document);
+        const rawHtml = node.innerHTML;
+        if (!rawHtml || rawHtml === lastCapturedRawHtml.current && readSnapshot()) return;
+        const html = sanitizeSnapshotHtml(rawHtml, document);
         if (!html || html.length > MAX_LAST_GOOD_HTML_CHARS) return;
-        if (html === lastCapturedHtml.current && readSnapshot()) return;
         const snapshot: LastGoodSnapshot = {
             v: 1,
             screen,
@@ -142,7 +212,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         if (!isLastGoodSnapshot(snapshot)) return;
         const key = lastGoodKey(screen, route);
         cache.write(key, userId, snapshot, LAST_GOOD_TTL_MS);
-        lastCapturedHtml.current = html;
+        lastCapturedRawHtml.current = rawHtml;
         captured.delete(key);
         captured.set(key, { uid: userId, size: html.length });
         let total = 0;
@@ -159,6 +229,22 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             }
         }
     }, [cache, isScreener, readSnapshot, route, routeEvidence, screen, search, userId]);
+
+    const scheduleCapture = useCallback(() => {
+        cancelPendingCapture();
+        captureTimer.current = setTimeout(() => {
+            captureTimer.current = null;
+            if (typeof document !== 'undefined' && document.hidden) return;
+            if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+                captureIdle.current = window.requestIdleCallback(() => {
+                    captureIdle.current = null;
+                    capture();
+                }, { timeout: 250 });
+            } else {
+                capture();
+            }
+        }, 900);
+    }, [cancelPendingCapture, capture]);
 
     const clearLoadDeadline = useCallback(() => {
         if (loadTimer.current !== null) clearTimeout(loadTimer.current);
@@ -178,7 +264,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
     const evaluate = useCallback(() => {
         const node = liveRef.current;
         if (!node || !screen) return;
-        if (!isScreener && typeof window !== 'undefined' && window.location.search !== search) {
+        if (querySearch === null && typeof window !== 'undefined' && window.location.search !== search) {
             setLegacySearch(window.location.search);
             return;
         }
@@ -196,8 +282,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         if (shouldSaveSnapshot(state)) {
             // Espera a que el streaming se asiente: guardar a mitad de
             // carga dejaría una copia incompleta como «buena».
-            if (captureTimer.current) clearTimeout(captureTimer.current);
-            captureTimer.current = setTimeout(capture, 900);
+            scheduleCapture();
         }
         if (shouldServeSnapshot(state, timedOutRef.current)) {
             const snapshot = readSnapshot();
@@ -211,7 +296,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             setRetryState('idle');
             if (retryTimer.current) clearTimeout(retryTimer.current);
         }
-    }, [capture, clearLoadDeadline, isScreener, readSnapshot, screen, search, startLoadDeadline]);
+    }, [clearLoadDeadline, querySearch, readSnapshot, scheduleCapture, screen, search, startLoadDeadline]);
 
     useEffect(() => {
         evaluateRef.current = evaluate;
@@ -221,15 +306,15 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
     useEffect(() => {
         if (isScreener) {
             if (search) screenerWasFiltered.current = true;
-        } else if (typeof window !== 'undefined' && window.location.search !== search) {
+        } else if (querySearch === null && typeof window !== 'undefined' && window.location.search !== search) {
             setLegacySearch(window.location.search);
         }
         setServing(null);
         setRetryState('idle');
         timedOutRef.current = false;
         setLoadTimedOut(false);
-        lastCapturedHtml.current = '';
-        if (captureTimer.current) clearTimeout(captureTimer.current);
+        lastCapturedRawHtml.current = '';
+        cancelPendingCapture();
         if (retryTimer.current) clearTimeout(retryTimer.current);
         if (!screen) return;
         const first = setTimeout(() => evaluateRef.current(), 350);
@@ -238,7 +323,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             clearTimeout(first);
             clearLoadDeadline();
         };
-    }, [clearLoadDeadline, isScreener, pathname, screen, search, startLoadDeadline]);
+    }, [cancelPendingCapture, clearLoadDeadline, isScreener, pathname, querySearch, screen, search, startLoadDeadline]);
 
     // La pantalla viva manda: cada cambio (streaming, refresh, caída) se
     // reclasifica con un pequeño respiro para no medir DOM a medias.
@@ -267,10 +352,10 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
 
     useEffect(
         () => () => {
-            if (captureTimer.current) clearTimeout(captureTimer.current);
+            cancelPendingCapture();
             if (retryTimer.current) clearTimeout(retryTimer.current);
         },
-        [],
+        [cancelPendingCapture],
     );
 
     const handleRetry = useCallback(() => {

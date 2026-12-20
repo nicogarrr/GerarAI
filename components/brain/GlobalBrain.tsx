@@ -106,6 +106,12 @@ function UserBrain({ userId }: GlobalBrainProps) {
     // mismo acceso de cabecera que en el resto de la app. Al abrirlo
     // pregunta a esa biblioteca.
     useEffect(() => {
+        const doctrinePage = (pathname ?? '').startsWith('/knowledge') || (pathname ?? '').startsWith('/inversores');
+        let active = true;
+        if (!doctrinePage) {
+            queueMicrotask(() => { if (active) setKnowledge(null); });
+            return () => { active = false; };
+        }
         // Centinela undefined, no null: al navegar de Cartas/Biblioteca a una
         // ficha el marcador desaparece y current nacía null, así que sync
         // veía null === null y NO limpiaba el contexto — el Cerebro abría en
@@ -113,8 +119,7 @@ function UserBrain({ userId }: GlobalBrainProps) {
         let current: HTMLElement | null | undefined = undefined;
         // Solo el marcador necesita observar atributos. El body sigue
         // observando montajes, no cambios de atributos de toda la página.
-        const doctrinePage = (pathname ?? '').startsWith('/knowledge') || (pathname ?? '').startsWith('/inversores');
-        const readMarker = (marker: HTMLElement | null) => setKnowledge(doctrinePage ? readLibraryContext(marker) : null);
+        const readMarker = (marker: HTMLElement | null) => setKnowledge(readLibraryContext(marker));
         const markerObserver = new MutationObserver(() => {
             if (current && current === document.getElementById(BRAIN_LIBRARY_CONTEXT_ID)) readMarker(current);
         });
@@ -127,14 +132,13 @@ function UserBrain({ userId }: GlobalBrainProps) {
             if (marker === current) return;
             const handoffBeforeFirstRead = current === undefined && openSeqRef.current !== initialOpenSeq;
             current = marker;
-            if (doctrinePage && !marker && handoffBeforeFirstRead) return;
+            if (!marker && handoffBeforeFirstRead) return;
             markerObserver.disconnect();
-            if (marker && doctrinePage) markerObserver.observe(marker, { attributeFilter: [
+            if (marker) markerObserver.observe(marker, { attributeFilter: [
                 'data-scope', 'data-authors', 'data-document-id', 'data-document-title', 'data-thesis-version-id', 'data-ticker',
             ] });
             readMarker(marker);
         };
-        let active = true;
         queueMicrotask(() => { if (active) sync(); });
         const observer = new MutationObserver(sync);
         observer.observe(document.body, { childList: true, subtree: true });

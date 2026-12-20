@@ -6,14 +6,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import HeaderAlertsLink from '@/components/layout/HeaderAlertsLink';
 import { publishInboxCount } from '@/lib/alerts/inbox';
 
-const route = vi.hoisted(() => ({ path: '/inicio' }));
+const route = vi.hoisted(() => ({ path: '/watchlist' }));
 vi.mock('next/navigation', () => ({ usePathname: () => route.path }));
 
 const count = { open: 1301, critical: 1, high: 1000, medium: 300, low: 0, info: 0 };
 const response = () => Response.json({ data: count });
 
 afterEach(() => {
-    route.path = '/inicio';
+    route.path = '/watchlist';
     window.sessionStorage.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -346,4 +346,31 @@ it('el HTML de servidor nunca usa la copia del navegador', () => {
     const html = renderToString(<HeaderAlertsLink label="Alertas" userId="ttl-ssr" />);
     expect(html).toContain('aria-label="Alertas"');
     expect(html).not.toContain('data-testid="alerts-badge"');
+});
+
+it('en /inicio reutiliza ALERT_INBOX_COUNT sin pedir /api/alerts/badge al montar', async () => {
+    vi.useFakeTimers();
+    route.path = '/inicio';
+    const read = vi.fn().mockResolvedValue(response());
+    vi.stubGlobal('fetch', read);
+    render(<HeaderAlertsLink label="Alertas" userId="u-home" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(read).not.toHaveBeenCalled();
+    act(() => publishInboxCount(accountCount(4)));
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^4$/);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(read).not.toHaveBeenCalled();
+});
+
+it('en /inicio lanza /api/alerts/badge como respaldo a los 3500 ms si no llega ALERT_INBOX_COUNT', async () => {
+    vi.useFakeTimers();
+    route.path = '/inicio';
+    const read = vi.fn().mockResolvedValue(response());
+    vi.stubGlobal('fetch', read);
+    render(<HeaderAlertsLink label="Alertas" userId="u-home-fallback" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_499); });
+    expect(read).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
 });
