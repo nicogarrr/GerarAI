@@ -111,3 +111,56 @@ def test_yahoo_concurrency_is_bounded_across_symbols(monkeypatch):
     _run(run())
     assert state["peak"] <= svc.MAX_CONCURRENT_YAHOO_FETCHES
     assert state["peak"] > 1  # sigue habiendo paralelismo real
+
+
+def test_consensus_failure_keeps_firm_rows(monkeypatch):
+    # La lectura del agregado era la otra sin guarda: su fallo tiraba
+    # también las filas por firma ya obtenidas. Se sirven las filas,
+    # sin fabricar una media, y el agregado queda como transitorio.
+    from datetime import UTC, datetime, timedelta
+
+    recent = (datetime.now(UTC).date() - timedelta(days=3)).isoformat()
+    monkeypatch.setattr(svc, "_fetch_sync", lambda symbol: {
+        "records": [{"firm": "Casa Uno", "price_target": 50.0,
+                     "date": recent}],
+        "records_failed": False,
+        "consensus": {}, "consensus_failed": True,
+        "currency": "USD", "quote_type": "EQUITY",
+    })
+    service = svc.AnalystTargetsService()
+    result = _run(service.get("ACME"))
+    assert result.status == "available"
+    assert [row.firm for row in result.rows] == ["Casa Uno"]
+    assert result.consensus is None
+    assert result.note_code == "fetch_failed"
+
+
+def test_consensus_failure_without_rows_is_retryable_not_empty(monkeypatch):
+    # Sin filas y sin agregado no se declara «sin objetivos»: fallo de
+    # lectura reintentable, no un vacío cacheable.
+    monkeypatch.setattr(svc, "_fetch_sync", lambda symbol: {
+        "records": [], "records_failed": False,
+        "consensus": {}, "consensus_failed": True,
+        "currency": "USD", "quote_type": "EQUITY",
+    })
+    service = svc.AnalystTargetsService()
+    result = _run(service.get("ACME"))
+    assert result.status == "unavailable"
+    assert result.note_code == "fetch_failed"
+
+
+def test_fetch_sync_consensus_exception_degrades_instead_of_raising(monkeypatch):
+    def boom(symbol):
+        raise RuntimeError("yahoo quoteSummary 429")
+
+    monkeypatch.setattr(svc, "_fetch_records", lambda symbol: [])
+    monkeypatch.setattr(svc, "_fetch_consensus", boom)
+    monkeypatch.setattr(
+        svc, "_fetch_currency_and_type",
+        lambda symbol: {"currency": "USD", "quote_type": "EQUITY"},
+    )
+    monkeypatch.setattr(svc, "_fetch_first_trade_date", lambda symbol: None)
+    data = svc._fetch_sync("ACME")
+    assert data["consensus"] == {}
+    assert data["consensus_failed"] is True
+    assert data["records_failed"] is False
