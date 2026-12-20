@@ -791,6 +791,7 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
     citations: list[str] = []
     tiers: set[str] = set()
     has_evidence = False
+    claims_with_link = 0
     if not reason:
         for c in claims:
             evidences = (
@@ -803,6 +804,7 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
                 tiers.update((e.source_tier or "unknown") for e in evidences)
                 first_with_url = next((e for e in evidences if e.source_url), None)
                 if first_with_url is not None:
+                    claims_with_link += 1
                     citations.append(f"{c.statement} — fuente: {first_with_url.source_url}")
                 else:
                     citations.append(f"{c.statement} — fuente registrada sin enlace")
@@ -811,6 +813,8 @@ def export_thesis_pdf_for_ticker(db: Session, ticker: str) -> tuple[bytes, str]:
 
     if not claims or not has_evidence:
         provenance = "SIN FUENTES REGISTRADAS"
+    elif claims_with_link < len(claims):
+        provenance = f"COBERTURA PARCIAL ({claims_with_link}/{len(claims)} afirmaciones con enlace)"
     elif tiers <= {"primary", "tier_primary", "official", "regulatory"}:
         provenance = "FUENTES OFICIALES"
     else:
