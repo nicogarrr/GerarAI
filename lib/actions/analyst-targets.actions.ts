@@ -6,8 +6,10 @@ import { quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import {
     ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS,
+    ANALYST_TARGETS_CONCURRENCY,
     ANALYST_TARGETS_REQUEST_TIMEOUT_MS,
 } from '@/lib/market/analyst-targets-budget';
+import { ConcurrencyLimiter } from '@/lib/watchlist/monitor-read';
 
 /**
  * Consenso de precios objetivo por analista para listas (watchlist/cartera).
@@ -138,6 +140,24 @@ function unavailableTargets(): ListingAnalystTargets {
     };
 }
 
+// Tope de consensos en vuelo entre todos los lotes de la instancia
+// (analyst-targets-budget): la ráfaga sin tope competía con el monitor
+// y las métricas de la misma pantalla por el threadpool del motor.
+const analystTargetsLimiter = new ConcurrencyLimiter(ANALYST_TARGETS_CONCURRENCY);
+
+/**
+ * Consenso de un listado pasando por el limitador: el margen restante se
+ * calcula AL LLEGAR EL TURNO, no al encolar, así una fila que esperó en
+ * cola más que su presupuesto resuelve «no disponible» sin lanzar una
+ * lectura condenada (fetchTargetsForListing ya corta bajo 500 ms).
+ */
+function fetchTargetsBounded(
+    listing: string,
+    remainingMs: () => number,
+): Promise<ListingAnalystTargets | null> {
+    return analystTargetsLimiter.run(() => fetchTargetsForListing(listing, remainingMs()));
+}
+
 /** Límite defensivo del batch (una página de watchlist cabe de sobras). */
 const ANALYST_TARGETS_BATCH_MAX = 100;
 
@@ -169,7 +189,7 @@ export async function getListingAnalystTargetsBatch(
         all.filter(([, item]) => item.quoteSymbol !== undefined).map(async ([key, item]) => [
             key,
             await withinItemBudget(
-                item.quoteSymbol ? fetchTargetsForListing(item.quoteSymbol, remainingMs()) : Promise.resolve(null),
+                item.quoteSymbol ? fetchTargetsBounded(item.quoteSymbol, remainingMs) : Promise.resolve(null),
                 remainingMs(),
             ),
         ] as const),
@@ -199,7 +219,7 @@ export async function getListingAnalystTargetsBatch(
             }
             const listing = quoteSymbolFor(basicsBySymbol[item.symbol] ?? null, item.symbol);
             return [key, listing
-                ? await withinItemBudget(fetchTargetsForListing(listing, remainingMs()), remainingMs())
+                ? await withinItemBudget(fetchTargetsBounded(listing, remainingMs), remainingMs())
                 : null] as const;
         }));
     })();
