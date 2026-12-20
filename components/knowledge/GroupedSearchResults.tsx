@@ -136,6 +136,9 @@ function GroupCard({
                     índice que responde preguntas se dice, en vez de
                     contradecir la insignia del documento. */}
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400">
+                  {typeof result.chunk_index === 'number' ? (
+                    <span>{t('knowledge.chunk', { n: formatNumber(result.chunk_index + 1, { maximumFractionDigits: 0 }, undefined, locale) })}</span>
+                  ) : null}
                   <span>{(() => {
                     const match = explainSearchMatch(result, query);
                     return t(MATCH_KEYS[match.kind], { terms: match.terms.join(', ') });
