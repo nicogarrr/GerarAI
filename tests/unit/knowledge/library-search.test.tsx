@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { library, textSearch, refresh, locale } = vi.hoisted(() => ({ library: vi.fn(), textSearch: vi.fn(), refresh: vi.fn(), locale: { value: 'es' } }));
+const { library, textSearch, documentReader, chunksReader, refresh, locale } = vi.hoisted(() => ({ library: vi.fn(), textSearch: vi.fn(), documentReader: vi.fn(), chunksReader: vi.fn(), refresh: vi.fn(), locale: { value: 'es' } }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/knowledge', useRouter: () => ({ refresh }) })); // KnowledgeHubTabs (#7307) lee usePathname: sin mock, null.startsWith
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: vi.fn(async () => ({ id: 'user-test' })) })); // sin mock, la página resuelve la sesión real contra MongoDB
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => name === 'gerarai_locale' ? { value: locale.value } : undefined }), headers: async () => new Headers() }));
@@ -14,7 +14,7 @@ vi.mock('@/components/knowledge/DeleteCollectionButton', () => ({ DeleteCollecti
 vi.mock('@/app/(root)/inversores/_components/LibraryChat', () => ({ LibraryChat: () => null }));
 vi.mock('@/components/research/MarkdownComponents', () => ({ markdownComponents: {} }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({
-  getKnowledgeLibrary: library, searchResearchLibrary: textSearch, getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []), getKnowledgeDocumentChunkPage: vi.fn(async () => null),
+  getKnowledgeLibrary: library, searchResearchLibrary: textSearch, getKnowledgeDocument: documentReader, getKnowledgeDocumentChunks: chunksReader, getKnowledgeDocumentChunkPage: vi.fn(async () => []),
   reviewUploadedThesis: vi.fn(), syncAdoptedThesis: vi.fn(),
   // La página importa las variantes *Result de las mutaciones: nombrarlas
   // en el mock o el render falla con «No "..." export is defined».
@@ -36,6 +36,8 @@ describe('Biblioteca: buscador', () => {
   beforeEach(() => {
     library.mockReset();
     textSearch.mockReset().mockResolvedValue({ results: [], total: 0 });
+    documentReader.mockReset().mockResolvedValue(null);
+    chunksReader.mockReset().mockResolvedValue([]);
     refresh.mockClear();
     locale.value = 'es';
   });
@@ -85,6 +87,32 @@ describe('Biblioteca: buscador', () => {
     resolveLibrary({ ...base, documents: [doc(1, 'Carta 2019')], documentSearch: { query: 'buffett', total: 1 } });
     render(await pending);
     expect(screen.getAllByRole('link', { name: 'Carta 2019' }).length).toBeGreaterThan(0);
+  });
+
+  it('lanza documento y fragmentos en paralelo con la lista, sin esperar a que resuelva', async () => {
+    // Re-test 2026-12-20: abrir «Fragmentos» esperaba en serie lista ->
+    // documento -> fragmentos; con el motor saturado por la cola de
+    // indexado, los fragmentos no cargaban y el aviso de 8 s quedaba
+    // sobre el esqueleto. El id ya viene en la URL: el lector sale a la
+    // vez que la lista.
+    let resolveLibrary: (value: unknown) => void = () => {};
+    library.mockReturnValue(new Promise((resolve) => { resolveLibrary = resolve; }));
+    documentReader.mockResolvedValue({
+      ...doc(7, 'Carta 2019'), shared: false, chunk_count: 1, rag_indexed_chunks: 1,
+      ingested_at: '2026-12-01T00:00:00Z', stale: false, stale_reference_date: null,
+    });
+    chunksReader.mockResolvedValue([{
+      id: 70, knowledge_document_id: 7, chunk_index: 0,
+      content: 'El interés compuesto hace el trabajo.', page_number: 1, token_count: 42,
+    }]);
+    const pending = Knowledge({ searchParams: Promise.resolve({ document: '7' }) });
+    await vi.waitFor(() => {
+      expect(documentReader).toHaveBeenCalledWith(7);
+      expect(chunksReader).toHaveBeenCalledWith(7);
+    });
+    resolveLibrary({ ...base, documents: [doc(7, 'Carta 2019')], documentSearch: null });
+    render(await pending);
+    expect(screen.getByText(/El interés compuesto hace el trabajo/)).toBeTruthy();
   });
 
   it.each([
