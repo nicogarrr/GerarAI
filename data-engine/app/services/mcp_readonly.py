@@ -980,6 +980,44 @@ _OUTPUT_SCHEMA = {
 }
 
 
+# Contrato de la herramienta de último cierre. No normaliza el payload:
+# cuando no existe una fila, currency y registered_at siguen ausentes.
+_LATEST_CLOSE_OUTPUT_SCHEMA = {
+    "type": "object",
+    "description": "Último cierre registrado, no una cotización en tiempo real.",
+    "properties": {
+        "ticker": {"type": "string", "description": "Ticker del maestro de empresas."},
+        "price": {
+            "type": ["number", "null"],
+            "description": "Precio de cierre en la unidad de currency. Null si no hay cierre registrado; no es cero ni un error.",
+        },
+        "currency": {
+            "type": "string",
+            "description": "Unidad de cotización (p. ej. GBp no equivale a GBP). Si falta en la fila, se usa la divisa de la ficha. Ausente sin cierre.",
+        },
+        "date": {
+            "type": ["string", "null"], "format": "date",
+            "description": "Fecha de mercado (AAAA-MM-DD) del cierre, no la hora de registro ni la de consulta. Null sin cierre.",
+        },
+        "source": {
+            "type": ["string", "null"],
+            "description": "Etiqueta de la fuente registrada. 'Fuente registrada' no identifica un proveedor. Null sin cierre.",
+        },
+        "registered_at": {
+            "type": ["string", "null"],
+            "description": "Fecha y hora ISO 8601 de actualización de la fila, si consta. No mide la vigencia del precio. Ausente sin cierre.",
+        },
+    },
+    "required": ["ticker", "price", "date", "source"],
+    "additionalProperties": False,
+    "if": {"properties": {"price": {"type": "null"}}, "required": ["price"]},
+    "then": {"properties": {"date": {"type": "null"}, "source": {"type": "null"},
+                             "currency": False, "registered_at": False}},
+    "else": {"properties": {"date": {"type": "string"}, "source": {"type": "string"}},
+             "required": ["currency", "registered_at"]},
+}
+
+
 # Scope de clave de usuario que exige cada herramienta (autoservicio MCP:
 # la clave se crea en Ajustes con los scopes de la API pública v1 y solo
 # ve datos del tenant dueño de la clave). Lo no listado es research:read.
@@ -1021,12 +1059,12 @@ def build_registry(
     """
     registro = RegistroMCP()
 
-    def add(name, description, handler, schema):
+    def add(name, description, handler, schema, *, output_schema=_OUTPUT_SCHEMA):
         if scopes is not None and TOOL_SCOPES.get(name, "research:read") not in scopes:
             return
         registro.registrar(Herramienta(
             name, description, handler, esquema=schema,
-            esquema_salida=_OUTPUT_SCHEMA))
+            esquema_salida=output_schema))
 
     add("consultar_empresas",
         "Busca empresas del maestro por ticker o por parte del nombre. "
@@ -1050,7 +1088,8 @@ def build_registry(
         "source. Es el cierre registrado, no cotización en tiempo real; "
         "cita siempre su fecha. price null = sin cierres registrados. "
         "Solo lectura.",
-        lambda args: get_latest_close(db, args), _TICKER_SCHEMA)
+        lambda args: get_latest_close(db, args), _TICKER_SCHEMA,
+        output_schema=_LATEST_CLOSE_OUTPUT_SCHEMA)
     add("consultar_historico_precios",
         "Cierres recientes de una empresa, del más nuevo al más viejo, "
         "cada uno con fecha, divisa y fuente (closes[]). Solo lectura.",
