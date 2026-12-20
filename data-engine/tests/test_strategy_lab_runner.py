@@ -298,6 +298,58 @@ class TestEjecutarLote:
         assert fila.dsr is None
 
 
+class TestVeredictoVigente:
+    """Corrida programada: sin sesion nueva no recalcula; con sesion nueva, si.
+
+    Regresion 2026-12-20: el lote era semanal (martes) y desplegar en
+    domingo dejaba Estrategia sin veredicto con las series ya en BD.
+    Ahora corre a diario y al arrancar, y este atajo es lo que hace
+    barato encolarlo siempre: vigente = ya_calculado sin run_lote.
+    """
+
+    def test_sin_sesion_nueva_devuelve_vigente_sin_recalcular(self, db, monkeypatch):
+        _sembrar(db, 1500)
+        primera = rn.ejecutar_lote(db, 1)
+        assert primera["estado"] == "ok"
+        monkeypatch.setattr(rn, "run_lote", lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("no debe recalcular sin sesion nueva")))
+        segunda = rn.ejecutar_lote(db, 1)
+        assert segunda["estado"] == "ya_calculado"
+        assert [v["estrategia"] for v in segunda["veredictos"]] == [
+            "hmp04_erc_filtro12m", "hmp09_erc_filtro12m_vol10", "benchmark_spy_vol10"]
+        assert not any(v["creada"] for v in segunda["veredictos"])
+        assert db.scalar(select(func.count()).select_from(StrategyLabVerdict)) == 3
+
+    def test_sesion_nueva_en_bd_rejuzga_y_crea_veredictos(self, db):
+        dias = _sembrar(db, 1500)
+        assert rn.ejecutar_lote(db, 1)["estado"] == "ok"
+        # Una sesion mas en las 9 series (como la ingesta diaria): el
+        # corte avanza y el atajo deja de aplicar.
+        siguiente = dias[-1] + timedelta(days=3)
+        for sym in ETFS_8:
+            db.add(BenchmarkPrice(symbol=sym, date=siguiente, close=Decimal("101"),
+                                  adj_close=Decimal("101"), source="t"))
+        db.add(BenchmarkPrice(symbol="DTB3", date=siguiente, close=Decimal("2.0"),
+                              adj_close=None, source="fred"))
+        db.commit()
+        out = rn.ejecutar_lote(db, 1)
+        assert out["estado"] == "ok" and out["n_sesiones"] == 1501
+        assert all(v["creada"] for v in out["veredictos"])
+        assert db.scalar(select(func.count()).select_from(StrategyLabVerdict)) == 6
+
+    def test_manual_forzado_rejuzga_por_huella_aunque_vigente(self, db):
+        _sembrar(db, 1500)
+        rn.ejecutar_lote(db, 1)
+        # Correccion de un cierre ya guardado: mismo corte, huella nueva.
+        fila = db.scalars(select(BenchmarkPrice).where(
+            BenchmarkPrice.symbol == "SPY").order_by(BenchmarkPrice.date.desc())).first()
+        fila.adj_close = Decimal("999")
+        db.commit()
+        assert rn.ejecutar_lote(db, 1)["estado"] == "ya_calculado"
+        forzada = rn.ejecutar_lote(db, 1, forzar=True)
+        assert forzada["estado"] == "ok" and all(v["creada"] for v in forzada["veredictos"])
+
+
 def test_run_key_y_dedupe_usan_el_tenant_dado(db):
     from app.services.strategy_lab_verdicts import _dedupe_key
 
