@@ -19,6 +19,8 @@
  * y calientan las cachés para la siguiente carga.
  */
 
+import { MONITOR_CHUNK_SIZE, MONITOR_CONCURRENCY } from './monitor-read';
+
 export const WATCHLIST_ROW_BUDGET_MS = 3000;
 export const WATCHLIST_QUOTE_BUDGET_MS = 2000;
 /** Margen bajo el corte de la fila para que la entrada devuelta llegue antes que él. */
@@ -56,6 +58,40 @@ export const WATCHLIST_MONITOR_TIMEOUT_MS = 7000;
  * el backend va cargado, y rescata las mitades que sí llegan.
  */
 export const WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS = 3500;
+
+/**
+ * Presupuesto TOTAL de la lectura del monitor según el tamaño de la lista.
+ *
+ * El tope fijo de arriba (7 s = intento + reintento partido) solo cubre
+ * UNA oleada: con concurrencia 3 y lotes de 12, una lista de 56 son 5
+ * lotes en 2 oleadas. La segunda oleada ni empezaba hasta que la primera
+ * resolvía (hasta 7 s con su reintento partido), pero el slot de la
+ * página cortaba a los 7,5 s y pintaba «Valoración no disponible» con
+ * las columnas vacías; al recargar, con la caché ya caliente por la
+ * lectura abortada, todo aparecía (re-test 20-dic-2026, Watchlist 6/10:
+ * 56 empresas, 10 con valoración publicable tras recargar). El corte
+ * declaraba vacío lo que solo iba tarde.
+ *
+ * Ahora el presupuesto se deriva de la planificación real: oleadas de
+ * primer intento (lotes / concurrencia) más oleadas del reintento
+ * partido (mitades a doble concurrencia, porque cada mitad pesa la
+ * mitad: mismo caudal de símbolos). La lectura del monitor impone este
+ * plazo como deadline (ningún intento empieza sin tiempo ni se pasa de
+ * él) y el slot de la página espera este presupuesto más el margen de
+ * entrega: si aun así no llega, es «no disponible» de verdad, con
+ * reintento en la misma vista, nunca un vacío por aritmética.
+ * Listas de hasta 36 símbolos conservan los 7 s de siempre.
+ */
+export function watchlistMonitorBudgetMs(symbolCount: number): number {
+    const chunks = Math.ceil(Math.max(0, symbolCount) / MONITOR_CHUNK_SIZE);
+    if (chunks === 0) return WATCHLIST_MONITOR_TIMEOUT_MS;
+    const firstWaves = Math.ceil(chunks / MONITOR_CONCURRENCY);
+    const retryWaves = Math.ceil((chunks * 2) / (MONITOR_CONCURRENCY * 2));
+    return Math.max(
+        WATCHLIST_MONITOR_TIMEOUT_MS,
+        (firstWaves + retryWaves) * WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS,
+    );
+}
 
 /**
  * Cotización extendida (pre/post-mercado) de las listas de Cartera y
