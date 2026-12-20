@@ -63,26 +63,29 @@ def test_changes_since_never_compares_across_a_decade():
         _fact(db, company, "capex", "32250", "FY2023", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
         out = changes_since(db, company.id, SINCE, now=NOW)
-    change = {c["metric"]: c for c in out["cambios_metricas"]}["capex"]
-    assert change["nuevo"]["periodo"] == "FY2023"
-    assert change["anterior"] is None  # dato nuevo, no un salto de 10 anios
+    # Contrato #10824: FY2023 ingerido en 2026 es relleno historico, no
+    # novedad desde la visita: ni siquiera se lista (antes salia con
+    # anterior=None). Nunca un salto de 10 anios.
+    assert "capex" not in {c["metric"] for c in out["cambios_metricas"]}
 
 
 def test_changes_since_compares_with_the_adjacent_period_and_declares_both():
     db, company = _db_with_company()
     with db:
         _fact(db, company, "capex", "-7358", "FY2013", datetime(2026, 9, 25, tzinfo=UTC))
-        _fact(db, company, "capex", "30000", "FY2022", datetime(2026, 9, 1, tzinfo=UTC))
-        _fact(db, company, "capex", "32250", "FY2023", datetime(2026, 10, 15, tzinfo=UTC))
-        _fact(db, company, "fcf", "10", "Q1 2025", datetime(2026, 9, 1, tzinfo=UTC))
-        _fact(db, company, "fcf", "12", "Q4 2024", datetime(2026, 9, 2, tzinfo=UTC))
-        _fact(db, company, "fcf", "15", "Q2 2025", datetime(2026, 10, 15, tzinfo=UTC))
+        # Periodos recientes (contrato #10824: el relleno historico no es
+        # novedad); el FY2013 de arriba sigue siendo el relleno a ignorar.
+        _fact(db, company, "capex", "30000", "FY2024", datetime(2026, 9, 1, tzinfo=UTC))
+        _fact(db, company, "capex", "32250", "FY2025", datetime(2026, 10, 15, tzinfo=UTC))
+        _fact(db, company, "fcf", "10", "Q1 2026", datetime(2026, 9, 1, tzinfo=UTC))
+        _fact(db, company, "fcf", "12", "Q4 2025", datetime(2026, 9, 2, tzinfo=UTC))
+        _fact(db, company, "fcf", "15", "Q2 2026", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
         out = changes_since(db, company.id, SINCE, now=NOW)
     by = {c["metric"]: c for c in out["cambios_metricas"]}
-    assert (by["capex"]["anterior"]["periodo"], by["capex"]["nuevo"]["periodo"]) == ("FY2022", "FY2023")
+    assert (by["capex"]["anterior"]["periodo"], by["capex"]["nuevo"]["periodo"]) == ("FY2024", "FY2025")
     # trimestral: el trimestre inmediatamente previo, aunque se guardara antes que otro mas lejano
-    assert (by["fcf"]["anterior"]["periodo"], by["fcf"]["nuevo"]["periodo"]) == ("Q1 2025", "Q2 2025")
+    assert (by["fcf"]["anterior"]["periodo"], by["fcf"]["nuevo"]["periodo"]) == ("Q1 2026", "Q2 2026")
 
 
 def test_changes_since_does_not_mix_annual_and_quarterly_or_unknown_periods():
@@ -123,8 +126,9 @@ def test_changes_since_sec_xbrl_old_backfill_is_not_the_previous_period():
         _fact(db, company, "capex", "32250", "2023-12-31:FY", datetime(2026, 10, 15, tzinfo=UTC))
         db.commit()
         out = changes_since(db, company.id, SINCE, now=NOW)
-    change = {c["metric"]: c for c in out["cambios_metricas"]}["capex"]
-    assert change["anterior"] is None
+    # Contrato #10824: ambos periodos son relleno historico en 2026; no se
+    # listan como novedad (antes: listado con anterior=None).
+    assert "capex" not in {c["metric"] for c in out["cambios_metricas"]}
 
 
 def test_changes_since_window_edges_are_fixed():
