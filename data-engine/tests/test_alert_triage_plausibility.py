@@ -90,11 +90,11 @@ def test_dedup_insider_mismo_documento():
     url = "https://www.sec.gov/Archives/edgar/data/1/form4.xml"
     # Misma empresa en las tres: el documento repetido se pliega.
     rows = triage([
-        _row(1, company_id=7, alert_type="insider_csuite_buy",
+        _row(1, company_id=7, ticker="NVDA", alert_type="insider_csuite_buy",
              severity="high", source_url=url),
-        _row(2, company_id=7, alert_type="insider_big_buy",
+        _row(2, company_id=7, ticker="NVDA", alert_type="insider_big_buy",
              severity="high", source_url=url),
-        _row(3, company_id=7, alert_type="insider_cluster_buy",
+        _row(3, company_id=7, ticker="NVDA", alert_type="insider_cluster_buy",
              severity="high",
              source_url="https://www.sec.gov/Archives/edgar/data/1/otro.xml"),
     ], NOW)
@@ -105,7 +105,8 @@ def test_dedup_insider_mismo_documento():
 def test_maximo_tres_accionables_por_empresa():
     rows = triage([
         _row(i, company_id=7, ticker="NVDA", severity="high",
-             source_url=f"https://example.com/hecho-{i}")
+             source_url=f"https://example.com/hecho-{i}",
+             headline=f"Nvidia confirma restricciones de exportación en mercado {i}")
         for i in range(1, 6)
     ], NOW)
     severities = [r.effective_severity for r in rows]

@@ -113,17 +113,20 @@ def test_peso_cartera_entre_listados_san_y_san_mc(db):
                     market_value=Decimal("900"), market_value_base=Decimal("900")))
     db.add(Position(company_id=otra.id, quantity=Decimal("10"),
                     market_value=Decimal("100"), market_value_base=Decimal("100")))
-    # Alta de SAN.MC (90 % vía SAN) antes que crítica sin posición.
+    # Crítica primero; el peso de SAN.MC (90 % vía SAN) ordena entre altas.
     _alert(db, san_mc, "san-alta", "high", hours_ago=5)
     _alert(db, fuera, "fuera-crit", "critical", hours_ago=0)
+    _alert(db, fuera, "fuera-alta", "high", hours_ago=1)
     db.commit()
 
     weights = _portfolio_weights(db)
     assert weights[san.id] == weights[san_mc.id] == 90.0
 
     page = alert_inbox(limit=15, offset=0, priority_only=True, db=db)
-    assert [item.ticker for item in page.items] == ["SAN.MC", "FUERA"]
-    assert page.items[0].metadata["portfolio_weight_pct"] == 90.0
+    assert [(item.ticker, item.severity) for item in page.items] == [
+        ("FUERA", "critical"), ("SAN.MC", "high"), ("FUERA", "high"),
+    ]
+    assert page.items[1].metadata["portfolio_weight_pct"] == 90.0
 
 
 def test_muestra_inicio_positiva_no_expulsa_critica_adversa(db):
