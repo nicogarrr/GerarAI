@@ -9,7 +9,7 @@
     "disclaimer": "Documento compartido por un inversor de GerarAI. Solo incluye la tesis publicada: no contiene cartera, watchlist, notas ni alertas. No es asesoramiento financiero.",
     "expectedValue": "Valor esperado",
     "priceInThesis": "Precio en la tesis",
-    "margin": "Margen de seguridad",
+    "margin": "Margen de seguridad (V−P)/V",
     "hypothesis": "Hipótesis",
     "analysis": "Análisis",
     "catalysts": "Catalizadores",
@@ -23,7 +23,7 @@
   "valuationSummary": {
     "fact": "hecho {id}",
     "fairValue": "Valor justo",
-    "margin": "Margen de seguridad",
+    "margin": "Margen de seguridad (V−P)/V",
     "marginHelp": "(Valor justo − precio) / valor justo. Solo misma divisa y valor entre 0,2x y 5x el precio; fuera de esa banda el margen no se lee como señal. Si el valor es orientativo (supuestos inferidos), el margen también lo es y va etiquetado. Por debajo de −100 % se muestra acotado.",
     "verdictBelow": "Infravalorado según el valor justo: el precio ({price}) está un {pct} por debajo del valor justo ({fair}).",
     "verdictAbove": "Sobrevalorado según el valor justo: el precio ({price}) está un {pct} por encima del valor justo ({fair}).",
