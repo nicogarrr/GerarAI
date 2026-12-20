@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.api.routes.alerts import list_alerts
+from app.api.routes.alerts import alert_inbox, list_alerts
 from app.models.entities import Base, Company, ResearchAlert
 
 
@@ -358,7 +358,7 @@ def test_orphan_insider_identity_comes_from_exact_transaction(db):
     alert = ResearchAlert(
         company_id=None, alert_type="insider_big_buy", severity="high",
         title="Not identity evidence AAPL", message="m", fingerprint="identity-alert",
-        channels=["in_app"], status="open", metadata_={"tx_fingerprint": "identity-fp"},
+        channels=["in_app"], status="open", metadata_={"tx_fingerprint": "identity-fp", "issuer_ticker": "OTHER"},
     )
     db.add(alert)
     db.commit()
@@ -368,6 +368,10 @@ def test_orphan_insider_identity_comes_from_exact_transaction(db):
     assert out.company_name == "Source issuer"
     assert out.company_id is None
     assert not db.dirty
+
+    result = alert_inbox(limit=1, offset=0, priority_only=False, q="ZU", db=db)
+    assert [(row.id, row.ticker) for row in result.items] == [(alert.id, "ZU")]
+    assert alert_inbox(limit=1, offset=0, priority_only=False, q="OTHER", db=db).filtered_total == 0
 
 
 def test_orphan_insider_metadata_ticker_without_invented_name(db):
@@ -382,6 +386,31 @@ def test_orphan_insider_metadata_ticker_without_invented_name(db):
     out = next(row for row in result if row.id == alert.id)
     assert out.ticker == "ZU"
     assert out.company_name is None
+
+    page = alert_inbox(limit=1, offset=0, priority_only=False, q=" zu ", db=db)
+    assert page.filtered_total == 1
+    assert [(row.id, row.ticker) for row in page.items] == [(alert.id, "ZU")]
+
+
+
+def test_inbox_insider_search_prefers_company_ticker(db):
+    company = Company(
+        ticker="MAIN", name="Main Example", exchange="NASDAQ", currency="USD",
+        sector="Tech", industry="Tech", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(company)
+    db.flush()
+    alert = ResearchAlert(
+        company_id=company.id, alert_type="insider_cluster_buy", severity="high",
+        title="Insider", message="m", fingerprint="company-identity-alert",
+        channels=["in_app"], status="open", metadata_={"issuer_ticker": "OTHER"},
+    )
+    db.add(alert)
+    db.commit()
+    page = alert_inbox(limit=1, offset=0, priority_only=False, q="MAIN", db=db)
+    assert [(row.id, row.ticker) for row in page.items] == [(alert.id, "MAIN")]
+    assert alert_inbox(limit=1, offset=0, priority_only=False, q="OTHER", db=db).filtered_total == 0
 
 
 def test_orphan_insider_never_borrows_identity_from_another_tenant(db):

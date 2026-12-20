@@ -1847,6 +1847,38 @@ def _present_watch_alert(
     out.message = "\n".join(details)
 
 
+def _inbox_insider_issuers(db, alerts):
+    fingerprints = {
+        alert.metadata_.get("tx_fingerprint")
+        for alert in alerts
+        if alert.alert_type.startswith("insider_") and alert.metadata_
+        and isinstance(alert.metadata_.get("tx_fingerprint"), str)
+    }
+    insider_issuers = {}
+    if fingerprints:
+        rows = db.execute(
+            select(InsiderTransaction, InsiderFiling)
+            .join(InsiderFiling, InsiderFiling.id == InsiderTransaction.filing_id)
+            .where(InsiderTransaction.fingerprint.in_(fingerprints))
+        ).all()
+        insider_issuers = {
+            (tx.tenant_id, tx.fingerprint): (tx.issuer_ticker, filing.issuer_name)
+            for tx, filing in rows
+            if tx.tenant_id == filing.tenant_id
+        }
+    return insider_issuers
+
+
+def _inbox_insider_identity(tenant_id, metadata, issuers):
+    fingerprint = metadata.get("tx_fingerprint")
+    if isinstance(fingerprint, str):
+        issuer = issuers.get((tenant_id, fingerprint))
+        if issuer is not None:
+            return issuer
+    ticker = metadata.get("issuer_ticker")
+    return ((ticker.strip() or None) if isinstance(ticker, str) else None, None)
+
+
 def _inbox_page(
     db, *, limit, offset=0, priority_only=False, ticker=None, status=None,
     include_snoozed=False, sample=False, query=None,
@@ -1884,9 +1916,26 @@ def _inbox_page(
     pool = representatives
     filtered_total = None
     if needle:
+        orphan_ids = [
+            row.id for row in representatives
+            if row.company_id is None and not row.ticker
+            and row.alert_type.startswith("insider_")
+        ]
+        orphan_tickers = {}
+        for start in range(0, len(orphan_ids), 500):
+            identity_rows = db.execute(statement.with_only_columns(
+                ResearchAlert.id, ResearchAlert.tenant_id, ResearchAlert.alert_type,
+                ResearchAlert.metadata_,
+            ).where(ResearchAlert.id.in_(orphan_ids[start:start + 500]))).all()
+            issuers = _inbox_insider_issuers(db, identity_rows)
+            orphan_tickers.update(
+                (row.id, _inbox_insider_identity(row.tenant_id, row.metadata_ or {}, issuers)[0])
+                for row in identity_rows
+            )
         pool = [
             row for row in representatives
-            if row.ticker and needle in row.ticker.strip().upper()
+            if (symbol := (row.ticker or orphan_tickers.get(row.id)))
+            and needle in symbol.strip().upper()
         ]
         filtered_total = (
             sum(
@@ -1987,24 +2036,7 @@ def _inbox_page(
     # issuer has no Company row. Read identity from that exact source row,
     # never from the alert title, and keep the tenant in the lookup key.
     _t3 = time.monotonic()
-    fingerprints = {
-        alert.metadata_.get("tx_fingerprint")
-        for alert in alerts
-        if alert.alert_type.startswith("insider_") and alert.metadata_
-        and isinstance(alert.metadata_.get("tx_fingerprint"), str)
-    }
-    insider_issuers = {}
-    if fingerprints:
-        rows = db.execute(
-            select(InsiderTransaction, InsiderFiling)
-            .join(InsiderFiling, InsiderFiling.id == InsiderTransaction.filing_id)
-            .where(InsiderTransaction.fingerprint.in_(fingerprints))
-        ).all()
-        insider_issuers = {
-            (tx.tenant_id, tx.fingerprint): (tx.issuer_ticker, filing.issuer_name)
-            for tx, filing in rows
-            if tx.tenant_id == filing.tenant_id
-        }
+    insider_issuers = _inbox_insider_issuers(db, alerts)
     _t4 = time.monotonic()
     # Delivery rows are authoritative; metadata is only a legacy mirror and
     # may be absent (in-app creators) or stale (retries/backfill).
@@ -2062,15 +2094,9 @@ def _inbox_page(
         ))
         out.channels = channels or ["in_app"]
         if company is None and alert.alert_type.startswith("insider_"):
-            fingerprint = metadata.get("tx_fingerprint")
-            issuer = (
-                insider_issuers.get((alert.tenant_id, fingerprint))
-                if isinstance(fingerprint, str) else None
+            out.ticker, out.company_name = _inbox_insider_identity(
+                alert.tenant_id, metadata, insider_issuers,
             )
-            if issuer is not None:
-                out.ticker, out.company_name = issuer
-            elif isinstance(metadata.get("issuer_ticker"), str):
-                out.ticker = metadata["issuer_ticker"].strip() or None
         event = news_events.get(metadata.get("news_event_id"))
         out.source_url = _safe_http_url(metadata.get("source_url")) or (
             _safe_http_url(event.url) if event else None
