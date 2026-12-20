@@ -8,14 +8,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.api.routes import alerts, companies
+from app.api.routes import alerts, companies, sources
 from app.core.database import get_db
 from app.models.entities import (
     AlertDelivery,
     Base,
     Company,
+    CompanyKPI,
     Document,
+    DocumentChunk,
     FinancialFact,
+    KPIExtractionCandidate,
     Position,
     ResearchAlert,
     Tenant,
@@ -98,6 +101,7 @@ def journey(tmp_path, monkeypatch):
         app = FastAPI()
         app.include_router(alerts.router, prefix='/api/alerts')
         app.include_router(companies.router, prefix='/api/companies')
+        app.include_router(sources.router, prefix='/api/sources')
         app.dependency_overrides[get_db] = isolated_db
         with TestClient(app) as client:
             yield db, company, client
@@ -329,3 +333,76 @@ def test_competing_document_analyses_keep_one_delivery(filing_postgres, monkeypa
         delivery, = verify.scalars(select(AlertDelivery)).all()
         assert alert.alert_type == 'thesis_invalidation_filing'
         assert delivery.alert_id == alert.id and delivery.attempts == 1
+
+
+def seed_reconciled_kpi(db: Session, company: Company, document_id: int, normalized: Decimal = Decimal('0.06')) -> int:
+    """Inject only extraction; callers approve through the actual local HTTP route."""
+    chunk = db.scalar(select(DocumentChunk).where(DocumentChunk.document_id == document_id))
+    kpi = CompanyKPI(company_id=company.id, metric_key='roic', display_name='ROIC', canonical_unit='ratio')
+    db.add(kpi)
+    db.flush()
+    candidate = KPIExtractionCandidate(
+        company_id=company.id, company_kpi_id=kpi.id, document_id=document_id,
+        document_chunk_id=chunk.id, metric_key='roic', raw_label='ROIC', raw_value=str(normalized * 100),
+        raw_unit='%', normalized_value=normalized, canonical_unit='ratio',
+        period='2026-09-30:Q3', fiscal_year=2026, fiscal_quarter='Q3', status='pending_approval',
+        reconciliation_status='reconciled', source_locator={'chunk_id': chunk.id, 'quote': chunk.text},
+    )
+    db.add(candidate)
+    db.commit()
+    return candidate.id
+
+
+@pytest.mark.parametrize(('normalized', 'simulate_failure', 'expected_type'), [
+    (Decimal('0.06'), False, 'thesis_invalidation_filing'),
+    (Decimal('0.10'), False, 'earnings_release'),
+    (Decimal('0.06'), True, 'earnings_release'),
+])
+def test_approving_cited_kpi_rechecks_filing_without_manual_replay(
+    journey, normalized, simulate_failure, expected_type, monkeypatch, caplog,
+):
+    db, company, client = journey
+    thesis = seed_thesis(db, company)
+    contents = RELEASE if normalized == Decimal('0.06') else RELEASE.replace(b'ROIC was 6%', b'ROIC was 10%')
+    first = ingest_release(db, contents)
+    assert ingest_release(db, contents + b'\n')['document_id'] == first['document_id']
+    original = db.scalar(select(ResearchAlert))
+    assert original.alert_type == 'earnings_release'
+    candidate_id = seed_reconciled_kpi(db, company, first['document_id'], normalized)
+    if simulate_failure:
+        from app.services import filing_intelligence
+
+        def fail_recheck(session, doc):
+            doc.metadata_ = {**doc.metadata_, 'partially_processed': True}
+            session.flush()
+            raise RuntimeError('synthetic recheck abort')
+
+        monkeypatch.setattr(filing_intelligence, 'analyze_document', fail_recheck)
+    response = client.post(f'/api/sources/kpi-candidates/{candidate_id}/action', json={
+        'action': 'approve', 'actor': 'synthetic-reviewer',
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()['status'] == 'approved'
+    fact = db.get(FinancialFact, response.json()['canonical_fact_id'])
+    assert fact.source_id == first['document_id'] and fact.value == normalized
+    # No direct analyze_document call after approval in this journey.
+    alerts_response = client.get('/api/alerts/inbox', params={'priority_only': False, 'q': TICKER})
+    assert alerts_response.status_code == 200
+    item, = alerts_response.json()['items']
+    assert item['alert_type'] == expected_type and item['id'] == original.id
+    assert item['source_url'] == SOURCE and item['metadata']['thesis_version_id'] == thesis.id
+    if expected_type == 'thesis_invalidation_filing':
+        assert item['metadata']['thesis_rule']['fact_id'] == fact.id
+    delivery, = db.scalars(select(AlertDelivery)).all()
+    assert delivery.alert_id == original.id and delivery.attempts == 1
+    document = db.get(Document, first['document_id'])
+    db.refresh(document)
+    check, = document.metadata_['filing_intelligence']['thesis_check']
+    assert check['status'] == ('missing' if simulate_failure else (
+        'crossed' if expected_type == 'thesis_invalidation_filing' else 'not_crossed'
+    ))
+    if simulate_failure:
+        assert 'partially_processed' not in document.metadata_
+        failure, = [r for r in caplog.records if r.message == 'filing_thesis_recheck_failed_after_kpi_approval']
+        assert failure.document_id == document.id and failure.fact_id == fact.id
+        assert failure.error_type == 'RuntimeError'

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from datetime import UTC, datetime
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import batch_refresh
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
 from app.llm.base import LLMProvider
 from app.llm.chat_provider import create_background_llm_provider
@@ -35,6 +36,8 @@ from app.services.number_parsing import (
     parse_localized_number,
 )
 from app.services.prompt_registry import get_prompt
+
+logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = get_prompt("company_kpi_extraction", allow_remote=False).version
 
@@ -560,6 +563,7 @@ class KPIExtractionService:
             )
             .order_by(FinancialFact.id.desc())
         )
+        fact_changed = fact is None or fact.value != candidate.normalized_value
         if fact is None:
             fact = FinancialFact(
                 company_id=candidate.company_id,
@@ -615,6 +619,27 @@ class KPIExtractionService:
         candidate.approved_by = actor
         candidate.approved_at = datetime.now(UTC)
         candidate.canonical_fact_id = fact.id
+        if (
+            fact_changed and candidate.reconciliation_status == "reconciled"
+            and (tenant_id := session_tenant_id(db)) is not None
+            and document.tenant_id == tenant_id and document.company_id == candidate.company_id
+            and fact.source_id == document.id
+        ):
+            from app.services.filing_intelligence import analyze_document, official_document
+
+            if official_document(document):
+                # La ingesta del texto se analiza antes de que exista el hecho
+                # aprobado. Ejecutamos la misma evaluación (sin red ni modelo).
+                # Una incidencia en alertas no revierte la aprobación canónica.
+                db.flush()
+                try:
+                    with db.begin_nested():
+                        analyze_document(db, document)
+                except Exception as exc:  # noqa: BLE001 - la aprobación no depende del aviso
+                    logger.error(
+                        "filing_thesis_recheck_failed_after_kpi_approval",
+                        extra={"document_id": document.id, "fact_id": fact.id, "error_type": type(exc).__name__},
+                    )
         db.commit()
         db.refresh(fact)
         return fact
