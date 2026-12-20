@@ -126,3 +126,22 @@ def test_busqueda_preserva_dos_ejercicios_fiscales_en_paginas_distintas():
         second = service.search(db, "revenue", limit=1, offset=1, include_vector=False)
     assert first["total"] == second["total"] == 2
     assert {first["results"][0]["entity_id"], second["results"][0]["entity_id"]} == {1, 2}
+
+
+def test_nivel_entidad_y_lexico_antes_que_solo_semantico():
+    """Diversificar no devuelve el ruido vectorial a la primera página:
+    entidad (ticker exacto) > léxico > solo semántico, aunque el
+    semántico traiga mejor puntuación de fusión."""
+    semantico = _chunk(1, "Tema parecido sin el término buscado.", 1)
+    lexico = _chunk(2, "ACME citada en el texto del sector.", 2)
+    entidad = _chunk(3, "La compañía firma contratos.", 3)
+    entidad.ticker = "ACME"
+    tiers = {1: 0, 2: 1, 3: 2}
+    ranked = [(0.99, semantico), (0.50, lexico), (0.10, entidad)]
+    ids = [
+        item.entity_id
+        for _score, item in _diversify_ranked(
+            ranked, tier_of=lambda item: tiers[item.entity_id],
+        )
+    ]
+    assert ids == [3, 2, 1]
