@@ -314,6 +314,26 @@ def test_plan_question_empty_portfolio_shows_no_zero_gap(db):
     response = asyncio.run(ChatService().answer(db, "Tengo 500 € este mes. Según mi plan, ¿qué compro?", "portfolio", None))
     assert "BBB: 0,00 % actual frente a 100,00 % objetivo." in response.answer
     assert "hueco de $0.00" not in response.answer
+
+
+def test_plan_question_nonpositive_equity_does_not_blame_fx(db):
+    """Patrimonio neto cero: el chat no debe decir «faltan tipos de cambio».
+
+    suggestions_blocked tambien se activa con nonpositive_equity; la causa
+    real es que los pesos netos no existen con neto <= 0, no un FX ausente.
+    """
+    from app.models.entities import CashBalance
+
+    a = company(db, "AAA")
+    _plan_setup(db, [{"kind": "ticker", "label": "BBB", "target_pct": 100, "band_pct": 5}])
+    db.add(Position(tenant_id=1, company_id=a.id, quantity=Decimal("1"), average_cost=Decimal("100"), currency="USD", base_currency="USD", as_of=date.today(), market_value=Decimal("100"), market_value_base=Decimal("100")))
+    db.add(CashBalance(currency="USD", balance=Decimal("-100"), as_of=date.today()))
+    db.commit()
+    response = asyncio.run(ChatService().answer(db, "Tengo 500 € este mes. Según mi plan, ¿qué compro?", "portfolio", None))
+    assert "patrimonio neto es cero o negativo" in response.answer
+    assert "faltan tipos de cambio" not in response.answer
+
+
 def test_plan_question_translates_sector_and_states_denominator(db):
     """QA: el chat escribia «Financials: 36,6 %» en inglés y sin denominador."""
     a = company(db, "AAA")
