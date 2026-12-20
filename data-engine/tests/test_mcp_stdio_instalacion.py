@@ -74,22 +74,26 @@ def test_stdio_error_http_es_claro_y_notificacion_no_responde():
     ) is None
 
 
-def test_stdio_check_lista_herramientas_validas_y_no_imprime_clave(capsys):
+def test_stdio_check_cuenta_sin_imprimir_metadatos_ni_clave(capsys):
     requests = []
+    url = "https://fixture.invalid/mcp?etiqueta=fixture-parametro"
+    token = "fixture-token-solo-para-test"
 
     def opener(request, timeout):
         message = json.loads(request.data)
         requests.append(message["method"])
+        assert request.full_url == url
+        assert request.headers["Authorization"] == f"Bearer {token}"
         result = {} if message["method"] == "ping" else {"tools": [
-            {"name": "consultar_empresas", "inputSchema": {"type": "object"}},
+            {"name": "fixture_nombre", "description": "Texto sintético de la fixture",
+             "inputSchema": {"type": "object"}},
         ]}
         return FakeResponse({"jsonrpc": "2.0", "id": message["id"], "result": result})
 
-    assert stdio.check("https://gerarai.es/api/mcp", "clave-sintetica", opener=opener) == 0
+    assert stdio.check(url, token, opener=opener) == 0
     assert requests == ["ping", "tools/list"]
     captured = capsys.readouterr()
-    assert "1 herramientas" in captured.out and "consultar_empresas" in captured.out
-    assert "clave-sintetica" not in captured.out + captured.err
+    assert captured.out == "GerarAI MCP responde. Herramientas disponibles: 1\n"
     assert captured.err == ""
 
 
@@ -99,8 +103,10 @@ def test_stdio_check_lista_herramientas_validas_y_no_imprime_clave(capsys):
     {"jsonrpc": "2.0", "id": 2, "result": {"tools": []}},
     {"jsonrpc": "2.0", "id": 2, "result": {"tools": ["not a tool"]}},
     {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "sin_esquema"}]}},
-    {"jsonrpc": "2.0", "id": 999, "result": {"tools": [{"name": "consultar_empresas", "inputSchema": {}}]}},
-    {"tools": [{"name": "consultar_empresas", "inputSchema": {}}]},
+    {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "sin_tipo", "inputSchema": {}}]}},
+    {"jsonrpc": "2.0", "id": 2, "result": {"tools": [{"name": "tipo_incorrecto", "inputSchema": {"type": "string"}}]}},
+    {"jsonrpc": "2.0", "id": 999, "result": {"tools": [{"name": "consultar_empresas", "inputSchema": {"type": "object"}}]}},
+    {"tools": [{"name": "consultar_empresas", "inputSchema": {"type": "object"}}]},
 ])
 def test_stdio_check_falla_si_ping_ok_pero_listado_no_utilizable(listing, capsys):
     def opener(request, timeout):

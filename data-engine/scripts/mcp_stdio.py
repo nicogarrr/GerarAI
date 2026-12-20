@@ -9,7 +9,7 @@ respuesta en stdout. Sin dependencias: funciona con cualquier Python 3.10+.
 Uso:
     GERARAI_MCP_TOKEN=<clave> python3 mcp_stdio.py
     GERARAI_MCP_URL=https://gerarai.es/api/mcp (por defecto)
-    python3 mcp_stdio.py --check   # ping + tools/list, lista herramientas
+    python3 mcp_stdio.py --check   # ping + tools/list, cuenta herramientas
 
 La clave nunca se imprime. Los errores de transporte se devuelven como
 error JSON-RPC claro, sin tumbar el puente.
@@ -127,16 +127,16 @@ def check(url: str, token: str, opener=None) -> int:
     tools = result.get("tools") if result is not None else None
     if not isinstance(tools, list) or not tools or any(
         not isinstance(tool, dict) or not isinstance(tool.get("name"), str) or not tool["name"].strip()
-        or not isinstance(tool.get("inputSchema"), dict) for tool in tools
+        or not isinstance(tool.get("inputSchema"), dict) or tool["inputSchema"].get("type") != "object"
+        for tool in tools
     ):
         # Un 202, error RPC o lista vacía no acreditan que este cliente
         # pueda usar herramientas de GerarAI con sus permisos actuales.
         print("El ping MCP respondió, pero tools/list no devolvió herramientas utilizables. "
               "Revisa la clave y el estado del servicio; reintenta cuando esté disponible.", file=sys.stderr)
         return 1
-    print(f"GerarAI MCP en {url}: {len(tools)} herramientas")
-    for tool in tools:
-        print(f"- {tool.get('name')}: {tool.get('description', '')}")
+    # No volcar la URL local ni texto del remoto: el diagnóstico solo da el conteo.
+    print(f"GerarAI MCP responde. Herramientas disponibles: {len(tools)}")
     return 0
 
 
