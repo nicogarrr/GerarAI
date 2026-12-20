@@ -1,6 +1,6 @@
 """MCP de solo lectura: flag, auth fail-closed y escritura rechazada."""
 from collections import deque
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -139,6 +139,33 @@ def test_lectura_con_fecha_y_fuente_sin_campos_internos(db, monkeypatch):
     assert "isin" not in company and "cik" not in company
     found = tool(c, "consultar_empresas", {"query": "santander"}).json()
     assert found["result"]["structuredContent"]["companies"][0]["ticker"] == "SAN"
+
+
+def test_ultimo_cierre_publica_esquema_para_fecha_de_mercado_y_registro(db, monkeypatch):
+    company = seed(db)
+    row = db.query(MarketPrice).filter_by(company_id=company.id, date=date(2026, 12, 12)).one()
+    row.quote_currency = "GBp"
+    row.updated_at = datetime(2026, 12, 15, 13, 37, tzinfo=UTC)
+    db.add(Company(ticker="NOQUOTE", name="Fixture sin cotización", exchange="BME",
+                   currency="EUR", company_type="operating", valuation_model="dcf"))
+    db.commit()
+    c = client(db, monkeypatch)
+    listing = call(c, "tools/list").json()["result"]["tools"]
+    schema = next(entry["outputSchema"] for entry in listing if entry["name"] == "consultar_ultimo_cierre")
+    assert schema["required"] == ["ticker", "price", "date", "source"]
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["date"]["format"] == "date"
+    assert "Fecha de mercado" in schema["properties"]["date"]["description"]
+    assert "actualización de la fila" in schema["properties"]["registered_at"]["description"]
+    actual = tool(c, "consultar_ultimo_cierre", {"ticker": "SAN"}).json()["result"]["structuredContent"]
+    assert actual["ticker"] == "SAN"
+    assert actual["price"] == 8.25
+    assert actual["currency"] == "GBp"
+    assert actual["date"] == "2026-12-12"
+    assert actual["registered_at"].startswith("2026-12-15T13:37:00")
+    assert actual["source"] == "Yahoo Finance"
+    missing = tool(c, "consultar_ultimo_cierre", {"ticker": "NOQUOTE"}).json()["result"]["structuredContent"]
+    assert missing == {"ticker": "NOQUOTE", "price": None, "date": None, "source": None}
 
 
 def test_escritura_y_metodos_desconocidos_rechazados_sin_tocar_bd(db, monkeypatch):
