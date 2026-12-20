@@ -132,6 +132,13 @@ usuario):
   precio solo se pliegan copias de la misma regla, condición exacta y
   observación. Un titular redondeado o la URL de la ficha no
   identifica un cruce.
+- Un mismo documento fuente (misma empresa y URL canónica) disparado
+  por productores de familias distintas —noticia, insider, filing o
+  invalidación de tesis sobre ese filing— es UN hecho: la identidad
+  documental no se parte por familia. Antes un Form 4 contaba como
+  insider y otra vez como filing/noticia sobre el mismo documento
+  SEC, inflando abiertos y «por revisar». Precio/valoración sobre la
+  misma ficha siguen siendo acciones distintas y no se pliegan así.
 """
 
 from __future__ import annotations
@@ -1117,13 +1124,13 @@ def dedup_key(row: TriageRow) -> tuple:
         # Dos condiciones de precio o una valoración pueden enlazar la
         # misma ficha de cotización y exigir acciones independientes.
         kind = row.alert_type.lower()
-        # Insider y filings: varios tipos (C-suite, compra grande,
-        # cluster; 8-K y su revisión) sobre el mismo documento son el
-        # mismo hecho, no tres avisos.
+        # Un documento, un hecho, también entre familias: el mismo
+        # Form 4/8-K disparado como insider, filing, noticia o
+        # invalidación de tesis sobre ese documento no son tres avisos
+        # por revisar. La empresa y la URL canónica ya acotan el hecho;
+        # partir además por familia solo duplicaba el conteo.
         if family in ("news", "insider", "filing"):
-            document_family = family
-        elif kind == "thesis_invalidation":
-            document_family = "news"
+            document_family = "document"
         else:
             document_family = kind
         return (company, "url", document_family, url)
@@ -1162,7 +1169,7 @@ def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
             keys.append((company, "news", "headline-day", headline, at.date().isoformat()))
     url = _canonical_url(row.source_url)
     if url:
-        keys.append((company, "url", "news", url))
+        keys.append((company, "url", "document", url))
     if (
         _genre_cap(row) == "low" and not row.user_rule and not row.event_form
         and (row.alert_type or "").lower() != "thesis_invalidation"
