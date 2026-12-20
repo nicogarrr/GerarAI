@@ -17,7 +17,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { hasPriorClose } from '@/lib/market/session-change';
 import { sessionDateEt } from '@/lib/market/quote-freshness';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
-import { EXTENDED_QUOTE_TIMEOUT_MS, EXTENDED_QUOTES_CONCURRENCY, EXTENDED_QUOTES_DEADLINE_MS, WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_METRICS_CONCURRENCY, WATCHLIST_METRICS_TIMEOUT_MS, WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_MONITOR_MIN_ATTEMPT_MS, WATCHLIST_QUOTE_BUDGET_MS, watchlistMonitorBudgetMs, withinBudget } from '@/lib/watchlist/read-budget';
+import { EXTENDED_QUOTE_TIMEOUT_MS, EXTENDED_QUOTES_CONCURRENCY, EXTENDED_QUOTES_DEADLINE_MS, WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_METRICS_CONCURRENCY, WATCHLIST_METRICS_TIMEOUT_MS, WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_MONITOR_MIN_ATTEMPT_MS, WATCHLIST_QUOTE_BUDGET_MS, WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS, watchlistMonitorBudgetMs, withinBudget } from '@/lib/watchlist/read-budget';
 import { chunkSymbols, ConcurrencyLimiter, LastGoodStore, mapWithConcurrency, MONITOR_CONCURRENCY, Singleflight } from '@/lib/watchlist/monitor-read';
 
 // Helper para obtener userId (researchRequest añade la identidad firmada
@@ -112,7 +112,13 @@ function validThesisCoverage(coverage: ThesisCoverage | null): coverage is Thesi
 export async function getWatchlistThesisCoverage(): Promise<{ coverage: ThesisCoverage | null; unavailable: boolean }> {
     try {
         await getUserId();
-        const coverage = await researchRequest<ThesisCoverage>('/api/watchlist/thesis-coverage');
+        // Tope propio sin reintento (read-budget): el global (15 s + 1 s +
+        // 8 s) duplicaba la lectura sobre el backend cargado mientras el
+        // slot ya había declarado «no disponible» a los 3 s de fila.
+        const coverage = await researchRequest<ThesisCoverage>('/api/watchlist/thesis-coverage', {
+            timeoutMs: WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS,
+            retryOnTimeout: false,
+        });
         if (!validThesisCoverage(coverage)) return { coverage: null, unavailable: true };
         return { coverage, unavailable: false };
     } catch (error) {
