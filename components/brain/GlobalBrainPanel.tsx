@@ -1043,7 +1043,9 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
     const locale = useLocale();
     const confidenceValue = typeof m.confidence === 'number' && m.confidence > 0 ? Math.min(1, m.confidence) : null;
     const hasActions = (m.proposedActions?.length ?? 0) > 0;
-    const risks = m.risks ?? [];
+    // Riesgos repetidos (misma clase y texto) se dicen una vez: la sintesis
+    // es la lista corta, no el volcado de cada herramienta.
+    const risks = [...new Map((m.risks ?? []).map((risk) => [`${risk.kind}|${risk.detail.trim().toLowerCase()}`, risk])).values()];
     const toolTrace = m.toolTrace ?? [];
     if (m.viewUsed === undefined && confidenceValue === null && !hasActions && risks.length === 0 && toolTrace.length === 0) return null;
     const percent = confidenceValue === null
@@ -1059,7 +1061,9 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
                 </p>
             ) : null}
             {percent ? (
-                <p className="text-sm text-slate-300">{t('brain.panel.confidence', { percent })}</p>
+                <p className="text-sm text-slate-300">{t('brain.panel.confidence', { percent })}
+                    <span className="block text-xs text-slate-400">{t('brain.panel.confidenceNote')}</span>
+                </p>
             ) : null}
             {risks.length > 0 ? (
                 <div>
@@ -1137,11 +1141,16 @@ function conversationCitations(messages: BrainMessage[], prefix: string) {
         if (message.role !== 'assistant') return;
         const refs = new Map<string, SourceRef>();
         for (const citation of sanitizePortfolioChatCitations(message.citations)) {
-            // Never infer identity from title/page, or equate records whose
-            // locator was recycled or sent with conflicting provenance.
+            // Una fuente es un documento, no cada fragmento citado de el: el
+            // mismo documento (misma URL sin parametros de fragmento y mismo
+            // titulo) citado por 22 chunks salia 22 veces en «Fuentes». Sin
+            // URL manda el tipo de localizador + titulo; documentos distintos
+            // con el mismo titulo pero URL distinta siguen siendo dos.
             const locator = citation.locator;
             const stable = locator && !/:(?:null|undefined|none)?$/i.test(locator);
-            const key = stable ? JSON.stringify([locator, citation.source_type, citation.url, citation.page, citation.document]) : null;
+            const documentKey = citation.document.trim().toLowerCase().replace(/\s+/g, ' ');
+            const urlKey = citation.url ? citation.url.replace(/([?&])(chunk|index)=[^&#]*/g, '$1').replace(/[?&]$/, '') : null;
+            const key = stable ? JSON.stringify(urlKey ? ['url', urlKey, documentKey] : ['doc', locator.split(':', 1)[0], documentKey]) : null;
             let index = key ? indices.get(key) : undefined;
             if (index === undefined) {
                 index = entries.length;
