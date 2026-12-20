@@ -407,11 +407,9 @@ def test_home_sample_and_exact_projection_reuse_relations_without_crossing_tenan
     assert page.total == 2100
     assert len(page.items) == 15
     assert all(item.severity == "medium" for item in page.items)
-    # Proyeccion exacta (filas, empresa y noticias en un IN), peso,
-    # hidratación de la página, noticias de la página (la caché de
-    # relaciónes se acota a 2.000 y no retiene los 2.100 eventos) y
-    # entregas. La empresa sí se reutiliza de la proyección.
-    assert len(statements) == 7
+    # Proyección exacta con empresa/noticias ligeras, peso, alertas,
+    # empresa y noticias completas de la página, y entregas.
+    assert len(statements) == 8
 
 
 def test_home_sample_ranks_actual_alerts_ahead_of_automatic_opportunities(db, monkeypatch):

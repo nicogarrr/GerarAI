@@ -1282,49 +1282,57 @@ def _story_date(row: TriageRow) -> datetime | None:
     return _aware(row.event_date) or _aware(row.triggered_at) or _aware(row.created_at)
 
 
-def _same_story_rewrite(
-    a: TriageRow, sig_a: set[str], b: TriageRow, sig_b: set[str],
-) -> bool:
-    """¿Dos alertas de noticia son la misma historia reescrita?"""
-    if _family(a.alert_type) != "news" or _family(b.alert_type) != "news":
+@dataclass(frozen=True, slots=True)
+class _StoryMatch:
+    signature: set[str]
+    numbers: set[str]
+    distinctive: set[str]
+    alert_type: str
+    stateless: bool
+
+
+def _story_match(row: TriageRow, signature: set[str]) -> _StoryMatch:
+    return _StoryMatch(
+        signature=signature,
+        numbers={token for token in signature if token.isdigit()},
+        distinctive=_story_distinctive(signature),
+        alert_type=(row.alert_type or "").lower(),
+        stateless=state_key(row) is None,
+    )
+
+
+def _same_story_rewrite(a: _StoryMatch, b: _StoryMatch) -> bool:
+    """¿Dos candidatas de la misma empresa y ventana son una reescritura?"""
+    if not a.stateless or not b.stateless:
         return False
-    if state_key(a) is not None or state_key(b) is not None:
+    if (
+        a.alert_type != b.alert_type
+        and a.alert_type in _DIRECTIONAL_REVIEWS
+        and b.alert_type in _DIRECTIONAL_REVIEWS
+    ):
         return False
-    if _company_key(a) != _company_key(b) or not _company_key(a):
-        return False
-    types = {(a.alert_type or "").lower(), (b.alert_type or "").lower()}
-    if len(types) == 2 and types <= _DIRECTIONAL_REVIEWS:
-        return False
-    at_a = _story_date(a)
-    at_b = _story_date(b)
-    if at_a is None or at_b is None or abs(at_a - at_b) > _STORY_WINDOW:
-        return False
+    sig_a, sig_b = a.signature, b.signature
     if len(sig_a) < 3 or len(sig_b) < 3:
         return False
-    numbers_a = {token for token in sig_a if token.isdigit()}
-    numbers_b = {token for token in sig_b if token.isdigit()}
-    if numbers_a and numbers_b and not (numbers_a & numbers_b):
+    if a.numbers and b.numbers and a.numbers.isdisjoint(b.numbers):
         return False
-    shared = sig_a & sig_b
+    shared = len(sig_a & sig_b)
     # Dos tokens compartidos es plantilla («nuevo informe…» en un
     # filing y en una nota manual), no la misma historia: el titular
     # literal corto ya pliega por titular-día.
-    if len(shared) < 3:
+    if shared < 3:
         return False
-    if len(shared) / len(sig_a | sig_b) >= 0.50:
+    union_size = len(sig_a) + len(sig_b) - shared
+    if shared / union_size >= 0.50:
         return True
-    if len(shared) / min(len(sig_a), len(sig_b)) >= 0.65:
+    if shared / min(len(sig_a), len(sig_b)) >= 0.65:
         return True
     # La fila no trae el nombre de la empresa para quitarlo de la
     # firma (el clúster de Noticias sí), así que el camino distintivo
     # exige además solape global: solo el nombre + el tema («AST
     # SpaceMobile satellite…» en un lanzamiento y en un acuerdo,
     # Jaccard ~0,2) no pliega hechos distintos.
-    return (
-        len(shared) >= 3
-        and len(shared) / len(sig_a | sig_b) >= 0.30
-        and len(_story_distinctive(sig_a) & _story_distinctive(sig_b)) >= 2
-    )
+    return shared / union_size >= 0.30 and len(a.distinctive & b.distinctive) >= 2
 
 
 def _genre_tier(row: TriageRow) -> int:
@@ -1442,10 +1450,19 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
                     if right_at - left_at > _STORY_WINDOW:
                         break
                     candidate_pairs.add((min(left, right), max(left, right)))
+    # La enumeración ya garantiza empresa, familia y ventana. El resto
+    # de los rasgos de cada fila se calcula una sola vez, solo al comparar.
+    matches: dict[int, _StoryMatch] = {}
+
+    def match(index: int) -> _StoryMatch:
+        if index not in matches:
+            matches[index] = _story_match(rows[index], signatures[index])
+        return matches[index]
+
     for left, right in candidate_pairs:
-        if find(left) != find(right) and _same_story_rewrite(
-                rows[left], signatures[left], rows[right], signatures[right]):
-            parent[find(left)] = find(right)
+        left_root, right_root = find(left), find(right)
+        if left_root != right_root and _same_story_rewrite(match(left), match(right)):
+            parent[left_root] = right_root
 
     groups: dict[int, list[TriageRow]] = {}
     for index, row in enumerate(rows):
