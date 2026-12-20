@@ -14,6 +14,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { cashBurnEvidenceFromThesis, isCashBurn } from '@/lib/research/cash-burn';
 import { upcomingCatalysts } from '@/lib/research/catalyst-label';
 import { invalidationFromSameRun } from '@/lib/research/valuation-run-coherence';
+import { assessSafetyMargin } from '@/lib/research/valuation-summary';
 
 type DecisionThesis = ThesisTextVersion & {
   rating?: string | null;
@@ -204,9 +205,22 @@ export function ThesisDecisionCard({
   // Live quotes reach this card only from the validated listing. A missing
   // basis, a currency mismatch or an unmatched quote must never inherit a
   // thesis margin. Historical and canonical pairs are kept separate.
-  const liveMargin = live && (!canonical || (canonical.publishable && !canonical.stale))
+  // Con cifra canónica, el margen vivo pasa por la MISMA guarda que
+  // FairValueCard (assessSafetyMargin): publicable, vigente, banda
+  // 0,2x-5x y suelo de señal ratio >0,5x. Antes esta tarjeta calculaba
+  // el cociente en crudo y pintaba «≤ -100 %» donde la tarjeta de valor
+  // justo retenía el margen con su motivo para la misma cifra y precio.
+  const canonicalMargin = live && canonical && !staleCanonical
     && verifiedBasis(expectedBasis) && sameUnit(live.currency, expectedCurrency)
-    ? marginAgainst(expectedNumber, live.price) : fmt.na;
+    ? assessSafetyMargin(live.price, live.currency, {
+        value: canonical.value, currency: canonical.currency ?? null, label: canonical.label,
+        as_of: canonical.as_of, publishable: canonical.publishable, stale: canonical.stale,
+      }).value
+    : null;
+  const liveMargin = canonical && !staleCanonical
+    ? (canonicalMargin === null ? fmt.na : marginOfSafetyDisplay(canonicalMargin, canonical.value, locale))
+    : live && verifiedBasis(expectedBasis) && sameUnit(live.currency, expectedCurrency)
+      ? marginAgainst(expectedNumber, live.price) : fmt.na;
   // Una sola verdad de precio: sin cotización viva, el precio fechado de la
   // tesis es el precio que hay; pintarlo N/D habiendo precio (solo porque el
   // valor esperado es el canónico) contradice la propia tarjeta. El margen
