@@ -171,14 +171,31 @@ export function FairValueCard({
           {!hasValue ? <>{' · '}<span className="font-medium text-gray-300">{t('researchShared.canonicalFairValue.provInferred')}</span></> : null}
         </p>
       ) : null}
-      {hasValue && (reading.base_value || reading.expected_value) ? (
-        <p className="mt-1 text-sm tabular-nums text-gray-400" data-testid="fair-value-base-expected">
-          {t('research.fairValueCard.baseExpected', {
-            expected: reading.expected_value ? money(reading.expected_value) : t('research.shareholderIrr.notAvailable'),
-            base: reading.base_value ? money(reading.base_value) : t('research.shareholderIrr.notAvailable'),
-          })}
-        </p>
-      ) : null}
+      {hasValue && (reading.base_value || reading.expected_value) ? (() => {
+        // El titular YA es el esperado ponderado cuando existe: repetir
+        // «Esperado 197 · Base 180» bajo un «≈ 197» se leía como dos
+        // valores justos rivales. Solo se nombran las cifras de la misma
+        // corrida que difieren del titular; la base se declara escenario,
+        // no un segundo valor justo.
+        const differsFromHeadline = (value: number | null | undefined) =>
+          typeof value === 'number' && Number.isFinite(value) && value > 0
+          && Math.abs(value - (reading.value as number)) > 0.001 * Math.max(Math.abs(value), Math.abs(reading.value as number));
+        const showExpected = differsFromHeadline(reading.expected_value);
+        const showBase = differsFromHeadline(reading.base_value);
+        if (!showExpected && !showBase) return null;
+        return (
+          <p className="mt-1 text-sm tabular-nums text-gray-400" data-testid="fair-value-base-expected">
+            {showExpected && showBase
+              ? t('research.fairValueCard.baseExpected', {
+                  expected: money(reading.expected_value as number),
+                  base: money(reading.base_value as number),
+                })
+              : showBase
+                ? t('research.fairValueCard.baseOnly', { base: money(reading.base_value as number) })
+                : t('research.fairValueCard.expectedOnly', { expected: money(reading.expected_value as number) })}
+          </p>
+        );
+      })() : null}
       {marginNotice ? (
         <p className="mt-1 text-sm leading-6 text-gray-400"
           data-testid={marginReason === 'below-signal-floor' ? 'fair-value-margin-below-signal-floor' : 'fair-value-margin-out-of-band'}>

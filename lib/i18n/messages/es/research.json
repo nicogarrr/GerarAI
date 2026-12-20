@@ -790,7 +790,9 @@
     "viewHistory": "Cómo ha cambiado el valor justo",
     "expectedValueNote": "Valor esperado: media de los escenarios bajista, base y alcista ponderada por su probabilidad. No es el escenario base, que es otra cifra.",
     "range": "Escenarios bajista–alcista: {low} – {high}",
-    "baseExpected": "Esperado {expected} · Base {base} (misma corrida que el valor justo)",
+    "baseExpected": "Esperado {expected} · escenario base {base} (misma corrida que el valor justo)",
+    "baseOnly": "Escenario base {base} (misma corrida; el valor justo de arriba es el esperado ponderado)",
+    "expectedOnly": "Esperado ponderado {expected} (misma corrida que el valor justo)",
     "marginVsPrice": "Margen frente a la cotización de la ficha ({price}): {pct}",
     "ageToday": "de hoy",
     "ageOneDay": "hace 1 día",
@@ -1433,7 +1435,7 @@
   },
   "chart": {
     "lineTarget": "Objetivo analistas",
-    "lineTargetDistance": "Objetivo analistas · {distance}",
+    "lineTargetDistance": "Objetivo analistas · potencial {distance}",
     "lineAverageCost": "Tu precio medio",
     "holdingNotice": "Coste medio no comparable: faltan cantidades/costes válidos o las divisas no coinciden. No se ha inferido un tipo de cambio.",
     "holdingNoticeEstimated": "Precio medio estimado desde tus operaciones importadas: el coste del extracto IBKR está en revisión.",
@@ -1610,7 +1612,7 @@
     "techEvMaLongUp": "Cruz dorada: la media de 50 cruza por encima de la de 200",
     "techEvMaLongDown": "Cruz de la muerte: la media de 50 cruza por debajo de la de 200",
     "lineFairValue": "Valor justo · {source}",
-    "lineFairValueDistance": "Valor justo · {source} · {distance}"
+    "lineFairValueDistance": "Valor justo · {source} · margen {distance}"
   },
   "memo": {
     "catalystNextEarnings": "Próximos resultados",
@@ -1692,7 +1694,7 @@
     "archivedMargin": "Margen archivado",
     "marginOfSafety": "Margen de seguridad",
     "marginUnverified": "Fórmula no verificada; no comparable",
-    "marginFormula": "(V - P) / V · base del modelo de esta versión",
+    "marginFormula": "(V - P) / V · precio y valor de esta versión (histórico, no el margen actual)",
     "marginNone": "Sin margen registrado",
     "evidenceQuality": "Calidad de la evidencia",
     "dataConfidence": "Confianza en datos",

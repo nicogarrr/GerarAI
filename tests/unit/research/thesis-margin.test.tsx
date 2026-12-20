@@ -35,7 +35,7 @@ describe('actual ThesisMemo historical margin', () => {
   it('shows verified formula and no warning for new explicit provenance', () => {
     render(<ThesisMemo thesis={{ ...fixture, margin_of_safety: '-1.849581', valuation_basis: { margin_of_safety_convention: 'discount_to_value_v1' } }} currency="USD" model={{ publishable: true }} />);
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
-    expect(screen.getByText(/base del modelo de esta versión/)).toBeInTheDocument();
+    expect(screen.getByText(/histórico, no el margen actual/)).toBeInTheDocument();
   });
   it('does not leak a draft archived percentage', () => {
     render(<ThesisMemo thesis={{ ...fixture, status: 'draft' }} currency="USD" model={{ publishable: true }} />);
