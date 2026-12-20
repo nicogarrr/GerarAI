@@ -104,7 +104,9 @@ function Indicator({ build }: { build: () => Promise<ReactNode> }) {
     );
 }
 
-async function readPrimary<T>(read: Promise<T>): Promise<{ data: T | null; waitSeconds: number }> {
+type PrimaryResult<T> = { data: T | null; waitSeconds: number };
+
+async function readPrimary<T>(read: Promise<T>): Promise<PrimaryResult<T>> {
     try {
         return { data: await read, waitSeconds: 0 };
     } catch (error) {
@@ -134,36 +136,19 @@ function SectionOffline({ title, href, ti }: { title: string; href?: string; ti:
     );
 }
 
-export default async function MacroCalendarPage({ searchParams }: PageProps) {
-    const ti = await getT();
-    const f = await getFormat();
-    const params = await searchParams;
-    const macroPage = pageNumber(params.macro);
-    const k8Page = pageNumber(params.k8);
-    // Inicia primero las lecturas críticas. Las demás avanzan en paralelo,
-    // pero cada una desbloquea solo su sección, incluso si falla.
-    const retryHref = macroPage === 1 && k8Page === 1
-        ? '/macro-calendar'
-        : `/macro-calendar?${new URLSearchParams({ macro: String(macroPage), k8: String(k8Page) })}`;
-    const primaryRead = Promise.all([
-        readPrimary(getMacroEvents(macroPage)),
-        readPrimary(getEightKDigest(k8Page)),
-    ]);
-    const eurostatRead = getEurostatIndicators().catch(() => null);
-    const ecbRead = getEcbIndicators().catch(() => null);
-    const cotRead = getCotIndicators().catch(() => null);
-    const beaRead = getBeaIndicators().catch(() => null);
-    const censusRead = getCensusIndicators().catch(() => null);
-    const treasuryRead = getTreasuryIndicators().catch(() => null);
-    const sofrRead = getSofrIndicators().catch(() => null);
-    const worldBankRead = getWorldBankIndicators().catch(() => null);
-    const oecdRead = getOecdIndicators().catch(() => null);
-    const blsRead = getBlsIndicators().catch(() => null);
-    const fedLiquidityRead = getFedLiquidityIndicators().catch(() => null);
-    const sofrIorbRead = getSofrIorbIndicators().catch(() => null);
-    const cpiEffectsRead = getCpiEffectsIndicators().catch(() => null);
-    const treasuryAuctionsRead = getTreasuryAuctionsIndicators().catch(() => null);
-
+async function PrimaryFeeds({
+    primaryRead, macroPage, k8Page, retryHref, ti, f,
+}: {
+    primaryRead: Promise<[
+        PrimaryResult<Awaited<ReturnType<typeof getMacroEvents>>>,
+        PrimaryResult<Awaited<ReturnType<typeof getEightKDigest>>>,
+    ]>;
+    macroPage: number;
+    k8Page: number;
+    retryHref: string;
+    ti: TFunction;
+    f: Awaited<ReturnType<typeof getFormat>>;
+}) {
     const [macroResult, digestResult] = await primaryRead;
     const macro = macroResult.data;
     const digest = digestResult.data;
@@ -201,11 +186,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const excerptCoverage = eightKExcerptCoverage(digestItems);
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-8 wrap-anywhere">
-            <header className="border-b border-gray-800 pb-5">
-                <p className="text-sm font-semibold uppercase text-teal-300">{ti('calendar.macro.kicker')}</p>
-                <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl sm:tracking-normal">{ti('calendar.macro.headerTitle')}</h1>
-            </header>
+        <>
             {waitSeconds > 0 ? <ResearchRateLimited key={randomUUID()} waitSeconds={waitSeconds} inline /> : null}
 
             <section aria-labelledby="macro-title">
@@ -356,6 +337,48 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 )}
                 {digest ? <Pager page={digest.page} size={digest.page_size} total={digest.total} param="k8" other={macroPage} ti={ti} /> : null}
             </section>
+
+        </>
+    );
+}
+
+export default async function MacroCalendarPage({ searchParams }: PageProps) {
+    const [ti, f, params] = await Promise.all([getT(), getFormat(), searchParams]);
+    const macroPage = pageNumber(params.macro);
+    const k8Page = pageNumber(params.k8);
+    // Agenda y 8-K comparten la política de reintento, no el render inicial.
+    // Los indicadores que ya respondieron salen aunque esa pareja siga en vuelo.
+    const retryHref = macroPage === 1 && k8Page === 1
+        ? '/macro-calendar'
+        : `/macro-calendar?${new URLSearchParams({ macro: String(macroPage), k8: String(k8Page) })}`;
+    const primaryRead = Promise.all([
+        readPrimary(getMacroEvents(macroPage)),
+        readPrimary(getEightKDigest(k8Page)),
+    ]);
+    const eurostatRead = getEurostatIndicators().catch(() => null);
+    const ecbRead = getEcbIndicators().catch(() => null);
+    const cotRead = getCotIndicators().catch(() => null);
+    const beaRead = getBeaIndicators().catch(() => null);
+    const censusRead = getCensusIndicators().catch(() => null);
+    const treasuryRead = getTreasuryIndicators().catch(() => null);
+    const sofrRead = getSofrIndicators().catch(() => null);
+    const worldBankRead = getWorldBankIndicators().catch(() => null);
+    const oecdRead = getOecdIndicators().catch(() => null);
+    const blsRead = getBlsIndicators().catch(() => null);
+    const fedLiquidityRead = getFedLiquidityIndicators().catch(() => null);
+    const sofrIorbRead = getSofrIorbIndicators().catch(() => null);
+    const cpiEffectsRead = getCpiEffectsIndicators().catch(() => null);
+    const treasuryAuctionsRead = getTreasuryAuctionsIndicators().catch(() => null);
+
+    return (
+        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-8 wrap-anywhere">
+            <header className="border-b border-gray-800 pb-5">
+                <p className="text-sm font-semibold uppercase text-teal-300">{ti('calendar.macro.kicker')}</p>
+                <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl sm:tracking-normal">{ti('calendar.macro.headerTitle')}</h1>
+            </header>
+            <Suspense fallback={<div role="status" aria-busy="true">{ti('common.states.loading')}</div>}>
+                <PrimaryFeeds primaryRead={primaryRead} macroPage={macroPage} k8Page={k8Page} retryHref={retryHref} ti={ti} f={f} />
+            </Suspense>
 
             <Indicator build={async () => <EurostatSection
                 data={await eurostatRead}
