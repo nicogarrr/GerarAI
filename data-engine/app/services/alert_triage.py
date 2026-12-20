@@ -1460,9 +1460,22 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
             )
         else:
             # Dentro del duplicado manda la copia abierta, la severidad
-            # efectiva más alta y el disparo más reciente (sort_key).
+            # efectiva más alta y el disparo más reciente. A igualdad
+            # total, la primera copia (id menor): el desempate por id
+            # descendente de la ordenación de lista hacía que una
+            # reescritura posterior representara la historia en vez del
+            # hecho original con la misma severidad y fecha.
             representative = min(
-                group, key=lambda item: (not is_open(item, now), sort_key(item)))
+                group,
+                key=lambda item: (
+                    not is_open(item, now),
+                    item.stale_noise,
+                    _RANK[item.effective_severity],
+                    -((_aware(item.triggered_at) or _aware(item.created_at)
+                       or datetime.min.replace(tzinfo=UTC)).timestamp()),
+                    item.id,
+                ),
+            )
         representative.grouped_count = len(group) - 1
         # Impacto de la historia, no de la copia representante: si las
         # copias del mejor género discrepan de signo, la pieza es

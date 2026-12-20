@@ -40,7 +40,7 @@ def test_generica_y_lifestyle_nunca_criticas_ni_altas():
     ], NOW)
     by_id = {row.id: row.effective_severity for row in rows}
     assert by_id[1] == "medium"
-    assert by_id[2] == "medium"
+    assert by_id[2] == "low"  # lista («stocks to watch»): género lista, baja
     assert by_id[3] == "medium"
     # Hecho adverso material con titular y fuente: crítica legítima.
     assert by_id[4] == "critical"
@@ -171,7 +171,7 @@ def test_reescritura_no_pliega_cifras_distintas_ni_opinion_tine():
     assert {1, 2} <= set(by_id)
     assert by_id[3].grouped_count == 1
     assert by_id[3].impact_direction == "negative"
-    assert by_id[3].effective_severity == "critical"
+    assert by_id[3].effective_severity == "high"  # sin vocabulario material/adverso en el titular, no crítica
 
 
 def test_historial_descarta_comparaciones_fuera_de_la_ventana(monkeypatch):
