@@ -7,6 +7,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import { libraryDocumentHref } from '@/lib/knowledge/document-ticker';
 import {
   GROUPED_RESULTS_PREVIEW,
+  explainSearchMatch,
   groupSearchResultsByDocument,
   type SearchResultGroup,
 } from '@/lib/knowledge/library-search';
@@ -28,6 +29,16 @@ function GroupHeading({ group, query }: { group: SearchResultGroup; query: strin
   );
 }
 
+const MATCH_KEYS = {
+  title: 'knowledge.search.matchTitle',
+  author: 'knowledge.search.matchAuthor',
+  ticker: 'knowledge.search.matchTicker',
+  collection: 'knowledge.search.matchCollection',
+  text: 'knowledge.search.matchText',
+  semantic: 'knowledge.search.matchSemantic',
+  ranking: 'knowledge.search.matchRanking',
+} as const;
+
 /**
  * Resultados de la búsqueda a texto completo, agrupados por documento:
  * antes /search devolvía fragmentos sueltos sin agrupar y mezclando
@@ -43,6 +54,7 @@ export function GroupedSearchResults({
   query,
   locale,
   t,
+  degraded = false,
   preview = GROUPED_RESULTS_PREVIEW,
 }: {
   results: readonly UniversalSearchResult[];
@@ -50,6 +62,8 @@ export function GroupedSearchResults({
   query: string;
   locale: Locale;
   t: TranslateFn;
+  /** La híbrida agotó su presupuesto y estos fragmentos vienen del FTS. */
+  degraded?: boolean;
   /** Fragmentos por documento sin desplegar; por defecto GROUPED_RESULTS_PREVIEW. */
   preview?: number;
 }) {
@@ -65,6 +79,11 @@ export function GroupedSearchResults({
           </span>
         ) : null}
       </div>
+      {degraded ? (
+        <p className="text-sm text-gray-400" data-testid="knowledge-search-lexical-fallback">
+          {t('knowledge.search.lexicalFallback')}
+        </p>
+      ) : null}
       {groups.map((group: SearchResultGroup) => (
         <article className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5" key={group.key}>
           <div className="flex flex-wrap items-center gap-2">
@@ -83,6 +102,10 @@ export function GroupedSearchResults({
                     índice que responde preguntas se dice, en vez de
                     contradecir la insignia del documento. */}
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400">
+                  <span>{(() => {
+                    const match = explainSearchMatch(result, query);
+                    return t(MATCH_KEYS[match.kind], { terms: match.terms.join(', ') });
+                  })()}</span>
                   <span>{sourceTierDisplay(result.source_tier, t)}</span>
                   {result.semantic_indexed === false ? (
                     <span>{t('knowledge.search.fragmentIndexPending')}</span>
