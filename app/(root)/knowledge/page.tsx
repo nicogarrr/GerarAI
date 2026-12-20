@@ -1,6 +1,7 @@
 import { ArchivedThesisNotice } from '@/components/knowledge/ArchivedThesisNotice';
 import { ExtractionRefresh } from '@/components/knowledge/ExtractionRefresh';
-import { extractionResultText, hasDefaultCollections, noPrinciplesText } from '@/lib/knowledge/job-feedback';
+import { extractionFailureText, extractionResultText, hasDefaultCollections, noPrinciplesText } from '@/lib/knowledge/job-feedback';
+import { groupPrinciples } from '@/lib/knowledge/principle-groups';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { markdownComponents } from '@/components/research/MarkdownComponents';
@@ -75,7 +76,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const KNOWLEDGE_PAGE_SIZE = LIBRARY_PAGE_SIZE;
 
-type PageProps = { searchParams: Promise<{ document?: string; thesis?: string; chunk?: string; index?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; q?: string; collection?: string; docType?: string; docLang?: string; type?: string; ticker?: string; versionOf?: string; title?: string }> };
+type PageProps = { searchParams: Promise<{ document?: string; thesis?: string; chunk?: string; index?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; principleCollection?: string; q?: string; collection?: string; docType?: string; docLang?: string; type?: string; ticker?: string; versionOf?: string; title?: string }> };
 
 /** Pestañas de la página. El estado vive en la URL (?tab=): los disparadores
  *  son enlaces, así que la vista se puede compartir, recargar y usar sin
@@ -203,6 +204,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     + (ref.chunk ? `&chunk=${ref.chunk}&index=${ref.index}#chunk-${ref.chunk}` : '#fragmentos') : '/knowledge';
   const documentOffset = Number.isSafeInteger(Number(query.documentOffset)) && Number(query.documentOffset) >= 0 ? Number(query.documentOffset) : 0;
   const principleOffset = Number.isSafeInteger(Number(query.principleOffset)) && Number(query.principleOffset) >= 0 ? Number(query.principleOffset) : 0;
+  const principleCollection = Number.isSafeInteger(Number(query.principleCollection)) && Number(query.principleCollection) > 0 ? Number(query.principleCollection) : null;
   const searchQuery = (query.q ?? '').trim().slice(0, 200);
   const docType: KnowledgeTypeFilter = query.docType === 'letters' || query.docType === 'books' || query.docType === 'theses' ? query.docType : 'all';
   const docLang: KnowledgeLangFilter = query.docLang === 'es' || query.docLang === 'en' ? query.docLang : 'all';
@@ -275,7 +277,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     : null;
   let library: Awaited<ReturnType<typeof getKnowledgeLibrary>>;
   try {
-    library = await getKnowledgeLibrary({ documentOffset, principleOffset, status: query.status, q: searchQuery, docType, docLang });
+    library = await getKnowledgeLibrary({ documentOffset, principleOffset, status: query.status, principleCollection, q: searchQuery, docType, docLang });
   } catch (error) {
     if (isBackendUnavailableError(error)) {
       if (ref.exact) return <BackendOffline feature={t('knowledge.library')} retryHref={retryHref} />;
@@ -376,6 +378,34 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     }
   });
 
+  // Tarjeta de principio reutilizable: la misma se pinta suelta y dentro
+  // del desplegable de duplicados plegados, con sus acciones intactas.
+  const renderPrinciple = (principle: (typeof principles)[number]) => (
+    <article className="min-w-0 rounded-lg border border-gray-700/60 bg-surface-2/50 p-4 break-words" key={principle.id}>
+      <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className={statusTone(principle.status)}>{label(principle.status, t)}</Badge><Badge variant="outline">{etiquetaValor(principle.category, locale)}</Badge><span className="text-sm text-gray-400">{t('knowledge.versionConfidence', { version: formatNumber(Number(principle.version), { maximumFractionDigits: 0 }, undefined, locale), confidence: formatPercent(Number(principle.confidence), { digits: 0 }, undefined, locale) })}</span></div>
+      <h3 className="mt-3 font-semibold leading-6 text-gray-100">{principle.principle}</h3>
+      <blockquote className="mt-3 border-l-2 border-teal-900 pl-3 text-sm italic leading-6 text-gray-400">{principle.exact_fragment}</blockquote>
+      <div className="mt-3 text-sm text-gray-400">{documentNames.get(principle.knowledge_document_id) ?? t('knowledge.documentRef', { id: principle.knowledge_document_id })} · {t('knowledge.pageLabel', { page: principle.page_number === null || principle.page_number === undefined ? t('common.na') : formatNumber(principle.page_number, { maximumFractionDigits: 0 }, undefined, locale) })}</div>
+      {principle.application_conditions.length ? <p className="mt-3 text-sm text-gray-300"><span className="font-semibold text-gray-400">{t('knowledge.applyWhen')}</span> {principle.application_conditions.join('; ')}</p> : null}
+      {principle.exceptions.length ? <p className="mt-2 text-sm text-gray-300"><span className="font-semibold">{t('knowledge.exceptionsLabel')}</span> {principle.exceptions.join('; ')}</p> : null}
+      {principle.semantic_duplicate_of_id ? <div className="mt-3 rounded border border-gray-700/60 bg-gray-800/20 p-2 text-xs text-gray-300">{t('knowledge.duplicateNotice', { id: principle.semantic_duplicate_of_id })}</div> : null}
+      {principle.status === 'proposed' ? <div className="mt-4 flex flex-wrap gap-2"><MutationForm aria-label={t('knowledge.principleApproveFormAria', { principle: principle.principle })} action={decideKnowledgePrinciple.bind(null, principle.id, 'approve')} successMessage={t('knowledge.principleApproved')}><Button className="min-h-[44px]" size="sm" type="submit"><Check aria-hidden="true" className="h-4 w-4" />{t('knowledge.approve')}</Button></MutationForm><MutationForm aria-label={t('knowledge.principleRejectFormAria', { principle: principle.principle })} action={decideKnowledgePrinciple.bind(null, principle.id, 'reject')} successMessage={t('knowledge.principleRejected')}><Button className="min-h-[44px]" size="sm" type="submit" variant="outline"><X aria-hidden="true" className="h-4 w-4" />{t('knowledge.reject')}</Button></MutationForm>{principle.semantic_duplicate_of_id ? <MutationForm aria-label={t('knowledge.principleMergeFormAria', { principle: principle.principle })} action={mergeKnowledgePrinciple.bind(null, principle.id, principle.semantic_duplicate_of_id)} successMessage={t('knowledge.principleMerged')}><Button className="min-h-[44px]" size="sm" type="submit" variant="outline">{t('knowledge.mergeDuplicate')}</Button></MutationForm> : null}</div> : null}
+      {['proposed', 'approved'].includes(principle.status) ? <details className="mt-4 border-t border-gray-800 pt-3"><summary className="cursor-pointer text-sm font-semibold uppercase text-gray-400">{t('knowledge.correctAsNew')}</summary><MutationForm aria-label={t('knowledge.principleReviseFormAria', { principle: principle.principle })} action={reviseKnowledgePrincipleResult.bind(null, principle.id)} className="mt-3 grid grid-cols-1 gap-2" successMessage={t('knowledge.revisionProposed')}><label className="grid gap-1 text-sm text-gray-300">{t('knowledge.principleLabel')}<Textarea className="min-h-[88px] w-full text-base md:text-sm" defaultValue={principle.principle} name="principle" required /></label><label className="grid gap-1 text-sm text-gray-300">{t('knowledge.categoryLabel')}<Input className="h-11 w-full" defaultValue={principle.category} name="category" required /></label><label className="grid gap-1 text-sm text-gray-300">{t('knowledge.conditionsPlaceholder')}<Input className="h-11 w-full" defaultValue={principle.application_conditions.join(', ')} name="application_conditions" placeholder={t('knowledge.conditionsPlaceholder')} /></label><label className="grid gap-1 text-sm text-gray-300">{t('knowledge.exceptionsPlaceholder')}<Input className="h-11 w-full" defaultValue={principle.exceptions.join(', ')} name="exceptions" placeholder={t('knowledge.exceptionsPlaceholder')} /></label><Button className="h-11 w-full sm:w-fit" size="sm" type="submit">{t('knowledge.createRevision')}</Button></MutationForm></details> : null}
+    </article>
+  );
+  const principleGroups = groupPrinciples(visiblePrinciples);
+  const queueSummary = library.principleQueueSummary;
+  const queueStatusTotal = queueSummary
+    ? Object.values(queueSummary.collection_counts).reduce((sum, n) => sum + n, 0) + queueSummary.without_collection_total
+    : null;
+  const queueCollections = queueSummary
+    ? collections
+        .map((collection) => ({ collection, count: queueSummary.collection_counts[String(collection.id)] ?? 0 }))
+        .filter((entry) => entry.count > 0)
+        .sort((a, b) => b.count - a.count)
+    : [];
+  const failedExtractionJobs = [...latestJobByDocument.values()].filter((job) => job.status === 'failed');
+
   // Copia guardada de la biblioteca para cuando el motor no responde: solo
   // los campos que pinta la vista de caché, con la fecha de esta lectura.
   // No se escribe durante una búsqueda ni con el filtro de principios: esa
@@ -431,7 +461,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   // y que el esqueleto de la ficha de research.
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6 overflow-x-clip md:pr-20">
-      {!searchQuery && !hasLibraryFilters && !query.status && !library.principlesError ? <KnowledgeCacheWriter snapshot={cachedSnapshot} userId={userId} /> : null}
+      {!searchQuery && !hasLibraryFilters && !query.status && !principleCollection && !library.principlesError ? <KnowledgeCacheWriter snapshot={cachedSnapshot} userId={userId} /> : null}
       <KnowledgeHubTabs />
       <ExtractionRefresh active={activeJobs.length > 0} />
       <PageHeader
@@ -625,6 +655,23 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             ))}
           </div>
         </section>
+      ) : null}
+
+      {failedExtractionJobs.length ? (
+        <details className="rounded-xl border border-gray-700/60 bg-gray-800/10 p-4 text-sm text-gray-200" data-testid="knowledge-extraction-failed-group">
+          <summary className="min-h-[44px] cursor-pointer font-semibold">
+            {t('knowledge.extractionFailedGroupTitle', { count: failedExtractionJobs.length })}
+          </summary>
+          <p className="mt-1 text-gray-400">{t('knowledge.extractionFailedGroupBody')}</p>
+          <ul className="mt-2 grid gap-1 text-gray-300">
+            {failedExtractionJobs.map((job) => (
+              <li key={job.id}>
+                {documentNames.get(job.entity_id ?? -1) ?? t('knowledge.jobDocument', { id: String(job.entity_id) })}
+                {' · '}{extractionFailureText(job.error, t)}
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
 
       <ThesisSyncFailures jobs={thesisSyncFailed} locale={locale} t={t} />
@@ -917,28 +964,59 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         {activeTab === TABS.principios ? (
         <TabsContent className="mt-2" value={TABS.principios}>
       <section className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
-        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center"><div className="flex items-center gap-2"><Sparkles aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="text-lg font-semibold text-gray-100">{t('knowledge.principlesTitle')}</h2></div><div className="flex flex-wrap gap-2 md:ml-auto">{['', 'proposed', 'approved', 'rejected', 'merged', 'superseded'].map((status) => <Button asChild className="min-h-[44px]" key={status || 'all'} size="sm" variant={(query.status ?? '') === status ? 'default' : 'outline'}><Link href={status ? `/knowledge?tab=principios&status=${status}` : '/knowledge?tab=principios'} scroll={false}>{Object.hasOwn(PRINCIPLE_STATUS_LABELS, status) ? t(PRINCIPLE_STATUS_LABELS[status]) : status}</Link></Button>)}</div></div>
+        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center"><div className="flex items-center gap-2"><Sparkles aria-hidden="true" className="h-5 w-5 text-teal-300" /><h2 className="text-lg font-semibold text-gray-100">{t('knowledge.principlesTitle')}</h2></div><div className="flex flex-wrap gap-2 md:ml-auto">{['', 'proposed', 'approved', 'rejected', 'merged', 'superseded'].map((status) => <Button asChild className="min-h-[44px]" key={status || 'all'} size="sm" variant={(query.status ?? '') === status ? 'default' : 'outline'}><Link href={`/knowledge?${new URLSearchParams({ tab: 'principios', ...(status ? { status } : {}), ...(principleCollection ? { principleCollection: String(principleCollection) } : {}) })}`} scroll={false}>{Object.hasOwn(PRINCIPLE_STATUS_LABELS, status) ? t(PRINCIPLE_STATUS_LABELS[status]) : status}</Link></Button>)}</div></div>
+        {queueSummary && queueStatusTotal !== null && queueStatusTotal > 0 ? (
+          <div className="mb-4 grid gap-3" data-testid="knowledge-principle-queue-summary">
+            <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm leading-6 text-gray-300">
+              {t('knowledge.principleQueueSummary', {
+                total: formatNumber(queueStatusTotal, { maximumFractionDigits: 0 }, undefined, locale),
+                duplicates: formatNumber(queueSummary.semantic_duplicate_total, { maximumFractionDigits: 0 }, undefined, locale),
+                groups: formatNumber(queueSummary.duplicate_group_total, { maximumFractionDigits: 0 }, undefined, locale),
+              })}
+            </p>
+            {queueCollections.length > 1 || principleCollection ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-gray-400">{t('knowledge.principleQueueByCollection')}</span>
+                <Button asChild className="min-h-[44px]" size="sm" variant={principleCollection ? 'outline' : 'default'}>
+                  <Link href={`/knowledge?${new URLSearchParams({ tab: 'principios', ...(query.status ? { status: query.status } : {}) })}`} scroll={false}>{t('knowledge.principleQueueAllCollections')}</Link>
+                </Button>
+                {queueCollections.map(({ collection, count }) => (
+                  <Button asChild className="min-h-[44px]" key={collection.id} size="sm" variant={principleCollection === collection.id ? 'default' : 'outline'}>
+                    <Link href={`/knowledge?${new URLSearchParams({ tab: 'principios', ...(query.status ? { status: query.status } : {}), principleCollection: String(collection.id) })}`} scroll={false}>
+                      {collection.name} · {formatNumber(count, { maximumFractionDigits: 0 }, undefined, locale)}
+                    </Link>
+                  </Button>
+                ))}
+                {queueSummary.without_collection_total > 0 ? (
+                  <span className="text-sm text-gray-400">{t('knowledge.principleQueueWithoutCollection', { count: formatNumber(queueSummary.without_collection_total, { maximumFractionDigits: 0 }, undefined, locale) })}</span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {library.principlesError ? (
           <p role="alert" className="mb-4 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-300">{t('knowledge.principlesLoadFailed')}{' '}<Link className="text-teal-300 underline underline-offset-2" href="/knowledge?tab=principios">{t('knowledge.viewAll')}</Link></p>
         ) : library.principlesFilterFailed ? (
           <p role="status" className="mb-4 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-300">{t('knowledge.principlesFilterFailed', { filter: query.status && Object.hasOwn(PRINCIPLE_STATUS_LABELS, query.status) ? t(PRINCIPLE_STATUS_LABELS[query.status]) : (query.status ?? '') })}</p>
         ) : null}
         {library.principlesError ? null : (
-        <PageNavigation offset={principleOffset} count={principles.length} total={library.principleTotal} parameter="principleOffset" tab="principios" status={query.status} t={t} />
+        <PageNavigation offset={principleOffset} count={principles.length} total={library.principleTotal} parameter="principleOffset" tab="principios" status={query.status} principleCollection={principleCollection} t={t} />
         )}
         <div className="grid gap-4 xl:grid-cols-2">
-          {visiblePrinciples.map((principle) => (
-            <article className="min-w-0 rounded-lg border border-gray-700/60 bg-surface-2/50 p-4 break-words" key={principle.id}>
-              <div className="flex flex-wrap items-center gap-2"><Badge variant="outline" className={statusTone(principle.status)}>{label(principle.status, t)}</Badge><Badge variant="outline">{etiquetaValor(principle.category, locale)}</Badge><span className="text-sm text-gray-400">{t('knowledge.versionConfidence', { version: formatNumber(Number(principle.version), { maximumFractionDigits: 0 }, undefined, locale), confidence: formatPercent(Number(principle.confidence), { digits: 0 }, undefined, locale) })}</span></div>
-              <h3 className="mt-3 font-semibold leading-6 text-gray-100">{principle.principle}</h3>
-              <blockquote className="mt-3 border-l-2 border-teal-900 pl-3 text-sm italic leading-6 text-gray-400">{principle.exact_fragment}</blockquote>
-              <div className="mt-3 text-sm text-gray-400">{documentNames.get(principle.knowledge_document_id) ?? t('knowledge.documentRef', { id: principle.knowledge_document_id })} · {t('knowledge.pageLabel', { page: principle.page_number === null || principle.page_number === undefined ? t('common.na') : formatNumber(principle.page_number, { maximumFractionDigits: 0 }, undefined, locale) })}</div>
-              {principle.application_conditions.length ? <p className="mt-3 text-sm text-gray-300"><span className="font-semibold text-gray-400">{t('knowledge.applyWhen')}</span> {principle.application_conditions.join('; ')}</p> : null}
-              {principle.exceptions.length ? <p className="mt-2 text-sm text-gray-300"><span className="font-semibold">{t('knowledge.exceptionsLabel')}</span> {principle.exceptions.join('; ')}</p> : null}
-              {principle.semantic_duplicate_of_id ? <div className="mt-3 rounded border border-gray-700/60 bg-gray-800/20 p-2 text-xs text-gray-300">{t('knowledge.duplicateNotice', { id: principle.semantic_duplicate_of_id })}</div> : null}
-              {principle.status === 'proposed' ? <div className="mt-4 flex flex-wrap gap-2"><MutationForm aria-label={t('knowledge.principleApproveFormAria', { principle: principle.principle })} action={decideKnowledgePrinciple.bind(null, principle.id, 'approve')} successMessage={t('knowledge.principleApproved')}><Button className="min-h-[44px]" size="sm" type="submit"><Check aria-hidden="true" className="h-4 w-4" />{t('knowledge.approve')}</Button></MutationForm><MutationForm aria-label={t('knowledge.principleRejectFormAria', { principle: principle.principle })} action={decideKnowledgePrinciple.bind(null, principle.id, 'reject')} successMessage={t('knowledge.principleRejected')}><Button className="min-h-[44px]" size="sm" type="submit" variant="outline"><X aria-hidden="true" className="h-4 w-4" />{t('knowledge.reject')}</Button></MutationForm>{principle.semantic_duplicate_of_id ? <MutationForm aria-label={t('knowledge.principleMergeFormAria', { principle: principle.principle })} action={mergeKnowledgePrinciple.bind(null, principle.id, principle.semantic_duplicate_of_id)} successMessage={t('knowledge.principleMerged')}><Button className="min-h-[44px]" size="sm" type="submit" variant="outline">{t('knowledge.mergeDuplicate')}</Button></MutationForm> : null}</div> : null}
-              {['proposed', 'approved'].includes(principle.status) ? <details className="mt-4 border-t border-gray-800 pt-3"><summary className="cursor-pointer text-sm font-semibold uppercase text-gray-400">{t('knowledge.correctAsNew')}</summary><MutationForm aria-label={t('knowledge.principleReviseFormAria', { principle: principle.principle })} action={reviseKnowledgePrincipleResult.bind(null, principle.id)} className="mt-3 grid grid-cols-1 gap-2" successMessage={t('knowledge.revisionProposed')}><label className="grid gap-1 text-sm text-gray-300">{t('knowledge.principleLabel')}<Textarea className="min-h-[88px] w-full text-base md:text-sm" defaultValue={principle.principle} name="principle" required /></label><label className="grid gap-1 text-sm text-gray-300">{t('knowledge.categoryLabel')}<Input className="h-11 w-full" defaultValue={principle.category} name="category" required /></label><label className="grid gap-1 text-sm text-gray-300">{t('knowledge.conditionsPlaceholder')}<Input className="h-11 w-full" defaultValue={principle.application_conditions.join(', ')} name="application_conditions" placeholder={t('knowledge.conditionsPlaceholder')} /></label><label className="grid gap-1 text-sm text-gray-300">{t('knowledge.exceptionsPlaceholder')}<Input className="h-11 w-full" defaultValue={principle.exceptions.join(', ')} name="exceptions" placeholder={t('knowledge.exceptionsPlaceholder')} /></label><Button className="h-11 w-full sm:w-fit" size="sm" type="submit">{t('knowledge.createRevision')}</Button></MutationForm></details> : null}
-            </article>
+          {principleGroups.map((group) => (
+            <div className="grid min-w-0 content-start gap-2" key={group.representative.id}>
+              {renderPrinciple(group.representative)}
+              {group.folded.length ? (
+                <details className="rounded-lg border border-gray-700/60 bg-gray-800/20 p-3">
+                  <summary className="min-h-[44px] cursor-pointer text-sm font-semibold text-gray-200">
+                    {t(group.folded.length === 1 ? 'knowledge.principleGroupFoldedOne' : 'knowledge.principleGroupFolded', { count: group.folded.length })}
+                  </summary>
+                  <div className="mt-3 grid gap-3">
+                    {group.folded.map((principle) => renderPrinciple(principle))}
+                  </div>
+                </details>
+              ) : null}
+            </div>
           ))}
           {!visiblePrinciples.length && !library.principlesError ? (
             library.principleTotal > 0 || query.status ? (
@@ -972,7 +1050,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           ) : null}
         </div>
         {library.principlesError ? null : (
-        <PageNavigation offset={principleOffset} count={principles.length} total={library.principleTotal} parameter="principleOffset" tab="principios" status={query.status} t={t} />
+        <PageNavigation offset={principleOffset} count={principles.length} total={library.principleTotal} parameter="principleOffset" tab="principios" status={query.status} principleCollection={principleCollection} t={t} />
         )}
       </section>
         </TabsContent>
@@ -987,10 +1065,10 @@ const PRINCIPLE_PAGE_SIZE = 50;
 // Principios siguen paginando a 50 (así los sirve el backend); los
 // documentos usan LibraryPagination (20, con números). Esta envoltura solo
 // traduce los parámetros de PageNavigation a LibraryPagination.
-function PageNavigation({ offset, count, total, parameter, tab, status, q, t }: {
-  offset: number; count: number; total: number; parameter: string; tab: string; status?: string; q?: string; t: TranslateFn;
+function PageNavigation({ offset, count, total, parameter, tab, status, q, principleCollection, t }: {
+  offset: number; count: number; total: number; parameter: string; tab: string; status?: string; q?: string; principleCollection?: number | null; t: TranslateFn;
 }) {
-  const href = (next: number) => `/knowledge?${new URLSearchParams({ tab, ...(next > 0 ? { [parameter]: String(next) } : {}), ...(status ? { status } : {}), ...(q ? { q } : {}) })}`;
+  const href = (next: number) => `/knowledge?${new URLSearchParams({ tab, ...(next > 0 ? { [parameter]: String(next) } : {}), ...(status ? { status } : {}), ...(q ? { q } : {}), ...(principleCollection ? { principleCollection: String(principleCollection) } : {}) })}`;
   return (
     <LibraryPagination
       offset={offset}
