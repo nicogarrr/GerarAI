@@ -6,7 +6,7 @@ import { parseLocalizedNumberDetailed } from '@/lib/format';
 import { paginateAll } from '@/lib/paginate-all';
 import { parsePriceEurToCents } from '@/lib/research/community-thesis-input';
 import { researchRequest } from '@/lib/research/client';
-import { AppError, ExternalAPIError, ValidationError, isNextRedirectError } from '@/lib/types/errors';
+import { AppError, ValidationError, isNextRedirectError } from '@/lib/types/errors';
 import { assertPositiveInt } from '@/lib/validation/pathParams';
 import { knowledgeTickerFormValue, libraryReadingsPath } from '@/lib/knowledge/document-ticker';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -872,26 +872,26 @@ export async function searchResearchLibrary(input: {
   includeVector?: boolean;
 }): Promise<UniversalSearchResponse> {
   if (!input.query.trim()) return { query: '', total: 0, retrieval: {}, results: [] };
-  // Presupuesto acotado y degradación honesta (re-test 2026-12-20:
-  // Biblioteca devolvía los documentos pero no los fragmentos). La
-  // híbrida pide al motor FTS + vector (con page_size 50 el vector
-  // recuperaba 150 candidatos a hidratar) y un único timeout de 12 s
-  // convertía cualquier saturación en «sin fragmentos». Ahora la
-  // híbrida va acotada (30 resultados, 5 s) y, si agota ese
-  // presupuesto o el motor responde un transitorio de saturación
-  // (502/503/504: admisión, pool o pasarela, con la cola de
-  // indexado compitiendo por la misma CPU), se reintenta UNA vez en
-  // modo léxico/FTS sin vector (20 resultados, 8 s, tras esperar el
-  // Retry-After acotado si lo hay): las coincidencias exactas de
-  // texto, título y autor no dependen del índice semántico y el FTS
-  // bajo saturación necesita más que los 4 s anteriores, que
-  // competían además con la híbrida abandonada que el motor no
-  // cancela. Peor caso ~15 s dentro del presupuesto de página de
-  // 60 s, en paralelo a la lista de documentos, y nunca se apila una
-  // segunda híbrida. Errores de contrato/filtros (400/401/403/404/
-  // 409/422), el 429 (reintentar dentro de su ventana alarga el
-  // bloqueo: las rechazadas también cuentan) y los fallos de red no
-  // se enmascaran degradando.
+  // Un solo intento con presupuesto realista y degradación solo cuando
+  // el motor RECHAZÓ el trabajo (re-test 2026-12-20, índice ya al
+  // 100 %: «nota»/autor devolvían la lista pero nunca los fragmentos,
+  // ni reintentando). La búsqueda universal dura 15-36 s en el motor
+  // (db_admission) y su statement_timeout es 20 s; el esquema anterior
+  // (híbrida 5 s -> al vencer, segunda búsqueda léxica de 8 s) vencía
+  // siempre en cliente y lanzaba un SEGUNDO FTS completo mientras el
+  // motor seguía ejecutando el primero abandonado (no lo cancela):
+  // dos ejecuciones idénticas compitiendo por el threadpool y la CPU
+  // de la BD hacían vencer también la léxica, y el reintento manual
+  // repetía el abanico sobre trabajo abandonado aún en vuelo. Ahora
+  // la híbrida tiene 25 s (statement_timeout + pata vectorial acotada
+  // + transporte) en paralelo a la lista, dentro del presupuesto de
+  // página de 60 s, y un timeout propio o un 504 de pasarela NO
+  // degradan: el trabajo puede seguir corriendo y duplicarlo es la
+  // causa del fallo. Solo degrada a léxico (20 resultados, 15 s, tras
+  // el Retry-After acotado) un 502/503 de admisión/pool, donde el
+  // motor rechazó la petición sin ejecutarla. Errores de contrato
+  // (400/401/403/404/409/422), el 429 y los fallos de red tampoco se
+  // enmascaran degradando.
   const attempt = async (
     includeVector: boolean,
     pageSize: number,
@@ -920,18 +920,15 @@ export async function searchResearchLibrary(input: {
   };
   let result: UniversalSearchResponse;
   if (input.includeVector === false) {
-    result = await attempt(false, 30, 8_000);
+    result = await attempt(false, 30, 20_000);
   } else {
     try {
-      result = await attempt(true, 30, 5_000);
+      result = await attempt(true, 30, 25_000);
     } catch (error) {
-      const timedOut = error instanceof ExternalAPIError
-        && error.originalError instanceof DOMException
-        && error.originalError.name === 'TimeoutError';
       const transientBusy = error instanceof AppError
         && error.code === 'RESEARCH_API_ERROR'
-        && [502, 503, 504].includes(error.statusCode);
-      if (!timedOut && !transientBusy) throw error;
+        && [502, 503].includes(error.statusCode);
+      if (!transientBusy) throw error;
       // Retry-After corto de admisión/pool (1-2 s): esperarlo evita
       // lanzar el FTS contra la misma saturación que acaba de
       // rechazar la híbrida. Acotado a 2 s: un Retry-After largo es
@@ -946,7 +943,7 @@ export async function searchResearchLibrary(input: {
           resolve, Math.min(retryAfterSeconds, 2) * 1_000,
         ));
       }
-      const lexical = await attempt(false, 20, 8_000);
+      const lexical = await attempt(false, 20, 15_000);
       result = {
         ...lexical,
         retrieval: {
