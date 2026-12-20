@@ -93,7 +93,7 @@ it('only links a filing if selected, and shows its own historical thesis and ori
             source: { document_id: 100, published_at: '2026-11-03T18:00:00Z' }, document_id: 100, thesis_version_id: 6,
             thesis_rule: { status: 'crossed', metric: 'roic', operator: '<', threshold: 0.08 },
         },
-    } as NonNullable<Parameters<typeof DecisionAndRealityPanel>[0]['alerts']>[number];
+    } as unknown as NonNullable<Parameters<typeof DecisionAndRealityPanel>[0]['alerts']>[number];
     const other = { ...filing, id: 43, alert_type: 'earnings_release' };
     const sameTitleSameDay = {
         ...filing, id: 44, source_url: 'https://www.sec.gov/Archives/edgar/data/9999999999/00099999999926000002/results.htm',
