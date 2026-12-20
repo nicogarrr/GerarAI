@@ -61,6 +61,22 @@ describe('annualSummary (Terminal)', () => {
 });
 
 describe('Terminal financiero con resumen de 10 años', () => {
+  it('distingue dos ejercicios fiscales con cierre en el mismo año civil', () => {
+    const series = [
+      { ...pool[0], period: '2025-01-31:FY', fiscal_year: 2024, value: 100 },
+      { ...pool[1], period: '2025-12-31:FY', fiscal_year: 2025, value: 121 },
+      { ...pool[2], period: '2024-12-31:FY', fiscal_year: 2024, status: 'calculated', value: 300 },
+    ];
+    const terminal = {
+      coverage: { percent: 100, available: 1, requested: 1 }, periodicity: 'annual',
+      metrics: [{ metric: 'revenue', status: 'available', definition: 'Revenue', canonical_formula: null, periods: 3, segments: ['consolidated'], missing_reason: null, series }],
+    } as unknown as FinancialTerminalData;
+    render(<FinancialTerminalSection locale="es" periodicity="annual" terminal={terminal} years={2} />);
+    const line = screen.getByTestId('terminal-annual-summary');
+    expect(line).toHaveTextContent('Crecimiento anual compuesto 2024–2025: +21,0 % al año (TACC)');
+    expect(line).toHaveTextContent('2 ejercicios (2024–2025)');
+  });
+
   it('muestra la TACC, la media y el rango encima de la serie', () => {
     const terminal = {
       coverage: { percent: 100, available: 1, requested: 1 }, periodicity: 'annual',
