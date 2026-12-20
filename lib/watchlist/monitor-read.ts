@@ -117,3 +117,44 @@ export class LastGoodStore<T> {
         this.entries.delete(key);
     }
 }
+
+/**
+ * Limitador de concurrencia en proceso para lecturas por símbolo que la
+ * página lanza en ráfaga (capitalización/PER de cada fila): como mucho
+ * `limit` en vuelo; el resto espera en cola FIFO sin ocupar el backend.
+ * Sin tope, 12-56 lecturas simultáneas saturaban el threadpool que
+ * también sirve los lotes del monitor y ambas lecturas agotaban su
+ * presupuesto a la vez. La cola no cancela: quien abandona su espera
+ * (la fila a los 2,8 s) no retira el trabajo, que al llegar su turno
+ * calienta la caché del backend para la siguiente carga. Un rechazo se
+ * propaga solo a su llamante y libera el hueco igual que un éxito.
+ */
+export class ConcurrencyLimiter {
+    private active = 0;
+    private queue: Array<() => void> = [];
+
+    private readonly limit: number;
+
+    constructor(limit: number) {
+        this.limit = Math.max(1, Math.floor(limit) || 1);
+    }
+
+    async run<T>(fn: () => Promise<T>): Promise<T> {
+        if (this.active >= this.limit) {
+            // Al despertar, el hueco ya es suyo: quien lo libera lo
+            // traspasa sin decrementar, para que un llamante nuevo que
+            // llegue entre el aviso y la reanudación no lo ocupe también
+            // y se pase del tope.
+            await new Promise<void>((resolve) => this.queue.push(resolve));
+        } else {
+            this.active += 1;
+        }
+        try {
+            return await fn();
+        } finally {
+            const next = this.queue.shift();
+            if (next) next();
+            else this.active -= 1;
+        }
+    }
+}
