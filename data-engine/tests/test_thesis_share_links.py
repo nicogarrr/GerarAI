@@ -176,3 +176,27 @@ def test_last_used_is_recorded(world):
     assert service.public_payload(db, token) is not None
     db.refresh(link)
     assert link.last_used_at is not None
+
+
+@pytest.mark.parametrize(
+    ("listing", "price_currency", "shown"),
+    [("USD", "EUR", False), ("USD", "usd", True), ("GBP", "GBp", False), ("GBP", "GBP", True)],
+)
+def test_public_summary_never_labels_an_incompatible_price_as_listing_currency(world, listing, price_currency, shown):
+    db, tenant_id, company_id = world
+    db.get(Company, company_id).currency = listing
+    _publishable_model(db, tenant_id, company_id)
+    thesis = _thesis(db, company_id)
+    thesis.valuation_basis = {"price_currency": price_currency, "price_as_of": "2026-12-18"}
+    db.commit()
+
+    token, _ = service.create_link(db, thesis)
+    payload = service.public_payload(db, token)
+
+    assert payload is not None
+    assert payload["company"]["currency"] == listing
+    assert payload["expected_value"] == 150
+    assert payload["current_price"] == (100 if shown else None)
+    assert payload["margin_of_safety"] == (0.33 if shown else None)
+    assert float(thesis.current_price) == 100
+    assert float(thesis.margin_of_safety) == 0.33
