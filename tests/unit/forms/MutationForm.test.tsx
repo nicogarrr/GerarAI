@@ -44,6 +44,40 @@ describe('MutationForm con resultado tipado (carril B)', () => {
         await waitFor(() => expect(m.success).toHaveBeenCalledWith('Documento ingerido'));
     });
 
+    it.each(['result', 'throw'])('can keep a draft on %s failure and reset on success only', async (failureMode) => {
+        const action = vi.fn(async (_data: FormData) => ({ ok: true }));
+        action.mockImplementationOnce(async () => {
+            if (failureMode === 'throw') throw new Error('fetch failed');
+            return { ok: false, message: 'No se guardó.' };
+        });
+        render(
+            <MutationForm action={action} preserveInputsOnError resetOnSuccess showSuccessInline successMessage="Guardado">
+                <label>Motivo<textarea name="rationale" /></label>
+                <label>Documento<select name="filing_alert_id" defaultValue="">
+                    <option value="">Sin documento</option><option value="42">Documento de prueba</option>
+                </select></label>
+                <button name="intent" value="record" type="submit">Guardar</button>
+            </MutationForm>,
+        );
+        const rationale = screen.getByRole('textbox', { name: 'Motivo' });
+        const documentSelect = screen.getByRole('combobox', { name: 'Documento' });
+        const submit = screen.getByRole('button', { name: 'Guardar' });
+        fireEvent.change(rationale, { target: { value: 'Motivo de prueba' } });
+        fireEvent.change(documentSelect, { target: { value: '42' } });
+        fireEvent.click(submit);
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
+        expect(rationale).toHaveValue('Motivo de prueba');
+        expect(documentSelect).toHaveValue('42');
+        expect(m.success).not.toHaveBeenCalled();
+        const first = action.mock.calls[0][0];
+        expect(Object.fromEntries(first)).toEqual({ rationale: 'Motivo de prueba', filing_alert_id: '42', intent: 'record' });
+        fireEvent.click(submit);
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Guardado'));
+        expect(Object.fromEntries(action.mock.calls[1][0])).toEqual(Object.fromEntries(first));
+        expect(rationale).toHaveValue('');
+        expect(documentSelect).toHaveValue('');
+    });
+
     it('un throw sigue yendo al error inline clasificado', async () => {
         renderForm(async () => { throw new Error('fetch failed'); });
         fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));

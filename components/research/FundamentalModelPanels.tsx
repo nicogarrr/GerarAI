@@ -602,6 +602,7 @@ export function DecisionAndRealityPanel({
               aria-label={ti('research.journal.formAria')}
               action={createResearchDecision.bind(null, ticker)}
               className="grid grid-cols-1 gap-3"
+              preserveInputsOnError
               resetOnSuccess
               successMessage={ti('research.journal.recorded')}
             >
