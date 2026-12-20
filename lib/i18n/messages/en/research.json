@@ -790,7 +790,9 @@
     "viewHistory": "How fair value has changed",
     "expectedValueNote": "Expected value: the average of the Bear, Base and Bull scenarios weighted by probability. It is not the Base scenario, which is a different figure.",
     "range": "Bear–bull scenarios: {low} – {high}",
-    "baseExpected": "Expected {expected} · Base {base} (same run as the fair value)",
+    "baseExpected": "Expected {expected} · base scenario {base} (same run as the fair value)",
+    "baseOnly": "Base scenario {base} (same run; the fair value above is the weighted expected value)",
+    "expectedOnly": "Weighted expected value {expected} (same run as the fair value)",
     "marginVsPrice": "Margin vs quote from the company page ({price}): {pct}",
     "ageToday": "from today",
     "ageOneDay": "1 day ago",
@@ -1433,7 +1435,7 @@
   },
   "chart": {
     "lineTarget": "Analyst target",
-    "lineTargetDistance": "Analyst target · {distance}",
+    "lineTargetDistance": "Analyst target · upside {distance}",
     "lineAverageCost": "Your average cost",
     "holdingNotice": "Average cost not comparable: missing valid quantities/costs or the currencies do not match. No exchange rate was inferred.",
     "holdingNoticeEstimated": "Average cost estimated from your imported trades: the IBKR statement cost is under review.",
@@ -1610,7 +1612,7 @@
     "techEvMaLongUp": "Golden cross: the 50-day average crosses above the 200-day",
     "techEvMaLongDown": "Death cross: the 50-day average crosses below the 200-day",
     "lineFairValue": "Fair value · {source}",
-    "lineFairValueDistance": "Fair value · {source} · {distance}"
+    "lineFairValueDistance": "Fair value · {source} · margin {distance}"
   },
   "memo": {
     "catalystNextEarnings": "Upcoming earnings",
@@ -1692,7 +1694,7 @@
     "archivedMargin": "Archived margin",
     "marginOfSafety": "Margin of safety",
     "marginUnverified": "Unverified formula; not comparable",
-    "marginFormula": "(V - P) / V · base case of this version's model",
+    "marginFormula": "(V - P) / V · price and value of this version (historical, not the current margin)",
     "marginNone": "No margin recorded",
     "evidenceQuality": "Evidence quality",
     "dataConfidence": "Data confidence",
