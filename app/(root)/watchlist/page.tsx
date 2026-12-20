@@ -41,7 +41,7 @@ import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
 import { formatPriceProvenance, priceSourceLabel } from '@/lib/market/price-provenance';
 import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
-import { WATCHLIST_MONITOR_TIMEOUT_MS, WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
+import { WATCHLIST_ROW_BUDGET_MS, watchlistMonitorBudgetMs, withinBudget } from '@/lib/watchlist/read-budget';
 import { marketCapGapReason, type MarketCapGapReason } from '@/lib/watchlist/market-cap-gap';
 import { emptyWatchlistEntry } from '@/lib/watchlist/entry-fallback';
 import New13fSection from '@/components/watchlist/New13fSection';
@@ -257,15 +257,18 @@ async function ThesisCoverageStream({ promise, formatNumber, t }: {
 
 type MonitorData = Awaited<ReturnType<typeof getWatchlistMonitor>>;
 
-async function readMonitorSlot(promise: Promise<MonitorData>): Promise<MonitorData> {
-    // Match the read budget plus delivery margin. A row's 3-second cutoff
-    // would turn a valid monitor response at 4–7 seconds into a false no-data state.
-    return await boundedSlot(promise, WATCHLIST_MONITOR_TIMEOUT_MS + 500)
+async function readMonitorSlot(promise: Promise<MonitorData>, symbolCount: number = 0): Promise<MonitorData> {
+    // Presupuesto de la lectura según el tamaño de la lista más margen de
+    // entrega (read-budget): el fijo de 7,5 s cortaba listas de más de
+    // una oleada de lotes (56 empresas = 5 lotes) con la segunda oleada
+    // aún sin empezar y pintaba «Valoración no disponible» en la primera
+    // carga, aunque la lectura en vuelo llegaba poco después.
+    return await boundedSlot(promise, watchlistMonitorBudgetMs(symbolCount) + 500)
         ?? { items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] };
 }
 
-async function MonitorStockStream({ promise, render }: { promise: Promise<MonitorData>; render: (data: MonitorData) => ReactNode }) {
-    return <>{render(await readMonitorSlot(promise))}</>;
+async function MonitorStockStream({ promise, symbolCount, render }: { promise: Promise<MonitorData>; symbolCount?: number; render: (data: MonitorData) => ReactNode }) {
+    return <>{render(await readMonitorSlot(promise, symbolCount))}</>;
 }
 
 async function DatedValuationGrid({ stocks, promise, render }: { stocks: WatchlistStock[]; promise: Promise<DatedMap>; render: (stocks: WatchlistStock[]) => ReactNode }) {
@@ -466,7 +469,7 @@ export default async function WatchlistPage({
     // Prices and company basics retain their own shorter budgets.
     const [datedChanges, monitorData, initialBasics] = await ssr.measure('dated-monitor-basics', () => Promise.all([
         metricSort ? boundedSlot(datedChangesPromise).then((dated) => dated ?? {}) : Promise.resolve({} as DatedMap),
-        monitorSort ? readMonitorSlot(monitorPromise) : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, staleAsOf: null, missing: [] } as MonitorData),
+        monitorSort ? readMonitorSlot(monitorPromise, watchlistItems.length) : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, staleAsOf: null, missing: [] } as MonitorData),
         metricSort ? withinBudget(allBasics, 4000).then(result => result.value) : withinBudget(allBasics, BASICS_PAINT_BUDGET_MS).then(result => result.value),
     ]));
     const basicsList = initialBasics ?? [];
@@ -638,7 +641,7 @@ export default async function WatchlistPage({
             </p>
         );
     };
-    const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => monitorSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
+    const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => monitorSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} symbolCount={watchlistItems.length} render={render} /></Suspense>;
 
     // Barra sobre/infravalorados de la lista (patrón de la captura de Nicolás,
     // identidad propia): conteos solo con valor justo PUBLICABLE y su
@@ -659,7 +662,16 @@ export default async function WatchlistPage({
             return (
                 <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-42 sm:min-h-34 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
                     <h2 className="text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}</h2>
-                    <p className="mt-2 text-base text-gray-300" role="alert">{t('watchlist.page.overview.unavailable')}</p>
+                    <p className="mt-2 text-base text-gray-300" role="alert">
+                        {t('watchlist.page.overview.unavailable')}{' '}
+                        {/* La lectura abortada calienta la caché del backend:
+                            reintentar en la misma vista suele rescatarla sin
+                            recargar la página entera. */}
+                        <ResearchRetryButton
+                            label={t('watchlist.page.slotRetry')}
+                            className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200"
+                        />
+                    </p>
                 </section>
             );
         }
@@ -751,7 +763,7 @@ export default async function WatchlistPage({
     );
     const overviewStreamEl = monitorSort
         ? overviewEl(monitorData)
-        : <Suspense fallback={overviewSlot}><MonitorStockStream promise={overviewMonitorPromise} render={overviewEl} /></Suspense>;
+        : <Suspense fallback={overviewSlot}><MonitorStockStream promise={overviewMonitorPromise} symbolCount={watchlistItems.length} render={overviewEl} /></Suspense>;
 
     // Accesos de la lista: Noticias de tus valores (carril «para ti», que ya
     // filtra por cartera + seguimiento), Detalles (la tabla) y Análisis (el
@@ -1115,8 +1127,33 @@ export default async function WatchlistPage({
                                 {t('watchlist.page.sortMonitorUnavailable', { metric: SORT_LABELS[sort] })}
                             </p>
                         ) : null}
-                        <Table className="block xl:table" regionLabel={t('watchlist.page.tableRegion')} regionClassName="xl:max-h-[80vh] xl:overflow-y-auto">
+                        {/* xl:table-fixed con anchos proporcionales: en layout
+                            automático las 11 columnas pedían su min-content
+                            (nombre + métricas nowrap + p-4 por celda) y la
+                            tabla superaba el contenedor incluso a 1920 px,
+                            cortando la última columna tras un scroll
+                            horizontal sin indicio (re-test 20-dic-2026).
+                            Fija, la tabla ocupa el 100 % disponible y cada
+                            columna encoge a su proporción; el padding xl
+                            baja a px-2 para que la cifra quepa en ella.
+                            Bajo xl sigue siendo tarjeta apilada (block). Los
+                            <col> llevan data-col para que el selector de
+                            columnas los oculte con sus celdas, sin hueco. */}
+                        <Table className="block xl:table xl:table-fixed xl:[&_th]:px-2 xl:[&_td]:px-2 xl:[&_th]:break-words xl:[&_td]:break-words" regionLabel={t('watchlist.page.tableRegion')} regionClassName="xl:max-h-[80vh] xl:overflow-y-auto">
                             <TableCaption className="sr-only">{t('watchlist.page.tableCaption')}</TableCaption>
+                            <colgroup className="hidden xl:table-column-group">
+                                <col style={{ width: '22%' }} />
+                                <col data-col="price" style={{ width: '9%' }} />
+                                <col data-col="fairValue" style={{ width: '10%' }} />
+                                <col data-col="change" style={{ width: '9%' }} />
+                                <col data-col="ret1m" style={{ width: '7%' }} />
+                                <col data-col="ret1y" style={{ width: '7%' }} />
+                                <col data-col="range52w" style={{ width: '9%' }} />
+                                {hideMarketCap ? null : <col data-col="marketCap" style={{ width: '8%' }} />}
+                                {hidePe ? null : <col data-col="pe" style={{ width: '6%' }} />}
+                                <col data-col="analyst" style={{ width: '7%' }} />
+                                <col data-col="earnings" style={{ width: '6%' }} />
+                            </colgroup>
                             {/* Cabecera fija al hacer scroll dentro de la region en xl
                                 (Modern Web Guidance, responsive-table): cada celda lleva
                                 fondo opaco propio porque el sticky sale del flujo del thead. */}
