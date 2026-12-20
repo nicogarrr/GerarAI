@@ -72,9 +72,10 @@ describe('macro-calendar.actions: cada indicador oficial con su endpoint y sesi�
 });
 
 describe('analyst-targets.actions: un fallo o una ausencia devuelven estado, nunca cifras inventadas', () => {
-    it('ticker vacío -> null sin llamar; quoteSymbol null explícito = sin listado verificado, no se consulta nada', async () => {
+    it('ticker vacío -> null sin llamar; quoteSymbol null explícito = sin listado verificado, estado empty con motivo, no se consulta nada', async () => {
         expect(await getListingAnalystTargets('   ')).toBeNull();
-        expect(await getListingAnalystTargets('AAPL', null)).toBeNull();
+        const sinListado = await getListingAnalystTargets('AAPL', null);
+        expect(sinListado).toMatchObject({ status: 'empty', mean: null, noteCode: 'no_listing' });
         expect(mocks.researchRequest).not.toHaveBeenCalled();
         expect(mocks.getResearchCompanyBasics).not.toHaveBeenCalled();
     });
