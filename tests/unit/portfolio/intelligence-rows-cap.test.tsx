@@ -7,6 +7,9 @@ vi.mock('next/headers', () => ({
     cookies: async () => ({ get: () => undefined }),
     headers: async () => new Headers({ 'accept-language': 'es-ES' }),
 }));
+vi.mock('@/lib/auth/require-user', () => ({
+  requireAuthenticatedUser: async () => ({ id: 'synthetic-intelligence', tradingHorizon: null }),
+}));
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -163,3 +166,27 @@ describe('/portfolio/intelligence: tope de 50 filas en contribución y atribuci�
     expect(screen.queryByRole('link', { name: /Mostrar solo las/ })).not.toBeInTheDocument();
   });
 });
+
+it.each(['missing_benchmark', 'insufficient_overlap', 'calculated'])(
+  'solo presenta un fallo de conversión si hay una comparación calculada (%s)',
+  async (status) => {
+    const { data, riskMatrix } = build(1);
+    getPortfolioIntelligence.mockResolvedValue({
+      ...data,
+      benchmark: {
+        ...data.benchmark,
+        status,
+        observations: status === 'calculated' ? 65 : 0,
+        base_currency: 'EUR',
+        portfolio_currency: 'EUR',
+        currency_converted: false,
+        missing_fx_currencies: status === 'calculated' ? ['USD'] : [],
+      },
+    });
+    getPortfolioRiskMatrix.mockResolvedValue(riskMatrix);
+    render(await PortfolioIntelligencePage({ searchParams: Promise.resolve({}) }));
+    const warning = screen.queryByText(/No se ha podido convertir la serie completa a EUR/);
+    if (status === 'calculated') expect(warning).toBeInTheDocument();
+    else expect(warning).not.toBeInTheDocument();
+  },
+);
