@@ -158,22 +158,22 @@ export async function getCompanyMarketSnapshot(ticker: string): Promise<CompanyM
             status: 'unavailable',
         };
     }
-    const [profile, quote, candles] = await Promise.all([
+    const [profile, candles, { quote, quoteUsable, quoteLive, datedRaw }] = await Promise.all([
         getProfile(quoteSymbol),
-        getStockQuote(quoteSymbol),
         getCandles(quoteSymbol, from, to, 'D', 900),
+        getStockQuote(quoteSymbol).then(async (quote) => {
+            // El cierre datado depende de la cotización puntual, no de las velas.
+            // Se consulta mientras carga el historial; la elección sigue esperando ambos.
+            const quoteKind = quote?.kind === 'live' || quote?.kind === 'close' ? quote.kind : null;
+            const quoteUsable = typeof quote?.c === 'number' && quote.c > 0 && quoteKind !== null;
+            const quoteLive = quoteUsable && quoteKind === 'live';
+            const datedRaw = quoteLive ? undefined : (await fetchDatedChanges([normalized]))[normalized];
+            return { quote, quoteUsable, quoteLive, datedRaw };
+        }),
     ]);
     const history = normalizeChartCandles(candles, { from, to, resolution: 'D' });
     const livePrice = quote?.c;
-    // F358: solo se acepta cotización con frescura validada en origen
-    // (sanitizeFinnhubQuote; el fallback Yahoo llega marcado como cierre).
-    const quoteKind = quote?.kind === 'live' || quote?.kind === 'close' ? quote.kind : null;
-    const quoteUsable = typeof livePrice === 'number' && livePrice > 0 && quoteKind !== null;
-    const quoteLive = quoteUsable && quoteKind === 'live';
     const lastClose = history.at(-1) ?? null;
-    // Fuera de sesión, precio, cambio y % salen del mismo cierre oficial datado
-    // que Movers, Mercado y watchlist; en sesión manda la cotización en vivo.
-    const datedRaw = quoteLive ? undefined : (await fetchDatedChanges([normalized]))[normalized];
     // Fecha del cierre de la propia cotización: timestamp Finnhub o la fecha
     // exacta de la vela Yahoo (closeDate, cd del backend). Nunca se le
     // atribuye la fecha de otra serie.

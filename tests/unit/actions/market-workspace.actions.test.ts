@@ -125,6 +125,23 @@ describe('getCompanyMarketSnapshot', () => {
         expect(fetchDatedChanges).not.toHaveBeenCalled();
     });
 
+    it('pide el cierre datado antes de que termine el historial, sin aplicar uno anterior a la última vela', async () => {
+        quoteSymbolFor.mockReturnValue('MSFT');
+        getStockQuote.mockResolvedValue(null);
+        let releaseCandles!: (result: { c: number[]; source: string; currency: string }) => void;
+        getCandles.mockImplementation(() => new Promise((resolve) => { releaseCandles = resolve; }));
+        fetchDatedChanges.mockResolvedValue({ MSFT: { price: 480, date: '2026-11-20' } });
+        normalizeChartCandles.mockReturnValue([{ date: '2026-12-11', close: 500 }]);
+
+        const snapshot = getCompanyMarketSnapshot('MSFT');
+        try {
+            await vi.waitFor(() => expect(fetchDatedChanges).toHaveBeenCalledExactlyOnceWith(['MSFT']));
+        } finally {
+            releaseCandles({ c: [], source: 'Finnhub', currency: 'USD' });
+        }
+        expect((await snapshot).quote).toMatchObject({ price: 500, priceAsOf: '2026-12-11' });
+    });
+
     it('fuera de sesión -> cierre datado de /api/market/changes con su fecha y divisa', async () => {
         quoteSymbolFor.mockReturnValue('CGEO.L');
         getStockQuote.mockResolvedValue({ c: 3.2, d: -0.05, dp: -1.5, t: 1777000000, kind: 'close' });
