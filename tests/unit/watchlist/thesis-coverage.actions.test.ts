@@ -7,6 +7,7 @@ vi.mock('@/lib/research/backend-error-locale', () => ({ requestLocale: async () 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 import { getWatchlistThesisCoverage } from '@/lib/actions/watchlist.actions';
+import { WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS } from '@/lib/watchlist/read-budget';
 
 beforeEach(() => {
     h.request.mockReset();
@@ -17,7 +18,12 @@ it('pide la cobertura al backend y la devuelve tal cual', async () => {
     const payload = { followed: 4, paused: 1, evaluated: 3, covered: 2, generating: 1, insufficient_data: 0, pending: 0, coverage_pct: 66.7 };
     h.request.mockResolvedValue(payload);
     const out = await getWatchlistThesisCoverage();
-    expect(h.request).toHaveBeenCalledWith('/api/watchlist/thesis-coverage');
+    // Tope propio sin reintento: sin él caía en el global (15 s + 1 s + 8 s)
+    // duplicando la lectura mientras el slot ya declaraba no disponible.
+    expect(h.request).toHaveBeenCalledWith('/api/watchlist/thesis-coverage', {
+        timeoutMs: WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS,
+        retryOnTimeout: false,
+    });
     expect(out).toEqual({ coverage: payload, unavailable: false });
 });
 
