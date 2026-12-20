@@ -343,3 +343,66 @@ def test_candidatos_fts_ordenados_antes_del_limite():
     assert "ts_rank" in sql
     assert sql.index("ORDER BY") < sql.index("LIMIT")
     assert "concat_ws" in sql
+
+
+def test_url_language_and_section_survive_final_ranking():
+    db, collection = _db()
+    document, chunk = _doc(db, collection, title="Carta sintética",
+                           source_url="https://example.invalid/fundnotes", ticker="ACME",
+                           chunk_text="Capital y gestión.", metadata={"filename": "manuscript.pdf"})
+    document.language = "nl"
+    chunk.section_title = "Pensioenplanning"
+    db.commit()
+    for query in ("fundnotes", "nl", "Pensioenplanning", "manuscript", "ACME", "capital fundnotes"):
+        response = UniversalSearchService().search(
+            db, query, entity_types={"knowledge_chunk"}, include_vector=False,
+        )
+        assert [row["entity_id"] for row in response["results"]] == [chunk.id], query
+
+
+def test_postgres_text_lane_matches_migration_gin_and_identity_lane_is_bounded():
+    from sqlalchemy import select
+    from sqlalchemy.dialects import postgresql
+
+    class _Bind:
+        class dialect:
+            name = "postgresql"
+
+    class _Db:
+        bind = _Bind()
+
+    statement = UniversalSearchService._indexed_fts_with_identity(
+        select(KnowledgeChunk, KnowledgeDocument).join(KnowledgeDocument),
+        KnowledgeChunk.content, [KnowledgeChunk.section_title, KnowledgeDocument.source_url],
+        "capital fundnotes", _Db(), row_id=KnowledgeChunk.id,
+    )
+    sql = str(statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+    assert "to_tsvector('simple', coalesce(knowledge_chunks.content, '')) @@ " in sql
+    assert "UNION ALL" in sql and sql.count("LIMIT 300") == 2
+    assert "CASE WHEN" in sql and "knowledge_documents.source_url" in sql
+    assert "GROUP BY" in sql and "max(" in sql
+
+
+def test_postgres_negation_prefilters_with_gin_but_verifies_both_columns_before_limits():
+    from sqlalchemy import select
+    from sqlalchemy.dialects import postgresql
+
+    class _Bind:
+        class dialect:
+            name = "postgresql"
+
+    class _Db:
+        bind = _Bind()
+
+    statement = UniversalSearchService._indexed_fts_with_identity(
+        select(KnowledgeChunk, KnowledgeDocument).join(KnowledgeDocument),
+        KnowledgeChunk.content, [KnowledgeDocument.title], "capital -borrador", _Db(),
+        row_id=KnowledgeChunk.id,
+    )
+    sql = str(statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+    body_lane, identity_lane = sql.split("UNION ALL", 1)
+    assert "to_tsvector('simple', coalesce(knowledge_chunks.content, '')) @@ CAST(nullif(nullif(querytree(" in body_lane
+    for lane in (body_lane, identity_lane):
+        predicate = lane.split("LIMIT 300", 1)[0]
+        assert " || to_tsvector('simple', concat_ws" in predicate
+        assert "@@ websearch_to_tsquery('simple', 'capital -borrador')" in predicate
