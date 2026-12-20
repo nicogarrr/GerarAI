@@ -127,7 +127,7 @@ test('run: opción desconocida o sin valor es error de uso (2), no se ignora', a
     const err = () => {};
     assert.equal(await run(['doctor', '--jsoon'], { env, out, err }), 2);
     assert.equal(await run(['search', 'NVDA', '--limit'], { env, out, err }), 2);
-    assert.equal(await run(['valuation', ...Array.from({ length: 21 }, (_, i) => `T${i}`)], { env, out, err }), 1);
+    assert.equal(await run(['valuation', ...Array.from({ length: 21 }, (_, i) => `T${i}`)], { env, out, err }), 2);
 });
 
 test('run: company sin sesión sale 1 aunque el error viaje incrustado', async () => {
@@ -157,7 +157,7 @@ test('run: help, comando desconocido y valuation --json con fetch falso', async 
     assert.deepEqual(JSON.parse(lines.join('\n')), { NVDA: { precio: 100, margen: 0.2 } });
 
     lines.length = 0;
-    assert.equal(await run(['compare', 'NVDA'], { env, out, err: (l) => lines.push(String(l)), fetchImpl }), 1);
+    assert.equal(await run(['compare', 'NVDA'], { env, out, err: (l) => lines.push(String(l)), fetchImpl }), 2);
     assert.match(lines.join('\n'), /al menos dos/);
 });
 
@@ -481,4 +481,93 @@ test('run: watchlist/screen/search paginan con --offset y avisan has_more', asyn
     };
     assert.equal(await run(['watchlist'], { env: tempEnv(), out, fetchImpl: sessionFetch }), 0);
     assert.deepEqual(seenSession, ['/api/home/watchlist?limit=24']);
+});
+
+test('run: contrato IA — ayuda JSON, errores JSON y códigos de uso', async () => {
+    const env = tempEnv();
+    const lines = [];
+    const errs = [];
+    const out = (line) => lines.push(String(line));
+    const err = (line) => errs.push(String(line));
+    const noFetch = async () => { throw new Error('sin red en errores de uso'); };
+
+    // Descubrimiento: la ayuda y la versión también son JSON con --json.
+    assert.equal(await run(['--json', '--help'], { env, out, err }), 0);
+    const help = JSON.parse(lines.join('\n'));
+    assert.ok(help.commands.some((c) => c.name === 'valuation'));
+    assert.match(help.exit_codes['2'], /uso/);
+    lines.length = 0;
+    assert.equal(await run(['valuation', '--help', '--json'], { env, out, err }), 0);
+    assert.equal(JSON.parse(lines.join('\n')).command, 'valuation');
+    lines.length = 0;
+    assert.equal(await run(['help', 'valuation'], { env, out, err }), 0);
+    assert.match(lines.join('\n'), /gerarai valuation <ticker\.\.\.>/);
+    lines.length = 0;
+    assert.equal(await run(['--version', '--json'], { env, out, err }), 0);
+    assert.match(JSON.parse(lines.join('\n')).version, /^\d+\.\d+\.\d+$/);
+    assert.deepEqual(parseArgs(['search', '--', '--json']), { args: ['search', '--json'], flags: {} });
+    assert.deepEqual(parseArgs(['-h']), { args: [], flags: { help: true } });
+
+    // Errores de uso: salida 2, objeto JSON en stdout y texto humano en stderr.
+    for (const argv of [
+        ['nope', '--json'],
+        ['portfolio', '--csv', '--json'],
+        ['company', 'NVDA', 'MSFT', '--json'],
+        ['search', '--limit=', '--json'],
+        ['doctor', '--timeout', '0', '--json'],
+        ['valuation', '--json'],
+        ['news', 'NVDA', '--days', '99', '--json'],
+        ['moat', '--csv', '--json'],
+        ['--version', '--jsoon'],
+        ['key', 'show', 'extra', '--json'],
+        ['config', 'show', 'extra', '--json'],
+        ['login', 'a@b.es', '--email', 'c@d.es', '--json'],
+        ['moat', '!!!', '--json'],
+    ]) {
+        lines.length = 0;
+        errs.length = 0;
+        assert.equal(await run(argv, { env, out, err, fetchImpl: noFetch }), 2, argv.join(' '));
+        const parsed = JSON.parse(lines.join('\n'));
+        assert.equal(parsed.error.code, 'usage_error', argv.join(' '));
+        assert.equal(parsed.error.http_status, null, argv.join(' '));
+        assert.ok(errs.length > 0, argv.join(' '));
+    }
+    errs.length = 0;
+    assert.equal(await run(['doctor', '--json=maybe'], { env, out, err, fetchImpl: noFetch }), 2);
+    assert.match(errs.join('\n'), /booleana/);
+
+    // key/config también hablan JSON (antes imprimían texto con --json).
+    lines.length = 0;
+    assert.equal(await run(['key', 'set', 'gerar_live_abcd.secreto', '--json'], { env, out, err }), 0);
+    const keySet = JSON.parse(lines.join('\n'));
+    assert.equal(keySet.ok, true);
+    assert.equal(keySet.format_ok, true);
+    assert.doesNotMatch(lines.join('\n'), /secreto/);
+    lines.length = 0;
+    assert.equal(await run(['key', 'clear', '--json'], { env, out, err }), 0);
+    assert.equal(JSON.parse(lines.join('\n')).action, 'clear');
+    lines.length = 0;
+    assert.equal(await run(['config', 'set', 'base-url', 'https://gerarai.es', '--json'], { env, out, err }), 0);
+    assert.equal(JSON.parse(lines.join('\n')).baseUrl, 'https://gerarai.es');
+
+    // Fallo total de search sin clave: error 1, no [] con salida 0.
+    lines.length = 0;
+    errs.length = 0;
+    const unauthorized = async () =>
+        new Response(JSON.stringify({ error: 'No autenticado' }), { status: 401 });
+    assert.equal(await run(['search', 'nvidia', '--json'], { env: tempEnv(), out, err, fetchImpl: unauthorized }), 1);
+    assert.equal(JSON.parse(lines.join('\n')).error.code, 'search_unavailable');
+
+    // Valoración sin datos para el ticker: JSON conservado y salida 1.
+    lines.length = 0;
+    const empty = async () => new Response(JSON.stringify({}), { status: 200 });
+    assert.equal(await run(['valuation', 'NVDA', '--json'], { env: tempEnv(), out, err, fetchImpl: empty }), 1);
+    assert.deepEqual(JSON.parse(lines.join('\n')), {});
+
+    // doctor en error no tiñe la siguiente invocación del mismo proceso.
+    const flaky = async (url) => url.endsWith('/api/backend-status')
+        ? new Response(JSON.stringify({ error: 'caído' }), { status: 500 })
+        : new Response(JSON.stringify({ NVDA: { precio: 100 }, estado: 'ok' }), { status: 200 });
+    assert.equal(await run(['doctor'], { env: tempEnv(), out: () => {}, err, fetchImpl: flaky }), 1);
+    assert.equal(await run(['valuation', 'NVDA', '--json'], { env: tempEnv(), out: () => {}, err, fetchImpl: flaky }), 0);
 });
