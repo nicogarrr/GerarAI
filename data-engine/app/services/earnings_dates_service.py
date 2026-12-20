@@ -81,12 +81,16 @@ def watch_symbols_without_company(db: Session) -> dict[str, str | None]:
     quedaba fuera del calendario sin aviso. Solo lectura: no crea stubs ni toca la red. Las posiciones no pueden
     quedar huerfanas (Position.company_id es clave foranea), por eso aqui solo hay watchlist.
     """
+    items = db.scalars(select(WatchItem).where(*tenant_filters(db, WatchItem))).all()
+    if not items:
+        return {}
+
     known = {
         str(t).upper()
         for t in db.scalars(select(Company.ticker).where(Company.ticker.is_not(None))).all()
     }
     out: dict[str, str | None] = {}
-    for item in db.scalars(select(WatchItem).where(*tenant_filters(db, WatchItem))).all():
+    for item in items:
         symbol = str(item.symbol or "").strip().upper()
         if symbol and symbol not in known:
             out[symbol] = item.company
