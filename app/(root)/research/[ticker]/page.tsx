@@ -2371,16 +2371,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const buildDocumentsContent = async (): Promise<React.ReactNode> => {
     const t = await getT();
     const fmt = await getFormat();
-    // Conexión 10a: las lecturas de la biblioteca enlazadas a este ticker se
-    // piden en paralelo; si la biblioteca falla, la vista sigue sin ellas.
-    const [archive, libraryReadings, doctrinePrinciples] = await Promise.all([
-      viewData('documents'),
-      readLibraryReadings(ticker),
-      // W-G7: qué dice la doctrina sobre esta empresa (principios aprobados
-      // de sus documentos enlazados); si falla, el panel avisa sin tumbar
-      // la vista.
-      getKnowledgePrinciplesForTicker(ticker).catch(() => null),
-    ]);
+    // La biblioteca personal y la doctrina arrancan con el archivo SEC
+    // pero no lo bloquean: sus lecturas tienen límites y estados propios.
+    const libraryRead = readLibraryReadings(ticker);
+    const doctrineRead = getKnowledgePrinciplesForTicker(ticker).catch(() => null);
+    const archive = await viewData('documents');
     const { documents, documentsTotal, page, pageInfo } = archive;
     const archiveUrl = (n: number) => `?${new URLSearchParams({ view: "fuentes", docPage: String(n), docTitle })}#documentos`;
     const hasNext = pageInfo ? page < pageInfo.pages : documents.length === 50;
@@ -2449,53 +2444,70 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           />
         </Panel>
         <Panel title={t('research.fichaLibraryReadings')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href="/knowledge?tab=subir">{t('research.fichaAddToLibrary')}</Link>}>
-          {libraryReadings === null ? (
-            <EmptyState title={t('research.fichaLibraryLoadError')} />
-          ) : libraryReadings.length ? (
-            <ul className="space-y-3">
-              {libraryReadings.map((reading) => (
-                <li className="rounded-lg border border-gray-800 p-4" key={reading.id}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <FileText className="h-4 w-4 text-teal-300" />
-                    <Link className="font-medium text-gray-200 underline decoration-gray-700 underline-offset-4 transition hover:text-teal-200" href={libraryDocumentHref(reading.id)}>{reading.title}</Link>
-                  </div>
-                  <p className="mt-2 text-xs text-gray-500">{reading.author ?? t('research.fichaUnknownAuthor')}{reading.publication_date ? ` · ${fmt.formatDate(reading.publication_date)}` : ''}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState
-              action={<EmptyLink href="/knowledge">{t('research.fichaAssignTickerToDoc')}</EmptyLink>}
-              title={t('research.fichaNoLibraryLink', { ticker })}
+          <Suspense fallback={<p role="status">{t('common.states.loading')}</p>}>
+            <ResearchSectionContent
+              build={async () => {
+                const libraryReadings = await libraryRead;
+                return libraryReadings === null ? (
+                    <EmptyState title={t('research.fichaLibraryLoadError')} />
+                  ) : libraryReadings.length ? (
+                    <ul className="space-y-3">
+                      {libraryReadings.map((reading) => (
+                        <li className="rounded-lg border border-gray-800 p-4" key={reading.id}>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <FileText className="h-4 w-4 text-teal-300" />
+                            <Link className="font-medium text-gray-200 underline decoration-gray-700 underline-offset-4 transition hover:text-teal-200" href={libraryDocumentHref(reading.id)}>{reading.title}</Link>
+                          </div>
+                          <p className="mt-2 text-xs text-gray-500">{reading.author ?? t('research.fichaUnknownAuthor')}{reading.publication_date ? ` · ${fmt.formatDate(reading.publication_date)}` : ''}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyState
+                      action={<EmptyLink href="/knowledge">{t('research.fichaAssignTickerToDoc')}</EmptyLink>}
+                      title={t('research.fichaNoLibraryLink', { ticker })}
+                    />
+                );
+              }}
+              onError={() => <SectionLoadError locale={locale} title={t('research.fichaLibraryReadings')} />}
             />
-          )}
+          </Suspense>
         </Panel>
         <Panel title={t('research.fichaDoctrineTitle', { ticker })} actions={<LibraryChat label={t('research.fichaAskLibraryTicker', { ticker })} scope="library" ticker={ticker} />}>
-          {doctrinePrinciples === null ? (
-            <EmptyState title={t('research.fichaLibraryLoadError')} />
-          ) : doctrinePrinciples.length ? (
-            <ul className="space-y-3">
-              {doctrinePrinciples.map((principle) => {
-                const source = libraryReadings?.find((reading) => reading.id === principle.knowledge_document_id);
-                return (
-                  <li className="rounded-lg border border-gray-800 p-4" key={principle.id}>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline">{etiquetaValor(principle.category, locale)}</Badge>
-                    </div>
-                    <p className="mt-2 text-sm leading-6 text-gray-200">{principle.principle}</p>
-                    <p className="mt-2 text-xs text-gray-500">
-                      <Link className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href={libraryDocumentHref(principle.knowledge_document_id)}>
-                        {source?.title ?? t('knowledge.documentRef', { id: principle.knowledge_document_id })}
-                      </Link>
-                      {principle.page_number !== null && principle.page_number !== undefined ? ` · ${t('knowledge.pageLabel', { page: fmt.formatNumber(principle.page_number, { maximumFractionDigits: 0 }) })}` : ''}
-                    </p>
-                  </li>
+          <Suspense fallback={<p role="status">{t('common.states.loading')}</p>}>
+            <ResearchSectionContent
+              build={async () => {
+                const doctrinePrinciples = await doctrineRead;
+                const libraryReadings = doctrinePrinciples?.length ? await libraryRead : null;
+                return doctrinePrinciples === null ? (
+                    <EmptyState title={t('research.fichaLibraryLoadError')} />
+                  ) : doctrinePrinciples.length ? (
+                    <ul className="space-y-3">
+                      {doctrinePrinciples.map((principle) => {
+                        const source = libraryReadings?.find((reading) => reading.id === principle.knowledge_document_id);
+                        return (
+                          <li className="rounded-lg border border-gray-800 p-4" key={principle.id}>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant="outline">{etiquetaValor(principle.category, locale)}</Badge>
+                            </div>
+                            <p className="mt-2 text-sm leading-6 text-gray-200">{principle.principle}</p>
+                            <p className="mt-2 text-xs text-gray-500">
+                              <Link className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href={libraryDocumentHref(principle.knowledge_document_id)}>
+                                {source?.title ?? t('knowledge.documentRef', { id: principle.knowledge_document_id })}
+                              </Link>
+                              {principle.page_number !== null && principle.page_number !== undefined ? ` · ${t('knowledge.pageLabel', { page: fmt.formatNumber(principle.page_number, { maximumFractionDigits: 0 }) })}` : ''}
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <EmptyState title={t('research.fichaDoctrineEmpty', { ticker })} />
                 );
-              })}
-            </ul>
-          ) : (
-            <EmptyState title={t('research.fichaDoctrineEmpty', { ticker })} />
-          )}
+              }}
+              onError={() => <SectionLoadError locale={locale} title={t('research.fichaDoctrineTitle', { ticker })} />}
+            />
+          </Suspense>
         </Panel>
         <details className="rounded-lg border border-gray-800 bg-surface-1 p-4" data-testid="add-source" id="anadir-fuente">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">{t('research.fichaAddSource')}</summary>
