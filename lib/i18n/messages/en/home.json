@@ -212,6 +212,7 @@
     "portfolioVs": "Today's snapshot vs {date}; not a live quote",
     "portfolioLastSnapshot": "Last saved snapshot: {date}, vs {previous}; no snapshot for today yet",
     "portfolioCoverage": "Only {pct} of positions had a price",
+    "portfolioCoverageUnavailable": "Price coverage could not be calculated",
     "portfolioFlowExcluded": "Excluding deposits and withdrawals",
     "earnings": "Earnings today",
     "earningsMore": "+{n} more",

@@ -212,6 +212,7 @@
     "portfolioVs": "Foto de hoy frente al {date}; no es cotización en directo",
     "portfolioLastSnapshot": "Última foto guardada: {date}, frente al {previous}; aún no hay foto de hoy",
     "portfolioCoverage": "Solo el {pct} de las posiciones tenía precio",
+    "portfolioCoverageUnavailable": "No se pudo calcular la cobertura de precios",
     "portfolioFlowExcluded": "Sin contar aportaciones ni retiradas",
     "earnings": "Resultados hoy",
     "earningsMore": "+{n} más",
