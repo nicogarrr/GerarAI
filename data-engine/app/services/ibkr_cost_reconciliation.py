@@ -32,6 +32,61 @@ UNKNOWN_MESSAGE = (
     "hasta disponer de un extracto con evidencia suficiente."
 )
 
+# Motivo exacto + acción por código: un «sin verificar» genérico no dice
+# qué falta ni qué hacer, y la fila salía N/D mudo pese a que el backend
+# sabía la causa (sin operaciones, cantidad distinta, divisa distinta…).
+REASON_MESSAGES = {
+    "no_native_trades": (
+        "Sin operaciones importadas para esta posición: el coste del extracto "
+        "no se puede conciliar. Importa el historial de operaciones de IBKR "
+        "(Flex con Trades) o registra las compras."
+    ),
+    "sales_or_adjustments": (
+        "Hay ventas o ajustes en el historial: el coste del extracto no se "
+        "compara solo con compras. Se muestra la estimación del ledger si "
+        "reconstruye la cantidad actual."
+    ),
+    "non_native_trades": (
+        "Las operaciones importadas no traen identificador de IBKR "
+        "(tradeID/ibExecID): no se pueden validar contra el extracto. "
+        "Reimporta el Flex de operaciones."
+    ),
+    "invalid_trade_values": (
+        "Alguna operación importada tiene cantidad, precio o comisiones no "
+        "válidos: revisa esa operación antes de usar el coste."
+    ),
+    "multiple_accounts": (
+        "Las operaciones de esta posición vienen de varias cuentas IBKR: "
+        "el coste no se concilia mezclando cuentas."
+    ),
+    "currency_mismatch": (
+        "Las operaciones están en otra divisa que la posición: sin el tipo "
+        "de cambio de cada compra no se deriva el coste. Importa el Flex "
+        "con fxRateToBase o registra las compras en la divisa de la posición."
+    ),
+    "quantity_mismatch": (
+        "Las compras importadas no suman la cantidad actual de la posición: "
+        "falta historial o hay operaciones fuera del extracto. Importa el "
+        "historial completo de operaciones."
+    ),
+    "missing_snapshot_cost": (
+        "El extracto de posiciones no trae coste para esta posición. "
+        "Importa un extracto con costBasisPrice/costBasisMoney."
+    ),
+    "missing_account_evidence": UNKNOWN_MESSAGE,
+    "missing_snapshot_evidence": UNKNOWN_MESSAGE,
+    "ambiguous_snapshot_evidence": UNKNOWN_MESSAGE,
+    "snapshot_account_mismatch": UNKNOWN_MESSAGE,
+    "contradictory_snapshot_cost": UNKNOWN_MESSAGE,
+    "unknown_cost_currency": UNKNOWN_MESSAGE,
+    "contradictory_cost_currency": UNKNOWN_MESSAGE,
+    "missing_trade_fx_evidence": UNKNOWN_MESSAGE,
+    "trade_evidence_mismatch": (
+        "No se ha podido validar cada compra con el extracto de IBKR. "
+        "Revisa las operaciones editadas antes de usar el coste o la rentabilidad."
+    ),
+}
+
 
 def _number(value) -> Decimal | None:
     try:
@@ -227,7 +282,10 @@ def reconcile_ibkr_costs(db: Session, positions: list[Position]) -> dict[int, di
         elif p.cost_basis_native is None or p.cost_basis_native <= 0:
             reason = "missing_snapshot_cost"
         if reason:
-            result[p.id] = {"status": "not_comparable", "reason": reason}
+            result[p.id] = {
+                "status": "not_comparable", "reason": reason,
+                "message": REASON_MESSAGES.get(reason, UNKNOWN_MESSAGE),
+            }
             continue
         raw, reason = _snapshot_evidence(p, trades, raw_rows)
         if reason:
@@ -282,17 +340,62 @@ def reconcile_ibkr_costs(db: Session, positions: list[Position]) -> dict[int, di
         review = result.get(p.id)
         if review is None or not cost_review_masks(review):
             continue
+        # Primero el ledger COMPLETO: una compra posterior a la fecha del
+        # extracto ya está en la cantidad actual, y limitarse al corte del
+        # extracto dejaba la posición sin coste derivado aunque los
+        # movimientos en BD reconstruyeran exactamente la tenencia. Si el
+        # ledger completo no cuadra, se prueba el corte del extracto.
+        all_trades = [t for t in by_company[p.company_id]
+                      if t.portfolio_id == p.portfolio_id]
+        statement_trades = [t for t in all_trades if t.trade_date <= _cost_date(p)]
+        for trades in (all_trades, statement_trades):
+            derived = derived_cost_from_trades(trades, p.currency)
+            # El coste derivado solo es el coste DE ESTA posicion si la
+            # cantidad que reconstruye el ledger es la de la posicion: con
+            # otra cantidad seria el coste de otra tenencia presentado como
+            # suyo (la G/P latente no cuadraria cifra a cifra).
+            if derived is not None and abs(
+                Decimal(str(derived["trades_quantity"])) - p.quantity
+            ) <= QUANTITY_TOLERANCE:
+                review["cost_derived"] = derived
+                break
+    return result
+
+
+def ledger_derived_costs(db: Session, positions: list[Position]) -> dict[int, dict]:
+    """Coste derivado del ledger para posiciones SIN coste verificado.
+
+    General para cualquier fuente (manual, captura, CSV…), no solo
+    ``ibkr_flex``: una posición con ``average_cost`` ausente/cero pero con
+    operaciones que reconstruyen exactamente su cantidad salía con coste
+    y G/P N/D mudos. La estimación va etiquetada (``trades_ledger``) y
+    nunca entra en totales verificados; sin reconstrucción exacta no hay
+    cifra, solo la ausencia declarada por el llamante.
+    """
+    candidates = [
+        p for p in positions
+        if p.quantity is not None and p.quantity > 0
+        and (p.average_cost is None or p.average_cost <= 0
+             or p.cost_basis_base is None or p.cost_basis_base <= 0)
+    ]
+    if not candidates:
+        return {}
+    by_company = defaultdict(list)
+    for trade in db.scalars(select(Transaction).where(
+        Transaction.company_id.in_({p.company_id for p in candidates}),
+        Transaction.action.in_(["buy", "sell", "split"]),
+        *tenant_filters(db, Transaction),
+    )):
+        by_company[trade.company_id].append(trade)
+    result: dict[int, dict] = {}
+    for p in candidates:
         trades = [t for t in by_company[p.company_id]
-                  if t.portfolio_id == p.portfolio_id and t.trade_date <= _cost_date(p)]
+                  if t.portfolio_id == p.portfolio_id]
         derived = derived_cost_from_trades(trades, p.currency)
-        # El coste derivado solo es el coste DE ESTA posicion si la
-        # cantidad que reconstruye el ledger es la de la posicion: con
-        # otra cantidad seria el coste de otra tenencia presentado como
-        # suyo (la G/P latente no cuadraria cifra a cifra).
         if derived is not None and abs(
             Decimal(str(derived["trades_quantity"])) - p.quantity
         ) <= QUANTITY_TOLERANCE:
-            review["cost_derived"] = derived
+            result[p.id] = derived
     return result
 
 
