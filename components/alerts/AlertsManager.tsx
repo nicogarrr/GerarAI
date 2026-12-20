@@ -698,12 +698,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // alarga el bloqueo). Sin esto el usuario veía «Demasiadas
     // peticiones», el badge desaparecía y solo recargar a mano al
     // minuto lo recuperaba (auditoría 2026-12-16 12:08).
+    const rateRetryRequest = useRef(0);
     const scheduleRateRetry = () => {
+        rateRetryRequest.current = pageSeq.current;
         if (rateRetryTimer.current !== null) return;
         rateRetryTimer.current = window.setTimeout(() => {
             rateRetryTimer.current = null;
-            if (!activeMount.current) return;
-            const target = inboxCountNeedsVerification.current ? failedPage.current : null;
+            if (!activeMount.current || rateRetryRequest.current !== pageSeq.current) return;
+            const target = failedPage.current;
             if (target) void loadPageRef.current(target.offset, target.priorityOnly, false, false, target.query);
             else void loadAlertsRef.current(true);
         }, ALERTS_RATE_RETRY_MS);
