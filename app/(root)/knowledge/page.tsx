@@ -230,15 +230,23 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       })
     : null;
   // El lector de fragmentos tampoco espera a la lista entera: el id del
-  // documento ya viene en la URL, así que documento y fragmentos salen
-  // en paralelo con la lista y la búsqueda de texto. En serie eran tres
-  // fases (lista -> documento -> fragmentos) y, con la cola de indexado
-  // saturando el motor, los fragmentos no llegaban aunque cada llamada
-  // cupiera en su presupuesto: la pantalla quedaba en el esqueleto con
-  // el aviso «Sin respuesta en 8 s» encima. Los resultados van
-  // envueltos (ok/error) para que un retorno anticipado por motor caído
-  // no deje rechazos sin manejar y para conservar la semántica de
-  // errores de abajo (404 exacto, BackendOffline) tal cual.
+  // documento ya viene en la URL, así que la cadena documento ->
+  // fragmentos sale en paralelo con la lista y la búsqueda de texto.
+  // En serie eran tres fases (lista -> documento -> fragmentos) y, con
+  // la cola de indexado saturando el motor, los fragmentos no llegaban
+  // aunque cada llamada cupiera en su presupuesto: la pantalla quedaba
+  // en el esqueleto con el aviso «Sin respuesta en 8 s» encima.
+  // Los fragmentos sí esperan a validar el documento (identidad,
+  // estado, versión de tesis e índice dentro de chunk_count): pedir el
+  // pasaje antes de esa validación rompía la referencia exacta —se
+  // leía el fragmento de una versión retirada/ajena o fuera de rango
+  // aunque luego se descartara con 404— y gastaba motor saturado en
+  // lecturas que nunca se iban a pintar. La validación es sobre la
+  // respuesta del documento, no sobre la lista, así que el paralelismo
+  // con la lista se conserva entero. Los resultados van envueltos
+  // (ok/error) para que un retorno anticipado por motor caído no deje
+  // rechazos sin manejar y para conservar la semántica de errores de
+  // abajo (404 exacto, BackendOffline) tal cual.
   type ReaderResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
   const settleReader = async <T,>(promise: Promise<T>): Promise<ReaderResult<T>> => {
     try {
@@ -250,10 +258,20 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   const selectedDocumentPromise = selectedDocumentId !== null
     ? settleReader(getKnowledgeDocument(selectedDocumentId))
     : null;
-  const chunksPromise = selectedDocumentId !== null
-    ? settleReader(ref.chunk && ref.index !== null
-        ? getKnowledgeDocumentChunkPage(selectedDocumentId, ref.index, 1)
-        : getKnowledgeDocumentChunks(selectedDocumentId))
+  const chunksPromise = selectedDocumentPromise
+    ? settleReader((async () => {
+        const documentResult = await selectedDocumentPromise;
+        if (!documentResult.ok || documentResult.value === null) return [];
+        const document = documentResult.value;
+        if (ref.exact && (document.id !== selectedDocumentId
+          || document.status !== 'ready'
+          || (ref.thesis && syncedThesisId(document) !== ref.thesis))) notFound();
+        if (ref.chunk && ref.index !== null) {
+          if (document.chunk_count != null && ref.index >= document.chunk_count) notFound();
+          return getKnowledgeDocumentChunkPage(document.id, ref.index, 1);
+        }
+        return getKnowledgeDocumentChunks(document.id);
+      })())
     : null;
   let library: Awaited<ReturnType<typeof getKnowledgeLibrary>>;
   try {
