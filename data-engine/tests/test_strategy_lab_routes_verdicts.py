@@ -29,9 +29,12 @@ def _res(dsr=0.9):
             "avisos": ["aviso"], "lote": {"metodo": "lote_v1", "coste_equilibrio_bp_lado": 25.0}}
 
 
-@pytest.mark.parametrize("flag, enabled", [(None, False), ("0", False), ("1", True)])
+@pytest.mark.parametrize("flag", [None, "0", "1"])
 @pytest.mark.parametrize("has_verdict", [False, True])
-def test_verdicts_declarar_si_el_servidor_permite_ejecutar(db, monkeypatch, flag, enabled, has_verdict):
+def test_verdicts_siempre_ejecutable_y_con_panel_de_frescura(db, monkeypatch, flag, has_verdict):
+    # Ni manual ni semanal dependen del flag (solo prerregistros), y el
+    # panel va tambien con veredictos: sin el, un veredicto sobre series
+    # de hace 13 dias se enseñaba como vigente.
     if flag is None:
         monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
     else:
@@ -40,9 +43,10 @@ def test_verdicts_declarar_si_el_servidor_permite_ejecutar(db, monkeypatch, flag
         record_lab_verdict(db, 1, run_key="saved", strategy_key="a", result=_res())
         db.commit()
     out = asyncio.run(route.verdicts(20, db))
-    assert out["puede_ejecutar"] is enabled
+    assert out["puede_ejecutar"] is True
     assert out["count"] == int(has_verdict)
-    assert ("panel" in out) is not has_verdict
+    assert out["panel"]["actualizacion_etf"] == "sin_clave_tiingo"
+    assert out["panel"]["rezagadas"] == []
 
 
 def test_verdicts_vacio(db):
