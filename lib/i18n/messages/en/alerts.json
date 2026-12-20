@@ -388,10 +388,16 @@
     "testButton": "Test {channel}",
     "testSending": "Sending test…",
     "testDelivered": "Test delivered via {channel}.",
-    "testNotConfigured": "The {channel} test could not be sent.",
+    "testNotConfigured": "The {channel} channel is not configured on the server: nothing was sent.",
     "testSkipped": "No verified own destination for {channel}: nothing was sent.",
     "testCooldown": "A test via {channel} was sent recently; wait before repeating it.",
-    "testFailed": "The test via {channel} could not be delivered."
+    "testFailed": "The test via {channel} could not be delivered.",
+    "setupSummary": "Set up this instance",
+    "setupTelegramMissing": "the bot is missing on the server (TELEGRAM_ENABLED and the bot token; the bot's public name lets you link your chat).",
+    "setupEmailMissing": "SMTP sending is missing on the server (host and sender; with Gmail, an app password, not your account password).",
+    "setupPushMissing": "the VAPID keys are missing on the server (WEB_PUSH_ENABLED, public key, private key and VAPID contact).",
+    "setupGuide": "Official guide",
+    "setupTestHint": "Save the configuration on the server and reload: the channel will appear here with its button to check it arrives. Keys are not pasted on this screen."
   },
   "view": {
     "total": "{total} rules",
