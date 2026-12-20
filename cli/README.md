@@ -52,6 +52,36 @@ es una petición contra el límite de tu clave). Con API v1, `valuation` y
 `compare` conservan los resultados y errores por ticker; salen con código `1`
 si alguna consulta falla.
 
+### Errores para agentes y scripts
+
+Con `--json`, si el comando falla antes de producir datos, stdout contiene
+un objeto, por ejemplo:
+
+```json
+{
+  "error": {
+    "code": "rate_limited",
+    "http_status": 429,
+    "message": "Demasiadas peticiones (429) en /api/v1/portfolio",
+    "hint": "Espera un minuto y reintenta."
+  }
+}
+```
+
+El texto humano se mantiene en stderr. Usa el código de salida para saber
+si falló (2 para errores del parser, 1 para errores de ejecución) y
+`error.code` para decidir cómo responder; no analices el mensaje traducido.
+`http_status` puede ser `null` si no hay estado HTTP; `hint` puede ser `null`.
+Por ejemplo: `unauthenticated` (401), `forbidden` (403), `not_found` (404),
+`rate_limited` (429), `server_error` (5xx), `timeout` o `connection_failed`.
+No hay reintentos automáticos. `--json` y `--csv` son incompatibles.
+
+Si la salida ya contiene resultados (incluidas las valoraciones por lote y
+las secciones de `company`), el formato se conserva: los bloques fallidos
+mantienen su texto `error` y añaden `error_details` con los mismos cuatro
+campos. Una respuesta parcial puede contener datos útiles: examina cada
+bloque antes de descartar el resultado o volver a solicitar todo el lote.
+
 ## Autenticación: API key (recomendada) o sesión
 
 Crea una clave en la web, en **Ajustes → Conexiones → API pública** (se

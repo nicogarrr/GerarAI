@@ -9,12 +9,33 @@
 import { normalizeBaseUrl } from './config.mjs';
 
 export class CliError extends Error {
-    constructor(message, { hint = null, status = null } = {}) {
+    constructor(message, { hint = null, status = null, code = null } = {}) {
         super(message);
         this.name = 'CliError';
         this.hint = hint;
         this.status = status;
+        this.code = code;
     }
+}
+
+/** Stable machine codes are derived locally, never copied from a response. */
+export function describeCliError(error) {
+    if (!(error instanceof CliError)) {
+        return { code: 'internal_error', http_status: null, message: 'Error inesperado.', hint: null };
+    }
+    const status = error.status;
+    const httpCode = {
+        401: 'unauthenticated',
+        403: 'forbidden',
+        404: 'not_found',
+        429: 'rate_limited',
+    }[status] ?? (status >= 500 ? 'server_error' : status >= 300 && status < 400 ? 'redirect_refused' : status !== null ? 'http_error' : null);
+    return {
+        code: error.code ?? httpCode ?? 'command_failed',
+        http_status: status,
+        message: error.message,
+        hint: error.hint,
+    };
 }
 
 function effectiveRequest(baseUrl, path) {
@@ -72,10 +93,12 @@ export function createClient(config, { fetchImpl = fetch, timeoutMs = 30_000 } =
         } catch (error) {
             if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
                 throw new CliError(`La petición superó ${timeoutMs / 1000}s.`, {
+                    code: 'timeout',
                     hint: 'Reintenta o sube el plazo con --timeout <segundos>.',
                 });
             }
             throw new CliError('No se pudo conectar con GerarAI.', {
+                code: 'connection_failed',
                 hint: 'Comprueba tu conexión y la URL base (gerarai config show).',
             });
         }
@@ -86,7 +109,7 @@ export function createClient(config, { fetchImpl = fetch, timeoutMs = 30_000 } =
             });
         }
         let text;
-        try { text = await response.text(); } catch { throw new CliError('No se pudo leer la respuesta de GerarAI.'); }
+        try { text = await response.text(); } catch { throw new CliError('No se pudo leer la respuesta de GerarAI.', { code: 'response_unreadable' }); }
         if (!response.ok) {
             throw httpError(response.status, text, route, (detail) => hideSecrets(detail, config, body?.password));
         }
@@ -100,6 +123,7 @@ export function createClient(config, { fetchImpl = fetch, timeoutMs = 30_000 } =
             data = text ? JSON.parse(text) : null;
         } catch {
             throw new CliError('GerarAI devolvió una respuesta que no es JSON.', {
+                code: 'invalid_response',
                 hint: 'Puede que la URL base no apunte a GerarAI (gerarai doctor).',
             });
         }

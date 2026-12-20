@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { CliError, sessionCookieFromHeaders } from './client.mjs';
+import { CliError, describeCliError, sessionCookieFromHeaders } from './client.mjs';
 import { maskSecret, normalizeBaseUrl, saveConfig } from './config.mjs';
 import { cellText, findRows, printData, renderTable } from './format.mjs';
 
@@ -12,6 +12,7 @@ const hasKey = (ctx) => Boolean(ctx.config.apiKey);
 function needKey(ctx, comando, scope = 'screener:read') {
     if (!hasKey(ctx)) {
         throw new CliError(`«gerarai ${comando}» necesita una API key.`, {
+            code: 'api_key_required',
             hint: `Créala en Ajustes → Conexiones → API pública (scope ${scope}) y guárdala con «gerarai key set <clave>».`,
         });
     }
@@ -243,7 +244,7 @@ export const COMMANDS = {
                 ctx.client.getJson(`/api/v1/companies/${enc(ticker)}`),
                 ctx.client
                     .getJson(`/api/v1/companies/${enc(ticker)}/valuation`)
-                    .catch((e) => ({ error: e.message })),
+                    .catch((error) => partialError(ctx, error)),
             ]);
             printData({ ticker, company, valuation }, ctx);
             // Fallo parcial visible también en el código de salida: un
@@ -251,8 +252,8 @@ export const COMMANDS = {
             return valuation?.error ? 1 : 0;
         }
         const [quote, valuation] = await Promise.all([
-            ctx.client.getJson(`/api/companies/${enc(ticker)}/extended-quote`).catch((e) => ({ error: e.message })),
-            ctx.client.getJson(`/api/valuation-summaries?symbols=${enc(ticker)}`).catch((e) => ({ error: e.message })),
+            ctx.client.getJson(`/api/companies/${enc(ticker)}/extended-quote`).catch((error) => partialError(ctx, error)),
+            ctx.client.getJson(`/api/valuation-summaries?symbols=${enc(ticker)}`).catch((error) => partialError(ctx, error)),
         ]);
         printData({ ticker, quote, valuation: valuation?.[ticker] ?? valuation }, ctx);
         // Sin sesión ambas llamadas son 401: antes salía 0 con dos errores
@@ -475,6 +476,12 @@ export const COMMANDS = {
     },
 };
 
+function partialError(ctx, error) {
+    if (!ctx.json) return { error: error.message };
+    const details = describeCliError(error);
+    return { error: details.message, error_details: details };
+}
+
 async function printValuationV1(ctx, list) {
     const data = await valuationV1(ctx, list);
     if (ctx.json) printData(data, ctx);
@@ -488,7 +495,7 @@ async function valuationV1(ctx, list) {
             ticker,
             await ctx.client
                 .getJson(`/api/v1/companies/${enc(ticker)}/valuation`)
-                .catch((e) => ({ error: e.message })),
+                .catch((error) => partialError(ctx, error)),
         ]),
     );
     return Object.fromEntries(entries);
