@@ -211,6 +211,7 @@
   "glance": {
     "title": "At a glance",
     "largestWeight": "Largest weight",
+    "weightUnavailable": "No comparable weight: valuation is incomplete.",
     "concentrationAlert": "High concentration: {symbol} is {pctPositions} of your positions and {pctNet} of your net worth. A 20% adverse move in {symbol} would subtract about {shock} ({shockPct} of net worth).",
     "concentrationAlertNoNet": "High concentration: {symbol} is {pctPositions} of your positions. A 20% adverse move in {symbol} would subtract about {shock}.",
     "risk": "Risk · max drawdown",
@@ -561,6 +562,8 @@
     "reviewInSettings": "Review in Settings →",
     "totalValueMixedDates": "Net worth from different dates",
     "totalValueUnverifiedDate": "Net worth without a verified shared date",
+    "valuedSubtotal": "Valued subtotal",
+    "valuedSubtotalNote": "Excludes positions or balances that could not be valued.",
     "cashLagShort": "Cash data is {days} days older than position data.",
     "cashPositionsAsOf": "Oldest date of each snapshot: cash {cash} · positions {positions} — the total mixes both",
     "asOfSingle": "Oldest cash and positions date: {date}",

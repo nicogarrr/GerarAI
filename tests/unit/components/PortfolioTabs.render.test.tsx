@@ -86,6 +86,17 @@ describe('Resumen: cambiar el periodo del gráfico', () => {
         expect(screen.queryByTestId('nav-chart')).not.toBeInTheDocument();
     });
 
+    it('sin historial no anuncia el subtotal con FX pendiente como valor actual', async () => {
+        await act(async () => { render(<PortfolioTabs {...base} scores={stream({ ...scores, history: undefined })} summary={{
+            ...summary, status: 'incomplete_fx', totalValue: 3124, equityValue: 1050, cash: 2074,
+            positionsAsOf: '2026-12-18', cashAsOf: '2026-12-18', missingFx: [], valuationHold: [],
+        }} userId="u" />); });
+        expect(screen.getByRole('heading', { name: 'Subtotal valorado' })).toBeInTheDocument();
+        expect(screen.getByTestId('portfolio-net-worth-breakdown')).not.toHaveTextContent('= patrimonio');
+        expect(screen.getByText(/Aún no hay dos valoraciones verificables/)).toBeInTheDocument();
+        expect(screen.queryByText(/^Valor actual:/)).not.toBeInTheDocument();
+    });
+
     it('solo repinta el gráfico, no las métricas ni el donut', async () => {
         await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
         expect(counts()).toEqual([1, 2, 1, 0]);

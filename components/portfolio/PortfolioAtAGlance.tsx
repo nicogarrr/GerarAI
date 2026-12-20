@@ -140,8 +140,10 @@ export function PortfolioNetWorth({ summary, className = '' }: { summary: Portfo
     const ti = useT();
     const f = useFormat();
     const nothingYet = isBlankPortfolio(summary);
+    const partial = !nothingYet && (summary.status === 'incomplete_fx' || summary.status === 'incomplete_valuation');
     const freshness = summary.quality ? cashFreshness(summary.quality) : null;
     const breakdown = netWorthBreakdown(summary);
+    const reconcilesTotal = breakdown.reconciles && !partial;
     const asOf = portfolioAsOfWithQuality(summary, freshness);
     const asOfDeclaration = portfolioAsOfDeclaration(asOf);
     // El desfase se mide como en la línea de frescura: caja más antigua
@@ -164,12 +166,14 @@ export function PortfolioNetWorth({ summary, className = '' }: { summary: Portfo
     return (
         <div className={`surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3 ${className}`}>
             <h2 className="mb-1 text-sm font-semibold text-gray-200">
-                {ti(nothingYet || asOf.kind === 'single' ? 'portfolio.summary.totalValue'
+                {ti(partial ? 'portfolio.summary.valuedSubtotal'
+                    : nothingYet || asOf.kind === 'single' ? 'portfolio.summary.totalValue'
                     : asOf.kind === 'mixed' ? 'portfolio.summary.totalValueMixedDates' : 'portfolio.summary.totalValueUnverifiedDate')}
             </h2>
             <p data-private-amount className="text-xl font-bold text-gray-100 sm:text-2xl">
                 {nothingYet ? '—' : format(summary.totalValue)}
             </p>
+            {partial ? <p role="note" className="mt-1 text-sm text-amber-300">{ti('portfolio.summary.valuedSubtotalNote')}</p> : null}
             {/* Una sola declaración de fecha para el total: foto única,
                 mezcla de fechas o ausencia declarada. Antes, sin fecha
                 de caja o con fechas iguales no se decía nada y el
@@ -194,13 +198,13 @@ export function PortfolioNetWorth({ summary, className = '' }: { summary: Portfo
             ) : null}
             {!nothingYet ? (
                 <p className="mt-1 break-words text-sm font-medium text-gray-200" data-testid="portfolio-net-worth-breakdown">
-                    {ti(breakdown.reconciles
+                    {ti(reconcilesTotal
                         ? (breakdown.hasDebt ? 'portfolio.summary.reconciliationWithDebt' : 'portfolio.summary.reconciliation')
                         : (breakdown.hasDebt ? 'portfolio.summary.unreconciledInputsWithDebt' : 'portfolio.summary.unreconciledInputs'), {
                         equity: format(breakdown.equityValue),
                         cash: format(breakdown.hasDebt ? breakdown.cashAssets : breakdown.cashNet),
                         ...(breakdown.hasDebt ? { debt: format(breakdown.marginDebt) } : {}),
-                        ...(breakdown.reconciles ? { total: format(summary.totalValue) } : {}),
+                        ...(reconcilesTotal ? { total: format(summary.totalValue) } : {}),
                     })}
                 </p>
             ) : null}
@@ -218,10 +222,12 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
     const ti = useT();
     const f = useFormat();
     const nothingYet = isBlankPortfolio(summary);
+    const partial = !nothingYet && (summary.status === 'incomplete_fx' || summary.status === 'incomplete_valuation');
     const largest = useMemo(() => {
+        if (partial) return null;
         const known = valuedOpenHoldings(summary.holdings);
         return buildAllocationSlices(known)[0] ?? null;
-    }, [summary.holdings]);
+    }, [partial, summary.holdings]);
     // Concentración sobre DOS bases: % de posiciones (donut) y % del
     // patrimonio neto. Con deuda, ASTS puede ser 61 % de las posiciones y
     // más del 100 % del neto: enseñar solo la primera base esconde el riesgo.
@@ -261,7 +267,9 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3 min-w-0">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.glance.largestWeight')}</p>
-                {largest ? (
+                {partial ? (
+                    <p className="text-sm text-gray-300">{ti('portfolio.glance.weightUnavailable')}</p>
+                ) : largest ? (
                     <>
                         <p className="break-words text-xl font-bold tabular-nums text-gray-100 sm:text-2xl">
                             {largest.symbol} · {f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 })}

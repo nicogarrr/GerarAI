@@ -52,7 +52,7 @@
   },
   "driftKeys": {
     "plan_exists": "Plan configured",
-    "portfolio_value_base": "Net portfolio value (positions + cash/debt)",
+    "portfolio_value_base": "Value in base currency (positions + cash/debt)",
     "cash_base": "Cash/debt",
     "missing_fx": "Missing exchange rate for",
     "suggestions_blocked": "Suggestions blocked (partial coverage)",
@@ -261,6 +261,8 @@
     "onTrack": "At {monthly}/month you would reach it in {years} years, within your {horizon}-year horizon."
   },
   "emptyPortfolio": "Your portfolio is worth {value} today. With a plan you will see whether your contributions and allocation are on track with your goal.",
+  "partialPortfolio": "Valued subtotal: {value}. Not the full value because exchange rates are missing.",
+  "partialWeights": "Unavailable: exchange rates are missing.",
   "previewTitle": "Preview with your portfolio today",
   "previewHint": "This is what you already hold, with no goal saved yet. Net weight: over positions + cash (debt subtracts). Gross weight: positions only, excluding cash, as in Portfolio. When you create the plan you choose how much to contribute each month and what weight you want for each company; from then on you will see whether you drift away.",
   "previewWeight": "{label}: {pct} net of your portfolio",
