@@ -52,6 +52,8 @@ from app.models.entities import (
     ValuationLevelState,
     WatchItem,
 )
+from app.services.mcp_account_output import ACCOUNT_OUTPUT_SCHEMAS
+from app.services.mcp_output_schemas import OUTPUT_SCHEMAS
 from app.services.mcp_solo_lectura import ErrorHerramienta, Herramienta, RegistroMCP
 from app.services.screener_lenguaje_natural import (
     NaturalScreen,
@@ -1106,12 +1108,12 @@ def build_registry(
     """
     registro = RegistroMCP()
 
-    def add(name, description, handler, schema, *, output_schema=_OUTPUT_SCHEMA):
+    def add(name, description, handler, schema, *, output_schema=None):
         if scopes is not None and TOOL_SCOPES.get(name, "research:read") not in scopes:
             return
         registro.registrar(Herramienta(
             name, description, handler, esquema=schema,
-            esquema_salida=output_schema))
+            esquema_salida=output_schema or OUTPUT_SCHEMAS.get(name, ACCOUNT_OUTPUT_SCHEMAS.get(name, _OUTPUT_SCHEMA))))
 
     add("consultar_empresas",
         "Busca empresas del maestro por ticker o por parte del nombre. "
