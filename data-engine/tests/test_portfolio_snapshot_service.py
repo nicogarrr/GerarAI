@@ -115,8 +115,9 @@ def test_capture_consolidates_duplicate_cash_rows(db):
 
 def test_stale_or_unpriced_rows_excluded_and_reported(db):
     company = _company(db)
-    # Position priced yesterday, not today: stale for today's snapshot.
-    _portfolio_positions(db, company, as_of=YESTERDAY)
+    # Position priced >3 business days ago: stale for today's snapshot
+    # (yesterday's close is carried forward, declared in metadata).
+    _portfolio_positions(db, company, as_of=TODAY - timedelta(days=10))
     db.add(CashBalance(currency="USD", balance=Decimal("800"), as_of=TODAY))  # no USD rate
     db.commit()
 
@@ -234,7 +235,7 @@ def test_cash_dated_before_the_day_is_carried_forward_when_nothing_moved_it(db):
     ]
 
 
-def test_cash_is_not_carried_forward_across_a_later_transaction(db):
+def test_cash_is_reconciled_across_a_later_transaction(db):
     company = _company(db)
     portfolio, _ = _portfolio_positions(db, company, as_of=TODAY)
     db.add(CashBalance(currency="EUR", balance=Decimal("500"), as_of=YESTERDAY))
@@ -249,13 +250,14 @@ def test_cash_is_not_carried_forward_across_a_later_transaction(db):
 
     snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
 
-    assert snapshot.cash_value_base == Decimal("0")
-    assert snapshot.pricing_coverage < Decimal("1")
+    # Saldo del extracto (500) + compra importada (-10) = 490 reconciliados.
+    assert snapshot.cash_value_base == Decimal("490")
+    assert snapshot.pricing_coverage == Decimal("1")
     assert snapshot.metadata_["cash_carried_forward"] == []
-    assert snapshot.daily_return is None
+    assert snapshot.metadata_["cash_reconciled_from_ledger"][0]["movements"] == 1
 
 
-def test_cash_is_not_carried_forward_across_a_trade_in_another_portfolio(db):
+def test_cash_is_reconciled_across_a_trade_in_another_portfolio(db):
     """La caja es de CUENTA (CashBalance no tiene portfolio_id) y el servicio
     la arrastra solo si "no hay ninguna operacion posterior al saldo". Una
     compra en OTRA cartera mueve esa misma caja: no puede pasar el filtro por
@@ -279,10 +281,11 @@ def test_cash_is_not_carried_forward_across_a_trade_in_another_portfolio(db):
 
     snapshot = PortfolioSnapshotService().capture(db, as_of=TODAY)
 
-    assert snapshot.cash_value_base == Decimal("0")
-    assert snapshot.pricing_coverage < Decimal("1")
+    # La caja es de cuenta: la compra de la otra cartera también la mueve
+    # y también la reconcilia (500 - 10), no la invalida.
+    assert snapshot.cash_value_base == Decimal("490")
+    assert snapshot.pricing_coverage == Decimal("1")
     assert snapshot.metadata_["cash_carried_forward"] == []
-    assert snapshot.daily_return is None
 
 
 def test_future_dated_cash_is_never_used_for_an_earlier_day(db):
