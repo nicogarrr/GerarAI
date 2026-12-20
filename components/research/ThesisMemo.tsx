@@ -271,7 +271,15 @@ export default function ThesisMemo({
   const modelPrice = typeof storedPrice === 'number' && Number.isFinite(storedPrice) && storedPrice > 0
     ? storedPrice
     : liveQuote && Number.isFinite(liveQuote.price) && liveQuote.price > 0 ? liveQuote.price : thesis.current_price;
-  const ratingBadge = cashBurn ? t('researchShared.cashBurn.badge') : modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumFallback(thesis.rating);
+  // Misma regla que ThesisDecisionCard: «precio incompleto» es el rating
+  // persistido al generar la tesis; si el memo ya pinta un precio válido
+  // (guardado o cotización de la ficha), repetirlo contradice la propia
+  // pantalla y alternaba con el veredicto de la tarjeta de decisión.
+  const hasModelPrice = typeof modelPrice === 'number' && Number.isFinite(modelPrice) && modelPrice > 0;
+  const ratingBadge = cashBurn ? t('researchShared.cashBurn.badge')
+    : modelBlocked ? t('research.memo.insufficientData')
+    : thesis.rating === 'incomplete_price' && hasModelPrice ? null
+    : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumFallback(thesis.rating);
   const statusBadge = keyedLabel(t, STATUS_KEYS, thesis.status) ?? enumFallback(thesis.status);
   // Capítulos de lectura: títulos/párrafos normalizados y huecos «sin
   // evidencia» degradados fuera del núcleo (nota única de evidencia
@@ -291,7 +299,7 @@ export default function ThesisMemo({
         </aside>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Badge>{ratingBadge}</Badge>
+        {ratingBadge ? <Badge>{ratingBadge}</Badge> : null}
         {/* Estado y rating son ejes distintos, pero su etiqueta puede coincidir
             («datos insuficientes» en ambos): en ese caso se pinta una sola. */}
         {statusBadge !== ratingBadge ? <Badge variant="outline">{statusBadge}</Badge> : null}
