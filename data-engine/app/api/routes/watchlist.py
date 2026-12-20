@@ -660,7 +660,10 @@ def _watchlist_monitor_payload(db: Session, tickers_csv: str, today_iso: str) ->
             target["next_earnings_date"] = row.event_date.isoformat()
             target["next_earnings_source"] = row.source_label
             target["next_earnings_confirmed"] = row.confirmed
-    return {"items": items, "earnings_status": earnings_status}
+    payload: dict[str, object] = {"items": items, "earnings_status": earnings_status}
+    if degraded:
+        payload["_degraded"] = True
+    return payload
 
 
 
