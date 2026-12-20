@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic integration fixture. No live prices, balances or account data. -->
+<FlexQueryResponse queryName="InvestorFlowSynthetic" type="AF"><FlexStatements count="1">
+  <FlexStatement accountId="U0000001" fromDate="20261217" toDate="20261218">
+    <Trades>
+      <Trade accountId="U0000001" assetCategory="STK" symbol="TSTUS" currency="USD" tradeID="BUY-TSTUS" tradeDate="20261217" buySell="BUY" quantity="50" tradePrice="10" ibCommission="-1.00" />
+      <Trade accountId="U0000001" assetCategory="STK" symbol="TSTEU" currency="EUR" tradeID="BUY-TSTEU" tradeDate="20261217" buySell="BUY" quantity="50" tradePrice="20" ibCommission="-1.00" />
+    </Trades>
+    <OpenPositions>
+      <OpenPosition accountId="U0000001" assetCategory="STK" symbol="TSTUS" currency="USD" position="50" markPrice="11" costBasisPrice="10.02" costBasisCurrency="USD" reportDate="20261218" />
+      <OpenPosition accountId="U0000001" assetCategory="STK" symbol="TSTEU" currency="EUR" position="50" markPrice="21" costBasisPrice="20.02" costBasisCurrency="EUR" reportDate="20261218" />
+    </OpenPositions>
+    <CashReport>
+      <CashReportCurrency accountId="U0000001" currency="EUR" endingCash="2074" endingSettledCash="2074" reportDate="20261218" />
+      <CashReportCurrency accountId="U0000001" currency="USD" endingCash="699" endingSettledCash="699" reportDate="20261218" />
+    </CashReport>
+    <CashTransactions>
+      <CashTransaction accountId="U0000001" type="Deposits &amp; Withdrawals" currency="EUR" amount="100" dateTime="20261218" transactionID="ADD-EUR" />
+      <CashTransaction accountId="U0000001" type="Deposits &amp; Withdrawals" currency="EUR" amount="-25" dateTime="20261218" transactionID="OUT-EUR" />
+    </CashTransactions>
+  </FlexStatement>
+</FlexStatements></FlexQueryResponse>
