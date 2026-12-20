@@ -211,8 +211,13 @@ function AnalystTargetReading({
                 <span className="sr-only">{NA}: {reason}</span>
             </span>
         ) : (
-            <span className="text-gray-500" title={reason}>
-                {NA}
+            // Cartera: motivo breve visible bajo el N/D (sin cobertura, no
+            // es una acción, sin listado verificado…). Solo en el title era
+            // invisible en móvil y todos los N/D se leían igual; sin
+            // reintento, porque en estos estados reintentar no ayuda.
+            <span className="block min-w-0 text-gray-400" title={reason}>
+                <span className="whitespace-nowrap text-gray-500">{NA}</span>
+                <span className="block wrap-anywhere text-sm leading-relaxed" data-testid="analyst-target-absence-reason">{reason}</span>
             </span>
         );
     }
