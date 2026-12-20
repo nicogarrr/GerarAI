@@ -79,6 +79,13 @@ describe('Biblioteca: buscador', () => {
     expect(screen.queryByTestId('knowledge-fragment-search-error')).toBeNull();
   });
 
+  it.each(['principios', 'subir'])('no consulta fragmentos ocultos al abrir %s con una búsqueda en la URL', async (tab) => {
+    library.mockResolvedValue({ ...base, documents: [], documentSearch: null });
+    await Knowledge({ searchParams: Promise.resolve({ tab, q: 'buffett' }) });
+    expect(library).toHaveBeenCalledTimes(1);
+    expect(textSearch).not.toHaveBeenCalled();
+  });
+
   it('lanza fragmentos en paralelo con la lista, sin sumar esperas en serie', async () => {
     let resolveLibrary: (value: unknown) => void = () => {};
     library.mockReturnValue(new Promise((resolve) => { resolveLibrary = resolve; }));

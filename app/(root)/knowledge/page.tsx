@@ -222,7 +222,8 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   // segunda búsqueda. Los filtros valen para ambos bloques. El catch
   // va pegado a la promesa para que un retorno anticipado por motor
   // caído no deje un rechazo sin manejar.
-  const textSearchPromise = searchQuery
+  // Principios y Subir no muestran fragmentos aunque la URL conserve ?q=.
+  const textSearchPromise = activeTab === TABS.biblioteca && searchQuery
     ? searchResearchLibrary({
         query: searchQuery, docType, docLang,
         entityTypes: 'knowledge_chunk', statuses: 'ready',
