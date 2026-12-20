@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useRef, useState, type SyntheticEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useT } from '@/lib/i18n/client';
@@ -17,10 +17,12 @@ import { actionableCount, type OpenAlertsCount } from '@/lib/alerts/badge';
 /**
  * «Qué cambió y si requiere acción», poda del backlog y pausa en bloque
  * de reglas automáticas (auditoría 2026-12-15: 4.661 hechos y 738 de
- * 741 reglas automáticas). Una sola lectura al montar; si el motor aún
- * no expone el resumen, el panel no se pinta (la bandeja sigue igual).
- * Archivar y pausar piden confirmación con el conteo exacto y nunca
- * tocan crítica/alta efectiva ni reglas propias.
+ * 741 reglas automáticas). El detalle vive plegado y su lectura (otra
+ * proyección del motor, alcance abierto+reconocido) solo se pide al
+ * desplegarlo: pedirla al montar competía con la bandeja exacta y sus
+ * contadores por una cifra que nadie está mirando todavía. Archivar y
+ * pausar piden confirmación con el conteo exacto y nunca tocan
+ * crítica/alta efectiva ni reglas propias.
  */
 export function AlertBacklogPanel({ onChanged, openCount }: {
     onChanged?: () => void;
@@ -40,24 +42,32 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
     const [busy, setBusy] = useState(false);
     const [refreshFailed, setRefreshFailed] = useState(false);
     const [confirm, setConfirm] = useState<'archive' | 'pause' | null>(null);
+    // Primera lectura pedida (al desplegar) o no: sin desplegar no hay
+    // petición ni bloque de error; el resumen plegado no afirma cifras.
+    const requested = useRef(false);
+    const [loading, setLoading] = useState(false);
+    // Despliegue controlado: al llegar el resumen el <details> se
+    // sustituye por el completo y sin estado volvería a cerrarse en la
+    // cara de quien acaba de abrirlo.
+    const [open, setOpen] = useState(false);
+    const onToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
+        setOpen(event.currentTarget.open);
+        if (event.currentTarget.open && !requested.current) void reload();
+    };
 
     const reload = async () => {
+        requested.current = true;
+        setLoading(true);
         try {
             setSummary(await getAlertBacklogSummary());
             setRefreshFailed(false);
         } catch {
             setSummary(null);
             setRefreshFailed(true);
+        } finally {
+            setLoading(false);
         }
     };
-
-    useEffect(() => {
-        let cancelled = false;
-        getAlertBacklogSummary()
-            .then((data) => { if (!cancelled) setSummary(data); })
-            .catch(() => { if (!cancelled) { setSummary(null); setRefreshFailed(true); } });
-        return () => { cancelled = true; };
-    }, []);
 
     if (refreshFailed) {
         return (
@@ -78,7 +88,25 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
         );
     }
 
-    if (!summary) return null;
+    if (!summary) {
+        // Plegado y sin leer (o leyendo tras desplegar): solo la línea
+        // resumen; la lectura arranca en el primer despliegue.
+        return (
+            <section aria-label={ti('alerts.backlog.title')} className="mb-3 rounded-lg border border-gray-700/50 bg-surface-2 px-3 sm:mb-4">
+              <details open={open} onToggle={onToggle}>
+                <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 py-1 text-sm text-gray-200">
+                    <span className="font-semibold">{ti('alerts.backlog.title')}</span>
+                    <span className="text-gray-400">· {ti('alerts.backlog.summaryHint')}</span>
+                </summary>
+                {loading ? (
+                    <p role="status" aria-busy="true" className="pb-3 text-sm text-gray-400">
+                        {ti('common.states.loading')}
+                    </p>
+                ) : null}
+              </details>
+            </section>
+        );
+    }
 
     const runArchive = async () => {
         setBusy(true);
@@ -150,7 +178,7 @@ export function AlertBacklogPanel({ onChanged, openCount }: {
     // a un toque, sin desaparecer del DOM ni cambiar de sitio al cargar.
     return (
         <section aria-label={ti('alerts.backlog.title')} className="mb-3 rounded-lg border border-gray-700/50 bg-surface-2 px-3 sm:mb-4">
-          <details>
+          <details open={open} onToggle={onToggle}>
             <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 py-1 text-sm text-gray-200">
                 <span className="font-semibold">{ti('alerts.backlog.title')}</span>
                 <span className="text-gray-400">· {ti('alerts.backlog.summaryHint')}</span>
