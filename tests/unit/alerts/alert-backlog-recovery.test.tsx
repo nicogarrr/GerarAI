@@ -34,12 +34,23 @@ const initial = {
 
 beforeEach(() => vi.resetAllMocks());
 
+// El resumen vive plegado y su lectura solo se pide al desplegar: sin
+// desplegar no hay petición compitiendo con la bandeja exacta.
+function expand(container: HTMLElement) {
+    const details = container.querySelector('details');
+    if (!details) throw new Error('sin details de backlog');
+    details.open = true;
+    fireEvent(details, new Event('toggle', { bubbles: true }));
+}
+
 describe('recuperación de la lectura del backlog de Alertas', () => {
     it('IAW-08: el error inicial se ve con reintento, no desaparece en silencio', async () => {
         api.getAlertBacklogSummary
             .mockRejectedValueOnce(new Error('consulta temporal'))
             .mockResolvedValueOnce(initial);
-        render(<AlertBacklogPanel openCount={openCount} />);
+        const { container } = render(<AlertBacklogPanel openCount={openCount} />);
+        expect(api.getAlertBacklogSummary).not.toHaveBeenCalled();
+        expand(container);
         expect(await screen.findByRole('alert')).toHaveTextContent('ui.system.failedDetail');
         fireEvent.click(screen.getByRole('button', { name: 'common.actions.retry' }));
         // Al cargar, las reconocidas viajan fuera del conteo abierto.
@@ -56,7 +67,8 @@ describe('recuperación de la lectura del backlog de Alertas', () => {
             .mockResolvedValueOnce(initial)
             .mockRejectedValueOnce(new Error('consulta temporal'))
             .mockImplementationOnce(() => new Promise<typeof final>((resolve) => { finishReload = resolve; }));
-        render(<AlertBacklogPanel openCount={openCount} onChanged={onChanged} />);
+        const { container } = render(<AlertBacklogPanel openCount={openCount} onChanged={onChanged} />);
+        expand(container);
         fireEvent.click(await screen.findByRole('button', { name: 'alerts.backlog.resumeAutomatic' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('ui.system.failedDetail');
         expect(toast.success).toHaveBeenCalledOnce();
@@ -85,7 +97,8 @@ describe('recuperación de la lectura del backlog de Alertas', () => {
             ...initial, openFacts: 2217, actionRequired: 68, requiresAction: true,
             bySeverity: { critical: 8, high: 60, medium: 900, low: 1200, info: 49 },
         });
-        render(<AlertBacklogPanel openCount={openCount} />);
+        const { container } = render(<AlertBacklogPanel openCount={openCount} />);
+        expand(container);
         expect(await screen.findByText(/alerts\.backlog\.requiresAction:67\/8\/59/)).toBeInTheDocument();
         expect(screen.getByText(/alerts\.backlog\.severityBreakdownOther:2216\//)).toBeInTheDocument();
         expect(document.body.textContent).not.toContain('2217');
@@ -97,7 +110,8 @@ describe('recuperación de la lectura del backlog de Alertas', () => {
         api.getAlertBacklogSummary.mockResolvedValueOnce({
             ...initial, groupedCopies: 1, acknowledgedFacts: 1,
         });
-        render(<AlertBacklogPanel openCount={{ open: 1, critical: 1, high: 0, medium: 0, low: 0, info: 0 }} />);
+        const { container } = render(<AlertBacklogPanel openCount={{ open: 1, critical: 1, high: 0, medium: 0, low: 0, info: 0 }} />);
+        expand(container);
         expect(await screen.findByText(/alerts\.backlog\.groupedOne/)).toBeInTheDocument();
         expect(screen.getByText(/alerts\.backlog\.acknowledgedOne/)).toBeInTheDocument();
         expect(screen.getByText(/alerts\.backlog\.severityBreakdownOne:1\/1\/0\/0\/0\/0/)).toBeInTheDocument();
