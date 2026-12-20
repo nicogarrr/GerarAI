@@ -37,7 +37,6 @@ from app.valuation.currency import (
     _ticker_suffix,
     normalize_currency,
 )
-from app.valuation.financial_snapshot import _period_type
 
 logger = logging.getLogger(__name__)
 
@@ -94,37 +93,41 @@ def _fcf_pairs(db: Session, company_ids: list[int]) -> dict[int, tuple[float, fl
     """Dos últimos años fiscales con FCF; comparables = misma unidad y años seguidos."""
     if not company_ids:
         return {}
-    # Proyeccion de columnas (fiabilidad r18): financial_facts FCF son
-    # ~396.000 filas en produccion y la entidad completa se hidrataba para
-    # 200 empresas en cada lectura de /propicks/unified; solo se usan estas
-    # seis columnas (period/fiscal_quarter clasifican FY, unit/value comparan).
+    # Equivalente a _period_type(...) == "FY": mantén TTM y trimestres
+    # fuera antes de clasificar las revisiones, aun con fiscal_year presente.
+    period = func.upper(func.coalesce(FinancialFact.period, ""))
+    quarter = func.upper(func.coalesce(FinancialFact.fiscal_quarter, ""))
+    ranked = select(
+        FinancialFact.company_id,
+        FinancialFact.fiscal_year,
+        FinancialFact.unit,
+        FinancialFact.value,
+        func.row_number().over(
+            partition_by=(FinancialFact.company_id, FinancialFact.fiscal_year),
+            order_by=FinancialFact.id.desc(),
+        ).label("revision_rank"),
+        func.dense_rank().over(
+            partition_by=FinancialFact.company_id,
+            order_by=FinancialFact.fiscal_year.desc(),
+        ).label("year_rank"),
+    ).where(
+        FinancialFact.company_id.in_(company_ids),
+        FinancialFact.metric == FCF_METRIC,
+        FinancialFact.fiscal_year.is_not(None),
+        quarter.in_(("", "FY", "ANNUAL")),
+        ~period.like("%TTM%"),
+        ~period.like("Q%"),
+        *(~period.like(f"%Q{n}%") for n in range(1, 5)),
+        *tenant_filters(db, FinancialFact),
+    ).subquery()
     rows = db.execute(
-        select(
-            FinancialFact.company_id,
-            FinancialFact.fiscal_year,
-            FinancialFact.period,
-            FinancialFact.fiscal_quarter,
-            FinancialFact.unit,
-            FinancialFact.value,
-        )
-        .where(
-            FinancialFact.company_id.in_(company_ids),
-            FinancialFact.metric == FCF_METRIC,
-            FinancialFact.fiscal_year.is_not(None),
-            *tenant_filters(db, FinancialFact),
-        )
-        .order_by(FinancialFact.company_id, FinancialFact.fiscal_year.desc(), FinancialFact.id.desc())
+        select(ranked.c.company_id, ranked.c.fiscal_year, ranked.c.unit, ranked.c.value)
+        .where(ranked.c.revision_rank == 1, ranked.c.year_rank <= 2)
+        .order_by(ranked.c.company_id, ranked.c.fiscal_year.desc())
     ).all()
     by_company: dict[int, list] = {}
     for fact in rows:
-        # Solo ejercicios fiscales completos: un Q3 con fiscal_year relleno
-        # NO es comparable con un FY (misma clasificacion que el snapshot:
-        # acepta FY/ANNUAL y filas legadas sin trimestre con periodo anual).
-        if _period_type(fact.period, fact.fiscal_quarter) != "FY":
-            continue
-        facts = by_company.setdefault(fact.company_id, [])
-        if not any(f.fiscal_year == fact.fiscal_year for f in facts):
-            facts.append(fact)
+        by_company.setdefault(fact.company_id, []).append(fact)
     out: dict[int, tuple[float, float, bool]] = {}
     for cid, facts in by_company.items():
         if len(facts) < 2:
