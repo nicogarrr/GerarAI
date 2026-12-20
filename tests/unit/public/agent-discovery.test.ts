@@ -11,6 +11,7 @@ import sitemap from '../../../app/sitemap';
 import { requiresSession } from '@/lib/auth/session-gate';
 import { siteUrl } from '@/lib/config/site';
 import { isKnownRoute } from '@/lib/routing/known-routes';
+import { buildMcpDiscovery } from '@/lib/security/mcp-discovery';
 
 /**
  * Superficie pública para directorios y agentes: landing en inglés (/en),
@@ -94,4 +95,35 @@ describe('descubrimiento público: /en, /demo y ficheros para agentes', () => {
         expect(demo).toContain('price is not on this page.');
         expect(demo).toMatch(/<button\b[^>]*aria-label="[^"]*What this demo does not show, and why"[^>]*>/);
     });
+});
+
+it('discovers a first authorized action for every agent integration', () => {
+    const tools = JSON.parse(readFileSync('public/agent-tools.json', 'utf8'));
+    const mcp = buildMcpDiscovery();
+    const cli = JSON.parse(readFileSync('cli/package.json', 'utf8'));
+    const docs = readFileSync('public/agent-tools.md', 'utf8');
+
+    expect(tools.integrations.mcp).toMatchObject({
+        discovery: tools.links.mcp_discovery,
+        endpoint: mcp.endpoint,
+        transport: 'streamable-http',
+        read_only: mcp.readOnly,
+        first_requests: ['initialize', 'tools/list'],
+        tool_visibility: 'authorized_scopes',
+    });
+    expect(tools.integrations.api).toMatchObject({
+        contract: tools.links.openapi,
+        first_request: { method: 'GET', url: new URL('/api/v1/me', tools.url).href },
+        authentication: 'api_key',
+        read_only: true,
+    });
+    expect(tools.integrations.cli).toMatchObject({
+        command: Object.keys(cli.bin)[0],
+        installation: 'npm install -g ./cli',
+        installation_directory: 'repository_root',
+        first_command: ['gerarai', 'whoami', '--json'],
+        published_on_npm: false,
+    });
+    expect(docs).toContain(tools.integrations.cli.first_command.join(' '));
+    expect(docs).toContain('Do not treat missing\ndata as zero');
 });
