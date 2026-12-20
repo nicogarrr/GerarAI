@@ -12,7 +12,6 @@ from app.core.tenancy import tenant_filters
 from app.models import (
     CashBalance,
     CashDailySnapshot,
-    FxConversion,
     Portfolio,
     PortfolioDailySnapshot,
     Position,
@@ -197,6 +196,45 @@ class PortfolioSnapshotService:
         position_values: list[tuple[Position, Decimal | None, Decimal | None]] = []
         positions_value = Decimal("0")
         missing_pricing: list[dict[str, Any]] = []
+        positions_carried_forward: list[dict[str, Any]] = []
+        positions_stale_forward: list[dict[str, Any]] = []
+        # Precio del último cierre arrastrado (fin de semana/festivo): la
+        # foto horaria de un domingo fechaba las posiciones al viernes y
+        # las marcaba sin valorar, rompiendo el tramo y el XIRR cada fin
+        # de semana. Se arrastra como la caja: <=3 días hábiles y sin
+        # operaciones de esa empresa tras la fecha del precio (con compra
+        # posterior, cantidad actual x precio viejo no es el valor).
+        carried_price_companies: set[int] = set()
+        old_price_positions = [
+            position for position in positions
+            if position.as_of is not None and position.as_of < snapshot_date
+            and not position.valuation_hold_reason
+        ]
+        if old_price_positions:
+            moved_after: dict[int, list[date]] = {}
+            for company_id, trade_date in db.execute(
+                select(Transaction.company_id, Transaction.trade_date).where(
+                    Transaction.company_id.in_({p.company_id for p in old_price_positions}),
+                    Transaction.action.in_(["buy", "sell", "split", "transfer"]),
+                    Transaction.trade_date <= snapshot_date,
+                    *tenant_filters(db, Transaction),
+                )
+            ).all():
+                moved_after.setdefault(int(company_id), []).append(trade_date)
+            for position in old_price_positions:
+                if any(day > position.as_of for day in moved_after.get(int(position.company_id), [])):
+                    continue
+                if self._business_days_between(position.as_of, snapshot_date) <= CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS:
+                    carried_price_companies.add(int(position.company_id))
+                    positions_carried_forward.append({
+                        "company_id": position.company_id,
+                        "valuation_date": position.as_of.isoformat(),
+                    })
+                else:
+                    positions_stale_forward.append({
+                        "company_id": position.company_id,
+                        "valuation_date": position.as_of.isoformat(),
+                    })
         # Lote FX: 1 query para todas las posiciones (anti N+1).
         position_rates = self.fx.rates_for(
             db,
@@ -209,7 +247,10 @@ class PortfolioSnapshotService:
             native = position.quantity * position.market_price
             rate = position_rates.get(currency_key(position.currency))
             base = native * rate if rate is not None and position.market_price > 0 else None
-            if base is None or position.as_of != snapshot_date or position.valuation_hold_reason:
+            if base is None or position.valuation_hold_reason or (
+                position.as_of != snapshot_date
+                and int(position.company_id) not in carried_price_companies
+            ):
                 missing_pricing.append(
                     {
                         "company_id": position.company_id,
@@ -233,20 +274,56 @@ class PortfolioSnapshotService:
         )
         cash_carried_forward: list[dict[str, Any]] = []
         cash_stale_forward: list[dict[str, Any]] = []
+        cash_reconciled_from_ledger: list[dict[str, Any]] = []
+        cash_reconciliation_blockers: list[dict[str, Any]] = []
+        reconciled_cash: dict[str, Decimal] = {}
+        known_cash_currencies = {currency_key(row.currency) for row in cash_rows}
         for cash in cash_rows:
             rate = cash_rates.get(currency_key(cash.currency))
-            base = cash.balance * rate if rate is not None else None
-            carried = (
-                base is not None
-                and cash.as_of < snapshot_date
-                and self._cash_unchanged_since(db, cash.as_of, snapshot_date)
-            )
+            # Extracto anterior a la foto: se reconcilia con los
+            # movimientos ya importados (compra/venta/dividendo/depósito/
+            # conversión) en vez de excluir la caja y romper el XIRR.
+            # Sin movimientos es el arrastre de siempre; con un movimiento
+            # ambiguo, bloqueado y declarado, nunca estimado.
+            derived_balance = cash.balance
+            carried = False
+            if cash.as_of < snapshot_date:
+                from app.services.portfolio_cash_reconciliation import reconcile_cash
+
+                reconciliation = reconcile_cash(
+                    db,
+                    currency=cash.currency,
+                    balance=cash.balance,
+                    statement_as_of=cash.as_of,
+                    as_of=snapshot_date,
+                    known_currencies=known_cash_currencies,
+                )
+                if reconciliation.balance is not None:
+                    derived_balance = reconciliation.balance
+                    carried = True
+                    if reconciliation.movements:
+                        cash_reconciled_from_ledger.append({
+                            "cash_currency": cash.currency,
+                            "statement_date": cash.as_of.isoformat(),
+                            "movements": reconciliation.movements,
+                        })
+                else:
+                    cash_reconciliation_blockers.append({
+                        "cash_currency": cash.currency,
+                        "valuation_date": cash.as_of.isoformat(),
+                        "blocker": reconciliation.blocker,
+                    })
+            reconciled_cash[currency_key(cash.currency)] = derived_balance
+            base = derived_balance * rate if rate is not None else None
             if carried and self._business_days_between(cash.as_of, snapshot_date) > CASH_CARRY_FORWARD_MAX_BUSINESS_DAYS:
                 carried = False
                 cash_stale_forward.append(
                     {"cash_currency": cash.currency, "valuation_date": cash.as_of.isoformat()}
                 )
-            if carried:
+            if carried and not any(
+                entry["cash_currency"] == cash.currency
+                for entry in cash_reconciled_from_ledger
+            ):
                 cash_carried_forward.append(
                     {"cash_currency": cash.currency, "valuation_date": cash.as_of.isoformat()}
                 )
@@ -313,7 +390,10 @@ class PortfolioSnapshotService:
                 cash.source == "manual"
                 and (
                     cash.currency not in previous_cash
-                    or abs(cash.balance - previous_cash[cash.currency]) > Decimal("0.005")
+                    or abs(
+                        reconciled_cash.get(currency_key(cash.currency), cash.balance)
+                        - previous_cash[cash.currency]
+                    ) > Decimal("0.005")
                 )
                 for cash in cash_rows
             )
@@ -331,7 +411,10 @@ class PortfolioSnapshotService:
                     cash.currency
                     for cash in cash_rows
                     if cash.currency not in previous_cash
-                    or abs(cash.balance - previous_cash[cash.currency]) > Decimal("0.005")
+                    or abs(
+                        reconciled_cash.get(currency_key(cash.currency), cash.balance)
+                        - previous_cash[cash.currency]
+                    ) > Decimal("0.005")
                 }
                 | disappeared_cash_currencies
             )
@@ -419,6 +502,10 @@ class PortfolioSnapshotService:
             "missing_pricing": missing_pricing,
             "cash_carried_forward": cash_carried_forward,
             "cash_stale_forward": cash_stale_forward,
+            "cash_reconciled_from_ledger": cash_reconciled_from_ledger,
+            "cash_reconciliation_blockers": cash_reconciliation_blockers,
+            "positions_carried_forward": positions_carried_forward,
+            "positions_stale_forward": positions_stale_forward,
             "ambiguous_external_flows": ambiguous_flows,
             "manual_cash_change": manual_cash_change,
             "unexplained_cash_delta": unexplained_cash_delta,
@@ -476,7 +563,7 @@ class PortfolioSnapshotService:
                     portfolio_id=portfolio.id,
                     snapshot_date=snapshot_date,
                     currency=cash.currency,
-                    balance_native=cash.balance,
+                    balance_native=reconciled_cash.get(currency_key(cash.currency), cash.balance),
                     fx_rate=rate,
                     balance_base=base,
                     source=source,
@@ -517,44 +604,6 @@ class PortfolioSnapshotService:
             before.pricing_coverage != Decimal("1") or before.total_value_base <= 0
         )
 
-    @staticmethod
-    def _cash_unchanged_since(
-        db: Session, cash_as_of: date, snapshot_date: date
-    ) -> bool:
-        """True si el saldo de caja sigue siendo valido en ``snapshot_date``.
-
-        Un saldo es un stock: el extracto de IBKR (Flex, diario, no en tiempo
-        real) lo fecha en su ultimo cierre y vale hasta que algo lo mueva.
-        Exigir ``as_of == dia`` dejaba la caja fuera de toda foto tomada otro
-        dia (valor 0, cobertura < 1) y bloqueaba el retorno encadenado. Se
-        arrastra solo si no hay ninguna operacion (compra, venta, deposito,
-        retirada, divisa...) posterior a la fecha del saldo; si la hay, el
-        saldo es dudoso y la foto sigue marcandolo como sin valorar.
-
-        La caja es de CUENTA (``CashBalance`` no tiene ``portfolio_id``):
-        cualquier operacion del tenant la mueve, incluidas las de otras
-        carteras. Filtrar las transacciones por la cartera de la foto
-        arrastraba un saldo ya movido por una operacion ajena.
-        """
-        later = db.scalar(
-            select(Transaction.id)
-            .where(
-                Transaction.trade_date > cash_as_of,
-                Transaction.trade_date <= snapshot_date,
-                *tenant_filters(db, Transaction),
-            )
-            .limit(1)
-        )
-        later_fx = db.scalar(
-            select(FxConversion.id)
-            .where(
-                FxConversion.trade_date > cash_as_of,
-                FxConversion.trade_date <= snapshot_date,
-                *tenant_filters(db, FxConversion),
-            )
-            .limit(1)
-        )
-        return later is None and later_fx is None
 
     def _relink_following(self, db: Session, portfolio_id: int, after: date) -> None:
         following = list(
