@@ -1482,7 +1482,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         ) : null}
                         {experienceMode === 'avanzado' && fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed ? (
                             <p className="break-words text-sm text-gray-500" data-testid="home-fair-value-coverage">
-                                {t('portfolio.holdings.fairValueCoverage', { withFair: fairCoverage.withFairValue, total: fairCoverage.total })}
+                                {t('portfolio.holdings.fairValueCoverage', { withFair: fairCoverage.withValue, total: fairCoverage.total })}
                                 {fairCoverage.indicative.length > 0
                                     ? t('portfolio.holdings.fairValueCoverageIndicative', { n: fairCoverage.indicative.length })
                                     : ''}
