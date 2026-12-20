@@ -79,6 +79,31 @@ describe('TickerSearchInput', () => {
         expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'AMZN' }));
     });
 
+    it('ArrowUp al reabrir desplaza la opción activa después de montar el portal', async () => {
+        searchStocksWithStatus.mockResolvedValue({
+            status: 'ok', stocks: [stock('AMZN', 'Amazon'), stock('AMZY', 'Amazon Income')],
+        });
+        const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+        try {
+            render(<TickerSearchInput />);
+            const input = screen.getByRole('combobox');
+            await typeAndSettle(input, 'AMZ');
+            fireEvent.keyDown(input, { key: 'Escape' });
+            await flush();
+            expect(screen.queryByRole('option')).not.toBeInTheDocument();
+            scroll.mockClear();
+            fireEvent.keyDown(input, { key: 'ArrowUp' });
+            await flush();
+            const active = screen.getByRole('option', { name: /AMZY/ });
+            expect(input).toHaveAttribute('aria-activedescendant', active.id);
+            expect(scroll.mock.instances).toContain(active);
+            expect(input).toHaveFocus();
+            expect(searchStocksWithStatus).toHaveBeenCalledTimes(1);
+        } finally {
+            scroll.mockRestore();
+        }
+    });
+
     it('error del proveedor ≠ "sin resultados": cada caso se dice distinto', async () => {
         searchStocksWithStatus.mockResolvedValueOnce({ status: 'error', stocks: [] });
         render(<TickerSearchInput />);
