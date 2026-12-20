@@ -58,6 +58,8 @@ from app.services.news_relevance import (
 )
 
 logger = logging.getLogger(__name__)
+# Stock Uvicorn sends this hierarchy to stderr; it leaves root INFO disabled.
+_projection_logger = logging.getLogger("uvicorn.error.gerarai.alerts")
 from app.services.company_resolver import resolve_company
 from app.services.notification_service import NotificationService
 from app.services.review_alert_service import ReviewAlertService
@@ -1086,7 +1088,7 @@ def _compute_alert_projection(db, statement, now):
         durations[phase] += ended - phase_started
         elapsed = ended - started
         if outcome != "ok" or elapsed >= 2.0 or os.environ.get("ALERTS_TIMING") == "1":
-            logger.info(
+            _projection_logger.info(
                 "alerts_projection outcome=%s stage=%s candidates=%d batches=%d "
                 "candidate_ms=%.1f relations_ms=%.1f editorial_ms=%.1f "
                 "triage_ms=%.1f total_ms=%.1f",
