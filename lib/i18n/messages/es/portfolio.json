@@ -773,7 +773,7 @@
     "dcaNotEvaluated": "Este ticker aún no tiene nivel DCA evaluado.",
     "noFairValue": "Sin valor justo",
     "noFairValueTitle": "Sin tesis publicada ni valoración del motor",
-    "vsPrice": "vs precio",
+    "vsPrice": "potencial (V−P)/P vs precio",
     "signalsUnavailable": "Señales no disponibles",
     "signalsUnavailableTitle": "No se pudieron cargar el nivel DCA ni el valor justo. Recarga la página para reintentarlo.",
     "plausibilityWarning": "Fuera de banda de cordura: {ratio}× el precio (banda {low}×–{high}×). Cifra orientativa, no señal.",
