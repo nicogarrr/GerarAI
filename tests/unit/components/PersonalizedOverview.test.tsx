@@ -1713,13 +1713,14 @@ describe('PersonalizedOverview', () => {
     });
 
     it.each([
-        ['es', null, 'No se pudo calcular la cobertura de precios'],
-        ['en', undefined, 'Price coverage could not be calculated'],
-        ['es', 1.2, 'No se pudo calcular la cobertura de precios'],
-    ] as const)('cobertura no cuantificable en %s (%s)', async (locale, pricingCoverage, message) => {
+        ['es', null, 'No se pudo calcular la cobertura de precios', 'partial_unquantified'],
+        ['en', undefined, 'Price coverage could not be calculated', undefined],
+        ['es', 1.2, 'No se pudo calcular la cobertura de precios', undefined],
+        ['en', 0.8, 'Price coverage could not be calculated', 'partial_unquantified'],
+    ] as const)('cobertura no cuantificable en %s (%s)', async (locale, pricingCoverage, message, coverageStatus) => {
         setup({ portfolio: summary([holding('ASTS')], { dailyChange: {
             snapshotDate: '2026-12-09', previousDate: '2026-12-08', dailyReturn: 0.0123,
-            amountBase: 123.45, baseCurrency: 'EUR', pricingCoverage, netExternalFlowBase: 0, isToday: false,
+            amountBase: 123.45, baseCurrency: 'EUR', pricingCoverage, coverageStatus, netExternalFlowBase: 0, isToday: false,
         } }) });
         render(<LocaleProvider locale={locale}>
             <PersonalizedOverview userId="u1" initialLayout="v1:completa:tmpsalcwon:" />

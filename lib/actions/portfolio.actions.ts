@@ -182,7 +182,9 @@ export type PortfolioSummary = {
         dailyReturn: number;
         amountBase: number;
         baseCurrency: string;
-        pricingCoverage: number;
+        pricingCoverage: components['schemas']['PortfolioDailyChangeOut']['pricing_coverage'];
+        // Opcional durante el despliegue: los resúmenes anteriores no lo traen.
+        coverageStatus?: components['schemas']['PortfolioDailyChangeOut']['coverage_status'];
         netExternalFlowBase: number;
         isToday: boolean;
     } | null;
@@ -519,6 +521,7 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
             amountBase: backendSummary.daily_change.amount_base,
             baseCurrency: backendSummary.daily_change.base_currency,
             pricingCoverage: backendSummary.daily_change.pricing_coverage,
+            coverageStatus: backendSummary.daily_change.coverage_status,
             netExternalFlowBase: backendSummary.daily_change.net_external_flow_base,
             isToday: backendSummary.daily_change.is_today,
         } : null,

@@ -22024,6 +22024,14 @@
             "title": "Base Currency",
             "type": "string"
           },
+          "coverage_status": {
+            "enum": [
+              "complete",
+              "partial_unquantified"
+            ],
+            "title": "Coverage Status",
+            "type": "string"
+          },
           "daily_return": {
             "title": "Daily Return",
             "type": "number"
@@ -22042,8 +22050,15 @@
             "type": "string"
           },
           "pricing_coverage": {
-            "title": "Pricing Coverage",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pricing Coverage"
           },
           "snapshot_date": {
             "format": "date",
@@ -22058,6 +22073,7 @@
           "amount_base",
           "base_currency",
           "pricing_coverage",
+          "coverage_status",
           "net_external_flow_base",
           "is_today"
         ],
@@ -115434,7 +115450,7 @@
     },
     "/api/news": {
       "get": {
-        "description": "Eventos por pagina (scroll infinito). ``lane`` filtra en SQL:\n``empresa`` = atribuido a una empresa real; ``macro`` = carril macro GDELT;\n``gobierno`` = fuentes oficiales (Fed, BCE, Casa Blanca...).\n``ticker`` limita a los eventos de esa empresa (ficha de accion).\nLas filas etiquetadas con un ticker que no citan a la empresa se omiten.\nEn portada (sin ``ticker``) la misma historia publicada por varios medios\nse agrupa en la fila mas reciente: ``coverage_count``/``coverage`` declaran\nlas fuentes absorbidas (regla determinista, ver news_story_cluster).\n``tickers`` (csv, max 50) limita a esas empresas: carril \u00abPara ti\u00bb\n(cartera + watchlist del usuario, que el cliente ya conoce).",
+        "description": "Eventos por pagina (scroll infinito). ``lane`` filtra en SQL:\n``empresa`` = atribuido a una empresa real; ``macro`` = carril macro GDELT;\n``gobierno`` = fuentes oficiales (Fed, BCE, Casa Blanca...).\n``ticker`` limita a los eventos de esa empresa (ficha de accion).\nLas filas etiquetadas con un ticker que no citan a la empresa se omiten.\nEn portada (sin ``ticker``) la misma historia publicada por varios medios\nse agrupa en una fila (representante por jerarqu\u00eda: hecho sobre\nopini\u00f3n/lista republicada despu\u00e9s): ``coverage_count``/``coverage`` declaran\nlas fuentes absorbidas (regla determinista, ver news_story_cluster).\n``tickers`` (csv, max 50) limita a esas empresas: carril \u00abPara ti\u00bb\n(cartera + watchlist del usuario, que el cliente ya conoce).",
         "operationId": "news_events_api_news_get",
         "parameters": [
           {

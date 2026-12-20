@@ -668,8 +668,6 @@ def _daily_change_payload(db: Session) -> dict | None:
     amount = Decimal("0")
     previous_total = Decimal("0")
     previous_dates: set[date] = set()
-    coverage_weighted = Decimal("0")
-    latest_total = Decimal("0")
     flow = Decimal("0")
     # Foto anterior de TODAS las carteras en una consulta (P12): antes era
     # una consulta por cartera dentro del bucle (N+1 en el resumen de
@@ -687,24 +685,21 @@ def _daily_change_payload(db: Session) -> dict | None:
         amount += Decimal(snap.daily_return) * previous.total_value_base
         previous_total += previous.total_value_base
         previous_dates.add(previous.snapshot_date)
-        coverage_weighted += Decimal(snap.pricing_coverage or 0) * snap.total_value_base
-        latest_total += snap.total_value_base
         flow += snap.net_external_flow_base or Decimal("0")
     if previous_total <= 0 or len(previous_dates) != 1:
         return None
-    # Un neto cero (incluida la compensación entre carteras) no implica
-    # falta de cotizaciones cuando todas las fotos declaran cobertura total.
-    if all(snap.pricing_coverage == Decimal("1") for snap in latest):
-        pricing_coverage = 1.0
-    else:
-        pricing_coverage = float(coverage_weighted / latest_total) if latest_total else 0.0
+    # Las fotos no garantizan conteos comparables de observaciones. El NAV
+    # firmado no es un denominador de precios; solo se publica el 100 %
+    # cuando todas las fotos declaran cobertura completa.
+    coverage_complete = all(snap.pricing_coverage == Decimal("1") for snap in latest)
     return {
         "snapshot_date": latest_date,
         "previous_date": previous_dates.pop(),
         "daily_return": float(amount / previous_total),
         "amount_base": float(amount),
         "base_currency": latest[0].base_currency,
-        "pricing_coverage": pricing_coverage,
+        "pricing_coverage": 1.0 if coverage_complete else None,
+        "coverage_status": "complete" if coverage_complete else "partial_unquantified",
         "net_external_flow_base": float(flow),
         "is_today": latest_date == local_today(),
     }

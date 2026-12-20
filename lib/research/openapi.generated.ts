@@ -5889,7 +5889,8 @@ export interface paths {
          *     ``ticker`` limita a los eventos de esa empresa (ficha de accion).
          *     Las filas etiquetadas con un ticker que no citan a la empresa se omiten.
          *     En portada (sin ``ticker``) la misma historia publicada por varios medios
-         *     se agrupa en la fila mas reciente: ``coverage_count``/``coverage`` declaran
+         *     se agrupa en una fila (representante por jerarquía: hecho sobre
+         *     opinión/lista republicada después): ``coverage_count``/``coverage`` declaran
          *     las fuentes absorbidas (regla determinista, ver news_story_cluster).
          *     ``tickers`` (csv, max 50) limita a esas empresas: carril «Para ti»
          *     (cartera + watchlist del usuario, que el cliente ya conoce).
@@ -18590,6 +18591,11 @@ export interface components {
             amount_base: number;
             /** Base Currency */
             base_currency: string;
+            /**
+             * Coverage Status
+             * @enum {string}
+             */
+            coverage_status: "complete" | "partial_unquantified";
             /** Daily Return */
             daily_return: number;
             /** Is Today */
@@ -18602,7 +18608,7 @@ export interface components {
              */
             previous_date: string;
             /** Pricing Coverage */
-            pricing_coverage: number;
+            pricing_coverage: number | null;
             /**
              * Snapshot Date
              * Format: date
