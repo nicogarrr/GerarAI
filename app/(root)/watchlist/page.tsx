@@ -312,11 +312,16 @@ export default async function WatchlistPage({
     const [t, locale] = await ssr.measure('i18n', () => Promise.all([getT(), getLocale()]));
     const { formatMarketCap, formatMarketDate, formatNumber, formatPercent, formatPrice, formatUserDateTime, na: spokenNA } = await ssr.measure('format', () => getFormat());
     const NA = ABSENCE_TOKEN;
-    // La lista y la URL bastan para pedir el master, las cotizaciones y el
-    // monitor. No encadenarlos a las dos lecturas auxiliares de la página.
-    const fxPromise = ssr.measure('fx', () => getPortfolioFxContext(userId));
-    const coveragePromise = ssr.measure('coverage', () => getWatchlistThesisCoverage());
     const [{ items: watchlistItems, unavailable, stale: stateStale }, query] = await Promise.all([ssr.measure('state', () => getWatchlistState()), searchParams]);
+    // Solo las filas consumen el contexto FX de objetivos y la cobertura
+    // de tesis. La vista vacía (también si falló la lectura de la lista)
+    // conserva sus estados y paneles globales sin pedir esas dos lecturas.
+    const fxPromise = watchlistItems.length > 0
+        ? ssr.measure('fx', () => getPortfolioFxContext(userId))
+        : Promise.resolve({ fxRates: [], baseCurrency: null });
+    const coveragePromise = watchlistItems.length > 0
+        ? ssr.measure('coverage', () => getWatchlistThesisCoverage())
+        : Promise.resolve({ coverage: null, unavailable: false });
     // Exportación de la lista SEGUIDA completa (todas las filas, no la página
     // visible): solo lectura sobre el estado ya cargado, sin lecturas nuevas.
     // Solo la columna symbol, tal cual está guardada y con su cualificador
