@@ -242,10 +242,10 @@ describe('búsqueda universal', () => {
         await searchResearchLibrary({ query: 'buffett', ticker: 'aapl', entityTypes: 'document, principle', collectionId: 0 });
         expect(lastBody()).toMatchObject({
             query: 'buffett', ticker: 'AAPL', entity_types: ['document', 'principle'],
-            collection_id: null, include_vector: true, page_size: 50,
+            collection_id: null, include_vector: true, page_size: 30,
         });
         // El backend (UniversalSearchRequest) no acepta `limit`: lo ignoraba y
-        // devolvía su page_size por defecto (20) en vez de los 50 pedidos.
+        // devolvía su page_size por defecto (20) en vez de los 30 pedidos.
         expect(lastBody()).not.toHaveProperty('limit');
     });
 
@@ -287,6 +287,45 @@ describe('búsqueda universal', () => {
             scores: { lexical: null, vector: null, rrf: null, reranker: null },
         }]);
         expect(out.total).toBe(1);
+    });
+
+    it('híbrida que agota su presupuesto degrada a FTS sin vector conservando filtros', async () => {
+        // Regresión re-test 2026-12-20: un único timeout de 12 s dejaba
+        // Biblioteca sin fragmentos aunque el FTS pudiera responder.
+        fetchMock
+            .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
+            .mockResolvedValueOnce(okJson({
+                query: 'autora ejemplo', total: 1, retrieval: { mode: 'lexical_only' },
+                filters: {
+                    document_types: ['book'], document_language: 'en',
+                    entity_types: ['knowledge_chunk'], statuses: ['ready'],
+                },
+                results: [{
+                    entity_type: 'knowledge_chunk', entity_id: 9, title: 'Libro',
+                    text: 'fragmento', author: 'Autora Ejemplo', status: 'ready',
+                    scores: { lexical: 1, vector: 0, rrf: 0.01, reranker: 0.01 },
+                }],
+            }));
+        const out = await searchResearchLibrary({
+            query: 'autora ejemplo', docType: 'books', docLang: 'en',
+            entityTypes: 'knowledge_chunk', statuses: 'ready',
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        const bodies = fetchMock.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)));
+        expect(bodies[0]).toMatchObject({ include_vector: true, page_size: 30 });
+        expect(bodies[1]).toMatchObject({
+            include_vector: false, page_size: 20,
+            document_types: ['book'], document_language: 'en',
+            entity_types: ['knowledge_chunk'], statuses: ['ready'],
+        });
+        expect(out.results).toHaveLength(1);
+        expect(out.retrieval).toMatchObject({ mode: 'lexical_only', degraded_from: 'hybrid_timeout' });
+    });
+
+    it('un error que no es timeout no se enmascara degradando a FTS', async () => {
+        fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
+        await expect(searchResearchLibrary({ query: 'capital' })).rejects.toMatchObject({ code: 'EXTERNAL_API_ERROR' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 });
 
