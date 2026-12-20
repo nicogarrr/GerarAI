@@ -48,9 +48,8 @@ import {
 import { profileInputProblem } from "@/lib/auth/profile-input";
 import { buildSocialProviders, oauthTrustedOrigins } from "@/lib/better-auth/oauth";
 import {
+    decideOAuthSignup,
     oauthProviderFromCallback,
-    providerEmailVerified,
-    sanitizeOAuthName,
 } from "@/lib/auth/oauth-providers";
 import { ObjectId } from "mongodb";
 
@@ -241,25 +240,27 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                         (ctx as { params?: Record<string, unknown> } | null | undefined)?.params,
                     );
                     if (oauthProvider) {
-                        const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
-                        if (!email || !providerEmailVerified((user as { emailVerified?: unknown }).emailVerified)) {
+                        const rawEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+                        const decision = decideOAuthSignup({
+                            email: user.email,
+                            emailVerified: (user as { emailVerified?: unknown }).emailVerified,
+                            name: user.name,
+                            emailAllowed: isEmailAllowedToSignUp(rawEmail, signupPolicy),
+                        });
+                        if (!decision.ok) {
                             throw new APIError(403, {
-                                message: 'El proveedor no ha verificado este email.',
-                                code: 'OAUTH_EMAIL_NOT_VERIFIED',
-                            });
-                        }
-                        if (!isEmailAllowedToSignUp(email, signupPolicy)) {
-                            throw new APIError(403, {
-                                message: SIGNUP_NOT_INVITED_MESSAGE,
-                                code: SIGNUP_NOT_INVITED_CODE,
+                                message: decision.code === 'OAUTH_EMAIL_NOT_VERIFIED'
+                                    ? 'El proveedor no ha verificado este email.'
+                                    : SIGNUP_NOT_INVITED_MESSAGE,
+                                code: decision.code,
                             });
                         }
                         return {
                             data: {
                                 ...user,
-                                email,
+                                email: decision.email,
                                 emailVerified: true,
-                                name: sanitizeOAuthName(user.name, email),
+                                name: decision.name,
                                 accountStatus: 'approved' as const,
                                 ...legalAcceptanceStamp(),
                             },
