@@ -31,8 +31,10 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models import FXRate
 from app.services.data_source_health import get_data_source_registry
 from app.services.portfolio_fx_service import PortfolioFXService
 
@@ -146,6 +148,7 @@ async def backfill_ecb_rates(
     start: date,
     end: date,
     base_currency: str = "EUR",
+    preserve_existing: bool = False,
     fetcher: Callable[[list[str], date, date], Awaitable[str]] = fetch_ecb_csv,
 ) -> dict:
     """Guarda los tipos BCE de ``start`` a ``end`` para ``currencies`` en ``fx_rates``.
@@ -167,11 +170,21 @@ async def backfill_ecb_rates(
         return summary
     observations = parse_ecb_csv(await fetcher(sorted(major_for), start, end))
     fx = PortfolioFXService()
+    existing = set()
+    if preserve_existing:
+        existing = set(db.execute(
+            select(FXRate.quote_currency, FXRate.rate_date).where(
+                FXRate.base_currency == base, FXRate.quote_currency.in_(major_for),
+                FXRate.rate_date.between(start, end),
+            )
+        ))
     published: set[str] = set()
     for day, major, units_per_eur in observations:
         if major not in major_for:
             continue
         published.add(major)
+        if preserve_existing and ((major, day) in existing or not start <= day <= end):
+            continue
         # Se guarda SIEMPRE la fila de la divisa principal (1 major =
         # 1/units_per_eur EUR): todos los lectores (``PortfolioFXService.rate``,
         # ``fx_table``) normalizan la subunidad (GBp/GBX -> GBP / 100) y buscan
@@ -187,6 +200,8 @@ async def backfill_ecb_rates(
             rate_date=day,
             source=ECB_SOURCE,
         )
+        if preserve_existing:
+            existing.add((major, day))
         for code, _divisor in major_for[major]:
             summary["written"][code] = summary["written"].get(code, 0) + 1
     db.commit()
