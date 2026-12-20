@@ -238,6 +238,28 @@ describe('getWatchlistMonitor', () => {
         expect(out.missing).toEqual([]);
     });
 
+    it('56 símbolos: todo lote tiene su primer intento antes que ningún reintento partido', async () => {
+        // Re-test 20-dic-2026: 56 empresas salían «Valoración no disponible»
+        // en la primera carga y al recargar aparecían. Con el reintento
+        // partido dentro del worker, la segunda oleada de lotes ni empezaba
+        // antes del corte fijo del slot (7,5 s). Ahora la fase A da su
+        // primer intento a los 5 lotes y la fase B parte los fallidos:
+        // ninguna mitad (6) se pide antes que el último lote entero (12).
+        const symbols = Array.from({ length: 56 }, (_, i) => `FV${String(i).padStart(2, '0')}`);
+        const sizes: number[] = [];
+        m.researchRequest.mockImplementation(async (url: string) => {
+            const tickers = decodeURIComponent(url.split('tickers=')[1]).split(',');
+            sizes.push(tickers.length);
+            if (tickers.length > 6) throw new AppError('timeout', 'RESEARCH_API_ERROR', 504);
+            return { items: Object.fromEntries(tickers.map((t) => [t, { fair_value: 10 }])), earnings_status: 'stored' };
+        });
+        const out = await getWatchlistMonitor(symbols);
+        expect(sizes).toEqual([12, 12, 12, 12, 8, 6, 6, 6, 6, 6, 6, 6, 6, 4, 4]);
+        expect(Object.keys(out.items)).toHaveLength(56);
+        expect(out.unavailable).toBe(false);
+        expect(out.missing).toEqual([]);
+    });
+
     it('sin símbolos no llama al backend', async () => {
         await expect(getWatchlistMonitor([' ', ''])).resolves.toEqual({
             items: {}, earningsStatus: 'skipped',
