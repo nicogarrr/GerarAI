@@ -215,8 +215,18 @@ STALE_NOISE_PREFIXES = (
     "tracked_news", "news", "insider", "filing", "new_filing",
     "earnings_release", "earnings", "review", "macro", "dividend",
     "claim_", "cripto_senal", "shorts_rising", "contraste_fuentes",
+    # Hitos de tesis y avisos regulatorios ya en baja/info: son hechos
+    # informativos fechados, no una condición viva; sin esta familia
+    # quedaban abiertos para siempre (ni caducaban ni eran archivables)
+    # aunque llevaran meses en baja. Crítica/alta/media y regla propia
+    # siguen protegidas por las puertas de is_stale_noise.
+    "thesis_watch", "regulatory", "cnmv_",
 )
-_NEVER_STALE = ("price_above", "price_below", "price_change", "thesis_invalidation")
+# Prefijos, no tipos exactos: thesis_invalidation_filing es la misma
+# invalidación de tesis sobre un filing y price_* la misma condición
+# viva; con igualdad exacta la variante no quedaba protegida como
+# tesis/precio en la poda ni en la caducidad.
+_NEVER_STALE = ("price_", "thesis_invalidation")
 
 # Misma banda que valuation_level_provider.PLAUSIBILITY_BAND (no se
 # importa: este módulo es proyección de lectura sin dependencias).
@@ -1084,7 +1094,7 @@ def is_stale_noise(row: TriageRow, now: datetime) -> bool:
     if row.effective_severity not in ("low", "info"):
         return False
     alert_type = (row.alert_type or "").lower()
-    if alert_type in _NEVER_STALE or not alert_type.startswith(STALE_NOISE_PREFIXES):
+    if alert_type.startswith(_NEVER_STALE) or not alert_type.startswith(STALE_NOISE_PREFIXES):
         return False
     at = _aware(row.triggered_at) or _aware(row.created_at)
     return at is not None and now - at >= STALE_NOISE_MIN_AGE
@@ -1379,6 +1389,12 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
     now = _aware(now) or datetime.now(UTC)
     for row in rows:
         row.effective_severity = effective_severity(row, now)
+        # Caducidad ANTES de agrupar y del cupo accionable: sort_key y
+        # la elección de representante leen stale_noise, y calcularlo
+        # solo al final (como antes) dejaba que una copia caducada
+        # representara el hecho frente a su copia fresca y ocupara
+        # hueco del cupo por empresa.
+        row.stale_noise = is_stale_noise(row, now)
         row.grouped_count = 0
 
     def sort_key(row: TriageRow) -> tuple:
@@ -1524,7 +1540,7 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
     seen_critical: set[object] = set()
     actionable_seen: dict[object, int] = {}
     for row in result:
-        if row.effective_severity not in ("critical", "high") or not is_open(row, now):
+        if row.stale_noise or row.effective_severity not in ("critical", "high") or not is_open(row, now):
             continue
         company = _company_key(row) or f"row:{row.id}"
         if row.effective_severity == "critical":
