@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LIBRARY_PAGE_SIZE,
+  explainSearchMatch,
   groupSearchResultsByDocument,
   pageNumbers,
 } from '@/lib/knowledge/library-search';
@@ -69,5 +70,23 @@ describe('pageNumbers', () => {
     expect(pageNumbers(1, 12)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(pageNumbers(12, 12)).toEqual([6, 7, 8, 9, 10, 11, 12]);
     expect(pageNumbers(1, 1)).toEqual([1]);
+  });
+});
+
+describe('explainSearchMatch', () => {
+  it('explica por autor aunque el fragmento no nombre los términos', () => {
+    expect(explainSearchMatch(
+      result({ author: 'Autora Ejemplo', title: 'Carta', text: 'riesgo y margen' }),
+      'autora ejemplo',
+    )).toEqual({ kind: 'author', terms: ['autora', 'ejemplo'] });
+  });
+
+  it('sin término exacto solo dice semántica si el vector puntuó', () => {
+    const base = result({ author: null, title: 'Carta', text: 'riesgo y margen', ticker: null, collection: null });
+    expect(explainSearchMatch(
+      { ...base, scores: { lexical: 0, vector: 0.8, rrf: 0.01, reranker: 0.01 } },
+      'autora ejemplo',
+    )).toEqual({ kind: 'semantic', terms: [] });
+    expect(explainSearchMatch(base, 'autora ejemplo')).toEqual({ kind: 'ranking', terms: [] });
   });
 });

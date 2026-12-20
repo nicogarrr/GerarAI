@@ -208,6 +208,27 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   const docLang: KnowledgeLangFilter = query.docLang === 'es' || query.docLang === 'en' ? query.docLang : 'all';
   const libraryFilters: LibraryFilters = { docType, docLang };
   const hasLibraryFilters = docType !== 'all' || docLang !== 'all';
+  // Una sola búsqueda: el mismo ?q= busca por título/autor/ticker
+  // (getKnowledgeLibrary) Y dentro del texto de la Biblioteca. Ambas
+  // salen en paralelo: en serie, la espera de la lista se sumaba a la
+  // de los fragmentos y el banner tardaba ~8 s aunque cada llamada
+  // cupiera en su presupuesto. El motor de texto va acotado a
+  // fragmentos de Biblioteca listos: sin el acotado traía filings SEC
+  // y demás corpus de empresas a esta pantalla, que no es «buscar en
+  // todo» (eso vive en /search). Si el motor de texto falla, la lista
+  // por título sigue pintando: nunca un crash de página por la
+  // segunda búsqueda. Los filtros valen para ambos bloques. El catch
+  // va pegado a la promesa para que un retorno anticipado por motor
+  // caído no deje un rechazo sin manejar.
+  const textSearchPromise = searchQuery
+    ? searchResearchLibrary({
+        query: searchQuery, docType, docLang,
+        entityTypes: 'knowledge_chunk', statuses: 'ready',
+      }).catch((error) => {
+        console.error('[knowledge] text search failed, title search still shown', error);
+        return null;
+      })
+    : null;
   let library: Awaited<ReturnType<typeof getKnowledgeLibrary>>;
   try {
     library = await getKnowledgeLibrary({ documentOffset, principleOffset, status: query.status, q: searchQuery, docType, docLang });
@@ -228,24 +249,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
     throw error;
   }
   const { collections, documents, principles, jobs } = library;
-  // Una sola búsqueda: el mismo ?q= busca por título/autor/ticker (arriba,
-  // getKnowledgeLibrary) Y dentro del texto de la Biblioteca. El motor es
-  // el universal, pero acotado a fragmentos de Biblioteca listos: sin el
-  // acotado traía filings SEC y demás corpus de empresas a esta pantalla,
-  // que no es «buscar en todo» (eso vive en /search). Si el motor de
-  // texto falla, la lista por título sigue pintando: nunca un crash de
-  // página por la segunda búsqueda. Los filtros valen para ambos bloques.
-  let textSearch: Awaited<ReturnType<typeof searchResearchLibrary>> | null = null;
-  if (searchQuery) {
-    try {
-      textSearch = await searchResearchLibrary({
-        query: searchQuery, docType, docLang,
-        entityTypes: 'knowledge_chunk', statuses: 'ready',
-      });
-    } catch (error) {
-      console.error('[knowledge] text search failed, title search still shown', error);
-    }
-  }
+  const textSearch = textSearchPromise ? await textSearchPromise : null;
   const thesisSyncFailed = library.thesisSyncFailed ?? [];
   // Deep links resolve independently of the current page; 404 stays harmless.
   let selectedDocument: Awaited<ReturnType<typeof getKnowledgeDocument>> = null;
@@ -695,7 +699,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       </section>
 
       {searchQuery && textSearch?.results.length ? (
-        <GroupedSearchResults locale={locale} query={searchQuery} results={textSearch.results} t={t} total={textSearch.total} />
+        <GroupedSearchResults degraded={textSearch.retrieval?.degraded_from === 'hybrid_timeout'} locale={locale} query={searchQuery} results={textSearch.results} t={t} total={textSearch.total} />
       ) : null}
       <LibraryPagination offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentFilteredTotal ?? library.documentTotal} pageSize={KNOWLEDGE_PAGE_SIZE} href={(next) => `/knowledge?${new URLSearchParams({ tab: 'biblioteca', ...(next > 0 ? { documentOffset: String(next) } : {}), ...(searchQuery ? { q: searchQuery } : {}), ...filterParams(libraryFilters) })}`} ariaLabel={t('knowledge.pagesDocuments')} t={t} />
 

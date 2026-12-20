@@ -46,7 +46,26 @@ describe('Vista previa desde resultados de Biblioteca', () => {
     expect(within(pending).getByRole('link', { name: 'Fuente original' })
       .getAttribute('href')).toBe('https://example.org/carta');
     expect(within(indexed).queryByText(/Aún no está en el índice/)).toBeNull();
+    expect(within(pending).getByText(/Coincide por el autor: capital|Coincidencia semántica|Relacionado según/)).toBeTruthy();
     // Una URL no http(s) nunca se pinta como enlace de fuente.
     expect(within(indexed).queryByRole('link', { name: 'Fuente original' })).toBeNull();
+  });
+
+  it('explica la coincidencia tangencial por autor y avisa si degradó a texto exacto', () => {
+    render(<GroupedSearchResults degraded results={[
+      result({
+        author: 'Autora Ejemplo', title: 'Carta anual',
+        text: 'El riesgo se gestiona con margen de seguridad.',
+        scores: { lexical: 1, vector: 0, rrf: 0.01, reranker: 0.01 },
+      }),
+      result({
+        entity_id: 108, document_id: 44, title: 'Otro documento',
+        text: 'Fragmento sin los términos buscados.',
+        scores: { lexical: 0, vector: 0.8, rrf: 0.01, reranker: 0.01 },
+      }),
+    ]} total={2} query="autora ejemplo" locale="es" t={createTranslator('es')} />);
+    expect(screen.getByTestId('knowledge-search-lexical-fallback')).toHaveTextContent(/coincidencias exactas/);
+    expect(screen.getByText('Coincide por el autor: autora, ejemplo')).toBeTruthy();
+    expect(screen.getByText(/Coincidencia semántica/)).toBeTruthy();
   });
 });

@@ -6,7 +6,7 @@ import { parseLocalizedNumberDetailed } from '@/lib/format';
 import { paginateAll } from '@/lib/paginate-all';
 import { parsePriceEurToCents } from '@/lib/research/community-thesis-input';
 import { researchRequest } from '@/lib/research/client';
-import { AppError, ValidationError, isNextRedirectError } from '@/lib/types/errors';
+import { AppError, ExternalAPIError, ValidationError, isNextRedirectError } from '@/lib/types/errors';
 import { assertPositiveInt } from '@/lib/validation/pathParams';
 import { knowledgeTickerFormValue, libraryReadingsPath } from '@/lib/knowledge/document-ticker';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -850,31 +850,69 @@ export async function searchResearchLibrary(input: {
   includeVector?: boolean;
 }): Promise<UniversalSearchResponse> {
   if (!input.query.trim()) return { query: '', total: 0, retrieval: {}, results: [] };
-  // Presupuesto propio y sin reintento (auditoría 2026-12-15: buscador
-  // >20 s): sin timeoutMs caía al global de 15 s y la espera visible se
-  // sumaba al resto de la página; reintentar apilaría una segunda búsqueda
-  // híbrida (vector + reranker) sobre la primera, que el motor no cancela.
-  // 12 s y error accionable con reintento manual en /search y Biblioteca.
-  const raw = await researchRequest<UniversalSearchWire>('/api/search', {
-    method: 'POST',
-    timeoutMs: 12_000,
-    retryOnTimeout: false,
-    body: JSON.stringify({
-      query: input.query.trim(),
-      ticker: input.ticker?.trim().toUpperCase() || null,
-      entity_types: csv(input.entityTypes),
-      source_types: csv(input.sourceTypes),
-      document_types: csv(KNOWLEDGE_TYPE_FILTERS[input.docType ?? '']),
-      document_language: input.docLang === 'es' || input.docLang === 'en' ? input.docLang : null,
-      statuses: csv(input.statuses),
-      collection_id: input.collectionId || null,
-      date_from: input.dateFrom || null,
-      date_to: input.dateTo || null,
-      page_size: 50,
-      include_vector: input.includeVector !== false,
-    }),
-  });
-  const result = toUniversalSearchResponse(raw);
+  // Presupuesto acotado y degradación honesta (re-test 2026-12-20:
+  // Biblioteca devolvía los documentos pero no los fragmentos). La
+  // híbrida pide al motor FTS + vector (con page_size 50 el vector
+  // recuperaba 150 candidatos a hidratar) y un único timeout de 12 s
+  // convertía cualquier saturación en «sin fragmentos». Ahora la
+  // híbrida va acotada (30 resultados, 6 s: el doble del presupuesto
+  // de latencia de /api/search) y, solo si agota ese presupuesto o el
+  // motor responde 504, se reintenta UNA vez en modo léxico/FTS sin
+  // vector (20 resultados, 4 s): las coincidencias exactas de texto,
+  // título y autor no dependen del índice semántico. Peor caso
+  // 10 s, por debajo de los 12 s anteriores, y nunca se apila una
+  // segunda híbrida sobre la primera, que el motor no cancela. Otros
+  // errores (filtros, contrato, 4xx/503) no se enmascaran degradando.
+  const attempt = async (
+    includeVector: boolean,
+    pageSize: number,
+    timeoutMs: number,
+  ): Promise<UniversalSearchResponse> => {
+    const raw = await researchRequest<UniversalSearchWire>('/api/search', {
+      method: 'POST',
+      timeoutMs,
+      retryOnTimeout: false,
+      body: JSON.stringify({
+        query: input.query.trim(),
+        ticker: input.ticker?.trim().toUpperCase() || null,
+        entity_types: csv(input.entityTypes),
+        source_types: csv(input.sourceTypes),
+        document_types: csv(KNOWLEDGE_TYPE_FILTERS[input.docType ?? '']),
+        document_language: input.docLang === 'es' || input.docLang === 'en' ? input.docLang : null,
+        statuses: csv(input.statuses),
+        collection_id: input.collectionId || null,
+        date_from: input.dateFrom || null,
+        date_to: input.dateTo || null,
+        page_size: pageSize,
+        include_vector: includeVector,
+      }),
+    });
+    return toUniversalSearchResponse(raw);
+  };
+  let result: UniversalSearchResponse;
+  if (input.includeVector === false) {
+    result = await attempt(false, 30, 8_000);
+  } else {
+    try {
+      result = await attempt(true, 30, 6_000);
+    } catch (error) {
+      const timedOut = error instanceof ExternalAPIError
+        && error.originalError instanceof DOMException
+        && error.originalError.name === 'TimeoutError';
+      const gatewayTimeout = error instanceof AppError
+        && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 504;
+      if (!timedOut && !gatewayTimeout) throw error;
+      const lexical = await attempt(false, 20, 4_000);
+      result = {
+        ...lexical,
+        retrieval: {
+          ...lexical.retrieval,
+          mode: 'lexical_only',
+          degraded_from: 'hybrid_timeout',
+        },
+      };
+    }
+  }
   // Un backend anterior ignora campos que no reconoce. No mostrar resultados
   // sin filtrar bajo filtros activos durante una actualización escalonada.
   const wantedTypes = csv(KNOWLEDGE_TYPE_FILTERS[input.docType ?? '']).sort();
