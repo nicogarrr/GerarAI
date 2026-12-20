@@ -20,10 +20,10 @@
     "newDataNd": "New data: N/A.",
     "exploratory": "Exploratory: not pre-registered, not proof.",
     "exploration": "Test results",
-    "variants": "Variants tried before picking this one: {n}",
+    "variants": "Variants counted in the DSR (including those declared by the author): {n}",
     "sharpe": "Return per unit of risk (Sharpe): {v}. Higher is better.",
     "annualReturn": "Annual return: {v}",
-    "dsr": "Credibility after trying many variants (DSR): {v}. Closer to 1 is more credible.",
+    "dsr": "Credibility after trying many variants (DSR): {v}. Closer to 1 is more credible; it is never certainty (it does not reach exactly 1).",
     "maxDd": "Worst fall from a peak: {v}",
     "ddDuration": "Longest drawdown (sessions): {v}",
     "market": "Market ({name}): return per unit of risk {v}",
@@ -54,7 +54,8 @@
       "sinSenal": "No overfitting signal detected",
       "dudoso": "Doubtful",
       "ajustadoAlPasado": "Probably fitted to the past",
-      "noCalculable": "Not calculable"
+      "noCalculable": "Not calculable",
+      "referencia": "Reference (benchmark, no verdict of its own)"
     },
     "segmentStability": "Segment stability: {pct} of {segments} segments positive (worst segment Sharpe {worst}).",
     "emptyHint": "After the pre-registered audit, you’ll see risk-adjusted return, worst drawdown, consistency and the checks each strategy passes or fails.",
@@ -84,7 +85,7 @@
     "dataUntil": "Verdicts computed with data up to {date} ({age}).",
     "staleData": "Stale data: the latest shared session is {date}, {days} days ago. Series lagging behind: {series}.",
     "staleSeriesUnknown": "not identified",
-    "staleNoKey": "The 7 ETFs update daily only with your Tiingo key in Settings > Data sources; without it nobody fetches new sessions and the verdict judges old data.",
+    "staleNoKey": "The 7 ETFs update daily from Yahoo with no key (the same source as SPY); with your Tiingo key in Settings > Data sources, Tiingo takes over. If they still lag, the delay is in the source or the last ingest.",
     "staleScheduled": "Daily ETF updates are scheduled with your Tiingo key; the delay comes from the source or the last ingest, not from this page.",
     "staleUnknownReason": "We could not confirm whether daily ETF updates are active for your account."
   },
