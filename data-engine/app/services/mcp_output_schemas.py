@@ -120,3 +120,91 @@ OUTPUT_SCHEMAS = {
         "next_offset": {**_OPT_INT, "description": "Usar como offset para la siguiente página; null si no hay más."},
     }),
 }
+
+_METRIC_BASE = {"value": _OPT_NUM, "unit": _TEXT, "period": _TEXT, "fiscal_year": _OPT_INT}
+_PAGE = {
+    "total": _INT, "returned": _INT, "limit": _INT, "offset": _INT,
+    "has_more": _BOOL, "next_offset": _OPT_INT,
+}
+_PUBLICATION = {
+    "id": _INT, "title": _TEXT, "ticker": _OPT_TEXT, "summary": _TEXT, "author": _OPT_TEXT,
+    "author_following": _BOOL, "author_profile_public": _BOOL, "visibility": _TEXT,
+    "price_cents": _OPT_INT, "currency": _TEXT, "paywall_status": _OPT_TEXT,
+    "version": _INT, "mine": _BOOL, "can_read_full": _BOOL, "adopted": _BOOL,
+    "adopted_version": _OPT_INT, "update_available": _BOOL, "corrections_count": _INT,
+    "like_count": _INT, "my_like": _BOOL, "comment_count": _INT, "fork_count": _INT,
+    "forked_from_publication_id": _OPT_INT, "forked_from_author": _OPT_TEXT, "updated_at": _OPT_TEXT,
+}
+_SOURCE_LINK = {"source": _TEXT, "api_path": _TEXT}
+def _rows(key: str, properties: dict, **extra: dict) -> dict:
+    return _object({key: _array(_object(properties)), **extra})
+
+
+OUTPUT_SCHEMAS.update({
+    "consultar_sectores": _rows("sectors", {"sector": _TEXT, "companies": _INT}),
+    "consultar_bolsas": _rows("exchanges", {"exchange": _TEXT, "currency": _TEXT, "companies": _INT}),
+    "consultar_resultados_proximos": _rows("earnings", {
+        "ticker": _TEXT, "date": _OPT_TEXT, "session": _OPT_TEXT, "fiscal_label": _OPT_TEXT,
+        "confirmed": {"type": ["boolean", "null"]}, "source": _TEXT,
+    }),
+    "consultar_moat": _rows("moat", {
+        "type": _TEXT, "strength": _INT, "trend": _TEXT, "persistence": _TEXT,
+        "confidence": _OPT_NUM, "status": _TEXT, "updated_at": _OPT_TEXT,
+    }, ticker=_TEXT, note=_TEXT),
+    "consultar_alertas": _rows("alerts", {
+        "ticker": _OPT_TEXT, "severity": _TEXT, "type": _TEXT, "title": _OPT_TEXT, "message": _OPT_TEXT,
+        "status": _TEXT, "created_at": _OPT_TEXT, "last_triggered_at": _OPT_TEXT,
+    }),
+    "consultar_reglas_alerta": _rows("rules", {
+        "ticker": _TEXT, "name": _TEXT, "type": _TEXT, "severity": _TEXT, "active": _BOOL,
+        "last_triggered_at": _OPT_TEXT, "trigger_count": _INT, "last_value": _OPT_TEXT,
+    }),
+    "consultar_metricas_empresa": _rows("metrics", {
+        **_METRIC_BASE, "metric": _TEXT, "confidence": _OPT_NUM,
+    }, ticker=_TEXT),
+    "consultar_metrica": _rows("values", {
+        **_METRIC_BASE, "fiscal_quarter": _OPT_TEXT, "status": _TEXT,
+    }, ticker=_TEXT, metric=_TEXT),
+    "consultar_financieros": _rows("facts", {
+        **_METRIC_BASE, "metric": _TEXT, "is_reported": _BOOL, "filed": _OPT_TEXT, "confidence": _OPT_NUM,
+    }, ticker=_TEXT),
+    "consultar_dividendos": _rows("dividends", {
+        "ex_date": _OPT_TEXT, "pay_date": _OPT_TEXT, "amount": _OPT_NUM, "currency": _TEXT, "source": _TEXT,
+    }, ticker=_TEXT),
+    "consultar_catalizadores": _rows("catalysts", {
+        "title": _OPT_TEXT, "due_date": _OPT_TEXT, "type": _TEXT, "materiality_score": _INT, "status": _TEXT,
+    }, ticker=_TEXT),
+    "consultar_promesas_directivos": _rows("promises", {
+        "promise": _OPT_TEXT, "promise_date": _OPT_TEXT, "expected_period": _TEXT, "metric": _OPT_TEXT,
+        "target_value": _OPT_NUM, "actual_value": _OPT_NUM, "unit": _OPT_TEXT, "status": _TEXT,
+    }, ticker=_TEXT),
+    "consultar_seguimiento_tesis": _rows("watch_items", {
+        "kind": _TEXT, "label": _OPT_TEXT, "expected_window": _OPT_TEXT, "state": _TEXT, "materiality_score": _INT,
+    }, ticker=_TEXT),
+    "consultar_pares": _rows("peers", {**_COMPANY, "score": _OPT_NUM}, ticker=_TEXT),
+    "consultar_insiders": _rows("insider_transactions", {
+        **dict.fromkeys(("insider", "role", "code", "acquired_disposed", "date", "source_url"), _OPT_TEXT),
+        **dict.fromkeys(("shares", "price", "value"), _OPT_NUM), "rule_10b5_1": _BOOL,
+    }, ticker=_TEXT),
+    "consultar_propicks": _object({
+        "run": _nullable_object({
+            "id": _INT, "as_of": _OPT_TEXT, "status": _TEXT, "funnel_version": _TEXT, "universe_size": _INT,
+            "passed_count": _INT, "top_n": _INT, "shared": _BOOL,
+        }),
+        "picks": _array(_object({
+            "rank": _OPT_INT, "ticker": _TEXT, "name": _TEXT, "sector": _TEXT, "currency": _TEXT,
+            "score": _OPT_NUM, "metrics": {"type": "object"}, "coverage": {"type": "object"},
+            "api_path": _TEXT, "thesis_api_path": _TEXT, "valuation_api_path": _TEXT,
+        })),
+        **_PAGE, "shared": _BOOL, "note": _TEXT, **_SOURCE_LINK,
+    }),
+    "consultar_comunidad": _rows("items", _PUBLICATION, paywall_status=_TEXT, **_PAGE, **_SOURCE_LINK),
+    "consultar_tesis_comunidad": _object({
+        **_PUBLICATION,
+        "corrections": _array(_object({
+            "id": _INT, "kind": _TEXT, "claim_excerpt": _TEXT, "correction": _TEXT,
+            "citation": {"type": "object"}, "status": _TEXT, "created_at": _OPT_TEXT,
+        })),
+        "chunk_count": _INT, "content": _OPT_TEXT, "content_truncated": _BOOL, **_SOURCE_LINK,
+    }),
+})

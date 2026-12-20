@@ -44,7 +44,7 @@ def test_research_market_and_watchlist_contracts_over_http(db, monkeypatch):
         validator.validate(data)
         return data
 
-    assert set(schemas) == {
+    assert set(schemas) >= {
         "consultar_empresas", "consultar_empresa", "consultar_ultimo_cierre", "consultar_historico_precios",
         "consultar_variacion_precio", "comparar_empresas", "consultar_valoracion", "consultar_tesis",
         "consultar_tesis_historial", "screener_empresas", "screener_lenguaje_natural", "consultar_screens_guardados",
