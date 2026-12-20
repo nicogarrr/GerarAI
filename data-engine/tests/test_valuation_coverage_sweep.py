@@ -203,3 +203,74 @@ def test_sweep_without_tenant_is_skipped():
     assert coverage.sweep_tracked_valuations(db, service=_FakeService())["status"] == "skipped"
     db.close()
     engine.dispose()
+
+
+def test_sweep_retries_non_publishable_next_day():
+    # Bloqueo resuelto por la ingesta nocturna: la orientativa de ayer
+    # ya reintenta en el barrido de hoy, no a los tres días.
+    engine, db = _db()
+    indicative = _company(db, "INDIC")
+    db.add(WatchItem(tenant_id=1, symbol="INDIC", auto_analysis_enabled=True))
+    db.commit()
+    _persisted_reading(db, indicative, status="draft", age_days=1,
+                       blockers=["traceable_wacc"])
+
+    service = _FakeService()
+    result = coverage.sweep_tracked_valuations(db, service=service)
+
+    assert service.valued == ["INDIC"]
+    assert result["status"] == "ok"
+    assert result["deferred"] == 0
+    db.close()
+    engine.dispose()
+
+
+def test_sweep_oldest_first_and_partial_when_limited():
+    # Con límite, primero quien no tiene corrida (aunque vaya después
+    # en la lista) y el resto queda diferido declarado, no «ok».
+    engine, db = _db()
+    old = _company(db, "OLDCO")
+    _company(db, "NEWCO")
+    old_run = datetime.now(UTC) - timedelta(days=2)
+    db.add_all([
+        WatchItem(tenant_id=1, symbol="OLDCO", auto_analysis_enabled=True),
+        WatchItem(tenant_id=1, symbol="NEWCO", auto_analysis_enabled=True),
+        ValuationModel(tenant_id=1, company_id=old.id, model_type="fake",
+                       version=1, status="insufficient_data",
+                       calculation_trace={},
+                       created_at=old_run, updated_at=old_run),
+    ])
+    db.commit()
+
+    service = _FakeService()
+    result = coverage.sweep_tracked_valuations(db, service=service, limit=1)
+
+    assert service.valued == ["NEWCO"]
+    assert result["status"] == "partial"
+    assert result["evaluated"] == 1
+    assert result["deferred"] == 1
+    db.close()
+    engine.dispose()
+
+
+def test_sweep_deadline_defers_rest_instead_of_dying():
+    # Deadline vencido: la primera empresa se intenta (avance siempre)
+    # y el resto se difiere para la continuación, con conteos.
+    engine, db = _db()
+    for ticker in ("AAA", "BBB", "CCC"):
+        _company(db, ticker)
+        db.add(WatchItem(tenant_id=1, symbol=ticker,
+                         auto_analysis_enabled=True))
+    db.commit()
+
+    service = _FakeService()
+    result = coverage.sweep_tracked_valuations(
+        db, service=service, deadline_seconds=0,
+    )
+
+    assert len(service.valued) == 1
+    assert result["status"] == "partial"
+    assert result["evaluated"] == 1
+    assert result["deferred"] == 2
+    db.close()
+    engine.dispose()
