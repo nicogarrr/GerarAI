@@ -166,11 +166,22 @@ def panel_resumen(db: Session) -> dict[str, Any]:
             hasta_comun = dia
             comunes += 1
     listo = not faltan and comunes > 0
+    # Series rezagadas: ETF cuya ultima sesion queda mas de una semana
+    # natural por detras de la serie mas fresca del panel (SPY y DTB3 se
+    # actualizan a diario sin clave; los 7 ETF dependen de Tiingo BYOK).
+    # Nombrarlas es lo que convierte un «datos hasta el 7 dic» mudo en un
+    # motivo accionable; sin esto la pagina parecia simplemente vieja.
+    hastas = {s: date.fromisoformat(v["hasta"]) for s, v in series.items() if v["hasta"]}
+    referencia = max(hastas.values()) if hastas else None
+    rezagadas = [s for s in ETFS_8
+                 if referencia is not None
+                 and (s not in hastas or (referencia - hastas[s]).days > MAX_HUECO_TBILL_DIAS)]
     return {"estado": "listo" if listo else "datos_pendientes",
             "faltan": faltan if faltan else ([] if comunes else ["fechas_comunes"]),
             "sesiones_comunes": comunes,
             "desde": desde_comun.isoformat() if desde_comun else None,
             "hasta": hasta_comun.isoformat() if hasta_comun else None,
+            "rezagadas": rezagadas,
             "series": series}
 
 
