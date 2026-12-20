@@ -3,7 +3,7 @@ import { isPasswordResetEmailConfigured } from '@/lib/auth/email';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { isLocale } from '@/lib/i18n/locale';
 import { safeInternalPath } from '@/lib/auth/safe-redirect';
-import { configuredOAuthProviderIds } from '@/lib/auth/oauth-providers';
+import { usableOAuthProviderIds } from '@/lib/better-auth/oauth';
 
 // `isPasswordResetEmailConfigured` lee SMTP del servidor: el formulario de
 // cliente recibe el dato ya resuelto y no muestra un enlace de recuperación
@@ -24,7 +24,7 @@ export default async function SignIn({ searchParams }: Props) {
             passwordResetAvailable={isPasswordResetEmailConfigured()}
             publicSignUpOpen={isPublicSignUpOpen()}
             redirectTo={safeInternalPath(next)}
-            oauthProviders={configuredOAuthProviderIds(process.env)}
+            oauthProviders={usableOAuthProviderIds(process.env)}
             oauthError={typeof error === 'string' ? error : undefined}
         />
     );

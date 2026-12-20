@@ -42,12 +42,17 @@ exponerlos.
    «Generate a new client secret»: copiar Client ID y el secreto recién
    generado a `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` del servidor
    (el secreto solo se muestra una vez).
-3. Reiniciar/redesplegar el frontend y comprobar que aparecen solo los
-   botones con credenciales completas, que una cuenta nueva con email
-   verificado entra aprobada sin aprobación manual y que el email de una
-   cuenta existente entra en esa misma cuenta (antes, una sola vez, el
-   script `mark-approved-email-verified.mjs` con `--dry-run` y luego sin
-   él, como se explica arriba).
+3. Comprobar que `ALLOW_PUBLIC_SIGNUP` **no** vale `false` en el entorno
+   del frontend (o que el email está en `SIGNUP_ALLOWLIST`): con el alta
+   cerrada no se crean cuentas nuevas tampoco por OAuth, aunque los
+   botones se vean en `/sign-in` para las cuentas ya existentes.
+4. Reiniciar/redesplegar el frontend y comprobar que aparecen solo los
+   botones con credenciales completas **y utilizables** (una clave .p8 de
+   Apple corrupta oculta su botón en vez de dejarlo muerto), que una
+   cuenta nueva con email verificado entra aprobada sin aprobación manual
+   y que el email de una cuenta existente entra en esa misma cuenta
+   (antes, una sola vez, el script `mark-approved-email-verified.mjs` con
+   `--dry-run` y luego sin él, como se explica arriba).
 
 ## Comportamiento
 
