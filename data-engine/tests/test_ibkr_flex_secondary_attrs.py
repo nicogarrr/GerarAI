@@ -100,3 +100,16 @@ def test_valores_normales_y_vacios_siguen_entrando(engine):
         cash = {c.currency: c for c in db.scalars(select(CashBalance)).all()}
         assert float(cash["USD"].settled_cash) == 90 and float(cash["EUR"].settled_cash) == 100
     assert result["positions_imported"] == 2 and result["row_errors"] == []
+
+
+@pytest.mark.parametrize(('attributes', 'expected'), [
+    ({'costBasisCurrency': 'USD'}, 10),
+    ({'costBasisCurrency': 'USD', 'fifoPnlUnrealized': '0'}, 0),
+    ({'costBasisCurrency': 'EUR'}, 0),
+    ({'costBasisCurrency': 'USD', 'costBasisMoneyCurrency': 'EUR'}, 0),
+])
+def test_missing_native_pnl_is_derived_only_with_explicit_compatible_cost_unit(engine, attributes, expected):
+    with _tenant_session(engine) as db:
+        result = IBKRImportService().import_flex_xml(db, _xml(_position('PROFIT', **attributes)))
+        assert result['positions_imported'] == 1
+        assert db.scalars(select(Position)).one().unrealized_pnl == expected

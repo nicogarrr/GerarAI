@@ -1891,13 +1891,26 @@ class IBKRImportService:
                 position.average_cost = average_cost
                 position.market_price = market_price
                 position.market_value = market_value
-                position.unrealized_pnl = _decimal(_attr(element, "fifoPnlUnrealized", "unrealizedPnl"))
+                raw_pnl = _attr(element, "fifoPnlUnrealized", "unrealizedPnl")
+                position.unrealized_pnl = _decimal(raw_pnl)
                 position.currency = _attr(element, "currency") or company.currency
                 position.portfolio_id = portfolio.id
                 position.base_currency = portfolio.base_currency
                 position.as_of = _date(_attr(element, "reportDate", "asOfDate"))
                 position.market_value_native = market_value
                 position.cost_basis_native = quantity * average_cost
+                if raw_pnl is None and market_price > 0 and average_cost > 0:
+                    # Sin G/P explícita, solo derivarla cuando el extracto
+                    # acredita una unidad común para precio y coste.
+                    quote_unit = currency_key(_attr(element, "currency") or "")
+                    cost_units = {
+                        currency_key(unit)
+                        for field in ("costBasisCurrency", "costBasisMoneyCurrency")
+                        if (unit := _attr(element, field)) is not None
+                    }
+                    native_pnl = market_value - position.cost_basis_native
+                    if quote_unit and cost_units == {quote_unit} and abs(native_pnl) <= _MAX_NUMERIC_20_2:
+                        position.unrealized_pnl = native_pnl
                 rate = fx_service.rate(
                     db,
                     quote_currency=position.currency,

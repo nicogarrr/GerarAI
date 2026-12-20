@@ -957,6 +957,15 @@ def _pnl_effects(position: Position, *, held: bool, has_cost: bool) -> dict:
     """G/P latente en divisa base partida en efecto precio y efecto divisa."""
     if held or not has_cost or position.average_cost <= 0:
         return {"pnl_price_effect_base": None, "pnl_fx_effect_base": None}
+    if getattr(position, "source", None) == "ibkr_flex":
+        # Flex convierte el coste con el FX de la foto, no con el de cada
+        # compra. Esa base no separa el efecto divisa del efecto precio.
+        native = normalize_currency(position.currency)[0]
+        base = normalize_currency(position.base_currency)[0]
+        if native is None or native != base or position.unrealized_pnl_base is None:
+            return {"pnl_price_effect_base": None, "pnl_fx_effect_base": None}
+        # Si no hay cambio de moneda, todo el P/G en base es efecto precio.
+        return {"pnl_price_effect_base": float(position.unrealized_pnl_base), "pnl_fx_effect_base": 0.0}
     price_effect, fx_effect = split_unrealized_pnl(
         unrealized_native=position.unrealized_pnl,
         unrealized_base=position.unrealized_pnl_base,
