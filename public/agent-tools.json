@@ -27,6 +27,34 @@
     },
     "description": "Investment research workspace for retail investors: company evidence, valuation, versioned investment theses and portfolio decisions in one place, with every figure traceable to its document and date. Figures are labelled by provenance (official, calculated/inferred, or unavailable) and prices are never presented as real-time without a licence for it.",
     "disclaimer": "Research tool, not a broker and not financial advice. It places no orders and makes no promise of returns. Market data may be delayed, incomplete or wrong, and AI-generated text can contain mistakes.",
+    "integrations": {
+        "api": {
+            "authentication": "api_key",
+            "contract": "https://gerarai.es/api/v1/openapi.json?format=raw",
+            "first_request": {
+                "method": "GET",
+                "url": "https://gerarai.es/api/v1/me"
+            },
+            "read_only": true
+        },
+        "cli": {
+            "command": "gerarai",
+            "documentation": "https://github.com/nicogarrr/GerarAI/tree/main/cli",
+            "first_command": ["gerarai", "whoami", "--json"],
+            "installation": "npm install -g ./cli",
+            "installation_directory": "repository_root",
+            "machine_output_flag": "--json",
+            "published_on_npm": false
+        },
+        "mcp": {
+            "discovery": "https://gerarai.es/.well-known/mcp.json",
+            "endpoint": "https://gerarai.es/api/mcp",
+            "first_requests": ["initialize", "tools/list"],
+            "read_only": true,
+            "tool_visibility": "authorized_scopes",
+            "transport": "streamable-http"
+        }
+    },
     "languages": [
         "es",
         "en"

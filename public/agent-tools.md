@@ -33,6 +33,22 @@ and prices are never presented as real-time without a licence for it.
   https://gerarai.es/api/v1/openapi.json?format=raw
 - Spanish personal tax (IRPF) draft preparation
 
+## Connect an agent
+
+- **MCP:** read [discovery](https://gerarai.es/.well-known/mcp.json), initialize
+  with your own API key, then call `tools/list`. Use the tools returned to
+  your key, not a guessed name or a list from another account.
+- **CLI:** from the repository root, install with `npm install -g ./cli`.
+  Run `gerarai whoami --json` with your own key supplied through
+  `GERARAI_API_KEY`; check which scopes are available before querying data.
+  The package is not published to npm.
+- **API:** import the [public OpenAPI contract](https://gerarai.es/api/v1/openapi.json?format=raw),
+  then call `GET /api/v1/me` to verify your own key and its scopes. No account
+  data is available without authorization.
+
+Keep dates, currency and sources attached to figures. Do not treat missing
+data as zero, a dated close as a live quote, or demo data as current.
+
 ## Try it without an account
 
 The public demo at https://gerarai.es/demo is a Microsoft (MSFT) research

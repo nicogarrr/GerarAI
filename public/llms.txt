@@ -57,7 +57,8 @@ prices are never presented as real-time without a licence for it.
 - [agent-tools.md](https://gerarai.es/agent-tools.md): plain-language tool
   description for agents and listings.
 - [agent-tools.json](https://gerarai.es/agent-tools.json): the same
-  description as structured data.
+  description as structured data, including the first authorized request for
+  API, MCP and CLI.
 - [Developers](https://gerarai.es/developers): read-only public API v1
   (your own key, per-block scopes), MCP server with 39 read-only tools
   announced per your permissions, and a terminal CLI installed from the
