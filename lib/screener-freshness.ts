@@ -153,8 +153,18 @@ const dayOf = (value: string | null | undefined): string | null => {
   return calendar.toJSON()?.slice(0, 10) === day ? day : null;
 };
 
+type DatedScreenRow = { latest_data_at?: string | null; oldest_data_at?: string | null };
+
+/** Evidence shared by the range, visible rows, and exports. */
+export function screenDataDates(row: DatedScreenRow): { latest: string | null; oldest: string | null } {
+  const latest = dayOf(row.latest_data_at);
+  const oldest = dayOf(row.oldest_data_at);
+  // An inverted pair cannot identify which endpoint is wrong.
+  return latest && oldest && oldest > latest ? { latest: null, oldest: null } : { latest, oldest };
+}
+
 export function summarizeScreenDataDates(
-  rows: readonly { latest_data_at?: string | null; oldest_data_at?: string | null }[],
+  rows: readonly DatedScreenRow[],
 ): ScreenDataDates {
   let oldest: string | null = null;
   let latest: string | null = null;
@@ -162,13 +172,8 @@ export function summarizeScreenDataDates(
   let partial = 0;
   let missingLatest = 0;
   for (const row of rows) {
-    const rowLatest = dayOf(row.latest_data_at);
-    const rowOldest = dayOf(row.oldest_data_at);
-    // Par invertido (el dato «más viejo» posterior al «más reciente»): al
-    // menos un extremo es erróneo y no se sabe cuál; la fila cuenta como
-    // sin fecha y ninguno de los dos entra en el rango, en vez de
-    // declarar un rango al revés como completo.
-    if ((!rowLatest && !rowOldest) || (rowLatest && rowOldest && rowOldest > rowLatest)) {
+    const { latest: rowLatest, oldest: rowOldest } = screenDataDates(row);
+    if (!rowLatest && !rowOldest) {
       undated += 1;
       continue;
     }

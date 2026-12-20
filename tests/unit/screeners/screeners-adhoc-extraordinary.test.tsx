@@ -36,6 +36,10 @@ vi.mock('@/lib/actions/research-tools.actions', () => ({
   runAdHocScreen: mocks.runAdHocScreen,
 }));
 
+vi.mock('@/components/ui/ExportCsvButton', () => ({
+  ExportTableButtons: ({ rows }: { rows: string[][] }) => <output id="test-export">{JSON.stringify(rows)}</output>,
+}));
+
 import { ScreenersWorkspace as ScreenersPage } from '@/components/screeners/ScreenersWorkspace';
 import type { ScreenResult, ScreenResultRow } from '@/lib/screener-types';
 
@@ -90,7 +94,7 @@ describe('/screener?tab=filtros ad-hoc: marca «valor extraordinario»', () => {
     const html = await renderPage({ left: 'net_margin', operator: '>', right: '0.1' });
     expect(html).toContain('AAA');
     expect(html).toContain('BBB');
-    expect(html.match(/valor extraordinario/g)).toHaveLength(1);
+    expect(new DOMParser().parseFromString(html, 'text/html').querySelector('tbody')?.textContent?.match(/valor extraordinario/g)).toHaveLength(1);
   });
 
   it('sin criterio marcado el texto no aparece', async () => {
@@ -185,6 +189,30 @@ describe('universo y fechas junto al resultado', () => {
     expect(introduction?.textContent).toMatch(/2018/);
     expect(introduction?.textContent).not.toMatch(/del .+ al /);
   });
+});
+
+it.each(['es', 'en'] as const)('no muestra ni exporta extremos invertidos o imposibles (%s)', async (locale) => {
+  mocks.locale = locale;
+  mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
+    match_count: 3,
+    results: [
+      rowOf({ latest_data_at: '2021-01-03', oldest_data_at: '2025-11-27' }),
+      rowOf({ company_id: 12, ticker: 'BBB', latest_data_at: '2026-02-30', oldest_data_at: '2020-12-31' }),
+      rowOf({ company_id: 13, ticker: 'CCC', latest_data_at: '2026-11-05', oldest_data_at: '2024-06-02' }),
+    ],
+  }));
+  const parsed = new DOMParser().parseFromString(await renderPage({ left: 'roic', operator: '>=', right: '0.15' }), 'text/html');
+  const row = (symbol: string) => [...parsed.querySelectorAll('tbody tr')].find((r) => r.querySelector('a')?.textContent === symbol)?.textContent;
+  expect(row('AAA')).not.toMatch(/2021|2025/);
+  expect(row('BBB')).toContain('2020');
+  expect(row('BBB')).not.toContain('2026');
+  expect(row('CCC')).toMatch(/2026.*2024/);
+  const values = JSON.parse(parsed.querySelector('#test-export')?.textContent ?? '[]');
+  const unavailable = locale === 'en' ? 'N/A' : 'N/D';
+  expect(values[0].slice(6, 8)).toEqual([unavailable, unavailable]);
+  expect(values[1][6]).toBe(unavailable);
+  expect(values[1][7]).toContain('2020');
+  expect(values[2].slice(6, 8).join(' ')).toMatch(/2026.*2024/);
 });
 
 describe('/screeners: recuperación del workspace', () => {
