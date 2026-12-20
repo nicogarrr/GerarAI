@@ -5,11 +5,21 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
+from app.api.routes import alerts
 from app.api.routes.alerts import alert_inbox
 from app.models.entities import AlertRule, Base, Company, NewsEvent, ResearchAlert, Tenant
 
 
-def test_history_projects_related_evidence_without_wide_relation_payloads():
+def test_history_projects_related_evidence_without_wide_relation_payloads(monkeypatch):
+    original_noise = alerts.nonfinancial_noise_reason
+    scans = []
+
+    def observe_noise(*, headline, summary):
+        if summary is not None:
+            scans.append((headline, summary))
+        return original_noise(headline=headline, summary=summary)
+
+    monkeypatch.setattr(alerts, "nonfinancial_noise_reason", observe_noise)
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     observed = []
@@ -74,6 +84,10 @@ def test_history_projects_related_evidence_without_wide_relation_payloads():
         assert later.items[0].message == "Stored history message 3"
         assert "Foreign tenant" not in str(later.model_dump())
         assert "https://sec.gov/private" not in str(later.model_dump())
+
+    # Two distinct history requests each scan the shared evidence once,
+    # despite two copies of the event inside each projection.
+    assert len(scans) == 2
 
     news_queries = [sql for sql in observed if "FROM news_events" in sql]
     assert len(news_queries) == 4  # projection and one selected row, per page

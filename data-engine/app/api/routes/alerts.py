@@ -6,6 +6,7 @@ import time
 from dataclasses import replace as _replace_row
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import lru_cache
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
@@ -644,7 +645,15 @@ def _alert_rule_origin(alert, rules=None):
     return "unknown"
 
 
-def _triage_row(alert, company, event, rules=None):
+def _promotional_evidence(headline: str, summary: str | None) -> bool:
+    return bool(
+        is_promotional_noise(headline=headline, text="")
+        or is_generic_market_headline(headline)
+        or nonfinancial_noise_reason(headline=headline, summary=summary)
+    )
+
+
+def _triage_row(alert, company, event, rules=None, promotional_check=_promotional_evidence):
     """Evidencia de una alerta para el triaje (ver services/alert_triage)."""
 
     metadata = alert.metadata_ or {}
@@ -689,12 +698,7 @@ def _triage_row(alert, company, event, rules=None):
         promotional=bool(
             _headline_text
             and alert.severity in ("critical", "high")
-            and (
-                is_promotional_noise(headline=_headline_text, text="")
-                or is_generic_market_headline(_headline_text)
-                or nonfinancial_noise_reason(
-                    headline=_headline_text, summary=_summary_text)
-            )
+            and promotional_check(_headline_text, _summary_text)
         ),
         id=alert.id,
         severity=alert.severity or "info",
@@ -793,7 +797,10 @@ def _alert_relations(db, alerts, companies=None, events=None, rules=None, *, pro
     return companies, events, rules
 
 
-def _triage_rows(alerts, companies, events, relevance=None, rules=None):
+def _triage_rows(
+    alerts, companies, events, relevance=None, rules=None,
+    promotional_check=_promotional_evidence,
+):
     """Descartar noticias ajenas antes de contar y paginar."""
 
     relevance = {} if relevance is None else relevance
@@ -811,7 +818,7 @@ def _triage_rows(alerts, companies, events, relevance=None, rules=None):
                 relevance[key] = is_off_topic(event, company)
             if relevance[key]:
                 continue
-        rows.append(_triage_row(alert, company, event, rules))
+        rows.append(_triage_row(alert, company, event, rules, promotional_check))
     return rows
 
 
@@ -1019,6 +1026,9 @@ def _compute_alert_projection(db, statement, now):
     """
     rows = []
     companies, events, relevance, rules = {}, {}, {}, {}
+    # Diferentes alertas pueden compartir el mismo titular y resumen. No
+    # repetir el análisis de texto por copia ni guardar nada entre peticiones.
+    promotional_check = lru_cache(maxsize=512)(_promotional_evidence)
     candidates = statement.with_only_columns(
         ResearchAlert.id, ResearchAlert.company_id, ResearchAlert.status,
         ResearchAlert.severity, ResearchAlert.alert_type, ResearchAlert.title,
@@ -1033,21 +1043,58 @@ def _compute_alert_projection(db, statement, now):
     # saturacion CPU del host (18-dic-2026: backlog/open-count 202-206 s),
     # la sesion pasaba >30 s idle-in-transaction entre consultas, Postgres
     # la mataba y el rollback de limpieza explotaba reteniendo el pool.
-    batches = [
-        list(batch)
-        for batch in db.execute(candidates.execution_options(yield_per=5000)).partitions()
-    ]
-    for batch in batches:
-        companies, events, rules = _alert_relations(
-            db, batch, companies, events, rules, projection=True,
-        )
-        # Soltar la conexion antes del triaje CPU de este lote; la
-        # siguiente vuelta la vuelve a sacar solo para las relaciones.
-        _rollback_quietly(db)
-        if len(relevance) > 2000:
-            relevance.clear()
-        rows.extend(_triage_rows(batch, companies, events, relevance, rules))
-    return triage(rows, now), {}, {}
+    # El BFF puede vencer antes del log del DTO. Registrar por fase al
+    # terminar o fallar, sin SQL, filas ni identificadores.
+    durations = dict.fromkeys(("candidate", "relations", "editorial", "triage"), 0.0)
+    started = phase_started = time.perf_counter()
+    phase = "candidate"
+    candidates_read = 0
+    batch_count = 0
+    outcome = "ok"
+
+    def next_phase(name: str) -> None:
+        nonlocal phase, phase_started
+        tick = time.perf_counter()
+        durations[phase] += tick - phase_started
+        phase_started = tick
+        phase = name
+
+    try:
+        batches = []
+        for batch in db.execute(candidates.execution_options(yield_per=5000)).partitions():
+            batches.append(list(batch))
+            candidates_read += len(batches[-1])
+            batch_count += 1
+        for batch in batches:
+            next_phase("relations")
+            companies, events, rules = _alert_relations(
+                db, batch, companies, events, rules, projection=True,
+            )
+            # Soltar la conexión antes del triaje CPU de este lote.
+            _rollback_quietly(db)
+            next_phase("editorial")
+            if len(relevance) > 2000:
+                relevance.clear()
+            rows.extend(_triage_rows(batch, companies, events, relevance, rules, promotional_check))
+        next_phase("triage")
+        return triage(rows, now), {}, {}
+    except Exception as exc:
+        outcome = type(exc).__name__
+        raise
+    finally:
+        ended = time.perf_counter()
+        durations[phase] += ended - phase_started
+        elapsed = ended - started
+        if outcome != "ok" or elapsed >= 2.0 or os.environ.get("ALERTS_TIMING") == "1":
+            logger.info(
+                "alerts_projection outcome=%s stage=%s candidates=%d batches=%d "
+                "candidate_ms=%.1f relations_ms=%.1f editorial_ms=%.1f "
+                "triage_ms=%.1f total_ms=%.1f",
+                outcome, phase, candidates_read, batch_count,
+                1000 * durations["candidate"], 1000 * durations["relations"],
+                1000 * durations["editorial"], 1000 * durations["triage"], 1000 * elapsed,
+            )
+
 
 
 # --- Proyección abierta cacheada con singleflight + SWR -------------------
