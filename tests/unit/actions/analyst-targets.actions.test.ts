@@ -111,8 +111,13 @@ describe('getListingAnalystTargetsBatch', () => {
 
     it('una fila colgada no retiene el consenso de las demás', async () => {
         vi.useFakeTimers();
+        // La lectura colgada se libera al final: el limitador de
+        // concurrencia es del módulo y un hueco ocupado para siempre
+        // dejaba al test de cola con un hueco menos (5 salidas en vez
+        // de ANALYST_TARGETS_CONCURRENCY) en el gate pre-deploy.
+        let releaseSlow!: (value: unknown) => void;
         researchRequest.mockImplementation((path: string) => path.includes('SLOW')
-            ? new Promise(() => {})
+            ? new Promise((resolve) => { releaseSlow = resolve; })
             : Promise.resolve({ status: 'available', currency: 'USD', consensus: { mean: 185.5 }, rows: [{}] }));
         const pending = getListingAnalystTargetsBatch([
             { symbol: 'AAPL', quoteSymbol: 'AAPL' },
@@ -123,6 +128,8 @@ describe('getListingAnalystTargetsBatch', () => {
         expect(out['AAPL:AAPL']).toMatchObject({ status: 'available', mean: 185.5 });
         // La lenta resuelve «no disponible» por fallo de lectura, no «sin objetivos».
         expect(out['SLOW:SLOW']).toMatchObject({ status: 'unavailable', mean: null, noteCode: 'fetch_failed' });
+        releaseSlow({ status: 'available', currency: 'USD', consensus: { mean: 1 }, rows: [{}] });
+        await vi.advanceTimersByTimeAsync(0);
     });
 
     it('sin listado (cartera): UNA llamada agregada de basics para todas las filas, no un basics por fila', async () => {
