@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HOLDING_SIGNALS_SLOW_MS, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
@@ -47,11 +47,11 @@ describe('useHoldingSignalsState (reconciliación Inicio/Cartera)', () => {
       const { result } = renderHook(() => useHoldingSignalsState(['UBER']));
       expect(result.current.signals).toBeNull();
       expect(result.current.slow).toBe(false);
-      await vi.advanceTimersByTimeAsync(HOLDING_SIGNALS_SLOW_MS);
+      await act(async () => { await vi.advanceTimersByTimeAsync(HOLDING_SIGNALS_SLOW_MS + 1); });
       expect(result.current.signals).toBeNull();
       expect(result.current.slow).toBe(true);
       resolveFetch({ ok: true, json: async () => ({ data: SIGNALS, error: null }) });
-      await vi.advanceTimersByTimeAsync(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       expect(result.current.signals).not.toBeNull();
       expect(result.current.slow).toBe(false);
     } finally {
