@@ -16,6 +16,23 @@ o con la última corrida del motor vieja, ejecuta
 como ``insufficient_data``/``quema_de_caja`` con su motivo (N/D
 declarado, p. ej. pre-revenue sin margen objetivo con fuente: no se
 inventa cifra) y no se reintenta hasta pasados ``RETRY_NO_VALUE_DAYS``.
+
+Cobertura PUBLICABLE (re-test 2026-12-20: 10/56 en watchlist, extremos
+«Revisar»): tener cifra orientativa no es estar cubierto. Antes una
+lectura con valor —aunque fuese orientativa no publicable o caducada—
+solo se refrescaba a los ``FRESH_DAYS``, así que un bloqueo ya resuelto
+por ingestas nuevas (WACC trazable, hechos) tardaba una semana en
+reflejarse; ahora lo no publicable/caducado reintenta a la cadencia de
+``RETRY_NO_VALUE_DAYS`` y solo lo publicable vigente espera la semana.
+Y antes de valorar se asegura el prerrequisito que decide la
+publicabilidad del DCF: sin métrica WACC trazable persistida el motor
+cae al supuesto por tags (``tag_default``) y la corrida nace borrador
+orientativo aunque los hechos para calcularla ya estén ingeridos (el
+barrido nocturno de métricas puede no haber llegado a la empresa, o la
+empresa se siguió después). Aquí se deriva el market cap de respaldo y
+se calcula el WACC desde esos hechos, en el mismo orden que el barrido
+de métricas; sin inputs coherentes el WACC queda ``unavailable`` con su
+motivo y la valoración sigue orientativa declarada, nunca inventada.
 """
 
 from __future__ import annotations
@@ -32,12 +49,14 @@ from app.models import Company, Position, ValuationModel, WatchItem
 
 logger = logging.getLogger(__name__)
 
-#: Con valor justo, la corrida se refresca si la última del motor es más
-#: vieja que esto (precio y hechos se mueven; una semana basta).
+#: Con valor justo PUBLICABLE y vigente, la corrida se refresca si la
+#: última del motor es más vieja que esto (precio y hechos se mueven;
+#: una semana basta).
 FRESH_DAYS = 7
-#: Sin valor justo tras intentarlo, no se martillea a diario: los huecos
-#: se cierran con ingestas nuevas, mismo criterio que el reintento de
-#: tesis insuficientes (tracked_analysis.RETRY_INSUFFICIENT_DAYS).
+#: Sin valor justo, o con cifra no publicable/caducada, no se martillea
+#: a diario pero tampoco se espera la semana de lo publicable: los
+#: huecos se cierran con ingestas nuevas, mismo criterio que el
+#: reintento de tesis insuficientes (tracked_analysis.RETRY_INSUFFICIENT_DAYS).
 RETRY_NO_VALUE_DAYS = 3
 #: Tope por pasada y tenant: cartera (7) + watchlist (55) caben de sobra;
 #: el tope protege de una watchlist enorme ocupando el worker.
@@ -129,6 +148,31 @@ def _latest_engine_run(db: Session, tenant: int, company_ids: list[int]) -> dict
     return out
 
 
+def _ensure_traceable_wacc(db: Session, company: Company) -> bool:
+    """Calcula la métrica WACC desde hechos ya ingeridos si falta.
+
+    Mismo orden de prerrequisitos que el barrido nocturno de métricas
+    (``recompute_fundamental_metrics``): primero el market cap derivado
+    de respaldo (sin él el WACC sale ``unavailable``) y después el WACC
+    estándar. Solo se calcula cuando no hay WACC trazable persistido:
+    nunca se pisa una métrica ``ok`` vigente con un recálculo. Sin
+    inputs coherentes el resultado queda ``unavailable`` con su motivo
+    y se devuelve ``False``; la valoración sigue su curso orientativo.
+    """
+    from app.valuation.engines.base import traceable_wacc
+
+    if traceable_wacc(db, company) is not None:
+        return True
+    from app.services.derived_market_cap_service import refresh_derived_market_cap
+    from app.services.metric_calculation_service import MetricCalculationService
+
+    # ttl=None: sin reescrituras de filas idénticas, como el barrido.
+    refresh_derived_market_cap(db, company, ttl=None)
+    result = MetricCalculationService().calculate(db, company, "wacc", persist=True)
+    db.commit()
+    return result.status == "ok" and result.value is not None
+
+
 def sweep_tracked_valuations(
     db: Session,
     *,
@@ -139,7 +183,8 @@ def sweep_tracked_valuations(
     """Persiste la valoración determinista de lo seguido sin valor justo fresco.
 
     Devuelve conteos por estado (nunca «todo fusionado» sin desglose):
-    ``with_value`` / ``without_value`` (N/D persistido con motivo) /
+    ``with_value`` / ``with_publishable`` (subconjunto publicable) /
+    ``without_value`` (N/D persistido con motivo) /
     ``skipped_fresh`` / ``skipped_recent_attempt`` / ``failed``.
     """
     tenant = db.info.get("tenant_id")
@@ -150,7 +195,7 @@ def sweep_tracked_valuations(
     if not companies:
         return {
             "status": "ok", "tracked": 0, "evaluated": 0, "with_value": [],
-            "without_value": [], "skipped_fresh": 0,
+            "with_publishable": [], "without_value": [], "skipped_fresh": 0,
             "skipped_recent_attempt": 0, "failed": [],
         }
     from app.services.fair_value_service import resolve_fair_values
@@ -166,8 +211,14 @@ def sweep_tracked_valuations(
         if run_at is None:
             return "sin_corrida"
         age_days = (now - run_at).days
-        if has_value:
+        if has_value and reading.get("publishable") and not reading.get("stale"):
             return "corrida_vieja" if age_days >= FRESH_DAYS else None
+        if has_value:
+            # Cifra orientativa o caducada: no es cobertura publicable.
+            # Reintenta a la cadencia de los huecos, no a la semana de
+            # lo publicable vigente, para que un bloqueo resuelto por
+            # ingestas nuevas se refleje sin esperar siete días.
+            return "no_publicable" if age_days >= RETRY_NO_VALUE_DAYS else "intento_reciente"
         return "reintento" if age_days >= RETRY_NO_VALUE_DAYS else "intento_reciente"
 
     # Sin valor primero (es el hueco visible), cartera antes que watchlist
@@ -192,11 +243,24 @@ def sweep_tracked_valuations(
 
         service = ValuationService()
     with_value: list[str] = []
+    with_publishable: list[str] = []
     without_value: list[str] = []
     failed: list[str] = []
     for company in queue:
         ticker = str(company.ticker).upper()
         try:
+            # Prerrequisito de publicabilidad: sin WACC trazable el DCF
+            # nace orientativo por supuesto de tags aunque los hechos
+            # para calcularlo ya estén en la base. Un fallo aquí no
+            # bloquea la valoración: sigue orientativa declarada.
+            try:
+                _ensure_traceable_wacc(db, company)
+            except Exception:  # noqa: BLE001 - prerrequisito best-effort
+                db.rollback()
+                logger.warning(
+                    "cobertura valoración: WACC trazable de %s no asegurado",
+                    ticker, exc_info=True,
+                )
             valuation = service.value_company(db, company)
             service.persist_output(db, company, valuation)
         except Exception:  # noqa: BLE001 - una empresa no rompe el barrido
@@ -205,17 +269,20 @@ def sweep_tracked_valuations(
             failed.append(ticker)
             continue
         (with_value if _has_positive_value(valuation) else without_value).append(ticker)
+        if _has_positive_value(valuation) and valuation.get("publishable"):
+            with_publishable.append(ticker)
     logger.info(
-        "cobertura valoración tenant=%s seguidas=%d con_valor=%d sin_valor=%d "
-        "frescas=%d intento_reciente=%d fallos=%d",
-        tenant, len(companies), len(with_value), len(without_value),
-        skipped_fresh, skipped_recent, len(failed),
+        "cobertura valoración tenant=%s seguidas=%d con_valor=%d publicables=%d "
+        "sin_valor=%d frescas=%d intento_reciente=%d fallos=%d",
+        tenant, len(companies), len(with_value), len(with_publishable),
+        len(without_value), skipped_fresh, skipped_recent, len(failed),
     )
     return {
         "status": "ok",
         "tracked": len(companies),
         "evaluated": len(queue),
         "with_value": with_value,
+        "with_publishable": with_publishable,
         "without_value": without_value,
         "skipped_fresh": skipped_fresh,
         "skipped_recent_attempt": skipped_recent,
