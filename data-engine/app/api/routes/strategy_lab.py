@@ -3,7 +3,7 @@
 Las lecturas (veredictos, comparación, calidad de datos, prerregistros)
 se montan sin flag: /propicks/estrategias las necesita y sin ellas la
 página solo enseñaba un error de carga. Ni la corrida manual ni el lote
-semanal programado exigen ``CAVAAI_ENABLE_STRATEGY_LAB``: es el mismo
+diario programado exigen ``CAVAAI_ENABLE_STRATEGY_LAB``: es el mismo
 cálculo idempotente sobre datos guardados, y exigir el flag solo para la
 corrida programada dejaba la página sin veredicto salvo clic manual.
 La corrida es del tenant autenticado, idempotente por huella del panel
@@ -114,7 +114,9 @@ async def run_lote_endpoint(seed: int = Query(0, ge=0, le=1_000_000), db: Sessio
     Sin los 8 ETFs y el T-bill devuelve ``datos_pendientes`` y no escribe nada.
     Sin flag de entorno: ver el docstring del módulo.
     """
-    return await run_in_threadpool(ejecutar_lote, db, db.info.get("tenant_id"), seed=seed)
+    # Manual = forzar: re-juzga por huella aunque ya haya veredicto con
+    # el mismo corte (correcciones de cierres). La programada no fuerza.
+    return await run_in_threadpool(ejecutar_lote, db, db.info.get("tenant_id"), seed=seed, forzar=True)
 
 
 class PreregIn(BaseModel):
