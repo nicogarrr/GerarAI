@@ -113,7 +113,8 @@
       "notEquity": "El valor {symbol} está identificado como {instrument}, no como una acción, así que no hay precios objetivo de analistas que mostrar para una empresa con este ticker.",
       "consensusOnly": "Solo hay consenso agregado, sin detalle por firma.",
       "noTargets": "No hay precios objetivo por analista para este valor.",
-      "withPress": "Incluye notas de prensa recientes con su medio, fecha y enlace."
+      "withPress": "Incluye notas de prensa recientes con su medio, fecha y enlace.",
+      "noListing": "Sin listado verificado: no se consulta el consenso para no mezclar emisores."
     },
     "instrument": {
       "ETF": "un ETF",
