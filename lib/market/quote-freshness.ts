@@ -247,6 +247,12 @@ function finiteOrNull(value: unknown): number | null {
     return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/** Un precio de estas cotizaciones debe ser finito y estrictamente positivo. */
+function positiveOrNull(value: unknown): number | null {
+    const n = finiteOrNull(value);
+    return n !== null && n > 0 ? n : null;
+}
+
 /**
  * Variación coherente con precio y cierre previo de la MISMA cotización.
  * Un dp < -100 % es imposible en largo y un d/dp que no cuadra con c-pc
@@ -266,17 +272,17 @@ function saneChange(c: number | null, pc: number | null, d: number | null, dp: n
 
 /** OHLC positivo y con máximo >= mínimo; un extremo incoherente es N/D. */
 function saneOhlc(data: ProviderQuotePayload): { h: number | null; l: number | null; o: number | null } {
-    const positive = (v: unknown) => { const n = finiteOrNull(v); return n !== null && n > 0 ? n : null; };
-    const h = positive(data.h); const l = positive(data.l); const o = positive(data.o);
+    const h = positiveOrNull(data.h); const l = positiveOrNull(data.l); const o = positiveOrNull(data.o);
     return h !== null && l !== null && h < l ? { h: null, l: null, o } : { h, l, o };
 }
 
 export function sanitizeFinnhubQuote(data: ProviderQuotePayload | null | undefined, nowMs: number = Date.now()): SanitizedQuote | null {
-    if (!data || !((data.c ?? 0) > 0 || (data.pc ?? 0) > 0)) return null;
+    if (!data) return null;
+    const c = positiveOrNull(data.c); const pc = positiveOrNull(data.pc);
+    if (c === null && pc === null) return null;
     const t = typeof data.t === 'number' && Number.isFinite(data.t) ? data.t : 0;
     const kind = classifyQuoteKind(t, nowMs);
     if (kind === 'stale') return null;
-    const c = finiteOrNull(data.c); const pc = finiteOrNull(data.pc);
     return {
         source: 'Finnhub', c, pc, t, kind,
         ...saneChange(c, pc, finiteOrNull(data.d), finiteOrNull(data.dp)),
@@ -342,8 +348,9 @@ function previousWeekday(date: string): string {
  * los consumidores rotulan como tal, nunca como actual.
  */
 export function mapBackendYahooQuote(data: ProviderQuotePayload | null | undefined, nowMs: number = Date.now()): SanitizedQuote | null {
-    if (!data || !((data.c ?? 0) > 0 || (data.pc ?? 0) > 0)) return null;
-    const c = finiteOrNull(data.c); const pc = finiteOrNull(data.pc);
+    if (!data) return null;
+    const c = positiveOrNull(data.c); const pc = positiveOrNull(data.pc);
+    if (c === null && pc === null) return null;
     const cd = validCalendarDate(data.cd);
     if (cd && cd < previousWeekday(expectedLatestCloseDate(nowMs))) return null;
     return {
