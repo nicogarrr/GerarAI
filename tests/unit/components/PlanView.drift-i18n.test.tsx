@@ -11,11 +11,12 @@ vi.mock('next/navigation', () => ({
 }));
 
 import PlanView from '@/components/plan/PlanView';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const basePlan = { plan_exists: true, base_currency: 'EUR', monthly_contribution: 300, start_date: '2026-01-01', horizon_years: 25, target_allocations: [] };
 
-const render = (drift: Record<string, unknown>) =>
-    renderToStaticMarkup(<PlanView initialPlan={basePlan} initialContributions={[]} initialDrift={drift} />)
+const render = (drift: Record<string, unknown>, locale: 'es' | 'en' = 'es') =>
+    renderToStaticMarkup(<LocaleProvider locale={locale}><PlanView initialPlan={basePlan} initialContributions={[]} initialDrift={drift} /></LocaleProvider>)
         .replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
 
 const drift = {
@@ -86,5 +87,19 @@ describe('PlanView: suma neta de Desviaciones visible', () => {
         });
         expect(text).toContain('Suma de pesos netos (posiciones + caja/deuda)');
         expect(text).toContain('Peso actual (neto)');
+    });
+});
+
+describe("PlanView: positive net capital is required to calculate weights", () => {
+    it.each([
+        ['es', 'Patrimonio neto cero o negativo: no se pueden calcular pesos netos', 'Cartera vacía', 'Faltan tipos de cambio'],
+        ['en', 'Zero or negative equity: net weights cannot be calculated', 'Empty portfolio', 'Missing exchange rates'],
+    ] as const)('distinguishes all three states (%s)', (locale, nonpositive, empty, missingFx) => {
+        const text = render({ ...drift, status: 'nonpositive_equity', missing_fx: [], deviations: [] }, locale);
+        expect(text).toContain(nonpositive);
+        expect(text).not.toContain(empty);
+        expect(text).not.toContain(missingFx);
+        expect(render({ ...drift, status: 'empty_portfolio', missing_fx: [], deviations: [] }, locale)).toContain(empty);
+        expect(render(drift, locale)).toContain(missingFx);
     });
 });

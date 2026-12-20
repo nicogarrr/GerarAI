@@ -260,6 +260,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
             ok: t('plan.values.statusOk'),
             incomplete_fx: t('plan.values.statusIncompleteFx'),
             empty_portfolio: t('plan.values.statusEmptyPortfolio'),
+            nonpositive_equity: t('plan.values.statusNonpositiveEquity'),
             buy: t('plan.values.buy'),
             sell: t('plan.values.sell'),
             net_portfolio_value: t('plan.values.netBasis'),

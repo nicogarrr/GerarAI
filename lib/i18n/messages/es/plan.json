@@ -113,6 +113,7 @@
     "no": "No",
     "statusOk": "Completo",
     "statusIncompleteFx": "Faltan tipos de cambio",
+    "statusNonpositiveEquity": "Patrimonio neto cero o negativo: no se pueden calcular pesos netos",
     "statusEmptyPortfolio": "Cartera vacía: nada que reequilibrar todavía",
     "buy": "Comprar",
     "sell": "Vender",
