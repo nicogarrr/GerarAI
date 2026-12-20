@@ -6,8 +6,6 @@ import AlertsManager from '@/components/alerts/AlertsManager';
 import PortfolioXray from '@/components/portfolio/PortfolioXray';
 import { getPortfolioXray } from '@/lib/actions/portfolio.actions';
 import CombinedAlertPanel from '@/components/alerts/CombinedAlertPanel';
-import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
-import SessionBriefingsToggle from '@/components/alerts/SessionBriefingsToggle';
 import { PageHeader } from '@/components/ui/page-header';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -75,14 +73,13 @@ export default async function AlertsPage() {
                 (contexto, no la tarea de esta pantalla) y va tras el
                 gestor, para que en móvil no empuje las disparadas fuera
                 de la primera pantalla. */}
+            {/* Canales de entrega y resúmenes de sesión son controles de
+                configuración: viven en Ajustes > Conexiones
+                (#canales-entrega), no como bloques en esta pantalla.
+                Aquí solo queda el enlace de cabecera; un canal sin
+                conectar no se anuncia en la bandeja. */}
             <AlertsManager
                 userId={userId}
-                deliveryChannels={(
-                    <>
-                        <SessionBriefingsToggle />
-                        <DeliveryChannelsPanel />
-                    </>
-                )}
                 defaultAlertType={horizonDefaults(horizon).alertType}
             />
             {userId ? (
