@@ -6,7 +6,7 @@ import type { AlertType } from '@/lib/actions/alerts.actions';
 
 /**
  * Estado REAL de cada canal de entrega para una alerta que se está creando,
- * leído de los mismos datos que el panel «Canales de entrega» de /alerts
+ * leído de los mismos datos que el panel «Canales de entrega» de Ajustes
  * (una sola GET a /api/alerts/delivery-channels + el estado de Telegram de
  * /api/alerts/overview). Nada se inventa: sin dato, el canal queda
  * «unknown» y la vista lo dice en vez de prometer una entrega.
@@ -271,9 +271,10 @@ export type InactiveChannelStep = {
         | 'alerts.deliveryChannels.telegramConnectLink'
         | 'alerts.push.enable'
         | 'alerts.form.channelStepEnable';
-    /** Destino YA existente: vinculación en Ajustes o el panel de esta
-     *  página. Nunca una credencial nueva ni una ruta inventada. */
-    href: '/settings/conexiones' | '#canales-entrega';
+    /** Destino YA existente: vinculación y panel de canales, ambos en
+     *  Ajustes > Conexiones. Nunca una credencial nueva ni una ruta
+     *  inventada. */
+    href: '/settings/conexiones' | '/settings/conexiones#canales-entrega';
 };
 
 export type InactiveChannelReason = {
@@ -308,7 +309,7 @@ const REASON_KEYS: Record<InactiveChannelReason['channel'], Partial<Record<Alert
 
 const ENABLE_IN_PANEL: InactiveChannelStep = {
     labelKey: 'alerts.form.channelStepEnable',
-    href: '#canales-entrega',
+    href: '/settings/conexiones#canales-entrega',
 };
 
 function channelStep(
@@ -319,10 +320,10 @@ function channelStep(
         return { labelKey: 'alerts.deliveryChannels.telegramConnectLink', href: '/settings/conexiones' };
     }
     if (channel === 'push' && reason === 'devices') {
-        return { labelKey: 'alerts.push.enable', href: '#canales-entrega' };
+        return { labelKey: 'alerts.push.enable', href: '/settings/conexiones#canales-entrega' };
     }
     // Vinculado/registrado pero con el tipo desactivado: el interruptor
-    // ya existe en el panel de canales de esta misma página.
+    // ya existe en el panel de canales de Ajustes > Conexiones.
     if (reason === 'disabled') return ENABLE_IN_PANEL;
     return null;
 }
