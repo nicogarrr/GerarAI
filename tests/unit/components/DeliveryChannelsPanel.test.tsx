@@ -91,10 +91,26 @@ describe('DeliveryChannelsPanel', () => {
         expect(screen.getByText(/En la app: Listo/)).toBeInTheDocument();
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Activar esenciales/ })).not.toBeInTheDocument();
-        expect(screen.queryByText(/no está activado|no están activados|sin configurar/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/no está activado|no están activados/)).not.toBeInTheDocument();
+        // En Ajustes sí es accionable: un desplegable cerrado dice qué
+        // falta en el servidor por canal, con guía oficial, sin pedir
+        // pegar claves en la pantalla ni prometer una prueba imposible.
+        const setup = screen.getByTestId('channels-instance-setup');
+        expect(setup).not.toHaveAttribute('open');
+        expect(within(setup).getByText(/Configurar esta instancia/)).toBeInTheDocument();
+        expect(within(setup).getByText(/TELEGRAM_ENABLED/)).toBeInTheDocument();
+        expect(within(setup).getByText(/SMTP/)).toBeInTheDocument();
+        expect(within(setup).getByText(/VAPID/)).toBeInTheDocument();
+        const guides = within(setup).getAllByRole('link', { name: /Guía oficial/, hidden: true });
+        expect(guides.map((link) => link.getAttribute('href'))).toEqual([
+            'https://core.telegram.org/bots#how-do-i-create-a-bot',
+            'https://support.google.com/accounts/answer/185833',
+            'https://developer.mozilla.org/en-US/docs/Web/API/Push_API',
+        ]);
+        expect(screen.queryByRole('button', { name: /^Probar / })).not.toBeInTheDocument();
     });
 
-    it('con un canal degradado (sin dato) no anuncia los apagados en el servidor', async () => {
+    it('con un canal degradado (sin dato) no afirma que le falte configuración', async () => {
         api.getTelegramStatus.mockResolvedValue({ configured: false });
         api.getTelegramSubscriptions.mockResolvedValue([]);
         api.getEmailAlertStatus.mockRejectedValue(new Error('section down'));
@@ -103,8 +119,13 @@ describe('DeliveryChannelsPanel', () => {
         render(<DeliveryChannelsPanel />);
 
         await screen.findByTestId('email-load-error');
-        expect(screen.queryByText(/Telegram no está configurado|no está activado|sin configurar/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/no está activado|no están activados/)).not.toBeInTheDocument();
         expect(screen.queryByTestId('telegram-notifications')).not.toBeInTheDocument();
+        // Lo desconocido (correo sin leer) no se afirma como falta de
+        // configuración; lo apagado explícito sí queda en el desplegable.
+        const setup = screen.getByTestId('channels-instance-setup');
+        expect(within(setup).getByText(/TELEGRAM_ENABLED/)).toBeInTheDocument();
+        expect(within(setup).queryByText(/SMTP/)).not.toBeInTheDocument();
     });
 
     it('con al menos un canal activable por el usuario el panel se pinta', async () => {
