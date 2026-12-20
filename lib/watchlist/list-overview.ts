@@ -83,8 +83,9 @@ export type FairValueSanity = 'ok' | 'review' | 'extreme' | 'unknown';
 
 /** Lado del extremo fuera de la banda de cordura 0,2x-5x, o null dentro.
  *  La fila capa el titular a «>5x» / «<0,2x»: un 12,5x o un 0,08x preciso
- *  en negrita se lee como cifra fiable y no lo es (auditoría 15-dic-2026);
- *  el bruto queda en el detalle, no se oculta la incertidumbre. */
+ *  se lee como cifra fiable y no lo es (auditoría 15-dic-2026). El bruto
+ *  preciso no va tampoco en title ni en texto para lector de pantalla:
+ *  la incertidumbre se declara con el aviso de banda, no con la cifra. */
 export function extremeRatioSide(ratio: number | null | undefined): 'above' | 'below' | null {
     if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0) return null;
     if (ratio > 5 * (1 + 1e-9)) return 'above';
@@ -201,6 +202,26 @@ export function fairValueReading(
             reason: translateMessage(locale, 'researchShared.valuationSummary.backendReasons.quarantined'),
         };
     }
+    // No publicable y sin ratio comparable (ni precio local en la misma
+    // divisa/unidad ni ratio del backend): no se puede demostrar que la
+    // cifra esté dentro de la banda 0,2x-5x, así que se retiene con su
+    // motivo en vez de pintarla como orientativa. Es la misma puerta que
+    // el comparador ya aplicaba por su cuenta y que Explorar/Inicio
+    // aplican con el aviso de banda del backend; aquí la fila la saltaba
+    // cuando el precio llegaba en otra divisa o no llegaba, y un extremo
+    // (0,1x / 12,7x frente al precio de la fila) se leía como cifra.
+    // La publicable revisada sí se enseña sin ratio: sin margen, con su
+    // procedencia y fecha.
+    if (!monitor.fair_value_publishable && ratio === null) {
+        return {
+            kind: 'none', value: null, currency, margin: null, ratio: null,
+            sanity: 'unknown', extreme: false, quarantined: true,
+            stale: monitor.fair_value_stale === true,
+            source: monitor.fair_value_source, label,
+            asOf: monitor.fair_value_as_of ?? null,
+            reason: translateMessage(locale, 'researchShared.valuationSummary.fairValueReasons.needsPrice'),
+        };
+    }
     return {
         // Extremo = orientativo siempre, aunque la fuente lo declare
         // publicable: se enseña la cifra con aviso, sin margen ni potencial.
@@ -219,7 +240,15 @@ export function fairValueReading(
         source: monitor.fair_value_source,
         label,
         asOf: monitor.fair_value_as_of ?? null,
-        reason: humanFairValueReason(monitor.fair_value_reason, locale),
+        // Motivo visible de la cifra no publicable: el del backend si lo
+        // trae; si no, se declara que aún no es publicable en vez de dejar
+        // el «orientativo» sin porqué (antes el motivo solo vivía en el
+        // title de la celda). La publicable degradada a orientativa por
+        // extrema no lleva este motivo: su aviso es la banda.
+        reason: humanFairValueReason(monitor.fair_value_reason, locale)
+            ?? (monitor.fair_value_publishable
+                ? null
+                : translateMessage(locale, 'researchShared.valuationSummary.fairValueReasons.notPublishable')),
     };
 }
 

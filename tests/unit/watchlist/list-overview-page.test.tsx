@@ -89,8 +89,10 @@ describe('vista de seguimiento: cabecera, accesos y barra de valoración', () =>
             items: {
                 AAPL: { fair_value: 80, fair_value_publishable: true, fair_value_source: 'tesis', fair_value_label: 'OFICIAL', valuation_side: 'sobrevalorada' },
                 MSFT: { fair_value: 140, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada' },
-                // Orientativo no publicable: segmento inferido propio.
-                SAN: { fair_value: 9, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada' },
+                // Orientativo no publicable dentro de banda, con el ratio
+                // que el monitor real trae: segmento inferido propio. Sin
+                // ratio comparable se retendría (cuarentena), no contaría.
+                SAN: { fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada', fair_value_ratio: 0.9 },
             },
             earningsStatus: 'ok',
         });
