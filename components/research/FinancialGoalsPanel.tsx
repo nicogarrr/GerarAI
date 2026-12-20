@@ -23,11 +23,29 @@ export function FinancialGoalsPanel() {
   const [updates, setUpdates] = useState<Record<number, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   async function refresh() {
-    const result = await getFinancialGoals();
-    setGoals(result.ok ? result.data : null);
-    if (!result.ok) setNotice(t('research.goals.unavailable'));
+    // Sin timeout ni catch, una accion que cuelga o rechaza dejaba el
+    // panel en «Cargando...» para siempre. A los 12 s (o al fallar) se
+    // declara el error y se ofrece reintento; nunca carga indefinida.
+    setLoadFailed(false);
+    try {
+      const result = await Promise.race([
+        getFinancialGoals(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('goals timeout')), 12_000)),
+      ]);
+      setGoals(result.ok ? result.data : null);
+      if (!result.ok) {
+        setLoadFailed(true);
+        setNotice(t('research.goals.unavailable'));
+      }
+    } catch {
+      setGoals(null);
+      setLoadFailed(true);
+      setNotice(t('research.goals.unavailable'));
+    }
   }
   useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -75,10 +93,16 @@ export function FinancialGoalsPanel() {
         {notice ? <p role="status" className="mt-1 text-sm text-teal-300">{notice}</p> : null}
         {/* Cargando no es vacio: sin esto el panel era solo el titulo y
             parecia que no habia objetivos ni forma de crearlos. */}
-        {goals === null && !notice ? (
+        {goals === null && !loadFailed ? (
           <p role="status" aria-busy="true" data-testid="goals-loading" className="mt-1 text-sm text-gray-400">
             {t('common.states.loading')}
           </p>
+        ) : null}
+        {loadFailed ? (
+          <button type="button" className={ghost} data-testid="goals-retry"
+            onClick={() => { void refresh(); }}>
+            {t('common.actions.retry')}
+          </button>
         ) : null}
       </div>
       {goals === null || goals.length === 0 ? null : (
