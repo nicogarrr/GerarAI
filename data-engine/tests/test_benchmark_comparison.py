@@ -297,3 +297,35 @@ def test_stored_benchmark_unverified_currency_cannot_generate_alpha(db, listing_
     assert result["status"] == "missing_benchmark"
     assert result["currency_converted"] is False
     assert result["alpha_annualized"] is None
+
+
+@pytest.mark.parametrize("base", [None, "USD", "EUR"])
+@pytest.mark.parametrize("restrict", [False, True])
+def test_blended_returns_require_same_start_and_end_close(db, monkeypatch, base, restrict):
+    from types import SimpleNamespace
+
+    from app.services import portfolio_intelligence_service as svc
+
+    monday = date(2026, 1, 5)
+    days = [monday + timedelta(days=i) for i in range(4)]
+    _fx_usd_eur(db, start=monday, days=4)
+    closes = {
+        "SPY": [(0, 100), (1, 101), (2, 102), (3, 104)],
+        "VGK": [(0, 100), (2, 110), (3, 111)],
+    }
+    monkeypatch.setattr(svc, "_benchmark_prices", lambda _db, _cutoff, symbol: [
+        SimpleNamespace(date=days[i], adj_close=Decimal(price))
+        for i, price in closes[symbol]
+    ])
+    spec = svc.parse_benchmark_spec("custom:SPY:50,VGK:50")
+
+    series, missing, conversion = svc._benchmark_returns_and_conversion(
+        db, monday, spec, base_currency=base, comparison_dates=set(days) if restrict else None,
+    )
+
+    assert missing == []
+    assert conversion["currency_converted"] is (base is not None)
+    # Wednesday has different starting closes (Tuesday vs Monday). Thursday
+    # is aligned, and removing Wednesday's return must not remove its close.
+    assert list(series) == [days[3]]
+    assert series[days[3]] == pytest.approx((104 / 102 - 1 + 111 / 110 - 1) / 2)

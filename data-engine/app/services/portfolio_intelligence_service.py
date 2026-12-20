@@ -296,11 +296,38 @@ def _benchmark_returns_and_conversion(
         symbol: PortfolioIntelligenceService._returns(prices)
         for symbol, prices in prices_by_symbol.items()
     }
+    aligned_dates: set[date] | None = None
+    if len(prices_by_symbol) > 1:
+        # Compartir el cierre final no basta: calendarios distintos pueden
+        # convertir ese día en una caída de dos sesiones en un componente y
+        # de una sesión en otro. Solo se rebalancean intervalos iguales.
+        components = iter(prices_by_symbol.items())
+        first_symbol, first_prices = next(components)
+        starts = {
+            current.date: previous.date
+            for previous, current in pairwise(first_prices)
+            if current.date in native_returns[first_symbol]
+        }
+        for symbol, prices in components:
+            starts = {
+                current.date: previous.date
+                for previous, current in pairwise(prices)
+                if current.date in native_returns[symbol]
+                and starts.get(current.date) == previous.date
+            }
+        aligned_dates = set(starts)
+
+    def blend(returns: dict[str, dict[date, float]]) -> dict[date, float] | None:
+        combined = blend_daily_returns(spec, returns)
+        if combined is not None and aligned_dates is not None:
+            return {day: value for day, value in combined.items() if day in aligned_dates}
+        return combined
+
     if base is None:
-        return blend_daily_returns(spec, native_returns), [], conversion
+        return blend(native_returns), [], conversion
     if all(currency == base for currency in native_currencies):
         conversion["currency_converted"] = True
-        return blend_daily_returns(spec, native_returns), [], conversion
+        return blend(native_returns), [], conversion
     # Alfa y beta solo consumen fechas presentes en ambas series. Un hueco
     # de FX fuera de ese solape no invalida el tramo comparable; cada uno de
     # sus retornos sigue necesitando los DOS cierres originales.
@@ -308,8 +335,12 @@ def _benchmark_returns_and_conversion(
         comparison_dates.intersection(*(returns.keys() for returns in native_returns.values()))
         if comparison_dates is not None else None
     )
+    if shared_dates is None:
+        shared_dates = aligned_dates
+    elif aligned_dates is not None:
+        shared_dates &= aligned_dates
     if shared_dates is not None and not shared_dates:
-        return blend_daily_returns(spec, native_returns), [], conversion
+        return blend(native_returns), [], conversion
     fx = PortfolioFXService()
     max_price_date = max(
         row.date for prices in prices_by_symbol.values() for row in prices if row.date
@@ -356,9 +387,9 @@ def _benchmark_returns_and_conversion(
             converted_returns[symbol] = PortfolioIntelligenceService._returns_from_pairs(pairs)
     if missing_fx:
         conversion["missing_fx_currencies"] = sorted(missing_fx)
-        return blend_daily_returns(spec, native_returns), [], conversion
+        return blend(native_returns), [], conversion
     conversion["currency_converted"] = True
-    return blend_daily_returns(spec, converted_returns), [], conversion
+    return blend(converted_returns), [], conversion
 
 
 #: La clasificacion de flujo externo vive en la reconstruccion contable
