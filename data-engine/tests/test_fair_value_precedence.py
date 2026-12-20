@@ -441,3 +441,32 @@ def test_choose_computes_band_without_engine_warning_brm04():
                        thesis_version=1, comparable_price=10.0)
     out = choose(thesis, None, today=TODAY)
     assert out["plausibility_warning"]["ratio_to_price"] == 100.0
+
+
+def test_unpublished_thesis_downgrades_engine_to_indicative():
+    # Sin tesis publicada pero con v78 sin publicar: el motor final no
+    # se sirve como valor justo publicable ni con margen decisorio.
+    engine = Candidate(value=15.63, as_of=TODAY, publishable=True)
+    out = choose(None, engine, today=TODAY, unpublished_thesis_version=78)
+    assert out["value"] == 15.63
+    assert out["source"] == "motor_orientativo"
+    assert out["publishable"] is False
+    assert "thesis_not_published" in out["publication_blockers"]
+    assert "sin tesis publicada (v78 sin publicar)" in out["label"]
+    assert "ninguna tesis publicada" in out["reason"]
+    assert out["thesis_state"] == {
+        "published_version": None, "unpublished_version": 78,
+    }
+
+
+def test_no_unpublished_thesis_keeps_publishable_engine():
+    engine = Candidate(value=90.0, as_of=TODAY, publishable=True)
+    out = choose(None, engine, today=TODAY)
+    assert (out["source"], out["publishable"]) == ("motor", True)
+
+
+def test_published_thesis_unaffected_by_newer_draft():
+    thesis = Candidate(value=100.0, as_of=TODAY, thesis_version=7)
+    engine = Candidate(value=90.0, as_of=TODAY, publishable=True)
+    out = choose(thesis, engine, today=TODAY, unpublished_thesis_version=8)
+    assert (out["source"], out["value"], out["publishable"]) == ("tesis", 100.0, True)
