@@ -2,9 +2,9 @@
 
 Antes, ``eight_k_digest`` lanzaba una query de chunks POR documento (hasta
 MAX_SCAN=300) y un db.get por documento. Ahora las companias salen de una IN
-y los chunks de una ventana row_number por document_id con el mismo tope
-MAX_CHUNKS+1 y orden chunk_index EN SQL (patron probado por el auditor en
-evidence_passages), sin hidratar instancias ORM de DocumentChunk. Este test
+y los chunks de una consulta agrupada por document_id con el mismo tope
+por filing y orden chunk_index en SQL, sin materializar texto que no se
+podrá resumir ni hidratar instancias ORM de DocumentChunk. Este test
 fija el coste plano, la paridad del tope por documento (un doc con mas de
 MAX_CHUNKS no se resume) y la hidratacion cero de chunks.
 """
@@ -110,7 +110,7 @@ def test_digest_paridad_tope_por_documento():
 
 
 def test_digest_no_hidrata_chunks_orm():
-    # La ventana devuelve filas planas: cero instancias ORM de DocumentChunk
+    # La consulta devuelve filas planas: cero instancias ORM de DocumentChunk
     # aunque haya cientos de chunks en juego.
     db = _db()
     _seed(db, 30, chunks_per_doc=10)
@@ -132,3 +132,52 @@ def test_digest_no_hidrata_chunks_orm():
         db.close()
         if engine is not None:
             engine.dispose()
+
+
+def test_digest_does_not_transfer_text_for_oversized_filing(monkeypatch):
+    db = _db()
+    _seed(db, 2, chunks_per_doc=MAX_CHUNKS + 1)
+    first, second = db.query(Document).order_by(Document.id).all()
+    db.query(DocumentChunk).filter(
+        DocumentChunk.document_id == second.id,
+        DocumentChunk.chunk_index == MAX_CHUNKS,
+    ).delete()
+    db.add(Tenant(id=2, external_id="k8-other", name="Other tenant"))
+    second_id = second.id
+    db.commit()
+    db.info["tenant_id"] = 2
+    db.add(DocumentChunk(
+        tenant_id=2, document_id=second_id, chunk_index=MAX_CHUNKS,
+        text="Foreign marker must not count toward the filing size.", token_count=12,
+    ))
+    db.commit()
+    db.info["tenant_id"] = 1
+
+    original_execute = db.execute
+    transferred = []
+
+    class MeasuredChunks:
+        def __init__(self, result):
+            self.result = result
+
+        def all(self):
+            rows = self.result.all()
+            transferred.extend(row.document_id for row in rows)
+            return rows
+
+    def execute(statement, *args, **kwargs):
+        result = original_execute(statement, *args, **kwargs)
+        columns = getattr(statement, "selected_columns", ())
+        if tuple(getattr(column, "key", None) for column in columns) == (
+            "id", "document_id", "chunk_index", "text",
+        ):
+            return MeasuredChunks(result)
+        return result
+
+    monkeypatch.setattr(db, "execute", execute)
+    result = eight_k_digest(db, page_size=1)
+    assert result["total"] == 2
+    assert result["items"][0]["document_id"] == first.id
+    assert "Sin texto completo disponible" in result["items"][0]["reason"]
+    assert transferred == [second.id] * MAX_CHUNKS
+    db.close()
