@@ -52,7 +52,7 @@
   },
   "driftKeys": {
     "plan_exists": "Plan configurado",
-    "portfolio_value_base": "Valor neto de la cartera (posiciones + caja/deuda)",
+    "portfolio_value_base": "Valor en divisa base (posiciones + caja/deuda)",
     "cash_base": "Caja/deuda",
     "missing_fx": "Sin tipo de cambio para",
     "suggestions_blocked": "Sugerencias bloqueadas (cobertura parcial)",
@@ -261,6 +261,8 @@
     "onTrack": "Con {monthly}/mes llegarías en {years} años, dentro de tu horizonte de {horizon} años."
   },
   "emptyPortfolio": "Tu cartera hoy vale {value}. Con un plan verás si tus aportaciones y tu reparto van en línea con tu objetivo.",
+  "partialPortfolio": "Subtotal valorado: {value}. Faltan tipos de cambio; no es el valor total.",
+  "partialWeights": "No disponible: faltan tipos de cambio.",
   "previewTitle": "Vista previa con tu cartera de hoy",
   "previewHint": "Esto es lo que ya tienes, sin ningún objetivo guardado todavía. Peso neto: sobre posiciones + caja (la deuda resta). Peso bruto: solo posiciones, sin caja, como en Cartera. Al crear el plan decides cuánto quieres aportar cada mes y qué peso quieres para cada empresa; a partir de ahí verás si te desvías.",
   "previewWeight": "{label}: {pct} neto de tu cartera",

@@ -211,6 +211,7 @@
   "glance": {
     "title": "De un vistazo",
     "largestWeight": "Mayor peso",
+    "weightUnavailable": "Sin peso comparable: la valoración está incompleta.",
     "concentrationAlert": "Concentración alta: {symbol} es el {pctPositions} de tus posiciones y el {pctNet} de tu patrimonio neto. Un movimiento del 20 % en contra en {symbol} restaría unos {shock} ({shockPct} del patrimonio).",
     "concentrationAlertNoNet": "Concentración alta: {symbol} es el {pctPositions} de tus posiciones. Un movimiento del 20 % en contra en {symbol} restaría unos {shock}.",
     "risk": "Riesgo · caída máx.",
@@ -561,6 +562,8 @@
     "reviewInSettings": "Revisar en Ajustes →",
     "totalValueMixedDates": "Patrimonio neto de fechas distintas",
     "totalValueUnverifiedDate": "Patrimonio neto sin fecha común verificada",
+    "valuedSubtotal": "Subtotal valorado",
+    "valuedSubtotalNote": "Excluye posiciones o saldos que no se pudieron valorar.",
     "cashLagShort": "La caja va {days} días por detrás de las posiciones.",
     "cashPositionsAsOf": "Fecha más antigua de cada foto: caja {cash} · posiciones {positions} — el total mezcla ambas",
     "asOfSingle": "Fecha más antigua de caja y posiciones: {date}",

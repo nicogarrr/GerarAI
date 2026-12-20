@@ -66,6 +66,27 @@ describe('PlanView sin plan configurado', () => {
         expect(out).not.toContain('Tech:');
     });
 
+    it('sin FX no rotula el subtotal como valor total ni pinta pesos de toda la cartera', () => {
+        const drift = { plan_exists: false, status: 'incomplete_fx', base_currency: 'EUR',
+            portfolio_value_base: 3124, current_weights: { 'ticker:TSTEU': 33.61, 'asset_class:Cash': 66.39 } };
+        const out = text(renderToStaticMarkup(<PlanView initialPlan={null} initialContributions={[]} initialDrift={drift} />));
+        expect(out).toContain('Subtotal valorado');
+        expect(out).toContain('Faltan tipos de cambio');
+        expect(out).not.toContain('Tu cartera hoy vale');
+        expect(out).not.toContain('33,6 %');
+        expect(out).not.toContain('Vista previa con tu cartera de hoy');
+    });
+
+    it('con plan y sin FX identifica el subtotal y no publica los pesos parciales como pesos netos', () => {
+        const plan = { plan_exists: true, base_currency: 'EUR', monthly_contribution: 250, start_date: '2026-12-17' };
+        const drift = { plan_exists: true, status: 'incomplete_fx', base_currency: 'EUR',
+            portfolio_value_base: 3124, current_weights: { 'ticker:TSTEU': 33.61, 'asset_class:Cash': 66.39 } };
+        const out = text(renderToStaticMarkup(<PlanView initialPlan={plan} initialContributions={[]} initialDrift={drift} />));
+        expect(out).toContain('Subtotal valorado');
+        expect(out).toContain('No disponible: faltan tipos de cambio.');
+        expect(out).not.toContain('33,6 %');
+    });
+
     it('con plan existente sigue pintando todas las secciones', () => {
         const plan = { plan_exists: true, base_currency: 'EUR', monthly_contribution: 300, start_date: '2026-01-01', horizon_years: 25, target_allocations: [] };
         const out = text(renderToStaticMarkup(

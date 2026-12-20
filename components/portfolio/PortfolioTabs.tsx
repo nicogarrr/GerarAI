@@ -213,7 +213,7 @@ function navValuationOf(summary: PortfolioSummaryType): NavValuation {
 // negativo solo es «actual» si el titular confirma una única fecha válida.
 function currentValueWithoutNavHistory(summary: PortfolioSummaryType): number | null {
     const current = summary.totalValue;
-    if (!Number.isFinite(current) || current === 0) return null;
+    if (summary.status === 'incomplete_fx' || summary.status === 'incomplete_valuation' || !Number.isFinite(current) || current === 0) return null;
     if (current > 0) return current;
     if (summary.status !== 'ok') return null;
     const freshness = summary.quality ? cashFreshness(summary.quality) : null;

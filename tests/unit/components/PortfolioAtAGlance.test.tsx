@@ -59,6 +59,16 @@ function tearsheet(n: number, snapshots: number | null = n): PortfolioTearsheet 
 const stream = <T,>(value: T) => Promise.resolve({ value, error: null as string | null });
 
 describe('PortfolioAtAGlance', () => {
+    it.each(['incomplete_fx', 'incomplete_valuation'])('muestra el subtotal sin asignar concentración completa (%s)', async (status) => {
+        const partial = summary({ totalValue: 3124, equityValue: 1050, cash: 2074, status });
+        await act(async () => render(<PortfolioAtAGlance summary={partial} tearsheet={stream(tearsheet(0))} />));
+        expect(screen.getByRole('heading', { name: 'portfolio.summary.valuedSubtotal' })).toBeInTheDocument();
+        expect(screen.getByText('M(3124,EUR)')).toBeInTheDocument();
+        expect(screen.getByText('portfolio.summary.valuedSubtotalNote')).toBeInTheDocument();
+        expect(screen.getByText('portfolio.glance.weightUnavailable')).toBeInTheDocument();
+        expect(screen.queryByTestId('portfolio-concentration-alert')).not.toBeInTheDocument();
+    });
+
     it('pinta valor, rentabilidad titular MWRR/XIRR con periodo, ganancia sobre coste etiquetada, mayor peso y riesgo', async () => {
         await act(async () => {
             render(<PortfolioAtAGlance summary={summary()} tearsheet={stream(tearsheet(30, 30))} />);

@@ -351,6 +351,18 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
     const PLAN_FORMAT = {contributions_missing_fx: planContributionsMissingFx, start_date: (value: unknown) => f.formatMarketDate(value as string), monthly_contribution: planMonthly, next_contribution: planNext, expected_periods: planExpectedPeriods, expected_missing_fx: planExpectedMissingFx, ...Object.fromEntries(['expected_contributions_base', 'expected_contributions_converted_base', 'actual_contributions_base', 'actual_contributions_converted_base', 'gap_base', 'portfolio_value_base', 'cash_base', 'gross_exposure_base'].map(key => [key, planMoney]))};
     const DETAIL_FORMAT = Object.fromEntries(['target_allocations', 'current_weights', 'current_weights_gross', 'deviations', 'suggestions', 'missing_fx', 'status', 'weights_basis', 'gross_weights_basis'].map(key => [key, (value: unknown, record: DataRecord) => planValue(value, typeof record.base_currency === 'string' ? record.base_currency : undefined, key === 'current_weights' || key === 'current_weights_gross')]));
 
+    const partialDrift = initialDrift?.status === 'incomplete_fx';
+    const DRIFT_FORMAT = {
+        ...PLAN_FORMAT,
+        ...DETAIL_FORMAT,
+        portfolio_value_base: (value: unknown, record: DataRecord) => record.status === 'incomplete_fx'
+            ? t('plan.partialPortfolio', { value: planMoney(value, record) })
+            : planMoney(value, record),
+        current_weights: (value: unknown, record: DataRecord) => record.status === 'incomplete_fx'
+            ? t('plan.partialWeights')
+            : DETAIL_FORMAT.current_weights(value, record),
+    };
+
     const tickers = extractPlanTickers(initialDrift, initialPlan);
 
     /** Enlace de navegación cruzada Plan → Cartera: la desviación y los pesos del
@@ -379,7 +391,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 {staleBanner}
                 {initialDrift && typeof initialDrift.portfolio_value_base === 'number' && initialDrift.portfolio_value_base > 0 ? (
                     <p className="text-sm text-gray-300" data-testid="plan-empty-portfolio">
-                        {t('plan.emptyPortfolio', {
+                        {t(partialDrift ? 'plan.partialPortfolio' : 'plan.emptyPortfolio', {
                             value: f.formatMoney(
                                 initialDrift.portfolio_value_base,
                                 typeof initialDrift.base_currency === 'string' ? initialDrift.base_currency : 'EUR',
@@ -392,6 +404,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                     Antes el drift sin plan no traía ni el valor total y la
                     página era solo texto de guía. */}
                 {(() => {
+                    if (partialDrift) return null;
                     const weights = initialDrift?.current_weights;
                     if (!weights || typeof weights !== 'object' || Array.isArray(weights)) return null;
                     // Base neta (posiciones + caja/deuda) y, para posiciones,
@@ -571,7 +584,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 fetchRecord={readOnly ? undefined : getPlanDrift}
                 columnLabels={DRIFT_LABELS}
                 hiddenKeys={['base_currency', 'next_contribution_currency', 'next_contribution_basis', 'underweight_gaps']}
-                formatColumns={{...PLAN_FORMAT, ...DETAIL_FORMAT}}
+                formatColumns={DRIFT_FORMAT}
                 maxKeys={24}
                 emptyMessage={t('plan.sections.driftEmpty')}
                 emptyAction={linkCartera}
