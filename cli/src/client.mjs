@@ -9,16 +9,21 @@
 import { normalizeBaseUrl } from './config.mjs';
 
 export class CliError extends Error {
-    constructor(message, { hint = null, status = null, code = null } = {}) {
+    /** code: categoría estable para agentes (usage_error, api_key_required, …);
+     *  exitCode: 2 = error de uso, 1 = error de ejecución. */
+    constructor(message, { hint = null, status = null, code = 'error', exitCode = 1 } = {}) {
         super(message);
         this.name = 'CliError';
         this.hint = hint;
         this.status = status;
         this.code = code;
+        this.exitCode = exitCode;
     }
 }
 
-/** Stable machine codes are derived locally, never copied from a response. */
+/** Códigos estables para agentes, derivados en local, nunca copiados de una
+ *  respuesta: unauthenticated/forbidden/not_found/rate_limited/server_error
+ *  salen del status HTTP; el resto, del code explícito del CliError. */
 export function describeCliError(error) {
     if (!(error instanceof CliError)) {
         return { code: 'internal_error', http_status: null, message: 'Error inesperado.', hint: null };
@@ -31,7 +36,7 @@ export function describeCliError(error) {
         429: 'rate_limited',
     }[status] ?? (status >= 500 ? 'server_error' : status >= 300 && status < 400 ? 'redirect_refused' : status !== null ? 'http_error' : null);
     return {
-        code: error.code ?? httpCode ?? 'command_failed',
+        code: error.code !== 'error' ? error.code : httpCode ?? 'command_failed',
         http_status: status,
         message: error.message,
         hint: error.hint,
@@ -42,10 +47,10 @@ function effectiveRequest(baseUrl, path) {
     const requestedPath = path.split('?', 1)[0];
     if (!/^\/api\/[a-z][a-z0-9-]*(?:\/|$)/.test(requestedPath) ||
         /[\\#\s]|%(?:2f|5c|25)/i.test(requestedPath) || path.includes('#')) {
-        throw new CliError('Ruta de API no válida.');
+        throw new CliError('Ruta de API no válida.', { code: 'invalid_route' });
     }
     const url = new URL(path, baseUrl);
-    if (url.origin !== baseUrl || url.pathname !== requestedPath) throw new CliError('Ruta de API no válida.');
+    if (url.origin !== baseUrl || url.pathname !== requestedPath) throw new CliError('Ruta de API no válida.', { code: 'invalid_route' });
     return url;
 }
 
@@ -76,7 +81,7 @@ export function createClient(config, { fetchImpl = fetch, timeoutMs = 30_000 } =
     async function request(path, { method = 'GET', body = null, accept = 'application/json' } = {}) {
         const url = effectiveRequest(baseUrl, path);
         const route = url.pathname;
-        const headers = { Accept: accept, 'User-Agent': 'gerarai-cli/0.2.0' };
+        const headers = { Accept: accept, 'User-Agent': 'gerarai-cli/0.3.0' };
         if (isPublicApi(route)) {
             if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
         } else if (config.sessionCookie) {
@@ -148,6 +153,7 @@ export function unwrapSection(data, path = '', redact = (detail) => detail) {
     if (data && typeof data === 'object' && !Array.isArray(data) && 'data' in data && 'error' in data) {
         if (data.error) {
             throw new CliError(`El servidor devolvió un error de sección en ${path}: ${redact(typeof data.error === 'string' ? data.error : data.error?.message) || 'sin detalle'}`, {
+                code: 'section_error',
                 hint: 'Reintenta en unos segundos; si persiste, «gerarai doctor».',
             });
         }

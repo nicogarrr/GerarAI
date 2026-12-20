@@ -19,7 +19,7 @@ export function loadConfig(env = process.env, explicitBase) {
         try {
             file = JSON.parse(readFileSync(path, 'utf8'));
         } catch {
-            throw new Error(
+            throw new ConfigError(
                 `Configuración corrupta en ${path}: no es JSON válido. Bórrala o corrígela y vuelve a ejecutar «gerarai login».`,
             );
         }
@@ -48,7 +48,11 @@ export function saveConfig(patch, env = process.env) {
         try {
             file = JSON.parse(readFileSync(path, 'utf8'));
         } catch {
-            file = {};
+            // Antes se sobrescribía en silencio y se perdían el resto de
+            // campos guardados; mejor fallar y que se corrija el fichero.
+            throw new ConfigError(
+                `Configuración corrupta en ${path}: no es JSON válido. Bórrala o corrígela antes de guardar.`,
+            );
         }
     }
     for (const [key, value] of Object.entries(patch)) {

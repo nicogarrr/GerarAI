@@ -9,6 +9,10 @@ const enc = encodeURIComponent;
  *  sin ella, de las rutas de sesión de la web. */
 const hasKey = (ctx) => Boolean(ctx.config.apiKey);
 
+/** Error de uso: salida 2, para que un agente corrija los argumentos en vez
+ *  de reintentar igual que ante un fallo de red o de autenticación (1). */
+const usage = (message, hint = null) => new CliError(message, { code: 'usage_error', exitCode: 2, hint });
+
 function needKey(ctx, comando, scope = 'screener:read') {
     if (!hasKey(ctx)) {
         throw new CliError(`«gerarai ${comando}» necesita una API key.`, {
@@ -18,10 +22,10 @@ function needKey(ctx, comando, scope = 'screener:read') {
     }
 }
 
-function needTicker(args, usage) {
+function needTicker(args, usageText) {
     const ticker = args[0]?.trim().toUpperCase();
     if (!ticker || !/^[A-Z0-9.^=-]{1,32}$/.test(ticker)) {
-        throw new CliError(`Falta un ticker válido. Uso: ${usage}`);
+        throw usage(`Falta un ticker válido. Uso: ${usageText}`);
     }
     return ticker;
 }
@@ -31,13 +35,13 @@ function needTicker(args, usage) {
 // lanzar cientos en paralelo y agotar la cuota de la clave en un comando.
 const MAX_TICKERS = 20;
 
-function tickers(args, usage) {
+function tickers(args, usageText) {
     const list = [...new Set(args.flatMap((a) => a.split(',')).map((t) => t.trim().toUpperCase()).filter(Boolean))];
     if (!list.length || list.some((t) => !/^[A-Z0-9.^=-]{1,32}$/.test(t))) {
-        throw new CliError(`Faltan tickers válidos. Uso: ${usage}`);
+        throw usage(`Faltan tickers válidos. Uso: ${usageText}`);
     }
     if (list.length > MAX_TICKERS) {
-        throw new CliError(`Máximo ${MAX_TICKERS} tickers por comando (pediste ${list.length}); divídelo en tandas.`);
+        throw usage(`Máximo ${MAX_TICKERS} tickers por comando (pediste ${list.length}); divídelo en tandas.`);
     }
     return list;
 }
@@ -47,7 +51,7 @@ function intFlag(flags, name, fallback, { min = 1, max = 500 } = {}) {
     // Number(true) es 1: un --limit sin valor no debe valer como limit=1.
     const value = typeof flags[name] === 'boolean' ? NaN : Number(flags[name]);
     if (!Number.isInteger(value) || value < min || value > max) {
-        throw new CliError(`--${name} debe ser un entero entre ${min} y ${max}.`);
+        throw usage(`--${name} debe ser un entero entre ${min} y ${max}.`);
     }
     return value;
 }
@@ -58,10 +62,11 @@ function offsetFlag(flags) {
 
 export const COMMANDS = {
     async login(ctx, args, flags) {
+        if (flags.email && args[0]) throw usage('Pasa el correo una sola vez: «gerarai login --email tu@correo.es».');
         const email = flags.email || args[0] || (await ctx.prompt('Correo: '));
-        if (!email) throw new CliError('Falta el correo. Uso: gerarai login --email tu@correo.es');
+        if (!email) throw usage('Falta el correo. Uso: gerarai login --email tu@correo.es');
         const password = ctx.env.GERARAI_PASSWORD || (await ctx.promptSecret('Contraseña: '));
-        if (!password) throw new CliError('Falta la contraseña.');
+        if (!password) throw usage('Falta la contraseña.');
         const { headers, text } = await ctx.client.request('/api/auth/sign-in/email', {
             method: 'POST',
             body: { email, password },
@@ -69,6 +74,7 @@ export const COMMANDS = {
         const cookie = sessionCookieFromHeaders(headers);
         if (!cookie) {
             throw new CliError('El servidor no devolvió cookie de sesión.', {
+                code: 'no_session_cookie',
                 hint: 'Si tu cuenta tiene verificación en dos pasos, inicia sesión en la web; el CLI aún no la soporta.',
             });
         }
@@ -98,7 +104,7 @@ export const COMMANDS = {
         }
         const session = await ctx.client.getJson('/api/auth/get-session');
         if (!session?.user) {
-            throw new CliError('No hay sesión activa.', { hint: 'Inicia sesión con «gerarai login».' });
+            throw new CliError('No hay sesión activa.', { code: 'no_session', hint: 'Inicia sesión con «gerarai login».' });
         }
         printData(ctx.json ? session : session.user, ctx);
     },
@@ -109,34 +115,50 @@ export const COMMANDS = {
             // Sin argumento se pide oculta: en argv la clave queda en el
             // historial de la shell y en la lista de procesos.
             const secret = value || (await ctx.promptSecret('API key (gerar_live_…): '));
-            if (!secret) throw new CliError('Uso: gerarai key set [clave] (sin clave la pide oculta)');
+            if (!secret) throw usage('Uso: gerarai key set [clave] (sin clave la pide oculta)');
             const path = saveConfig({ apiKey: secret, apiKeyOrigin: ctx.config.baseUrl }, ctx.env);
-            const formato = /^gerar_live_[0-9a-f]+\..+/.test(secret)
+            const formatoOk = /^gerar_live_[0-9a-f]+\..+/.test(secret);
+            if (ctx.json) {
+                return printData(
+                    { ok: true, action: 'set', apiKey: maskSecret(secret), config: path, format_ok: formatoOk },
+                    ctx,
+                );
+            }
+            const formato = formatoOk
                 ? 'Pruébala con «gerarai whoami» o «gerarai doctor».'
                 : 'Ojo: no tiene el formato gerar_live_<prefijo>.<secreto> de las claves de GerarAI.';
             ctx.out(`API key guardada en ${path} (0600): ${maskSecret(secret)}\n${formato}`);
             return;
         }
         if (action === 'clear') {
-            saveConfig({ apiKey: null, apiKeyOrigin: null }, ctx.env);
+            if (value) throw usage('Uso: gerarai key clear (sin argumentos)');
+            const path = saveConfig({ apiKey: null, apiKeyOrigin: null }, ctx.env);
+            if (ctx.json) return printData({ ok: true, action: 'clear', config: path }, ctx);
             ctx.out('API key borrada de la configuración.');
             return;
         }
         if (action === 'show' || action === undefined) {
+            if (value) throw usage('Uso: gerarai key show (sin argumentos)');
             printData(
                 { apiKey: maskSecret(ctx.config.apiKey), baseUrl: ctx.config.baseUrl, config: ctx.config.path },
                 ctx,
             );
             return;
         }
-        throw new CliError('Uso: gerarai key set <clave> | gerarai key show | gerarai key clear');
+        throw usage('Uso: gerarai key set <clave> | gerarai key show | gerarai key clear');
     },
 
     async config(ctx, args) {
         const [action, name, value] = args;
         if (action === 'set' && name === 'base-url' && value) {
             const baseUrl = normalizeBaseUrl(value);
-            saveConfig({ baseUrl }, ctx.env);
+            const path = saveConfig({ baseUrl }, ctx.env);
+            if (ctx.json) {
+                return printData({
+                    ok: true, baseUrl, config: path,
+                    credentials_need_reentry: Boolean(ctx.config.needsApiKeyEntry || ctx.config.needsSessionEntry),
+                }, ctx);
+            }
             ctx.out(`URL base: ${baseUrl}`);
             if (ctx.config.needsApiKeyEntry || ctx.config.needsSessionEntry) {
                 ctx.out('Las credenciales antiguas sin origen siguen sin usarse. Guarda la clave o inicia sesión de nuevo en el origen de confianza.');
@@ -144,6 +166,7 @@ export const COMMANDS = {
             return;
         }
         if (action === 'show' || action === undefined) {
+            if (name || value) throw usage('Uso: gerarai config show (sin argumentos)');
             printData(
                 {
                     baseUrl: ctx.config.baseUrl,
@@ -156,7 +179,7 @@ export const COMMANDS = {
             );
             return;
         }
-        throw new CliError('Uso: gerarai config show | gerarai config set base-url <url>');
+        throw usage('Uso: gerarai config show | gerarai config set base-url <url>');
     },
 
     async doctor(ctx) {
@@ -164,7 +187,7 @@ export const COMMANDS = {
         const probe = async (name, path, valid = () => true) => {
             try {
                 const data = await ctx.client.getJson(path);
-                if (!valid(data)) throw new CliError('Respuesta inesperada del servidor.');
+                if (!valid(data)) throw new CliError('Respuesta inesperada del servidor.', { code: 'invalid_response' });
                 checks.push({ check: name, estado: 'ok', detalle: summarize(data) });
                 return data;
             } catch (error) {
@@ -198,7 +221,7 @@ export const COMMANDS = {
                 );
             }
         }
-        if (checks.some((c) => c.estado === 'error')) process.exitCode = 1;
+        return checks.some((c) => c.estado === 'error') ? 1 : 0;
     },
 
     async search(ctx, args, flags) {
@@ -215,10 +238,19 @@ export const COMMANDS = {
             }
             return;
         }
+        const failed = Symbol('failed');
         const [popular, priority] = await Promise.all([
-            ctx.client.getJson('/api/search/popular').catch(() => null),
-            ctx.client.getJson('/api/search/priority').catch(() => null),
+            ctx.client.getJson('/api/search/popular').catch(() => failed),
+            ctx.client.getJson('/api/search/priority').catch(() => failed),
         ]);
+        if (popular === failed && priority === failed) {
+            // Antes: [] con salida 0 en --json, indistinguible de «no hay
+            // empresas» cuando en realidad no se pudo consultar nada.
+            throw new CliError('No se pudo consultar el buscador (populares ni cartera/watchlist).', {
+                code: 'search_unavailable',
+                hint: 'Comprueba la conexión con «gerarai doctor» o usa una API key («gerarai key set»).',
+            });
+        }
         let rows = [
             ...asRows(popular).map((r) => ({ fuente: 'popular', ...flattenSymbol(r) })),
             ...asRows(priority?.portfolio).map((r) => ({ fuente: 'cartera', ...flattenSymbol(r) })),
@@ -257,17 +289,23 @@ export const COMMANDS = {
         ]);
         printData({ ticker, quote, valuation: valuation?.[ticker] ?? valuation }, ctx);
         // Sin sesión ambas llamadas son 401: antes salía 0 con dos errores
-        // incrustados y un script lo tomaba por éxito.
-        return quote?.error && valuation?.error ? 1 : 0;
+        // incrustados y un script lo tomaba por éxito. Un fallo parcial
+        // también es 1, igual que con API key.
+        return quote?.error || valuation?.error ? 1 : 0;
     },
 
     async valuation(ctx, args) {
         const list = tickers(args, 'gerarai valuation NVDA MSFT');
         if (hasKey(ctx)) return printValuationV1(ctx, list);
         const data = await ctx.client.getJson(`/api/valuation-summaries?symbols=${list.map(enc).join(',')}`);
-        if (ctx.json) return printData(data, ctx);
+        const missing = list.some((ticker) => !data?.[ticker]);
+        if (ctx.json) {
+            printData(data, ctx);
+            return missing ? 1 : 0;
+        }
         const rows = list.map((ticker) => ({ ticker, ...(data?.[ticker] ?? { estado: 'sin datos' }) }));
         ctx.out(renderTable(rows));
+        return missing ? 1 : 0;
     },
 
     async thesis(ctx, args, flags) {
@@ -283,12 +321,19 @@ export const COMMANDS = {
             thesis = metadata;
             textSource = rawMarkdown ? 'thesis_markdown' : 'executive_summary';
             markdown = data?.markdown || data?.executive_summary || '';
-            if (!markdown) throw new CliError(`La tesis de ${ticker} no trae texto.`);
+            if (!markdown) throw new CliError(`La tesis de ${ticker} no trae texto.`, { code: 'empty_response' });
         } else {
             markdown = await ctx.client.getText(`/api/thesis-memo/${enc(ticker)}`);
         }
         if (flags.out) {
-            writeFileSync(flags.out, markdown);
+            try {
+                writeFileSync(flags.out, markdown);
+            } catch (error) {
+                throw new CliError(`No se pudo escribir la tesis en ${flags.out} (${error.code ?? 'error de escritura'}).`, {
+                    code: 'output_write_failed',
+                    hint: 'Comprueba que la carpeta existe y tienes permiso de escritura.',
+                });
+            }
             ctx.out(ctx.json ? JSON.stringify({ ok: true, ticker, out: flags.out }) : `Tesis de ${ticker} guardada en ${flags.out} (${markdown.length} caracteres).`);
             return;
         }
@@ -297,8 +342,8 @@ export const COMMANDS = {
     },
 
     async moat(ctx, args, flags) {
+        const ticker = args[0] ? needTicker(args, 'gerarai moat [ticker]') : null;
         const rows = await moatRows(ctx, flags);
-        const ticker = args[0]?.trim().toUpperCase();
         const filtered = ticker
             ? rows.filter((row) => JSON.stringify(row).toUpperCase().includes(ticker))
             : rows;
@@ -309,11 +354,15 @@ export const COMMANDS = {
         let rows = await moatRows(ctx, flags);
         if (flags.sort) {
             const field = flags.sort;
+            const fields = [...new Set(rows.flatMap((row) => (row && typeof row === 'object' ? Object.keys(row) : [])))];
+            if (rows.length && !fields.includes(field)) {
+                throw usage(`--sort ${field} no es un campo de las filas (campos: ${fields.join(', ')}).`);
+            }
             rows = [...rows].sort((a, b) => (Number(b[field]) || 0) - (Number(a[field]) || 0));
         }
         if (flags['min-score'] !== undefined) {
             const min = Number(flags['min-score']);
-            if (!Number.isFinite(min)) throw new CliError('--min-score debe ser un número.');
+            if (!Number.isFinite(min)) throw usage('--min-score debe ser un número.');
             rows = rows.filter((row) => scoreOf(row) >= min);
         }
         printData(rows.slice(0, intFlag(flags, 'limit', 25)), ctx);
@@ -331,7 +380,7 @@ export const COMMANDS = {
         needKey(ctx, 'screen <id>');
         const id = Number(args[0]);
         if (!Number.isInteger(id) || id < 1) {
-            throw new CliError('Uso: gerarai screen <id> [--limit N]  (ids en «gerarai screens»)');
+            throw usage('Uso: gerarai screen <id> [--limit N]  (ids en «gerarai screens»)');
         }
         const limit = intFlag(flags, 'limit', 100, { max: 500 });
         const offset = offsetFlag(flags);
@@ -380,7 +429,7 @@ export const COMMANDS = {
         needKey(ctx, 'community-thesis <id>', 'community:read');
         const id = Number(args[0]);
         if (!Number.isInteger(id) || id < 1) {
-            throw new CliError('Uso: gerarai community-thesis <id> [--content]  (ids en «gerarai community»)');
+            throw usage('Uso: gerarai community-thesis <id> [--content]  (ids en «gerarai community»)');
         }
         const data = await ctx.client.getJson(
             `/api/v1/community/theses/${id}?include_content=${flags.content ? 'true' : 'false'}`,
@@ -442,6 +491,7 @@ export const COMMANDS = {
         }
         if (offset > 0) {
             throw new CliError('«--offset» en watchlist necesita una API key (scope watchlist:read).', {
+                code: 'api_key_required',
                 hint: 'Créala en Ajustes → Conexiones → API pública y guárdala con «gerarai key set <clave>».',
             });
         }
@@ -464,20 +514,25 @@ export const COMMANDS = {
 
     async compare(ctx, args) {
         const list = tickers(args, 'gerarai compare NVDA MSFT GOOGL');
-        if (list.length < 2) throw new CliError('Compara al menos dos tickers: gerarai compare NVDA MSFT');
+        if (list.length < 2) throw usage('Compara al menos dos tickers: gerarai compare NVDA MSFT');
         if (hasKey(ctx)) return printValuationV1(ctx, list);
         const data = await ctx.client.getJson(`/api/valuation-summaries?symbols=${list.map(enc).join(',')}`);
-        if (ctx.json) return printData(data, ctx);
+        const missing = list.some((ticker) => !data?.[ticker]);
+        if (ctx.json) {
+            printData(data, ctx);
+            return missing ? 1 : 0;
+        }
         const metrics = [...new Set(list.flatMap((t) => Object.keys(data?.[t] ?? {})))];
         if (!metrics.length) {
             ctx.out('(sin datos de valoración para esos tickers)');
-            return;
+            return 1;
         }
         const rows = metrics.map((metric) => ({
             métrica: metric,
             ...Object.fromEntries(list.map((t) => [t, cellText(data?.[t]?.[metric])])),
         }));
         ctx.out(renderTable(rows));
+        return missing ? 1 : 0;
     },
 };
 
@@ -532,13 +587,18 @@ function valuationRow(ticker, data) {
 }
 
 async function moatRows(ctx, flags) {
+    if (flags.csv && ctx.json) {
+        throw usage('--csv y --json son excluyentes: elige un formato de salida.');
+    }
+    if (flags['min-confidence'] !== undefined && !Number.isFinite(Number(flags['min-confidence']))) {
+        throw usage('--min-confidence debe ser un número.');
+    }
     const params = new URLSearchParams();
     if (flags.sector) params.set('sector', flags.sector);
     if (flags['min-confidence'] !== undefined) params.set('min_confidence', flags['min-confidence']);
     if (flags.csv) {
         const csv = await ctx.client.getText(`/api/moat/ranking?format=csv&${params}`, 'text/csv');
         ctx.out(csv);
-        process.exitCode = 0;
         throw new SilentExit();
     }
     const data = await ctx.client.getJson(`/api/moat/ranking${params.size ? `?${params}` : ''}`);
