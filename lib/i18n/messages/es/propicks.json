@@ -80,7 +80,7 @@
     "runAvailable": "Puedes lanzar la auditoría desde esta página.",
     "runUnknown": "No se ha podido confirmar si se puede ejecutar la auditoría. No se ha iniciado ninguna.",
     "runError": "No se pudo ejecutar la auditoría. Reinténtalo; si persiste, el motor no está respondiendo.",
-    "weeklyNote": "La auditoría se repite sola cada semana con los datos guardados; también puedes lanzarla ahora.",
+    "autoNote": "La auditoría se repite sola cada día laborable tras la ingesta de series (y al arrancar el servicio si falta el veredicto), con los datos guardados; también puedes lanzarla ahora.",
     "dataUntil": "Veredictos calculados con datos hasta el {date} ({age}).",
     "staleData": "Datos rezagados: la última sesión común es del {date}, hace {days} días. Series que van por detrás: {series}.",
     "staleSeriesUnknown": "sin identificar",
