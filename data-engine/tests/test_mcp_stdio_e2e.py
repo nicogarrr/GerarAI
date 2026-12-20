@@ -1,5 +1,6 @@
 """Smoke local: proceso stdio real → HTTP loopback → ruta MCP → SQLite."""
 
+import http.client
 import json
 import socket
 import subprocess
@@ -9,11 +10,13 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 import uvicorn
 from jsonschema import Draft202012Validator
 
 from app.models import Company
 from tests.test_mcp_readonly import _user_key, client, seed
+from tests.test_mcp_stdio_instalacion import FakeResponse, stdio
 from tests.test_outbound_alerts import db  # noqa: F401
 
 BRIDGE = Path(__file__).resolve().parents[1] / "scripts" / "mcp_stdio.py"
@@ -118,7 +121,9 @@ def test_stdio_check_reports_healthy_tool_listing(db, monkeypatch):
         result = _bridge(url, key, "--check")
 
     assert result.returncode == 0
-    assert "consultar_ultimo_cierre" in result.stdout
+    assert result.stdout.startswith("GerarAI MCP responde. Herramientas disponibles: ")
+    assert "consultar_ultimo_cierre" not in result.stdout
+    assert url not in result.stdout
     assert not result.stderr
 
 
@@ -133,7 +138,7 @@ def test_stdio_check_accepts_a_valid_empty_listing(db, monkeypatch):
         result = _bridge(url, key, "--check")
 
     assert result.returncode == 0
-    assert "0 herramientas" in result.stdout
+    assert result.stdout == "GerarAI MCP responde. Herramientas disponibles: 0\n"
     assert not result.stderr
 
 
@@ -190,3 +195,47 @@ def test_stdio_check_unavailable_service_does_not_blame_credentials(db, monkeypa
     assert "servicio MCP no disponible (HTTP 503)" in result.stderr
     assert "sin clave" not in result.stderr
     assert key not in result.stderr
+
+
+@pytest.mark.parametrize(("response_id", "row"), [
+    (True, {"name": "fixture", "inputSchema": {"type": "object"}}),
+    (1.0, {"name": "fixture", "inputSchema": {"type": "object"}}),
+    (1, {"name": "   ", "inputSchema": {"type": "object"}}),
+    (1, {"name": "fixture"}),
+    (1, {"name": "fixture", "inputSchema": {"type": "array"}}),
+])
+def test_stdio_check_validates_response_id_and_tool_schema(response_id, row, capsys):
+    requests = []
+
+    def opener(request, timeout):
+        message = json.loads(request.data)
+        requests.append(message["method"])
+        if message["method"] == "ping":
+            return FakeResponse({"jsonrpc": "2.0", "id": response_id, "result": {}})
+        return FakeResponse({"jsonrpc": "2.0", "id": 2, "result": {"tools": [row]}})
+
+    assert stdio.check("https://fixture.invalid/mcp", "synthetic", opener=opener) == 1
+    output = capsys.readouterr()
+    assert not output.out
+    assert "no válida" in output.err
+    assert requests == (["ping", "tools/list"] if type(response_id) is int else ["ping"])
+
+
+@pytest.mark.parametrize("error_type", [http.client.InvalidURL, http.client.IncompleteRead])
+def test_stdio_check_hides_transport_exception_details(error_type, capsys):
+    def opener(request, timeout):
+        raise error_type(b"secret-synthetic")
+
+    assert stdio.check("https://fixture.invalid/mcp", "synthetic", opener=opener) == 1
+    output = capsys.readouterr()
+    assert not output.out
+    assert "falló ping" in output.err
+    assert "secret-synthetic" not in output.err
+
+
+def test_stdio_check_does_not_intercept_keyboard_interrupt():
+    def opener(request, timeout):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        stdio.check("https://fixture.invalid/mcp", "synthetic", opener=opener)

@@ -73,9 +73,15 @@ Comprobar la conexión sin abrir ningún cliente:
 
 ```bash
 GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_stdio.py --check
-# GerarAI MCP en https://gerarai.es/api/mcp: 39 herramientas
-# - comparar_empresas: ...
+# GerarAI MCP responde. Herramientas disponibles: N
 ```
+
+El diagnóstico hace `ping` y `tools/list` sin ejecutar herramientas. Sale con
+`0` si las dos respuestas son válidas, incluso si la lista autorizada está
+vacía. Solo imprime el conteo, no la URL ni el texto remoto. Si falla el
+transporte, la autenticación o una respuesta, sale con `1` e indica qué paso
+falló en stderr; si falta configurar la clave, sale con `2`. No reintenta
+automáticamente.
 
 ## Estado por defecto y permisos (fail-closed)
 

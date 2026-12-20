@@ -9,7 +9,7 @@ respuesta en stdout. Sin dependencias: funciona con cualquier Python 3.10+.
 Uso:
     GERARAI_MCP_TOKEN=<clave> python3 mcp_stdio.py
     GERARAI_MCP_URL=https://gerarai.es/api/mcp (por defecto)
-    python3 mcp_stdio.py --check   # ping + tools/list, lista herramientas
+    python3 mcp_stdio.py --check   # ping + tools/list, cuenta herramientas
 
 La clave nunca se imprime. Los errores de transporte se devuelven como
 error JSON-RPC claro, sin tumbar el puente.
@@ -17,6 +17,7 @@ error JSON-RPC claro, sin tumbar el puente.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import sys
@@ -116,12 +117,17 @@ def _check_request(url: str, token: str, message_id: int, method: str, opener=No
         reply = _post(url, token, {"jsonrpc": "2.0", "id": message_id, "method": method}, opener=opener)
     except urllib.error.HTTPError as error:
         reason = _http_hint(error.code)
-    except (urllib.error.URLError, TimeoutError, OSError):
-        reason = "sin conexión con el servidor"
-    except (ValueError, UnicodeDecodeError):
+    except (OSError, http.client.HTTPException):
+        reason = "sin conexión con el servidor o respuesta HTTP incompleta"
+    except ValueError:
         reason = "respuesta del servidor no es JSON válido"
+    except Exception:
+        # La sonda no vuelca excepciones inesperadas del cliente HTTP ni corta Ctrl+C.
+        reason = "error inesperado al consultar el servidor"
     else:
-        if not isinstance(reply, dict) or reply.get("jsonrpc") != "2.0" or reply.get("id") != message_id:
+        response_id = reply.get("id") if isinstance(reply, dict) else None
+        if not isinstance(reply, dict) or reply.get("jsonrpc") != "2.0" \
+                or type(response_id) is not int or response_id != message_id:
             reason = "respuesta JSON-RPC no válida"
         elif "error" in reply:
             # No volcamos el cuerpo, el mensaje remoto ni la URL: pueden contener credenciales.
@@ -142,13 +148,14 @@ def check(url: str, token: str, opener=None) -> int:
         return 1
     tools = listing.get("tools")
     if not isinstance(tools, list) or not all(
-        isinstance(tool, dict) and isinstance(tool.get("name"), str) for tool in tools
+        isinstance(tool, dict) and isinstance(tool.get("name"), str) and tool["name"].strip()
+        and isinstance(tool.get("inputSchema"), dict) and tool["inputSchema"].get("type") == "object"
+        for tool in tools
     ):
         print("GerarAI MCP: falló tools/list: lista de herramientas no válida", file=sys.stderr)
         return 1
-    print(f"GerarAI MCP en {url}: {len(tools)} herramientas")
-    for tool in tools:
-        print(f"- {tool['name']}: {tool.get('description', '')}")
+    # El conteo es útil incluso si la clave no tiene herramientas. No mostramos texto remoto ni URLs.
+    print(f"GerarAI MCP responde. Herramientas disponibles: {len(tools)}")
     return 0
 
 
