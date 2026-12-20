@@ -64,6 +64,19 @@ export const WATCHLIST_METRICS_CONCURRENCY = 4;
  */
 export const WATCHLIST_FOLLOW_STATE_BUDGET_MS = 9000;
 /**
+ * Cobertura de tesis de la cabecera («tesis de X de Y valores»): lectura
+ * agregada de la propia base que viaja en un slot Suspense, no bloquea la
+ * tabla. Sin tope propio caía en el global de researchRequest (15 s) MÁS
+ * su reintento tras timeout (1 s + 8 s), pero el slot de la página cortaba
+ * a los 3 s de fila: con el backend cargado la cabecera declaraba «no
+ * disponible» aunque la respuesta llegaba segundos después, y por debajo
+ * quedaban hasta ~24 s de lectura duplicada compitiendo con el monitor.
+ * Un solo intento de 7 s (el mismo orden que el presupuesto base del
+ * monitor) y el slot espera este tope más el margen de entrega: si aun
+ * así no llega, parcial honesto con reintento en la misma vista.
+ */
+export const WATCHLIST_THESIS_COVERAGE_TIMEOUT_MS = 7000;
+/**
  * Monitor denso de la lista (valor justo, 1M/1A, rango 52s, resultados):
  * alimenta celdas por streaming, así que su espera ES el «cargando» de esas
  * celdas. Sin tope propio caía en el presupuesto global de researchRequest
