@@ -149,7 +149,10 @@ def test_mismo_documento_entre_familias_es_un_solo_hecho():
              headline="NVDA entra en nivel de valoración", source_url=url),
     ], NOW)
     by_id = {row.id: row for row in rows}
-    # Un solo representante del documento (la invalidación de tesis,
-    # severidad más alta del grupo) con las tres copias declaradas.
-    assert set(by_id) == {4, 5, 6, 7, 8}
-    assert by_id[4].grouped_count == 3
+    # Un solo representante del documento con las tres copias
+    # declaradas. Insider e invalidación de tesis empatan a severidad
+    # efectiva (high) y fecha, así que manda la primera copia, igual
+    # que en el espejo TS (triggered-groups): el desempate por id
+    # descendente de la ordenación de lista ya no elige representante.
+    assert set(by_id) == {1, 5, 6, 7, 8}
+    assert by_id[1].grouped_count == 3
