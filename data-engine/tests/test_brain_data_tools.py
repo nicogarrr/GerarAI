@@ -147,7 +147,7 @@ def test_general_geography_uses_model_with_company_page_context(db, monkeypatch)
         assert kwargs["question"] == "¿Cuál es la capital de Australia?"
         return ChatResponse(answer="La capital de Australia es Canberra.", sources=[])
     monkeypatch.setattr(ChatSynthesisService, "synthesize_general", general)
-    monkeypatch.setattr(ChatService, "_deterministic_answer", lambda *args: ChatResponse(answer="", sources=[]))
+    monkeypatch.setattr(ChatService, "_deterministic_answer", lambda *args, **kwargs: ChatResponse(answer="", sources=[]))
     response = asyncio.run(ChatService().answer(
         db, "¿Cuál es la capital de Australia?", "portfolio", None,
         page=ChatPageContext(path="/research/AAPL", label="Apple", ticker="AAPL"),
