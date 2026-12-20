@@ -1154,7 +1154,8 @@ def build_registry(
         lambda args: get_price_history(db, args), _ticker_limit_schema(30, 60))
     add("consultar_variacion_precio",
         "Variación porcentual del cierre en los últimos N días naturales "
-        "(change_percent: 10 = 10 %, con los cierres latest y reference en sus unidades originales). "
+        "(change_percent: 10 = 10 %, con los cierres latest y reference usados). "
+        "Si la moneda se hereda de la ficha, no confirma la unidad del cierre. "
         "Normaliza subunidades de la misma moneda sin aplicar FX. "
         "change_percent null = faltan cierres o no son comparables. "
         "Solo lectura.",
