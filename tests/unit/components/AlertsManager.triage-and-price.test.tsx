@@ -461,6 +461,61 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge']]);
     });
 
+    it('una segunda pulsación con historial pendiente no vuelve a pedirlo ni invalida su respuesta', async () => {
+        state.page = metadata(2);
+        let complete!: (result: { recent: TriggeredAlertDelivery[]; page: AlertInboxMeta }) => void;
+        api.fetchAlertInbox.mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }))
+            .mockImplementation(() => new Promise(() => {}));
+        render(<AlertsManager />);
+        const history = await screen.findByRole('button', { name: 'Ver historial' });
+
+        fireEvent.click(history);
+        fireEvent.click(history);
+        fireEvent.click(history);
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, false)]);
+        expect(history).toHaveAttribute('aria-busy', 'true');
+        expect(history).toHaveAttribute('aria-pressed', 'false');
+
+        await act(async () => complete({ recent: [triggeredItem], page: metadata(2, 0, false) }));
+        const confirmed = await screen.findByRole('button', { name: 'Historial completo' });
+        expect(confirmed).toHaveAttribute('aria-pressed', 'true');
+        expect(confirmed).toHaveAttribute('aria-busy', 'false');
+        expect(screen.getByTestId('triggered-severity-summary')).toHaveTextContent('Por revisar 2');
+    });
+
+    it('tras reconocer, revalida el mismo historial aunque haya una lectura anterior pendiente', async () => {
+        state.page = metadata(2, 0, false);
+        const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        const item = { ...triggeredItem, createdAt: recent, triggeredAt: recent };
+        api.getRecentTriggeredAlerts.mockResolvedValue([item]);
+        type Read = { recent: TriggeredAlertDelivery[]; page: AlertInboxMeta };
+        let beforeMutation!: (result: Read) => void;
+        let afterMutation!: (result: Read) => void;
+        api.fetchAlertInbox
+            .mockReturnValueOnce(new Promise((resolve) => { beforeMutation = resolve; }))
+            .mockReturnValueOnce(new Promise((resolve) => { afterMutation = resolve; }));
+        render(<><HeaderAlertsLink label="Alertas" /><AlertsManager /></>);
+        expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+
+        fireEvent(window, new Event(ALERT_INBOX_REFRESH));
+        expect(api.fetchAlertInbox.mock.calls).toEqual([unfilteredPage(0, false)]);
+        fireEvent.click(screen.getByRole('button', { name: 'Reconocer' }));
+        await waitFor(() => expect(api.fetchAlertInbox.mock.calls).toEqual([
+            unfilteredPage(0, false), unfilteredPage(0, false),
+        ]));
+        expect(api.actOnTriggeredAlert.mock.calls).toEqual([[99, 'acknowledge']]);
+
+        await act(async () => beforeMutation({ recent: [item], page: metadata(2, 0, false) }));
+        expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
+        expect(screen.queryByRole('button', { name: 'Reconocer' })).not.toBeInTheDocument();
+
+        await act(async () => afterMutation({
+            recent: [{ ...item, status: 'acknowledged' }], page: metadata(1, 0, false),
+        }));
+        expect(screen.getByRole('button', { name: 'Historial completo' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
+    });
+
     it('reintenta la misma vista de historial tras un 429 sin una mutación previa', async () => {
         state.page = metadata(2);
         api.getRecentTriggeredAlerts.mockResolvedValue([triggeredItem]);
