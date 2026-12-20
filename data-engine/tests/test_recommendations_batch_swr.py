@@ -328,3 +328,63 @@ def test_new_ticker_in_universe_salvages_previous_batch_items(db, monkeypatch):
     fresh = routes.recommendations(tickers="AAA,BBB,CCC", db=db)
     assert fresh["pending"] is False and fresh["stale"] is False
     assert set(fresh["items"]) == {"AAA", "BBB", "CCC"}
+
+
+def test_expired_rescue_is_dated_then_recomputed_even_when_only_one_ticker_is_new(db, monkeypatch):
+    clock = [100_000.0]
+    monkeypatch.setattr(routes, "time", SimpleNamespace(time=lambda: clock[0], monotonic=lambda: clock[0]))
+    fake = _FakeRedis()
+    monkeypatch.setattr(routes, "_redis", lambda: fake)
+    _warm(db, monkeypatch, tickers="AAA")
+    original = routes.recommendations(tickers="AAA", db=db)
+    clock[0] += 5 * 3600
+    calls = _fake_engine(monkeypatch, score=2)
+    spawned = _capture_spawn(monkeypatch, db)
+    partial = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert partial["stale"] and partial["pending"]
+    assert partial["as_of"] == original["as_of"]
+    assert partial["items"]["AAA"]["score"] == 1
+    spawned[0]()
+    assert {ticker for call in calls for ticker in call} == {"AAA", "BBB"}
+    fresh = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert not fresh["pending"] and not fresh["stale"]
+    assert {item["score"] for item in fresh["items"].values()} == {2}
+
+
+def test_mixed_batch_uses_oldest_row_age_across_redis_and_refreshes_only_expired(db, monkeypatch):
+    clock = [100_000.0]
+    monkeypatch.setattr(routes, "time", SimpleNamespace(time=lambda: clock[0], monotonic=lambda: clock[0]))
+    fake = _FakeRedis()
+    monkeypatch.setattr(routes, "_redis", lambda: fake)
+    _warm(db, monkeypatch, tickers="AAA")
+    original = routes.recommendations(tickers="AAA", db=db)
+    clock[0] += 110
+    calls = _fake_engine(monkeypatch, score=2)
+    spawned = _capture_spawn(monkeypatch, db)
+    assert routes.recommendations(tickers="AAA,BBB", db=db)["pending"]
+    spawned[0]()
+    assert calls == [["BBB"]]
+    routes._batch_cache.clear()  # un servidor distinto lee las edades de Redis
+    mixed = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert not mixed["stale"] and mixed["as_of"] == original["as_of"]
+    clock[0] += 10  # AAA exactamente en su TTL; BBB sigue fresca
+    stale = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert stale["stale"] and stale["as_of"] == original["as_of"]
+    assert len(spawned) == 2
+    spawned[1]()
+    assert calls == [["BBB"], ["AAA"]]
+    final = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert not final["stale"] and final["as_of"] > original["as_of"]
+
+
+def test_legacy_batch_without_row_dates_is_not_a_fresh_redis_hit(db, monkeypatch):
+    fake = _FakeRedis()
+    monkeypatch.setattr(routes, "_redis", lambda: fake)
+    _fake_engine(monkeypatch, score=2)
+    spawned = _capture_spawn(monkeypatch, db)
+    key = (db.get_bind(), db.info["tenant_id"], routes.current_language(), ("AAA",))
+    fake.store[routes._shared_key(key)] = '{"computed_at":100000,"items":{"AAA":{"score":1}},"complete":true}'
+    cold = routes.recommendations(tickers="AAA", db=db)
+    assert cold["items"] == {} and cold["stale"] and cold["pending"]
+    spawned[0]()
+    assert routes.recommendations(tickers="AAA", db=db)["items"]["AAA"]["score"] == 2

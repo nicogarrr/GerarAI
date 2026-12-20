@@ -49,7 +49,7 @@ def test_cache_doble_chequeo_bajo_compute_lock(monkeypatch):
     cache = mt.ThemesCache(ttl=100.0, clock=lambda: 1000.0)
 
     def aparece_valor(now):
-        cache._value = {"symbols_with_data": 3, "status": "ok"}
+        cache._store({"symbols_with_data": 3, "status": "ok"})
         return None
 
     def boom():

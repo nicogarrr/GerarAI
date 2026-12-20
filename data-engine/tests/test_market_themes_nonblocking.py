@@ -159,3 +159,34 @@ def test_worse_partial_does_not_replace_better_cached_value():
     served = cache.get_background(lambda: worse)
     assert served["themes"] == [1] and served["refreshing"] is False
     assert mt.PARTIAL_TTL_SECONDS <= 60.0
+
+
+def test_rejected_partial_throttles_refresh_without_resetting_snapshot_age():
+    clock = [0.0]
+    cache = mt.ThemesCache(clock=lambda: clock[0])
+    good = dict(symbols_with_data=170, themes=[1], status="parcial", as_of="2026-12-18",
+                generated_at="2026-12-18T12:00:00Z")
+    cache.get_background(lambda: good)
+    _wait(cache)
+    clock[0] = 24 * 3600
+    calls = []
+
+    def worse():
+        calls.append(90)
+        return dict(symbols_with_data=90, themes=[2], status="parcial", as_of="2026-12-19",
+                    generated_at="2026-12-19T12:00:00Z")
+
+    cache.get_background(worse)
+    _wait(cache)
+    for served in (cache.get_background(worse), cache.get(worse)):
+        assert served["stale"] is True
+        assert served["themes"] == good["themes"]
+        assert served["generated_at"] == good["generated_at"]
+    assert calls == [90]
+    clock[0] += min(cache._ttl, mt.PARTIAL_TTL_SECONDS) + 1
+    better = {**good, "symbols_with_data": 171, "themes": [3], "generated_at": "2026-12-19T12:01:01Z"}
+    cache.get_background(lambda: better)
+    _wait(cache)
+    assert cache.get_background(worse)["stale"] is False
+    assert cache.get_background(worse)["generated_at"] == better["generated_at"]
+    assert calls == [90]

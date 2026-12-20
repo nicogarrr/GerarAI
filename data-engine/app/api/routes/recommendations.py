@@ -15,7 +15,9 @@ import json
 import logging
 import threading
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from math import isfinite
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -64,8 +66,19 @@ _BATCH_TTL_S = 120.0
 _BATCH_RETRY_S = 30.0
 _BATCH_FIRST_CHUNK = 10
 _BATCH_CHUNK = 25
-# Entrada: (computed_at_ts, items, complete)
-_batch_cache: dict = {}
+@dataclass(frozen=True)
+class _BatchEntry:
+    published_at: float
+    items: dict
+    computed_by_ticker: dict[str, float]
+    complete: bool
+
+    @property
+    def oldest(self) -> float:
+        return min(self.computed_by_ticker.values(), default=self.published_at)
+
+
+_batch_cache: dict[tuple, _BatchEntry] = {}
 _batch_inflight: dict = {}
 _batch_retry_after: dict = {}
 _batch_guard = threading.Lock()
@@ -86,7 +99,9 @@ def _redis():
 def _shared_key(key) -> str:
     _bind, tenant_id, language, wanted = key
     digest = hashlib.sha256(",".join(wanted).encode()).hexdigest()[:24]
-    return f"recommendations:batch:{tenant_id}:{language}:{digest}"
+    # Las copias anteriores no distinguen fecha de lote de edad por valor.
+    # Separar el formato también impide que un worker antiguo sobrescriba fechas.
+    return f"recommendations:batch:v2:{tenant_id}:{language}:{digest}"
 
 
 def _shared_read(key):
@@ -103,25 +118,30 @@ def _shared_read(key):
     try:
         payload = json.loads(raw)
         items = payload["items"]
-        if not isinstance(items, dict):
+        raw_stamps = payload["computed_by_ticker"]
+        published_at = float(payload["published_at"])
+        if not isinstance(items, dict) or not isinstance(raw_stamps, dict) or items.keys() != raw_stamps.keys():
             return None
-        return (float(payload["computed_at"]), items, payload["complete"] is True)
+        stamps = {ticker: float(stamp) for ticker, stamp in raw_stamps.items()}
+        if not isfinite(published_at) or any(not isfinite(stamp) or stamp > published_at for stamp in stamps.values()):
+            return None
+        return _BatchEntry(published_at, items, stamps, payload["complete"] is True)
     except (KeyError, TypeError, ValueError):
         return None
 
 
-def _shared_write(key, computed_at, items, *, complete: bool) -> None:
+def _shared_write(key, entry: _BatchEntry) -> None:
     client = _redis()
     if client is None:
         return
     try:
         client.setex(
             _shared_key(key),
-            _SHARED_COMPLETE_TTL_S if complete else _SHARED_PARTIAL_TTL_S,
-            json.dumps(
-                {"computed_at": computed_at, "items": items, "complete": complete},
-                default=str,
-            ),
+            _SHARED_COMPLETE_TTL_S if entry.complete else _SHARED_PARTIAL_TTL_S,
+            json.dumps({
+                "published_at": entry.published_at, "items": entry.items,
+                "complete": entry.complete, "computed_by_ticker": entry.computed_by_ticker,
+            }, default=str),
         )
     except Exception:  # noqa: BLE001 - caché compartida fail-open
         redis_down(_redis_state)
@@ -139,39 +159,30 @@ def _best_entry(key):
     candidates = [entry for entry in (local, shared) if entry is not None]
     if not candidates:
         return None
-    return max(candidates, key=lambda entry: (entry[2], entry[0]))
+    return max(candidates, key=lambda entry: (entry.complete, entry.published_at))
 
 
-def _salvaged_items(key, wanted) -> tuple[dict, float | None]:
-    """Items ya calculados para estos tickers en OTROS lotes del tenant.
-
-    La clave es el conjunto exacto: añadir una empresa a la watchlist
-    enfriaba el lote entero (pending sin filas) aunque 59 de 60 ya
-    estuvieran calculadas en el lote anterior. Se rescatan por ticker
-    de entradas locales del mismo tenant/idioma (completa manda, luego
-    la más reciente), con la misma edad máxima que la copia compartida
-    completa; el fondo calcula solo los que faltan.
-    """
-    bind, tenant_id, language, _wanted_key = key
-    cutoff = time.time() - _SHARED_COMPLETE_TTL_S
-    with _batch_guard:
-        candidates = [
-            entry for other_key, entry in _batch_cache.items()
-            if other_key != key and other_key[0] == bind
-            and other_key[1] == tenant_id and other_key[2] == language
-            and entry[0] >= cutoff
-        ]
-    candidates.sort(key=lambda entry: (entry[2], entry[0]), reverse=True)
+def _latest_items(entries, wanted, cutoff: float) -> tuple[dict, dict[str, float]]:
+    """Conserva por valor el cálculo más reciente, no la publicación más nueva."""
     items: dict = {}
-    oldest: float | None = None
-    for computed_at, cached_items, _complete in candidates:
+    stamps: dict[str, float] = {}
+    for entry in entries:
         for ticker in wanted:
-            if ticker not in items and ticker in cached_items:
-                items[ticker] = cached_items[ticker]
-                oldest = computed_at if oldest is None else min(oldest, computed_at)
-        if len(items) == len(wanted):
-            break
-    return items, oldest
+            calculated = entry.computed_by_ticker.get(ticker)
+            if calculated is not None and calculated >= cutoff and (ticker not in stamps or calculated > stamps[ticker]):
+                items[ticker] = entry.items[ticker]
+                stamps[ticker] = calculated
+    return items, stamps
+
+
+def _salvaged_items(key, wanted, entry) -> tuple[dict, dict[str, float]]:
+    """Rescate para mostrar al instante, incluido lo vencido pero fechado."""
+    with _batch_guard:
+        candidates = [cached for other_key, cached in _batch_cache.items()
+                      if other_key != key and other_key[:3] == key[:3]]
+    if entry is not None:
+        candidates.insert(0, entry)
+    return _latest_items(candidates, wanted, time.time() - _SHARED_COMPLETE_TTL_S)
 
 
 def _shared_claim(key) -> bool | None:
@@ -230,43 +241,49 @@ def _chunks(wanted: list) -> list:
     return out
 
 
-def _store_batch(key, items, *, complete: bool = True) -> float:
-    computed_at = time.time()
+def _store_batch(key, items, stamps, *, complete: bool) -> None:
+    published_at = max(time.time(), max(stamps.values(), default=0.0))
+    entry = _BatchEntry(published_at, items, stamps, complete)
     with _batch_guard:
         if len(_batch_cache) > 32 and key not in _batch_cache:
             _batch_cache.clear()
             _batch_retry_after.clear()
-        _batch_cache[key] = (computed_at, items, complete)
+        _batch_cache[key] = entry
         if complete:
             _batch_retry_after.pop(key, None)
-    _shared_write(key, computed_at, items, complete=complete)
-    return computed_at
+    _shared_write(key, entry)
 
 
-def _compute_batch_background(key, tenant_id, wanted, language, event, *, publish_partial: bool, seed_items=None) -> None:
-    """Calcula el lote en fondo publicando parciales si se le pide.
-
-    ``publish_partial`` solo en frío (o reanudando un parcial): refrescar
-    una copia completa vencida no la sustituye por un parcial peor, la
-    copia fechada sigue sirviéndose hasta que el refresco completa.
-    Lo ya calculado de un parcial anterior no se repite.
-    """
+def _compute_batch_background(key, tenant_id, wanted, language, event, *, publish_partial: bool, seed=None) -> None:
+    """Muestra las filas antiguas mientras vuelve a calcular solo las vencidas o ausentes."""
     started = time.monotonic()
     try:
         entry = _best_entry(key)
-        # Semilla rescatada de lotes anteriores + parcial propio (manda):
-        # solo se calcula lo que falta de verdad.
-        items = {t: seed_items[t] for t in wanted if seed_items and t in seed_items}
-        if publish_partial and entry is not None and not entry[2]:
-            items.update(entry[1])
+        candidates = [candidate for candidate in (entry, seed) if candidate is not None]
+        now = time.time()
+        fallback, fallback_stamps = _latest_items(candidates, wanted, now - _SHARED_COMPLETE_TTL_S)
+        items, stamps = _latest_items(candidates, wanted, float("-inf"))
+        # Misma frontera que la respuesta: una fila de exactamente el TTL
+        # ya ha vencido, no se debe republicar ni aplazar su recálculo.
+        for ticker in list(stamps):
+            if stamps[ticker] + _BATCH_TTL_S <= now:
+                del stamps[ticker], items[ticker]
         remaining = [ticker for ticker in wanted if ticker not in items]
-        with _batch_session() as session:
-            session.info["tenant_id"] = tenant_id
-            for chunk in _chunks(remaining):
-                items.update(_compute_batch(session, chunk, language))
-                if publish_partial and len(items) < len(wanted):
-                    _store_batch(key, dict(items), complete=False)
-        _store_batch(key, items, complete=True)
+        if remaining:
+            with _batch_session() as session:
+                session.info["tenant_id"] = tenant_id
+                for chunk in _chunks(remaining):
+                    computed = _compute_batch(session, chunk, language)
+                    calculated_at = time.time()
+                    for ticker in chunk:
+                        fallback.pop(ticker, None)
+                        fallback_stamps.pop(ticker, None)
+                        if ticker in computed:
+                            items[ticker] = computed[ticker]
+                            stamps[ticker] = calculated_at
+                    if publish_partial and len(items) < len(wanted):
+                        _store_batch(key, {**fallback, **items}, {**fallback_stamps, **stamps}, complete=False)
+        _store_batch(key, items, stamps, complete=True)
         logger.info(
             "recommendations batch computed in %.2fs (%d tickers)",
             time.monotonic() - started, len(wanted),
@@ -300,7 +317,7 @@ def _batch_response(items, computed_at_ts, wanted, *, stale: bool, pending: bool
     }
 
 
-def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool, seed_items=None) -> bool:
+def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool, seed=None) -> bool:
     """Arranca el cálculo de fondo si no hay uno; False si no se pudo."""
     with _batch_guard:
         if key in _batch_inflight:
@@ -319,7 +336,7 @@ def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool, see
     try:
         _batch_spawn(lambda: _compute_batch_background(
             key, tenant_id, wanted, language, event,
-            publish_partial=publish_partial, seed_items=seed_items,
+            publish_partial=publish_partial, seed=seed,
         ))
     except BaseException:
         _shared_release(key)
@@ -344,27 +361,20 @@ def _recommendations_batch(db, wanted, language) -> dict:
     entry = _best_entry(key)
     with _batch_guard:
         inflight = key in _batch_inflight
-    if entry is not None and entry[2] and entry[0] + _BATCH_TTL_S > time.time():
-        return _batch_response(entry[1], entry[0], wanted, stale=False)
-    if entry is not None and entry[2]:
-        # Copia completa vencida: fechada al instante + refresco en fondo.
-        _spawn_batch(key, tenant_id, wanted, language, publish_partial=False)
-        return _batch_response(entry[1], entry[0], wanted, stale=True)
-    # Frío o parcial: nunca bloquear la primera pasada. Se rescata lo ya
-    # calculado para estos tickers en lotes anteriores del tenant y el
-    # fondo calcula solo los que faltan; se responde ya con el parcial
-    # fechado por su item más antiguo.
-    salvaged, salvaged_at = _salvaged_items(key, wanted)
-    merged = {**salvaged, **(entry[1] if entry is not None else {})}
+    now = time.time()
+    if entry is not None and entry.complete:
+        stale = entry.oldest + _BATCH_TTL_S <= now
+        if stale:
+            _spawn_batch(key, tenant_id, wanted, language, publish_partial=False)
+        return _batch_response(entry.items, entry.oldest, wanted, stale=stale)
+    # El parcial conserva la edad de la fila más antigua que realmente se sirve.
+    items, stamps = _salvaged_items(key, wanted, entry)
+    seed = _BatchEntry(now, items, stamps, False)
     started = inflight or _spawn_batch(
-        key, tenant_id, wanted, language, publish_partial=True,
-        seed_items=merged,
+        key, tenant_id, wanted, language, publish_partial=True, seed=seed,
     )
-    stamps = [ts for ts in (entry[0] if entry is not None else None, salvaged_at)
-              if ts is not None]
     return _batch_response(
-        merged, min(stamps) if stamps else time.time(), wanted,
-        stale=True, pending=started, unavailable=not started and not merged,
+        items, seed.oldest, wanted, stale=True, pending=started, unavailable=not started and not items,
     )
 
 
