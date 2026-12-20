@@ -1074,15 +1074,18 @@ export default async function WatchlistPage({
                             </Suspense>
                         </p>
                     </div>
-                    <nav aria-label={t('watchlist.page.pagesNav')} className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-400 print:hidden">
+                    <nav aria-label={t('watchlist.page.pagesNav')} className="relative flex flex-wrap items-center justify-between gap-2 text-sm text-gray-400 print:hidden">
                         <WatchlistCount symbols={watchlistItems.map((item) => item.symbol)} page={page} totalPages={totalPages} />
                         {/* Ordenar también sin cabeceras de tabla (móvil/tablet con tarjetas): menú de enlaces, sin JS. */}
                         <WatchlistColumnsPicker />
-                        <details className="relative xl:hidden">
+                        {/* En móvil el desplegable se ancla a la fila entera (details
+                            estático + nav relativo): anclado al resumen, con letra
+                            grande su ancho en rem salía por el borde izquierdo. */}
+                        <details className="relative max-sm:static xl:hidden">
                             <summary className="flex min-h-11 cursor-pointer list-none items-center rounded px-2 py-2 text-sm font-medium text-gray-200 hover:text-gray-100">
                                 {t('watchlist.page.sortBy')}: {SORT_LABELS[sort]}{sort !== 'added' && !monitorSortUnavailable ? <span aria-hidden="true" className="text-teal-400"> {dir === 'asc' ? '▲' : '▼'}</span> : null}
                             </summary>
-                            <div className="surface-elevated absolute right-0 z-10 mt-1 min-w-44 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-700/70 bg-surface-1/95 p-1 shadow-xl backdrop-blur-xl">
+                            <div className="surface-elevated absolute right-0 z-10 mt-1 min-w-44 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-700/70 bg-surface-1/95 p-1 shadow-xl backdrop-blur-xl max-sm:inset-x-0 max-sm:min-w-0 max-sm:max-w-none">
                                 {SORT_KEYS.map((key) => (
                                     <Link prefetch={false}
                                         key={key}
