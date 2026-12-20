@@ -110,3 +110,38 @@ describe('/research: clasificación lean y visibles completos', () => {
         expect(mocks.snapshots.mock.calls.length).toBeGreaterThan(before); // modo full: no reutiliza la caché lean
     });
 });
+
+it('oculta el rating derivado de un margen rechazado sin ocultar recomendaciones independientes', async () => {
+    const audited = (rating: string, margin: number, summaryMargin: number | null = null) => ({
+        latest_thesis: {
+            status: 'published', version: 1, created_at: '2026-12-01',
+            rating, margin_of_safety: margin, margin_of_safety_status: 'verified',
+        },
+        model_summary: { status: 'ok', publishable: true },
+        valuation_summary: {
+            status: 'ok', margin_of_safety: summaryMargin, margin_of_safety_status: 'verified',
+        },
+        research_health: { score: 80 },
+    });
+    const snapshots = {
+        CHTR: audited('attractive', 0.96),
+        AMD: audited('expensive', -7.766),
+        ALT: audited('expensive', -7.766, 0.25),
+        OK: audited('attractive', 0.30),
+        REC: audited('hold', 0.96),
+    };
+    mocks.dashboard.mockResolvedValue({
+        companies: Object.keys(snapshots).map(company), thesisTickers: Object.keys(snapshots),
+    });
+    mocks.snapshots.mockResolvedValue({ snapshots, missing: [] });
+    const doc = new DOMParser().parseFromString(await render({ scope: 'all' }), 'text/html');
+    const card = (ticker: string) => doc.querySelector(`a[href="/research/${ticker}"]`)?.closest('li')?.textContent ?? '';
+    expect(card('CHTR')).toContain('Margen no publicado');
+    expect(card('CHTR')).not.toContain('atractiva');
+    expect(card('AMD')).toContain('Margen no publicado');
+    expect(card('AMD')).not.toContain('cara');
+    expect(card('ALT')).toContain('+25,0');
+    expect(card('ALT')).not.toContain('cara');
+    expect(card('OK')).toContain('atractiva');
+    expect(card('REC')).toContain('mantener');
+});
