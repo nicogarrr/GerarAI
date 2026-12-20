@@ -44,6 +44,8 @@ test('objetivos tactiles y reservas en rem, sin px fijos que no escalen', () => 
 
 test('la barra de paginacion envuelve y el menu de ordenar no se sale', () => {
   assert.doesNotMatch(src, /pagesNav'\)\} className="flex flex-nowrap/);
-  assert.equal(src.match(/pagesNav'\)\} className="flex flex-wrap/g)?.length, 2);
+  // La primera barra gano `relative` (ancla del desplegable de ordenar
+  // en movil, #10710): ambas barras envuelven, con o sin relative.
+  assert.equal(src.match(/pagesNav'\)\} className="(?:relative )?flex flex-wrap/g)?.length, 2);
   assert.match(src, /absolute right-0 z-10 mt-1 min-w-44 max-w-\[calc\(100vw-2rem\)\]/);
 });

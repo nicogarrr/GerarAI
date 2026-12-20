@@ -7,12 +7,14 @@ import { describe, expect, it } from 'vitest';
 // línea ocupaba media pantalla); lo que faltaba era que cada celda de
 // métrica pudiera encoger y envolver dentro de su columna: sin min-w-0 el
 // contenido empujaba fuera de la tarjeta y el main (overflow-x-clip) lo
-// cortaba. En xl la tabla queda como antes.
+// cortaba. En xl la tabla queda como antes. Desde la tarjeta compacta
+// <sm (20-dic-2026) las métricas secundarias van `hidden sm:block`: la
+// guardia acepta ambas formas y sigue exigiendo encoger/envolver a todas.
 const page = readFileSync('app/(root)/watchlist/page.tsx', 'utf8');
 
 describe('tarjeta móvil de Watchlist sin desborde', () => {
     it('toda celda de métrica encoge y envuelve bajo xl', () => {
-        const cells = page.match(/<TableCell[^>]*className="block [^"]*"/g) ?? [];
+        const cells = page.match(/<TableCell[^>]*className="(?:block|hidden) [^"]*"/g) ?? [];
         expect(cells.length).toBeGreaterThanOrEqual(10);
         for (const cell of cells) {
             expect(cell, cell).toContain('min-w-0');

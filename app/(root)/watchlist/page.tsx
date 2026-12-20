@@ -21,7 +21,7 @@ import CanonicalCutoffLine from '@/components/common/CanonicalCutoffLine';
 import { priceSessionDate } from '@/lib/market/canonical-cutoff';
 import type { Locale } from '@/lib/i18n/locale';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
-import { BarChart3, Eye, LayoutList, Newspaper, TrendingUp, TrendingDown } from 'lucide-react';
+import { BarChart3, ChevronRight, Eye, LayoutList, Newspaper, TrendingUp, TrendingDown } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import { WatchlistMembership, WatchlistEntry, WatchlistCount } from '@/components/watchlist/WatchlistMembership';
@@ -867,6 +867,16 @@ export default async function WatchlistPage({
             {reason ? <InfoTip label={spokenNA} align="end" className="-my-2"><p>{reason}</p></InfoTip> : null}
         </span>
     );
+    // En móvil estrecho (<sm) el motivo del N/D esencial va en llano y
+    // visible, sin depender del toque en la (i): es la respuesta a «¿por
+    // qué no hay precio/valor justo?» y la tarjeta compacta tiene sitio
+    // para esa frase. Desde sm, N/D corto + (i) como siempre.
+    const emptyCellPlainOnMobile = (reason?: string | null): ReactNode => (
+        <>
+            <span className="hidden sm:inline">{emptyCell(reason)}</span>
+            <span className="block font-sans text-sm font-normal leading-snug text-gray-400 sm:hidden">{reason ?? NA}</span>
+        </>
+    );
     const noQuoteReason = (stock: WatchlistStock): string =>
         stock.timedOut ? t('watchlist.page.noDataTimedOut') : stock.quoteTimedOut ? t('watchlist.page.noDataQuoteTimedOut') : t('watchlist.page.noData');
 
@@ -893,7 +903,7 @@ export default async function WatchlistPage({
                 </div>
             </TableCell>
             {Array.from({ length: 10 }, (_, i) => (
-                <TableCell key={i} aria-busy="true" className="block min-w-0 max-xl:wrap-anywhere h-14 xl:table-cell">
+                <TableCell key={i} aria-busy="true" className={i < 3 ? `block min-w-0 max-xl:wrap-anywhere h-14 xl:table-cell${i === 1 ? ' max-sm:order-3 max-sm:col-span-2' : i === 2 ? ' max-sm:order-2' : ''}` : 'hidden min-w-0 max-xl:wrap-anywhere h-14 sm:block xl:table-cell'}>
                     <span aria-hidden="true" className="block h-4 w-2/3 rounded bg-gray-800 xl:ml-auto" />
                 </TableCell>
             ))}
@@ -1107,7 +1117,14 @@ export default async function WatchlistPage({
                         A 820-1280px la tabla de 6 columnas (~805px de mínimo) no cabe
                         en el contenido con el menú lateral y salía cortada con un
                         scroll horizontal sin indicio (QA 2026-10-19, tablet 820px). */}
-                    {/* Una sola tabla responsiva (mismo patrón que PositionsTable y
+                    {/* En móvil estrecho (<sm, 360-390 px) la tarjeta se queda con
+                        lo esencial: empresa + estado de la tesis, precio/fecha y
+                        cambio en una fila, y valor justo (o su motivo en llano) a
+                        ancho completo; 1M/1A/52s/cap/PER/analistas/resultados se
+                        ocultan solo ahí (hidden sm:block) y viven en la ficha a
+                        un toque. Antes las 10 métricas apiladas daban tarjetas de
+                        media pantalla (Watchlist 4/10 en la pasada móvil).
+                        Una sola tabla responsiva (mismo patrón que PositionsTable y
                         screener): debajo de xl cada fila es una tarjeta apilada con las
                         métricas etiquetadas (span xl:hidden); desde xl, tabla completa
                         con cabeceras ordenables. Antes se pintaban DOS árboles por fila
@@ -1222,6 +1239,7 @@ export default async function WatchlistPage({
                                                             title={stock.name}
                                                         >
                                                             {stock.name.trim() ? stock.name : stock.symbol}
+                                                            <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-gray-500 sm:hidden" />
                                                         </Link>
                                                     </div>
                                                     {/* La fecha del cierre va una vez, junto al
@@ -1231,7 +1249,7 @@ export default async function WatchlistPage({
                                                     <p className="text-sm text-gray-400">
                                                         {stock.name.trim() && stock.name.trim() !== stock.symbol ? stock.symbol : null}{stock.exchange ? `${stock.name.trim() && stock.name.trim() !== stock.symbol ? ' · ' : ''}${stock.exchange}` : null}
                                                     </p>
-                                                    ) : null}<TrackedAnalysisStatus analysis={stock.analysis} locale={locale} /><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense><Suspense fallback={null}><PortfolioWeightBadge userId={userId} symbol={stock.symbol} /></Suspense>{notFoundBadge(stock)}
+                                                    ) : null}<TrackedAnalysisStatus analysis={stock.analysis} locale={locale} />{notFoundBadge(stock)}<span className="hidden sm:contents"><Suspense fallback={null}><DcaBadgeStream promise={dcaPromise} symbol={stock.symbol.trim().toUpperCase()} /></Suspense><Suspense fallback={null}><PortfolioWeightBadge userId={userId} symbol={stock.symbol} /></Suspense>
                                                     {monitorEl(data => {
                                                         const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
                                                         const { monitor } = monitored;
@@ -1262,7 +1280,7 @@ export default async function WatchlistPage({
                                                             {tag.days === 0 ? t('watchlist.page.overview.earningsToday') : tag.days === 1 ? t('watchlist.page.overview.earningsTomorrow') : t('watchlist.page.overview.earningsInDays', { days: tag.days })}
                                                         </Badge>
                                                     ) : null)}</>;
-                                                    })}
+                                                    })}</span>
                                                 </div>
                                             </div>
                                             {/* Acciones: UN solo botón por fila (auditoría 5,
@@ -1288,7 +1306,7 @@ export default async function WatchlistPage({
                                         </TableCell>
                                         <TableCell data-col="price" className="block min-w-0 max-xl:wrap-anywhere font-mono text-lg font-semibold text-gray-100 xl:table-cell xl:text-right">
                                             <span className="block font-sans text-sm font-normal text-gray-400 xl:hidden">{t('watchlist.page.sort.price')}</span>
-                                            {stock.price === null || !Number.isFinite(stock.price) || stock.price <= 0 ? emptyCell(noQuoteReason(stock)) : (
+                                            {stock.price === null || !Number.isFinite(stock.price) || stock.price <= 0 ? emptyCellPlainOnMobile(noQuoteReason(stock)) : (
                                                 <span title={[priceSourceLabel(stock.priceSource), stock.priceKind === 'close' && stock.priceAsOf ? formatMarketDate(stock.priceAsOf) : null, stock.previousClose !== null && stock.previousClose !== undefined && Number.isFinite(stock.previousClose) ? `${t('research.headerQuote.previousClose')}: ${formatPriceCell(stock.previousClose, stock.currency)}` : null].filter(Boolean).join(' · ') || undefined}>{formatPriceCell(stock.price, stock.currency)}</span>
                                             )}
                                             {(() => {
@@ -1335,9 +1353,9 @@ export default async function WatchlistPage({
                                             const extremeDetail = extremeSide && reading.value !== null && ratioText
                                                 ? `${formatPriceCell(reading.value, reading.currency)} · ${ratioText}× · ${t('watchlist.page.fairValue.extreme')}` : null;
                                             const detail = [extremeDetail, reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;
-                                            return <TableCell data-col="fairValue" data-testid="watchlist-fair-value" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-100 xl:table-cell xl:text-right" title={detail}>
+                                            return <TableCell data-col="fairValue" data-testid="watchlist-fair-value" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-100 max-sm:order-3 max-sm:col-span-2 xl:table-cell xl:text-right" title={detail}>
                                                 <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span>
-                                                {reading.value === null ? emptyCell(data.unavailable && !monitored.monitor ? t('watchlist.page.overview.unavailable') : reading.reason ?? t('watchlist.page.fairValue.none')) : <>
+                                                {reading.value === null ? emptyCellPlainOnMobile(data.unavailable && !monitored.monitor ? t('watchlist.page.overview.unavailable') : reading.reason ?? t('watchlist.page.fairValue.none')) : <>
                                                     {extremeSide ? <span data-testid="watchlist-fair-value-capped" className="font-normal text-gray-400">{extremeSide === 'above' ? `>${formatNumber(5, { maximumFractionDigits: 0 })}×` : `<${formatNumber(0.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`}</span>
                                                         : <span className="font-semibold">{formatPriceCell(reading.value, reading.currency)}</span>}
                                                     {extremeDetail ? <span className="sr-only">{extremeDetail}</span> : null}
@@ -1348,8 +1366,8 @@ export default async function WatchlistPage({
                                                     </span>
                                                 </>}
                                             </TableCell>;
-                                        }, <TableCell data-col="fairValue" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>)}
-                                        <TableCell data-col="change" className="block min-w-0 max-xl:wrap-anywhere text-base xl:table-cell xl:text-right">
+                                        }, <TableCell data-col="fairValue" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 max-sm:order-3 max-sm:col-span-2 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>)}
+                                        <TableCell data-col="change" className="block min-w-0 max-xl:wrap-anywhere text-base max-sm:order-2 xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.change')}</span>
                                             {stock.changePercent === null || !Number.isFinite(stock.changePercent) || stock.changePercent < -100 ? (
                                                 <span className="font-mono text-base">{emptyCell(noQuoteReason(stock))}</span>
@@ -1390,7 +1408,7 @@ export default async function WatchlistPage({
                                                 <TableCell
                                                     data-col={which === '1m' ? 'ret1m' : 'ret1y'}
                                                     data-testid={`watchlist-ret-${which}`}
-                                                    className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-200 xl:table-cell xl:text-right"
+                                                    className="hidden min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-200 sm:block xl:table-cell xl:text-right"
                                                     title={value === null ? (monitorDown ? t('watchlist.page.monitorCellUnavailable') : t('watchlist.page.retNoData')) : metricTitle}
                                                 >
                                                     <span className="block font-sans text-sm text-gray-400 xl:hidden">{label}</span>
@@ -1404,7 +1422,7 @@ export default async function WatchlistPage({
                                             return <>
                                                 {periodCell('1m', t('watchlist.page.ret1mLabel'), t('watchlist.page.ret1mTitle'), ret1m)}
                                                 {periodCell('1y', t('watchlist.page.ret1yLabel'), t('watchlist.page.ret1yTitle'), ret1y)}
-                                                <TableCell data-col="range52w" data-testid="watchlist-range-52w" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-200 xl:table-cell xl:text-right" title={rangeTooShort && rangeSessions !== null ? t('watchlist.page.range52wShortSessions', { sessions: rangeSessions }) : monitorDown ? t('watchlist.page.monitorCellUnavailable') : rangeTitle}>
+                                                <TableCell data-col="range52w" data-testid="watchlist-range-52w" className="hidden min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-200 sm:block xl:table-cell xl:text-right" title={rangeTooShort && rangeSessions !== null ? t('watchlist.page.range52wShortSessions', { sessions: rangeSessions }) : monitorDown ? t('watchlist.page.monitorCellUnavailable') : rangeTitle}>
                                                     <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.range52wLabel')}</span>
                                                     {rangeTooShort || (distance.fromHighPct === null && distance.fromLowPct === null) ? emptyCell(rangeTooShort && rangeSessions !== null ? t('watchlist.page.range52wShortSessions', { sessions: rangeSessions }) : monitorDown ? t('watchlist.page.monitorCellUnavailable') : t('watchlist.page.range52wNoData')) : (
                                                         <span className="block space-y-0.5">
@@ -1415,16 +1433,16 @@ export default async function WatchlistPage({
                                                 </TableCell>
                                             </>;
                                         }, <>
-                                            <TableCell data-col="ret1m" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.ret1mLabel')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>
-                                            <TableCell data-col="ret1y" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.ret1yLabel')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>
-                                            <TableCell data-col="range52w" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.range52wLabel')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>
+                                            <TableCell data-col="ret1m" className="hidden min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 sm:block xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.ret1mLabel')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>
+                                            <TableCell data-col="ret1y" className="hidden min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 sm:block xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.ret1yLabel')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>
+                                            <TableCell data-col="range52w" className="hidden min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 sm:block xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.range52wLabel')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>
                                         </>)}
-                                        {hideMarketCap ? null : <TableCell data-col="marketCap" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-200 xl:table-cell xl:text-right" title={stock.marketCap === null && stock.metricsNotApplicable && !stock.metricsReadFailed ? t('watchlist.page.noMetricsTitle') : undefined}>
+                                        {hideMarketCap ? null : <TableCell data-col="marketCap" className="hidden min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-200 sm:block xl:table-cell xl:text-right" title={stock.marketCap === null && stock.metricsNotApplicable && !stock.metricsReadFailed ? t('watchlist.page.noMetricsTitle') : undefined}>
                                             <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.marketCap')}</span>
                                             {stock.marketCap !== null ? formatMarketCap(stock.marketCap, stock.marketCapCurrency ?? stock.currency) : emptyCell((() => { const r = marketCapGapReason(stock); return r ? MARKET_CAP_GAP_TEXT[r] : null; })())}{stock.marketCap !== null && stock.marketCapDerived ? <span className="ml-1 font-sans text-sm text-gray-400">· {t('watchlist.page.derived')}</span> : null}
                                             {stock.marketCap !== null && stock.marketCapAsOf ? <span className="font-sans text-sm text-gray-400"> · {t('watchlist.page.capAsOf', { date: formatMarketDate(stock.marketCapAsOf) })}</span> : null}
                                         </TableCell>}
-                                        {hidePe ? null : <TableCell data-col="pe" className="block min-w-0 max-xl:wrap-anywhere text-base xl:table-cell xl:text-right">
+                                        {hidePe ? null : <TableCell data-col="pe" className="hidden min-w-0 max-xl:wrap-anywhere text-base sm:block xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden">{stock.peKind === 'fy' ? t('watchlist.page.peFy') : t('watchlist.page.peTtm')}</span>
                                             {stock.peRatio !== null && stock.peRatio !== undefined && Number.isFinite(stock.peRatio) && stock.peRatio > 0 ? (
                                                 // F144: sin semáforo. Los umbrales <15/<25 eran
@@ -1448,7 +1466,7 @@ export default async function WatchlistPage({
                                                 </span>
                                             )}
                                         </TableCell>}
-                                        <TableCell data-col="analyst" className="block min-w-0 max-xl:wrap-anywhere text-base xl:table-cell xl:text-right">
+                                        <TableCell data-col="analyst" className="hidden min-w-0 max-xl:wrap-anywhere text-base sm:block xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden" title={t('watchlist.page.analystTitle')}>{t('watchlist.page.analystTarget')}</span>
                                             <Suspense fallback={<span className="inline-block min-h-5" role="status" aria-busy="true" aria-label={t('ui.analystTargets.loading', { symbol: stock.symbol })}><span aria-hidden="true" className="block h-4 w-16 animate-pulse rounded bg-gray-800 xl:ml-auto" /></span>}>
                                                 <AnalystTargetStream promise={fxPromise} stock={stock} />
@@ -1459,11 +1477,11 @@ export default async function WatchlistPage({
                                             // P2-12: la celda dice la fecha o «Sin fecha»/N/D; la
                                             // explicación larga vive en el title.
                                             const earningsDetail = monitored.monitor?.next_earnings_source ?? earningsDetailFor(data) ?? undefined;
-                                            return <TableCell data-col="earnings" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-200 xl:table-cell xl:text-right" title={earningsDetail}>
+                                            return <TableCell data-col="earnings" className="hidden min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-200 sm:block xl:table-cell xl:text-right" title={earningsDetail}>
                                                 <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.earnings')}</span>
                                                 {monitored.monitor?.next_earnings_date ? formatMarketDate(monitored.monitor.next_earnings_date) : emptyCell(earningsReadOk(data) ? t('watchlist.page.earningsNoDate') : earningsDetail ?? null)}
                                             </TableCell>;
-                                        }, <TableCell data-col="earnings" className="block min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.earnings')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>)}
+                                        }, <TableCell data-col="earnings" className="hidden min-w-0 max-xl:wrap-anywhere font-mono text-base text-gray-300 sm:block xl:table-cell xl:text-right" aria-busy="true"><span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.earnings')}</span><span aria-hidden="true" className="text-gray-600">—</span></TableCell>)}
 
                                     </WatchlistEntry>
                                 )))}
