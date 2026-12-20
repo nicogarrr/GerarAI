@@ -93,3 +93,20 @@ test('Yahoo exact candle date survives mapping without borrowing another series'
     assert.equal(mapBackendYahooQuote({ c: 19.75, cd: '2026-10-16' }, now('2026-10-21T15:00:00Z')), null);
     assert.ok(mapBackendYahooQuote({ c: 19.75, cd: '2026-10-19' }, now('2026-10-21T15:00:00Z')));
 });
+
+test('cotizaciones: precio cero/negativo no se publica aunque el otro cierre sea válido', () => {
+    const clock = now('2026-09-30T15:00:00Z');
+    const stamp = t('2026-09-30T14:55:00Z');
+    for (const map of [sanitizeFinnhubQuote, mapBackendYahooQuote]) {
+        for (const invalid of [0, -1, Infinity, NaN]) {
+            const previousOnly = map({ c: invalid, pc: 99, t: stamp }, clock);
+            assert.equal(previousOnly?.c, null);
+            assert.equal(previousOnly?.pc, 99);
+            const currentOnly = map({ c: 100, pc: invalid, t: stamp }, clock);
+            assert.equal(currentOnly?.c, 100);
+            assert.equal(currentOnly?.pc, null);
+            assert.equal(currentOnly?.dp, null);
+            assert.equal(map({ c: invalid, pc: invalid, t: stamp }, clock), null);
+        }
+    }
+});
