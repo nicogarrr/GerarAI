@@ -64,10 +64,24 @@ describe('PlanView: missing_fx y Cash en es-ES', () => {
 });
 
 describe('PlanView: suma neta de Desviaciones visible', () => {
+    it('no presenta el 100 % de un subconjunto como reconciliación con FX incompleto', () => {
+        const text = render({
+            ...drift,
+            portfolio_value_base: 1000,
+            cash_base: 300,
+            current_weights: { 'ticker:MSFT': 70, 'asset_class:Cash': 30 },
+        });
+        expect(text).toContain('Sugerencias bloqueadas (cobertura parcial)');
+        expect(text).toContain('Peso actual (neto)');
+        expect(text).not.toContain('Suma de pesos netos');
+    });
+
     it('posiciones más caja/deuda suman el 100 % neto y se declara', () => {
         const text = render({
             ...drift,
             status: 'ok',
+            missing_fx: [],
+            suggestions_blocked: false,
             current_weights: { 'ticker:AAPL': 70, 'ticker:MSFT': 40, 'asset_class:Cash': -10 },
         });
         expect(text).toContain('Suma de pesos netos (posiciones + caja/deuda)');

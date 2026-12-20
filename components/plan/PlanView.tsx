@@ -546,6 +546,8 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 // patrimonio neto. Sin la suma, «Peso actual (neto)» no
                 // cuadraba a ojo con Cartera (base bruta sin caja) y la
                 // caja/deuda quedaba escondida en el detalle genérico.
+                // Con FX pendiente esos pesos se normalizan sobre el subconjunto valorado.
+                if (initialDrift?.status !== 'ok') return null;
                 const weights = initialDrift?.current_weights;
                 if (!weights || typeof weights !== 'object' || Array.isArray(weights)) return null;
                 const entries = Object.entries(weights as Record<string, unknown>)
