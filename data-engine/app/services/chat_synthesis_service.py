@@ -1658,7 +1658,7 @@ class ChatSynthesisService:
         # Mismo control de presupuesto que la ruta estructurada: sin saldo
         # NO hay primera llamada (antes solo se comprobaba el reintento).
         if db is not None and not budget.can_spend(db, 0.02):
-            return self._general_fallback(baseline, reason="budget_exhausted")
+            return self._general_fallback(baseline, reason="budget_exhausted", question=question)
         request = LLMRequest(
             messages=[
                 Message("system", get_prompt("chat_general", allow_remote=False).text),
@@ -1927,7 +1927,14 @@ class ChatSynthesisService:
             and source.get("type") == "knowledge_chunk"
             and str(source.get("text") or "").strip()
         ][:3]
-        if not data_sources and rag_sources and not _casual_social(question or ""):
+        # Una carta o un fragmento recuperado por similitud no acredita
+        # qué documento oficial está indexado ni a qué emisor pertenece.
+        official_request = bool(re.search(
+            r"\b(?:documentos?|informes?|comunicados?)\s+oficial(?:es)?\b"
+            r"|\bofficial\s+(?:documents?|filings?|reports?|releases?)\b",
+            question or "", re.I,
+        ))
+        if not data_sources and rag_sources and not official_request and not _casual_social(question or ""):
             fragments = []
             for source in rag_sources:
                 label = str(source.get("title") or "").strip()
@@ -1975,7 +1982,12 @@ class ChatSynthesisService:
         # Respuesta honesta y en tono, sin cifras y sin modelo. Las preguntas
         # con qué/cómo/cuánto ("¿Qué tal está el mercado?") conservan la
         # negativa de datos del contrato cerebro-det (2026-11-08).
-        if question is not None and _casual_social(question):
+        if official_request:
+            answer = (
+                f"I could not verify the requested official document, its link and date. {nd}"
+                if en else f"No he podido verificar el documento oficial pedido, su enlace ni su fecha. {nd}"
+            )
+        elif question is not None and _casual_social(question):
             answer = (
                 f"Right now I can't write that answer: {missing} is missing. "
                 "I can still show you your saved company and portfolio data if you ask."

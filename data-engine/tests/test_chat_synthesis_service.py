@@ -401,3 +401,24 @@ def test_structured_financial_fact_does_not_need_free_text_and_preserves_scale()
     ))
     assert result.model == 'stub-model', result.llm_trace
     assert result.llm_trace['citation_verification'] is True
+
+
+@pytest.mark.parametrize("reason", ["ungrounded", "provider_or_guard_failure", "budget_exhausted"])
+def test_official_document_request_does_not_use_generic_library_fallback(reason):
+    baseline = ChatResponse(answer="", sources=[{
+        "type": "knowledge_chunk", "id": 42, "title": "Synthetic other company", "text": "Unrelated excerpt.",
+    }])
+    result = ChatSynthesisService._general_fallback(
+        baseline, reason=reason,
+        question="Para MSFT: ¿cuál es el último documento oficial que tienes indexado? Cita el enlace y su fecha.",
+    )
+    assert result.sources == []
+    assert "Unrelated excerpt" not in result.answer
+    assert "N/D" in result.answer
+    assert "Dime una empresa" not in result.answer
+
+    generic = ChatSynthesisService._general_fallback(
+        baseline, reason=reason, question="¿Qué enseñan las cartas de inversores sobre diversificación?",
+    )
+    assert generic.sources == baseline.sources
+    assert "Unrelated excerpt" in generic.answer
