@@ -117,6 +117,33 @@ describe('AnalystTargetLine: reintento tras timeout o error (A11, cartera)', () 
         expect(second.container.textContent).toContain('1.000,00');
     });
 
+    it('sin cobertura: N/D con motivo visible en cartera y sin reintento', async () => {
+        // El motivo solo vivía en el title (invisible en móvil): sin
+        // cobertura, no-equity y sin listado se leían como el mismo N/D.
+        mocked.mockResolvedValueOnce({
+            'ASTS:ASTS': { ...value, status: 'empty', mean: null, noteCode: 'no_targets' },
+        });
+        const { container } = render(<AnalystTargetLine symbol="ASTS" quoteSymbol="ASTS" currency="USD" referencePrice={800} />);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(container.textContent).toContain('N/D');
+        expect(container.textContent).toContain('No hay precios objetivo por analista para este valor.');
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    });
+
+    it('sin listado verificado: motivo distinguible y sin reintento', async () => {
+        mocked.mockResolvedValueOnce({
+            'ASTS:ASTS': { ...value, status: 'empty', mean: null, noteCode: 'no_listing' },
+        });
+        const { container } = render(<AnalystTargetLine symbol="ASTS" quoteSymbol="ASTS" currency="USD" referencePrice={800} />);
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(100);
+        });
+        expect(container.textContent).toContain('Sin listado verificado');
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    });
+
     it('sin dato (no hay consenso) sigue siendo N/D sin botón de reintento', async () => {
         // Sin consenso no hay nada que reintentar: el N/D es el dato.
         mocked.mockResolvedValueOnce({ 'ASTS:ASTS': { ...value, mean: null } });
