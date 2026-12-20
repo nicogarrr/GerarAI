@@ -65,16 +65,21 @@ def test_registrado_en_dramatiq_app():
     assert w.broker.get_declared_actors() >= {"evaluar_holdout_lab", "ejecutar_lote_lab"}
 
 
-def test_lote_flag_apagado_no_toca_sesion(monkeypatch):
+def test_lote_sin_flag_corre_igual_que_el_manual(monkeypatch, db):
+    # Regresion: el flag nace a 0 en compose y solo gateaba la corrida
+    # programada, asi que Estrategia nunca tenia veredicto salvo clic.
+    from app.services import strategy_lab_runner as runner
     monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
-    monkeypatch.setattr(a, "_session", lambda *x: (_ for _ in ()).throw(AssertionError("sin sesion")))
+    monkeypatch.setattr(runner, "ejecutar_lote",
+                        lambda d, t: {"estado": "ok", "veredictos": [{"estrategia": "a"}]})
     out = a.ejecutar_lote_lab.fn(tenant_id=7, user_id="u1")
-    assert out == {"estado": "desactivada", "actor": "ejecutar_lote_lab", "tenant_id": 7}
+    assert out == {"estado": "ok", "faltan": [], "veredictos": 1,
+                   "actor": "ejecutar_lote_lab", "tenant_id": 7}
+    assert db.seen == ["closed"]
 
 
 def test_lote_ok_resume_veredictos(monkeypatch, db):
     from app.services import strategy_lab_runner as runner
-    monkeypatch.setenv("CAVAAI_ENABLE_STRATEGY_LAB", "1")
     monkeypatch.setattr(runner, "ejecutar_lote",
                         lambda d, t: {"estado": "ok", "veredictos": [{"estrategia": "a"}, {"estrategia": "b"}]})
     out = a.ejecutar_lote_lab.fn(tenant_id=7, user_id="u1")
@@ -85,7 +90,6 @@ def test_lote_ok_resume_veredictos(monkeypatch, db):
 
 def test_lote_datos_pendientes_no_escribe(monkeypatch, db):
     from app.services import strategy_lab_runner as runner
-    monkeypatch.setenv("CAVAAI_ENABLE_STRATEGY_LAB", "1")
     monkeypatch.setattr(runner, "ejecutar_lote",
                         lambda d, t: {"estado": "datos_pendientes", "faltan": ["DTB3"], "veredictos": []})
     out = a.ejecutar_lote_lab.fn(tenant_id=7)

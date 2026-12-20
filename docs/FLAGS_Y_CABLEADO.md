@@ -102,7 +102,7 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 | `PUBLIC_CONTRACTS_TED_ENABLED` | TED no publica fin de contrato fiable ni proveedor en oportunidades; solo lo consume un script. |
 | `GERARAI_SOURCE_CONTRAST_ALERTS` | Persiste alertas de discrepancia: comportamiento nuevo, encender tras medir volumen. |
 | `CAVAAI_ENABLE_DEEP_PRICE_BACKFILL` | Backfill Yahoo de 2 años: riesgo ToS pendiente de decisión. |
-| `CAVAAI_ENABLE_STRATEGY_LAB` | Compose inyecta `0` por defecto. Activar con `1` permite crear prerregistros y ejecutar el lote semanal (programador y trabajador). Las lecturas y la auditoría manual (`POST /runs`) del usuario autenticado no dependen de la variable. Si faltan series, la auditoría devuelve `datos_pendientes`. |
+| `CAVAAI_ENABLE_STRATEGY_LAB` | Compose inyecta `0` por defecto. Solo gatea crear prerregistros. Las lecturas, la auditoría manual (`POST /runs`) y el lote semanal programado no dependen de la variable (con el flag a 0 el lote nunca corría y Estrategia quedaba sin veredicto salvo clic). Los 7 ETF del panel se ingieren a diario solo para tenants con clave Tiingo BYOK; sin clave la página declara el motivo y las series rezagadas. Si faltan series, la auditoría devuelve `datos_pendientes`. |
 | `ERROR_WATCHER_ENABLED`, `ERROR_WATCHER_AUTOFIX_ENABLED` | Avisos por Telegram al propietario y autoarreglo: decisión operativa. Las retenciones ya corren en simulacro (arriba); salir del dry-run sigue siendo decisión del operador. |
 | `NEW_ACCOUNT_QUOTA_ENABLED` + `ALLOW_AUTO_APPROVE` | Autoaprobación de cuentas: decisión de seguridad del dueño, se activan juntas. |
 | `ANALYST_CONSENSUS_OPEN_TO_ALL` | Licencia Finnhub gratuita de uso personal: solo con licencia comercial. |
@@ -159,7 +159,7 @@ analítica agregada, `ACCESS_REQUEST_TTL_ENABLED`, `PRICING_PAGE_ENABLED`,
 `BILLING_ENABLED`, `PLAN_CURRENCY_ENFORCED`, `GERARAI_PAID_THESES_ENABLED`),
 operación (`ERROR_WATCHER_*`, retenciones fuera de dry-run,
 `SEC_DOCUMENT_JOBS_ENABLED` por bloqueo SEC de la IP, `IBKR_DEDICATED_SYNC_ENABLED`,
-`CAVAAI_ENABLE_STRATEGY_LAB` lote semanal, `GERARAI_SOURCE_CONTRAST_ALERTS`)
+`CAVAAI_ENABLE_STRATEGY_LAB` solo prerregistros, `GERARAI_SOURCE_CONTRAST_ALERTS`)
 y sin superficie completa (`PUBLIC_DEALS_ENABLED`, `GERARAI_ESMA_FIRDS_ENABLED`,
 `GERARAI_FR_INPI_ENABLED`, `PUBLIC_CONTRACTS_TED_ENABLED`, `PASSKEYS_ENABLED` sin código).
 `SESSION_BRIEFINGS_ENABLED` ya va forzado en el swap de la VM y con

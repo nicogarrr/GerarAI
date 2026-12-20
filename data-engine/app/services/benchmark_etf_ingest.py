@@ -17,10 +17,13 @@ Fuentes y licencia (cada fila lleva su fuente):
 ingesta de Yahoo: aqui SPY no se toca. Estos datos son de uso personal: no
 se sirven a otros tenants. Sin escritura si falla una validacion (todo o
 nada). DTB3 no necesita clave ni tenant: su actor diario
-(``ingest_dtb3_daily``, programado en el scheduler) la mantiene al dia;
-los ETFs Tiingo siguen siendo manuales con la clave BYOK del tenant.
-Antes DTB3 solo corria si alguien encolaba el actor de ETFs a mano, y el
-panel del Strategy Lab se quedaba sin la serie aunque los 8 ETF estuvieran.
+(``ingest_dtb3_daily``, programado en el scheduler) la mantiene al dia.
+Los ETFs Tiingo tambien van programados a diario, pero solo para los
+tenants con clave BYOK guardada (``tenants_con_clave_tiingo``): sin clave
+no se llama a Tiingo ni se cae a una clave de plataforma, y la pagina de
+Estrategia declara ese motivo en vez de enseñar series viejas como si
+fueran de hoy. Antes los ETFs solo entraban si alguien encolaba el actor
+a mano, y el panel se quedaba 13 dias atras sin que nadie lo dijera.
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.benchmark_price import BenchmarkPrice
+from app.models.entities import TenantProviderSettings
 from app.services.provider_catalog import DATA_PROVIDER_CATALOG
 from app.services.tenant_provider_settings_service import resolve_provider_key
 
@@ -290,6 +294,37 @@ def ingest_dtb3(
     for rep in reports:
         rep["days_without_value"] = missing
     return {"status": "ok", "series": reports, "errors": []}
+
+
+def tenants_con_clave_tiingo(db: Session) -> list[int]:
+    """Tenants con clave Tiingo guardada (sin descifrarla ni exponerla).
+
+    El scheduler diario de ETFs solo encola para ellos: encolar para
+    todos haria fallar a diario a quien no tiene clave y taparia el
+    motivo real de unas series rezagadas.
+    """
+    return list(db.scalars(
+        select(TenantProviderSettings.tenant_id)
+        .where(TenantProviderSettings.provider_id == "tiingo",
+               TenantProviderSettings.api_key_ciphertext.isnot(None))
+        .order_by(TenantProviderSettings.tenant_id)
+        # Sin contexto de tenant (scheduler): lectura global explicita,
+        # como tenant_contexts; solo salen ids, nunca claves.
+        .execution_options(include_all_tenants=True)
+    ))
+
+
+def tenant_tiene_clave_tiingo(db: Session, tenant_id: int | None) -> bool:
+    """Si este tenant tiene clave Tiingo guardada (solo presencia)."""
+    if tenant_id is None:
+        return False
+    return db.scalar(
+        select(TenantProviderSettings.id)
+        .where(TenantProviderSettings.tenant_id == tenant_id,
+               TenantProviderSettings.provider_id == "tiingo",
+               TenantProviderSettings.api_key_ciphertext.isnot(None))
+        .limit(1)
+    ) is not None
 
 
 def ingest_benchmark_series(

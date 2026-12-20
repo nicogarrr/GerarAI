@@ -343,3 +343,21 @@ def test_ingest_dtb3_vacia_es_error_declarado(db):
     with pytest.raises(svc.EmptySeriesError):
         svc.ingest_dtb3(db, fred_fetcher=lambda start: ([], 5), today=TODAY)
     assert _all(db) == {}
+
+
+def test_tenants_con_clave_tiingo_solo_presencia_sin_descifrar(db):
+    from app.models.entities import TenantProviderSettings
+
+    db.add_all([
+        TenantProviderSettings(tenant_id=7, provider_id="tiingo",
+                               api_key_ciphertext="cifrado", api_key_last4="0001"),
+        TenantProviderSettings(tenant_id=8, provider_id="tiingo",
+                               api_key_ciphertext=None),
+        TenantProviderSettings(tenant_id=9, provider_id="finnhub",
+                               api_key_ciphertext="cifrado"),
+    ])
+    db.commit()
+    assert svc.tenants_con_clave_tiingo(db) == [7]
+    assert svc.tenant_tiene_clave_tiingo(db, 7) is True
+    assert svc.tenant_tiene_clave_tiingo(db, 8) is False
+    assert svc.tenant_tiene_clave_tiingo(db, None) is False

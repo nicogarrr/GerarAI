@@ -244,15 +244,21 @@ export function parseStrategyRunAvailability(payload: unknown): boolean | null {
     return boolOrNull(rec(payload)?.puede_ejecutar);
 }
 
-/** Estado del panel de datos cuando aún no hay veredictos: distingue
- * «faltan series» de «datos listos, auditoría sin correr». Null si el
- * payload no lo trae o no es fiable (la página cae al vacío genérico). */
+/** Estado del panel de datos, con o sin veredictos: distingue «faltan
+ * series» de «datos listos, auditoría sin correr» y declara la frescura
+ * (última sesión común, series rezagadas y si los ETF se actualizan
+ * solos). Null si el payload no lo trae o no es fiable. */
 export type StrategyPanel = {
     ready: boolean;
     missing: string[];
     commonSessions: number | null;
     from: string | null;
     to: string | null;
+    /** ETF cuya última sesión queda >7 días tras la serie más fresca. */
+    lagging: string[];
+    /** 'programada' con clave Tiingo del tenant; 'sin_clave_tiingo' si
+     * nadie actualiza los ETF; null si el servidor no lo declara. */
+    etfUpdate: 'programada' | 'sin_clave_tiingo' | null;
 };
 
 export function parseStrategyPanel(payload: unknown): StrategyPanel | null {
@@ -269,5 +275,11 @@ export function parseStrategyPanel(payload: unknown): StrategyPanel | null {
         commonSessions: sessions !== null && sessions >= 0 ? Math.trunc(sessions) : null,
         from: strOrNull(panel.desde),
         to: strOrNull(panel.hasta),
+        lagging: Array.isArray(panel.rezagadas)
+            ? panel.rezagadas.filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+            : [],
+        etfUpdate: panel.actualizacion_etf === 'programada' || panel.actualizacion_etf === 'sin_clave_tiingo'
+            ? panel.actualizacion_etf
+            : null,
     };
 }

@@ -72,9 +72,9 @@ export default async function EstrategiasPage() {
         })
         : null;
     // Qué falta y cuándo: sin veredictos no basta «datos listos». Se dice
-    // el paso que falta (ejecutar la auditoría con pre-registro; no hay
-    // corrida programada, así que no se promete fecha), la última sesión
-    // común y su frescura. Nunca se inventa un veredicto ni una fecha.
+    // el paso que falta, que la auditoría se repite sola cada semana,
+    // la última sesión común y su frescura con motivo si va rezagada.
+    // Nunca se inventa un veredicto ni una fecha.
     const lastSessionAge = (() => {
         if (!panel?.to || !/^\d{4}-\d{2}-\d{2}$/.test(panel.to)) return null;
         const days = Math.floor((Date.now() - Date.parse(`${panel.to}T00:00:00Z`)) / 86_400_000);
@@ -84,6 +84,31 @@ export default async function EstrategiasPage() {
             : t('propicks.audit.emptyAgeDays', { days: f.formatNumber(days) });
     })();
     const runAvailabilityMessage = runAvailability === null ? t('propicks.audit.runUnknown') : null;
+    // Frescura con motivo: si la última sesión común tiene más de una
+    // semana, se nombran las series rezagadas y por qué no entran datos
+    // nuevos (sin clave Tiingo nadie actualiza los 7 ETF; con clave la
+    // ingesta diaria está programada y el retraso es de la fuente).
+    // Sin esto, series hasta el 7 dic se leían como «la página está
+    // vieja» sin ninguna acción posible.
+    const panelAgeDays = (() => {
+        if (!panel?.to || !/^\d{4}-\d{2}-\d{2}$/.test(panel.to)) return null;
+        const days = Math.floor((Date.now() - Date.parse(`${panel.to}T00:00:00Z`)) / 86_400_000);
+        return Number.isFinite(days) && days >= 0 ? days : null;
+    })();
+    const staleNote = panelAgeDays !== null && panelAgeDays > 7 && panel?.to ? (
+        <p className="mt-1 text-balance text-sm text-zinc-400" data-testid="strategy-stale-note">
+            {t('propicks.audit.staleData', {
+                date: f.formatMarketDate(panel.to),
+                days: f.formatNumber(panelAgeDays),
+                series: panel.lagging.length ? panel.lagging.join(', ') : t('propicks.audit.staleSeriesUnknown'),
+            })}{' '}
+            {panel.etfUpdate === 'sin_clave_tiingo'
+                ? t('propicks.audit.staleNoKey')
+                : panel.etfUpdate === 'programada'
+                    ? t('propicks.audit.staleScheduled')
+                    : t('propicks.audit.staleUnknownReason')}
+        </p>
+    ) : null;
     const emptyNext = coverage && panel?.to
         ? t('propicks.audit.emptyReadyNext', {
             date: f.formatMarketDate(panel.to),
@@ -114,6 +139,8 @@ export default async function EstrategiasPage() {
             </div>
             {coverage ? <p className="mt-1 text-balance text-sm tabular-nums text-zinc-400">{coverage}</p> : null}
             <p className="mt-1 text-balance text-sm text-zinc-400">{emptyNext}</p>
+            {staleNote}
+            <p className="mt-1 text-balance text-sm text-zinc-400">{t('propicks.audit.weeklyNote')}</p>
             {runAvailability === false ? null : (
                 <p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p>
             )}
@@ -182,6 +209,12 @@ export default async function EstrategiasPage() {
                     <h2 className="text-lg font-semibold wrap-anywhere" id="strategy-comparison-title">{t('propicks.audit.comparison')}</h2>
                     <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
                     <p className="mt-1 text-sm tabular-nums text-zinc-400" data-testid="strategy-audit-counts">{t('propicks.audit.counts', { strategies: f.formatNumber(latest.length), runs: f.formatNumber(audits.length) })}</p>
+                    {panel?.to ? (
+                        <p className="mt-1 text-sm tabular-nums text-zinc-400" data-testid="strategy-data-until">
+                            {t('propicks.audit.dataUntil', { date: f.formatMarketDate(panel.to), age: lastSessionAge ?? t('propicks.audit.emptyAgeUnknown') })}
+                        </p>
+                    ) : null}
+                    {staleNote}
                     {/* Re-auditar con datos nuevos sin salir de la pagina:
                         con el mismo panel el motor devuelve lo ya calculado. */}
                     <div className="mt-3">

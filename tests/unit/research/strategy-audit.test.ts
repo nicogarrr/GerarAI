@@ -169,12 +169,25 @@ describe('parseStrategyPanel', () => {
     it('datos listos con sesiones comunes y rango', () => {
         expect(parseStrategyPanel({ count: 0, verdicts: [], panel: {
             estado: 'listo', faltan: [], sesiones_comunes: 300, desde: '2020-01-02', hasta: '2021-03-05',
-        } })).toEqual({ ready: true, missing: [], commonSessions: 300, from: '2020-01-02', to: '2021-03-05' });
+        } })).toEqual({ ready: true, missing: [], commonSessions: 300, from: '2020-01-02', to: '2021-03-05', lagging: [], etfUpdate: null });
     });
     it('faltan series concretas', () => {
         const out = parseStrategyPanel({ panel: { estado: 'datos_pendientes', faltan: ['GLD', 7, ''], sesiones_comunes: 0 } });
-        expect(out).toEqual({ ready: false, missing: ['GLD'], commonSessions: 0, from: null, to: null });
+        expect(out).toEqual({ ready: false, missing: ['GLD'], commonSessions: 0, from: null, to: null, lagging: [], etfUpdate: null });
     });
     it.each([[null], [{}], [{ panel: null }], [{ panel: { estado: 'otro' } }]])(
         'payload %j -> null', (p) => expect(parseStrategyPanel(p)).toBeNull());
+});
+
+describe('parseStrategyPanel frescura', () => {
+    it('conserva rezagadas y motivo de actualizacion; descarta valores raros', () => {
+        const out = parseStrategyPanel({ panel: {
+            estado: 'listo', faltan: [], sesiones_comunes: 10, desde: '2026-01-01', hasta: '2026-12-07',
+            rezagadas: ['EFA', 7, ''], actualizacion_etf: 'sin_clave_tiingo',
+        } });
+        expect(out?.lagging).toEqual(['EFA']);
+        expect(out?.etfUpdate).toBe('sin_clave_tiingo');
+        const raro = parseStrategyPanel({ panel: { estado: 'listo', faltan: [], actualizacion_etf: 'otra' } });
+        expect(raro?.etfUpdate).toBeNull();
+    });
 });

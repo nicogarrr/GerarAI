@@ -48,6 +48,7 @@ from app.workers.dramatiq_app import (
     ingest_cnmv_oir,
     ingest_cnmv_ps_daily,
     ingest_corporate_splits,
+    ingest_benchmark_etfs,
     ingest_dtb3_daily,
     ingest_house_ptr,
     ingest_news_strip_etfs_daily,
@@ -470,15 +471,48 @@ def enqueue_for_all_tenants(actor, **kwargs) -> dict:
 
 
 def enqueue_strategy_lab() -> dict:
-    """Lote semanal de Estrategia: flag antes de enumerar tenants o tocar la cola.
+    """Lote semanal de Estrategia, sin flag: mismo calculo que el boton.
 
     Sin esta corrida los veredictos solo existian si alguien pulsaba el
-    boton de la pagina (nunca ejecutado en produccion). El lote es
-    idempotente por huella del panel y por tenant, como el POST /runs.
+    boton de la pagina (nunca ejecutado en produccion), porque el flag
+    CAVAAI_ENABLE_STRATEGY_LAB nace a 0 en compose y solo gateaba la
+    corrida programada, no la manual. El lote es idempotente por huella
+    del panel y por tenant, como el POST /runs; con datos pendientes
+    devuelve datos_pendientes y no escribe. El flag sigue gateando solo
+    la creacion de prerregistros.
     """
-    if os.getenv("CAVAAI_ENABLE_STRATEGY_LAB") != "1":
-        return {"actor": ejecutar_lote_lab.actor_name, "queued": [], "reason": "flag_apagado"}
     return enqueue_for_all_tenants(ejecutar_lote_lab)
+
+
+def enqueue_benchmark_etfs_daily() -> dict:
+    """ETFs del panel de Estrategia a diario, solo con clave Tiingo.
+
+    SPY (Yahoo) y DTB3 (FRED) ya entraban a diario sin clave, pero los
+    7 ETF de Tiingo solo si alguien encolaba el actor a mano: el panel
+    se quedo 13 dias atras (hasta el 7 dic) y la auditoria, manual o
+    semanal, solo podia juzgar datos viejos. Se encola una vez por
+    tenant CON clave BYOK guardada; sin clave no se llama a Tiingo ni
+    se inventa una de plataforma, y la pagina declara ese motivo.
+    """
+    from app.core.database import SessionLocal
+    from app.services.benchmark_etf_ingest import tenants_con_clave_tiingo
+
+    with SessionLocal() as db:
+        con_clave = set(tenants_con_clave_tiingo(db))
+    contexts = tenant_contexts()
+    queued = []
+    for tenant_id, user_id in contexts:
+        if tenant_id not in con_clave:
+            continue
+        message = coalesced_send(ingest_benchmark_etfs, tenant_id, user_id)
+        entry = {"tenant_id": tenant_id, "user_id": user_id}
+        if message is None:
+            entry["suppressed"] = True
+        else:
+            entry["message_id"] = str(message.message_id)
+        queued.append(entry)
+    return {"actor": ingest_benchmark_etfs.actor_name, "queued": queued,
+            "sin_clave_tiingo": sorted({t for t, _ in contexts} - con_clave)}
 
 
 def enqueue_research_precompute() -> dict:
@@ -788,9 +822,10 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # Validación histórica de recomendaciones (P0): foto diaria de la señal
     # compuesta + relleno de horizontes, tras «Nuestro acierto» y con los
     # cierres de la noche ya dentro. Nunca se persiste en el GET.
-    # Estrategia (Strategy Lab): lote semanal tras la ingesta DTB3 del
-    # lunes 22:45 UTC. Sin programarlo, /propicks/estrategias nunca tenia
-    # veredictos salvo clic manual; idempotente por huella del panel.
+    # Estrategia (Strategy Lab): lote semanal tras las ingestas del
+    # lunes (SPY 22:40, DTB3 22:45, ETFs 22:50 UTC). Sin flag: con el
+    # flag a 0 por defecto nunca corria y /propicks/estrategias nunca
+    # tenia veredictos salvo clic manual; idempotente por huella.
     _register(scheduler, enqueue_strategy_lab, "cron", job_id="strategy_lab_weekly",
               day_of_week="tue", hour=8, minute=10, jitter=600)
     _register(
@@ -1148,6 +1183,19 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         day_of_week="mon-fri",
         hour=22,
         minute=45,
+    )
+    # ETFs Tiingo del panel de Estrategia: a diario tras SPY/DTB3, solo
+    # para tenants con clave BYOK. Sin este job las series envejecian
+    # hasta la siguiente carga manual y el veredicto juzgaba datos
+    # viejos sin declararlo.
+    _register(
+        scheduler,
+        enqueue_benchmark_etfs_daily,
+        "cron",
+        job_id="benchmark_etfs_daily",
+        day_of_week="mon-fri",
+        hour=22,
+        minute=50,
     )
     # Metricas de valoracion (P/B, yield TTM) de todo el universo, tras los
     # cierres oficiales de las 22:30 UTC para usar el close del dia asentado.
