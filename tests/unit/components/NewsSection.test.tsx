@@ -5,7 +5,8 @@ const getNews = vi.fn();
 vi.mock('@/lib/actions/finnhub.actions', () => ({ getNews: (...args: unknown[]) => getNews(...args) }));
 // NewsSection es un server component traducido con getT(): lib/i18n/server
 // lee la cookie de locale vía next/headers; sin cookie el locale es «es».
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
+const { localeCookie } = vi.hoisted(() => ({ localeCookie: { value: undefined as string | undefined } }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: (name: string) => name === 'gerarai_locale' && localeCookie.value ? { value: localeCookie.value } : undefined }), headers: async () => new Headers() }));
 vi.mock('@/components/calendar/CompanyLogo', () => ({
     CompanyLogo: ({ ticker, className }: { ticker: string; className?: string }) => (
         <span data-testid="company-logo" data-ticker={ticker} className={className} />
@@ -40,6 +41,18 @@ describe('NewsSection', () => {
         render(await NewsSection({ symbols: ['AAPL'] }));
         expect(screen.getByText(/No se pudieron cargar las noticias/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/inicio');
+    });
+
+    it('in English, the news error offers a retry in English without leaving Inicio', async () => {
+        localeCookie.value = 'en';
+        try {
+            getNews.mockRejectedValue(new Error('provider unavailable'));
+            render(await NewsSection({ symbols: ['AAPL'] }));
+            expect(screen.getByRole('link', { name: 'Retry' })).toHaveAttribute('href', '/inicio');
+            expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
+        } finally {
+            localeCookie.value = undefined;
+        }
     });
 
     it('sin noticias: estado vacío y enlace al análisis de noticias', async () => {
