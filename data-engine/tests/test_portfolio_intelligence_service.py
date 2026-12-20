@@ -369,3 +369,36 @@ def test_attribution_window_end_without_prices_uses_madrid_year(db, monkeypatch)
     result = PortfolioIntelligenceService().build(db)
     entry = next(p for p in result["attribution"]["positions"] if p["ticker"] == "NOPX")
     assert entry["components"]["fundamental_growth"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("prior_base", ["EUR", "USD", None])
+def test_benchmark_checks_snapshot_predecessor_outside_window(db, prior_base):
+    from app.models.entities import PortfolioDailySnapshot
+
+    db.add(Portfolio(name="Main", base_currency="EUR", is_default=True))
+    db.commit()
+    portfolio = db.query(Portfolio).one()
+    benchmark = _company(db, "SPY")
+    start = local_today() - timedelta(days=365)
+    days = [start + timedelta(days=i) for i in range(63)]
+    _snapshots(db, portfolio, days[1:])
+    db.query(PortfolioDailySnapshot).update({PortfolioDailySnapshot.base_currency: "EUR"})
+    if prior_base is not None:
+        _snapshots(db, portfolio, [start - timedelta(days=1)])
+        db.query(PortfolioDailySnapshot).filter_by(
+            snapshot_date=start - timedelta(days=1),
+        ).update({PortfolioDailySnapshot.base_currency: prior_base})
+    from app.models.entities import FXRate
+
+    for day in days:
+        db.add(MarketPrice(company_id=benchmark.id, date=day, close=Decimal("100"),
+                           adj_close=Decimal("100"), source="test"))
+        db.add(FXRate(rate_date=day, base_currency="EUR", quote_currency="USD",
+                      rate=Decimal("0.8"), source="test"))
+    db.commit()
+
+    result = PortfolioIntelligenceService().build(db, years=1)["benchmark"]
+    assert result["status"] == "calculated"
+    assert result["currency_converted"] is True
+    assert result["portfolio_currency"] == ("EUR" if prior_base == "EUR" else None)
+    assert (result["alpha_annualized"] is not None) == (prior_base == "EUR")

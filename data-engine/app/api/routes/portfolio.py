@@ -1519,6 +1519,46 @@ def positions(
             payloads[-1].update(dict.fromkeys(_QUOTE_MISSING_PNL_KEYS))
     items = [mask_cost_under_review(payload, cost_checks.get(position.id), include_unverified=True)
             for payload, (position, _) in zip(payloads, rows, strict=True)]
+    # Coste derivado del ledger para cualquier fuente sin coste verificado
+    # (no solo IBKR en revisión): estimación etiquetada con su G/P nativa,
+    # nunca en totales. Sin reconstrucción exacta, motivo y acción en la
+    # propia fila en vez de un N/D mudo.
+    from app.services.ibkr_cost_reconciliation import ledger_derived_costs
+
+    derived_costs = ledger_derived_costs(db, [position for position, _ in rows])
+    for item, (position, _) in zip(items, rows, strict=True):
+        if item.get("cost_unverified"):
+            continue
+        derived = derived_costs.get(position.id)
+        if derived is not None:
+            quantity = float(position.quantity)
+            average = float(derived["average_cost"])
+            market_price = item.get("market_price")
+            item["cost_unverified"] = {
+                "average_cost": average,
+                "cost_basis_native": quantity * average,
+                "unrealized_pnl_native": (
+                    quantity * (float(market_price) - average)
+                    if market_price is not None else None
+                ),
+                "basis": "trades_ledger",
+                "currency": derived.get("currency"),
+                "trades_quantity": derived.get("trades_quantity"),
+            }
+        elif (
+            position.quantity > 0
+            and (position.average_cost is None or position.average_cost <= 0)
+            and not item.get("cost_reconciliation")
+        ):
+            item["cost_reconciliation"] = {
+                "status": "not_comparable",
+                "reason": "ledger_does_not_reconstruct_position",
+                "message": (
+                    "Sin coste registrado y las operaciones importadas no "
+                    "reconstruyen la cantidad actual de la posición. Importa "
+                    "el historial completo de operaciones o registra las compras."
+                ),
+            }
     if limit is not None:
         # Con limit/offset la ventana no tiene por que alinearse con paginas
         # enteras: has_next/has_prev se derivan de la ventana real, no de la

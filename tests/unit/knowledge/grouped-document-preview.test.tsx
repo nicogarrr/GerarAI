@@ -68,4 +68,18 @@ describe('Vista previa desde resultados de Biblioteca', () => {
     expect(screen.getByText('Coincide por el autor: autora, ejemplo')).toBeTruthy();
     expect(screen.getByText(/Coincidencia semántica/)).toBeTruthy();
   });
+
+  it('identidad primero y lo solo semántico plegado con conteo, sin descartarlo', () => {
+    render(<GroupedSearchResults results={[
+      result({ entity_id: 201, document_id: 51, title: 'Tema parecido', author: 'Otra Persona', text: 'riesgo y margen', scores: { lexical: 0, vector: 0.9, rrf: 0.02, reranker: 0.9 } }),
+      result({ entity_id: 202, document_id: 52, title: 'Carta anual', author: 'Autora Ejemplo', text: 'riesgo y margen' }),
+    ]} total={2} query="autora ejemplo" locale="es" t={createTranslator('es')} />);
+    const articles = screen.getAllByRole('article');
+    expect(within(articles[0]).getByText('Carta anual')).toBeTruthy();
+    const weak = screen.getByTestId('knowledge-search-weak-matches');
+    expect(within(weak).getByText(/1 documento\(s\) solo relacionados por tema/)).toBeTruthy();
+    expect(within(weak).getByText('Tema parecido')).toBeTruthy();
+    expect(weak.tagName).toBe('DETAILS');
+    expect((weak as HTMLDetailsElement).open).toBe(false);
+  });
 });

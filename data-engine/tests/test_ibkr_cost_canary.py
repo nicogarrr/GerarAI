@@ -57,7 +57,10 @@ def test_partial_or_different_currency_ledger_is_not_compared(db, change, reason
     from app.services.ibkr_cost_reconciliation import reconcile_ibkr_costs
     p = db.query(Position).one()
     review = reconcile_ibkr_costs(db, [p])[p.id]
-    assert review == {"status": "not_comparable", "reason": reason}
+    # Motivo exacto + acción viajan con el código, no un genérico.
+    assert review["status"] == "not_comparable"
+    assert review["reason"] == reason
+    assert review["message"]
 
 
 def test_trade_backfill_detected_on_read_and_quality_marks_incomplete(db):

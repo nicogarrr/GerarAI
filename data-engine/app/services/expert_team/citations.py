@@ -37,20 +37,11 @@ _EVIDENCE_ID = re.compile(r"\bev-\d+\b")
 
 
 def _readings(token: str) -> set[float]:
-    """Todas las lecturas razonables de un número escrito (ES o EN)."""
+    """Solo interpreta agrupaciones válidas en ES o EN."""
     token = token.strip()
-    out: set[float] = set()
-    candidates = {token.replace(",", ""), token.replace(".", "").replace(",", ".")}
-    if token.count(",") == 1 and "." not in token:
-        candidates.add(token.replace(",", "."))
-    if token.count(".") == 1 and "," not in token:
-        candidates.add(token)
-    for cand in candidates:
-        try:
-            out.add(float(cand))
-        except ValueError:
-            continue
-    return out
+    if token.startswith("-"):
+        return {-reading for reading in _financial_readings(token[1:])}
+    return _financial_readings(token)
 
 
 def _numbers_in(value: Any) -> Iterable[float]:

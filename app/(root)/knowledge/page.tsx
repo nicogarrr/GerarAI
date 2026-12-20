@@ -664,13 +664,26 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             {t('knowledge.extractionFailedGroupTitle', { count: failedExtractionJobs.length })}
           </summary>
           <p className="mt-1 text-gray-400">{t('knowledge.extractionFailedGroupBody')}</p>
-          <ul className="mt-2 grid gap-1 text-gray-300">
-            {failedExtractionJobs.map((job) => (
-              <li key={job.id}>
-                {documentNames.get(job.entity_id ?? -1) ?? t('knowledge.jobDocument', { id: String(job.entity_id) })}
-                {' · '}{extractionFailureText(job.error, t)}
-              </li>
-            ))}
+          <ul className="mt-2 grid gap-2 text-gray-300">
+            {failedExtractionJobs.map((job) => {
+              const documentTitle = documentNames.get(job.entity_id ?? -1) ?? t('knowledge.jobDocument', { id: String(job.entity_id) });
+              return (
+                <li className="flex flex-wrap items-center gap-x-3 gap-y-1" key={job.id}>
+                  {job.entity_id ? (
+                    <Link className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2 hover:text-teal-200" href={libraryDocumentHref(job.entity_id)}>{documentTitle}</Link>
+                  ) : <span>{documentTitle}</span>}
+                  <span>{extractionFailureText(job.error, t)}</span>
+                  {/* Reintento aquí mismo: el documento puede no estar
+                      en la página actual de la lista, así que depender
+                      de su fila dejaba el fallo sin acción. */}
+                  {job.entity_id ? (
+                    <MutationForm aria-label={t('knowledge.extractFormAria', { title: documentTitle })} action={extractKnowledgePrinciples.bind(null, job.entity_id)} successMessage={t('knowledge.extractQueued')}>
+                      <Button className="min-h-[44px]" size="sm" type="submit" variant="outline">{t('knowledge.retryExtraction')}</Button>
+                    </MutationForm>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </details>
       ) : null}

@@ -201,48 +201,36 @@ def is_material(items: list[dict[str, Any]]) -> bool:
 def _load_chunks_batch(
     db: Session, tenant: int, document_ids: list[int]
 ) -> dict[int, list[dict] | None]:
-    """Chunks de todos los documentos en UNA sola query.
+    """Transfiere texto solo de filings que el digest puede resumir.
 
-    Misma semántica que el antiguo ``_load_chunks`` por documento: orden
-    ``chunk_index`` y tope MAX_CHUNKS+1 por documento, ahora con una ventana
-    row_number en SQL (rn <= MAX_CHUNKS+1 por document_id), sin hidratar
-    instancias ORM. None = el documento supera MAX_CHUNKS (no se resume).
+    El tamaño se decide en SQL sobre IDs y no se envían hasta 401 textos
+    de un documento que de todos modos se marca sin texto utilizable.
     """
     if not document_ids:
         return {}
-    ranked = (
-        select(
-            DocumentChunk.id,
-            DocumentChunk.document_id,
-            DocumentChunk.chunk_index,
-            DocumentChunk.text,
-            func.row_number()
-            .over(
-                partition_by=DocumentChunk.document_id,
-                order_by=DocumentChunk.chunk_index,
-            )
-            .label("rn"),
-        )
+    eligible = (
+        select(DocumentChunk.document_id)
         .where(
             DocumentChunk.tenant_id == tenant,
             DocumentChunk.document_id.in_(document_ids),
         )
+        .group_by(DocumentChunk.document_id)
+        .having(func.count() <= MAX_CHUNKS)
         .subquery()
     )
     rows = db.execute(
-        select(ranked.c.id, ranked.c.document_id, ranked.c.chunk_index, ranked.c.text)
-        .where(ranked.c.rn <= MAX_CHUNKS + 1)
-        .order_by(ranked.c.document_id, ranked.c.chunk_index)
+        select(DocumentChunk.id, DocumentChunk.document_id, DocumentChunk.chunk_index, DocumentChunk.text)
+        .join(eligible, eligible.c.document_id == DocumentChunk.document_id)
+        .where(DocumentChunk.tenant_id == tenant)
+        .order_by(DocumentChunk.document_id, DocumentChunk.chunk_index)
     ).all()
-    grouped: dict[int, list[dict]] = {}
+    grouped: dict[int, list[dict] | None] = dict.fromkeys(document_ids)
     for row in rows:
-        grouped.setdefault(row.document_id, []).append(
-            {"id": row.id, "chunk_index": row.chunk_index, "text": row.text}
-        )
-    return {
-        doc_id: (None if len(chunks) > MAX_CHUNKS else chunks)
-        for doc_id, chunks in grouped.items()
-    }
+        chunks = grouped[row.document_id]
+        if chunks is None:
+            chunks = grouped[row.document_id] = []
+        chunks.append({"id": row.id, "chunk_index": row.chunk_index, "text": row.text})
+    return grouped
 
 
 def eight_k_digest(db: Session, *, page: int = 1, page_size: int = 10) -> dict[str, Any]:
@@ -272,9 +260,7 @@ def eight_k_digest(db: Session, *, page: int = 1, page_size: int = 10) -> dict[s
     chunks_by_doc = _load_chunks_batch(db, tenant, [d.id for d in qualifying])
     entries: list[dict[str, Any]] = []
     seen: dict[tuple[int, str], dict[str, Any]] = {}
-    for document in documents:
-        if document.company_id is None or not official_document(document):
-            continue
+    for document in qualifying:
         company = companies.get(document.company_id)
         if company is None:
             continue

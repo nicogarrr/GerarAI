@@ -47,6 +47,7 @@ from app.services.alert_triage import (
     OPPORTUNITY_PREFIXES,
     SEVERITIES,
     STALE_NOISE_MIN_AGE,
+    STALE_NOISE_PREFIXES,
     TRIAGED_NEWS_TYPES,
     TriageRow,
     company_identity,
@@ -859,7 +860,8 @@ class AlertInboxPageOut(BaseModel):
     filtered_total: int | None = None
 
 
-def _visible_alerts(db, now, ticker=None, status=None, include_snoozed=False):
+def _visible_alerts(db, now, ticker=None, status=None, include_snoozed=False,
+                    exclude_stale_noise=False):
     # Filtros de producto siempre antes de la proyección, también para la campana.
     statement = select(ResearchAlert).where(
         ResearchAlert.alert_type.notin_(INTERNAL_ALERT_TYPES),
@@ -868,6 +870,34 @@ def _visible_alerts(db, now, ticker=None, status=None, include_snoozed=False):
             ResearchAlert.metadata_["audience"].as_string() != "internal_ops",
         ),
     )
+    if exclude_stale_noise:
+        # La bandeja prioritaria y la campana no cuentan el ruido
+        # informativo caducado (alert_triage.is_stale_noise), pero la
+        # proyección lo cargaba y triaba entero en cada recálculo: con
+        # miles de abiertas, gran parte del coste era filas que el
+        # conteo iba a descartar. Se excluye en SQL solo el subconjunto
+        # seguro y demostrable sin triaje: abierta, severidad guardada
+        # baja/info (la efectiva nunca sube la guardada), familia
+        # informativa caducable, último disparo de hace >=30 días y sin
+        # regla que la originara (sin alert_rule_id el productor es
+        # automático; con regla, el origen puede ser propio/heredado y
+        # la fila se conserva para que decida el triaje). Precio y
+        # tesis no están en las familias caducables. El historial y el
+        # resumen de backlog NO usan este filtro: necesitan esas filas
+        # para declarar caducadas/archivables, y la poda diaria las
+        # archiva (resuelta con motivo, nunca borrado).
+        kind = func.lower(ResearchAlert.alert_type)
+        definitely_stale = (
+            (ResearchAlert.status == "open")
+            & func.lower(ResearchAlert.severity).in_(("low", "info"))
+            & or_(*(kind.startswith(prefix, autoescape=True)
+                    for prefix in STALE_NOISE_PREFIXES))
+            & (func.coalesce(ResearchAlert.last_triggered_at,
+                             ResearchAlert.created_at)
+               <= now - STALE_NOISE_MIN_AGE)
+            & ResearchAlert.metadata_["alert_rule_id"].as_string().is_(None)
+        )
+        statement = statement.where(~definitely_stale)
     if ticker:
         # Mismo criterio de identidad que /rules: SAN.MC resuelve SAN.
         company = resolve_company(db, ticker)
@@ -1243,7 +1273,13 @@ _PROJECTION_TTL_S = 120.0
 # miles de eventos en la bandeja. Con copia cara, Inicio recibe los
 # conteos fechados al instante y el refresco va en fondo.
 _PROJECTION_SWR_MIN_COMPUTE_S = 0.5
-_PROJECTION_SWR_MIN_ROWS = 2000
+# 1.000, no 2.000: el re-test 2026-12-20 contó 1.922 hechos abiertos
+# (bajo el umbral anterior) y la bandeja seguía pagando el re-triaje
+# en la request con cada churn si el cálculo en caliente bajaba de
+# 0,5 s. Con miles de candidatas crudas tras los representantes, una
+# proyección de >1.000 hechos ya es cara bajo contención: copia
+# fechada al instante y refresco único en fondo.
+_PROJECTION_SWR_MIN_ROWS = 1000
 _PROJECTION_RETRY_S = 30.0
 # Frescura declarada por EDAD de la copia, no por huella: con churn
 # constante de workers la huella se mueve entre lecturas siempre, así
@@ -1361,7 +1397,11 @@ _PROJECTION_REFRESHABLE_SCOPES = frozenset({"open", "backlog"})
 
 def _projection_statement(db, now, cache_scope):
     if cache_scope == "open":
-        return _visible_alerts(db, now, status="open")
+        # Mismo conjunto que piden campana y bandeja prioritaria,
+        # incluido el prefiltrado SQL de caducados seguros: si el
+        # refresco en fondo reconstruyera otro conjunto, la huella y
+        # los representantes dejarían de corresponder a la lectura.
+        return _visible_alerts(db, now, status="open", exclude_stale_noise=True)
     if cache_scope == "backlog":
         return _backlog_statement(db, now)
     return None
@@ -1878,7 +1918,8 @@ def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
 
     def _count(session) -> OpenAlertsCountOut:
         now = datetime.now(UTC)
-        statement = _visible_alerts(session, now, status="open")
+        statement = _visible_alerts(
+            session, now, status="open", exclude_stale_noise=True)
         representatives, _, _ = _alert_projection(
             session, statement, now, cache_scope="open",
         )
@@ -2053,6 +2094,9 @@ def _inbox_page(
     priority_projection = priority_only and not sample and status is None and not ticker
     statement = _visible_alerts(
         db, now, ticker, "open" if priority_projection else status, include_snoozed,
+        # Solo la vista prioritaria prefiltrada: el historial
+        # (priority_only=False) sigue enseñando lo caducado con su marca.
+        exclude_stale_noise=priority_projection,
     )
     projection_meta = {"as_of": now, "stale": False}
     if sample:

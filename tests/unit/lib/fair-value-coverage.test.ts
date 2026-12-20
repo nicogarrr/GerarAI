@@ -17,13 +17,13 @@ describe('fairValueCoverage (denominador único Cartera/Inicio)', () => {
             ],
             { AAA: fair },
         );
-        expect(coverage).toEqual({ withFairValue: 1, total: 3, missing: ['BBB', 'DDD'], indicative: [] });
+        expect(coverage).toEqual({ withFairValue: 1, withValue: 1, total: 3, missing: ['BBB', 'DDD'], indicative: [] });
     });
 
     it('sin valores justos cargados no inventa numerador', () => {
         expect(fairValueCoverage([{ symbol: 'AAA', quantity: 1 }], null))
-            .toEqual({ withFairValue: 0, total: 1, missing: ['AAA'], indicative: [] });
-        expect(fairValueCoverage([], {})).toEqual({ withFairValue: 0, total: 0, missing: [], indicative: [] });
+            .toEqual({ withFairValue: 0, withValue: 0, total: 1, missing: ['AAA'], indicative: [] });
+        expect(fairValueCoverage([], {})).toEqual({ withFairValue: 0, withValue: 0, total: 0, missing: [], indicative: [] });
     });
 });
 
@@ -42,6 +42,9 @@ describe('0 de 7 con orientativos: ni suma ni se presenta como publicable', () =
             // FFF/GGG sin cifra: ni publicables ni orientativos.
         });
         expect(out.withFairValue).toBe(0);
+        // Titular honesto: hay cifra enseñada en 5 filas (como en la ficha);
+        // «0 de 7» era falso. Lo publicable vigente sigue siendo 0.
+        expect(out.withValue).toBe(5);
         expect(out.total).toBe(7);
         expect(out.indicative).toEqual(['AAA', 'BBB', 'CCC', 'DDD', 'EEE']);
         expect(out.withFairValue + out.missing.length).toBe(out.total);

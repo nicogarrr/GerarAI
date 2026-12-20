@@ -42,7 +42,9 @@ ARCHIVE_STATUSES = ("open", "acknowledged")
 # Familias informativas podables cuando ya son baja/info y viejas.
 _ARCHIVABLE_PREFIXES = STALE_NOISE_PREFIXES
 # Nunca en bloque: precio (condición viva) e invalidación de tesis.
-_NEVER_BULK = ("price_above", "price_below", "price_change", "thesis_invalidation")
+# Prefijos: thesis_invalidation_filing es la misma invalidación sobre
+# un filing; con igualdad exacta escapaba de esta protección.
+_NEVER_BULK = ("price_", "thesis_invalidation")
 
 
 def _reference_at(row: TriageRow) -> datetime | None:
@@ -69,7 +71,7 @@ def is_archive_candidate(row: TriageRow, now: datetime) -> bool:
     if row.status not in ARCHIVE_STATUSES:
         return False
     alert_type = (row.alert_type or "").lower()
-    if alert_type in _NEVER_BULK:
+    if alert_type.startswith(_NEVER_BULK):
         return False
     if not alert_type.startswith(_ARCHIVABLE_PREFIXES):
         return False

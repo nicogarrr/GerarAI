@@ -307,7 +307,8 @@ def test_thesis_pdf_single_section_not_duplicated():
     assert "1. Única Sección" not in page2
 
 
-def test_thesis_pdf_citations_use_real_source_urls(env):
+@pytest.mark.parametrize("unlinked", [None, "no_evidence", "unlinked_evidence"])
+def test_thesis_pdf_citations_use_real_source_urls(env, unlinked):
     """Las citas llevan la URL de la evidencia cuando existe, no un id interno."""
     from app.models.entities import Claim, ClaimEvidence
     from app.models.entities import FundamentalModelVersion as FMV
@@ -351,6 +352,24 @@ def test_thesis_pdf_citations_use_real_source_urls(env):
             summary="Cifra del informe anual",
             source_tier="primary",
         ))
+        if unlinked:
+            unsupported = Claim(
+                tenant_id=thesis.tenant_id,
+                company_id=thesis.company_id,
+                thesis_version_id=thesis.id,
+                statement="Afirmación sin enlace verificable.",
+                claim_type="fact",
+            )
+            s.add(unsupported)
+            s.flush()
+            if unlinked == "unlinked_evidence":
+                s.add(ClaimEvidence(
+                    tenant_id=thesis.tenant_id,
+                    claim_id=unsupported.id,
+                    evidence_type="supports",
+                    summary="Referencia sin enlace",
+                    source_tier="primary",
+                ))
         s.commit()
 
     res = client.get("/api/thesis/SAN.MC/pdf")
@@ -360,7 +379,14 @@ def test_thesis_pdf_citations_use_real_source_urls(env):
     reader = PdfReader(io.BytesIO(res.content))
     full = "".join(page.extract_text() or "" for page in reader.pages)
     assert "https://www.cnmv.es/doc/santander-iis-2025.pdf" in full
-    assert "FUENTES OFICIALES" in " ".join(full.split())
+    cover = " ".join((reader.pages[0].extract_text() or "").split())
+    if unlinked:
+        assert "COBERTURA PARCIAL (1/2 afirmaciones con enlace)" in cover
+        assert "FUENTES OFICIALES" not in cover
+        reason = "fuente registrada sin enlace" if unlinked == "unlinked_evidence" else "sin fuente registrada"
+        assert reason in " ".join(full.split())
+    else:
+        assert "FUENTES OFICIALES" in cover
 
 
 def test_portfolio_pdf_usd_positions_not_labelled_eur(env):

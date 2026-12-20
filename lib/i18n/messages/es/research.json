@@ -2263,6 +2263,8 @@
     "rejectedRemoved": "Tesis v{version} rechazada y retirada de la Biblioteca",
     "rejected": "Tesis v{version} rechazada",
     "olderStillPublished": "La v{version} sigue publicada: rechazar solo afecta a la última versión.",
+    "stateUnpublishedOlder": "Última versión v{version}, sin publicar · publicada vigente: v{published}.",
+    "stateUnpublishedNone": "Última versión v{version}, sin publicar · no hay ninguna versión publicada.",
     "manualTitle": "Aprobación manual. La aprobación automática por Telegram es una mejora futura.",
     "approving": "Aprobando…",
     "published": "Publicada v{version}",

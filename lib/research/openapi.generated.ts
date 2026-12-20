@@ -43770,6 +43770,7 @@ export interface operations {
                 sector?: string | null;
                 outside_tracked?: boolean;
                 quality?: string | null;
+                auto_relax_quality?: boolean;
                 q?: string | null;
             };
             header?: {

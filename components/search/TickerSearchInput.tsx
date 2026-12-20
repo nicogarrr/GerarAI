@@ -333,7 +333,6 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                         }
                         if (canChoose(results[next])) {
                             setActive(next);
-                            document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: 'nearest' });
                         }
                     }
                     if (event.key === 'Enter') {

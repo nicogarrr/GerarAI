@@ -121,7 +121,7 @@ describe('lista compacta de alertas', () => {
         fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por ticker' }), { target: { value: 't05' } });
         expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas');
         fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por ticker' }), { target: { value: 'ZZZ' } });
-        expect(screen.getByText('Ninguna alerta coincide con el filtro.').closest('[role="status"]')).toBeVisible();
+        expect(screen.getByText('Ninguna regla de alerta coincide con el filtro.').closest('[role="status"]')).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
         expect(rowCount()).toBe(10);
     });

@@ -156,6 +156,17 @@ def public_payload(db: Session, token: str) -> dict | None:
     if company_ccy is not None and normalize_currency(company_ccy)[1] != 1:
         company_ccy = listing_currency(company.ticker, company_ccy)
 
+    # La ficha pública usa una sola moneda para valorar el ticker. Una
+    # cotización explícitamente incompatible (también en subunidades) no
+    # puede rotularse con esa moneda ni respaldar el margen que la usa.
+    # Compatibilidad: las versiones antiguas sin declaración no cambian.
+    declared_price_ccy = basis.get("price_currency")
+    compatible_price = "price_currency" not in basis or (
+        isinstance(declared_price_ccy, str)
+        and bool(company_ccy)
+        and normalize_currency(declared_price_ccy) == (company_ccy.upper(), 1)
+    )
+
     # Revision de la version enlazada: resultado y fecha. El actor queda en
     # el registro interno; un enlace publico nunca lo expone.
     from app.services.thesis_version_pin import review_by_version
@@ -179,12 +190,12 @@ def public_payload(db: Session, token: str) -> dict | None:
         "version": thesis.version,
         "published_at": _iso(thesis.updated_at or thesis.created_at),
         "rating": thesis.rating,
-        "current_price": _number(thesis.current_price),
+        "current_price": _number(thesis.current_price) if compatible_price else None,
         "bear_value": listed_scenario_value(basis, "bear", thesis.bear_value),
         "base_value": listed_scenario_value(basis, "base", thesis.base_value),
         "bull_value": listed_scenario_value(basis, "bull", thesis.bull_value),
         "expected_value": listed_value(basis, fallback={"expected_value": thesis.expected_value}),
-        "margin_of_safety": _number(thesis.margin_of_safety),
+        "margin_of_safety": _number(thesis.margin_of_safety) if compatible_price else None,
         "executive_summary": thesis.executive_summary,
         "hypothesis": thesis.hypothesis,
         "catalysts": thesis.catalysts,

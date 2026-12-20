@@ -476,3 +476,25 @@ def test_only_hydrates_full_companies_for_visible_radar_page(client, db_session)
     assert page.json()["total"] == 25
     assert len(page.json()["items"]) == 5
     assert full_amounts == [5]
+
+
+def test_auto_relax_reuses_projection_only_for_implicit_quality(client, monkeypatch):
+    url = "/api/propicks/radar/opportunities"
+    filters = {"q": "T", "level": 4, "sector": "Technology", "outside_tracked": True}
+    strict = client.get(url, params={**filters, "quality": "clear"}).json()
+    assert strict["total"] == 0
+    assert "auto_relaxed_quality_count" not in strict
+    expected = client.get(url, params=filters).json()
+    assert [row["ticker"] for row in expected["items"]] == ["T03"]
+    original = radar_module.latest_public_signals
+    projections = []
+
+    def spy(*args, **kwargs):
+        projections.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(radar_module, "latest_public_signals", spy)
+    actual = client.get(url, params={**filters, "quality": "clear", "auto_relax_quality": True}).json()
+    assert actual.pop("auto_relaxed_quality_count") == strict["excluded"]["quality"]
+    assert actual == expected
+    assert len(projections) == 1

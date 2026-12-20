@@ -73,7 +73,7 @@ describe('mapFairValueAbsences', () => {
             [{ symbol: 'NORTE', quantity: 10 }, { symbol: 'CONVALOR', quantity: 5 }],
             { CONVALOR: { value: 50, source: 'motor_orientativo', label: 'Motor', asOf: null, currency: 'USD', publishable: false } },
         );
-        expect(coverage).toEqual({ withFairValue: 0, total: 2, missing: ['CONVALOR', 'NORTE'], indicative: ['CONVALOR'] });
+        expect(coverage).toEqual({ withFairValue: 0, withValue: 1, total: 2, missing: ['CONVALOR', 'NORTE'], indicative: ['CONVALOR'] });
     });
 });
 
@@ -208,6 +208,7 @@ describe('fairValueCoverage: solo publicables en el numerador', () => {
             C: fv({ plausibilityWarning: { message: 'fuera de banda', ratioToPrice: 27, band: [0.2, 5] } }),
         });
         expect(out.withFairValue).toBe(1);
+        expect(out.withValue).toBe(3);
         expect(out.total).toBe(7);
         expect(out.indicative).toEqual(['B', 'C']);
         expect(out.withFairValue + out.missing.length).toBe(out.total);
@@ -217,7 +218,7 @@ describe('fairValueCoverage: solo publicables en el numerador', () => {
             [{ symbol: 'A', quantity: -5 }, { symbol: 'B', quantity: 0 }, { symbol: 'A', quantity: 2 }],
             { A: fv({}) },
         );
-        expect(out).toEqual({ withFairValue: 1, total: 1, missing: [], indicative: [] });
+        expect(out).toEqual({ withFairValue: 1, withValue: 1, total: 1, missing: [], indicative: [] });
     });
     it('tesis antigua (stale): sin potencial, como en la ficha', () => {
         expect(fairValueGapPercent(10, 'EUR', fv({ value: 15, stale: true }))).toBeNull();
@@ -226,6 +227,7 @@ describe('fairValueCoverage: solo publicables en el numerador', () => {
         const holdings = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((symbol) => ({ symbol, quantity: 1 }));
         const out = fairValueCoverage(holdings, { A: fv({ stale: true }) });
         expect(out.withFairValue).toBe(0);
+        expect(out.withValue).toBe(1);
         expect(out.total).toBe(7);
         expect(out.indicative).toEqual(['A']);
         expect(out.withFairValue + out.missing.length).toBe(out.total);

@@ -187,6 +187,7 @@
     "unknownError": "Lo siento, hubo un error desconocido.",
     "responseError": "No se pudo completar la respuesta. Si tarda más de lo normal, reinténtalo en unos segundos.",
     "confidence": "Confianza de esta respuesta: {percent}",
+    "confidenceNote": "Se calcula desde las fuentes verificadas citadas (hechos financieros y documentos primarios), con un techo: no es una probabilidad de acierto.",
     "risks": "Riesgos de esta respuesta",
     "suggestedActions": "Acciones sugeridas",
     "toolTrace": "Herramientas usadas",
