@@ -134,6 +134,7 @@ export const KNOWN_ROUTE_PATTERNS: readonly string[] = [
 
 /** Rutas de metadatos/fichero que Next sirve fuera de `page.tsx`. */
 const KNOWN_FILE_ROUTES = new Set([
+    '/.well-known/api-catalog',
     '/.well-known/mcp.json',
     '/.well-known/security.txt',
     '/favicon.ico',
