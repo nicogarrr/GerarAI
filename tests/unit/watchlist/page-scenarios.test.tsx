@@ -10,6 +10,8 @@ const m = vi.hoisted(() => ({
   basics: vi.fn(),
   profile: vi.fn(),
   dca: vi.fn(),
+  fx: vi.fn(),
+  coverage: vi.fn(),
 }));
 vi.mock('@/lib/actions/watchlist-new-13f.actions', () => ({ getWatchlistNew13f: async () => ({ items: [], unavailable: false }) }));
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges: m.dated }));
@@ -24,7 +26,7 @@ vi.mock('@/lib/i18n/server', () => ({
 }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({
   getWatchlistState: m.state,
-  getWatchlistThesisCoverage: async () => ({ coverage: null, unavailable: true }),
+  getWatchlistThesisCoverage: m.coverage,
   getWatchlistEntryData: m.entry,
   getWatchlistMonitor: m.monitor,
 }));
@@ -33,7 +35,7 @@ vi.mock('@/lib/actions/market-workspace.actions', () => ({
   getResearchCompanyBasics: async () => null,
 }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({ getProfile: m.profile }));
-vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioFxContext: async () => ({ fxRates: {}, baseCurrency: 'EUR' }) }));
+vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioFxContext: m.fx }));
 vi.mock('@/lib/actions/dca-signals.actions', () => ({ getDcaSignals: m.dca }));
 
 type El = { type?: unknown; props?: Record<string, unknown> };
@@ -116,6 +118,8 @@ beforeEach(() => {
   m.monitor.mockResolvedValue({ items: {}, earningsStatus: 'ok' });
   m.basics.mockImplementation(async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, basic(s)])));
   m.profile.mockResolvedValue(null);
+  m.fx.mockResolvedValue({ fxRates: [], baseCurrency: 'EUR' });
+  m.coverage.mockResolvedValue({ coverage: null, unavailable: true });
   m.dca.mockResolvedValue({ data: null, unavailable: true });
   m.entry.mockImplementation(async (symbol: string) => full(symbol, 100));
 });
@@ -126,12 +130,23 @@ describe('/watchlist escenarios', () => {
     expect(await generateMetadata()).toMatchObject({ title: 'watchlist.page.overview.listTitle' });
   });
 
+  it('con filas conserva las lecturas de cobertura y divisa de objetivos', async () => {
+    m.state.mockResolvedValue({ items: [item('MSFT')], unavailable: false });
+    const page = await render();
+    expect(order(page)).toEqual(['MSFT']);
+    expect(m.fx).toHaveBeenCalledExactlyOnceWith('u1');
+    expect(m.coverage).toHaveBeenCalledOnce();
+  });
+
   it.each([false, true])('sin filas no hay salto a fichas (unavailable: %s)', async (unavailable) => {
     m.state.mockResolvedValue({ items: [], unavailable });
     const page = await render();
     expect(order(page)).toEqual([]);
     expect(attrValues(page, 'href')).not.toContain('#watchlist-fichas');
     expect(attrValues(page, 'id')).not.toContain('watchlist-fichas');
+    expect(m.fx).not.toHaveBeenCalled();
+    expect(m.coverage).not.toHaveBeenCalled();
+    expect(m.dca).toHaveBeenCalledOnce();
   });
 
   it('el primer enlace salta a las fichas, sin duplicarlas ni quitar la ordenación', async () => {
