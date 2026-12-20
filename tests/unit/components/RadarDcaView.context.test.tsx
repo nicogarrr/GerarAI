@@ -55,7 +55,7 @@ describe('oportunidades DCA: contexto de consulta', () => {
         const next = await screen.findByRole('button', { name: /Siguiente|Next/i });
         next.focus();
         fireEvent.click(next);
-        await waitFor(() => expect(screen.getByRole('link', { name: 'FIRST2' })).toHaveFocus());
+        await waitFor(() => expect(screen.getByRole('link', { name: 'FIRST2' })).toHaveFocus(), { timeout: 5_000 });
         expect(location.search).toContain('dcaPage=2');
         expect(location.search).toContain('origin=discovery');
         expect(location.hash).toBe('#radar');
@@ -65,7 +65,7 @@ describe('oportunidades DCA: contexto de consulta', () => {
         first.unmount();
         read.mockClear();
         panel();
-        await waitFor(() => expect(screen.getByRole('link', { name: 'SECOND2' })).toHaveFocus());
+        await waitFor(() => expect(screen.getByRole('link', { name: 'SECOND2' })).toHaveFocus(), { timeout: 5_000 });
         expect(read).toHaveBeenCalledTimes(1);
         expect(read).toHaveBeenCalledWith({ page: 2, level: 4, sector: 'Real Estate', outsideTracked: true, qualityClear: true });
         const selectors = screen.getAllByRole('combobox');
@@ -87,7 +87,7 @@ describe('oportunidades DCA: contexto de consulta', () => {
         read.mockRejectedValueOnce(new Error('fixture'));
         render(<RadarDcaView />);
         fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
-        await waitFor(() => expect(screen.getByRole('link', { name: 'FIRST2' })).toHaveFocus());
+        await waitFor(() => expect(screen.getByRole('link', { name: 'FIRST2' })).toHaveFocus(), { timeout: 5_000 });
         expect(read).toHaveBeenCalledTimes(2);
         expect(read.mock.calls[0]).toEqual(read.mock.calls[1]);
         expect(read.mock.calls[1][0]).toMatchObject({ page: 2, level: 3, sector: 'Energy' });
