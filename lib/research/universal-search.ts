@@ -39,6 +39,8 @@ export type UniversalSearchResult = {
   entity_type: string;
   entity_id: number;
   document_id?: number | null;
+  /** Posición del fragmento dentro de su documento (orden de lectura). */
+  chunk_index?: number | null;
   title: string;
   text: string;
   ticker: string | null;
@@ -122,9 +124,11 @@ function asResultItem(value: unknown): UniversalSearchResult {
   const metadata = isRecord(value.metadata) ? value.metadata : {};
   const documentId = asFiniteNumber(value.entity_type === 'document_chunk' ? metadata.document_id
     : value.entity_type === 'knowledge_chunk' ? metadata.knowledge_document_id : null);
+  const chunkIndex = asFiniteNumber(metadata.chunk_index);
   return {
     entity_type: value.entity_type,
     ...(documentId !== null && Number.isSafeInteger(documentId) && documentId > 0 ? { document_id: documentId } : {}),
+    ...(chunkIndex !== null && Number.isSafeInteger(chunkIndex) && chunkIndex >= 0 ? { chunk_index: chunkIndex } : {}),
     entity_id: entityId,
     title: asString(value.title),
     text: asString(value.text),
@@ -226,18 +230,30 @@ function rankByQueryTerms(
     const matched = terms.filter(
       (term) => hits(headTokens, term) || hits(bodyTokens, term),
     ).length;
-    const tier = phrase.length >= 3 && title.includes(phrase)
-      ? 4
-      : inHead === terms.length
-        ? 3
-        : inHead > 0
-          ? 2
-          : matched > 0
-            ? 1
-            : 0;
+    // Entidad primero: si la consulta es un ticker, el documento DE
+    // esa empresa (ticker exacto) va por delante del que solo lo
+    // nombra en el título y del que lo cita de pasada en el texto.
+    const tier = terms.length === 1 && ticker === terms[0]
+      ? 5
+      : phrase.length >= 3 && title.includes(phrase)
+        ? 4
+        : inHead === terms.length
+          ? 3
+          : inHead > 0
+            ? 2
+            : matched > 0
+              ? 1
+              : 0;
     return { result, index, tier, coverage: matched / terms.length };
   });
-  ranked.sort((a, b) => b.tier - a.tier || b.coverage - a.coverage || a.index - b.index);
+  ranked.sort((a, b) => b.tier - a.tier || b.coverage - a.coverage
+    // Fragmentos del mismo documento en orden de lectura, no en el
+    // orden en que el motor los puntuó.
+    || (a.result.document_id != null && a.result.document_id === b.result.document_id
+      && a.result.chunk_index != null && b.result.chunk_index != null
+      ? a.result.chunk_index - b.result.chunk_index
+      : 0)
+    || a.index - b.index);
   return ranked.map((entry) => entry.result);
 }
 
