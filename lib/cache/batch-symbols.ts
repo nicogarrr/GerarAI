@@ -35,6 +35,7 @@ export function batchedSymbol<K extends string, V>(
     batchId: string,
     key: K,
     fetchBatch: (keys: K[]) => Promise<Record<string, V | null>>,
+    maxKeysPerBatch: number = BATCH_MAX_KEYS,
 ): Promise<V | null> {
     let scheduler = schedulers.get(batchId) as Scheduler<K, V> | undefined;
     if (!scheduler) {
@@ -57,17 +58,28 @@ export function batchedSymbol<K extends string, V>(
                 for (const w of batch.get(k) ?? []) w.resolve(null);
                 batch.delete(k);
             }
-            fetchBatch(keys)
-                .then((map) => {
-                    for (const [k, ws] of batch) {
-                        for (const w of ws) w.resolve(map[k] ?? null);
-                    }
-                })
-                .catch((error) => {
-                    for (const ws of batch.values()) {
-                        for (const w of ws) w.reject(error);
-                    }
-                });
+            // Troceo por grupos: cada grupo resuelve (o falla) por su
+            // cuenta. Sin troceo, una watchlist de 56 valores era UNA
+            // llamada: las filas ya cacheadas no pintaban hasta que la
+            // fila más lenta agotaba su presupuesto (6,5 s) y un aborto
+            // del lote rechazaba las 56 a la vez. Con grupos, el grupo
+            // rápido pinta enseguida y el lento/fallido degrada solo
+            // sus filas, sin bloquear la tabla.
+            const chunkSize = Math.max(1, Math.floor(maxKeysPerBatch) || BATCH_MAX_KEYS);
+            for (let start = 0; start < keys.length; start += chunkSize) {
+                const chunk = keys.slice(start, start + chunkSize);
+                fetchBatch(chunk)
+                    .then((map) => {
+                        for (const k of chunk) {
+                            for (const w of batch.get(k) ?? []) w.resolve(map[k] ?? null);
+                        }
+                    })
+                    .catch((error) => {
+                        for (const k of chunk) {
+                            for (const w of batch.get(k) ?? []) w.reject(error);
+                        }
+                    });
+            }
         }, BATCH_WINDOW_MS);
     });
 }
