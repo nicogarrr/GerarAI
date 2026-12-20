@@ -2,11 +2,13 @@
 
 Las lecturas (veredictos, comparación, calidad de datos, prerregistros)
 se montan sin flag: /propicks/estrategias las necesita y sin ellas la
-página solo enseñaba un error de carga. La corrida manual tampoco exige
-``CAVAAI_ENABLE_STRATEGY_LAB`` (a diferencia del lote semanal y de la
-creación de prerregistros). La corrida es del tenant autenticado,
-idempotente por huella del panel y devuelve ``datos_pendientes`` sin
-escribir nada si faltan series. Crear prerregistros sigue tras flag.
+página solo enseñaba un error de carga. Ni la corrida manual ni el lote
+semanal programado exigen ``CAVAAI_ENABLE_STRATEGY_LAB``: es el mismo
+cálculo idempotente sobre datos guardados, y exigir el flag solo para la
+corrida programada dejaba la página sin veredicto salvo clic manual.
+La corrida es del tenant autenticado, idempotente por huella del panel
+y devuelve ``datos_pendientes`` sin escribir nada si faltan series.
+Crear prerregistros sigue tras flag.
 """
 import os
 from datetime import date
@@ -25,6 +27,7 @@ from app.models.strategy_lab_verdict import StrategyLabVerdict
 from app.services.strategy_lab_comparison import compare_verdicts
 from app.services.strategy_lab_data_quality import ticker_report, universe_report
 from app.services.strategy_lab_prereg import registrar
+from app.services.benchmark_etf_ingest import tenant_tiene_clave_tiingo
 from app.services.strategy_lab_runner import VERSION, cargar_panel, ejecutar_lote, panel_resumen
 from app.services.strategy_lab_universe import point_in_time_universe
 
@@ -64,17 +67,31 @@ def _verdict_rows(db: Session, limit: int) -> list[dict]:
              "lote": (r.raw or {}).get("lote"), "avisos": r.avisos} for r in rows]
 
 
+def _panel_con_frescura(db: Session) -> dict:
+    """Resumen del panel + si los ETF se actualizan solos para este tenant.
+
+    ``actualizacion_etf`` nombra el motivo cuando las series se quedan
+    atras: con clave Tiingo guardada hay ingesta diaria programada; sin
+    ella nadie llama a Tiingo y las series envejecen en silencio si la
+    pagina no lo declara.
+    """
+    panel = panel_resumen(db)
+    panel["actualizacion_etf"] = (
+        "programada" if tenant_tiene_clave_tiingo(db, db.info.get("tenant_id"))
+        else "sin_clave_tiingo"
+    )
+    return panel
+
+
 @router.get("/verdicts")
 async def verdicts(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)) -> dict:
     """Veredictos guardados, el mas reciente primero. Solo lectura; nada se recalcula."""
     rows = await run_in_threadpool(_verdict_rows, db, limit)
-    payload = {"count": len(rows), "verdicts": rows, "puede_ejecutar": True}
-    if rows:
-        return payload
-    # Sin veredictos, la página necesita distinguir «faltan datos» de
-    # «datos listos, auditoría sin correr»: el resumen del panel lo dice
-    # con series y sesiones reales, sin ejecutar nada.
-    return {**payload, "panel": await run_in_threadpool(panel_resumen, db)}
+    # El panel va SIEMPRE, tambien con veredictos: sin el, un veredicto
+    # calculado sobre series de hace 13 dias se enseñaba como vigente y
+    # la frescura solo se declaraba en el estado vacio.
+    panel = await run_in_threadpool(_panel_con_frescura, db)
+    return {"count": len(rows), "verdicts": rows, "puede_ejecutar": True, "panel": panel}
 
 
 @router.get("/comparison")
