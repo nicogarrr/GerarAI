@@ -3,7 +3,7 @@
 Solo corre dentro de la sesion del tenant que guardo la clave: el dato
 nunca entra en la cache compartida (Redis/memoria por simbolo de
 extended_quote_service), ni en BD, ni se sirve a otro tenant. La unica
-cache es privada en memoria por (tenant, proveedor, simbolo) durante
+cache es privada en memoria por (tenant, proveedor, simbolo, clave) durante
 10 s para que dos pestanas del mismo usuario no gasten dos veces la
 misma consulta (Twelve cobra 1 credito por precio); los fallos se
 recuerdan 60 s para no martillear al proveedor en cada sondeo.
@@ -20,6 +20,7 @@ los ya verificados de la cotizacion base.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import math
 import re
@@ -61,9 +62,16 @@ class ByokQuote:
     previous_close: float | None = None
 
 
-# (tenant, proveedor, simbolo) -> (expira_monotonic, dato|None). Privada:
-# la clave lleva el tenant, asi que jamas se sirve a otro espacio.
-_private_cache: dict[tuple[int, str, str], tuple[float, ByokQuote | None]] = {}
+# (tenant, proveedor, simbolo, hash de clave) -> (expira, dato|None).
+# Privada: la clave lleva el tenant, asi que jamas se sirve a otro
+# espacio; y lleva el hash de la clave, asi rotar o corregir una clave
+# no sirve el dato (ni el fallo cacheado 60 s) de la clave anterior, y
+# borrar la clave deja de servir la copia al instante.
+_private_cache: dict[tuple[int, str, str, str], tuple[float, ByokQuote | None]] = {}
+# Singleflight por la misma clave de cache: dos pestanas del mismo
+# tenant en el mismo sondeo comparten UNA llamada al proveedor (Twelve
+# cobra 1 credito por precio), no una por pestana.
+_inflight: dict[tuple[asyncio.AbstractEventLoop, tuple[int, str, str, str]], asyncio.Task] = {}
 # (tenant, hash de clave) -> (expira, feed que el plan permite)
 _feed_memo: dict[tuple[int, str], tuple[float, str]] = {}
 
@@ -187,6 +195,22 @@ async def _twelvedata_quote(
     return parse_twelvedata_quote(resp.json())
 
 
+async def _fetch_uncached(
+    db: Session, tenant_id: int, provider: str, clean: str, key: str,
+    transport: httpx.AsyncBaseTransport | None,
+) -> ByokQuote | None:
+    try:
+        if provider == "alpaca":
+            secret = stored_api_secret(db, tenant_id, provider)
+            return (
+                await _alpaca_quote(tenant_id, clean, key, secret, transport)
+                if secret else None
+            )
+        return await _twelvedata_quote(clean, key, transport)
+    except Exception:  # noqa: BLE001 - BYOK caido no tumba la ficha
+        return None
+
+
 async def fetch_byok_quote(
     db: Session, tenant_id: int, symbol: str,
     *, transport: httpx.AsyncBaseTransport | None = None,
@@ -195,29 +219,47 @@ async def fetch_byok_quote(
     clean = eligible_symbol(symbol)
     if clean is None:
         return None
+    # Poda de caducadas: sin ella el dict crece con cada simbolo/tenant
+    # que pase por la ficha y nunca suelta nada.
+    now_mono = time.monotonic()
+    for stale in [k for k, v in _private_cache.items() if v[0] <= now_mono]:
+        _private_cache.pop(stale, None)
     for provider in ("alpaca", "twelvedata"):
-        cache_key = (tenant_id, provider, clean)
+        key, _ns = resolve_provider_key(db, tenant_id, provider)
+        if key is None:
+            continue
+        digest = hashlib.sha256(key.encode()).hexdigest()[:12]
+        cache_key = (tenant_id, provider, clean, digest)
         cached = _private_cache.get(cache_key)
         if cached and cached[0] > time.monotonic():
             if cached[1] is not None:
                 return cached[1]
             continue
-        key, _ns = resolve_provider_key(db, tenant_id, provider)
-        if key is None:
-            continue
-        try:
-            if provider == "alpaca":
-                secret = stored_api_secret(db, tenant_id, provider)
-                quote = (
-                    await _alpaca_quote(tenant_id, clean, key, secret, transport)
-                    if secret else None
-                )
-            else:
-                quote = await _twelvedata_quote(clean, key, transport)
-        except Exception:  # noqa: BLE001 - BYOK caido no tumba la ficha
-            quote = None
-        ttl = PRIVATE_CACHE_TTL_SECONDS if quote else PRIVATE_FAILURE_TTL_SECONDS
-        _private_cache[cache_key] = (time.monotonic() + ttl, quote)
+        flight_key = (asyncio.get_running_loop(), cache_key)
+        task = _inflight.get(flight_key)
+        if task is None:
+            async def fetch() -> ByokQuote | None:
+                try:
+                    quote = await _fetch_uncached(
+                        db, tenant_id, provider, clean, key, transport,
+                    )
+                    ttl = (
+                        PRIVATE_CACHE_TTL_SECONDS if quote
+                        else PRIVATE_FAILURE_TTL_SECONDS
+                    )
+                    _private_cache[cache_key] = (time.monotonic() + ttl, quote)
+                    return quote
+                finally:
+                    _inflight.pop(flight_key, None)
+
+            task = asyncio.create_task(fetch())
+            _inflight[flight_key] = task
+            task.add_done_callback(
+                lambda done: None if done.cancelled() else done.exception()
+            )
+        # Shield: que una pestana se desconecte no cancela la llamada
+        # compartida que llenara la cache privada del tenant.
+        quote = await asyncio.shield(task)
         if quote is not None:
             return quote
     return None
