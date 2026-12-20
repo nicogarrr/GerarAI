@@ -777,3 +777,16 @@ def test_shared_cache_older_than_12_seconds_is_not_served(monkeypatch):
     other_worker.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
     asyncio.run(other_worker.get('MSFT'))
     assert other_worker.client.extended_chart.call_count == 1
+
+
+def test_source_declara_retraso_de_la_bolsa_y_orientativo():
+    # Yahoo free no tiene licencia display de tiempo real: la fuente lo
+    # declara orientativo siempre, y con el retraso que la bolsa declara
+    # (exchangeDataDelayedBy) cuando el meta lo trae.
+    node = chart()
+    node['meta']['exchangeDataDelayedBy'] = 900
+    q = parse_extended_chart('SAN.MC', node, START + 60)
+    assert q.source == 'Yahoo Finance (no oficial), retraso declarado 15 min, orientativo'
+    assert q.status == 'retrasado'
+    sin_clase = parse_extended_chart('MSFT', chart(), START + 60)
+    assert sin_clase.source == 'Yahoo Finance (no oficial), retraso posible, orientativo'
