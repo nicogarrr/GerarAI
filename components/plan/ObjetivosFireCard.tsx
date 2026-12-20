@@ -4,9 +4,15 @@
  * Objetivos FIRE y rebalanceo a pesos objetivo (tras
  * `OBJETIVOS_FIRE_ENABLED`, apagado por defecto). Investigación con
  * supuestos editables tras la (i): no es asesoramiento y no emite
- * órdenes. El patrimonio y las desviaciones son los datos reales del
- * plan; gasto, tasa de retirada y rentabilidad son supuestos de la
- * persona.
+ * órdenes. El patrimonio es el valor real de la cartera (la misma base
+ * neta que Inicio/Cartera vía drift) y las desviaciones solo existen con
+ * un plan guardado; gasto, tasa de retirada y rentabilidad son siempre
+ * supuestos editables sin guardar. Sin plan guardado, aportación y
+ * horizonte también son valores de ejemplo: cada bloque que los usa lo
+ * declara («simulación sin guardar») para que un objetivo derivado de
+ * defaults (24.000 € / 4 % = 600.000 €) no se lea como el plan de la
+ * persona. Con plan, aportación/horizonte parten de lo guardado y si se
+ * editan la etiqueta pasa a «sin guardar».
  */
 
 import { useMemo, useState } from 'react';
@@ -21,6 +27,12 @@ export interface ObjetivosFireCardProps {
     currency: string;
     aportacionMensualInicial: number;
     horizonteAnosInicial: number;
+    /** Hay un plan guardado: solo entonces hay pesos objetivo reales. */
+    planGuardado?: boolean;
+    /** La aportación inicial viene del plan guardado (no un default). */
+    aportacionGuardada?: boolean;
+    /** El horizonte inicial viene del plan guardado (no un default). */
+    horizonteGuardado?: boolean;
     deviations: { label?: unknown; current_pct?: unknown; target_pct?: unknown; band_pct?: unknown }[];
 }
 
@@ -56,6 +68,9 @@ export function ObjetivosFireCard({
     currency,
     aportacionMensualInicial,
     horizonteAnosInicial,
+    planGuardado = false,
+    aportacionGuardada = false,
+    horizonteGuardado = false,
     deviations,
 }: ObjetivosFireCardProps) {
     const ti = useT();
@@ -78,7 +93,12 @@ export function ObjetivosFireCard({
             }),
         [patrimonio, gastoAnual, tasaRetirada, aportacion, rentabilidad, horizonte],
     );
-    const filas = useMemo(() => filasRebalanceo(deviations, patrimonio), [deviations, patrimonio]);
+    // Sin plan guardado no hay pesos objetivo de la persona: un rebalanceo
+    // calculado sobre desviaciones ajenas/vacías se leería como su plan.
+    const filas = useMemo(
+        () => (planGuardado ? filasRebalanceo(deviations, patrimonio) : []),
+        [planGuardado, deviations, patrimonio],
+    );
     const pct = (value: number) => f.formatPercent(value, { fromRatio: false, digits: 1 });
     const horizonteNum = Number(horizonte);
     // Años más allá del horizonte elegido no son una fecha útil («91 años»
@@ -91,15 +111,48 @@ export function ObjetivosFireCard({
     const llegaEnHorizonte = resultado !== null && !resultado.alcanzado
         && resultado.anosHastaObjetivo !== null
         && resultado.anosHastaObjetivo <= horizonteNum;
+    // Origen de las cifras, bloque a bloque. Gasto/tasa/rentabilidad nunca
+    // se guardan en el plan, así que la proyección es siempre una
+    // simulación; lo que cambia es si aportación/horizonte son los
+    // guardados, valores de ejemplo o una edición aún sin guardar.
+    const aportacionSinGuardar = !aportacionGuardada
+        || Number(aportacion) !== Math.max(0, Math.round(aportacionMensualInicial));
+    const horizonteSinGuardar = !horizonteGuardado
+        || Number(horizonte) !== (Math.max(1, Math.round(horizonteAnosInicial) || 20));
+    const etiquetaSimulacion = !planGuardado
+        ? ti('plan.objetivos.simulationExample')
+        : aportacionSinGuardar || horizonteSinGuardar
+            ? ti('plan.objetivos.simulationEdited')
+            : ti('plan.objetivos.simulationSavedInputs');
+    const etiquetaBloque = (testId: string) => (
+        <p
+            data-testid={testId}
+            className="mt-3 inline-flex rounded-full border border-amber-700/60 bg-amber-950/40 px-2.5 py-1 text-sm font-medium text-amber-200"
+        >
+            {etiquetaSimulacion}
+        </p>
+    );
     // Supuestos editables tras la conclusión: en móvil la primera pantalla
     // es el resultado accionable, no cinco campos.
     const supuestos = (
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Campo label={ti('plan.objetivos.annualSpend', { currency })} value={gastoAnual} onChange={setGastoAnual} step="500" />
-            <Campo label={ti('plan.objetivos.withdrawalRate')} value={tasaRetirada} onChange={setTasaRetirada} step="0.25" />
-            <Campo label={ti('plan.objetivos.monthlyContribution', { currency })} value={aportacion} onChange={setAportacion} step="50" />
-            <Campo label={ti('plan.objetivos.expectedReturn')} value={rentabilidad} onChange={setRentabilidad} step="0.5" />
-            <Campo label={ti('plan.objetivos.horizonYears')} value={horizonte} onChange={setHorizonte} step="1" />
+        <div>
+            {etiquetaBloque('objetivos-etiqueta-supuestos')}
+            <p className="mt-2 text-sm text-gray-400">
+                {aportacionGuardada && !aportacionSinGuardar
+                    ? ti('plan.objetivos.contributionSaved')
+                    : ti('plan.objetivos.contributionExample')}
+                {' · '}
+                {horizonteGuardado && !horizonteSinGuardar
+                    ? ti('plan.objetivos.horizonSaved')
+                    : ti('plan.objetivos.horizonExample')}
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+                <Campo label={ti('plan.objetivos.annualSpend', { currency })} value={gastoAnual} onChange={setGastoAnual} step="500" />
+                <Campo label={ti('plan.objetivos.withdrawalRate')} value={tasaRetirada} onChange={setTasaRetirada} step="0.25" />
+                <Campo label={ti('plan.objetivos.monthlyContribution', { currency })} value={aportacion} onChange={setAportacion} step="50" />
+                <Campo label={ti('plan.objetivos.expectedReturn')} value={rentabilidad} onChange={setRentabilidad} step="0.5" />
+                <Campo label={ti('plan.objetivos.horizonYears')} value={horizonte} onChange={setHorizonte} step="1" />
+            </div>
         </div>
     );
 
@@ -122,9 +175,15 @@ export function ObjetivosFireCard({
                     </p>
                 </details>
             </div>
+            {!planGuardado ? (
+                <p data-testid="objetivos-sin-plan" className="mt-2 text-sm text-gray-300">
+                    {ti('plan.objetivos.noSavedPlan')}
+                </p>
+            ) : null}
 
             {resultado ? (
                 <>
+                    {etiquetaBloque('objetivos-etiqueta-resultado')}
                     {!resultado.alcanzado ? (
                         <p data-testid="objetivos-resumen" className="mt-3 text-sm text-gray-200">
                             {llegaEnHorizonte
@@ -161,6 +220,7 @@ export function ObjetivosFireCard({
                     </div>
                     {supuestos}
                     <div className="mt-4">
+                        {etiquetaBloque('objetivos-etiqueta-escenarios')}
                         <table className="w-full text-left text-[13px] sm:text-sm">
                             <thead>
                                 <tr className="text-gray-400">
@@ -191,6 +251,9 @@ export function ObjetivosFireCard({
             {filas.length > 0 ? (
                 <div className="mt-6">
                     <h3 className="text-sm font-semibold text-gray-100">{ti('plan.objetivos.rebalanceTitle')}</h3>
+                    <p data-testid="objetivos-etiqueta-rebalanceo" className="mt-1 text-sm text-gray-400">
+                        {ti('plan.objetivos.rebalanceSaved')}
+                    </p>
                     <div className="mt-2">
                         <table className="w-full text-left text-[13px] sm:text-sm">
                             <thead>
