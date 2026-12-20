@@ -317,6 +317,53 @@ describe('paridad API pública v1', () => {
         );
     });
 
+    it('api-catalog y llms-full anuncian lo mismo que el contrato', () => {
+        // Catálogo RFC 9727 registrado como ruta pública conocida (si no,
+        // el middleware lo cerraría tras sesión o lo daría por 404) y
+        // enlazado desde llms.txt, agent-tools y docs.
+        const catalog = read('lib/security/api-catalog.ts');
+        assert.ok(catalog.includes('https://gerarai.es/api/v1/openapi.json?format=raw'));
+        assert.ok(catalog.includes('application/vnd.oai.openapi+json;version=3.1'));
+        assert.ok(catalog.includes('https://gerarai.es/.well-known/mcp.json'));
+        assert.ok(read('app/.well-known/api-catalog/route.ts')
+            .includes('application/linkset+json'));
+        assert.ok(read('lib/routing/known-routes.ts')
+            .includes("'/.well-known/api-catalog'"));
+        assert.ok(read('lib/auth/session-gate.ts')
+            .includes("'/.well-known/api-catalog'"));
+        for (const surface of ['public/llms.txt', 'public/agent-tools.md',
+            'docs/api-publica.md']) {
+            const content = read(surface);
+            assert.ok(content.includes('/.well-known/api-catalog'),
+                `${surface} no enlaza el catálogo de APIs`);
+            assert.ok(content.includes('/llms-full.txt'),
+                `${surface} no enlaza llms-full.txt`);
+        }
+        const agentTools = JSON.parse(read('public/agent-tools.json'));
+        assert.equal(agentTools.links?.api_catalog,
+            'https://gerarai.es/.well-known/api-catalog');
+        assert.equal(agentTools.links?.llms_full_txt,
+            'https://gerarai.es/llms-full.txt');
+        // llms-full lista cada endpoint v1: si la API crece y el fichero
+        // no, el agente que lo lea integra contra un contrato viejo.
+        const full = read('public/llms-full.txt');
+        const routes = read(`${ROUTES_DIR}/public_api.py`);
+        for (const m of routes.matchAll(/@public_router\.get\("([^"]+)"/g)) {
+            assert.ok(full.includes(m[1]),
+                `llms-full.txt no lista ${m[1]}`);
+        }
+        // robots deja rastrear el descubrimiento aunque /api/ esté
+        // bloqueado: la regla específica gana sobre el bloqueo general.
+        const publicPages = read('lib/public/public-pages.ts');
+        for (const allowed of ["'/llms-full.txt'", "'/.well-known/api-catalog'",
+            "'/.well-known/mcp.json'", "'/api/v1/openapi.json'"]) {
+            assert.ok(publicPages.includes(allowed),
+                `robots no permite ${allowed}`);
+        }
+        // /me anuncia el OpenAPI importable, no el envoltorio.
+        assert.ok(routes.includes('"/api/v1/openapi.json?format=raw"'));
+    });
+
     it('/developers anuncia los códigos y cabeceras reales del contrato', () => {
         // La página prometía X-RateLimit en «cada respuesta» (la raíz 404,
         // el 405 y el 502 del relay no pasan por el contador) y listaba
