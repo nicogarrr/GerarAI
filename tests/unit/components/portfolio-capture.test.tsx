@@ -108,16 +108,16 @@ describe('importación por captura con LLM (frontend)', () => {
 
     it('preview IBKR: divisa SIN_DATOS sin precargar la base, abreviado marcado, apalancamiento y residuo declarados', async () => {
         await openAiModeAndUpload();
-        expect(await screen.findByText(/Bróker detectado: interactive_brokers · INFERIDO/)).toBeInTheDocument();
+        expect(await screen.findByText(/Bróker detectado: interactive_brokers · estimado/)).toBeInTheDocument();
         expect(screen.getByLabelText('Ticker', { selector: '#capture-0-ticker' })).toHaveValue('UBER');
         expect(screen.getByLabelText('Cantidad', { selector: '#capture-1-quantity' })).toHaveValue('279');
         // Divisa del instrumento no visible: vacía, nunca la del total/base.
         expect(screen.getByLabelText('Divisa', { selector: '#capture-0-currency' })).toHaveValue('');
-        expect(screen.getAllByText(/Divisa del instrumento no visible \(SIN_DATOS\)/).length).toBe(2);
-        expect(screen.getByText(/Leído: USD Efectivo -5\.30K · Cifra abreviada: no es un saldo exacto/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Divisa del instrumento no visible: elígela tú/).length).toBe(2);
+        expect(screen.getByText(/Leído: USD Efectivo -5\.30K · Cifra abreviada: no es un saldo exacto importable/)).toBeInTheDocument();
         expect(screen.getByText(/Apalancamiento declarado: la exposición bruta suma 248,5 %/)).toBeInTheDocument();
         expect(screen.getByText(/Residuo declarado -5,97/)).toBeInTheDocument();
-        expect(screen.getByText(/Fecha de compra, comisiones y coste fiscal: SIN_DATOS/)).toBeInTheDocument();
+        expect(screen.getByText(/Fecha de compra, comisiones y coste fiscal: sin datos/)).toBeInTheDocument();
         expect(screen.getByText(/Confianza 62 % · Confianza baja/)).toBeInTheDocument();
         const confirm = screen.getByRole('button', { name: 'Confirmar e importar' });
         expect(confirm).toBeDisabled();

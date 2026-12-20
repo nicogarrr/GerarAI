@@ -53,14 +53,18 @@ describe('PlanView: missing_fx y Cash en es-ES', () => {
     });
     it('asset_class Cash se lee «Caja», no «Cash»', () => {
         const text = render(drift);
-        expect(text).toContain('Clase de activo: Caja');
+        // Con FX incompleto las desviaciones no se pintan (serían un
+        // subconjunto); la caja sin tipo se declara como «Tipo: Caja».
+        expect(text).toContain('Tipo: Caja');
+        expect(text).toContain('Desviaciones|No disponible: faltan tipos de cambio.');
         expect(text).not.toContain('Cash');
     });
-    it('la clave asset_class:Cash de los pesos se lee «Clase de activo: Caja», sin «asset class»', () => {
+    it('la clave asset_class:Cash de los pesos no se filtra en crudo', () => {
         const text = render({ ...drift, current_weights: { 'ticker:AAPL': 40, 'asset_class:Cash': 10 } });
-        expect(text).toContain('Clase de activo: Caja');
+        expect(text).toContain('Pesos actuales (neto: posiciones + caja/deuda)|No disponible: faltan tipos de cambio.');
         expect(text).not.toContain('asset class');
         expect(text).not.toContain('asset_class');
+        expect(text).not.toContain('Cash');
     });
 });
 
@@ -73,7 +77,8 @@ describe('PlanView: suma neta de Desviaciones visible', () => {
             current_weights: { 'ticker:MSFT': 70, 'asset_class:Cash': 30 },
         });
         expect(text).toContain('Sugerencias bloqueadas (cobertura parcial)');
-        expect(text).toContain('Peso actual (neto)');
+        expect(text).toContain('Pesos actuales (neto: posiciones + caja/deuda)|No disponible: faltan tipos de cambio.');
+        expect(text).not.toContain('Peso actual (neto)');
         expect(text).not.toContain('Suma de pesos netos');
     });
 
