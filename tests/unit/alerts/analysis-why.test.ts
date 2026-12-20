@@ -35,7 +35,7 @@ describe('alertWhyItMatters', () => {
         expect(lines.join(' ')).not.toContain('dirección declarada');
     });
 
-    it('fuera de cartera con dirección adversa y fuente: lo declara todo', () => {
+    it('sin peso, conserva dirección adversa y fuente', () => {
         const lines = alertWhyItMatters(alert({
             alert_type: 'tracked_news',
             severity: 'high',
@@ -46,9 +46,22 @@ describe('alertWhyItMatters', () => {
             eventDate: new Date().toISOString(),
         }), t, 'es');
         const text = lines.join(' ');
-        expect(text).toContain('no está en tus posiciones');
+        expect(text).toContain('No hay un peso verificable en cartera.');
         expect(text).toContain('adversa');
         expect(text).toContain('Reuters');
+    });
+
+    it.each(['es', 'en'] as const)('no deduce la posición cuando falta el peso (%s)', (locale) => {
+        const translate = createTranslator(locale);
+        const label = locale === 'es'
+            ? 'No hay un peso verificable en cartera.'
+            : 'No verified portfolio weight is available.';
+        for (const weight of [undefined, 0]) {
+            const [line] = alertWhyItMatters(alert({ portfolioWeightPct: weight }), translate, locale);
+            expect(line).toContain('AST SpaceMobile');
+            expect(line).toContain(label);
+            expect(line).not.toMatch(/no est[aá] en tus posiciones|not in your positions/);
+        }
     });
 
     it('noticia sin fuente: pendiente de contrastar, nunca panel vacío', () => {

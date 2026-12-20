@@ -182,7 +182,7 @@
     "analysisSectionInsufficient": "Lo que aún no está comprobado",
     "analysisSectionSecondOrder": "Efectos de segundo orden",
     "whyInPortfolio": "Severidad {severity} en {company}, que es el {weight} % de tus posiciones: te afecta directamente.",
-    "whyOutsidePortfolio": "Severidad {severity} en {company}, que no está en tus posiciones: importa si la sigues o valoras entrar.",
+    "whyWeightUnavailable": "Severidad {severity} en {company}. No hay un peso verificable en cartera.",
     "whyGeneral": "Severidad {severity} en un aviso general de tu cuenta, sin una empresa concreta.",
     "whyDirectionNegative": "La dirección declarada del hecho es adversa para la empresa.",
     "whyDirectionPositive": "La dirección declarada del hecho es favorable para la empresa.",
