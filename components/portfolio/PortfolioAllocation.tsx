@@ -87,7 +87,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
         <div className="@container surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-3">
                 <span className="text-gray-400 text-sm font-medium">{ti('portfolio.allocation.title')}</span>
-                <span className="text-xs text-gray-500">{ti(showNetRisk ? 'portfolio.allocation.weightsNoteNet' : 'portfolio.allocation.weightsNote')}</span>
+                <span className="text-sm text-gray-500">{ti(showNetRisk ? 'portfolio.allocation.weightsNoteNet' : 'portfolio.allocation.weightsNote')}</span>
             </div>
 
             {slices.length > 0 ? (

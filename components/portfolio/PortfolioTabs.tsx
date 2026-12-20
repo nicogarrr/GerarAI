@@ -476,14 +476,16 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
     // periodo: con sus elementos memoizados React se los salta en vez de
     // volver a pintar todo «Resumen» en cada clic de 1S/1M/3M/…
     const summaryMetrics = useMemo(() => (
-        <div className="mb-6">
+        // Alcance + coste: secundario en movil, tras grafico/distribucion
+        // (order-9); el coste en revision deja de ocupar el primer plano.
+        <div className="mb-6 max-sm:order-9">
             <PortfolioSummary summary={summary} hideTotals />
         </div>
     ), [summary]);
     const dailyDecision = useMemo(() => (
         <>
-            <PortfolioDailyDecision summary={summary} />
-            <PortfolioDataNotice quality={summary.quality} mode="warnings" />
+            <PortfolioDailyDecision summary={summary} className="max-sm:order-3" />
+            <PortfolioDataNotice quality={summary.quality} mode="warnings" className="max-sm:order-6" />
         </>
     ), [summary]);
     // Detalle de valoración memoizado igual que dailyDecision: cambiar el
@@ -619,7 +621,14 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                 </TabsList>
 
                 {/* Tab: Resumen */}
-                <TabsContent value="resumen" className="mt-0">
+                {/* Jerarquia movil (<sm) por order, sin tocar el orden de
+                    escritorio: vistazo (1), alerta de concentracion (2),
+                    dia (3), grafico + distribucion (4) y despues lo
+                    secundario: explicacion por nivel (5), frescura (6),
+                    detalle de valoracion (7), rayos X (8) y alcance/coste
+                    (9). Los envoltorios son max-sm:contents para que sus
+                    hijos sean los items flex solo en movil. */}
+                <TabsContent value="resumen" className="mt-0 flex min-w-0 flex-col [&>*]:min-w-0">
                     {/* Densidad por nivel: el resumen en llano («En
                         llano» + siguiente paso + guía por nivel) vive
                         una sola vez, en PortfolioBeginnerRamp dentro de
@@ -627,20 +636,22 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
                         «En llano»/«Siguiente paso» (PlainSummary) a dos
                         tarjetas de distancia: mismo texto para Simple e
                         Intermedio, ruido en la primera pantalla. */}
-                    <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} hideNetWorth />
-                    {dailyDecision}
+                    <div className="max-sm:contents">
+                        <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} hideNetWorth mobileHierarchy />
+                    </div>
+                    <div className="max-sm:contents">{dailyDecision}</div>
                     {/* Detalle de la valoración actual (fechas y caja por
                         divisa): vive en Resumen, junto a la valoración.
                         En Historial solo va la serie (tearsheet de
                         rentabilidad y reconstrucción); los movimientos
                         tienen su pestaña. */}
-                    {dataNoticeDetails}
-                    {xrayPanel}
+                    <div className="max-sm:order-7">{dataNoticeDetails}</div>
+                    <div className="max-sm:order-8">{xrayPanel}</div>
                     {/* Métricas en fila */}
                     {summaryMetrics}
 
                     {/* Grid: valor de la cartera + distribución */}
-                    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 items-start gap-4 max-sm:order-4 lg:grid-cols-2">
                         {/* Panel Izquierdo: Valor de la cartera */}
                         <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-6">
                             <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">

@@ -324,8 +324,6 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
       {/* El aviso de coste ya no va por fila (~120 px por
           fila con el mismo texto): vive una sola vez arriba de la tabla. */}
       <dl className="mt-3 space-y-1.5 text-sm">
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd data-private-amount className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
-        {hideAverage ? null : <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>}
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="text-right font-medium text-gray-200">{holding.currentPrice === null ? ABSENCE_TOKEN : format(holding.currentPrice, holding.nativeCurrency)}<PriceAsOfLine holding={holding} ti={ti} f={f} /></dd></div>
         <div className="-mt-1 flex justify-end"><ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} /></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd data-private-amount className="text-right font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.valueMissing ? (holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : ABSENCE_TOKEN) : format(holding.value, holding.baseCurrency)}</dd></div>
@@ -347,46 +345,53 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         <NativePnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         <UnverifiedPnlLine holding={holding} gainKnown={gainKnown} format={format} ti={ti} f={f} />
         {holding.pnlBasis === 'last_sell' && holding.markDate ? <p className="text-sm text-gray-400/90">{ti('portfolio.holdings.estimatedGainNote', { date: f.formatMarketDate(holding.markDate) })}</p> : null}
-        {/* Efecto FX, DCA, valor justo y analistas viven en el «Detalle»
-            plegado de abajo: la tarjeta muestra 8 datos, no 13. */}
-        {/* Dato decisional fiscal reubicado: accesible por fila, nulo honesto. */}
-        <div className="flex items-center justify-between gap-2">
-          <dt className="text-gray-500">{ti('portfolio.holdings.colFiscal')}</dt>
-          <dd>
-            {holding.fiscalBucket ? (
-              <Badge
-                variant="outline"
-                className={
-                  holding.fiscalBucket === 'largo_plazo'
-                    ? 'border-blue-700 text-blue-300'
-                    : 'border-gray-700 text-gray-400'
-                }
-              >
-                {holding.fiscalBucket === 'largo_plazo' ? ti('portfolio.holdings.fiscalLong') : ti('portfolio.holdings.fiscalShort')}
-                {holding.holdingDays !== null ? ` · ${holding.holdingDays}d` : ''}
-              </Badge>
-            ) : (
-              <span className="text-sm text-gray-500" title={ti('portfolio.holdings.fiscalNoHistory')}>{ABSENCE_TOKEN}</span>
-            )}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colSince')}</dt><dd className="text-gray-200">{f.formatDate(holding.firstBuyDate)}</dd></div>
+        {/* Cantidad, coste medio, fiscal, desde, efecto FX, DCA, valor
+            justo y analistas viven en el «Detalle» plegado de abajo. */}
       </dl>
-      {/* «Detalle» plegado: DCA, valor justo, analistas y efecto FX no son
-          el resumen de la posición; en una cartera de 20 posiciones la
-          tarjeta pasaba de 13 datos a 8 visibles, y el resto sigue a un
-          toque, como el menú «Detalle» de la fila de escritorio. */}
-      {showSignals ? (
+      {/* «Detalle» plegado: cantidad, coste medio, fiscal, desde y
+          (en Intermedio/Experto) DCA, valor justo, analistas y efecto
+          FX. La tarjeta muestra precio, valor, peso y G/P; el resto
+          sigue a un toque, como el menú «Detalle» de escritorio.
+          Antes el coste medio «en revisión» y 4 filas secundarias
+          ocupaban el primer plano de cada posición en móvil. */}
       <details className="mt-3 rounded-lg border border-gray-800 px-3 py-1">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm text-gray-300 hover:text-gray-100" aria-label={ti('portfolio.holdings.optionsAria', { symbol: holding.symbol })}>{ti('portfolio.holdings.options')}</summary>
         <dl className="space-y-1.5 pb-2 text-sm">
+          {/* Secundario a un toque: cantidad, coste medio (con su
+              «en revisión»/sin verificar), fiscal y desde. En la tarjeta
+              quedan precio, valor, peso y G/P: lo esencial por posición. */}
+          <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colQuantity')}</dt><dd data-private-amount className="text-gray-200">{formatQuantity(holding.quantity)}</dd></div>
+          {hideAverage ? null : <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>}
+          {/* Dato decisional fiscal reubicado: accesible por fila, nulo honesto. */}
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-gray-500">{ti('portfolio.holdings.colFiscal')}</dt>
+            <dd>
+              {holding.fiscalBucket ? (
+                <Badge
+                  variant="outline"
+                  className={
+                    holding.fiscalBucket === 'largo_plazo'
+                      ? 'border-blue-700 text-blue-300'
+                      : 'border-gray-700 text-gray-400'
+                  }
+                >
+                  {holding.fiscalBucket === 'largo_plazo' ? ti('portfolio.holdings.fiscalLong') : ti('portfolio.holdings.fiscalShort')}
+                  {holding.holdingDays !== null ? ` · ${holding.holdingDays}d` : ''}
+                </Badge>
+              ) : (
+                <span className="text-sm text-gray-500" title={ti('portfolio.holdings.fiscalNoHistory')}>{ABSENCE_TOKEN}</span>
+              )}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colSince')}</dt><dd className="text-gray-200">{f.formatDate(holding.firstBuyDate)}</dd></div>
+          {showSignals ? (<>
           <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colDca')}</dt><dd><DcaLevelChip symbol={holding.symbol} signals={signals.signals} failed={signals.dcaFailed} /></dd></div>
           <div className="flex items-start justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colFairValue')}</dt><dd><FairValueLine symbol={holding.symbol} price={holding.currentPrice} priceCurrency={holding.nativeCurrency} signals={signals.signals} failed={signals.fairValuesFailed} /></dd></div>
           <div className="flex items-center justify-between gap-2"><dt className="text-gray-500" title={ti('portfolio.holdings.analystTitle')}>{ti('portfolio.holdings.colAnalyst')}</dt><dd><AnalystTargetLine symbol={holding.symbol} currency={holding.nativeCurrency} referencePrice={holding.currentPrice !== null && holding.currentPrice > 0 ? holding.currentPrice : null} fxRates={fxRates} baseCurrency={holding.baseCurrency} /></dd></div>
           {gainKnown ? <FxEffectLine holding={holding} format={format} ti={ti} /> : null}
+          </>) : null}
         </dl>
       </details>
-      ) : null}
     </div>
 
   );
@@ -870,8 +875,6 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   <p className="mt-1"><CashAsOfLine cashAsOf={cashAsOf} positionsAsOf={positionsAsOf} ti={ti} f={f} className="text-sm text-gray-500" /></p>
                   <dl className="mt-3 space-y-1.5 text-sm">
                     <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{format(cash, cashCurrency)}</dd></div>
-                    <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colWeight')}</dt><dd className="text-gray-500">{ABSENCE_TOKEN}</dd></div>
-                    <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colGain')}</dt><dd className="text-gray-500">{ABSENCE_TOKEN}</dd></div>
                   </dl>
                 </div>
               )}
