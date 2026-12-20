@@ -90,3 +90,32 @@ describe('números decimales del backtest', () => {
         expect(run).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ threshold: 0, commissionBps: 0, slippageBps: 0 }));
     });
 });
+
+it.each([
+    ['es', 'Ejecutar backtest', true, 'Rentabilidad de la estrategia no disponible'],
+    ['en', 'Run backtest', false, 'SPY returns are unavailable'],
+] as const)('conserva solo la serie verificable en %s', async (locale, runLabel, mixedStrategy, notice) => {
+    run.mockResolvedValueOnce({
+        ...initial,
+        neto: mixedStrategy ? null : initial.neto,
+        bruto: mixedStrategy ? null : initial.neto,
+        benchmark: mixedStrategy ? initial.neto : null,
+        exceso_cagr: null,
+        periodos_comparados: 0,
+        periodos_ganados: 0,
+        series_no_verificables: { [mixedStrategy ? 'strategy' : 'benchmark']: 'mixed_price_basis' },
+        curva: ['2020-01-01', '2020-01-02'].map((fecha) => ({
+            fecha,
+            neto: mixedStrategy ? null : 1,
+            bruto: mixedStrategy ? null : 1,
+            benchmark: mixedStrategy ? 1 : null,
+        })),
+    });
+    render(<LocaleProvider locale={locale}><ScreenerBacktestPanel /></LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: runLabel }));
+    expect(await screen.findByText(new RegExp(notice))).toBeInTheDocument();
+    expect(screen.getByText(locale === 'es' ? /^No comparable/ : /^Not comparable/)).toBeInTheDocument();
+    const lines = screen.getByRole('img').querySelectorAll('polyline');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toHaveAttribute('stroke', mixedStrategy ? '#9ca3af' : '#2dd4bf');
+});

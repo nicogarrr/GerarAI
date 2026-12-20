@@ -52,7 +52,8 @@ export type ScreenerBacktestResult = {
         rotacion?: number;
         coste?: number;
     }>;
-    curva: Array<{ fecha: string; neto: number; bruto: number; benchmark: number | null }>;
+    series_no_verificables?: Partial<Record<"strategy" | "benchmark", "mixed_price_basis">>;
+    curva: Array<{ fecha: string; neto: number | null; bruto: number | null; benchmark: number | null }>;
     cobertura?: {
         metricas: string[];
         empresas_con_dato_fechado: number;

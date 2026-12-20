@@ -40,7 +40,8 @@ function Sparkline({ result }: { result: ScreenerBacktestResult }) {
     const t = useT();
     const points = result.curva;
     if (points.length < 2) return null;
-    const values = points.flatMap((p) => [p.neto, p.benchmark ?? p.neto]);
+    const values = points.flatMap((p) => [p.neto, p.benchmark]).filter((value): value is number => value !== null);
+    if (!values.length) return null;
     const min = Math.min(...values);
     const max = Math.max(...values);
     const span = max - min || 1;
@@ -77,14 +78,14 @@ function Sparkline({ result }: { result: ScreenerBacktestResult }) {
                 {series((p) => p.neto, '#2dd4bf', 0.9)}
             </svg>
             <figcaption className="flex flex-wrap items-center gap-x-4 text-xs text-gray-500">
-                <span className="inline-flex items-center gap-1.5">
+                {points.some((p) => p.neto !== null) && <span className="inline-flex items-center gap-1.5">
                     <span aria-hidden="true" className="inline-block h-0.5 w-4 rounded bg-teal-400" />
                     {t('screener.backtest.net')}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
+                </span>}
+                {points.some((p) => p.benchmark !== null) && <span className="inline-flex items-center gap-1.5">
                     <span aria-hidden="true" className="inline-block h-0.5 w-4 rounded bg-gray-400" />
                     {result.supuestos.benchmark}
-                </span>
+                </span>}
             </figcaption>
         </figure>
     );
@@ -269,10 +270,12 @@ export default function ScreenerBacktestPanel() {
             {result && result.estado === 'insuficiente' && (
                 <p className="text-sm text-gray-300">{result.motivo}</p>
             )}
-            {result && result.estado === 'ok' && result.neto && (
+            {result && result.estado === 'ok' && (
                 <div className="space-y-4">
                     <p className="text-sm text-gray-300">
-                        {t('screener.backtest.summary', {
+                        {result.periodos_comparados === 0
+                            ? t('screener.backtest.notComparable')
+                            : t('screener.backtest.summary', {
                             from: formatUserDate(result.inicio, undefined, '—'),
                             to: formatUserDate(result.fin, undefined, '—'),
                             excess: pct(result.exceso_cagr),
@@ -280,6 +283,12 @@ export default function ScreenerBacktestPanel() {
                             periods: result.periodos_comparados,
                         })}
                     </p>
+                    {result.series_no_verificables?.strategy && (
+                        <p>{t('screener.backtest.mixedStrategy')}</p>
+                    )}
+                    {result.series_no_verificables?.benchmark && (
+                        <p>{t('screener.backtest.mixedBenchmark', { benchmark: result.supuestos.benchmark })}</p>
+                    )}
                     <Sparkline result={result} />
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
@@ -296,7 +305,7 @@ export default function ScreenerBacktestPanel() {
                                 {rows.map(([label, render]) => (
                                     <tr key={label} className="border-t border-gray-700/60">
                                         <th scope="row" className="py-1.5 pr-3 text-left font-normal text-gray-400">{label}</th>
-                                        <td className="py-1.5 pr-3 text-right tabular-nums text-gray-100">{render(result.neto!)}</td>
+                                        <td className="py-1.5 pr-3 text-right tabular-nums text-gray-100">{result.neto ? render(result.neto) : '—'}</td>
                                         <td className="py-1.5 pr-3 text-right tabular-nums text-gray-100">{result.bruto ? render(result.bruto) : '—'}</td>
                                         <td className="py-1.5 text-right tabular-nums text-gray-100">{result.benchmark ? render(result.benchmark) : '—'}</td>
                                     </tr>
