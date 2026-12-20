@@ -11,8 +11,15 @@ from sqlalchemy.orm import Session
 from app.api.routes import alerts, companies
 from app.core.database import get_db
 from app.models.entities import (
-    AlertDelivery, Base, Company, Document, FinancialFact, Position,
-    ResearchAlert, Tenant, ThesisVersion,
+    AlertDelivery,
+    Base,
+    Company,
+    Document,
+    FinancialFact,
+    Position,
+    ResearchAlert,
+    Tenant,
+    ThesisVersion,
 )
 from app.services.document_ingestion_service import DocumentIngestionService
 from app.services.filing_intelligence import analyze_document
