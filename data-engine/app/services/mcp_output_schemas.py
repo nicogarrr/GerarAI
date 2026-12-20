@@ -90,12 +90,37 @@ OUTPUT_SCHEMAS = {
         "note": _TEXT,
     }),
     "consultar_valoracion": _object({
-        "ticker": _TEXT, "name": _TEXT, "currency": _TEXT, "latest_close": _nullable_object(_CLOSE),
-        "valuation_level": _nullable_object({
-            "level": _INT, "status": _TEXT, "period": _OPT_TEXT, "signal_date": _OPT_TEXT, "close": _OPT_NUM,
-            "fair_value": _OPT_NUM, "margin": _OPT_NUM, "fair_value_source": _OPT_TEXT, "evaluated_at": _OPT_TEXT,
-        }),
-        "thesis_scenarios": _nullable_object({**_SCENARIO_VALUES, "rating": _TEXT, "thesis_version": _INT}),
+        "ticker": _TEXT,
+        "name": _TEXT,
+        "currency": {**_TEXT, "description": (
+            "Divisa de la ficha de empresa, no prueba la unidad del cierre ni la moneda de importes históricos."
+        )},
+        "latest_close": {**_nullable_object(_CLOSE), "description": (
+            "Último cierre registrado, con su propia unidad currency y fecha de mercado date. "
+            "No tiene por qué ser el cierre que se usó al guardar el nivel o la tesis."
+        )},
+        "valuation_level": {**_nullable_object({
+            "level": _INT,
+            "status": _TEXT,
+            "period": _OPT_TEXT,
+            "signal_date": {**_OPT_TEXT, "description": "Fecha de la señal guardada, no cotización en vivo."},
+            "close": {**_OPT_NUM, "description": "Cierre registrado que se usó para el margen de este nivel."},
+            "fair_value": {**_OPT_NUM, "description": "Valor justo registrado que se usó para este nivel."},
+            "margin": {**_OPT_NUM, "description": "Fracción (0.25 = 25 %), no porcentaje; (valor justo - cierre) / valor justo."},
+            "fair_value_source": {**_OPT_TEXT, "description": "Origen registrado del valor justo, no fuente del cierre."},
+            "evaluated_at": {**_OPT_TEXT, "description": "Marca de evaluación del nivel, no fecha de mercado del último cierre."},
+        }), "description": (
+            "Nivel guardado de la cuenta; null si no existe. Este bloque no declara la moneda de sus importes."
+        )},
+        "thesis_scenarios": {**_nullable_object({
+            **_SCENARIO_VALUES,
+            "margin_of_safety": {**_OPT_NUM, "description": "Margen guardado en la tesis como fracción (0.25 = 25 %)."},
+            "rating": _TEXT,
+            "thesis_version": _INT,
+        }), "description": (
+            "Escenarios de la última tesis publicada de la cuenta; null si no existe. "
+            "No declara la moneda de los escenarios; no la infieras de currency ni mezcles con el cierre."
+        )},
         "note": _TEXT,
     }),
     "consultar_tesis": {
