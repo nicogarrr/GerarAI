@@ -152,6 +152,15 @@ export default function ThesisApproveButton({
           : notApprovableReason !== undefined
             ? t('research.thesisApprove.cannotPublish', { version: latestVersion ?? '?', reason: notApprovableReason })
             : null;
+    // Estado unico y coherente junto a la decision: la ultima version sin
+    // publicar y la publicada vigente son dos versiones distintas y se
+    // nombran las dos (antes «borrador v78 no publicable» convivia con un
+    // «tesis publicada» de otra version sin decir cual era cual).
+    const stateNote = !disabled && !alreadyPublished && latestVersion !== null
+        ? olderPublishedVersion !== null
+            ? t('research.thesisApprove.stateUnpublishedOlder', { version: latestVersion, published: olderPublishedVersion })
+            : t('research.thesisApprove.stateUnpublishedNone', { version: latestVersion })
+        : null;
 
     const decide = async (decision: Decision, confirmed = false) => {
         if (thesisVersionId === null || actionInFlight.current || (decision === 'approved' ? approveBlocked : !canReject)) return;
@@ -258,6 +267,9 @@ export default function ThesisApproveButton({
             </Button>
             {blockNote ? (
                 <span id={blockNoteId} className="text-xs text-gray-500">{blockNote}</span>
+            ) : null}
+            {stateNote ? (
+                <span className="text-xs text-gray-400">{stateNote}</span>
             ) : null}
             {confirming === 'approved' ? (
                 <div ref={confirmationRef} data-confirmation="approved" role="alert" className="w-full rounded-lg border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
