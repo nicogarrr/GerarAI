@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -457,3 +457,22 @@ def test_sector_filter_ignores_case_and_spaces(client):
                      params={"sector": " technology "}).json()
     assert res["total"] > 0
     assert {i["sector"] for i in res["items"]} == {"Technology"}
+
+
+def test_only_hydrates_full_companies_for_visible_radar_page(client, db_session):
+    full_amounts = []
+
+    def observe(_conn, _cursor, statement, params, _context, _many):
+        if "SELECT companies.id, companies.ticker" in statement and "companies.industry" in statement:
+            full_amounts.append(len(params))
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", observe)
+    try:
+        page = client.get("/api/propicks/radar/opportunities", params={"page": 2})
+    finally:
+        event.remove(engine, "before_cursor_execute", observe)
+    assert page.status_code == 200
+    assert page.json()["total"] == 25
+    assert len(page.json()["items"]) == 5
+    assert full_amounts == [5]

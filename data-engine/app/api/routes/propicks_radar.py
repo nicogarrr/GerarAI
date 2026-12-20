@@ -79,7 +79,7 @@ def _decimal_or_none(value: object) -> Decimal | None:
 
 
 def _overlay_margin(
-    db: Session, items: list[dict], companies: dict[int, Company], *, as_of: date,
+    db: Session, items: list[dict], *, as_of: date,
 ) -> None:
     """Margen de seguridad canónico ``(V - P) / V`` solo para la página visible.
 
@@ -91,12 +91,15 @@ def _overlay_margin(
     for item in items:
         item["margin_of_safety"] = None
         item["margin_as_of"] = None
-    page_companies = [companies[i["_company_id"]] for i in items if i["_company_id"] in companies]
-    if not page_companies:
+    if not items:
         return
     try:
         with db.begin_nested():
-            readings = _resolve_fair_values(db, page_companies)
+            ids = [row["_company_id"] for row in items]
+            companies = {
+                c.id: c for c in db.scalars(select(Company).where(Company.id.in_(ids)))
+            }
+            readings = _resolve_fair_values(db, [companies[cid] for cid in ids if cid in companies])
     except Exception:  # noqa: BLE001 - sin margen antes que sin radar
         logger.warning("radar: margen de seguridad no disponible", exc_info=True)
         return
@@ -201,7 +204,10 @@ def list_radar_opportunities(
     company_ids = [s["company_id"] for s in signals]
     companies = {
         c.id: c
-        for c in db.scalars(select(Company).where(Company.id.in_(company_ids))).all()
+        for c in db.execute(
+            select(Company.id, Company.ticker, Company.name, Company.sector, Company.currency)
+            .where(Company.id.in_(company_ids))
+        )
     } if company_ids else {}
 
     rows: list[dict] = []
@@ -386,9 +392,9 @@ def list_radar_opportunities(
             row["quality"] = verdicts.get(row["_company_id"])
     # Margen de seguridad e importe sugerido del plan: overlays de la página
     # visible (20 filas), como calidad. Degradan a null, nunca rompen el radar.
-    _overlay_margin(db, paged["items"], companies, as_of=as_of)
+    _overlay_margin(db, paged["items"], as_of=as_of)
     _overlay_suggested(db, paged["items"])
-    for row in rows:
+    for row in paged["items"]:
         row.pop("_company_id", None)
 
     return {
