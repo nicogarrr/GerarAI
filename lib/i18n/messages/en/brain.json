@@ -187,6 +187,7 @@
     "unknownError": "Sorry, an unknown error occurred.",
     "responseError": "The answer could not be completed. If it takes longer than usual, try again in a few seconds.",
     "confidence": "Confidence in this answer: {percent}",
+    "confidenceNote": "Computed from the verified sources cited (financial facts and primary documents), with a cap: it is not a probability of being right.",
     "risks": "Risks in this answer",
     "suggestedActions": "Suggested actions",
     "toolTrace": "Tools used",
