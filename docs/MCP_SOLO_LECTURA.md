@@ -79,8 +79,11 @@ GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_stdio.py --check
 
 ## Estado por defecto y permisos (fail-closed)
 
-Apagado. Sin configuración, el endpoint responde 404 como si no existiera.
-Activarlo es decisión del operador y exige clave propia:
+Encendido por defecto (desde 2026-12-16), pero nunca abierto: sin clave
+válida responde 401 y solo se anuncian las herramientas de los scopes de
+la clave. El operador puede apagarlo con `MCP_SOLO_LECTURA_ENABLED=false`
+(responde 404 como si no existiera). El token de operador es opcional y
+solo da acceso al maestro:
 
 ```bash
 MCP_SOLO_LECTURA_ENABLED=true
@@ -151,7 +154,18 @@ sandbox anónimo ni clave de demostración compartida.
 - Errores claros: empresa no encontrada sugiere `consultar_empresas`;
   un filtro por métrica sin permiso de cuenta lo dice tal cual; cualquier
   herramienta fuera de la lista —incluidos intentos de escritura— se
-  rechaza sin tocar la base de datos.
+  rechaza sin tocar la base de datos, sugiriendo la herramienta visible
+  más parecida si la hay.
+- Contrato `tools/list` pensado para clientes IA: cada herramienta lleva
+  título, descripción de cuándo usarla y qué devuelve, `outputSchema` y
+  anotaciones de solo lectura/idempotente; cada argumento lleva
+  descripción, `default` real, ejemplos y formato (`pattern`) cuando
+  aplica. El servidor valida los argumentos contra ese mismo
+  `inputSchema`: un argumento desconocido (un typo), ausente o fuera de
+  rango es un error `-32602` que dice qué corregir —con `error.data`
+  estructurado (`argument`, `expected`, `allowedArguments`,
+  `suggestions`)—, nunca se ignora ni se recorta en silencio. Una lista
+  vacía o un campo `null` significa «sin datos registrados», no un error.
 
 ## Herramientas
 
