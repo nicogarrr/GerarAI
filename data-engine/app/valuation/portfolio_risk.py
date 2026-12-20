@@ -30,7 +30,11 @@ SCENARIO_SHOCKS = (-0.20, -0.40)
 
 
 def calculate_portfolio_risk(
-    positions: list[dict], cash: list[dict], *, publish_amount: Callable[[float | Decimal], Decimal] | None = None,
+    positions: list[dict],
+    cash: list[dict],
+    *,
+    publish_amount: Callable[[float | Decimal], Decimal] | None = None,
+    include_concentration_alerts: bool = True,
 ) -> dict:
     equity_value = sum(_to_float(position["market_value"]) for position in positions)
     gross_exposure = sum(abs(_to_float(position["market_value"])) for position in positions)
@@ -99,7 +103,7 @@ def calculate_portfolio_risk(
         # Concentración en valor absoluto: un corto del -50 % es el mayor
         # riesgo de la cartera y antes no disparaba ninguna alerta ni
         # encabezaba el top (orden descendente por peso firmado).
-        if abs(risk_weight) > 0.20:
+        if include_concentration_alerts and abs(risk_weight) > 0.20:
             short = " (posición corta)" if risk_weight < 0 else ""
             net_note = (
                 f": es el {_pct_es(abs(weight_net))} de tu patrimonio neto"
@@ -115,7 +119,7 @@ def calculate_portfolio_risk(
                     "threshold": 0.20,
                 }
             )
-        if "pre_fcf" in position.get("factor_tags", []) and abs(risk_weight) > 0.10:
+        if include_concentration_alerts and "pre_fcf" in position.get("factor_tags", []) and abs(risk_weight) > 0.10:
             net_note = (
                 f": es el {_pct_es(abs(weight_net))} de tu patrimonio neto"
                 if weight_net is not None

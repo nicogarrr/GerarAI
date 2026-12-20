@@ -184,6 +184,9 @@ class RiskService:
                 {"currency": base_currency, "balance": -margin_debt_base, "net_of": cash_native},
             ],
             publish_amount=_round_cents,
+            # Si faltan valores, estos pesos son del subconjunto disponible.
+            # No pueden activar umbrales sobre el patrimonio completo.
+            include_concentration_alerts=not (missing_fx or held_valuation),
         )
         # A11 (vivo 11-dic, descuadre de 0,01 €): el neto, el bruto, la caja y
         # la deuda se publicaban sin redondear y cada cifra se pintaba a 2
