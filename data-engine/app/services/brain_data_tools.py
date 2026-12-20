@@ -37,9 +37,10 @@ from app.valuation.margin_convention import (
 )
 
 _MAX_DRAFTS_SHOWN = 5
-
-
-_MAX_DRAFTS_SHOWN = 5
+# Con cientos de tesis publicadas, volcarlas todas ahogaba la respuesta y
+# adjuntaba una fuente por tesis (contador de fuentes imposible de cuadrar
+# con lo visible). Se resume: total, las prioritarias y cuántas quedan.
+_MAX_ACTIVE_SHOWN = 10
 
 
 def _number(value) -> str:
@@ -1186,8 +1187,36 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
             latest.setdefault(company.id, (thesis, company))
             if thesis.status == "published":
                 published.setdefault(company.id, (thesis, company))
+        # Prioridad explicable: primero las empresas en cartera (por valor
+        # de la posición), después las tesis publicadas más recientes y, a
+        # igualdad, orden alfabético. Solo se citan como fuentes las tesis
+        # mostradas: el contador de fuentes cuadra con lo visible.
+        weights: dict[int, float] = {}
+        if len(published) > _MAX_ACTIVE_SHOWN:
+            for position in db.scalars(select(Position).where(
+                Position.tenant_id == tenant, Position.quantity > 0,
+                Position.company_id.in_(list(published)),
+            )).all():
+                value = position.market_value_base
+                if value is None:
+                    value = position.market_value
+                weights[position.company_id] = weights.get(position.company_id, 0.0) + float(value or 0)
+        ranked = sorted(published.values(), key=lambda pair: pair[1].ticker)
+        if len(ranked) > _MAX_ACTIVE_SHOWN:
+            # Orden estable: el alfabético queda como desempate final.
+            ranked.sort(
+                key=lambda pair: (
+                    weights.get(pair[1].id, 0.0),
+                    (pair[0].updated_at or pair[0].created_at).isoformat()
+                    if (pair[0].updated_at or pair[0].created_at) else "",
+                ),
+                reverse=True,
+            )
+        total_active = len(ranked)
+        shown_active = ranked[:_MAX_ACTIVE_SHOWN]
+        extra_active = total_active - len(shown_active)
         active, drafts, sources = [], [], []
-        for thesis, company in published.values():
+        for thesis, company in shown_active:
             active.append(f"- {company.ticker}: thesis v{thesis.version} (published)." if english
                           else f"- {company.ticker}: tesis v{thesis.version} (publicada).")
             sources.append(_source("thesis_version", thesis.id,
@@ -1208,12 +1237,24 @@ def answer_data_question(db: Session, question: str) -> ChatResponse | None:
                                        _link(company, "thesis")))
         if english:
             lines = ["Active theses (latest published per company):", *active] if active else ["There are no published theses saved."]
+            if extra_active:
+                lines.insert(1, f"You have {total_active} active theses. These are the {len(active)} "
+                                "priority ones (companies you hold first, by position value; then "
+                                "the most recently published).")
+                lines.append(f"- … and {extra_active} more active theses. Ask me about a specific "
+                             "company (for example, \"what thesis do I have on MSFT?\") to see theirs.")
             if drafts:
                 lines += ["Other latest saved versions (not active):", *drafts]
                 if extra:
                     lines.append(f"- … and {extra} more companies with a draft or pending version.")
             return _response(lines, sources, "portfolio_theses")
         lines = ["Tesis activas (última publicada por empresa):", *active] if active else ["No hay tesis publicadas guardadas."]
+        if extra_active:
+            lines.insert(1, f"Tienes {total_active} tesis activas. Te muestro las {len(active)} "
+                            "prioritarias (primero las de empresas en cartera, por valor de la "
+                            "posición; después, las publicadas más recientes).")
+            lines.append(f"- … y {extra_active} tesis activas más. Pídeme una empresa concreta "
+                         "(por ejemplo, «¿qué tesis tengo de MSFT?») para ver la suya.")
         if drafts:
             lines += ["Otras últimas versiones guardadas (no activas):", *drafts]
             if extra:

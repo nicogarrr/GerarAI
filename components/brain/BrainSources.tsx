@@ -9,7 +9,9 @@ export function BrainSources({ citations, ariaLabel, entryIds }: { citations?: P
     if (!safe.length) return null;
     return (
         <section aria-label={ariaLabel ?? t('brain.sources.aria')} className="mt-3 border-t border-slate-600 pt-2 text-xs not-prose">
-            <h4 className="font-semibold text-slate-200">{t('brain.sources.title')}</h4>
+            {/* El contador es el de las fuentes pintadas debajo: si el
+                backend adjuntó más de las visibles, no se anuncian. */}
+            <h4 className="font-semibold text-slate-200">{t('brain.sources.title')} ({safe.length})</h4>
             <ul className="mt-1 space-y-2">
                 {safe.map((citation, index) => {
                     const kindLabel = citationKindLabelFor(citation, t);

@@ -79,6 +79,28 @@ function traceScalar(value: unknown): TraceScalar | undefined {
     return undefined;
 }
 
+/**
+ * Etiqueta legible de una herramienta de la traza guardada: las
+ * conversaciones antiguas pueden traer nombres internos
+ * (`ruta:portfolio_theses`) que nunca deben volver a pintarse en crudo.
+ */
+function toolTraceLabel(tool: string): string {
+    const name = tool.trim();
+    if (!name || name.startsWith('ruta:')) return 'Datos guardados';
+    const known: Record<string, string> = {
+        fuentes_citadas: 'Fuentes citadas',
+        contexto_pagina: 'Contexto de la página',
+        cerebro: 'Cerebro',
+        screener_lenguaje_natural: 'Buscador de empresas',
+    };
+    if (known[name]) return known[name];
+    if (/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(name)) {
+        const label = name.replace(/_/g, ' ');
+        return label.charAt(0).toUpperCase() + label.slice(1);
+    }
+    return name.slice(0, 80);
+}
+
 /** Traza guardable: forma tipada y acotada, sin claves sensibles. */
 function cleanToolTrace(value: unknown): StoredBrainMessage['toolTrace'] {
     if (!Array.isArray(value)) return undefined;
@@ -101,7 +123,7 @@ function cleanToolTrace(value: unknown): StoredBrainMessage['toolTrace'] {
             }
         }
         entries.push({
-            tool: traceText(item.tool.trim(), 80),
+            tool: traceText(toolTraceLabel(item.tool), 80),
             arguments: Object.fromEntries(args),
             result: typeof item.result === 'string' ? traceText(item.result, 240) : '',
             status: typeof item.status === 'string' ? traceText(item.status, 20) : 'ok',

@@ -1,14 +1,19 @@
 """Traza de herramientas del Cerebro: que se llamo, con que y que salio.
 
 Estilo ROIC: cada respuesta del chat lleva `tool_trace`, una lista corta y
-legible de las herramientas/rutas que la produjeron. Dos fuentes, sin
-inventar ninguna:
+legible de las herramientas que la produjeron. Dos fuentes, sin inventar
+ninguna:
 
 1. Llamadas registradas explicitamente por una herramienta determinista con
    `record_tool_call` (nombre, argumentos resumidos, resultado resumido).
-2. Si nadie registro nada, la ruta real que declara `llm_trace.path` y las
-   fuentes citadas, rotuladas como ruta y fuentes, no como herramientas
-   imaginadas.
+2. Si nadie registro nada, una entrada generica segun el tipo de respuesta
+   (datos guardados o modelo) y las fuentes citadas.
+
+La traza se pinta en la burbuja del Cerebro: nunca lleva nombres internos
+(``ruta:portfolio_theses``, ``fuentes_citadas``...), solo etiquetas legibles.
+El contador de fuentes es el de las visibles en la interfaz (deduplicadas
+por tipo e id y con el mismo tope que aplica el frontal), para que el
+numero anunciado cuadre con las fuentes que el usuario puede ver.
 
 Los argumentos se resumen y se acotan: nunca salen secretos, tokens ni
 textos largos por la traza.
@@ -21,6 +26,32 @@ import re
 
 _MAX_ENTRIES = 12
 _MAX_TEXT = 240
+# Mismo tope que `sanitizePortfolioChatCitations` en el frontal: anunciar
+# mas fuentes de las que la interfaz muestra rompe la coherencia del
+# contador (se anunciaban cientos y se veian 24).
+_MAX_VISIBLE_SOURCES = 24
+
+_TOOL_LABELS = {
+    "fuentes_citadas": "Fuentes citadas",
+    "contexto_pagina": "Contexto de la página",
+    "cerebro": "Cerebro",
+    "screener_lenguaje_natural": "Buscador de empresas",
+}
+
+
+def _tool_label(tool: object) -> str:
+    """Etiqueta legible de una herramienta; nunca el nombre interno."""
+    name = str(tool or "").strip()
+    if not name or name.startswith("ruta:"):
+        return "Datos guardados"
+    if name in _TOOL_LABELS:
+        return _TOOL_LABELS[name]
+    if re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", name):
+        label = name.replace("_", " ")
+        return label[:1].upper() + label[1:]
+    return name[:80]
+
+
 _SECRET_KEY_RE = re.compile(
     r"(token|secret|password|api[_-]?key|authorization|cookie|credential)",
     re.IGNORECASE,
@@ -77,28 +108,44 @@ def record_tool_call(
     })
 
 
+def _visible_source_count(sources: list) -> int:
+    """Fuentes que la interfaz muestra: deduplicadas y con su tope."""
+    seen: set[tuple[str, str]] = set()
+    for source in sources:
+        if isinstance(source, dict):
+            seen.add((str(source.get("type")), str(source.get("id"))))
+        else:
+            seen.add(("", str(source)))
+    return min(len(seen), _MAX_VISIBLE_SOURCES)
+
+
 def build_tool_trace(response, recorded: list[dict] | None = None) -> list[dict]:
     """Traza final para una ChatResponse ya construida."""
-    entries: list[dict] = list(recorded or [])
+    entries: list[dict] = [
+        {**entry, "tool": _tool_label(entry.get("tool"))}
+        for entry in (recorded or [])
+        if isinstance(entry, dict)
+    ]
     llm_trace = getattr(response, "llm_trace", None) or {}
     if not entries:
         path = llm_trace.get("path") if isinstance(llm_trace, dict) else None
         if path:
+            deterministic = getattr(response, "model", None) in ("deterministic", "small-talk")
             entries.append({
-                "tool": f"ruta:{path}",
+                "tool": "Datos guardados" if deterministic else "Cerebro",
                 "arguments": {},
                 "result": (
-                    "Ruta determinista del Cerebro"
-                    if getattr(response, "model", None) in ("deterministic", "small-talk")
-                    else "Ruta del Cerebro con modelo"
+                    "Respuesta con tus datos guardados, sin modelo"
+                    if deterministic
+                    else "Respuesta generada con modelo"
                 ),
                 "status": "ok",
             })
         elif getattr(response, "model", None):
             entries.append({
-                "tool": "cerebro",
+                "tool": "Cerebro",
                 "arguments": {},
-                "result": f"Respuesta generada con {response.model}",
+                "result": "Respuesta generada con modelo",
                 "status": "ok",
             })
     sources = getattr(response, "sources", None) or []
@@ -108,18 +155,22 @@ def build_tool_trace(response, recorded: list[dict] | None = None) -> list[dict]
             for source in sources[:6]
             if isinstance(source, dict)
         ]
+        visible = _visible_source_count(sources)
         entries.append({
-            "tool": "fuentes_citadas",
-            "arguments": {"count": len(sources)},
-            "result": "; ".join(titles)[:_MAX_TEXT],
+            "tool": "Fuentes citadas",
+            "arguments": {},
+            "result": (
+                f"{visible} fuente{'s' if visible != 1 else ''} visible"
+                f"{'s' if visible != 1 else ''}: " + "; ".join(titles)
+            )[:_MAX_TEXT],
             "status": "ok",
         })
     context = getattr(response, "context", None) or {}
     if isinstance(context, dict) and context.get("ticker"):
         entries.append({
-            "tool": "contexto_pagina",
-            "arguments": {"ticker": str(context["ticker"])[:20]},
-            "result": "Empresa de la pagina resuelta en servidor",
+            "tool": "Contexto de la página",
+            "arguments": {"empresa": str(context["ticker"])[:20]},
+            "result": "Empresa de la página que estabas viendo",
             "status": "ok",
         })
     return entries[:_MAX_ENTRIES]

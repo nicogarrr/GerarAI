@@ -67,6 +67,28 @@ export type BrainToolTraceEntry = {
     status: string;
 };
 
+/**
+ * Etiqueta legible de una herramienta de la traza. El backend ya manda
+ * etiquetas, pero una respuesta antigua o un nombre interno
+ * (`ruta:portfolio_theses`, `fuentes_citadas`) nunca se pinta en crudo.
+ */
+function toolTraceLabel(tool: string): string {
+    const name = tool.trim();
+    if (!name || name.startsWith('ruta:')) return 'Datos guardados';
+    const known: Record<string, string> = {
+        fuentes_citadas: 'Fuentes citadas',
+        contexto_pagina: 'Contexto de la página',
+        cerebro: 'Cerebro',
+        screener_lenguaje_natural: 'Buscador de empresas',
+    };
+    if (known[name]) return known[name];
+    if (/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(name)) {
+        const label = name.replace(/_/g, ' ');
+        return label.charAt(0).toUpperCase() + label.slice(1);
+    }
+    return name.slice(0, 80);
+}
+
 /** Traza de herramientas saneada: forma tipada, acotada, sin secretos. */
 function sanitizeToolTrace(raw: unknown): BrainToolTraceEntry[] {
     if (!Array.isArray(raw)) return [];
@@ -83,7 +105,7 @@ function sanitizeToolTrace(raw: unknown): BrainToolTraceEntry[] {
             }
         }
         entries.push({
-            tool: entry.tool.trim().slice(0, 80),
+            tool: toolTraceLabel(entry.tool),
             arguments: args,
             result: typeof entry.result === 'string' ? entry.result.slice(0, 240) : '',
             status: typeof entry.status === 'string' ? entry.status.slice(0, 20) : 'ok',
