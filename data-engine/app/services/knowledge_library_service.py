@@ -1562,7 +1562,10 @@ class KnowledgeLibraryService:
             return []
         statement = (
             select(KnowledgeDocument)
-            .where(KnowledgeDocument.document_type.in_(sorted(PUBLIC_KNOWLEDGE_DOCUMENT_TYPES | {"own_thesis"})))
+            .where(
+                KnowledgeDocument.document_type.in_(sorted(PUBLIC_KNOWLEDGE_DOCUMENT_TYPES | {"own_thesis"})),
+                KnowledgeDocument.metadata_["upload"]["is_latest"].as_boolean().is_not(False),
+            )
             .order_by(desc(KnowledgeDocument.created_at), KnowledgeDocument.id.asc())
             .execution_options(include_all_tenants=True)
         )
@@ -1817,10 +1820,31 @@ class KnowledgeLibraryService:
                 *chunk_filters,
             )
         )
+        # Metadatos de identidad: nombre de fichero original y demás
+        # Solo ``filename`` de los metadatos: el JSON entero casaba las
+        # claves internas («_» encontraba todo). Colección, tipo,
+        # idioma y URL de origen también son identidad buscable. Buscar
+        # «carta-2019.pdf» o el nombre de la colección no encontraba el
+        # documento aunque el dato estaba guardado.
+        collection_match = exists(
+            select(1).where(
+                KnowledgeCollection.id == KnowledgeDocument.collection_id,
+                KnowledgeCollection.name.ilike(pattern, escape="\\"),
+            )
+        )
         return (
             KnowledgeDocument.title.ilike(pattern, escape="\\")
             | KnowledgeDocument.author.ilike(pattern, escape="\\")
             | KnowledgeDocument.ticker.ilike(pattern, escape="\\")
+            # Tipo e idioma exactos: por subcadena, «_» casaba todo
+            # ``fund_letter`` y rompía el literal de comodines.
+            | (func.lower(KnowledgeDocument.document_type) == term.lower())
+            | (func.lower(KnowledgeDocument.language) == term.lower())
+            | KnowledgeDocument.source_url.ilike(pattern, escape="\\")
+            | KnowledgeDocument.metadata_["filename"].as_string().ilike(
+                pattern, escape="\\"
+            )
+            | collection_match
             | chunk_match
         )
 
@@ -1862,7 +1886,17 @@ class KnowledgeLibraryService:
             (KnowledgeDocument.author.ilike(pattern, escape="\\"), 2),
             (title_term, 3),
             (author_ticker_term, 4),
-            else_=5,
+            (
+                or_(*(
+                    KnowledgeDocument.metadata_["filename"].as_string().ilike(
+                        KnowledgeLibraryService._ilike_pattern(term), escape="\\"
+                    )
+                    | (func.lower(KnowledgeDocument.document_type) == term.lower())
+                    for term in terms
+                )),
+                5,
+            ),
+            else_=6,
         )
 
     @staticmethod
@@ -1905,7 +1939,14 @@ class KnowledgeLibraryService:
             KnowledgeLibraryService._search_term_condition(db, term) for term in terms
         ]
         where = [
-            *tenant_filters(db, KnowledgeDocument), *conditions,
+            *tenant_filters(db, KnowledgeDocument),
+            # La versión sustituida no aparece en la búsqueda: es la
+            # copia vieja del documento vigente (sigue en la lista para
+            # gestionarla, no como resultado buscable duplicado).
+            KnowledgeDocument.metadata_["upload"]["is_latest"]
+            .as_boolean()
+            .is_not(False),
+            *conditions,
             *KnowledgeLibraryService._document_filters(
                 document_types=document_types, language=language,
             ),

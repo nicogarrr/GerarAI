@@ -41,11 +41,11 @@ def _db():
 
 def _doc(db, collection, *, title, author=None, ticker=None, status="ready",
          document_type="fund_letter", source_url=None, chunk_text=None,
-         qdrant_point_id=None):
+         qdrant_point_id=None, metadata=None):
     document = KnowledgeDocument(
         collection_id=collection.id, title=title, author=author,
         ticker=ticker, document_type=document_type, status=status,
-        source_url=source_url,
+        source_url=source_url, metadata_=metadata or {},
     )
     db.add(document)
     db.flush()
@@ -250,3 +250,96 @@ def test_ticker_exacto_puntua_aunque_el_fragmento_no_lo_repita():
     )
     titles = [row["title"] for row in response["results"]]
     assert titles[0] == "Informe de la constelación"
+
+
+def test_busqueda_por_autor_titulo_y_metadatos_sin_coincidencia_en_fragmento():
+    """El FTS mira la identidad del documento, no solo el fragmento.
+
+    En PostgreSQL la condición era solo sobre ``chunk.content``: buscar
+    al autor, el título o el nombre de fichero no devolvía el documento
+    si el fragmento no repetía el término (SQLite lo ocultaba porque
+    allí no se filtraba). El candidato debe entrar y puntuar.
+    """
+    db, collection = _db()
+    _doc(
+        db, collection, title="Carta a los accionistas", author="Ada Inversora",
+        chunk_text="La asignación de capital manda en la casa.",
+        metadata={"filename": "carta-accionistas-2019.pdf"},
+    )
+    _doc(
+        db, collection, title="Notas del sector", author="Otra Persona",
+        chunk_text="El sector crece con disciplina.",
+    )
+    db.commit()
+
+    for query in ("inversora", "accionistas", "carta-accionistas-2019"):
+        response = UniversalSearchService().search(
+            db, query, entity_types={"knowledge_chunk"}, include_vector=False,
+        )
+        titles = [row["title"] for row in response["results"]]
+        assert titles and titles[0] == "Carta a los accionistas", query
+
+    # La lista de documentos también encuentra por metadatos y colección.
+    por_fichero = KnowledgeLibraryService.search_documents(
+        db, "carta-accionistas-2019"
+    )
+    assert [item["title"] for item in por_fichero["items"]] == [
+        "Carta a los accionistas"
+    ]
+    por_coleccion = KnowledgeLibraryService.search_documents(db, "cartas")
+    assert {item["title"] for item in por_coleccion["items"]} == {
+        "Carta a los accionistas", "Notas del sector",
+    }
+
+
+def test_version_sustituida_no_aparece_en_busqueda():
+    """is_latest=false es la copia vieja: no es un resultado buscable."""
+    db, collection = _db()
+    _doc(
+        db, collection, title="Carta vigente",
+        chunk_text="Disciplina de capital, versión vigente.",
+        metadata={"upload": {"is_latest": True}},
+    )
+    _doc(
+        db, collection, title="Carta sustituida",
+        chunk_text="Disciplina de capital, versión sustituida.",
+        metadata={"upload": {"is_latest": False}},
+    )
+    db.commit()
+
+    response = UniversalSearchService().search(
+        db, "disciplina capital", entity_types={"knowledge_chunk"},
+        include_vector=False,
+    )
+    assert [row["title"] for row in response["results"]] == ["Carta vigente"]
+    lista = KnowledgeLibraryService.search_documents(db, "disciplina")
+    assert [item["title"] for item in lista["items"]] == ["Carta vigente"]
+
+
+def test_candidatos_fts_ordenados_antes_del_limite():
+    """El límite de candidatos se aplica tras ordenar, no sobre un
+    subconjunto arbitrario: la sentencia lleva ORDER BY determinista
+    (rango FTS en PostgreSQL, id como desempate)."""
+    from sqlalchemy import select
+    from sqlalchemy.dialects import postgresql
+
+    from app.models import KnowledgeChunk
+
+    class _Bind:
+        class dialect:
+            name = "postgresql"
+
+    class _Db:
+        bind = _Bind()
+
+    statement = UniversalSearchService._fts_columns(
+        select(KnowledgeChunk),
+        [KnowledgeChunk.content, KnowledgeChunk.section_title],
+        "capital",
+        _Db(),
+        order_by=KnowledgeChunk.id,
+    ).limit(300)
+    sql = str(statement.compile(dialect=postgresql.dialect()))
+    assert "ts_rank" in sql
+    assert sql.index("ORDER BY") < sql.index("LIMIT")
+    assert "concat_ws" in sql
