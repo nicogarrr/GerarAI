@@ -29,12 +29,35 @@ class FakeRedis:
             raise self.exc
         return self.values.get(key)
 
+    def mget(self, keys):
+        if self.exc:
+            raise self.exc
+        return [self.values.get(key) for key in keys]
+
     def set(self, key, value, ex=None):
         # redis-py depreco setex: la ruta usa set(..., ex=ttl).
         if self.exc:
             raise self.exc
         self.set_calls.append((key, ex, value))
         self.values[key] = value
+
+    def pipeline(self):
+        parent = self
+
+        class _Pipe:
+            def __init__(self):
+                self._ops = []
+
+            def set(self, key, value, ex=None):
+                self._ops.append((key, value, ex))
+                return self
+
+            def execute(self):
+                for key, value, ex in self._ops:
+                    parent.set(key, value, ex=ex)
+                return [True] * len(self._ops)
+
+        return _Pipe()
 
 
 QUOTE_SAN = {"c": 102.5, "pc": 100.0, "currency": "EUR"}

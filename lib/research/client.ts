@@ -440,7 +440,7 @@ export async function researchRequest<T>(
       && normalized.body == null
       && Object.keys(requestInit).every(key => ['method', 'headers', 'cache'].includes(key));
     if (!mayShare) return fetch(`${BACKEND_URL}${path}`, fetchInit);
-    const volatile = new Set(['x-cavaai-nonce', 'x-cavaai-timestamp', 'x-cavaai-signature', 'x-cavaai-email-signature']);
+    const volatile = new Set(['x-cavaai-nonce', 'x-cavaai-timestamp', 'x-cavaai-signature', 'x-cavaai-email-signature', 'x-cavaai-username-signature']);
     const stableHeaders = Array.from(headers.entries()).filter(([name]) => !volatile.has(name));
     const key = JSON.stringify([BACKEND_URL, method, path, timeoutMs, fetchInit.cache, stableHeaders]);
     let pending = pendingReads.get(key);

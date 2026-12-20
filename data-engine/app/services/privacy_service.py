@@ -754,6 +754,13 @@ class PrivacyService:
                 )
             )
 
+        # Core SQL bypasses ORM flush/commit listeners; clear in-process caches explicitly.
+        from app.core.database import invalidate_tenant_cache
+        from app.services.tenant_llm_settings_service import invalidate_tenant_llm_settings_cache
+
+        invalidate_tenant_cache(external_id=external_id, tenant_id=tenant_id)
+        invalidate_tenant_llm_settings_cache(tenant_id=tenant_id)
+
         logger.info(
             "account deleted tenant_external=%s tables=%s objects=%s cache=%s already=%s",
             external_id,

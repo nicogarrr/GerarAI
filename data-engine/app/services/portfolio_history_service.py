@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -179,6 +180,51 @@ class PortfolioHistoryService:
             total = len(keys) + trade_total_delta
             page = keys[offset : offset + limit]
         base_currency = self.fx.base_currency(db)
+        tx_ids = [
+            row_id
+            for _date, _created, source, row_id, _movement in page
+            if source == "transaction"
+        ]
+        tx_rows = (
+            {
+                tx.id: (tx, company)
+                for tx, company in db.execute(
+                    select(Transaction, Company)
+                    .outerjoin(Company, Transaction.company_id == Company.id)
+                    .where(
+                        Transaction.id.in_(tx_ids),
+                        *tenant_filters(db, Transaction),
+                    )
+                ).all()
+            }
+            if tx_ids
+            else {}
+        )
+        currencies: set[str] = set()
+        as_of_dates = []
+        for _date, _created, source, row_id, movement in page:
+            if source == "transaction":
+                loaded = tx_rows.get(row_id)
+                if loaded is not None:
+                    tx, _company = loaded
+                    curr = (tx.currency or "").upper()
+                    if curr and curr != base_currency:
+                        currencies.add(curr)
+                        as_of_dates.append(tx.trade_date)
+            elif movement is not None and movement.currency and movement.currency != base_currency:
+                currencies.add(movement.currency)
+                as_of_dates.append(movement.date)
+        fx_table = (
+            self.fx.fx_table(
+                db,
+                currencies=currencies,
+                base_currency=base_currency,
+                as_of_max=max(as_of_dates),
+            )
+            if currencies and as_of_dates
+            else {}
+        )
+        fx_cache: dict[tuple[str, Any], float | None] = {}
         items = [
             self._item(
                 db,
@@ -186,6 +232,9 @@ class PortfolioHistoryService:
                 row_id=row_id,
                 movement=movement,
                 base_currency=base_currency,
+                tx_rows=tx_rows,
+                fx_table=fx_table,
+                fx_cache=fx_cache,
             )
             for _date, _created, source, row_id, movement in page
         ]
@@ -207,16 +256,22 @@ class PortfolioHistoryService:
         row_id: int,
         movement: ExternalMovement | None,
         base_currency: str,
+        tx_rows: dict[int, tuple[Transaction, Company | None]] | None = None,
+        fx_table: dict | None = None,
+        fx_cache: dict[tuple[str, Any], float | None] | None = None,
     ) -> dict | None:
         if source == "transaction":
-            row = db.execute(
-                select(Transaction, Company)
-                .outerjoin(Company, Transaction.company_id == Company.id)
-                .where(
-                    Transaction.id == row_id,
-                    *tenant_filters(db, Transaction),
-                )
-            ).one_or_none()
+            if tx_rows is not None:
+                row = tx_rows.get(row_id)
+            else:
+                row = db.execute(
+                    select(Transaction, Company)
+                    .outerjoin(Company, Transaction.company_id == Company.id)
+                    .where(
+                        Transaction.id == row_id,
+                        *tenant_filters(db, Transaction),
+                    )
+                ).one_or_none()
             if row is None:
                 return None
             tx, company = row
@@ -241,6 +296,8 @@ class PortfolioHistoryService:
                     currency=(tx.currency or "").upper(),
                     base_currency=base_currency,
                     as_of=tx.trade_date,
+                    fx_table=fx_table,
+                    fx_cache=fx_cache,
                 ),
                 "amount": _money(-net if tx.action == "buy" else net),
                 # La edición compra/venta necesita las notas registradas:
@@ -268,23 +325,47 @@ class PortfolioHistoryService:
                 currency=movement.currency,
                 base_currency=base_currency,
                 as_of=movement.date,
+                fx_table=fx_table,
+                fx_cache=fx_cache,
             ),
             "amount": _money(movement.signed_amount),
             "notes": movement.note,
         }
 
     def _fx_rate(
-        self, db: Session, *, currency: str, base_currency: str, as_of
+        self,
+        db: Session,
+        *,
+        currency: str,
+        base_currency: str,
+        as_of,
+        fx_table: dict | None = None,
+        fx_cache: dict[tuple[str, Any], float | None] | None = None,
     ) -> float | None:
         if not currency:
             return None
         if currency == base_currency:
             return 1.0
-        rate = self.fx.rate(
-            db,
-            quote_currency=currency,
-            base_currency=base_currency,
-            as_of=as_of,
-            max_age_days=MAX_FX_AGE_DAYS,
-        )
-        return float(rate) if rate is not None else None
+        cache_key = (currency, as_of)
+        if fx_cache is not None and cache_key in fx_cache:
+            return fx_cache[cache_key]
+        if fx_table is not None:
+            rate = self.fx.rate_from_table(
+                fx_table,
+                quote_currency=currency,
+                base_currency=base_currency,
+                as_of=as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
+            )
+        else:
+            rate = self.fx.rate(
+                db,
+                quote_currency=currency,
+                base_currency=base_currency,
+                as_of=as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
+            )
+        value = float(rate) if rate is not None else None
+        if fx_cache is not None:
+            fx_cache[cache_key] = value
+        return value

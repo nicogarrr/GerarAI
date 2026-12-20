@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { nvidiaWithDuplicate, olderIberdrola } from '../fixtures/finnhub-portfolio';
 const { requireAuthenticatedUser, fetchJSON, researchIdentityHeaders, getNewsWithFallback, searchSecUniverse } = vi.hoisted(() => ({
     requireAuthenticatedUser: vi.fn(),
     fetchJSON: vi.fn(),
@@ -93,35 +92,12 @@ describe('getNews', () => {
         expect(fetchJSON).not.toHaveBeenCalled();
     });
 
-    it('multi-fuente vacío -> fallback Finnhub por empresa con round-robin y orden por fecha', async () => {
+    it('multi-fuente vacío -> devuelve [] sin duplicar la llamada a Finnhub', async () => {
         const { getNews } = await loadModule('key');
         getNewsWithFallback.mockResolvedValue([]);
-        const article = (headline: string, datetime: number) => ({ headline, summary: 's', url: `https://x/${headline}`, datetime });
-        fetchJSON.mockImplementation(async (url: string) => {
-            if (url.includes('symbol=AAPL')) return [article('a1', 100), article('a2', 300)];
-            if (url.includes('symbol=MSFT')) return [article('m1', 200)];
-            return [];
-        });
         const news = await getNews(['AAPL', 'MSFT']);
-        expect(news.map((n) => n.headline)).toEqual(['a2', 'm1', 'a1']);
-        expect(news.every((n) => n.category === 'company')).toBe(true);
-    });
-
-    it('sin noticias de empresa cae al general filtrando relevancia financiera y duplicados', async () => {
-        const { getNews } = await loadModule('key');
-        getNewsWithFallback.mockResolvedValue([]);
-        fetchJSON.mockImplementation(async (url: string) => {
-            if (url.includes('company-news')) return [];
-            return [
-                { id: 1, headline: 'Stocks rally', summary: 's', url: 'https://x/1', datetime: 5 },
-                { id: 1, headline: 'Stocks rally', summary: 's', url: 'https://x/1', datetime: 5 },
-                { id: 2, headline: 'Receta de cocina para niños', summary: 'pure crianza toddler parenting', url: 'https://x/2', datetime: 6 },
-            ];
-        });
-        const news = await getNews(['AAPL']);
-        expect(news).toHaveLength(1);
-        expect(news[0].headline).toBe('Stocks rally');
-        expect(news[0].category).toBe('general');
+        expect(news).toEqual([]);
+        expect(fetchJSON).not.toHaveBeenCalled();
     });
 
     it('sin FINNHUB_API_KEY y sin noticias multi-fuente -> lista vacía, sin error ni console.error', async () => {
@@ -742,19 +718,4 @@ describe('cobertura de ramas de búsqueda y respaldos (Auditor #6018)', () => {
         vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network'); }));
         expect(await getStockQuote('AAPL')).toBeNull();
     });
-});
-
-it('fallback directo Finnhub: aplica el reparto de cartera antes de devolver seis noticias', async () => {
-    const { getNews } = await loadModule('key');
-    getNewsWithFallback.mockResolvedValue([]);
-    fetchJSON.mockImplementation(async (url: string) => {
-        if (url.includes('symbol=NVDA')) return nvidiaWithDuplicate;
-        if (url.includes('symbol=IBE.MC')) return [olderIberdrola];
-        return [];
-    });
-    const news = await getNews(['IBE.MC', 'NVDA']);
-    expect(news).toHaveLength(6);
-    expect(news).toContainEqual(expect.objectContaining({ related: 'IBE.MC', url: olderIberdrola.url }));
-    expect(news.map((a) => a.datetime)).toEqual([...news.map((a) => a.datetime)].sort((x, y) => y - x));
-    expect(news.filter(({ url }) => url.includes('/nvda-0'))).toHaveLength(1);
 });

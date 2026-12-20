@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import desc, func, select, text
+from sqlalchemy import desc, func, select, text, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
@@ -161,6 +161,13 @@ class IBKRCsvImportRequest(BaseModel):
 
 # Umbral fiscal: más de 365 días en cartera = largo plazo.
 LONG_TERM_HOLDING_DAYS = 365
+
+
+_EMPTY_FISCAL_INFO: dict[str, None] = {
+    "first_buy_date": None,
+    "holding_days": None,
+    "fiscal_bucket": None,
+}
 
 
 def _fiscal_info(db: Session, company_id: int, as_of: date) -> dict:
@@ -1367,18 +1374,24 @@ def positions(
     # Procedencia del precio por posicion: el cierre registrado en la fecha
     # as_of de cada fila (una sola consulta por lote). Sin fila, null: la
     # fuente no se deduce ni se hereda de otra pantalla.
+    price_pairs = list(
+        dict.fromkeys(
+            (company.id, position.as_of)
+            for position, company in rows
+            if position.as_of is not None
+        )
+    )
     price_provenance = {
         (row.company_id, row.date): row
         for row in db.scalars(
             select(MarketPrice).where(
-                MarketPrice.company_id.in_([company.id for _, company in rows]),
-                MarketPrice.date.in_([position.as_of for position, _ in rows]),
+                tuple_(MarketPrice.company_id, MarketPrice.date).in_(price_pairs)
             )
         ).all()
-    } if rows else {}
+    } if price_pairs else {}
     payloads = []
     for position, company in rows:
-        fiscal_info = fiscal.get(company.id) or _fiscal_info(db, company.id, local_today())
+        fiscal_info = fiscal.get(company.id) or _EMPTY_FISCAL_INFO
         # nosemgrep: gerarai-money-none-to-zero -- comparacion booleana: None no es coste conocido, igual que 0
         has_cost = position.average_cost > 0 and (position.cost_basis_base or 0) > 0
         held = bool(position.valuation_hold_reason)

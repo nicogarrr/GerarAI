@@ -752,20 +752,21 @@ class AuthFailureLimitMiddleware:
         ip = public_client_ip(Request(scope), settings)
         key = "cavaai:authfail:" + hashlib.sha256(ip.encode()).hexdigest()
         use_redis = not settings.is_local_environment
-        try:
-            failures = await _count_hits(key, use_redis=use_redis, redis_url=settings.redis_url)
-        except Exception:  # noqa: BLE001 - el limite principal ya falla cerrado en prod
-            failures = 0
-        if failures >= self.limit and not _carries_valid_signature(scope, settings):
-            from starlette.responses import JSONResponse
+        if not _carries_valid_signature(scope, settings):
+            try:
+                failures = await _count_hits(key, use_redis=use_redis, redis_url=settings.redis_url)
+            except Exception:  # noqa: BLE001 - el limite principal ya falla cerrado en prod
+                failures = 0
+            if failures >= self.limit:
+                from starlette.responses import JSONResponse
 
-            response = JSONResponse(
-                {"detail": "Too many failed authentication attempts"},
-                status_code=429,
-                headers={"Retry-After": str(WINDOW_SECONDS)},
-            )
-            await response(scope, receive, send)
-            return
+                response = JSONResponse(
+                    {"detail": "Too many failed authentication attempts"},
+                    status_code=429,
+                    headers={"Retry-After": str(WINDOW_SECONDS)},
+                )
+                await response(scope, receive, send)
+                return
 
         status_holder: dict[str, int] = {}
 
