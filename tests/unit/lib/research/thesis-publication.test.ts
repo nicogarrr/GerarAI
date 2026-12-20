@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { thesisApproveBlockReason, thesisContentState, thesisIsPublic, thesisUsesInferredInputs } from '@/lib/research/thesis-publication';
+import { thesisApproveBlockReason, thesisContentState, thesisIsPublic, thesisIsWithheld, thesisUsesInferredInputs } from '@/lib/research/thesis-publication';
 
 describe('single publication contract', () => {
     it('only the backend-published thesis is public', () => {
@@ -15,6 +15,13 @@ describe('single publication contract', () => {
         expect(page).toContain("from '@/lib/research/thesis-publication'");
         expect(page).not.toContain('function thesisIsPublic(');
         expect(rating).toContain("import { thesisIsPublic } from './thesis-publication.ts'");
+    });
+    it('withheld is a single predicate for memo, panel and approve', () => {
+        expect(thesisIsWithheld({ valuation_withheld_reason: 'modelo no publicable' })).toBe(true);
+        expect(thesisIsWithheld({ margin_of_safety_status: 'withheld' })).toBe(true);
+        expect(thesisIsWithheld({ valuation_withheld_reason: null, margin_of_safety_status: 'ok' })).toBe(false);
+        expect(thesisIsWithheld(null)).toBe(false);
+        expect(thesisIsWithheld(undefined)).toBe(false);
     });
     it('content state requires real content, not placeholders or the archived notice', () => {
         expect(thesisContentState(null)).toBe('unknown');
