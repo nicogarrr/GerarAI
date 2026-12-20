@@ -245,7 +245,7 @@
     "remaining": "{amount} to go",
     "requiredMonthly": "Required monthly contribution",
     "yearsToTarget": "Years to target",
-    "beyondHorizon": "Over 100",
+    "beyondHorizon": "Over {years}",
     "scenario": "Return scenario",
     "projected": "Projected wealth",
     "invalidInputs": "Check the assumptions: positive spending and horizon, withdrawal rate between 0 and 10%.",
@@ -256,7 +256,9 @@
     "adjustment": "Adjustment to target",
     "withinBand": "Within band",
     "buy": "Buy",
-    "sell": "Sell"
+    "sell": "Sell",
+    "shortfall": "At {monthly}/month you would not reach it in {years} years: to reach it in that time you would need {required}/month.",
+    "onTrack": "At {monthly}/month you would reach it in {years} years, within your {horizon}-year horizon."
   },
   "emptyPortfolio": "Your portfolio is worth {value} today. With a plan you will see whether your contributions and allocation are on track with your goal.",
   "previewTitle": "Preview with your portfolio today",
