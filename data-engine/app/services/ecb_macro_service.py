@@ -111,6 +111,16 @@ def build_indicator(spec: EcbSpec, observations: list[EcbObservation], today: da
         "valor": None,
         "periodo": None,
     }
+    if spec.tipo == "cambio":
+        # El BCE puede publicar por adelantado el nuevo tipo. El periodo de
+        # estas series es la fecha efectiva, no la fecha del anuncio.
+        observations = [
+            item
+            for item in observations
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", item.period)
+            and (effective := _end_of(item.period)) is not None
+            and effective <= today
+        ]
     if not observations:
         return {
             **base,
