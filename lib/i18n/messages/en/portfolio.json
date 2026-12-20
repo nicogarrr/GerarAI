@@ -773,7 +773,7 @@
     "dcaNotEvaluated": "This ticker has no DCA level evaluated yet.",
     "noFairValue": "No fair value",
     "noFairValueTitle": "No published thesis or engine valuation",
-    "vsPrice": "vs price",
+    "vsPrice": "upside (V−P)/P vs price",
     "signalsUnavailable": "Signals unavailable",
     "signalsUnavailableTitle": "Could not load the DCA level and fair value. Reload the page to retry.",
     "plausibilityWarning": "Outside the sanity band: {ratio}× the price (band {low}×–{high}×). Indicative figure, not a signal.",

@@ -213,7 +213,7 @@ describe('FairValueCard', () => {
     });
 
     it.each([
-        ['es', 'Post-cierre · 15 dic, 01:24 CET', /Margen frente a la cotización de la ficha/],
+        ['es', 'Post-cierre · 15 dic, 01:24 CET', /Margen de seguridad \(valor justo − precio\) \/ valor justo, frente a la cotización de la ficha/],
         ['en', 'After hours · 15 Dec, 01:24 CET', /Margin vs quote from the company page/],
     ] as const)('rotula la cotización de referencia sin llamarla en vivo (%s)', (locale, priceObservation, wording) => {
         render(<FairValueCard locale={locale} liveCurrency="USD" livePrice={128.4}
@@ -231,7 +231,7 @@ describe('FairValueCard', () => {
         expect(screen.getByTestId('fair-value-range')).toHaveTextContent('Escenarios bajista–alcista: 120,00 US$ – 230,00 US$');
         // (171,22 − 128,4) / 171,22 = 25,0 % a 1 decimal: el mismo redondeo
         // que el resumen de valoración (antes «+19 %» aquí y «18,6 %» al lado).
-        expect(screen.getByTestId('fair-value-margin')).toHaveTextContent('Margen frente a la cotización de la ficha (128,40 US$): +25,0 %');
+        expect(screen.getByTestId('fair-value-margin')).toHaveTextContent('Margen de seguridad (valor justo − precio) / valor justo, frente a la cotización de la ficha (128,40 US$): +25,0 %');
         expect(card).not.toHaveTextContent('Base sólida');
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(document.body).toHaveTextContent('Base sólida');

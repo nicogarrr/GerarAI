@@ -1865,8 +1865,15 @@ def tables(ctx: ThesisContext) -> dict[str, dict[str, Any]]:
     lab = basis_labels(sp)
     t["partida"] = {"title": "Punto de partida normalizado", "head": ["Concepto", "Valor", "Fuente / fórmula"], "rows": [
         ["Precio", money(sp["price"], ccy), f"{pc.get('document', '')} {pc.get('as_of') or ''} {pc.get('fx') or ''}".strip()],
-        ["Acciones diluidas", shares(sp["shares_diluted"]), _cite_text(cites.get("shares"))],
-        ["Capitalización", millions(sp["market_cap"], ccy), "precio × acciones diluidas"],
+        # El recuento que entró puede ser en circulación de portada, no
+        # la media diluida: se rotula lo que es (shares_label del punto
+        # de partida) y la capitalización declara ese mismo recuento.
+        [sp.get("shares_label") or "Acciones diluidas (media del ejercicio)",
+         shares(sp["shares_diluted"]), _cite_text(cites.get("shares"))],
+        ["Capitalización", millions(sp["market_cap"], ccy),
+         "precio × " + ("acciones en circulación"
+                        if "en circulación" in (sp.get("shares_label") or "")
+                        else "acciones diluidas")],
         ["Caja e inversiones a corto", millions(sp["cash"], ccy), _cite_text(cites.get("cash_and_equivalents"))],
         ["Deuda financiera", millions(sp["debt"], ccy), _cite_text(cites.get("total_debt"))],
         ["Arrendamientos en deuda", millions(sp["leases"], ccy),

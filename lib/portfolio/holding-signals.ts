@@ -270,6 +270,7 @@ export function fairValueLabelText(label: string, locale: string = 'es'): string
     if (engine) {
         const tail = label
             .slice(engine[0].length)
+            .replace(/ · sin tesis publicada \(v(\d+) sin publicar\)/, ' · no published thesis (v$1 unpublished)')
             .replaceAll(' · con inputs estimados', ' · with estimated inputs')
             .replaceAll(' · con avisos del modelo', ' · with model warnings')
             .replaceAll(' · fuera de banda de plausibilidad', ' · outside plausibility band');

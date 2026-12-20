@@ -807,7 +807,9 @@ def starting_point(db: Session, company: Company, *, today: date, basis: str | N
     cover_reject = (cs.cover_check(cover_sh, shares, by_class=by_class) if cover_sh and cover_end > fy_end
                     else ("sin portada posterior al cierre del ejercicio" if cover_sh else "sin portada"))
     upc = None
+    shares_label = "Acciones diluidas (media del ejercicio)"
     if cover_reject is None:
+        shares_label = "Acciones en circulación (portada, todas las clases)"
         assert cover_sh is not None
         members = (cover or {}).get("class_members")
         nci_now = _mill(point.get("minority_interest"))
@@ -832,6 +834,7 @@ def starting_point(db: Session, company: Company, *, today: date, basis: str | N
                                 f"{upc['share_of_minorities']:.0%} según {upc['minorities_basis']}): cuentan como "
                                 "acciones y los minoritarios no se restan")
             else:
+                shares_label = "Acciones en circulación (clase cotizada)"
                 shares = float(upc["listed_shares"])
                 warnings.append(f"Up-C: beneficio atribuible por acción de la clase {cs.short(upc['listed_class'])} "
                                 f"({shares:,.1f} M); las clases {paired} van con los minoritarios")
@@ -844,6 +847,7 @@ def starting_point(db: Session, company: Company, *, today: date, basis: str | N
         eps = _f((annual.get("eps_diluted", {}).get(last) or {}).get("value"))
         ni = net_income[-1]
         if eps and ni:
+            shares_label = "Acciones diluidas derivadas (beneficio / BPA diluido)"
             shares = ni / eps
             # Beneficio / BPA hereda la unidad por acción de ese BPA exacto.
             share_basis_source = annual["eps_diluted"][last]
@@ -922,6 +926,7 @@ def starting_point(db: Session, company: Company, *, today: date, basis: str | N
         sources={"revenue": f"revenue {last}:FY",
                  "ebitda": EBITDA_FORMULAS.get(ebitda_basis.get(last) or OPERATING_PLUS_DA, "")},
         earnings_label=earnings_label,
+        shares_label=shares_label,
     )
     if chosen_basis == "pb" and book[-1] is None:  # comparable valorado con la base de la empresa
         eq, pref = series("total_equity"), series("preferred_stock")

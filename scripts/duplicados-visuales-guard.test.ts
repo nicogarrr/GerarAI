@@ -19,7 +19,7 @@ const brainPanel = readFileSync('components/brain/GlobalBrainPanel.tsx', 'utf8')
 
 test('el recorrido del Vistazo rotula su precio base (ASTS: dos % sin base)', () => {
     assert.match(glance, /meanUpside', \{ pct: formatPercent\(recorrido[\s\S]*?price: formatPrice\(livePrice, analystTarget\.currency\)/);
-    assert.match(esResearch, /"meanUpside": "Recorrido a la media: \{pct\} vs \{price\}"/);
+    assert.match(esResearch, /"meanUpside": "Recorrido a la media \(media − precio\) \/ precio: \{pct\} vs \{price\}"/);
     assert.match(enResearch, /"meanUpside": "Upside to mean: \{pct\} vs \{price\}"/);
 });
 

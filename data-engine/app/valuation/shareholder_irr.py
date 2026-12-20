@@ -67,6 +67,12 @@ class StartingPoint:
     basis: str = "ev_ebitda"  # ev_ebitda | pe | pb
     sources: Mapping[str, str] = field(default_factory=dict)
     earnings_label: str = ""  # qué es el «beneficio» de la base pe (beneficio neto, FFO…); vacío = el de la base
+    # Qué recuento es ``shares_diluted`` de verdad: el campo conserva el
+    # nombre histórico, pero la regla acciones-vigentes-v1 mete a menudo
+    # las acciones EN CIRCULACIÓN de portada (todas las clases). Sin esta
+    # etiqueta la tabla de la tesis llamaba «diluidas» a las 390 M en
+    # circulación mientras la media diluida era 300 M.
+    shares_label: str = "Acciones diluidas (media del ejercicio)"
 
     @property
     def market_cap(self) -> float:

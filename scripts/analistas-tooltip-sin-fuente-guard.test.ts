@@ -28,7 +28,7 @@ describe('Analistas: tooltips sin etiqueta de fuente', () => {
     assert.match(linea, /mismatchNote/);
   });
   it('la clave notOfficial existe en es y en', () => {
-    assert.equal(esUi.analystTargets.notOfficial, 'Fuente no oficial');
+    assert.equal(esUi.analystTargets.notOfficial, 'Media del consenso · fuente no oficial');
     assert.equal(enUi.analystTargets.notOfficial, 'Unofficial source');
   });
   it('el title de la columna en cartera no nombra al proveedor', () => {
