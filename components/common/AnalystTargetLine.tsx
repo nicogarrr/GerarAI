@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { fetchListingAnalystTargetsBatch } from '@/lib/market/analyst-targets-fetch';
+import { ANALYST_TARGETS_BATCH_CHUNK } from '@/lib/market/analyst-targets-budget';
 import type { ListingAnalystTargets } from '@/lib/actions/analyst-targets.actions';
 import { batchedSymbol } from '@/lib/cache/batch-symbols';
 import { requestCache } from '@/lib/cache/requestCache';
@@ -104,6 +105,7 @@ function AnalystTargetReading({
                             return { symbol: key.slice(0, sep), quoteSymbol: key.slice(sep + 1) === '' ? undefined : key.slice(sep + 1) };
                         }),
                     ),
+                ANALYST_TARGETS_BATCH_CHUNK,
             ),
             ANALYST_TARGETS_TTL_S,
             {

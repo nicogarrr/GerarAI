@@ -176,3 +176,19 @@ def test_ticker_desconocido_para_la_base_conserva_el_comportamiento_previo(monke
     monkeypatch.setattr("app.api.routes.companies.analyst_targets_service.get", fake_get)
     assert client.get("/api/companies/NOEXISTE/analyst-targets").status_code == 200
     assert calls == ["NOEXISTE"]
+
+
+def test_budget_ms_de_lista_acota_el_deadline(monkeypatch):
+    """La fila de watchlist se abandona a los 6 s en el front: el motor
+    no espera los 13 s de la ficha por esa respuesta."""
+    deadlines = []
+
+    async def fake_get(symbol: str, *, press: bool = False, deadline: float | None = None):
+        deadlines.append(deadline)
+        return _targets(symbol, "available", "USD", 102.15)
+
+    monkeypatch.setattr("app.api.routes.companies.analyst_targets_service.get", fake_get)
+    before = time.monotonic()
+    assert client.get("/api/companies/RKLB/analyst-targets?budget_ms=5500").status_code == 200
+    assert deadlines[0] is not None
+    assert before + 5.4 <= deadlines[0] <= before + 5.6

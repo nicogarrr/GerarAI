@@ -23,3 +23,14 @@ export const ANALYST_TARGETS_REQUEST_TIMEOUT_MS = 6_000;
  *  consenso de las demás hasta el aborto del cliente; pasado el
  *  presupuesto esa fila resuelve «no disponible» y el resto entrega. */
 export const ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS = 6_500;
+
+/**
+ * Valores por grupo dentro de la ráfaga de montaje en cliente: 12 es el
+ * lote medido en prod (2,66 s en paralelo, 2026-12-16) y coincide con
+ * el tope de concurrencia a Yahoo del motor
+ * (MAX_CONCURRENT_YAHOO_FETCHES). Una watchlist de 56 en un solo grupo
+ * retenía las filas cacheadas hasta el presupuesto de la más lenta y
+ * un aborto del lote tumbaba las 56; en grupos de 12 cada grupo pinta
+ * o degrada por su cuenta (batchedSymbol) sin bloquear la tabla.
+ */
+export const ANALYST_TARGETS_BATCH_CHUNK = 12;

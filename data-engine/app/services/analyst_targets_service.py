@@ -54,6 +54,17 @@ def _redis():
         _redis_state, connect_timeout=0.25, socket_timeout=0.25,
     )
 FETCH_TIMEOUT_SECONDS = 12.0
+# Símbolos consultando Yahoo a la vez por proceso. Cada símbolo abre 4
+# lecturas (filas, consenso, divisa/tipo, primera sesión): una watchlist
+# de 56 en frío sin tope eran 224 peticiones simultáneas contra un
+# proveedor no oficial, que se estorbaban entre sí (cola del executor,
+# rate-limit) y varias filas agotaban el presupuesto de lista (6 s) sin
+# llegar a consultar. 12 es el lote medido en prod (2,66 s en paralelo,
+# 2026-12-16). El resto espera en asyncio (barato, sin hilos) y su tarea
+# sigue en vuelo tras el timeout del consumidor calentando la caché:
+# la fila degrada a «no disponible» con reintento y el reintento ya
+# encuentra el consenso cacheado, en vez de repetir la tormenta.
+MAX_CONCURRENT_YAHOO_FETCHES = 12
 # Presupuesto de la pasada de prensa: corre en paralelo a Yahoo, así que no
 # suma a la latencia salvo que Yahoo termine antes (caso típico: símbolo sin
 # cobertura). La prensa es un complemento de mejor esfuerzo: al agotarse el
@@ -353,8 +364,22 @@ def _fetch_sync(symbol: str) -> dict[str, Any]:
         instrument = pool.submit(_fetch_currency_and_type, symbol)
         first_trade = pool.submit(_fetch_first_trade_date, symbol)
         declared = instrument.result()
+        # La lectura de filas por firma era la única de las cuatro sin
+        # guarda: si Yahoo la rechazaba (sin cobertura, 404/429), se
+        # perdía también el consenso agregado ya obtenido, el fallo no
+        # se cacheaba y cada carga/reintento repetía el mismo error en
+        # esa fila para siempre. Ahora degrada a «sin detalle por
+        # firma» y _load decide con el resto de lecturas si hay dato
+        # que servir o es un fallo de lectura de verdad.
+        try:
+            firm_rows = records.result()
+            records_failed = False
+        except Exception:  # noqa: BLE001 - degrada a solo consenso, ver _load
+            firm_rows = []
+            records_failed = True
         return {
-            "records": records.result(),
+            "records": firm_rows,
+            "records_failed": records_failed,
             "consensus": consensus.result(),
             "currency": declared["currency"],
             "quote_type": declared["quote_type"],
@@ -402,6 +427,20 @@ def merge_press_rows(
     return ordered[:MAX_ROWS]
 
 
+def _is_unusable_partial(data: dict[str, Any]) -> bool:
+    """Lote degradado sin nada servible: filas por firma fallidas, sin
+    consenso y sin confirmar que el símbolo es una acción. Cachearlo en
+    crudo fijaría el «no disponible» una hora y el reintento nunca
+    recuperaría; sin cachear, el reintento vuelve a consultar."""
+    if not data.get("records_failed"):
+        return False
+    consensus = data.get("consensus") or {}
+    if any(_positive(consensus.get(field)) is not None
+           for field in ("low", "high", "mean", "median")):
+        return False
+    return (data.get("quote_type") or "").strip().upper() != "EQUITY"
+
+
 class AnalystTargetsService:
     def __init__(self) -> None:
         self._cache: dict[str, tuple[float, AnalystTargets]] = {}
@@ -412,6 +451,20 @@ class AnalystTargetsService:
         # Refrescos SWR en vuelo y último intento por clave (cooldown).
         self._refreshing: dict[str, asyncio.Task] = {}
         self._refresh_attempted_at: dict[str, float] = {}
+        # Semáforo de concurrencia a Yahoo por event loop (un Semaphore
+        # no se puede esperar desde otro loop, igual que los Task de
+        # _yahoo_inflight).
+        self._yahoo_semaphores: dict[asyncio.AbstractEventLoop, asyncio.Semaphore] = {}
+
+    def _yahoo_semaphore(self) -> asyncio.Semaphore:
+        loop = asyncio.get_running_loop()
+        for stale in [known for known in self._yahoo_semaphores if known.is_closed()]:
+            del self._yahoo_semaphores[stale]
+        semaphore = self._yahoo_semaphores.get(loop)
+        if semaphore is None:
+            semaphore = asyncio.Semaphore(MAX_CONCURRENT_YAHOO_FETCHES)
+            self._yahoo_semaphores[loop] = semaphore
+        return semaphore
 
     def _shared_read(self, cache_key: str, now: float) -> tuple[float, AnalystTargets] | None:
         client = _redis()
@@ -466,10 +519,13 @@ class AnalystTargetsService:
         flight_key = (asyncio.get_running_loop(), symbol)
         task = self._yahoo_inflight.get(flight_key)
         if task is None:
+            semaphore = self._yahoo_semaphore()
+
             async def fetch():
                 try:
-                    data = await asyncio.to_thread(_fetch_sync, symbol)
-                    if isinstance(data, dict):
+                    async with semaphore:
+                        data = await asyncio.to_thread(_fetch_sync, symbol)
+                    if isinstance(data, dict) and not _is_unusable_partial(data):
                         self._raw_cache[symbol] = (time.time(), data)
                     return data
                 except Exception:  # noqa: BLE001 - fuente externa: fallo declarado, nunca cacheado
@@ -634,6 +690,25 @@ class AnalystTargetsService:
             rows = merge_press_rows(
                 rows, press_targets, reference_price=reference, currency=data.get("currency")
             )
+        if data.get("records_failed") and not has_consensus and not rows:
+            # Sin filas por firma, sin consenso y sin notas de prensa:
+            # solo se declara «sin objetivos» (cacheable) si Yahoo
+            # confirma que el símbolo es una acción real (tipo EQUITY
+            # con divisa). Si ni eso se sabe, es un fallo de lectura:
+            # no se cachea y el reintento puede recuperarlo. Con
+            # consenso agregado o filas de prensa se sirve eso aunque
+            # falte el detalle por firma de Yahoo.
+            declared_equity = (
+                (data.get("quote_type") or "").strip().upper() == "EQUITY"
+                and bool(data.get("currency"))
+            )
+            if not declared_equity:
+                return AnalystTargets(
+                    symbol=key,
+                    fetched_at=fetched_at,
+                    note="No se pudo consultar el consenso ahora; reintenta en unos minutos.",
+                    note_code="fetch_failed",
+                )
         # Disponible tambien con SOLO consenso agregado (sin detalle por firma,
         # p.ej. PNG.V): el consenso es dato real y se etiqueta como agregado.
         note_code: Literal["consensus_only", "no_targets", "with_press"] | None
