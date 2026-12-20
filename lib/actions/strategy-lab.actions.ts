@@ -32,8 +32,9 @@ export type StrategyAuditRunResult =
  * Dispara la auditoría del Strategy Lab sobre los datos ya guardados
  * (POST /runs, idempotente por huella del panel: si este panel ya tiene
  * veredicto, el motor lo devuelve sin recalcular). El lote también
- * corre solo cada semana; este disparo es para no esperar a esa corrida
- * tras cargar datos nuevos. Ni el disparo ni el lote semanal dependen
+ * corre solo a diario tras las ingestas y al arrancar si falta el
+ * veredicto; este disparo es para no esperar a esa corrida tras cargar
+ * datos nuevos. Ni el disparo ni el lote diario dependen
  * del flag CAVAAI_ENABLE_STRATEGY_LAB (solo gatea prerregistros).
  */
 export async function runStrategyAudit(): Promise<StrategyAuditRunResult> {
