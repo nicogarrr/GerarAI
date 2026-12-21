@@ -59,7 +59,9 @@ def _llm_payload(citations=None, drop_facts_citations: bool = False, skip_key: s
     for key in SECTION_ORDER:
         if key == skip_key:
             continue
-        section_citations = [] if (drop_facts_citations and key == "facts") else citations
+        section_citations = citations if key in {"facts", "calculations"} else []
+        if drop_facts_citations and key == "facts":
+            section_citations = []
         sections.append({"key": key, "body": f"llm {key}", "citations": section_citations})
     return {
         "sections": sections,
@@ -449,3 +451,14 @@ def test_latest_quarter_is_not_latest_official_document():
         baseline, reason="ungrounded", question="Sobre el último trimestre, cita un documento oficial.",
     )
     assert result.sources == baseline.sources
+
+
+def test_empty_facts_cannot_claim_a_source_from_calculations():
+    baseline = _two_source_baseline()
+    next(section for section in baseline.sections if section.key == "facts").citations = []
+    provider = StubProvider(payload=_per_section_payload(["market_price:2"], ["market_price:2"]))
+    result = asyncio.run(ChatSynthesisService(provider).synthesize(
+        question="¿Qué hechos se saben?", ticker="AAA", baseline=baseline
+    ))
+    assert result.model == "deterministic"
+    assert result.llm_trace["citation_verification"] is False

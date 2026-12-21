@@ -2082,6 +2082,8 @@ class ChatSynthesisService:
                 continue
             baseline_section = baseline_by_key.get(section.key)
             if not baseline_section or not baseline_section.citations:
+                if section.citations:
+                    raise ValueError("Citation not sourced from this section's baseline: no baseline citations")
                 continue
             if not section.citations:
                 raise ValueError("Grounded section omitted required citations")
