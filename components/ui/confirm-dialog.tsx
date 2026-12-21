@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -36,9 +37,31 @@ export function ConfirmDialog({
   tone?: 'destructive' | 'default';
   onConfirm: () => void;
 }) {
+  const opener = useRef<HTMLElement | null>(null);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent
+        className="max-w-md"
+        onOpenAutoFocus={() => {
+          const focused = document.activeElement;
+          opener.current = focused instanceof HTMLElement && focused !== document.body ? focused : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          // Este diálogo controlado no tiene DialogTrigger dentro de Radix.
+          event.preventDefault();
+          const target = opener.current;
+          opener.current = null;
+          // Otro diálogo o la acción de cierre pueden haber movido ya el foco.
+          if (document.activeElement !== document.body) return;
+          if (target?.isConnected) {
+            target.focus({ preventScroll: true });
+            if (document.activeElement === target) return;
+          }
+          // Si la fila se desmontó o el disparador quedó deshabilitado, volver al contenido.
+          document.getElementById('content')?.focus({ preventScroll: true });
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="text-ink-heading">{title}</DialogTitle>
           <DialogDescription className="text-foreground">{description}</DialogDescription>

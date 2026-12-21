@@ -250,7 +250,11 @@ function RowMenu({
                         className={`${item} text-red-300`}
                         disabled={busy.deleting === alert._id}
                         aria-label={ti('alerts.list.deleteAria', { label })}
-                        onClick={run(actions.onDelete)}
+                        onClick={run((target) => {
+                            // El ítem desaparece al cerrar su menú; el disparador de la fila permanece.
+                            trigger.current?.focus({ preventScroll: true });
+                            actions.onDelete(target);
+                        })}
                     >
                         <Trash2 aria-hidden="true" className="h-4 w-4" />
                         {ti('common.actions.delete')}
