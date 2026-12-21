@@ -261,7 +261,10 @@
       "valuation": "Valuation",
       "risk": "Risk",
       "news": "News",
-      "tax": "Tax"
+      "tax": "Tax",
+      "portfolio": "Portfolio",
+      "library_rag": "Library",
+      "red_team": "Red team"
     },
     "thesis": {
       "title": "Expert team thesis",
