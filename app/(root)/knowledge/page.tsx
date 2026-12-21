@@ -10,6 +10,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { libraryReference, matchesPassage, syncedThesisId } from '@/lib/knowledge/document-reference';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 import { libraryDocumentHref } from '@/lib/knowledge/document-ticker';
 import { BookOpen, Check, FileSearch, Library, Sparkles, UploadCloud, X } from 'lucide-react';
 
@@ -333,6 +334,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       chunks = result.value;
     }
   }
+  const selectedSourceUrl = safeHttpUrl(selectedDocument?.source_url);
   const visiblePrinciples = principles;
   const collectionNames = new Map(collections.map((collection) => [collection.id, collection.name]));
   const documentNames = new Map(documents.map((document) => [document.id, document.title]));
@@ -519,6 +521,11 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               {documentTypeLabel(selectedDocument.document_type, t)}
               {selectedDocument.publication_date ? ` · ${formatDate(selectedDocument.publication_date, undefined, undefined, locale)}` : ''}
             </span>
+            {selectedSourceUrl ? (
+              <a className="inline-flex min-h-11 items-center text-sm text-teal-300 underline underline-offset-2 hover:text-teal-200" href={selectedSourceUrl} rel="noreferrer" target="_blank">
+                {t('knowledge.search.sourceLink')}
+              </a>
+            ) : null}
             {selectedDocument.status === 'ready' && chunks.length > 0 ? (
               <LibraryChat key={selectedDocument.id} scope="library" documentId={selectedDocument.id}
                 documentTitle={selectedDocument.title} ticker={selectedDocument.ticker ?? undefined}
@@ -705,7 +712,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
         ) : (
           <div className="mb-2" />
         )}
-        <LibrarySearchForm locale={locale} query={searchQuery} t={t} total={library.documentSearch?.total ?? null} />
+        <LibrarySearchForm docLang={docLang} docType={docType} locale={locale} query={searchQuery} t={t} total={library.documentSearch?.total ?? null} />
         {searchQuery && textSearch === null ? (
           <div data-testid="knowledge-fragment-search-error" className="mb-4 grid gap-2 rounded-lg border border-gray-700/60 bg-gray-800/20 p-3">
             <p role="alert" className="text-sm text-gray-200">{t('knowledge.search.passagesUnavailable')}</p>

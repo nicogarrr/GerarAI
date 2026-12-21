@@ -70,6 +70,46 @@ describe('Biblioteca: buscador', () => {
     expect(within(pager).getByRole('link', { name: 'Siguientes' }).getAttribute('href')).toBe('/knowledge?tab=biblioteca&documentOffset=20&q=buffett');
   });
 
+  it('busca dentro del tipo e idioma seleccionados desde la primera página', async () => {
+    library.mockResolvedValue({ ...base, documents: [doc(1, 'Carta de prueba')], documentSearch: null });
+    render(await Knowledge({ searchParams: Promise.resolve({ docType: 'letters', docLang: 'es', documentOffset: '20' }) }));
+    const search = screen.getByRole('search') as HTMLFormElement;
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'inversión & caja' } });
+    const submitted = Object.fromEntries(new FormData(search));
+    expect(submitted).toEqual({ q: 'inversión & caja', docType: 'letters', docLang: 'es' });
+  });
+
+  it('quitar la consulta no quita los filtros activos', async () => {
+    library.mockResolvedValue({ ...base, documents: [], documentSearch: { query: 'caja', total: 0 } });
+    render(await Knowledge({ searchParams: Promise.resolve({ q: 'caja', docType: 'letters', docLang: 'es' }) }));
+    expect(screen.getByRole('link', { name: 'Quitar búsqueda' })).toHaveAttribute('href', '/knowledge?docType=letters&docLang=es#documentos');
+  });
+
+  it.each([
+    ['https://example.org/cartas/anual.pdf?edicion=2#page=3', true, true],
+    ['https://example.org/cartas/anual.pdf?edicion=2#page=3', false, true],
+    [null, true, false],
+    ['sin-url-publicada', true, false],
+  ] as const)('el lector muestra la fuente original solo si tiene URL válida (%s, compartido=%s)', async (source_url, shared, hasSource) => {
+    library.mockResolvedValue({ ...base, documents: [], documentSearch: null });
+    documentReader.mockResolvedValue({ ...doc(7, 'Carta de prueba'), source_url, shared, chunk_count: 1 });
+    chunksReader.mockResolvedValue([{
+      id: 70, knowledge_document_id: 7, chunk_index: 0,
+      content: 'El interés compuesto hace el trabajo.', page_number: 1, token_count: 42,
+    }]);
+    render(await Knowledge({ searchParams: Promise.resolve({ document: '7' }) }));
+    const reader = within(screen.getByRole('region', { name: 'Carta de prueba' }));
+    expect(reader.getByText('El interés compuesto hace el trabajo.')).toBeInTheDocument();
+    const link = reader.queryByRole('link', { name: 'Fuente original' });
+    if (hasSource) {
+      expect(link).toHaveAttribute('href', source_url);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noreferrer');
+    } else {
+      expect(link).not.toBeInTheDocument();
+    }
+  });
+
   it('sin coincidencias no invita a subir el primer documento y ofrece la búsqueda universal', async () => {
     library.mockResolvedValue({ ...base, documents: [], documentSearch: { query: 'zzz', total: 0 } });
     render(await Knowledge({ searchParams: Promise.resolve({ q: 'zzz' }) }));
