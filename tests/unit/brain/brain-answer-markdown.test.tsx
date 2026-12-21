@@ -175,6 +175,26 @@ describe('pintado de respuestas del Cerebro', () => {
         expect(container.textContent).not.toContain('```');
     });
 
+    it('permite enfocar y desplazar un bloque de código largo con teclado', async () => {
+        const { container } = renderAnswer('```python\n' + 'x'.repeat(200) + '\n```');
+        await screen.findByText('x'.repeat(200));
+        const code = container.querySelector('pre');
+        expect(code?.tabIndex).toBe(0);
+        code?.focus();
+        expect(document.activeElement).toBe(code);
+    });
+
+    it('una lista de tareas no añade otra viñeta al estado de la casilla', async () => {
+        renderAnswer('- [x] Revisar fuente\n- [ ] Validar margen\n- Otra nota');
+        const done = await screen.findByRole('checkbox', { checked: true });
+        const pending = screen.getByRole('checkbox', { checked: false });
+        expect((done as HTMLInputElement).disabled).toBe(true);
+        expect((pending as HTMLInputElement).disabled).toBe(true);
+        expect(done.closest('li')?.classList.contains('list-none')).toBe(true);
+        expect(pending.closest('li')?.classList.contains('list-none')).toBe(true);
+        expect(screen.getByText('Otra nota').closest('li')?.classList.contains('list-none')).toBe(false);
+    });
+
     it('respuesta completa de producto: qué/por qué/riesgos/invalidación legibles', async () => {
         const { container } = renderAnswer(
             '**Respuesta directa:** la posición pesa un 18,4 % de la cartera a 12 dic 2026.\n\n### Por qué\n- Subió un 12,5 % en el trimestre.\n- El resto bajó.\n\n### Riesgos\n- Concentración: una sola empresa.\n\n### Qué lo invalidaría\n- Que el peso supere el 25,0 %.',
