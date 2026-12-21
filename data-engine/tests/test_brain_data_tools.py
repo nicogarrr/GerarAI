@@ -84,9 +84,11 @@ def test_news_scoped_to_owned_positions_and_tenant(db):
     b = company(db, "MSFT")
     db.add(Position(tenant_id=1, company_id=a.id, quantity=1, average_cost=10, currency="USD", market_value=10, as_of=date.today()))
     db.add_all([
-        NewsEvent(tenant_id=1, company_id=a.id, title="Resultados de AAPL", source="SEC", url="https://example.com/apple"),
-        NewsEvent(tenant_id=2, company_id=a.id, title="Privado tenant 2", source="SEC"),
-        NewsEvent(tenant_id=1, company_id=b.id, title="No es mi posición", source="SEC"),
+        # Materiales (score >= 5, contrato #10866): si las otras dos no salen
+        # es por tenant/posición, no por el filtro de materialidad.
+        NewsEvent(tenant_id=1, company_id=a.id, title="Resultados de AAPL", source="SEC", url="https://example.com/apple", materiality_score=8),
+        NewsEvent(tenant_id=2, company_id=a.id, title="Privado tenant 2", source="SEC", materiality_score=8),
+        NewsEvent(tenant_id=1, company_id=b.id, title="No es mi posición", source="SEC", materiality_score=8),
     ])
     db.info.pop("tenant_id", None)
     db.commit()
@@ -393,10 +395,13 @@ def test_company_without_records_is_synced_on_demand_before_answering(db, monkey
     assert "$0.51" in response.answer
 
 
-def _news(db_, company_, title, summary=None, source="MarketBeat", tenant=1):
+def _news(db_, company_, title, summary=None, source="MarketBeat", tenant=1, materiality_score=8):
     from datetime import datetime
+    # Material por defecto (contrato #10866: el Cerebro solo vuelca score >= 5);
+    # estos tests prueban alcance/dedup, no el filtro de ruido.
     row = NewsEvent(tenant_id=tenant, company_id=company_.id, title=title, summary=summary,
-                    source=source, date=datetime(2026, 10, 19, 9, 54))
+                    source=source, date=datetime(2026, 10, 19, 9, 54),
+                    materiality_score=materiality_score)
     db_.add(row)
     return row
 
@@ -435,7 +440,7 @@ def test_company_news_without_rows_says_so_without_portfolio_dump(db):
     response = asyncio.run(ChatService().answer(
         db, "¿Qué noticias hay de ASTS últimamente y cómo afectan a mi cartera?", "portfolio", None))
     assert response.llm_trace["path"] == "company_news"
-    assert "No hay noticias guardadas de ASTS" in response.answer
+    assert "No hay noticias materiales guardadas de ASTS" in response.answer
     assert "Amazon" not in response.answer
 
 
@@ -479,16 +484,20 @@ def test_news_drops_ticker_prefix_and_foreign_company_stories(db):
     db.add(Position(tenant_id=1, company_id=g.id, quantity=1, average_cost=10, currency="USD", market_value=10, as_of=date.today()))
     db.add_all([
         # El feed pega el ticker delante del titular.
-        NewsEvent(tenant_id=1, company_id=a.id, title="MSFT The Bet Behind Microsoft's Rally", summary="Microsoft sigue creciendo", source="Yahoo"),
+        NewsEvent(tenant_id=1, company_id=a.id, title="MSFT The Bet Behind Microsoft's Rally", summary="Microsoft sigue creciendo", source="Yahoo", materiality_score=8),
         # Noticia de otra empresa (AEP) ligada al ticker GOOGL por el feed.
-        NewsEvent(tenant_id=1, company_id=g.id, title="Fuel Cell Deal Could Be A Game Changer For American Electric Power", summary="American Electric Power plans to invest", source="Yahoo"),
+        # Material también: si no sale es por ser de otra empresa.
+        NewsEvent(tenant_id=1, company_id=g.id, title="Fuel Cell Deal Could Be A Game Changer For American Electric Power", summary="American Electric Power plans to invest", source="Yahoo", materiality_score=8),
     ])
     db.info.pop("tenant_id", None)
     db.commit()
     db.info["tenant_id"] = 1
     response = asyncio.run(ChatService().answer(db, "¿Qué noticias hay de mis empresas?", "portfolio", None))
     assert "MSFT: MSFT" not in response.answer
-    assert "MSFT: 'The Bet Behind Microsoft's Rally'" in response.answer
+    # Contrato #10866: nunca inglés crudo sin traducción cacheada; descriptor
+    # español del hecho y el original queda en la fuente enlazada.
+    assert "The Bet Behind" not in response.answer
+    assert "MSFT: 'Hecho relevante (titular original en la fuente enlazada)'" in response.answer
     assert "American Electric Power" not in response.answer
     assert all("American Electric Power" not in (src["title"] or "") for src in response.sources)
 def insider_tx(db, ticker, code, value, tx_date, tenant=1, insider="Cook Timothy D"):
@@ -557,16 +566,22 @@ def test_portfolio_news_dedups_same_story_with_appended_fragment(db):
     a = company(db, "AAPL")
     db.add(Position(tenant_id=1, company_id=a.id, quantity=1, average_cost=10, currency="USD", market_value=10, as_of=date.today()))
     db.add_all([
-        NewsEvent(tenant_id=1, company_id=a.id, source="Yahoo Finance",
+        NewsEvent(tenant_id=1, company_id=a.id, source="Yahoo Finance", materiality_score=8,
+                  event_type="earnings",
                   title="Apple stock is at a record high but is it warranted given slowing iPhone 18 demand?"),
-        NewsEvent(tenant_id=1, company_id=a.id, source="Yahoo Finance",
+        NewsEvent(tenant_id=1, company_id=a.id, source="Yahoo Finance", materiality_score=8,
+                  event_type="earnings",
                   title="Apple stock is at a record high but is it warranted given slowing iPhone 18 demand? Apple's new crop of iPhones may be falling shy of the sales mark."),
     ])
     db.info.pop("tenant_id", None)
     db.commit()
     db.info["tenant_id"] = 1
     response = asyncio.run(ChatService().answer(db, "¿Qué noticias hay de mis empresas?", "portfolio", None))
-    assert response.answer.count("Apple stock is at a record high") == 1
+    # Contrato #10866: el titular en inglés sin traducción cacheada sale como
+    # descriptor español; la misma historia debe salir una sola vez.
+    assert "Apple stock is at a record high" not in response.answer
+    assert response.answer.count("Resultados o previsiones (titular original en la fuente enlazada)") == 1
+    assert len(response.sources) == 1
 
 
 def test_company_quote_shows_spanish_date_and_human_source(db):
