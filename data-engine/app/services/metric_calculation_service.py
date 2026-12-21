@@ -18,6 +18,7 @@ from app.services.shared_public_fundamentals import (
     public_financial_fact_filter,
     select_donor_tenants_for_facts_batch,
 )
+from app.valuation.currency import monetary_amount_scale
 
 MetricFormula = tuple[str, str, tuple[str, ...], str]
 
@@ -79,6 +80,23 @@ POSITIVE_DENOMINATOR_METRICS = frozenset(
         "gross_margin",
     }
 )
+
+# Las razones construidas con importes requieren la misma moneda base.
+MONETARY_RATIO_METRICS = POSITIVE_DENOMINATOR_METRICS | {"cfroi_approx"}
+
+
+def _ratio_amounts(*facts: FinancialFact) -> tuple[str, list[Decimal]] | None:
+    """Normaliza subunidades declaradas, nunca mezcla monedas ni supone FX."""
+    currency = None
+    amounts: list[Decimal] = []
+    for fact in facts:
+        scale = monetary_amount_scale(fact.unit)
+        if scale is None or (currency is not None and scale[0] != currency):
+            return None
+        currency, divisor = scale
+        amounts.append(Decimal(fact.value) / divisor)
+    return (currency, amounts) if currency is not None else None
+
 
 METRIC_DEFINITIONS: dict[str, MetricFormula] = {
     "fcf_margin": ("FCF_MARGIN_V1", "free_cash_flow / revenue", ("free_cash_flow", "revenue"), "decimal"),
@@ -599,12 +617,26 @@ class MetricCalculationService:
             )
             return self._persist_if_requested(db, company, result, persist)
 
+        monetary_values: dict[str, Decimal] | None = None
+        monetary_currency: str | None = None
+        if metric in MONETARY_RATIO_METRICS:
+            ordered_facts = [facts[key] for key in inputs]
+            normalized = _ratio_amounts(*ordered_facts)
+            if normalized is None:
+                units = sorted({fact.unit or "" for fact in ordered_facts})
+                return self._persist_if_requested(
+                    db, company,
+                    self._mixed_unit_result(metric, period, unit, definition_version, formula, ordered_facts, units),
+                    persist,
+                )
+            monetary_currency, amounts = normalized
+            monetary_values = dict(zip(inputs, amounts, strict=True))
+
         numerator, denominator, trace, supplemental_facts = self._evaluate(
-            db,
-            company,
-            metric,
-            facts,
+            db, company, metric, facts, monetary_values=monetary_values, monetary_currency=monetary_currency,
         )
+        if monetary_currency is not None:
+            trace["monetary_input_currency"] = monetary_currency
         result_facts = {**facts, **supplemental_facts}
         unique_facts = self._unique_facts(result_facts)
         if denominator is None or denominator == 0 or numerator is None:
@@ -687,6 +719,7 @@ class MetricCalculationService:
                     input_metric: {
                         "fact_id": fact.id,
                         "value": str(fact.value),
+                        **({"unit": fact.unit} if monetary_currency is not None else {}),
                         "period": fact.period,
                         "source_type": fact.source_type,
                         "metric": fact.metric,
@@ -927,8 +960,13 @@ class MetricCalculationService:
         company: Company,
         metric: str,
         facts: dict[str, FinancialFact],
+        *,
+        monetary_values: dict[str, Decimal] | None = None,
+        monetary_currency: str | None = None,
     ) -> tuple[Decimal | None, Decimal | None, dict, dict[str, FinancialFact]]:
-        value = lambda key: Decimal(facts[key].value)
+        def value(key: str) -> Decimal:
+            return monetary_values[key] if monetary_values is not None else Decimal(facts[key].value)
+
         if metric == "owner_earnings":
             oe = owner_earnings(
                 net_income=value("net_income"),
@@ -1005,18 +1043,20 @@ class MetricCalculationService:
             prior_invested_capital = None
             invested_capital = current_invested_capital
             capital_basis = "current_period"
-            if prior:
+            normalized_prior = _ratio_amounts(*(prior[key] for key in capital_metrics)) if prior else None
+            if normalized_prior is not None and normalized_prior[0] == monetary_currency:
+                prior_values = dict(zip(capital_metrics, normalized_prior[1], strict=True))
                 prior_invested_capital = (
-                    Decimal(prior["total_debt"].value)
-                    + Decimal(prior["total_equity"].value)
-                    - Decimal(prior["cash_and_equivalents"].value)
+                    prior_values["total_debt"]
+                    + prior_values["total_equity"]
+                    - prior_values["cash_and_equivalents"]
                 )
                 if metric == "roic_adjusted":
                     prior_invested_capital = (
                         prior_invested_capital
-                        - Decimal(prior["goodwill"].value)
-                        - Decimal(prior["intangible_assets"].value)
-                        + Decimal(prior["operating_lease_liabilities"].value)
+                        - prior_values["goodwill"]
+                        - prior_values["intangible_assets"]
+                        + prior_values["operating_lease_liabilities"]
                     )
                 invested_capital = (
                     current_invested_capital + prior_invested_capital
@@ -1043,6 +1083,7 @@ class MetricCalculationService:
                 ),
                 "invested_capital": str(invested_capital),
                 "invested_capital_basis": capital_basis,
+                **({"prior_invested_capital_excluded": "mixed_currency_inputs"} if prior and prior_invested_capital is None else {}),
                 "current_invested_capital": str(current_invested_capital),
                 "prior_invested_capital": (
                     str(prior_invested_capital)
@@ -1152,9 +1193,12 @@ class MetricCalculationService:
             if pretax_match:
                 pairs.append((expense_fact, pretax_match[1]))
         for expense_fact, pretax_fact in pairs:
-            pretax = Decimal(pretax_fact.value)
+            normalized = _ratio_amounts(expense_fact, pretax_fact)
+            if normalized is None:
+                continue
+            _, (expense, pretax) = normalized
             if pretax > 0:
-                derived_rate = Decimal(expense_fact.value) / pretax
+                derived_rate = expense / pretax
                 if Decimal("0") <= derived_rate <= Decimal("1"):
                     return derived_rate, {
                         "tax_rate": str(derived_rate),
@@ -1284,6 +1328,10 @@ class MetricCalculationService:
         candidate_key = self._period_key(candidate.period)
         if anchor_key is not None and candidate_key is not None:
             return anchor_key == candidate_key
+        anchor_end = self._date_from_period(anchor.period)
+        candidate_end = self._date_from_period(candidate.period)
+        if anchor_end and candidate_end and anchor_end != candidate_end:
+            return False
         return (
             anchor.fiscal_year is not None
             and candidate.fiscal_year == anchor.fiscal_year
@@ -1843,6 +1891,8 @@ class MetricCalculationService:
         persist: bool,
         years_with_data: list[int],
         facts_used: list[FinancialFact],
+        *,
+        skipped_years: dict[str, str] | None = None,
     ) -> MetricResult:
         definition_version, formula, _, unit = METRIC_DEFINITIONS[metric]
         result = MetricResult(
@@ -1861,6 +1911,7 @@ class MetricCalculationService:
                 "coverage": f"{len(years_with_data)}/{WINDOW_MAX_YEARS}",
                 "years_with_data": sorted(years_with_data),
                 "minimum_years": WINDOW_MIN_YEARS,
+                **({"skipped_years": skipped_years} if skipped_years else {}),
             },
             confidence=Decimal("0.00"),
             fiscal_year=max(years_with_data) if years_with_data else None,
@@ -1878,24 +1929,42 @@ class MetricCalculationService:
         numerator_metric, denominator_metric = WINDOWED_RATIO_METRICS[metric]
         numerators = self._annual_facts_by_year(db, company, numerator_metric)
         denominators = self._annual_facts_by_year(db, company, denominator_metric)
-        usable_years = sorted(
-            (
-                year
-                for year in set(numerators) & set(denominators)
-                # Años con denominador <= 0 (patrimonio/activo/ingresos
-                # negativos) no son interpretables: fuera de la ventana.
-                if Decimal(denominators[year].value) > 0
-            ),
-            reverse=True,
-        )[:WINDOW_MAX_YEARS]
-        facts_used = [f for year in usable_years for f in (numerators[year], denominators[year])]
+        ratios: dict[int, Decimal] = {}
+        trace_inputs: dict[str, dict] = {}
+        skipped_years: dict[str, str] = {}
+        facts_used: list[FinancialFact] = []
+        for year in sorted(set(numerators) & set(denominators), reverse=True):
+            numerator_fact, denominator_fact = numerators[year], denominators[year]
+            if not self._same_period(denominator_fact, numerator_fact):
+                skipped_years[str(year)] = "incoherent_periods"
+                continue
+            normalized = _ratio_amounts(numerator_fact, denominator_fact)
+            if normalized is None:
+                skipped_years[str(year)] = "mixed_currency_inputs"
+                continue
+            currency, (numerator, denominator) = normalized
+            if denominator <= 0:
+                skipped_years[str(year)] = "non_positive_denominator"
+                continue
+            ratios[year] = numerator / denominator
+            trace_inputs[str(year)] = {
+                "numerator_fact_id": numerator_fact.id,
+                "numerator": str(numerator),
+                "numerator_fact_unit": numerator_fact.unit,
+                "denominator_fact_id": denominator_fact.id,
+                "denominator": str(denominator),
+                "denominator_fact_unit": denominator_fact.unit,
+                "monetary_input_currency": currency,
+            }
+            facts_used.extend((numerator_fact, denominator_fact))
+            if len(ratios) == WINDOW_MAX_YEARS:
+                break
+        usable_years = list(ratios)
         if len(usable_years) < WINDOW_MIN_YEARS:
-            return self._window_unavailable(db, company, metric, persist, usable_years, facts_used)
+            return self._window_unavailable(
+                db, company, metric, persist, usable_years, facts_used, skipped_years=skipped_years,
+            )
 
-        ratios = {
-            year: Decimal(numerators[year].value) / Decimal(denominators[year].value)
-            for year in usable_years
-        }
         value = _quantize(sum(ratios.values()) / Decimal(len(ratios)))
         confidence = min(
             (Decimal(fact.confidence) for fact in facts_used),
@@ -1917,15 +1986,8 @@ class MetricCalculationService:
                 "coverage": f"{len(usable_years)}/{WINDOW_MAX_YEARS}",
                 "years": sorted(usable_years),
                 "ratios": {str(year): str(_quantize(ratio)) for year, ratio in ratios.items()},
-                "inputs": {
-                    str(year): {
-                        "numerator_fact_id": numerators[year].id,
-                        "numerator": str(numerators[year].value),
-                        "denominator_fact_id": denominators[year].id,
-                        "denominator": str(denominators[year].value),
-                    }
-                    for year in usable_years
-                },
+                "inputs": trace_inputs,
+                **({"skipped_years": skipped_years} if skipped_years else {}),
             },
             confidence=confidence,
             fiscal_year=max(usable_years),
