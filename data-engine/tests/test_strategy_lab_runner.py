@@ -63,6 +63,88 @@ def _sembrar(db, n=1500, *, omitir=(), tbill=True, adj_none=()):
     return dias
 
 
+def _sesiones_calendario_fixture(db, fechas, *, sin_etf=(), sin_dtb3=()):
+    for dia in fechas:
+        for ticker in ETFS_8:
+            if (ticker, dia) not in sin_etf:
+                db.add(BenchmarkPrice(symbol=ticker, date=dia, close=Decimal("100"),
+                                      adj_close=Decimal("100"), source="fixture"))
+        if dia not in sin_dtb3:
+            db.add(BenchmarkPrice(symbol="DTB3", date=dia, close=Decimal("2"), source="fixture"))
+    db.commit()
+
+
+class TestCoberturaCalendario:
+    @pytest.mark.parametrize("etfs_ausentes", [(), ("GLD",), ETFS_8])
+    def test_una_sesion_ausente_no_es_un_cierre_de_mercado(self, db, etfs_ausentes):
+        fechas = list(map(date.fromisoformat, ("2020-01-30", "2020-01-31", "2020-02-03", "2020-02-04")))
+        _sesiones_calendario_fixture(db, fechas, sin_etf=[(ticker, fechas[1]) for ticker in etfs_ausentes])
+        huecos = int(bool(etfs_ausentes))
+        esperadas = [d for i, d in enumerate(fechas) if i != 1 or not huecos]
+        resumen = rn.panel_resumen(db)
+        assert rn.cargar_panel(db)["fechas"] == esperadas  # Sin cambiar la serie usada por el lote.
+        assert resumen["estado"] == "listo" and resumen["faltan"] == []
+        assert resumen["sesiones_comunes"] == len(esperadas)
+        assert resumen["cobertura_calendario"] == {
+            "bolsa": "XNYS", "estado": "medido", "desde": "2020-01-30", "hasta": "2020-02-04",
+            "sesiones_esperadas": 4, "sesiones_utilizables": len(esperadas), "sesiones_faltantes": huecos,
+            "sin_cierres_etf": huecos, "sin_dtb3_vigente": 0, "fechas_utilizables_fuera_de_sesion": 0,
+            "muestra_faltantes": ["2020-01-31"] if huecos else [],
+        }
+
+    @pytest.mark.parametrize("incluir_festivo", [False, True])
+    def test_memorial_day_no_es_hueco_y_una_barra_en_festivo_se_identifica(self, db, incluir_festivo):
+        fechas = [date(2020, 5, 22), date(2020, 5, 26)]
+        if incluir_festivo:
+            fechas.insert(1, date(2020, 5, 25))
+        _sesiones_calendario_fixture(db, fechas)
+        resumen = rn.panel_resumen(db)
+        assert resumen["sesiones_comunes"] == len(fechas)  # Conteo legado intacto.
+        cobertura = resumen["cobertura_calendario"]
+        assert cobertura["sesiones_esperadas"] == cobertura["sesiones_utilizables"] == 2
+        assert cobertura["sesiones_faltantes"] == 0
+        assert cobertura["fechas_utilizables_fuera_de_sesion"] == int(incluir_festivo)
+
+    def test_distingue_dtb3_vencido_y_no_mide_la_cola_sin_observaciones(self, db):
+        fechas = list(map(date.fromisoformat, (
+            "2020-01-03", "2020-01-06", "2020-01-07", "2020-01-08", "2020-01-09",
+            "2020-01-10", "2020-01-13", "2020-01-14", "2020-01-15",
+        )))
+        _sesiones_calendario_fixture(db, fechas, sin_dtb3=fechas[1:7],
+                                    sin_etf=[("GLD", fechas[-1])])
+        cobertura = rn.panel_resumen(db)["cobertura_calendario"]
+        assert cobertura["hasta"] == "2020-01-14"
+        assert cobertura["sesiones_esperadas"] == 8 and cobertura["sesiones_utilizables"] == 7
+        assert cobertura["sin_cierres_etf"] == 0 and cobertura["sin_dtb3_vigente"] == 1
+        assert cobertura["muestra_faltantes"] == ["2020-01-13"]  # 10/01 aún dentro de los 7 días.
+
+    def test_sin_panel_utilizable_o_fuera_de_rango_no_inventa_cobertura(self, db):
+        assert rn.panel_resumen(db)["cobertura_calendario"] == {
+            "bolsa": "XNYS", "estado": "no_disponible", "motivo": "sin_fechas_utilizables",
+        }
+        _sesiones_calendario_fixture(db, [date(1999, 12, 30)])
+        resumen = rn.panel_resumen(db)
+        assert resumen["estado"] == "listo" and resumen["sesiones_comunes"] == 1
+        assert resumen["cobertura_calendario"] == {
+            "bolsa": "XNYS", "estado": "no_disponible", "motivo": "calendario_fuera_de_rango",
+        }
+
+    def test_festivo_al_inicio_del_rango_del_calendario(self, db):
+        _sesiones_calendario_fixture(db, [date(2000, 1, 1), date(2000, 1, 4)])
+        cobertura = rn.panel_resumen(db)["cobertura_calendario"]
+        assert cobertura["estado"] == "medido" and cobertura["sesiones_esperadas"] == 2
+        assert cobertura["muestra_faltantes"] == ["2000-01-03"]
+        assert cobertura["fechas_utilizables_fuera_de_sesion"] == 1
+
+    def test_muestra_acotada_a_cinco_sin_perder_el_conteo(self, db):
+        _sesiones_calendario_fixture(db, [date(2020, 2, 3), date(2020, 2, 14)])
+        cobertura = rn.panel_resumen(db)["cobertura_calendario"]
+        assert cobertura["sesiones_faltantes"] == cobertura["sin_cierres_etf"] == 8
+        assert cobertura["muestra_faltantes"] == [
+            "2020-02-04", "2020-02-05", "2020-02-06", "2020-02-07", "2020-02-10",
+        ]
+
+
 class TestCargarPanel:
     def test_sin_datos_declara_todo_pendiente(self, db):
         out = rn.cargar_panel(db)

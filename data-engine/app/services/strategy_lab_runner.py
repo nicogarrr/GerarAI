@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from app.models.benchmark_price import BenchmarkPrice
 from app.models.strategy_lab_verdict import StrategyLabVerdict
 from app.services.benchmark_etf_ingest import TBILL_SYMBOL
+from app.services.market_calendar import market_session_dates
 from app.services.strategy_lab_candidatas import (
     ETFS_8,
     benchmark_spy_vol10,
@@ -112,6 +113,30 @@ def cargar_panel(db: Session) -> dict[str, Any]:
             "huella": huella, "descartadas_tbill": descartadas, "avisos": list(AVISOS)}
 
 
+def _cobertura_calendario(fechas_etf: set[date], utilizables: set[date],
+                          desde: date | None, hasta: date | None) -> dict[str, Any]:
+    """Diagnóstico del tramo interior, no valida ni cambia los datos de una corrida."""
+    bolsa = "XNYS"  # Calendario de referencia para el panel fijo de ETFs de EE. UU.
+    if desde is None or hasta is None:
+        return {"bolsa": bolsa, "estado": "no_disponible", "motivo": "sin_fechas_utilizables"}
+    try:
+        esperadas = set(market_session_dates(bolsa, desde, hasta))
+    except ValueError:
+        return {"bolsa": bolsa, "estado": "no_disponible", "motivo": "calendario_fuera_de_rango"}
+    faltantes = sorted(esperadas - utilizables)
+    sin_etf = esperadas - fechas_etf
+    return {
+        "bolsa": bolsa, "estado": "medido", "desde": desde.isoformat(), "hasta": hasta.isoformat(),
+        "sesiones_esperadas": len(esperadas),
+        "sesiones_utilizables": len(esperadas & utilizables),
+        "sesiones_faltantes": len(faltantes),
+        "sin_cierres_etf": len(sin_etf),
+        "sin_dtb3_vigente": len(faltantes) - len(sin_etf),
+        "fechas_utilizables_fuera_de_sesion": len(utilizables - esperadas),
+        "muestra_faltantes": [dia.isoformat() for dia in faltantes[:5]],
+    }
+
+
 def panel_resumen(db: Session) -> dict[str, Any]:
     """Cobertura común de los 8 ETFs y DTB3, sin cargar precios ni correr la auditoría.
 
@@ -131,7 +156,8 @@ def panel_resumen(db: Session) -> dict[str, Any]:
                        "desde": desde.isoformat() if desde else None,
                        "hasta": hasta.isoformat() if hasta else None}
     faltan = [s for s in simbolos if series[s]["sesiones"] == 0]
-    comunes = 0
+    fechas_etf: set[date] = set()
+    utilizables: set[date] = set()
     desde_comun = hasta_comun = None
     if not faltan:
         sub = (
@@ -162,12 +188,14 @@ def panel_resumen(db: Session) -> dict[str, Any]:
             .scalar_subquery()
         )
         for dia, obs in db.execute(select(sub.c.date, ultimo_tbill).order_by(sub.c.date)):
+            fechas_etf.add(dia)
             if not _dtb3_cubre_fecha(dia, obs):
                 continue
             if desde_comun is None:
                 desde_comun = dia
             hasta_comun = dia
-            comunes += 1
+            utilizables.add(dia)
+    comunes = len(utilizables)
     listo = not faltan and comunes > 0
     # Series rezagadas: ETF cuya ultima sesion queda mas de una semana
     # natural por detras de la serie mas fresca del panel (SPY y DTB3 se
@@ -185,7 +213,8 @@ def panel_resumen(db: Session) -> dict[str, Any]:
             "desde": desde_comun.isoformat() if desde_comun else None,
             "hasta": hasta_comun.isoformat() if hasta_comun else None,
             "rezagadas": rezagadas,
-            "series": series}
+            "series": series,
+            "cobertura_calendario": _cobertura_calendario(fechas_etf, utilizables, desde_comun, hasta_comun)}
 
 
 def _resultado_veredicto(fila: dict[str, Any], lote: dict[str, Any],
