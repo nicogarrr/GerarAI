@@ -14,7 +14,7 @@ import { formatWipeoutShock } from '@/lib/portfolio/wipeout-display';
 import { valuationHoldReason } from '@/lib/portfolio/forecast-excluded-reason';
 import { isMarginDebtAlert, riskAlertText } from '@/lib/risk/alert-text';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
-import type { Formatters } from '@/lib/format';
+import { isValidCurrencyCode, type Formatters, type NumericInput } from '@/lib/format';
 import { getRiskDashboard } from '@/lib/actions/risk.actions';
 import { portfolioScopeLabel, type PortfolioScopeDeclaration } from '@/lib/portfolio-scope';
 
@@ -121,13 +121,22 @@ function isRecord(value: unknown): value is DataRecord {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function riskBaseCurrency(dashboard: DataRecord | null): string | undefined {
+    const declared = dashboard?.base_currency;
+    return typeof declared === 'string' && isValidCurrencyCode(declared) ? declared : undefined;
+}
+
+function riskMoney(t: TFunction, f: Formatters, value: NumericInput, currency?: string): string {
+    return isValidCurrencyCode(currency) ? f.formatMoney(value, currency) : t('common.na');
+}
+
 /** Mapa divisa -> importe ("EUR: 0") como texto "0 € · 12,50 US$". */
 function currencyRecord(t: TFunction, f: Formatters, value: unknown): string {
     if (!isRecord(value)) return t('common.na');
     const entries = Object.entries(value);
     if (!entries.length) return t('risk.values.noBalances');
     return entries
-        .map(([currency, amount]) => f.formatMoney(amount as number | string, currency))
+        .map(([currency, amount]) => riskMoney(t, f, amount as number | string, currency))
         .join(' · ');
 }
 
@@ -148,9 +157,7 @@ function exposureRecord(t: TFunction, f: Formatters, value: unknown, labelName: 
  *  vacios -> estado honesto, claves desconocidas -> humanizadas tal cual. */
 function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecord | null): DataRecord | null {
     if (!dashboard) return null;
-    const baseCurrency = typeof dashboard.base_currency === 'string' && dashboard.base_currency
-        ? dashboard.base_currency
-        : 'EUR';
+    const baseCurrency = riskBaseCurrency(dashboard);
     const display: DataRecord = {};
     for (const [key, value] of Object.entries(dashboard)) {
         // La procedencia sigue en la API; no se pinta como etiqueta de
@@ -172,10 +179,12 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
             continue;
         }
         const label = humanizeRiskKey(t, key);
-        if (key === 'total_value' || key === 'equity_value') {
+        if (key === 'base_currency') {
+            display[label] = baseCurrency ?? t('common.na');
+        } else if (key === 'total_value' || key === 'equity_value') {
             display[label] = value === null || value === undefined
                 ? `${t('common.na')} ${t('risk.values.missingFxNote')}`
-                : f.formatMoney(value as number | string, baseCurrency);
+                : riskMoney(t, f, value as number | string, baseCurrency);
         } else if (key === 'top_1_weight' || key === 'top_5_weight'
             || key === 'gross_exposure_pct_net' || key === 'debt_pct_net'
             || key === 'top_1_weight_net' || key === 'top_5_weight_net') {
@@ -190,7 +199,7 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
                 ? t('risk.values.weightBasisGross')
                 : t('risk.values.weightBasisTotal');
         } else if (key === 'cash_assets_base' || key === 'margin_debt_base') {
-            display[label] = typeof value === 'number' ? f.formatMoney(value, baseCurrency) : t('common.na');
+            display[label] = typeof value === 'number' ? riskMoney(t, f, value, baseCurrency) : t('common.na');
         } else if (key === 'cash' || key === 'cash_native') {
             display[label] = currencyRecord(t, f, value);
         } else if (key === 'sector_exposure' || key === 'sector_exposure_net') {
@@ -229,7 +238,7 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
             if (!Array.isArray(value) || value.length === 0) continue;
             display[label] = value
                 .map((item) => {
-                    if (!isRecord(item) || typeof item.rate !== 'number') return t('common.na');
+                    if (!baseCurrency || !isRecord(item) || typeof item.rate !== 'number') return t('common.na');
                     const scope = item.scope === 'cash' ? t('risk.values.fxScopeCash') : t('risk.values.fxScopePositions');
                     return t('risk.values.fxRateLine', {
                         scope,
@@ -257,12 +266,12 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
 /** F43: el valor de mercado llega en divisa base (risk_service.py: value_base)
  *  y se mostraba como numero crudo; el sector llega en ingles y se pintaba tal
  *  cual. Formato monetario con la divisa base y sector con etiqueta ES. */
-function positionValueText(t: TFunction, f: Formatters, position: DataRecord, baseCurrency: string): string {
+function positionValueText(t: TFunction, f: Formatters, position: DataRecord, baseCurrency?: string): string {
     const value = position.market_value;
     if (value === null || value === undefined || value === '') return t('common.na');
     const numeric = typeof value === 'number' ? value : Number(value);
     if (!Number.isFinite(numeric)) return t('common.na');
-    return f.formatMoney(numeric, baseCurrency);
+    return riskMoney(t, f, numeric, baseCurrency);
 }
 
 function positionSectorText(t: TFunction, position: DataRecord, locale: Locale): string {
@@ -291,7 +300,7 @@ function weightText(t: TFunction, f: Formatters, position: DataRecord): string {
 }
 
 /** Escenarios −20 %/−40 % y bloque de margen del backend, si vienen. */
-function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, baseCurrency: string) {
+function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, baseCurrency?: string) {
     if (!dashboard) return null;
     const grossPctNet = dashboard.gross_exposure_pct_net;
     const scenarios = Array.isArray(dashboard.scenarios)
@@ -315,7 +324,7 @@ function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, 
                     })}
                     {debt > 0 && typeof dashboard.debt_pct_net === 'number'
                         ? ` · ${t('risk.netRisk.debt', {
-                            debt: f.formatMoney(debt, baseCurrency),
+                            debt: riskMoney(t, f, debt, baseCurrency),
                             debtPct: f.formatPercent(dashboard.debt_pct_net, { fromRatio: true, digits: 0 }),
                         })}`
                         : ''}
@@ -327,7 +336,7 @@ function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, 
                         {t('risk.netRisk.scenario', {
                             shock: f.formatPercent(Math.abs(scenario.shock_pct as number), { fromRatio: true, digits: 0 }),
                             netChange: f.formatPercent(scenario.net_change_pct as number, { fromRatio: true, digits: 1, signDisplay: 'always' }),
-                            netAfter: f.formatMoney(scenario.net_after as number, baseCurrency),
+                            netAfter: riskMoney(t, f, scenario.net_after as number, baseCurrency),
                         })}
                     </p>
                 ))}
@@ -462,9 +471,7 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
             ? t('risk.positions.weightWithCash')
             : t('risk.positions.weightUnknown');
     // F43: misma regla que en el resumen - la divisa base viene del dashboard.
-    const baseCurrency = dashboard && typeof dashboard.base_currency === 'string' && dashboard.base_currency
-        ? dashboard.base_currency
-        : 'EUR';
+    const baseCurrency = riskBaseCurrency(dashboard);
 
     return (
         <div className="grid gap-6">
