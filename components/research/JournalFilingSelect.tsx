@@ -27,15 +27,16 @@ export function JournalFilingSelect({ options, label, noneLabel, sourceLabel, se
     return () => form.removeEventListener('reset', clearPreview);
   }, []);
 
+  // Un nombre de archivo largo no debe dar un ancho intrínseco a la columna.
   return (
-    <div className="grid min-w-0 gap-1 text-sm text-gray-300">
+    <div className="grid min-w-0 grid-cols-1 gap-1 text-sm text-gray-300">
       <label htmlFor={selectId}>{label}</label>
       <select aria-describedby={previewId} id={selectId} name="filing_alert_id" className={`${selectClass} w-full min-w-0`}
         ref={selectRef} value={selected?.id ?? ''} onChange={(event) => setSelectedId(event.currentTarget.value)}>
         <option value="">{noneLabel}</option>
         {options.map(({ id, label: optionLabel }) => <option value={id} key={id}>{optionLabel}</option>)}
       </select>
-      <div aria-live="polite" id={previewId}>
+      <div aria-live="polite" className="min-w-0" id={previewId}>
         {selected ? (
           <div className="min-w-0 rounded border border-gray-800 px-2 py-2">
             <p className="break-words text-xs">{selected.label}</p>
