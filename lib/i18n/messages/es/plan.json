@@ -285,6 +285,8 @@
     "retry": "Reintentar",
     "loading": "Cargando…",
     "window": {
+      "shownRange": "Historial mostrado:",
+      "capacityIndependent": "El margen semanal y mensual no cambia con este filtro.",
       "label": "Periodo",
       "1m": "Mes",
       "3m": "3 meses",
@@ -297,6 +299,7 @@
       "apply": "Aplicar"
     },
     "summary": {
+      "missingCapacity": "El resumen no incluye los datos del margen semanal y mensual.",
       "available": "Disponible para invertir",
       "pending": "Pendiente del periodo",
       "cushionTarget": "Colchón objetivo",
@@ -356,6 +359,7 @@
       "empty": "Sin meses con datos en este periodo."
     },
     "entries": {
+      "outsideHistoryRange": "Fuera del rango del historial",
       "title": "Movimientos",
       "add": "Añadir movimiento",
       "edit": "Editar",

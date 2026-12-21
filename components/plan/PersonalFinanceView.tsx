@@ -169,6 +169,16 @@ export default function PersonalFinanceView({
                 ) : null}
             </div>
 
+            {hasSelectedRange && !pending && !loadFailed && (
+                <p className="text-sm text-gray-300">
+                    {t('plan.personalFinance.window.shownRange')}{' '}
+                    <time dateTime={range.from}>{f.formatUserDate(range.from)}</time>
+                    {' – '}
+                    <time dateTime={range.to}>{f.formatUserDate(range.to)}</time>
+                    {'. '}{t('plan.personalFinance.window.capacityIndependent')}
+                </p>
+            )}
+
             {window_ === 'custom' ? (
                 <div className="flex flex-wrap items-end gap-3">
                     <div className="grid gap-1.5">
@@ -196,6 +206,10 @@ export default function PersonalFinanceView({
                     </button>
                 </p>
             ) : null}
+
+            {!summary.capacity && !pending && !loadFailed && (
+                <p className="text-sm text-gray-300">{t('plan.personalFinance.summary.missingCapacity')}</p>
+            )}
 
             <section aria-label={t('plan.personalFinance.summary.available')} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {(['week', 'month'] as const).map((span) => {
@@ -271,7 +285,7 @@ export default function PersonalFinanceView({
                         <MonthlyTable data={data} currency={currency} />
                     </AdvancedDetail>
 
-                    <EntriesSection entries={data.entries} currency={currency} locale={locale} canMarkPending={!!summary.capacity} onChanged={refresh} />
+                    <EntriesSection entries={data.entries} currency={currency} locale={locale} canMarkPending={!!summary.capacity} range={range} onChanged={refresh} />
                 </>
             ) : null}
         </div>
@@ -489,12 +503,14 @@ function EntriesSection({
     currency,
     locale,
     canMarkPending,
+    range,
     onChanged,
 }: {
     entries: PersonalFinanceEntry[];
     currency: string;
     locale: string;
     canMarkPending: boolean;
+    range: ReturnType<typeof windowRange>;
     onChanged: () => void;
 }) {
     const t = useT();
@@ -567,6 +583,9 @@ function EntriesSection({
                                                 </span>
                                             ) : null}
                                         </p>
+                                        {entry.pending && (entry.date < range.from || entry.date > range.to) && (
+                                            <p className="text-xs text-gray-300">{t('plan.personalFinance.entries.outsideHistoryRange')}</p>
+                                        )}
                                         <p className="truncate text-xs text-gray-400">
                                             {f.formatMarketDate(entry.date)}
                                             {entry.note ? ` · ${entry.note}` : ''}
