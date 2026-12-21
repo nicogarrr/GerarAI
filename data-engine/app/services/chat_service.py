@@ -610,7 +610,7 @@ def _news_headline_line(news: list[NewsEvent]) -> str | None:
     )
     seen_titles: set[str] = set()
     headlines = []
-    for event in dated or news:
+    for event in dated:
         raw_title = " ".join((event.title or "").split())
         title = spanish_news_headline(event, raw_title)
         key = raw_title.lower()
@@ -1089,6 +1089,16 @@ _CAPABILITIES_ANSWER = (
     "o documentos ingeridos en la biblioteca, los uso para responderte con "
     "su autor. No ejecuto órdenes ni doy recomendaciones personalizadas: "
     "te muestro tus datos guardados y conocimiento general."
+)
+_CAPABILITIES_ANSWER_EN = (
+    "I'm GerarAI's Brain. I can tell you which positions you have saved, "
+    "how much each one weighs and what your portfolio is worth, including "
+    "cash and margin debt. I can answer about a specific company with the "
+    "saved data: price, financial figures, thesis, news and their sources. "
+    "I also explain investing concepts and, if you have letters or documents "
+    "ingested in the library, I use them to answer with their author. I don't "
+    "place orders or give personalised recommendations: I show you your saved "
+    "data and general knowledge."
 )
 
 _DOCTRINE_CUE_RE = re.compile(
@@ -2974,7 +2984,13 @@ class ChatService:
             without_greeting and _CAPABILITIES_RE.match(without_greeting)
         ):
             return ChatResponse(
-                answer=_CAPABILITIES_ANSWER,
+                answer=(
+                    _CAPABILITIES_ANSWER_EN
+                    if _english() or re.search(
+                        r"(?i)\b(?:what can you do|who are you)\b", question or ""
+                    )
+                    else _CAPABILITIES_ANSWER
+                ),
                 sources=[],
                 model="deterministic",
                 prompt_version="capabilities-v1",
