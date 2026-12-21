@@ -83,6 +83,15 @@ def test_titular_espanol_se_conserva():
     assert spanish_news_headline(event) == "Uber firma un acuerdo nuevo"
 
 
+def test_titular_ingles_sin_marcas_no_se_cuela_en_crudo():
+    # Sin marcas inglesas claras, pero tampoco españolas: descriptor, no crudo.
+    event = SimpleNamespace(
+        title="Apple stock is at a record high but is it warranted given slowing demand?",
+        event_type="earnings", metadata_={})
+    assert spanish_news_headline(event) == (
+        "Resultados o previsiones (titular original en la fuente enlazada)")
+
+
 def test_hilo_conserva_antecedente_sin_cifras_privadas():
     history = [
         ChatTurn(role="user", content="¿Qué noticias hay de mis empresas?"),
