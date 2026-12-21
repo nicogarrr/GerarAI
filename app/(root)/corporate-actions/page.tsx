@@ -45,7 +45,7 @@ export default async function CorporateActionsPage({ searchParams }: PageProps) 
     try {
         // Mismo universo que la tabla: un evento duplicado en BD no
         // cuenta dos veces en la cabecera ni se pinta dos veces.
-        actions = dedupeCorporateActions(await getCorporateActions());
+        actions = dedupeCorporateActions(await getCorporateActions(), ticker);
     } catch (error) {
         // Antes un fallo de red se traducía en `[]` y la cuenta de eventos
         // llegaba a la pantalla: el usuario leía "0 eventos" con el motor
