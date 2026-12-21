@@ -51,6 +51,24 @@ def is_market_open_day(exchange: str, day: date) -> bool:
     return bool(calendar.is_session(session.isoformat()))
 
 
+def market_session_dates(exchange: str, start: date, end: date) -> list[date]:
+    """Fechas de sesión (inclusive), sin estimar días fuera del calendario."""
+    code = (exchange or "").strip().upper()
+    if code not in SUPPORTED_EXCHANGES:
+        raise ValueError(f"Bolsa no soportada: {exchange!r}")
+    calendar = _calendar(code)
+    last_session = calendar.last_session.date()
+    if start < CALENDAR_START or end > date(last_session.year, 12, 31) or start > end:
+        raise ValueError(f"Intervalo fuera del calendario de {code}: {start.isoformat()} a {end.isoformat()}")
+    # La librería no acepta extremos antes/después de sus primeras/últimas sesiones,
+    # aunque estén dentro del rango civil (por ejemplo el 1 de enero).
+    first = max(start, calendar.first_session.date())
+    last = min(end, last_session)
+    if first > last:
+        return []
+    return [day.date() for day in calendar.sessions_in_range(first.isoformat(), last.isoformat())]
+
+
 # Sufijo del ticker (estilo Yahoo) -> bolsa. Sin sufijo, un ticker de EE. UU.
 # (AAPL, BRK-B) va con el calendario de la NYSE (mismo que NASDAQ).
 _SUFFIX_EXCHANGES: dict[str, str] = {"MC": "XMAD", "L": "XLON"}

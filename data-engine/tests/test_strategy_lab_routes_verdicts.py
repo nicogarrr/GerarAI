@@ -57,6 +57,7 @@ def test_verdicts_vacio(db):
     assert out["panel"]["estado"] == "datos_pendientes"
     assert out["panel"]["faltan"] == ["SPY", "EFA", "EEM", "VNQ", "TLT", "IEF", "GLD", "DBC", "DTB3"]
     assert out["panel"]["sesiones_comunes"] == 0
+    assert out["panel"]["cobertura_calendario"]["estado"] == "no_disponible"
 
 
 def test_verdicts_vacio_con_datos_listos(db):
