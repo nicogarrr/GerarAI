@@ -19,11 +19,15 @@ export function SourceBadge({ children }: { children: React.ReactNode }) {
     el nombre de la fuente queda en la API y no se pinta (patrón de #3527). */
 export function MacroEventRow({ event, dateLabel, ti = esT, locale = 'es' }: { event: MacroEvent; dateLabel: string; ti?: TiFn; locale?: Locale }) {
     const id = useId();
+    // El conector entrega una hora de pared HH:MM de Nueva York, no un instante.
+    const easternTime = event.time_et && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(event.time_et)
+        ? formatClockTime(event.time_et, '', locale)
+        : '';
     return (
         <li className="flex flex-wrap items-center gap-x-1 px-3 py-2 sm:gap-x-4 sm:gap-y-1 sm:px-4 sm:py-3">
             <span id={`${id}-when`} className="flex flex-1 flex-wrap items-baseline gap-x-2 sm:contents">
                 <span className="text-xs whitespace-nowrap text-gray-400 sm:-order-1 sm:w-28 sm:text-sm sm:font-medium sm:text-gray-100">{dateLabel}</span>{' '}
-                {event.time_et && <span className="text-xs whitespace-nowrap text-gray-500">{formatClockTime(event.time_et, event.time_et, locale)} ET</span>}
+                {easternTime && <span className="text-xs whitespace-nowrap text-gray-500">{easternTime} ET</span>}
             </span>
             <span id={`${id}-what`} className="order-last basis-full text-sm font-medium text-gray-100 sm:-order-1 sm:grow sm:basis-40 sm:font-normal sm:text-gray-200">
                 {macroEventText(event.title, locale)}{' '}
