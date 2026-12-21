@@ -602,15 +602,18 @@ def _news_headline_line(news: list[NewsEvent]) -> str | None:
     Sin duplicados (mismo titular normalizado) y sin truncar: el titular va
     entero, como mucho los dos mas recientes.
     """
+    from app.services.brain_data_tools import is_material_news, spanish_news_headline
+
     dated = sorted(
-        (event for event in news if event.date),
-        key=lambda event: event.date, reverse=True,
+        (event for event in news if event.date and is_material_news(event)),
+        key=lambda event: (event.materiality_score or 0, event.date), reverse=True,
     )
     seen_titles: set[str] = set()
     headlines = []
     for event in dated or news:
-        title = " ".join((event.title or "").split())
-        key = title.lower()
+        raw_title = " ".join((event.title or "").split())
+        title = spanish_news_headline(event, raw_title)
+        key = raw_title.lower()
         if not title or key in seen_titles:
             continue
         seen_titles.add(key)
@@ -619,7 +622,7 @@ def _news_headline_line(news: list[NewsEvent]) -> str | None:
             break
     if not headlines:
         return None
-    return "Últimas noticias guardadas: " + "; ".join(headlines) + "."
+    return "Noticias materiales guardadas, en español: " + "; ".join(headlines) + "."
 
 
 _MOS_SANE_RATIO = 5.0  # banda 0,2x-5x del motor, como el bloque de watchlist
@@ -1865,10 +1868,16 @@ class ChatService:
         rows = db.scalars(
             select(NewsEvent)
             .where(NewsEvent.company_id == company.id)
-            .order_by(desc(NewsEvent.date))
-            .limit(limit * 6)
+            .order_by(desc(NewsEvent.materiality_score), desc(NewsEvent.date))
+            .limit(limit * 12)
         ).all()
-        return [r for r in rows if _cites_company(company, r.title or "", getattr(r, "summary", "") or "")][:limit]
+        from app.services.brain_data_tools import is_material_news
+
+        return [
+            r for r in rows
+            if is_material_news(r)
+            and _cites_company(company, r.title or "", getattr(r, "summary", "") or "")
+        ][:limit]
 
     def _recent_sessions(self, db: Session, company: Company | None, limit: int = 4) -> list[ResearchSession]:
         statement = select(ResearchSession).order_by(desc(ResearchSession.updated_at)).limit(limit)
