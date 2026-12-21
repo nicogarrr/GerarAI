@@ -8,11 +8,11 @@ export function BrainSources({ citations, ariaLabel, entryIds }: { citations?: P
     const safe = sanitizePortfolioChatCitations(citations, entryIds?.length);
     if (!safe.length) return null;
     return (
-        <section aria-label={ariaLabel ?? t('brain.sources.aria')} className="mt-3 border-t border-slate-600 pt-2 text-xs not-prose">
-            {/* El contador es el de las fuentes pintadas debajo: si el
-                backend adjuntó más de las visibles, no se anuncian. */}
-            <h4 className="font-semibold text-slate-200">{t('brain.sources.title')} ({safe.length})</h4>
-            <ul className="mt-1 space-y-2">
+        <details aria-label={ariaLabel ?? t('brain.sources.aria')} className="mt-3 border-t border-slate-600 pt-2 text-xs not-prose">
+            {/* Plegadas por defecto: seis fuentes abiertas ocupaban media
+                pantalla móvil tras cada respuesta (captura 2026-12-21). */}
+            <summary className="min-h-11 cursor-pointer font-semibold text-slate-200">{t('brain.sources.title')} ({safe.length})</summary>
+            <ul className="mt-1 space-y-1">
                 {safe.map((citation, index) => {
                     const kindLabel = citationKindLabelFor(citation, t);
                     const passage = citation.library_passage;
@@ -40,12 +40,12 @@ export function BrainSources({ citations, ariaLabel, entryIds }: { citations?: P
                             ) : <span className="text-slate-200">{citation.document}</span>}
                             {citation.page !== null && <span className="text-slate-400">{t('brain.sources.page', { page: citation.page })}</span>}
                             {kindLabel && (
-                                <span className="mt-0.5 block text-slate-400">{kindLabel}</span>
+                                <span className="text-slate-400"> · {kindLabel}</span>
                             )}
                         </li>
                     );
                 })}
             </ul>
-        </section>
+        </details>
     );
 }
