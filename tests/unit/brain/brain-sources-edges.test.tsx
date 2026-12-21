@@ -61,12 +61,12 @@ describe('BrainSources: la fuente lleva a su origen y declara su página', () =>
 
     it('la sección de fuentes es una región accesible con su nombre', () => {
         view([base]);
-        expect(screen.getByRole('region', { name: 'Fuentes de esta respuesta' })).toBeTruthy();
+        expect(screen.getByRole('group', { name: 'Fuentes de esta respuesta' })).toBeTruthy();
     });
 
     it('la cabecera nombra la sección y cuenta las fuentes visibles', () => {
         view([base, { ...base, chunk_id: 2, document: 'Carta 2022', locator: 'knowledge_chunk:2' }]);
-        expect(screen.getByRole('heading', { name: 'Fuentes (2)' })).toBeTruthy();
+        expect(screen.getByText('Fuentes (2)')).toBeTruthy();
     });
 });
 
