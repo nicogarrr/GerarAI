@@ -16,17 +16,8 @@ from app.services.expert_team import ExpertTeam, RunContext, ToolOutput, ToolSpe
 from app.services.expert_team.roster import default_experts
 
 SCALE = 0.02  # 14 s reales -> 0,28 s de prueba
-TOOL_NAMES = (
-    "financial_facts",
-    "valuation_engine",
-    "risk_events",
-    "portfolio_concentration",
-    "news_events",
-    "user_position",
-    "irpf_savings_bands",
-    "sale_tax_estimate",
-    "investment_principles_and_lessons",
-)
+# Derivado del roster: si un experto gana una herramienta, este test no se rompe.
+TOOL_NAMES = tuple({t for spec in default_experts() for t in spec.tools})
 
 
 def _tools() -> dict[str, ToolSpec]:
@@ -134,16 +125,17 @@ def test_same_output_as_without_parallel_cap():
 def test_evidence_ids_follow_roster_order():
     result, _, _ = _run(3)
     ids = {s["tool"]: s["id"] for s in result.sources}
+    # Ids en orden de plantel: fundamental (4 tools), valoración (3), riesgo
+    # (4), noticias (1), fiscal (3). La tool de principios la comparten
+    # fundamental, valoración y riesgo: una ejecución (y un id) por experto.
     assert ids["financial_facts"] == "ev-1"
-    assert ids["valuation_engine"] == "ev-3"
-    assert ids["risk_events"] == "ev-5"
-    assert ids["portfolio_concentration"] == "ev-6"
-    assert ids["news_events"] == "ev-8"
-    assert ids["user_position"] == "ev-9"
-    # La tool de principios la comparten fundamental, valoración y riesgo:
-    # una ejecución (y un id) por experto, en el orden del plantel.
+    assert ids["valuation_engine"] == "ev-5"
+    assert ids["risk_events"] == "ev-8"
+    assert ids["portfolio_concentration"] == "ev-10"
+    assert ids["news_events"] == "ev-12"
+    assert ids["user_position"] == "ev-13"
     runs = [s["id"] for s in result.sources if s["tool"] == "investment_principles_and_lessons"]
-    assert runs == ["ev-2", "ev-4", "ev-7"]
+    assert runs == ["ev-4", "ev-7", "ev-11"]
 
 
 def test_expert_timeout_still_counts_evidence_time():

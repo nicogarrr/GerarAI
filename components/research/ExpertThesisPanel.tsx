@@ -14,6 +14,9 @@ const EXPERT_KEYS: Record<string, TranslationKey> = {
     risk: 'brain.expertTeam.experts.risk',
     news: 'brain.expertTeam.experts.news',
     tax: 'brain.expertTeam.experts.tax',
+    portfolio: 'brain.expertTeam.experts.portfolio',
+    library_rag: 'brain.expertTeam.experts.library_rag',
+    red_team: 'brain.expertTeam.experts.red_team',
 };
 
 const STANCE_KEYS: Record<string, TranslationKey> = {

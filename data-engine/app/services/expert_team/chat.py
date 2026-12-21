@@ -34,7 +34,8 @@ PROMPT_VERSION = "expert-team-chat-v1"
 _LABELS = {
     "es": {
         "fundamental": "Fundamental", "valuation": "Valoración", "risk": "Riesgo",
-        "news": "Noticias", "tax": "Fiscal",
+        "news": "Noticias", "tax": "Fiscal", "portfolio": "Cartera",
+        "library_rag": "Biblioteca", "red_team": "Red team",
         "no_data": "sin datos suficientes", "timeout": "no respondió a tiempo", "error": "no disponible",
         "conflicts": "Choques entre expertos", "verdict": "Veredicto del juez",
         "judge_timeout": "El juez no llegó a tiempo: sin veredicto, quedan las posturas de cada experto",
@@ -48,7 +49,8 @@ _LABELS = {
     },
     "en": {
         "fundamental": "Fundamentals", "valuation": "Valuation", "risk": "Risk",
-        "news": "News", "tax": "Tax",
+        "news": "News", "tax": "Tax", "portfolio": "Portfolio",
+        "library_rag": "Library", "red_team": "Red team",
         "no_data": "not enough data", "timeout": "did not answer in time", "error": "unavailable",
         "conflicts": "Disagreements between experts", "verdict": "Judge's verdict",
         "judge_timeout": "The judge did not answer in time: no verdict, each expert's view stands above",

@@ -5,7 +5,7 @@
  * —o una forma inesperada— no muestra nada.
  */
 
-export const EXPERT_NAMES = ['fundamental', 'valuation', 'risk', 'news', 'tax'] as const;
+export const EXPERT_NAMES = ['fundamental', 'valuation', 'risk', 'news', 'tax', 'portfolio', 'library_rag', 'red_team'] as const;
 export type ExpertName = (typeof EXPERT_NAMES)[number];
 
 type ExpertTrace = { expert_team?: { plan?: unknown; answered?: unknown; timed_out?: unknown; experts?: unknown } } | null | undefined;

@@ -292,21 +292,29 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
         company = _company(db, ctx)
         if company is None:
             return []
+        # Agente de noticias: solo material (misma puerta que el Cerebro,
+        # is_material_news) y titular en el idioma de la interfaz. Antes
+        # entraba todo lo de 90 días por fecha, con el titular crudo en
+        # inglés: ruido local tipo «conductor fallecido» o «reunión de AA en
+        # Brookfield pueblo» llegaba al experto como si moviera la tesis.
+        from app.services.brain_data_tools import is_material_news, spanish_news_headline
+
         since = (today or local_today()) - timedelta(days=NEWS_DAYS)
         rows = db.scalars(
             select(NewsEvent)
             .where(NewsEvent.tenant_id == ctx.tenant_id, NewsEvent.company_id == company.id, NewsEvent.date >= since)
-            .order_by(NewsEvent.date.desc(), NewsEvent.id.desc())
-            .limit(NEWS_MAX)
+            .order_by(NewsEvent.materiality_score.desc(), NewsEvent.date.desc(), NewsEvent.id.desc())
+            .limit(NEWS_MAX * 4)
         ).all()
+        material = [n for n in rows if is_material_news(n)][:NEWS_MAX]
         return [
             ToolOutput(
                 source={"table": "news_events", "id": str(n.id), "source": n.source or "", "url": n.url or "",
                         "date": _day(n.date)},
-                data={"title": n.title, "summary": (n.summary or "")[:300],
+                data={"title": spanish_news_headline(n), "summary": (n.summary or "")[:300],
                       "materiality_score": _num(n.materiality_score), "direction": n.impact_direction},
             )
-            for n in rows
+            for n in material
         ]
 
     def user_position(ctx: RunContext) -> ToolOutput | None:

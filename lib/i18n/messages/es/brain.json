@@ -261,7 +261,10 @@
       "valuation": "Valoración",
       "risk": "Riesgo",
       "news": "Noticias",
-      "tax": "Fiscal"
+      "tax": "Fiscal",
+      "portfolio": "Cartera",
+      "library_rag": "Biblioteca",
+      "red_team": "Red team"
     },
     "thesis": {
       "title": "Tesis del equipo de expertos",
