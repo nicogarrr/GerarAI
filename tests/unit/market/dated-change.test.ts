@@ -81,6 +81,21 @@ describe('fetchDatedChanges', () => {
         expect(out.FUT?.date).toBeNull();
     });
 
+    it('conserva el cierre pero no publica sesiones inexistentes en el calendario', async () => {
+        const base = { price: 110, currency: 'USD', change: 10, change_pct: 10, previous_close: 100, source: 'yfinance' };
+        researchRequest.mockResolvedValue({
+            items: {
+                BAD: { ...base, date: '2026-02-29', previous_date: '2026-02-27' },
+                BADPREV: { ...base, date: '2026-03-02', previous_date: '2026-02-29' },
+                LEAP: { ...base, date: '2024-03-01', previous_date: '2024-02-29' },
+            },
+        });
+        const out = await fetchDatedChanges(['BAD', 'BADPREV', 'LEAP']);
+        expect(out.BAD).toMatchObject({ price: 110, date: null, changePercent: 10 });
+        expect(out.BADPREV).toMatchObject({ price: 110, date: '2026-03-02', changePercent: 10, previousDate: null });
+        expect(out.LEAP?.previousDate).toBe('2024-02-29');
+    });
+
     it('no publica un porcentaje incompatible aunque el cambio absoluto cuadre', async () => {
         // De 100 a 10: el absoluto −90 es coherente y se conserva; el
         // −900 % (corresponde −90 %) no se publica.
