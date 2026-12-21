@@ -83,9 +83,31 @@ describe('avisos DCA sin repetir el veredicto', () => {
         expect(within(rows[0]).getByRole('button', { name: 'Histórico de señales DCA de TEST0' })).toBeInTheDocument();
         expect(within(rows[0]).getByRole('button', { name: 'Tarjeta DCA de TEST0' })).toBeInTheDocument();
         // Empresa sin evaluar (TEST1): estado explícito en la línea, sin bloques extra ni tarjeta.
-        expect(within(rows[1]).getByText('Sin histórico evaluado')).toBeInTheDocument();
+        expect(within(rows[1]).getByText('Sin evaluar')).toBeInTheDocument();
         expect(within(rows[1]).getByText('en cartera')).toBeInTheDocument();
         expect(within(rows[1]).queryByRole('button')).toBeNull();
+    });
+    it('distingue en curso, pendiente, omitido, fallo y estado desconocido sin inventar un histórico', () => {
+        const changes = [
+            ['running', null, 'En curso'],
+            ['pending', null, 'Pendiente'],
+            ['skipped', 'historia insuficiente', 'Omitido'],
+            ['job_failed', 'fallo de fixture', 'Evaluación fallida'],
+            ['unknown', null, 'Estado desconocido'],
+        ] as const;
+        const { rerender } = render(<DcaAlertSettingsList items={changes.map(([evaluation_status, evaluation_reason], i) => ({
+            ...items[i], state: null, evaluation_status, evaluation_reason,
+        }))} />);
+        const rows = screen.getAllByRole('listitem');
+        for (const [i, [, , text]] of changes.entries()) {
+            expect(within(rows[i]).getByText(text)).toBeInTheDocument();
+            expect(within(rows[i]).queryByRole('button')).toBeNull();
+        }
+        expect(screen.getByText('Omitido')).toHaveAttribute('title', 'La evaluación lo omitió: historia insuficiente.');
+        expect(screen.getByText('Evaluación fallida')).toHaveAttribute('title', 'La última evaluación falló para este ticker: fallo de fixture.');
+        rerender(<DcaAlertSettingsList items={items.slice(0, 1)} />);
+        expect(screen.queryByText('En curso')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Histórico de señales DCA de TEST0' })).toBeInTheDocument();
     });
     it('muestra vacío y no inventa ajustes cuando no hay datos', () => {
         const { rerender } = render(<DcaSignalsPanel data={{ ...data, items: [] }} unavailable={false} />);
