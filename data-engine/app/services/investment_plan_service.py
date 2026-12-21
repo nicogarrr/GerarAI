@@ -29,7 +29,13 @@ from app.models import (
 )
 from app.services.external_contributions import ExternalMovement, external_movements
 from app.services.finance_snapshot import invalidate_finance_snapshot
-from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, is_rate_fresh
+from app.services.portfolio_fx_service import (
+    MAX_FX_AGE_DAYS,
+    PortfolioFXService,
+    checked_stored_position_fx,
+    is_rate_fresh,
+    needs_stored_position_fx_check,
+)
 from app.services.position_value import position_base_value
 
 
@@ -635,6 +641,15 @@ class InvestmentPlanService:
                 continue
             cash_total += row.balance * rate
 
+        stored_fx_positions = [position for position, _ in positions
+                               if position.quantity and needs_stored_position_fx_check(position, portfolio.base_currency)]
+        position_fx_table = self.fx.fx_table(
+            db,
+            currencies={position.currency for position in stored_fx_positions},
+            base_currency=portfolio.base_currency,
+            as_of_max=max(position.as_of for position in stored_fx_positions),
+        ) if stored_fx_positions else {}
+
         by_label: dict[str, Decimal] = {}
         sector_order: list[str] = []
         tickers_by_sector: dict[str, list[str]] = {}
@@ -661,6 +676,17 @@ class InvestmentPlanService:
             quantity = Decimal(str(position.quantity or 0))
             if quantity == 0:
                 continue
+            _, stale_fx = checked_stored_position_fx(position, portfolio.base_currency, position_fx_table)
+            if stale_fx:
+                # Keep the stored valuation as a partial subtotal, as does Cartera.
+                # Do not treat it as a complete basis for rebalancing.
+                missing_fx.append({
+                    "kind": "position_fx_stale",
+                    "ticker": company.ticker,
+                    "quote_currency": position.currency,
+                    "base_currency": portfolio.base_currency,
+                    "as_of": position.as_of.isoformat(),
+                })
             value = position_base_value(position, portfolio.base_currency)
             if value is not None and (value == 0 or (value < 0) != (quantity < 0)):
                 # Largo con valor <= 0 o corto con valor > 0: dato imposible,
@@ -741,7 +767,7 @@ class InvestmentPlanService:
             for label in ordered_labels
             if total > 0
         }
-        gross_complete = gross_exposure > 0 and not any(m.get("kind") == "position" for m in missing_fx)
+        gross_complete = gross_exposure > 0 and not any(m.get("kind") in {"position", "position_fx_stale"} for m in missing_fx)
         current_weights_gross = {
             label: float((by_label[label] / gross_exposure * 100).quantize(Decimal("0.01")))
             for label in ordered_labels

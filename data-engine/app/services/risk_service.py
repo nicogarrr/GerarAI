@@ -6,12 +6,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.local_date import local_today
 from app.models import CashBalance, Company, Position
-from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, checked_stored_position_fx
 from app.services.portfolio_scope import scope_declaration
 from app.services.position_value import position_base_value
 from app.services.provenance import Coverage, SourceKind, provenance
 from app.valuation import calculate_portfolio_risk
-from app.valuation.currency import normalize_currency
 
 CENT = Decimal("0.01")
 
@@ -50,52 +49,24 @@ class RiskService:
             as_of_max=max(fx_dates, default=None) or local_today(),
         ) if base_currency else {}
         for position, company in rows:
-            # Comparación con la base insensible a mayúsculas («eur» es la
-            # base, no una posición sin FX que desaparece del total de
-            # Inicio/Cartera), pero el código se conserva tal cual: «GBp»
-            # son peniques y un upper() lo convertiría en libras (x100).
             pos_currency = position.currency or ""
-            # GBp con base GBP no usa FX: es la subunidad exacta (/100).
-            # Con upper() parecia la misma divisa y el nativo en peniques
-            # entraba como libras (x100) en el total de Inicio/Cartera,
-            # mientras Inteligencia/Matriz/Cerebro ya dividian.
-            pos_major, _pos_divisor = normalize_currency(pos_currency)
-            base_major, _base_divisor = normalize_currency(base_currency)
-            if (
-                pos_currency
-                and pos_major != base_major
-                and position.fx_rate is not None
-                and position.as_of is not None
-            ):
-                found = PortfolioFXService.rate_from_table_with_provenance(
-                    fx_table,
-                    quote_currency=pos_currency,
-                    base_currency=base_currency,
-                    as_of=position.as_of,
-                    max_age_days=MAX_FX_AGE_DAYS,
-                )
-                stored = Decimal(str(position.fx_rate))
-                if found is not None and abs(found["rate"] - stored) <= abs(stored) * Decimal("0.000001"):
-                    fx_used[("positions", pos_currency, float(found["rate"]), found["rate_date"], found["source"])] = {
-                        "scope": "positions",
-                        "currency": pos_currency,
-                        "rate": float(found["rate"]),
-                        "as_of": found["rate_date"].isoformat(),
-                        "source": found["source"],
-                    }
-                elif not position.valuation_hold_reason:
-                    # El tipo guardado en la posicion no es el canonico
-                    # fresco de fx_rates: el total queda declarado parcial
-                    # en vez de publicar un EUR/USD de otra fecha/fuente.
-                    missing_fx.append(
-                        {
-                            "kind": "position_fx_stale",
-                            "ticker": company.ticker,
-                            "quote_currency": pos_currency,
-                            "base_currency": base_currency,
-                            "as_of": position.as_of.isoformat(),
-                        }
-                    )
+            found, stale_fx = checked_stored_position_fx(position, base_currency, fx_table)
+            if found is not None:
+                fx_used[("positions", pos_currency, float(found["rate"]), found["rate_date"], found["source"])] = {
+                    "scope": "positions",
+                    "currency": pos_currency,
+                    "rate": float(found["rate"]),
+                    "as_of": found["rate_date"].isoformat(),
+                    "source": found["source"],
+                }
+            elif stale_fx:
+                missing_fx.append({
+                    "kind": "position_fx_stale",
+                    "ticker": company.ticker,
+                    "quote_currency": pos_currency,
+                    "base_currency": base_currency,
+                    "as_of": position.as_of.isoformat(),
+                })
             if position.valuation_hold_reason:
                 # Valoracion en suspenso: no entra con peso 0 ni con precio guardado;
                 # queda declarada como excluida.
