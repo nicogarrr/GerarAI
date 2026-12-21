@@ -536,9 +536,12 @@ export function serializeSvg(scene: Scene, options: ExportOptions = {}): string 
   // abrir el fichero sobre un fondo claro fuera de la app.
   parts.push(`<rect x="${round(minX)}" y="${round(minY)}" width="${round(width)}" height="${round(height)}" fill="${options.colors?.background ?? TOKEN_BASE.exportBg}" />`);
   parts.push(`<g stroke="${edgeColor}" fill="none">`);
+  // Índice por id: buscar cada extremo con find era O(aristas x nodos) y el
+  // export completo (exportFullGraph) no recorta a MAX_SCENE_NODES.
+  const nodeById = new Map(nodes.map((node) => [node.id, node] as const));
   for (const edge of edges) {
-    const from = nodes.find((node) => node.id === edge.from);
-    const to = nodes.find((node) => node.id === edge.to);
+    const from = nodeById.get(edge.from);
+    const to = nodeById.get(edge.to);
     if (!from || !to) continue;
     parts.push(`<line x1="${round(from.x)}" y1="${round(from.y)}" x2="${round(to.x)}" y2="${round(to.y)}" stroke-width="${edge.weight}"><title>${escapeXml(edge.type)}</title></line>`);
   }
@@ -546,8 +549,10 @@ export function serializeSvg(scene: Scene, options: ExportOptions = {}): string 
   for (const node of nodes) {
     parts.push(`<g><circle cx="${round(node.x)}" cy="${round(node.y)}" r="${round(node.radius)}" fill="${ink(node.color)}"><title>${escapeXml(node.label)}</title></circle><text x="${round(anchorOf(node) === 'end' ? node.x - node.radius - 4 : node.x + (anchorOf(node) === 'middle' ? 0 : node.radius + 4))}" y="${round(anchorOf(node) === 'middle' ? node.y + node.radius + 15 : node.y + 4)}" font-size="12" font-family="sans-serif" fill="${labelColor}" text-anchor="${anchorOf(node)}">${escapeXml(node.label)}</text></g>`);
   }
-  if (options.selectedId !== null && options.selectedId !== undefined && nodes.some((node) => node.id === options.selectedId)) {
-    const selected = nodes.find((node) => node.id === options.selectedId)!;
+  const selected = options.selectedId === null || options.selectedId === undefined
+    ? undefined
+    : nodeById.get(options.selectedId);
+  if (selected) {
     parts.push(`<circle cx="${round(selected.x)}" cy="${round(selected.y)}" r="${round(selected.radius + 5)}" fill="none" stroke="${focusColor}" stroke-width="2" />`);
   }
   parts.push(`</svg>`);
