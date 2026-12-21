@@ -422,6 +422,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
      *  botones descartar» con toda la lista en gris tras el toast). */
     const [triaging, setTriaging] = useState<ReadonlySet<number>>(new Set());
     /** Modal de analisis de una alerta disparada. */
+    const analysisRequest = useRef(0);
     const [analysisTarget, setAnalysisTarget] = useState<TriggeredAlertDelivery | null>(null);
     const [analysisLoading, setAnalysisLoading] = useState(false);
     const [analysisData, setAnalysisData] = useState<AlertAnalysisRead | null>(null);
@@ -1350,6 +1351,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     };
 
     const handleViewAnalysis = async (item: TriggeredAlertDelivery) => {
+        const request = ++analysisRequest.current;
         setAnalysisTarget(item);
         setAnalysisData(null);
         setAnalysisError(null);
@@ -1361,12 +1363,12 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         setAnalysisLoading(true);
         try {
             const data = await analysisFn(item.id);
-            setAnalysisData(data);
+            if (request === analysisRequest.current) setAnalysisData(data);
         } catch (error) {
             if (isNextRedirectError(error)) throw error;
-            setAnalysisError(ti('alerts.triggered.analysisError'));
+            if (request === analysisRequest.current) setAnalysisError(ti('alerts.triggered.analysisError'));
         } finally {
-            setAnalysisLoading(false);
+            if (request === analysisRequest.current) setAnalysisLoading(false);
         }
     };
 
@@ -2011,6 +2013,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
 
             <Dialog open={analysisTarget !== null} onOpenChange={(next) => {
                 if (!next) {
+                    analysisRequest.current += 1;
                     setAnalysisTarget(null);
                     setAnalysisData(null);
                     setAnalysisError(null);
