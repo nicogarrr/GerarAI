@@ -69,6 +69,43 @@ describe('Confirmed watchlist removal while server refresh is pending', () => {
         expect(success).toHaveBeenCalledWith('AAPL eliminado de la watchlist');
         expect(screen.getByText(byTextContent('1 empresa · Página 1 de 1'))).toBeInTheDocument();
     });
+    it('does not replay a failed removal after a newer confirmation succeeds', async () => {
+        remove.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ success: true });
+        render(<View />);
+        clickRemove();
+        await waitFor(() => expect(showError).toHaveBeenCalledOnce());
+        const retryOld = showError.mock.calls[0][1].onRetry;
+        clickRemove();
+        await waitFor(() => expect(success).toHaveBeenCalledOnce());
+        // The user can now add AAPL again. A lingering toast cannot remove it.
+        await act(async () => { await retryOld(); });
+        expect(remove).toHaveBeenCalledTimes(2);
+        expect(success).toHaveBeenCalledOnce();
+    });
+    it('ignores a stale removal toast after leaving the page', async () => {
+        remove.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ success: true });
+        const { unmount } = render(<View />);
+        clickRemove();
+        await waitFor(() => expect(showError).toHaveBeenCalledOnce());
+        const retryOld = showError.mock.calls[0][1].onRetry;
+        unmount();
+        await act(async () => { await retryOld(); });
+        expect(remove).toHaveBeenCalledOnce();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+    it('retries once when the same toast is activated twice while pending', async () => {
+        let resolve!: (value: { success: boolean }) => void;
+        remove.mockRejectedValueOnce(new Error('Offline'))
+            .mockImplementation(() => new Promise((done) => { resolve = done; }));
+        render(<View />);
+        clickRemove();
+        await waitFor(() => expect(showError).toHaveBeenCalledOnce());
+        const retry = showError.mock.calls[0][1].onRetry;
+        await act(async () => { void retry(); void retry(); });
+        expect(remove).toHaveBeenCalledTimes(2);
+        await act(async () => { resolve({ success: true }); });
+        expect(success).toHaveBeenCalledOnce();
+    });
     it('does not remove before the server confirms the DELETE', async () => {
         let resolve!: (value: { success: boolean }) => void;
         remove.mockReturnValue(new Promise((done) => { resolve = done; }));

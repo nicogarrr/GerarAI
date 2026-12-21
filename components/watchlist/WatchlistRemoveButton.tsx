@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n/client';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
@@ -21,26 +21,41 @@ export default function WatchlistRemoveButton({ symbol, variant = 'icon' }: Watc
     const router = useRouter();
     const t = useT();
     const confirmRemoval = useConfirmWatchlistRemoval();
-    const [loading, setLoading] = useState(false);
+    const [pendingSymbol, setPendingSymbol] = useState<string | null>(null);
+    const loading = pendingSymbol === symbol;
     const [confirmOpen, setConfirmOpen] = useState(false);
 
+    const attemptRef = useRef<{ pending: boolean } | null>(null);
+    useEffect(() => () => { attemptRef.current = null; }, [symbol]);
+
     const handleRemove = async () => {
-        setLoading(true);
+        if (attemptRef.current?.pending) return;
+        const attempt = { pending: true };
+        attemptRef.current = attempt;
+        // Un aviso antiguo no puede borrar otra vez tras un éxito o al cambiar de pantalla.
+        const onRetry = () => {
+            if (attemptRef.current === attempt && !attempt.pending) return handleRemove();
+        };
+        setPendingSymbol(symbol);
         try {
             const res = await removeFromWatchlist(symbol);
+            if (attemptRef.current !== attempt) return;
             if (res.success) {
+                attemptRef.current = null;
+                setPendingSymbol(null);
                 confirmRemoval(symbol);
                 toast.success(t('watchlist.remove.removed', { symbol }));
                 router.refresh();
             } else {
-                showErrorToast(res.message ?? t('watchlist.remove.failed'), {
-                    onRetry: handleRemove,
-                });
+                showErrorToast(res.message ?? t('watchlist.remove.failed'), { onRetry });
             }
         } catch (error) {
-            showErrorToast(error, { onRetry: handleRemove });
+            if (attemptRef.current === attempt) showErrorToast(error, { onRetry });
         } finally {
-            setLoading(false);
+            if (attemptRef.current === attempt) {
+                attempt.pending = false;
+                setPendingSymbol(null);
+            }
         }
     };
 
