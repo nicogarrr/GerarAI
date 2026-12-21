@@ -413,6 +413,31 @@ describe('PersonalFinanceView', () => {
 
 
 describe('horizontes y gastos pendientes', () => {
+    it('explica qué fechas filtra el historial y marca solo los pendientes que muestra fuera del rango', () => {
+        const data = normalizePersonalFinance({ ...RAW, entries: [
+            ...RAW.entries,
+            { ...RAW.entries[1], id: 3, category: 'Recibo en rango', pending: true },
+            { ...RAW.entries[1], id: 4, category: 'Recibo fuera de rango', date: '2026-12-29', pending: true },
+        ] });
+        renderDom(<PersonalFinanceView initialData={data} initialRange={{ from: '2026-12-01', to: '2026-12-16' }} />);
+        const range = screen.getByText(/Historial mostrado:/);
+        expect(range).toHaveTextContent(/El margen semanal y mensual no cambia con este filtro/);
+        expect(Array.from(range.querySelectorAll('time'), (el) => el.dateTime)).toEqual(['2026-12-01', '2026-12-16']);
+        expect(within(screen.getByText('Recibo fuera de rango').closest('li')!).getByText('Fuera del rango del historial')).toBeVisible();
+        expect(within(screen.getByText('Recibo en rango').closest('li')!).queryByText('Fuera del rango del historial')).not.toBeInTheDocument();
+        expect(screen.getByText('1.650,00 €')).toBeVisible();
+        expect(screen.getByText('1.500,00 €')).toBeVisible();
+    });
+
+    it('no confunde un resumen sin datos de margen con un saldo pendiente de revisar', () => {
+        const data = normalizePersonalFinance({ ...RAW, summary: { ...RAW.summary, capacity: undefined } });
+        renderDom(<PersonalFinanceView initialData={data} />);
+        expect(screen.getAllByText('Sin datos suficientes')).toHaveLength(2);
+        expect(screen.getByText('El resumen no incluye los datos del margen semanal y mensual.')).toBeVisible();
+        expect(screen.queryByText(/Confirma el saldo de hoy y revisa/)).not.toBeInTheDocument();
+    });
+
+
     it('no infiere cifras con un saldo sin revisar, aunque haya números antiguos', () => {
         const result = normalizePersonalFinance({ ...RAW, summary: { ...RAW.summary,
             capacity: { ...RAW.summary.capacity, reviewed: false } } });
