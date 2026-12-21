@@ -286,6 +286,9 @@ def test_hydrate_knowledge_chunk_con_coleccion(db_tenant) -> None:
     assert candidato.status == "ready"
     assert candidato.metadata == {
         "knowledge_document_id": document.id,
+        # chunk_index viaja en los metadatos (#10863): la UI pinta
+        # «Fragmento N» y ordena en orden de lectura.
+        "chunk_index": 0,
         "page_number": 3,
         "source_locator": {},
         "author": None,
