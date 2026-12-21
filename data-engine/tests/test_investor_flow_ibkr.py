@@ -50,7 +50,7 @@ def lab(monkeypatch, request):
     monkeypatch.setattr('app.services.market_close_sync.enqueue_price_backfills', lambda *_, **__: 0)
     monkeypatch.setattr('app.services.dca_on_add.enqueue_dca_on_add', lambda *_, **__: 0)
     init_db()
-    identity = f'investor-flow-{request.param}'
+    identity = f'investor-flow-{request.node.originalname}-{request.param}'
     with SessionLocal() as db:
         tenant = Tenant(external_id=identity, name='Synthetic investor flow')
         db.add(tenant)
@@ -176,3 +176,41 @@ def test_investor_flow(lab):
         snapshots = db.scalars(select(PortfolioDailySnapshot).order_by(PortfolioDailySnapshot.snapshot_date)).all()
         assert [row.snapshot_date for row in snapshots] == [D0, D1]
         assert snapshots[-1].total_value_base == Decimal(str(summary['total_value']))
+
+
+@pytest.mark.parametrize('lab', ['usable-fx'], indirect=True)
+def test_corrected_rate_does_not_make_plan_report_complete(lab):
+    api, tenant_id, _ = lab
+    api('PUT', '/api/plan', {'monthly_contribution': 250, 'start_date': D0.isoformat(),
+                            'target_allocations': [{'kind': 'ticker', 'label': 'TSTUS', 'target_pct': 50}]})
+    _import(api, D0)
+    _import(api, D1)
+    # Same rate upsert as the ECB historical connector, without reimport.
+    with SessionLocal() as db:
+        db.info['tenant_id'] = tenant_id
+        PortfolioFXService().upsert_rate(db, base_currency='EUR', quote_currency='USD',
+                                        rate=Decimal('.50'), rate_date=D1, source='synthetic-correction')
+        db.commit()
+    summary = api('GET', '/api/portfolio/summary')
+    drift = api('GET', '/api/plan/drift')
+    assert summary['status'] == 'incomplete_fx'
+    assert drift['status'] == 'incomplete_fx' and drift['suggestions_blocked']
+    assert drift['missing_fx'] == summary['missing_fx'] == [{
+        'kind': 'position_fx_stale', 'ticker': 'TSTUS', 'quote_currency': 'USD',
+        'base_currency': 'EUR', 'as_of': D1.isoformat(),
+    }]
+    assert drift['portfolio_value_base'] == summary['total_value'] == pytest.approx(3913.50)
+    assert not drift['suggestions'] and not drift['underweight_gaps']
+    assert drift['current_weights_gross'] == {} and drift['gross_exposure_base'] is None
+    # Reading does not rewrite any historic valuation. Reimport reconciles it explicitly.
+    with SessionLocal() as db:
+        db.info['tenant_id'] = tenant_id
+        before = db.scalar(select(PortfolioDailySnapshot.total_value_base).where(PortfolioDailySnapshot.snapshot_date == D1))
+        assert before == Decimal('4123.20')
+    again = _import(api, D1)
+    assert (again['trades_imported'], again['cash_transactions_imported']) == (0, 0)
+    summary = api('GET', '/api/portfolio/summary')
+    drift = api('GET', '/api/plan/drift')
+    assert drift['status'] == summary['status'] == 'ok'
+    assert drift['portfolio_value_base'] == summary['total_value'] == pytest.approx(3748.50)
+    assert drift['suggestions'] and not drift['suggestions_blocked']

@@ -7,7 +7,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
-from app.models import FXRate, Portfolio
+from app.models import FXRate, Portfolio, Position
 from app.valuation.currency import is_currency_code, normalize_currency
 
 # Divisa de la declaracion (IRPF, Modelo 720): euros al tipo BCE de cada fecha,
@@ -63,6 +63,32 @@ def currency_key(raw: str) -> str:
         # the pure helper contract for incomplete imported data.
         return ""
     return major if divisor == 1 else f"{major}/{divisor}"
+
+
+def needs_stored_position_fx_check(position: Position, base_currency: str) -> bool:
+    """Only a dated stored cross-currency conversion can be stale."""
+    quote = position.currency or ""
+    return bool(
+        quote and position.fx_rate is not None and position.as_of is not None
+        and not position.valuation_hold_reason
+        and normalize_currency(quote)[0] != normalize_currency(base_currency)[0]
+    )
+
+
+def checked_stored_position_fx(
+    position: Position, base_currency: str, table: dict[tuple[str, str], list[tuple]],
+) -> tuple[dict | None, bool]:
+    """Return (matching canonical quote, stale flag), never revalue the position."""
+    if not needs_stored_position_fx_check(position, base_currency):
+        return None, False
+    found = PortfolioFXService.rate_from_table_with_provenance(
+        table, quote_currency=position.currency, base_currency=base_currency,
+        as_of=position.as_of, max_age_days=MAX_FX_AGE_DAYS,
+    )
+    stored = Decimal(str(position.fx_rate))
+    if found is not None and abs(found["rate"] - stored) <= abs(stored) * Decimal("0.000001"):
+        return found, False
+    return None, True
 
 
 class PortfolioFXService:
