@@ -179,6 +179,32 @@ describe('buildMemoPdf', () => {
             '## Metodología y límites', 'Not financial advice.', '',
         ].join('\n');
 
+        const coverText = async (locale: 'es' | 'en', status: string) => {
+            const draft = { ...metadata, draft: true, status, rating: null, price: null, bear: null,
+                base: null, bull: null, expected: null, margin_of_safety: null };
+            const pdf = await buildMemoPdf(`# PDFT\n\n<!-- gerarai-pdf:${JSON.stringify(draft)} -->\n\nFixture`, {
+                cover: true, locale,
+            });
+            // Los chips están en Helvetica/WinAnsi. Reúne los tramos hex de cada
+            // operador de texto para no depender del kerning del literal.
+            return [...inflatedStreams(pdf).matchAll(/^\[(.*?)\] TJ$/gm)].map(([, op]) =>
+                [...op.matchAll(/<([\da-f]+)>/gi)].map(([, hex]) => Buffer.from(hex, 'hex').toString('latin1')).join(''),
+            );
+        };
+
+        it.each([['es', 'Borrador'], ['en', 'Draft']] as const)(
+            'pinta un solo chip de borrador aun con estado equivalente (%s)', async (locale, label) => {
+                const lines = await coverText(locale, label.toLowerCase());
+                expect(lines.filter((line) => line.toLowerCase() === label.toLowerCase())).toEqual([label]);
+            },
+        );
+
+        it('mantiene el estado cuando no significa lo mismo que borrador', async () => {
+            const lines = await coverText('es', 'datos insuficientes');
+            expect(lines).toContain('Borrador');
+            expect(lines).toContain('datos insuficientes');
+        });
+
         it('extrae los metadatos y los retira del cuerpo', () => {
             const { metadata: parsed, markdown } = extractPdfMetadata(memo);
             expect(parsed?.ticker).toBe('ITX.MC');
