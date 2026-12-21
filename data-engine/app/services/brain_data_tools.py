@@ -445,7 +445,12 @@ def spanish_news_headline(event, title: str | None = None) -> str:
         cached = display_translation(event)
         if cached and str(cached.get("text") or "").strip():
             return " ".join(str(cached["text"]).split())
-        if raw and not translation_still_english(raw):
+        # Solo se conserva el original con marcas españolas positivas: la
+        # ausencia de marcas inglesas no basta («Apple stock is at a record
+        # high…» no lleva ninguna y se colaba en inglés crudo).
+        from app.services.public_headline_translation import _has_spanish_marks
+
+        if raw and _has_spanish_marks(raw) and not translation_still_english(raw):
             return raw
     except Exception:  # noqa: BLE001 — sin traducción cacheada, descriptor
         pass
