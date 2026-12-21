@@ -14,9 +14,7 @@ import {
 
 /**
  * Salidas de la tesis: leerla bien (pagina dedicada imprimible) y
- * descargarla en PDF o Markdown de la version PUBLICADA. El vault Obsidian
- * completo sigue en /export; el menu ofrece «Leer la tesis», «Descargar PDF»
- * y «Descargar Markdown».
+ * descargarla en PDF, EPUB o Markdown de la versión PUBLICADA propia.
  */
 export default function ThesisExportMenu({
   ticker,
@@ -28,7 +26,7 @@ export default function ThesisExportMenu({
   exportRows = null,
 }: {
   ticker: string;
-  /** Sin versión publicada solo se ofrece el PDF del borrador. */
+  /** Publicada del historial propio; una compartida no activa las descargas. */
   hasPublished: boolean;
   /** Id exacto de la versión publicada: el paquete verificable va fijado a ella. */
   publishedVersionId?: number | null;
@@ -116,6 +114,12 @@ export default function ThesisExportMenu({
           <a href={`/api/thesis/${encoded}/pdf`} download>
             <FileDown className="mr-2 h-4 w-4" />
             {t('research.thesisExport.pdf')}
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="min-h-[44px] sm:min-h-0">
+          <a href={`/api/thesis/${encoded}/epub?published=1`} download>
+            <BookOpen className="mr-2 h-4 w-4" />
+            {t('research.thesisExport.epub')}
           </a>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className="min-h-[44px] sm:min-h-0">
