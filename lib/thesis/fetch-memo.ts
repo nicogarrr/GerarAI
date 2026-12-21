@@ -6,7 +6,7 @@ const BACKEND_URL = process.env.FMP_BACKEND_URL;
 const PUBLISHED_DRAFT_DETAIL = /^Requested version is no longer a draft$/;
 
 export type MemoMarkdown =
-  | { ok: true; markdown: string; contentDisposition: string | null; draftVersion: string | null }
+  | { ok: true; markdown: string; contentType: string | undefined; contentDisposition: string | null; draftVersion: string | null }
   | { ok: false; response: NextResponse };
 
 /** Descarga firmada del memo Markdown canónico del backend (la identidad
@@ -55,7 +55,13 @@ export async function fetchMemoMarkdown(args: {
     return { ok: false, response: NextResponse.json({ error }, { status: upstream.status }) };
   }
   try {
-    return { ok: true, markdown: await upstream.text(), contentDisposition: upstream.headers.get('content-disposition'), draftVersion: upstream.headers.get('x-thesis-draft-version') };
+    return {
+      ok: true,
+      markdown: await upstream.text(),
+      contentType: upstream.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase(),
+      contentDisposition: upstream.headers.get('content-disposition'),
+      draftVersion: upstream.headers.get('x-thesis-draft-version'),
+    };
   } catch {
     return { ok: false, response: NextResponse.json({ error: unavailableError }, { status: 502 }) };
   }

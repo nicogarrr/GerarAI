@@ -2,7 +2,7 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { buildMemoPdf, identity, user } = vi.hoisted(() => ({
     buildMemoPdf: vi.fn(),
@@ -19,7 +19,13 @@ const fixture = readFileSync(
     'utf8',
 );
 
+const memoType = { 'Content-Type': 'text/markdown; charset=utf-8' };
+
 describe('GET /api/thesis/[ticker]/pdf', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+    });
     beforeEach(() => {
         vi.resetModules();
         vi.clearAllMocks();
@@ -34,7 +40,7 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
         for (const forbidden of ['999', '888', '40 %', '$', 'Valoración y escenarios', 'Margen de seguridad']) {
             expect(fixture).not.toContain(forbidden);
         }
-        const fetchMock = vi.fn().mockResolvedValue(new Response(fixture, { status: 200 }));
+        const fetchMock = vi.fn().mockResolvedValue(new Response(fixture, { status: 200, headers: memoType }));
         vi.stubGlobal('fetch', fetchMock);
         const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
 
@@ -58,7 +64,7 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
 
     it('reads the version of an English memo for the file name', async () => {
         const english = '# Thesis memo — PDFT (Pdft)\n\nVersion 3 · status published · rating buy\n';
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(english, { status: 200 })));
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(english, { status: 200, headers: memoType })));
         const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
 
         const response = await GET(
@@ -73,7 +79,7 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
 
     it('names an English draft or archived memo «thesis-…-draft.pdf»', async () => {
         const english = '# Thesis memo — PDFT (Pdft)\n\nVersion 2 · status draft · generated Oct 20, 2026, 14:03 UTC\n';
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(english, { status: 200 })));
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(english, { status: 200, headers: memoType })));
         const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
 
         const draft = await GET(
@@ -84,7 +90,7 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
 
         // Memo archivado en inglés: sin línea de versión, prefijo inglés igualmente.
         const archived = '# Thesis memo - PDFT\n\nArchived thesis v4 (2026-09-01): The model is not publishable.\n';
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(archived, { status: 200 })));
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(archived, { status: 200, headers: memoType })));
         const response = await GET(
             new NextRequest('http://localhost/api/thesis/pdft/pdf'),
             { params: Promise.resolve({ ticker: 'pdft' }) },
@@ -93,7 +99,7 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
     });
     it('pins a labeled draft and renders only the version attested by the canonical memo', async () => {
         const reply = vi.fn().mockResolvedValue(new Response(fixture, {
-            headers: { 'X-Thesis-Draft-Version': '1' },
+            headers: { ...memoType, 'X-Thesis-Draft-Version': '1' },
         }));
         vi.stubGlobal('fetch', reply);
         const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
@@ -136,7 +142,7 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
 
     it.each([null, '2'])('does not render a labeled draft without matching attestation (%s)', async attestation => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(fixture, {
-            headers: attestation === null ? {} : { 'X-Thesis-Draft-Version': attestation },
+            headers: attestation === null ? memoType : { ...memoType, 'X-Thesis-Draft-Version': attestation },
         })));
         const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
         const result = await GET(new NextRequest('http://localhost/api/thesis/pdft/pdf?draft=1&draft_version=1'), {
@@ -159,4 +165,18 @@ describe('GET /api/thesis/[ticker]/pdf', () => {
         expect(buildMemoPdf).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['non-Markdown payload', 'Maintenance fixture', { 'Content-Type': 'text/plain' }],
+        ['blank Markdown', ' \n\t ', memoType],
+    ])('rejects a %s before building or attaching a PDF', async (_name, body, headers) => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { headers })));
+        const { GET } = await import('@/app/api/thesis/[ticker]/pdf/route');
+        const result = await GET(new NextRequest('http://localhost/api/thesis/pdft/pdf'), {
+            params: Promise.resolve({ ticker: 'pdft' }),
+        });
+        expect(result.status).toBe(502);
+        expect(result.headers.get('Content-Disposition')).toBeNull();
+        expect(buildMemoPdf).not.toHaveBeenCalled();
+        expect(await result.json()).toEqual({ error: 'PDF no disponible' });
+    });
 });

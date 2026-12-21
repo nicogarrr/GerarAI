@@ -2588,6 +2588,7 @@
     "readDownload": "Leer / Descargar",
     "read": "Leer la tesis",
     "pdf": "Descargar PDF",
+    "epub": "Descargar EPUB",
     "markdown": "Descargar Markdown",
     "draftAlreadyPublished": "Este borrador ya se publicó. Actualiza la ficha para descargar la versión publicada.",
     "pdfDraftLabel": "Descargar PDF (borrador v{version})",

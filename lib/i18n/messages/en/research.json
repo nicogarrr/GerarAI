@@ -2588,6 +2588,7 @@
     "readDownload": "Read / Download",
     "read": "Read the thesis",
     "pdf": "Download PDF",
+    "epub": "Download EPUB",
     "markdown": "Download Markdown",
     "draftAlreadyPublished": "This draft has already been published. Refresh the company page to download the published version.",
     "pdfDraftLabel": "Download PDF (draft v{version})",

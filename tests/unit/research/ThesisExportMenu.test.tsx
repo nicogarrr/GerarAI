@@ -20,6 +20,7 @@ describe('Thesis export published and draft boundaries', () => {
         expect(screen.getAllByRole('link')).toHaveLength(1);
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
         expect(screen.queryByText('Descargar Markdown')).not.toBeInTheDocument();
+        expect(screen.queryByText('Descargar EPUB')).not.toBeInTheDocument();
     });
     it.each([null, 9])('keeps published downloads published even with draft version %s', async latestDraftVersion => {
         render(<ThesisExportMenu ticker="A/B & C" hasPublished latestDraftVersion={latestDraftVersion} />);
@@ -41,7 +42,10 @@ describe('Thesis export published and draft boundaries', () => {
         const md = within(menu).getByRole('menuitem', { name: 'Descargar Markdown' });
         expect(md).toHaveAttribute('href', '/api/thesis-memo/A%2FB%20%26%20C');
         expect(md).toHaveAttribute('download');
-        expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
+        const epub = within(menu).getByRole('menuitem', { name: 'Descargar EPUB' });
+        expect(epub).toHaveAttribute('href', '/api/thesis/A%2FB%20%26%20C/epub?published=1');
+        expect(epub).toHaveAttribute('download');
+        expect(within(menu).getAllByRole('menuitem')).toHaveLength(4);
         expect(screen.queryByText(/borrador/)).not.toBeInTheDocument();
         fireEvent.keyDown(menu, { key: 'Escape' });
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
@@ -53,6 +57,11 @@ describe('Thesis export published and draft boundaries', () => {
         expect(link).toHaveAttribute('href', '/api/thesis/GOOGL/pdf?draft=1&draft_version=44');
         expect(link).toHaveAttribute('title', expect.stringContaining('(v9) es de otro workspace'));
         expect(link).toHaveAttribute('title', expect.stringContaining('tu v44'));
+    });
+    it('no ofrece descargas cuando solo se ve una publicada ajena', () => {
+        render(<ThesisExportMenu ticker="GOOGL" hasPublished={false} sharedPublishedVersion={9} />);
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Leer / Descargar' })).not.toBeInTheDocument();
     });
     it('con publicada propia ignora la ajena', () => {
         render(<ThesisExportMenu ticker="GOOGL" hasPublished latestDraftVersion={44} sharedPublishedVersion={9} />);
@@ -67,6 +76,7 @@ describe('Thesis export published and draft boundaries', () => {
         expect(within(menu).getByRole('menuitem', { name: 'Read the thesis' })).toBeInTheDocument();
         expect(within(menu).getByRole('menuitem', { name: 'Download PDF' })).toBeInTheDocument();
         expect(within(menu).getByRole('menuitem', { name: 'Download Markdown' })).toBeInTheDocument();
+        expect(within(menu).getByRole('menuitem', { name: 'Download EPUB' })).toBeInTheDocument();
         expect(screen.queryByText(/Descargar|Leer/)).not.toBeInTheDocument();
     });
     it('en inglés el PDF de borrador y su título salen en inglés con la versión', () => {
