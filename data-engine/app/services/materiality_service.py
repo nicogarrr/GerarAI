@@ -62,6 +62,8 @@ MATERIAL_KEYWORDS = {
         "launches new", "product launch", "launch of", "new customers",
         "customer win", "contract award", "awarded",
         "nuevo contrato", "contrato de suministro", "contrato de defensa",
+        "firma un acuerdo", "firma acuerdo", "signs deal", "signs agreement",
+        "signed deal", "signed agreement", "new deal", "acuerdo comercial",
         "cartera de pedidos", "adjudicacion de contrato", "nuevos clientes",
     ],
     "capital_allocation": [
@@ -79,6 +81,7 @@ MATERIAL_KEYWORDS = {
     ],
     "lanzamiento": [
         "launch delay", "launch date", "launch-constrained", "awaiting launch",
+        "satellite launch", "launches satellite", "lanzamiento del satelite",
         "waiting for launch", "retraso del lanzamiento", "fecha de lanzamiento",
         "esperando lanzamiento", "cuello de botella en el lanzamiento",
     ],
