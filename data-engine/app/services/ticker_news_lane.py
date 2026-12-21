@@ -409,13 +409,9 @@ def _only_ticker_prefix_mention(company, title: str, summary: str) -> bool:
         return False
     prefix = re.compile(rf"^\s*{re.escape(ticker)}\s+")
     rest = f"{prefix.sub('', title or '', count=1)} {prefix.sub('', summary or '', count=1)}"
-    terms = [ticker, *_verified_aliases(company)]
-    terms += [
-        w for w in re.split(r"\W+", getattr(company, "name", "") or "")
-        if len(w) >= 4 and w.lower() not in _NAME_NOISE
-    ]
     return not any(
-        re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", rest, flags=re.IGNORECASE) for term in terms
+        re.search(pattern, rest, flags=re.IGNORECASE)
+        for pattern in _company_citation_patterns(company)
     )
 
 
@@ -438,6 +434,25 @@ def _company_terms(company) -> list[str]:
     return terms
 
 
+def _company_citation_patterns(company) -> list[str]:
+    """Patrones que citan a la empresa: ticker y palabras del nombre en
+    palabra completa; alias verificados tambien en plural («iPhones»,
+    «BlueBirds» citan igual que el singular; el match exacto los
+    descartaba y la misma historia solo entraba por una de sus copias)."""
+    ticker = (getattr(company, "ticker", "") or "").upper()
+    patterns = [rf"(?<![\w]){re.escape(ticker)}(?![\w])"] if ticker else []
+    patterns += [
+        rf"(?<![\w]){re.escape(alias)}(?:s|es)?(?![\w])"
+        for alias in _verified_aliases(company)
+    ]
+    patterns += [
+        rf"(?<![\w]){re.escape(w)}(?![\w])"
+        for w in re.split(r"\W+", getattr(company, "name", "") or "")
+        if len(w) >= 4 and w.lower() not in _NAME_NOISE
+    ]
+    return patterns
+
+
 def _cites_company_in_title(company, title: str) -> bool:
     """True si el TITULAR cita a la empresa (ticker, alias o palabra del nombre).
 
@@ -453,8 +468,8 @@ def _cites_company_in_title(company, title: str) -> bool:
     if fails_strict_name(company, text):
         return False
     return any(
-        re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", text, flags=re.IGNORECASE)
-        for term in _company_terms(company)
+        re.search(pattern, text, flags=re.IGNORECASE)
+        for pattern in _company_citation_patterns(company)
     )
 
 
@@ -475,8 +490,8 @@ def _cites_company(company, title: str, summary: str) -> bool:
     prefix = re.compile(rf"^\s*{re.escape(ticker)}\s+")
     rest = f"{prefix.sub('', title or '', count=1)} {prefix.sub('', summary or '', count=1)}"
     return any(
-        re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", rest, flags=re.IGNORECASE)
-        for term in _company_terms(company)
+        re.search(pattern, rest, flags=re.IGNORECASE)
+        for pattern in _company_citation_patterns(company)
     )
 
 
