@@ -720,6 +720,28 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         expect(api.getAlertAnalysis).toHaveBeenCalledWith(99);
     });
 
+    it('no muestra la respuesta tardía de otra alerta en el diálogo actual', async () => {
+        state.page = metadata(2);
+        api.getRecentTriggeredAlerts.mockResolvedValue([
+            triggeredItem,
+            { ...triggeredItem, id: 101, ticker: 'REST', title: 'REST supera 10' },
+        ]);
+        let finishFirst!: (result: unknown) => void;
+        api.getAlertAnalysis.mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }));
+        render(<AlertsManager />);
+
+        const buttons = await screen.findAllByRole('button', { name: 'Ver análisis' });
+        fireEvent.click(buttons[0]);
+        fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        fireEvent.click(buttons[1]);
+
+        const dialog = await screen.findByRole('dialog');
+        expect(await within(dialog).findByText('Movimiento confirmado en cierre.')).toBeVisible();
+        await act(async () => finishFirst({ alert_id: 99, versions: [] }));
+        expect(within(dialog).getByText('Movimiento confirmado en cierre.')).toBeVisible();
+    });
+
     it('al elegir un ticker muestra precio actual + divisa y botones de ajuste rápido (-10%, -5%, +5%, +10%)', async () => {
         render(<AlertsManager />);
 
