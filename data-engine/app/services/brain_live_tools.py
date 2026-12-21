@@ -48,7 +48,7 @@ _QUOTE_TIMEOUT_SECONDS = 6.0
 _NEWS_TIMEOUT_SECONDS = 8.0
 _MAX_COMPANIES = 4
 _MAX_LIVE_NEWS = 5
-_NEWS_FETCH_RECORDS = 10
+_NEWS_FETCH_RECORDS = 30
 
 _PRICE_ASK_RE = re.compile(
     r"(?i)\b(?:precio|cotiza\w*|cu[aá]nto\s+vale|a\s+cu[aá]nto\s+est[aá]n?|"
@@ -346,7 +346,7 @@ async def _live_quote_answer(
     )
 
 
-async def _live_news_answer(company: Company) -> ChatResponse | None:
+async def _live_news_answer(db, company: Company) -> ChatResponse | None:
     english = _english()
     try:
         payload = await asyncio.wait_for(
@@ -403,15 +403,37 @@ async def _live_news_answer(company: Company) -> ChatResponse | None:
         seen_at = _gdelt_datetime(raw_date) if isinstance(raw_date, str) else None
         domain = raw_domain.strip() if isinstance(raw_domain, str) else ""
         items.append((title, url, seen_at, domain))
-        if len(items) == _MAX_LIVE_NEWS:
+        if len(items) == _MAX_LIVE_NEWS * 6:
             break
-    if not items:
+    # Solo hechos materiales: GDELT cuela ruido local que cita a la empresa
+    # (accidentes, sucesos) con la misma relevancia textual que un contrato.
+    from types import SimpleNamespace
+
+    from app.services.brain_data_tools import MATERIAL_NEWS_MIN_SCORE, spanish_news_headline
+    from app.services.materiality_service import MaterialityService, mentions_company
+
+    material: list[tuple[str, str, datetime | None, str, str]] = []
+    for title, url, seen_at, domain in items:
+        if not mentions_company(title, company):
+            continue
+        assessment = MaterialityService().assess_news(
+            db, company, title, domain or "gdelt", url,
+            use_jev=False, published_at=seen_at, headline=title,
+        )
+        if assessment.materiality_score < MATERIAL_NEWS_MIN_SCORE:
+            continue
+        shown = spanish_news_headline(
+            SimpleNamespace(title=title, event_type=assessment.event_type, metadata_={}), title
+        )
+        material.append((shown, url, seen_at, domain, title))
+    if not material:
         return None
-    items.sort(key=lambda item: item[2] or datetime.min.replace(tzinfo=UTC), reverse=True)
+    material.sort(key=lambda item: item[2] or datetime.min.replace(tzinfo=UTC), reverse=True)
+    items = [(shown, url, seen_at, domain) for shown, url, seen_at, domain, _raw in material[:_MAX_LIVE_NEWS]]
     lines = [
-        f"Live news on {company.name} (GDELT search run now; headlines in their original language):"
+        f"Material live news on {company.name} (GDELT search run now):"
         if english
-        else f"Noticias en vivo sobre {company.name} (búsqueda GDELT de ahora; titulares en su idioma original):"
+        else f"Noticias materiales en vivo sobre {company.name}, en español (búsqueda GDELT de ahora, sin ruido local):"
     ]
     sources: list[dict] = []
     for title, url, seen_at, domain in items:
@@ -464,7 +486,7 @@ async def answer_live_question(
             sources.extend(quote.sources)
             paths.append("live_quote")
     if news_ask and len(companies) == 1:
-        news = await _live_news_answer(companies[0])
+        news = await _live_news_answer(db, companies[0])
         if news is not None:
             parts.append(news.answer)
             sources.extend(news.sources)
