@@ -100,7 +100,7 @@ function expectedOperations(): { expected: Set<string>; excluded: Set<string> } 
     const excluded = new Set<string>();
 
     for (const file of readdirSync(ROUTES_DIR).filter((f) => f.endsWith('.py') && f !== '__init__.py')) {
-        const module = file.replace(/\.py$/, '');
+        const moduleName = file.replace(/\.py$/, '');
         const src = read(`${ROUTES_DIR}/${file}`);
         const varInSchema = new Map<string, boolean>();
         const varPrefix = new Map<string, string>();
@@ -112,7 +112,7 @@ function expectedOperations(): { expected: Set<string>; excluded: Set<string> } 
             let inSchema = varInSchema.get(variable) ?? true;
             if (rest.includes('include_in_schema=False')) inSchema = false;
             if (rest.includes('include_in_schema=True')) inSchema = true;
-            const targets = mounts.filter((x) => x.module === module && x.variable === variable);
+            const targets = mounts.filter((x) => x.module === moduleName && x.variable === variable);
             assert.ok(
                 targets.length > 0,
                 `${file}: @${variable}.${method}("${path}") sin montaje conocido; ` +

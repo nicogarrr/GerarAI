@@ -102,7 +102,7 @@ export default function TextSizeForm({
       return;
     }
     setCurrent(next);
-    document.documentElement.dataset.textSize = next;
+    document.documentElement.setAttribute('data-text-size', next);
     setSaveState(accountSaved ? 'saved' : 'saved-browser-only');
     startTransition(() => router.refresh());
   };

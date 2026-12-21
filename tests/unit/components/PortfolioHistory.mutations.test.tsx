@@ -14,15 +14,14 @@ vi.mock('@/components/portfolio/EditTransactionButton', async () => {
     const { useState } = await import('react');
     const { Dialog } = await import('@/components/ui/dialog');
     const { default: EditTransactionDialog } = await import('@/components/portfolio/EditTransactionDialog');
-    return {
-        default: ({ userId, transaction }: { userId: string; transaction: import('@/lib/actions/portfolio.actions').PortfolioTransaction }) => {
+    function MockEditTransactionButton({ userId, transaction }: { userId: string; transaction: import('@/lib/actions/portfolio.actions').PortfolioTransaction }) {
             const [open, setOpen] = useState(false);
             return <><button onClick={() => setOpen(true)}>Editar {transaction.symbol}</button>
                 <Dialog open={open} onOpenChange={setOpen}>
                     <EditTransactionDialog userId={userId} transaction={transaction} open={open} onOpenChange={setOpen} />
                 </Dialog></>;
-        },
-    };
+    }
+    return { default: MockEditTransactionButton };
 });
 
 import PortfolioHistory from '@/components/portfolio/PortfolioHistory';
