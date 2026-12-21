@@ -38,6 +38,7 @@ describe('fetchDatedChanges: cierre sin variación comparable', () => {
             changePercent: null,
             previousClose: null,
             date: '2026-12-11',
+            previousDate: null,
             source: 'yfinance',
             registeredAt: '2026-12-11T18:00:00+01:00',
         });

@@ -1,4 +1,5 @@
 import { researchRequest } from '@/lib/research/client';
+import { isValidDateOnly } from '@/lib/format';
 
 /**
  * Variación diaria única: cierres datados de market_prices (backend
@@ -63,13 +64,12 @@ export async function fetchDatedChanges(symbols: string[]): Promise<Record<strin
         && item.change_pct >= -100 && Math.abs(item.change_pct - expectedPct) <= Math.max(0.05, Math.abs(expectedPct) * 0.02) ? item.change_pct : null;
       // Fecha imposible o futura (+1 día de margen de huso): cierre sin
       // fecha atribuida; selectDatedClose no lo dejará ganar a uno fechado.
-      const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+      const date = isValidDateOnly(item.date)
         && item.date <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) ? item.date : null;
       // La sesión contra la que se compara viaja con la variación: sin ella
       // un % contra un cierre de hace una semana se lee como variación de
       // la última sesión. Solo se declara si la variación se publica.
-      const previousDate = changePercent !== null && typeof item.previous_date === 'string'
-        && /^\d{4}-\d{2}-\d{2}$/.test(item.previous_date)
+      const previousDate = changePercent !== null && isValidDateOnly(item.previous_date)
         && (date === null || item.previous_date < date) ? item.previous_date : null;
       out[symbol.toUpperCase()] = {
         price: item.price,
