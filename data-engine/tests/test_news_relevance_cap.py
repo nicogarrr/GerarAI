@@ -18,6 +18,29 @@ def test_mentions_ticker_or_name():
     assert not mentions_company("Robinhood KPI for September", AAPL)
 
 
+def test_mentions_verified_alias_without_ticker_or_legal_name():
+    # Gate 2026-12-21 (tras #10876): _cites_company aceptaba el alias
+    # verificado y mentions_company lo vetaba despues; la noticia material
+    # guardada salia en el Cerebro como «sin noticias materiales».
+    asts = SimpleNamespace(ticker="ASTS", name="ASTS Inc")
+    assert mentions_company("AST SpaceMobile anuncia acuerdo con operadora europea", asts)
+    assert mentions_company("BlueBirds launch delayed", asts)
+    googl = SimpleNamespace(ticker="GOOGL", name="Alphabet Inc")
+    assert mentions_company("Google unveils new model", googl)
+    # Plural del producto: cita igual que el singular.
+    assert mentions_company("iPhones may be falling shy of the sales mark", AAPL)
+    assert not mentions_company("CoreWeave signs new cloud contract", asts)
+
+
+def test_cites_company_accepts_alias_plural():
+    from app.services.ticker_news_lane import _cites_company
+
+    aapl = SimpleNamespace(ticker="AAPL", name="AAPL Inc")
+    assert _cites_company(aapl, "Apple stock at a record high given slowing iPhone 18 demand?", "")
+    assert _cites_company(aapl, "Apple's new crop of iPhones may fall shy of the sales mark", "")
+    assert not _cites_company(aapl, "CoreWeave signs new cloud contract", "")
+
+
 def test_generic_source_unrelated_is_flagged():
     assert is_unrelated_generic_news("CoreWeave signs cloud deal", AAPL, "news", "https://x.com/a")
     assert UNRELATED_NEWS_MAX_MATERIALITY < 7
