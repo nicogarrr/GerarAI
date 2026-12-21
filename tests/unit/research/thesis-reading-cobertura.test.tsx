@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getResearchCompanySnapshot, getResearchThesisWorkspace } from '@/lib/actions/research.actions';
 import { researchRequest } from '@/lib/research/client';
@@ -23,7 +23,12 @@ beforeEach(() => {
 });
 
 describe('documento publicado: variantes opcionales', () => {
-    it('completo: probabilidades, fecha y divisa de valoración, procedencia con fuentes y rating fuera del mapa', async () => {
+    it.each([
+        // 0,2 × 80 + 0,6 × 110 + 0,2 × 140 = 110, el esperado publicado.
+        { label: 'reconciliadas', probabilities: { bear: 0.2, base: 0.6, bull: 0.2 }, expectedCells: ['20%', '60%', '20%'] },
+        { label: 'no numéricas', probabilities: { bear: 0.2, base: 0.5, bull: 'bastante' }, expectedCells: null },
+        { label: 'de otro esperado', probabilities: { bear: 0.5, base: 0.4, bull: 0.1 }, expectedCells: null },
+    ])('completo con probabilidades $label, procedencia y rating fuera del mapa', async ({ probabilities, expectedCells }) => {
         const full = {
             id: 7, version: 4, status: 'published', rating: 'convicción_rara', created_at: '2026-10-19T06:54:00Z',
             executive_summary: 'Resumen', hypothesis: 'Hipótesis',
@@ -32,7 +37,7 @@ describe('documento publicado: variantes opcionales', () => {
             invalidation_criteria: ['Margen cae'],
             current_price: '100', bear_value: '80', base_value: '110', bull_value: '140', expected_value: '110',
             margin_of_safety: '0.09',
-            scenario_probabilities: { bear: 0.2, base: 0.5, bull: 'bastante' },
+            scenario_probabilities: probabilities,
             valuation_basis: { price_as_of: '2026-10-18', value_currency: 'EUR' },
             data_confidence_score: 70, source_coverage_score: 60, red_team_score: 50,
             inputs_provenance: [
@@ -46,8 +51,19 @@ describe('documento publicado: variantes opcionales', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'AAPL · Apple' })).toBeInTheDocument();
         // rating fuera del mapa es: se muestra tal cual
         expect(screen.getByText(/convicción_rara/)).toBeInTheDocument();
-        // probabilidades: columna visible; la no numérica cae en N/D
-        expect(screen.getByText('Probabilidad')).toBeInTheDocument();
+        const scenarios = within(screen.getByRole('table'));
+        const rows = scenarios.getAllByRole('row').slice(1);
+        expect(rows).toHaveLength(3);
+        if (expectedCells) {
+            expect(scenarios.getByRole('columnheader', { name: 'Probabilidad' })).toBeInTheDocument();
+            const cells = rows.map((row) => within(row).getAllByRole('cell').at(-1)?.textContent?.replace(/\s/g, ''));
+            expect(cells).toEqual(expectedCells);
+        } else {
+            // La tabla conserva sus valores, pero nunca mezcla probabilidades
+            // inválidas o de otro modelo con los escenarios publicados.
+            expect(scenarios.queryByRole('columnheader', { name: 'Probabilidad' })).not.toBeInTheDocument();
+            for (const row of rows) expect(within(row).getAllByRole('cell')).toHaveLength(1);
+        }
         // procedencia visible (latest ES la publicada); el item sin método cae
         // en el texto de base no documentada
         expect(screen.getByText('Base no documentada')).toBeInTheDocument();
