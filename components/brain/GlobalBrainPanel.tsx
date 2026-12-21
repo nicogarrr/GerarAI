@@ -390,7 +390,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             next.focus({ preventScroll: true });
         } else {
             if (!dialog.open) dialog.showModal();
-            inputRef.current?.focus();
+            // En táctil no se autofoca: levantaría el teclado nada más
+            // abrir, tapando la conversación antes de leerla.
+            if (!window.matchMedia('(pointer: coarse)').matches) inputRef.current?.focus();
         }
         return () => {
             dialog.removeEventListener('close', onNativeClose);
@@ -1040,7 +1042,12 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
     const t = useT();
     const locale = useLocale();
     const confidenceValue = typeof m.confidence === 'number' && m.confidence > 0 ? Math.min(1, m.confidence) : null;
-    const hasActions = (m.proposedActions?.length ?? 0) > 0;
+    const visibleActions = [...new Map(
+        (m.proposedActions ?? [])
+            .filter((action) => isInternalHref(action.href) || action.panelAction)
+            .map((action) => [action.label.trim().toLowerCase(), action]),
+    ).values()].slice(0, 3);
+    const hasActions = visibleActions.length > 0;
     // Riesgos repetidos (misma clase y texto) se dicen una vez: la sintesis
     // es la lista corta, no el volcado de cada herramienta.
     const risks = [...new Map((m.risks ?? []).map((risk) => [`${risk.kind}|${risk.detail.trim().toLowerCase()}`, risk])).values()];
@@ -1081,15 +1088,7 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
                     <ul className="mt-1 space-y-1">
                         {toolTrace.map((entry, index) => (
                             <li key={`${entry.tool}-${index}`} className="text-sm text-slate-300">
-                                <span className="font-mono text-indigo-200">{entry.tool}</span>
-                                {Object.keys(entry.arguments ?? {}).length > 0 ? (
-                                    <span className="font-mono text-slate-400">
-                                        {' '}({Object.entries(entry.arguments).map(([key, value]) => `${key}=${Array.isArray(value) ? value.join(', ') : String(value)}`).join(', ')})
-                                    </span>
-                                ) : null}
-                                {entry.result ? (
-                                    <span> — {t('brain.panel.toolTraceResult')}: {entry.result}</span>
-                                ) : null}
+                                <span className="text-slate-300">{entry.tool}</span>
                             </li>
                         ))}
                     </ul>
@@ -1098,8 +1097,8 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
             {hasActions ? (
                 <div>
                     <p className="text-sm font-semibold text-slate-200">{t('brain.panel.suggestedActions')}</p>
-                    <ul className="mt-1 space-y-1">
-                        {m.proposedActions?.map((action) => {
+                    <ul className="mt-1 flex flex-wrap gap-2">
+                        {visibleActions.map((action) => {
                             const panelAction = action.panelAction;
                             return (
                                 <li key={action.label}>
@@ -1115,11 +1114,7 @@ function BrainAnswerMeta({ message: m, onPanelAction, onNavigate }: {
                                         >
                                             {action.label}
                                         </button>
-                                    ) : (
-                                        <span className="text-sm text-slate-300">
-                                            {action.label} <span className="text-slate-400">({t('brain.panel.noDirectAction')})</span>
-                                        </span>
-                                    )}
+                                    ) : null}
                                 </li>
                             );
                         })}
@@ -1222,23 +1217,6 @@ const BrainMessageBubble = memo(function BrainMessageBubble({ message: m, index:
                     ) : (
                         <span className="whitespace-pre-wrap break-words">{m.content}</span>
                     )}
-                    {m.role === 'assistant' && sourceRefs ? (
-                        <nav aria-label={t('brain.sources.aria')} className="mt-2 text-sm">
-                            <span>{t('brain.sources.aria')}</span>
-                            <ul className="flex flex-wrap gap-1">
-                                {sourceRefs.map((source) => (
-                                    <li key={source.id} className="min-w-0">
-                                        <a href={`#${source.id}`} aria-label={t('brain.sources.reference', { number: source.number, document: source.label })} className="inline-flex min-h-11 min-w-11 items-center justify-center text-indigo-300 underline" onClick={(event) => {
-                                            const target = document.getElementById(source.id);
-                                            if (!target) return;
-                                            event.preventDefault();
-                                            target.focus();
-                                        }}>[{source.number}]</a>
-                                    </li>
-                                ))}
-                            </ul>
-                        </nav>
-                    ) : null}
                     {m.role === 'assistant' && sources ? (
                         <BrainSources citations={sources} entryIds={sourceIds} />
                     ) : null}
