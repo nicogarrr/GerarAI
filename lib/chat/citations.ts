@@ -109,7 +109,10 @@ function withLibraryPassage(citation: PortfolioChatCitation, value: unknown): Po
     if (retrieval_origin != null || /^(knowledge_rag(_v2)?|graph_?rag)$/i.test(citation.source_type ?? '')
         || typeof chunk_id !== 'number' || !Number.isSafeInteger(chunk_id) || chunk_id < 1
         || typeof chunk_index !== 'number' || !Number.isSafeInteger(chunk_index) || chunk_index < 0
-        || citation.chunk_id !== chunk_id || citation.locator !== `knowledge_chunk:${chunk_id}`) return citation;
+        || citation.chunk_id !== chunk_id || (
+            citation.locator !== `knowledge_chunk:${chunk_id}`
+            && !(citation.source_type === 'expert_evidence' && /^expert_evidence:ev-[1-9][0-9]*$/.test(citation.locator))
+        )) return citation;
     return { ...citation, library_passage: { knowledge_document_id, chunk_id, chunk_index } };
 }
 
@@ -186,14 +189,22 @@ export function toPortfolioChatCitations(sources: ChatSource[] | undefined | nul
                 if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) url = parsed.href;
             } catch { /* Missing or malformed URL: show provenance without a link. */ }
         }
+        const expertPassage = source.type === 'expert_evidence'
+            && source.table === 'knowledge_chunks'
+            && typeof source.library_chunk_id === 'string' && /^[1-9][0-9]*$/.test(source.library_chunk_id)
+            && source.row_id === source.library_chunk_id
+            && typeof source.library_document_id === 'string' && /^[1-9][0-9]*$/.test(source.library_document_id)
+            && typeof source.library_chunk_index === 'string' && /^(?:0|[1-9][0-9]*)$/.test(source.library_chunk_index)
+            ? { knowledge_document_id: Number(source.library_document_id), chunk_id: Number(source.library_chunk_id), chunk_index: Number(source.library_chunk_index), retrieval_origin: source.retrieval_origin }
+            : null;
         return withLibraryPassage({
-            chunk_id: existing?.chunk_id ?? source.id,
+            chunk_id: expertPassage?.chunk_id ?? existing?.chunk_id ?? source.id,
             document: existing?.document ?? source.title,
             page: existing?.page ?? null,
             locator: existing?.locator ?? `${source.type}:${String(source.id)}`,
             source_type: existing?.source_type ?? source.type,
             url,
-        }, source.type === 'knowledge_chunk' ? source : null);
+        }, source.type === 'knowledge_chunk' ? source : expertPassage);
     });
 }
 
