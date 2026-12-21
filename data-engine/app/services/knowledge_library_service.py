@@ -1822,12 +1822,16 @@ class KnowledgeLibraryService:
         """
         pattern = KnowledgeLibraryService._ilike_pattern(term)
         chunk_filters = [] if include_all_tenants else tenant_filters(db, KnowledgeChunk)
+        # correlate explicito solo al documento: la consulta de candidatos
+        # tambien hace outerjoin a la coleccion, y con auto-correlacion el
+        # EXISTS de coleccion correlacionaba documento Y coleccion, se
+        # quedaba sin FROM y SQLAlchemy rechazaba la consulta entera.
         chunk_match = exists(
             select(1).where(
                 KnowledgeChunk.knowledge_document_id == KnowledgeDocument.id,
                 KnowledgeChunk.content.ilike(pattern, escape="\\"),
                 *chunk_filters,
-            )
+            ).correlate(KnowledgeDocument)
         )
         # Metadatos de identidad: nombre de fichero original y demás
         # Solo ``filename`` de los metadatos: el JSON entero casaba las
@@ -1839,7 +1843,7 @@ class KnowledgeLibraryService:
             select(1).where(
                 KnowledgeCollection.id == KnowledgeDocument.collection_id,
                 KnowledgeCollection.name.ilike(pattern, escape="\\"),
-            )
+            ).correlate(KnowledgeDocument)
         )
         return (
             KnowledgeDocument.title.ilike(pattern, escape="\\")
@@ -1875,6 +1879,11 @@ class KnowledgeLibraryService:
         """
         if not text:
             return 0
+        if term and not term[0].isalnum():
+            # Termino que empieza por simbolo («%», «_»): no hay inicio de
+            # palabra que exigir —en «50%_raro» el «%» va tras un digito— y
+            # el contrato es literal («%» y «_» se buscan literalmente).
+            return len(re.findall(re.escape(term), text, flags=re.IGNORECASE))
         pattern = r"(?<![0-9A-Za-zÀ-ÖØ-öø-ÿ])" + re.escape(term)
         return len(re.findall(pattern, text, flags=re.IGNORECASE))
 
