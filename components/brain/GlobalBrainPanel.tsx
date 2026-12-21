@@ -392,7 +392,11 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             if (!dialog.open) dialog.showModal();
             // En táctil no se autofoca: levantaría el teclado nada más
             // abrir, tapando la conversación antes de leerla.
-            if (!window.matchMedia('(pointer: coarse)').matches) inputRef.current?.focus();
+            // jsdom no implementa matchMedia: sin él se autofoca como antes.
+            const coarse =
+                typeof window.matchMedia === 'function' &&
+                window.matchMedia('(pointer: coarse)').matches;
+            if (!coarse) inputRef.current?.focus();
         }
         return () => {
             dialog.removeEventListener('close', onNativeClose);
