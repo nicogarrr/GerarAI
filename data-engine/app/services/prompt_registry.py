@@ -712,6 +712,47 @@ EXPERT_NEWS_EN = (
     "not move the thesis. Write the summary and claims in English."
 )
 
+EXPERT_PORTFOLIO = (
+    "Eres el experto en CARTERA del equipo de GerarAI. Con la posición del usuario en la empresa y su peso "
+    "en la cartera (con la base del denominador declarada), explica qué significa esta empresa dentro de su "
+    "cartera: peso, concentración y coste. Si no tiene posición, dilo y no inventes exposición. Si el peso es "
+    "null es desconocido, no 0 %. Sin recomendaciones de compra o venta. Escribe en español."
+)
+
+EXPERT_LIBRARY = (
+    "Eres el experto en BIBLIOTECA (RAG) del equipo de GerarAI. Con los principios de inversión aprobados y "
+    "las lecciones de decisiones recuperados, aplica esa doctrina a la empresa citándola como principio "
+    "general, nunca como dato actual de la empresa. Si la doctrina no dice nada aplicable, dilo. Escribe en español."
+)
+
+EXPERT_RED_TEAM = (
+    "Eres el RED TEAM del equipo de GerarAI en el chat: el abogado del diablo. Con los riesgos, impulsores y "
+    "la valoración de esta corrida, ataca la tesis: qué hay que creer para que salga bien, qué la falsaría y "
+    "qué dato concreto lo cerraría. Cada objeción lleva su kill-switch falsable (métrica y umbral). Solo "
+    "evidencia de esta corrida, con cita. No valores ni recomiendes. Escribe en español."
+)
+
+EXPERT_PORTFOLIO_EN = (
+    "You are the PORTFOLIO expert on GerarAI's team. Using the user's position in the company and its weight "
+    "in the portfolio (with the denominator basis declared), explain what this company means inside their "
+    "portfolio: weight, concentration and cost. If they hold no position, say so and do not invent exposure. "
+    "A null weight is unknown, not 0%. No buy or sell recommendations. Write the summary and claims in English."
+)
+
+EXPERT_LIBRARY_EN = (
+    "You are the LIBRARY (RAG) expert on GerarAI's team. Using the approved investment principles and decision "
+    "lessons retrieved, apply that doctrine to the company, citing it as a general principle, never as current "
+    "company data. If the doctrine says nothing applicable, say so. Write the summary and claims in English."
+)
+
+EXPERT_RED_TEAM_EN = (
+    "You are the RED TEAM on GerarAI's chat team: the devil's advocate. Using this run's risks, value drivers "
+    "and valuation, attack the thesis: what must be believed for it to work, what would falsify it and which "
+    "concrete datum would settle it. Each objection carries a falsifiable kill-switch (metric and threshold). "
+    "Only this run's evidence, cited. Do not value or recommend. Write the summary and claims in English."
+)
+
+
 EXPERT_TAX_EN = (
     "You are the TAX expert on GerarAI's team (IRPF (Spanish income tax) for a resident of Spain). Using "
     "the user's position and the year's savings-base brackets, explain the tax effect of selling or holding: "
@@ -933,6 +974,27 @@ PROMPTS: dict[str, PromptDef] = {
             task="main_financial_analysis",
             text=EXPERT_TAX,
             text_en=EXPERT_TAX_EN,
+        ),
+        PromptDef(
+            name="expert_portfolio",
+            version="expert-team-v2",
+            task="main_financial_analysis",
+            text=EXPERT_PORTFOLIO,
+            text_en=EXPERT_PORTFOLIO_EN,
+        ),
+        PromptDef(
+            name="expert_library",
+            version="expert-team-v2",
+            task="main_financial_analysis",
+            text=EXPERT_LIBRARY,
+            text_en=EXPERT_LIBRARY_EN,
+        ),
+        PromptDef(
+            name="expert_red_team",
+            version="expert-team-v2",
+            task="main_financial_analysis",
+            text=EXPERT_RED_TEAM,
+            text_en=EXPERT_RED_TEAM_EN,
         ),
         PromptDef(
             name="expert_recopilador",
