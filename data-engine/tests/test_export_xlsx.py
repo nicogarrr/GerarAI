@@ -76,6 +76,7 @@ def _payload() -> dict:
         ],
         "tax": {
             "summary": {
+                "base_currency": "EUR",
                 "total_dividends_base": 45.45,
                 "total_withholding_base": 6.82,
                 "total_realized_gain_base": 181.82,
@@ -256,3 +257,41 @@ def test_payload_corrupto_no_revienta():
     wb = load_workbook(io.BytesIO(sx.build_xlsx(payload)))
     rows = _sheet_rows(wb["Cartera"])
     assert rows[1][9] is None
+
+
+@pytest.mark.parametrize("format", ["xlsx", "zip"])
+@pytest.mark.parametrize("fiscal_currency, expected_currency", [("EUR", "EUR"), (None, "N/D")])
+def test_divisa_fiscal_y_ventana_explicitas_en_fichero(format, fiscal_currency, expected_currency):
+    payload = _payload()
+    payload["base_currency"] = "USD"
+    payload["tax"]["summary"].update(base_currency=fiscal_currency, net_taxable_base=None)
+    payload["tax"]["realized"] = [
+        {"ticker": "ONE", "wash_sale_rule": "es-irpf-1y", "wash_sale_window_open": True},
+        {"ticker": "TWO", "wash_sale_rule": "es-irpf-2m", "wash_sale_window_open": True},
+        {"ticker": "OLD", "wash_sale_window_open": True},
+        {"ticker": "PENDING", "wash_sale_rule": "es-irpf-2m", "wash_sale_window_open": True,
+         "wash_sale_pending_classification": True},
+        {"ticker": "ABSENT"},
+        {"ticker": "CLOSED", "wash_sale_rule": "es-irpf-2m", "wash_sale_window_open": False},
+    ]
+    if format == "xlsx":
+        book = load_workbook(io.BytesIO(sx.build_xlsx(payload)))
+        cover, rows = _sheet_rows(book["Portada"]), _sheet_rows(book["Fiscalidad"])
+        zero = 0
+    else:
+        with zipfile.ZipFile(io.BytesIO(sx.build_csv_zip(payload))) as archive:
+            cover, rows = [list(csv.reader(io.StringIO(archive.read(name).decode("utf-8-sig")), delimiter=";"))
+                           for name in ("Portada.csv", "Fiscalidad.csv")]
+        zero = "0,00"
+    assert next(r for r in cover if r and r[0] == "Divisa base")[1] == "USD"
+    assert rows[0][1] == f"Divisa base: {expected_currency}"
+    assert next(r for r in rows if r and "Dividendos nativo" in r)[3] == f"Dividendos base ({expected_currency})"
+    assert next(r for r in rows if r and r[0] == "Base imponible neta (base)")[1] == "N/D"
+    assert next(r for r in rows if r and r[0] == "Pérdida bloqueada (base)")[1] == zero
+    notes = {r[0]: r[11] for r in rows if len(r) >= 12 and r[0] in
+             {"ONE", "TWO", "OLD", "PENDING", "ABSENT", "CLOSED"}}
+    assert notes["ONE"] == "Ventana regla un año abierta"
+    assert notes["TWO"] == "Ventana regla dos meses abierta"
+    assert notes["OLD"] == "Ventana de recompra abierta; plazo: N/D"
+    assert notes["PENDING"] == notes["ABSENT"] == "Ventana de recompra: N/D"
+    assert notes["CLOSED"] in (None, "")
